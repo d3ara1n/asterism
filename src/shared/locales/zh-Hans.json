@@ -274,6 +274,8 @@
   "providerUsage.expires": "缓存失效时间：{time}",
   "providerUsage.expired": "缓存已过期：{time}",
   "providerUsage.previous": "显示上次查询成功的结果",
+  "providerUsage.noReading": "暂无成功查询记录",
+  "providerUsage.timestamps": "{provider} 的用量更新时间",
   "providerUsage.resets": "{time} 重置",
   "providerUsage.waiting": "随模型响应更新",
   "providerUsage.empty": "未报告额度",

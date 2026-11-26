@@ -176,7 +176,7 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
         : state.error === "credential" ? messages.usageCredential
         : state.error === "authentication" ? messages.usageAuthentication
         : state.error === "rate_limit" ? messages.usageRateLimited : messages.usageFailed)}</p>}
-      {state?.updatedAt != null ? <UsageReadingStatus state={state} />
+      {state && (state.updatedAt !== null || state.error) ? <UsageReadingStatus state={state} />
         : <p className="text-muted-foreground">{i18n.text(messages.usageRefresh)}</p>}
     </TooltipContent>
   </Tooltip>;

@@ -1,6 +1,6 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useEffect, useState } from "react";
-import { AlertCircle, ChevronUp, RotateCw, Timer } from "lucide-react";
+import { ChevronUp, Info, RotateCw, Timer } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { formatUsageAmount, formatUsageQuantity, usageItemLabel } from "@asterism-app/sdk/renderer";
 import { quotaRemaining, usageItemLevel, usageLevel, type ProviderUsageState, type UsageItem } from "@asterism-app/sdk/contracts";
@@ -112,7 +112,17 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
       <SignalDot level={state ? usageLevel(state.items) : null} />
       <TooltipHint content={provider.name}><span className="min-w-0 flex-1 truncate text-sm font-medium">{provider.name}</span></TooltipHint>
       {(!state || state.state === "loading") && <Spinner className="size-3 text-muted-foreground" />}
-      {state?.error && <AlertCircle aria-hidden="true" className="size-3.5 shrink-0 text-warning" />}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={0} role="img" aria-label={i18n.formatMessage(providersMessages.usageTimestamps, { provider: provider.name })}
+            className="flex shrink-0 rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <Info aria-hidden="true" className="size-3.5" />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" align="end" className="text-left">
+          <UsageReadingStatus state={state} timestampsOnly />
+        </TooltipContent>
+      </Tooltip>
     </div>
     <div className="mt-1 flex flex-col gap-1.5 pl-5">
       {state?.items.map(item => {
@@ -139,7 +149,6 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
       })}
       {note && <p className="type-caption">{i18n.text(note)}</p>}
       {state?.error && <p className="text-xs text-warning">{i18n.text(errorMessage(state.error))}</p>}
-      {state?.updatedAt != null && <div className="type-caption"><UsageReadingStatus state={state} /></div>}
     </div>
   </li>;
 }
