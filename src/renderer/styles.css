@@ -469,7 +469,8 @@
 .markdown-content li { margin-block: 0.25rem; }
 .markdown-content li > :where(ul, ol, p) { margin-block: 0.25rem; }
 .markdown-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 1rem; color: var(--muted-foreground); }
-.markdown-content a:not([data-reference]) { color: var(--primary-text); text-decoration: underline; text-underline-offset: 4px; }
+/* Web and in-document links share the prose reference link face (packages/ui reference-chip): body color, a faint accent underline that turns solid on hover. */
+.markdown-content a:not([data-reference]) { @apply text-foreground underline decoration-primary-text/40 decoration-1 underline-offset-4 transition-colors hover:decoration-primary-text; }
 .markdown-content :not(pre) > code { border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
 .markdown-content pre { white-space: pre; overflow-wrap: normal; }
 .markdown-content pre code { font: inherit; }

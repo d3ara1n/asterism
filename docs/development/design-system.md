@@ -156,6 +156,8 @@ Shared controls give code, diffs, Markdown, math, diagrams, and reference chips 
 
 Rendered content can land on a sheet, a message tone, a process block, or a floating surface, so its frames take the tint rather than a fixed tone. Code blocks and tables share one structure: a tinted frame carries the label row (the language and actions, or the table header), and the body sits on a nested sheet. Table rows separate with hairlines. Inline code takes a slightly stronger tint. Code and diff views use the sheet tone in both schemes instead of the syntax theme's own background, so a code region matches the editor and the sheets around it.
 
+Links in rendered prose share one face: the label keeps the body color and wraps like text, a leading icon names the destination, and a faint underline turns solid on hover. Web links show the site icon, with a globe while it is unavailable, and an accent underline; references show their kind's icon and tone. The icon and hover card or URL hint distinguish opening in the workbench from opening in the browser.
+
 ### Messages
 
 User, Agent, and resource event messages share body rendering, and source presentation has one definition wherever a message appears. Placement, labels, and icons distinguish sources alongside the message tones.
