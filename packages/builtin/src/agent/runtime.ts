@@ -66,7 +66,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         const sessionId = await plugin.createSession(`home:${input.submissionId}`, async preparation => {
           const prepared = await preparation.prepare(CreateAgent, { selection: input.selection });
           const acceptedInput = await preparation.prepareAction(prepared, SubmitAgentInput, submission);
-          await admission.prepareInitial(acceptedInput, input.selection, preparation.signal, context.content);
+          // Only input admission belongs here; model failures are reported by the Agent after commit.
           return { title: inputSummary(acceptedInput.parts).slice(0, 72), initialize(session) {
             const resource = session.create(prepared);
             admission.acceptInitial(acceptedInput, session.object(Agent, resource.id));

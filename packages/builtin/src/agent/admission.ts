@@ -1,6 +1,6 @@
 import { AgentSelection, AgentDrafts } from "./data.ts";
 import { PluginApiError, type LanguageModelServices, type ObjectReader, type ObjectExecutor, type ObjectInitializer, type ObjectWriter, type ContentReader } from "@asterism-app/sdk/runtime";
-import { type SubmitAgentInputData, type AgentSelection as Selection, AgentInputMessage, AgentInputAccepted, type AgentConfiguration } from "@asterism-app/builtin-api/contracts";
+import { type SubmitAgentInputData, AgentInputMessage, AgentInputAccepted, type AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import type { SystemPrompt } from "@asterism-app/sdk/contracts";
 import type { WorkMessages } from "./work-projection.ts";
@@ -34,11 +34,6 @@ export function createAdmission(deps: { selection: AgentSelectionService; valida
     await deps.validate({ target, system: deps.systemPrompt(agent), messages, signal }, { content });
   };
   return {
-    async prepareInitial(input: SubmitAgentInputData, selection: Selection, signal: AbortSignal, content: ContentReader) {
-      const agent = deps.selection.agent(selection);
-      const target = deps.selection.target(selection);
-      await deps.validate({ target, system: deps.systemPrompt(agent), messages: [projectInputMessage(input)], signal }, { content });
-    },
     acceptInitial(input: SubmitAgentInputData, object: ObjectInitializer) {
       object.commit(writer => { writeInput(input, object, writer, false); });
     },

@@ -809,7 +809,7 @@ describe("Host implementation of the workbench SDK", () => {
     expect(service.sessions.tree.list()).toEqual(before);
     expect(service.sessions.running).toBe(false);
   });
-  it("validates and saves the prepared Home input with the same resource identity", async () => {
+  it("saves and runs the prepared Home input with the same resource identity", async () => {
     const namespace = pluginNamespace("test.first-replacement");
     let preparedRef: ObjectReader["ref"] | undefined;
     const plugin = definePlugin({ namespace, modules: [defineModule(() => ({
@@ -818,10 +818,13 @@ describe("Host implementation of the workbench SDK", () => {
         return { action: "replace", input: { ...input, parts: [{ kind: "text" as const, text: "Prepared" }] } };
       } })],
     }))] });
-    const validated: string[] = [];
+    const request = deferred<ModelInput["messages"]>();
     const { service } = open([plugin], () => ({
-      format: () => "test", validate(input) { validated.push(JSON.stringify(input.messages)); },
-      prepare() { return { async *stream() { yield { type: "finish", reason: "stop", usage: null } as const; } }; },
+      format: () => "test", validate() {},
+      prepare(input) {
+        request.resolve(input.messages);
+        return { async *stream() { yield { type: "finish", reason: "stop", usage: null } as const; } };
+      },
     }));
     const target = await configureModel(service);
     const result = await service.sessions.calls.invoke(StartAgentSession.id, { submissionId: nanoid(16),
@@ -831,8 +834,25 @@ describe("Host implementation of the workbench SDK", () => {
     expect(service.sessions.tree.nodes(result.sessionId).find(node => node.contract === AgentInputMessage.id)?.data).toMatchObject({ parts: [{ kind: "text", text: "Prepared" }] });
     expect(view.title).toBe("Prepared");
     expect(preparedRef).toEqual({ sessionId: result.sessionId, id: view.workbench.objects[0]!.id, kind: "asterism.builtin/agent" });
-    expect(validated[0]).toContain("Prepared");
-    expect(validated[0]).not.toContain("Original");
+    expect(await request.promise).toContainEqual(expect.objectContaining({ kind: "input", parts: [{ kind: "text", text: "Prepared" }] }));
+  });
+
+  it("keeps the first Home message and reports a missing model inside the session", async () => {
+    const ended = deferred<z.infer<typeof AgentTurnEnded.schema>>();
+    const listener = definePlugin({ namespace: pluginNamespace("test.home-model-failure"), setup(plugin) {
+      plugin.ipc.events.subscribe(AgentTurnEnded, {}, event => { if (event.data.settled) ended.resolve(event.data); });
+      return {};
+    } });
+    const { service } = open([listener]);
+    const parts = [{ kind: "text", text: "Keep this message" }];
+    const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, { submissionId: nanoid(16),
+      selection: { agent: "general", model: null, thinking: null }, parts, folderId: null }, {}, null) as { sessionId: string };
+    const input = service.sessions.tree.nodes(sessionId).find(node => node.contract === AgentInputMessage.id);
+    expect(input?.data).toMatchObject({ parts });
+    expect(await ended.promise).toMatchObject({ reason: "failed", inputId: input?.id });
+    expect(service.sessions.current(sessionId).workbench.objects[0]?.presentation).toMatchObject({
+      data: { feedback: [expect.objectContaining({ form: "incident", message: expect.stringContaining("no configured model") })] },
+    });
   });
 
   it("delivers a newly committed image on the next model request without granting access off that path", async () => {
