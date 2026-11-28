@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { imageDataUrl } from "./share-image-runtime.ts";
 
 describe("shared document image embedding", () => {
@@ -12,5 +12,21 @@ describe("shared document image embedding", () => {
   it("encodes the body under the bare media type", async () => {
     const response = new Response("<svg/>", { headers: { "content-type": "Image/SVG+XML; charset=utf-8" } });
     await expect(imageDataUrl(response)).resolves.toBe("data:image/svg+xml;base64,PHN2Zy8+");
+  });
+
+  it("cancels an oversized download before reading the rest of a body without Content-Length", async () => {
+    const cancel = vi.fn();
+    let chunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (chunks++ < 2) controller.enqueue(new Uint8Array(3 * 1024 * 1024));
+        else controller.close();
+      },
+      cancel,
+    }, { highWaterMark: 0 });
+    const response = new Response(body, { headers: { "content-type": "image/png" } });
+
+    await expect(imageDataUrl(response)).rejects.toMatchObject({ code: "unavailable" });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });
