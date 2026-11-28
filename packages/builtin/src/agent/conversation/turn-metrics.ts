@@ -26,6 +26,8 @@ export interface TurnMeasurement {
   metrics: TurnMetricsData;
   replyMarkdown: string | null;
   replyCreatedAt: string | null;
+  /** Recorded identity of the model that produced the final reply. */
+  replyModel: Pick<DiagnosticRequest, "model" | "modelScope"> | null;
 }
 
 /** Consecutive input in a batch and steer messages belong to the same turn. */
@@ -52,6 +54,7 @@ export function turnMetrics(path: readonly SessionRecord[], agentId: string): Tu
       replyMarkdown: reply,
       // Blocks are ordered by ordinal; the terminal record timestamps the final response, not an intermediate request or later input.
       replyCreatedAt: incomplete ? null : final.blocks.at(-1)!.record.createdAt,
+      replyModel: incomplete ? null : { model: final.model, modelScope: final.modelScope },
     }];
   });
 }

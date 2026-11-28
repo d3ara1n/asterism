@@ -987,5 +987,14 @@
   "conversation.share.selectAll": "全选",
   "conversation.share.clearSelection": "清除",
   "conversation.share.size": "{width} × {height} px",
-  "conversation.share.markdown": "Markdown"
+  "conversation.share.markdown": "Markdown",
+  "conversation.share.details": "详情",
+  "conversation.share.detailsShown": "消息详情",
+  "conversation.share.detailTime": "时间",
+  "conversation.share.detailModel": "模型",
+  "conversation.share.detailCache": "缓存命中率",
+  "conversation.share.detailSpeed": "输出速度",
+  "conversation.share.detailDuration": "耗时",
+  "conversation.share.cacheValue": "缓存命中 {value}",
+  "conversation.share.durationValue": "耗时 {value}"
 }

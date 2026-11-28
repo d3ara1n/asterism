@@ -17,7 +17,7 @@ export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "summary"; id: string; text: string }
   | { kind: "compression-summary"; id: string; text: string }
   | { kind: "compression"; id: string; status: Exclude<CompressionActivity["status"], "running"> | "completed"; details?: CompressionActivity["details"] }
-  | { kind: "turn-metrics"; id: string; inputId: string; metrics: TurnMetricsData; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null }
+  | { kind: "turn-metrics"; id: string; inputId: string; metrics: TurnMetricsData; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null; replyModel: TurnMeasurement["replyModel"] }
   | { kind: "conversation-process"; id: string; content: readonly ("text" | "thinking")[]; tools: readonly Extract<SavedBlock | ModelLiveBlock, { kind: "toolcall" }>[]; summary: ProcessSummary; open: boolean }
   | ({ kind: "notice" } & InlineFeedback);
 /** Folded items by what happened; each item counts in exactly one field, and successful tool calls appear only as tools. */
@@ -152,7 +152,7 @@ export function conversationTimeline(projection: ConversationProjection, running
   const before = new Map(summaries.map(turn => [turn.nextInputId, turn]));
   const measured = (turn: TurnMeasurement): TimelineItem => ({
     kind: "turn-metrics", id: `turn-metrics:${turn.inputId}`, inputId: turn.inputId, metrics: turn.metrics,
-    incomplete: turn.incomplete, replyMarkdown: turn.replyMarkdown, replyCreatedAt: turn.replyCreatedAt,
+    incomplete: turn.incomplete, replyMarkdown: turn.replyMarkdown, replyCreatedAt: turn.replyCreatedAt, replyModel: turn.replyModel,
   });
   const items = saved.flatMap(value => {
     const turn = value.kind === "message" ? before.get(value.id) : undefined;
