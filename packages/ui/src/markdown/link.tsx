@@ -1,6 +1,7 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { Globe } from "lucide-react";
 import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
+import { useDocumentImage } from "./document-image";
 import { parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
 import { externalWebUrl } from "../links";
@@ -29,19 +30,23 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   const url = href ? externalWebUrl(href) : null;
   if (!url) return <span>{children}</span>;
   const hint = <>{title && title !== url && <>{title}{"\n"}</>}<bdi dir="ltr" translate="no">{url}</bdi></>;
-  // Don't request an unfinished destination or make document export depend on a remote image; the globe stands in.
-  const favicon = documentMode || streaming ? null : new URL("/favicon.ico", url).href;
+  // Don't request an unfinished destination.
+  const favicon = streaming ? null : new URL("/favicon.ico", url).href;
   return <TooltipHint content={hint}><a {...props} href={url} target="_blank" rel="noopener noreferrer">
     <WebLinkLabel favicon={favicon}>{children}</WebLinkLabel>
   </a></TooltipHint>;
 }
 
 function WebLinkLabel({ favicon, children }: { favicon: string | null; children: AnchorProps["children"] }) {
+  const embedded = useDocumentImage(favicon);
   const [failedFavicon, setFailedFavicon] = useState<string | null>(null);
-  const icon = favicon && favicon !== failedFavicon
+  const globe = <Globe className="size-full text-muted-foreground" data-render-pending={embedded?.status === "pending" ? "" : undefined} />;
+  const icon = embedded
+    ? embedded.status === "ready" ? <img src={embedded.src} alt="" width={14} height={14} className="size-full" /> : globe
+    : favicon && favicon !== failedFavicon
     ? <img key={favicon} src={favicon} alt="" width={14} height={14} loading="lazy" decoding="async" referrerPolicy="no-referrer"
         className="size-full" onError={() => setFailedFavicon(favicon)} />
-    : <Globe className="size-full text-muted-foreground" />;
+    : globe;
   return <InlineLinkLabel icon={icon}>{children}</InlineLinkLabel>;
 }
 

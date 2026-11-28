@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { useI18n, useRendererApplication, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererApplication, useRendererCalls, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { Agent, type AgentMessageSender } from "@asterism-app/builtin-api/contracts";
 import { Check, ChevronDown, Copy, Download, FileText, Paperclip } from "lucide-react";
 import { toast } from "sonner";
-import { Markdown } from "@asterism-app/ui/markdown";
+import { Markdown, MarkdownDocumentImagesProvider, type MarkdownDocumentImages } from "@asterism-app/ui/markdown";
 import { BrandMark } from "@asterism-app/ui/ui/brand-mark";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
@@ -25,6 +25,7 @@ import { readConversation } from "../read-history";
 import { conversationTimeline } from "../timeline";
 import type { ConversationHistoryWindow } from "../history-window";
 import { shareImage, shareImageScale, ShareImageSizeError } from "./share-image";
+import { FetchShareImage } from "../../share-image-contract";
 import "./share.css";
 
 export interface ShareDialogProps {
@@ -59,6 +60,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
   const preview = useRef<HTMLDivElement | null>(null);
   const [frameWidth, frameRef] = useLayoutWidth();
   const [documentHeight, setDocumentHeight] = useState(0);
+  const images = useEmbeddedImages(lifetime);
 
   useEffect(() => {
     const signal = lifetime();
@@ -179,7 +181,9 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
               {chosen.length > 0
                 ? <div className="mx-auto overflow-hidden rounded-lg shadow-sm ring-1 ring-border" style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
                   <div style={{ width, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
-                    <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} />
+                    <MarkdownDocumentImagesProvider value={images}>
+                      <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} />
+                    </MarkdownDocumentImagesProvider>
                   </div>
                 </div>
                 : <Empty className="py-24"><EmptyHeader><EmptyMedia variant="icon"><FileText /></EmptyMedia>
@@ -278,6 +282,23 @@ function ShareDocumentMessage({ message, name }: { message: ShareMessage; name: 
 
 function senderIcon(sender: AgentMessageSender | null) {
   return messageAppearance[sender?.kind ?? "agent"].Icon;
+}
+
+/** Remote images fetched once per dialog, so selection changes and repeated sites reuse the same embedded data. */
+function useEmbeddedImages(lifetime: () => AbortSignal): MarkdownDocumentImages {
+  const calls = useRendererCalls();
+  return useMemo(() => {
+    const loaded = new Map<string, Promise<string>>();
+    return { load(url) {
+      let image = loaded.get(url);
+      if (!image) {
+        image = calls.invoke(FetchShareImage, { url }, { signal: lifetime() }).then(result => result.dataUrl);
+        loaded.set(url, image);
+      }
+      return image;
+    } };
+    // The lifetime accessor reads the current signal when called; its identity changes each render and must not reset the cache.
+  }, [calls]);
 }
 
 /** Content-box width of an element, tracked through resizes. */

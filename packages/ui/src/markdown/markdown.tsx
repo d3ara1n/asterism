@@ -1,7 +1,7 @@
 import { CachedMarkdown, Streamdown, type StreamdownProps } from "@lobehub/streamdown";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
-import { memo, useContext, useEffect, useId, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
@@ -10,7 +10,12 @@ import { MarkdownCode } from "./code";
 import { MarkdownLink } from "./link";
 import { markdownOptions } from "./options";
 import { rehypeScopedAnchors } from "./anchors";
-import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
+import { useDocumentImage } from "./document-image";
+
+export type { MarkdownDocumentImages } from "./presentation";
+/** Supplies embedded remote images to document presentation below it; without a provider, documents show no remote images. */
+export const MarkdownDocumentImagesProvider = MarkdownDocumentImagesContext.Provider;
 
 const components: NonNullable<StreamdownProps["components"]> = {
   a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
@@ -69,11 +74,13 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
 function MarkdownImage({ src, alt, title }: { src: string; alt: string; title?: string }) {
   const i18n = useI18n();
   const [failed, setFailed] = useState(false);
-  const documentMode = useContext(MarkdownDocumentContext);
+  const embedded = useDocumentImage(src);
+  const source = embedded ? embedded.status === "ready" ? embedded.src : null : src;
   return <TooltipHint content={title}><a href={src} target="_blank" rel="noopener noreferrer" aria-label={alt || i18n.text(markdownMessages.markdownImage)}>
-    {failed
+    {failed || embedded?.status === "failed"
       ? <span>{i18n.text(markdownMessages.markdownImageFailed)}{alt ? ` · ${alt}` : ""}</span>
-      : <img src={src} alt={alt} loading={documentMode ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
+      : source === null ? <span data-render-pending="" className="surface-tint my-2 block h-16 rounded-md" />
+      : <img src={source} alt={alt} loading={embedded ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
         className="my-2 block h-auto max-w-full rounded-md" onError={() => setFailed(true)} />}
   </a></TooltipHint>;
 }
