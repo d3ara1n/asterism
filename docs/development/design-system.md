@@ -130,7 +130,7 @@ Panel islands, such as editors and details, are non-modal and have no bottom act
 
 Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The selected item stays distinct from the focused control.
 
-A single choice among a few short options uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, radios express explained single choices, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action.
+A single choice among a few short options uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, radios express explained single choices, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action.
 
 ### Lists
 

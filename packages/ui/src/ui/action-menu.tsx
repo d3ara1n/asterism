@@ -240,6 +240,20 @@ function ActionMenuCheckboxItem(props: React.ComponentProps<typeof Dropdown.Drop
   return <Component {...props} />;
 }
 
+/**
+ * A two-state row: the identity icon keeps the shared leading column and a trailing switch-shaped indicator shows the state.
+ * The row remains the single menuitemcheckbox target; the indicator is presentation only.
+ */
+function ActionMenuToggleItem({ className, children, ...props }: React.ComponentProps<typeof Dropdown.DropdownMenuCheckboxItem>) {
+  return <ActionMenuCheckboxItem {...props}
+    className={cn("group/toggle pl-2 [&>span:first-child]:hidden [&_svg:not([class*='text-'])]:text-muted-foreground", className)}>
+    {children}
+    <span aria-hidden className="ml-auto inline-flex h-3.5 w-6 shrink-0 items-center rounded-full p-px transition-colors motion-reduce:transition-none group-data-[state=checked]/toggle:bg-primary group-data-[state=unchecked]/toggle:bg-input dark:group-data-[state=unchecked]/toggle:bg-input/80">
+      <span className="block size-3 rounded-full bg-background transition-transform motion-reduce:transition-none group-data-[state=checked]/toggle:translate-x-2.5 dark:group-data-[state=checked]/toggle:bg-primary-foreground dark:group-data-[state=unchecked]/toggle:bg-foreground" />
+    </span>
+  </ActionMenuCheckboxItem>;
+}
+
 function ActionMenuRadioGroup(props: React.ComponentProps<typeof Dropdown.DropdownMenuRadioGroup>) {
   const Component = React.useContext(MenuKindContext) === "context" ? Context.ContextMenuRadioGroup : Dropdown.DropdownMenuRadioGroup;
   return <Component {...props} />;
@@ -272,6 +286,7 @@ export {
   ActionMenuSubTrigger,
   ActionMenuSubContent,
   ActionMenuCheckboxItem,
+  ActionMenuToggleItem,
   ActionMenuRadioGroup,
   ActionMenuRadioItem,
   ActionMenuLabel,

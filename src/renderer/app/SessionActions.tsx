@@ -17,22 +17,8 @@ import { useFolders } from "../features/folders/context";
 import { FolderDialog } from "../features/folders/FolderDialog";
 import { MoveToFolderMenu } from "../features/folders/menus";
 import { toast } from "../shared/toast";
-import { ActionMenu, ActionMenuContent, ActionMenuCheckboxItem, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
+import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuToggleItem, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-
-// Two-state rows keep their identity icon in the shared leading column and show state with a trailing switch-shaped indicator.
-// The row remains the single menuitemcheckbox target; the indicator is presentation only.
-function ToggleItem({ icon, label, checked, disabled, onCheckedChange }: {
-  icon: ReactNode; label: string; checked: boolean; disabled: boolean; onCheckedChange: (checked: boolean) => void;
-}) {
-  return <ActionMenuCheckboxItem checked={checked} disabled={disabled} onCheckedChange={onCheckedChange}
-    className="group/toggle pl-2 [&>span:first-child]:hidden [&_svg:not([class*='text-'])]:text-muted-foreground">
-    {icon}{label}
-    <span aria-hidden className="ml-auto inline-flex h-3.5 w-6 shrink-0 items-center rounded-full p-px transition-colors motion-reduce:transition-none group-data-[state=checked]/toggle:bg-primary group-data-[state=unchecked]/toggle:bg-input dark:group-data-[state=unchecked]/toggle:bg-input/80">
-      <span className="block size-3 rounded-full bg-background transition-transform motion-reduce:transition-none group-data-[state=checked]/toggle:translate-x-2.5 dark:group-data-[state=checked]/toggle:bg-primary-foreground dark:group-data-[state=unchecked]/toggle:bg-foreground" />
-    </span>
-  </ActionMenuCheckboxItem>;
-}
 
 /** Session row menu: rename, folder membership, save as template, and archive; actions are independent of session navigation. */
 export function SessionActions({ sessionId, title, folderId, disabled, sleeping, renameDisabled, onRename, onArchive, onTemplateSaved, templates, completed, onCompletedChange, keepAwake, onKeepAwakeChange, children }: {
@@ -91,10 +77,10 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
         <ActionMenuItem disabled={cannotRename} onSelect={() => setRenaming(true)}>
           <Pencil />{i18n.text(appMessages.renameConversation)}…
         </ActionMenuItem>
-        <ToggleItem icon={<ListChecks />} label={i18n.text(appMessages.completed)} checked={completed} disabled={disabled || marking}
-          onCheckedChange={value => { void markCompleted(value); }} />
-        <ToggleItem icon={<Coffee />} label={i18n.text(appMessages.keepAwake)} checked={keepAwake} disabled={disabled || togglingAwake}
-          onCheckedChange={value => { void setAwake(value); }} />
+        <ActionMenuToggleItem checked={completed} disabled={disabled || marking}
+          onCheckedChange={value => { void markCompleted(value); }}><ListChecks />{i18n.text(appMessages.completed)}</ActionMenuToggleItem>
+        <ActionMenuToggleItem checked={keepAwake} disabled={disabled || togglingAwake}
+          onCheckedChange={value => { void setAwake(value); }}><Coffee />{i18n.text(appMessages.keepAwake)}</ActionMenuToggleItem>
         <MoveToFolderMenu value={folderId} disabled={disabled} onMove={target => { void move(target); }} onCreate={() => setCreatingFolder(true)} />
         <ActionMenuItem disabled={disabled || sleeping} onSelect={() => setSavingTemplate(true)}>
           <LayoutTemplate />{i18n.text(templateMessages.saveAs)}…
