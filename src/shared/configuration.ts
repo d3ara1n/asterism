@@ -135,6 +135,7 @@ export const configurationCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("languageModelProvider.save"), id: modelProviderIdSchema.nullable(), value: modelProviderSchema, authorization: z.uuid().nullable().optional() }),
   z.strictObject({ type: z.literal("languageModelProvider.oauth.start"), provider: oauthProviderIdSchema, id: z.uuid(), connectionId: modelProviderIdSchema.nullable() }),
   z.strictObject({ type: z.literal("languageModelProvider.oauth.finish"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("languageModelProvider.oauth.retry"), id: z.uuid() }),
   z.strictObject({ type: z.literal("languageModelProvider.oauth.cancel"), id: z.uuid() }),
   z.strictObject({ type: z.literal("languageModel.save"), id: modelExpressionSchema.nullable(), value: modelInputSchema }),
   z.strictObject({ type: z.literal("remove"), kind: z.enum(["languageModelProvider", "webProvider", "messaging", "languageModel"]), id: z.string().min(1).max(321) }),
@@ -179,7 +180,7 @@ export const configurationErrorSchema = z.strictObject({
   code: z.enum(["invalid_request", "not_found", "conflict", "unavailable", "internal"]), message: z.string(), display: uiTextSchema.optional(),
 });
 export const configurationResultSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true), snapshot: configurationSnapshotSchema, savedId: z.string().max(321).nullable(), parameterUpdate: modelParameterUpdateSchema.optional(), authorizationUrl: z.string().url().optional() }),
+  z.strictObject({ ok: z.literal(true), snapshot: configurationSnapshotSchema, savedId: z.string().max(321).nullable(), parameterUpdate: modelParameterUpdateSchema.optional(), authorizationUrl: z.string().url().optional(), authorizationRetry: z.literal(true).optional() }),
   z.strictObject({ ok: z.literal(false), error: configurationErrorSchema }),
 ]);
 export type ModelProvider = z.infer<typeof modelProviderSchema>;

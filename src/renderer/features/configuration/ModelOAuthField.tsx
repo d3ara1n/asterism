@@ -5,7 +5,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Field, FieldContent, FieldTitle } from "@asterism-app/ui/ui/field";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
-import { modelOAuthProviderNames, type ModelOAuthState } from "../../../shared/configuration";
+import { modelOAuthProviderNames, type ConfigurationCommand, type ModelOAuthState } from "../../../shared/configuration";
 import { errorDisplay } from "../../../shared/error-display";
 import { providersMessages as messages } from "../../messages/providers";
 import { runtime } from "../../runtime";
@@ -13,7 +13,7 @@ import { useI18n } from "../../shared/i18n";
 
 /** The draft change to the saved grant: keep it, replace it with a completed authorization, or remove it. */
 export type AuthorizationChange = { kind: "keep" } | { kind: "grant"; id: string } | { kind: "remove" };
-type AuthorizationDraft = { change: AuthorizationChange; waiting: { url: string | null } | null };
+type AuthorizationDraft = { change: AuthorizationChange; waiting: { kind: "browser"; url: string | null } | { kind: "retry" } | null };
 const keep: AuthorizationChange = { kind: "keep" };
 
 /** The value of the save command's authorization field: undefined keeps the saved grant and null removes it. */
@@ -37,19 +37,17 @@ export function useModelOAuth() {
   useEffect(() => release, [release]);
 
   const change = (next: AuthorizationChange) => { release(); setDraft({ change: next, waiting: null }); setError(null); };
-  /** Stop waiting for the browser; the previous draft change remains. */
+  /** Cancel the authorization; the previous draft change remains. */
   const stopWaiting = () => {
     if (!draft.waiting) return;
     release();
     setDraft(previous => ({ change: previous.change.kind === "grant" ? keep : previous.change, waiting: null }));
   };
   const commit = () => { attempt.current = undefined; setDraft({ change: keep, waiting: null }); };
-  const start = async (provider: OAuthProviderId, connectionId: string | null) => {
-    if (draft.waiting) return;
-    release();
-    const id = crypto.randomUUID();
+  const authorize = async (command: Extract<ConfigurationCommand, { type: "languageModelProvider.oauth.start" | "languageModelProvider.oauth.retry" }>) => {
+    const { id } = command;
     attempt.current = id;
-    setDraft(previous => ({ change: previous.change.kind === "grant" ? keep : previous.change, waiting: { url: null } }));
+    setDraft(previous => ({ change: previous.change.kind === "grant" ? keep : previous.change, waiting: { kind: "browser", url: null } }));
     setError(null);
     const fail = (message: UiText) => {
       if (attempt.current !== id) return;
@@ -58,39 +56,58 @@ export function useModelOAuth() {
       setError(message);
     };
     try {
-      const started = await runtime.configuration.execute({ type: "languageModelProvider.oauth.start", provider, id, connectionId });
+      const started = await runtime.configuration.execute(command);
       if (attempt.current !== id) return;
       if (!started.ok) { fail(errorDisplay(started.error)); return; }
       if (!started.authorizationUrl) { fail(errorMessages.unavailable); return; }
       const url = started.authorizationUrl;
-      setDraft(previous => ({ ...previous, waiting: { url } }));
+      setDraft(previous => ({ ...previous, waiting: { kind: "browser", url } }));
       window.open(url, "_blank", "noopener,noreferrer");
       const finished = await runtime.configuration.execute({ type: "languageModelProvider.oauth.finish", id });
       if (attempt.current !== id) return;
       if (!finished.ok) { fail(errorDisplay(finished.error)); return; }
+      if (finished.authorizationRetry) {
+        setDraft(previous => ({ ...previous, waiting: { kind: "retry" } }));
+        return;
+      }
       setDraft({ change: { kind: "grant", id }, waiting: null });
     } catch {
       fail(errorMessages.unavailable);
     }
   };
-  return { draft, error, start, stopWaiting, change, commit };
+  const start = (provider: OAuthProviderId, connectionId: string | null) => {
+    if (draft.waiting) return;
+    release();
+    return authorize({ type: "languageModelProvider.oauth.start", provider, connectionId, id: crypto.randomUUID() });
+  };
+  const retry = () => {
+    const id = attempt.current;
+    if (id && draft.waiting?.kind === "retry") return authorize({ type: "languageModelProvider.oauth.retry", id });
+  };
+  return { draft, error, start, retry, stopWaiting, change, commit };
 }
 
 /** One account row: the status the connection will have after saving, with the action that edits it. */
-export function ModelOAuthField({ provider, state, draft, error, onConnect, onStopWaiting, onChange }: {
+export function ModelOAuthField({ provider, state, draft, error, onConnect, onRetry, onStopWaiting, onChange }: {
   provider: OAuthProviderId; state: ModelOAuthState | undefined; draft: AuthorizationDraft; error: UiText | null;
-  onConnect(): void; onStopWaiting(): void; onChange(change: AuthorizationChange): void;
+  onConnect(): void; onRetry(): void; onStopWaiting(): void; onChange(change: AuthorizationChange): void;
 }) {
   const i18n = useI18n();
   const name = modelOAuthProviderNames[provider];
   const connect = (label: string) => <Button type="button" variant="outline" size="sm" onClick={onConnect}>{label}</Button>;
   const undo = <Button type="button" variant="ghost" size="sm" onClick={() => onChange(keep)}>{i18n.text(messages.oauthUndo)}</Button>;
-  const [tone, status, actions]: [StatusTone, UiText, ReactNode] = draft.waiting
+  const cancel = <Button type="button" variant="ghost" size="sm" onClick={onStopWaiting}>{i18n.text(commonMessages.cancel)}</Button>;
+  const [tone, status, actions]: [StatusTone, UiText, ReactNode] = draft.waiting?.kind === "retry"
+    ? ["warning", messages.oauthRetryNeeded, <>
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>{i18n.text(messages.oauthRetry)}</Button>
+      {cancel}
+    </>]
+    : draft.waiting?.kind === "browser"
     ? ["progress", messages.oauthWaiting, <>
       {draft.waiting.url && <Button type="button" variant="outline" size="sm" asChild>
         <a href={draft.waiting.url} target="_blank" rel="noopener noreferrer">{i18n.text(messages.oauthReopen)}</a>
       </Button>}
-      <Button type="button" variant="ghost" size="sm" onClick={onStopWaiting}>{i18n.text(commonMessages.cancel)}</Button>
+      {cancel}
     </>]
     : draft.change.kind === "grant" ? ["success", messages.oauthNeedsSave, undo]
       : draft.change.kind === "remove" ? ["neutral", messages.oauthRemovesOnSave, <>{undo}{connect(i18n.formatMessage(messages.oauthConnect, { provider: name }))}</>]

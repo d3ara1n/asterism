@@ -266,7 +266,8 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
       <EditorSection title={i18n.formatMessage(providersMessages.connection)}><FieldGroup>
         <ProviderSettingFields settings={fields} values={values} onValue={setField} />
         {oauthProvider && <ModelOAuthField provider={oauthProvider} state={oauthState} draft={oauth.draft} error={oauth.error}
-          onConnect={() => void oauth.start(oauthProvider, id)} onStopWaiting={oauth.stopWaiting} onChange={oauth.change} />}
+          onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
+          onStopWaiting={oauth.stopWaiting} onChange={oauth.change} />}
       </FieldGroup></EditorSection>
       {canEditModelProviderField(value, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset></form>

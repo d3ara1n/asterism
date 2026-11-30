@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { OAuthProviderId } from "@asterism-app/sdk/contracts";
 import { applicationBrand, applicationStorage } from "../shared/application.ts";
 import type { CredentialProtection } from "../shared/credential-protection.ts";
+import { modelOAuthMessages as messages } from "../shared/model-oauth-messages.ts";
 import { ConfigurationError } from "./errors.ts";
 
 const issuer = "https://auth.openai.com";
@@ -20,31 +21,47 @@ const grantSchema = z.object({
 export type OAuthGrant = z.infer<typeof grantSchema>;
 const unavailable = (message: string) => new ConfigurationError("unavailable", message);
 export class OAuthReauthorization extends Error {}
+class AuthorizationCodeRejected extends ConfigurationError {}
 const tokensSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1),
   expires_in: z.number().positive(), scope: z.string().optional(), id_token: z.string().optional(), token_type: z.string() });
+const safeOAuthCodes = new Set([
+  "access_denied", "interaction_required", "invalid_client", "invalid_grant", "invalid_request", "invalid_scope",
+  "login_required", "server_error", "temporarily_unavailable", "unauthorized_client", "unsupported_grant_type",
+  "unsupported_response_type",
+]);
+
+function oauthFailure(stage: keyof typeof messages, details: { status?: number; code?: string | null } = {}) {
+  const { status, code } = details;
+  // Only log fixed stages, HTTP statuses, and allowlisted codes, never callback parameters or provider messages.
+  console.warn(`ChatGPT OAuth failed: stage=${stage}${status === undefined ? "" : ` status=${status}`}${code && safeOAuthCodes.has(code) ? ` code=${code}` : ""}`);
+  const Failure = stage === "tokenRejected" && code === "invalid_grant" ? AuthorizationCodeRejected : ConfigurationError;
+  return new Failure("unavailable", messages[stage].defaultMessage, messages[stage]);
+}
 
 async function exchange(parameters: Record<string, string>, signal: AbortSignal) {
   const response = await fetch(`${issuer}/api/accounts/oauth/token`, {
     method: "POST", body: new URLSearchParams({ ...parameters, resource }), signal, redirect: "error",
-  }).catch(() => { signal.throwIfAborted(); throw unavailable("Could not reach the authorization service."); });
-  const body: unknown = await response.json().catch(() => null);
+  }).catch(() => { signal.throwIfAborted(); throw oauthFailure("tokenUnreachable"); });
+  const body: unknown = await response.json().catch(() => { signal.throwIfAborted(); return null; });
+  const status = response.status;
   if (!response.ok) {
     const error = z.object({ error: z.string() }).safeParse(body);
     if (parameters.grant_type === "refresh_token" && error.success && ["invalid_grant", "invalid_refresh_token", "token_expired",
       "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"].includes(error.data.error)) throw new OAuthReauthorization();
-    throw unavailable("The authorization service rejected the token request.");
+    throw oauthFailure("tokenRejected", { status, code: error.data?.error });
   }
   const parsed = tokensSchema.safeParse(body);
-  if (!parsed.success || parsed.data.token_type.toLowerCase() !== "bearer") throw unavailable("The authorization service returned invalid credentials.");
+  if (!parsed.success || parsed.data.token_type.toLowerCase() !== "bearer") throw oauthFailure("tokenInvalid", { status });
   if ((parameters.grant_type === "authorization_code" || parsed.data.scope !== undefined)
       && !parsed.data.scope?.split(/\s+/u).includes("chatgpt.tokens.use.direct")) {
     if (parameters.grant_type === "refresh_token") throw new OAuthReauthorization();
-    throw unavailable("The account did not grant ChatGPT plan usage.");
+    throw oauthFailure("planNotGranted", { status });
   }
   return parsed.data;
 }
 
 async function verifyIdentity(token: string | undefined, clientId: string, nonce: string, signal: AbortSignal): Promise<string> {
+  let status: number | undefined;
   try {
     const parts = token?.split(".");
     if (parts?.length !== 3) throw new Error();
@@ -52,6 +69,7 @@ async function verifyIdentity(token: string | undefined, clientId: string, nonce
     const json = (value: string): unknown => JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
     const { kid } = z.object({ alg: z.literal("RS256"), kid: z.string() }).parse(json(head));
     const response = await fetch(`${issuer}/.well-known/jwks.json`, { signal, redirect: "error" });
+    status = response.status;
     if (!response.ok) throw new Error();
     const { keys } = z.object({ keys: z.array(z.looseObject({ kid: z.string().optional(), kty: z.string() })) }).parse(await response.json());
     const jwk = keys.find(key => key.kid === kid && key.kty === "RSA");
@@ -62,7 +80,7 @@ async function verifyIdentity(token: string | undefined, clientId: string, nonce
     if (!audience.includes(clientId) || claims.exp * 1000 <= Date.now()
         || ((audience.length > 1 || claims.azp !== undefined) && claims.azp !== clientId)) throw new Error();
     return claims.sub;
-  } catch { signal.throwIfAborted(); throw unavailable("The authorization service identity could not be verified."); }
+  } catch { signal.throwIfAborted(); throw oauthFailure("identityUnverified", { status }); }
 }
 
 function hostId(root: string) {
@@ -80,7 +98,10 @@ function tokenGrant(tokens: z.infer<typeof tokensSchema>, clientId: string, subj
   return { clientId, subject, accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: Date.now() + tokens.expires_in * 1000 };
 }
 
-async function startChatGPT(root: string, previous: OAuthGrant | null, signal: AbortSignal) {
+type Registration = { clientId: string; subject?: string };
+type AuthorizationResult = { kind: "grant"; grant: OAuthGrant } | { kind: "retry"; registration: Registration };
+
+async function startChatGPT(root: string, previous: Registration | null, signal: AbortSignal, canRetry: boolean) {
   const identifier = hostId(root), state = randomUUID(), nonce = randomUUID(), verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   let resolve!: (params: URLSearchParams) => void;
@@ -95,35 +116,54 @@ async function startChatGPT(root: string, previous: OAuthGrant | null, signal: A
       return;
     }
     response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" })
-      .end("Authorization response received. Return to Asterism. / 已收到授权响应，请返回星图。");
+      .end("Authorization response received. Return to Asterism to see the result.\n已收到授权响应。请返回星图查看授权结果。");
     resolve(url.searchParams);
   });
-  const abort = () => reject(unavailable("Authorization was cancelled or timed out."));
+  const abort = () => reject(signal.reason);
   const finish = callback.finally(() => { signal.removeEventListener("abort", abort); server.close(); });
   void finish.catch(() => {});
   try {
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
     signal.throwIfAborted();
     signal.addEventListener("abort", abort, { once: true });
-  } catch { reject(unavailable("The local authorization callback could not be opened.")); throw unavailable("The local authorization callback could not be opened."); }
+  } catch {
+    const failure = signal.aborted ? signal.reason : oauthFailure("callbackUnavailable");
+    reject(failure);
+    throw failure;
+  }
   const address = server.address();
-  if (!address || typeof address === "string") throw unavailable("The local authorization callback is unavailable.");
+  if (!address || typeof address === "string") {
+    const failure = oauthFailure("callbackUnavailable");
+    reject(failure);
+    throw failure;
+  }
   const redirect = `http://127.0.0.1:${address.port}${path}`;
   const returning = previous?.clientId;
   const query = new URLSearchParams({ client_id: returning ?? initialClient, ext_agent_host_id: identifier,
     response_type: "code", redirect_uri: redirect, state, nonce, code_challenge: challenge, code_challenge_method: "S256",
     scope: scopes, resource, ...(!returning && { agent_name_hint: applicationBrand.en }) });
-  return { url: `${issuer}/api/accounts/authorize?${query}`, grant: finish.then(async parameters => {
+  return { url: `${issuer}/api/accounts/authorize?${query}`, result: finish.then(async (parameters): Promise<AuthorizationResult> => {
     signal.throwIfAborted();
+    if (parameters.has("error")) {
+      const code = parameters.get("error");
+      throw oauthFailure(code === "access_denied" ? "callbackDenied" : "callbackRejected", { code });
+    }
     const code = parameters.get("code"), issued = parameters.get("client_id");
     const client = returning ?? issued;
-    if (!code || parameters.has("error") || !client || client === initialClient || (returning && issued && issued !== returning)) {
-      throw unavailable("Authorization was denied or the response was invalid.");
+    if (!code || !client || client === initialClient || (returning && issued && issued !== returning)) {
+      throw oauthFailure("callbackInvalid");
     }
-    const tokens = await exchange({ grant_type: "authorization_code", client_id: client, code, code_verifier: verifier, redirect_uri: redirect }, signal);
+    let tokens: Awaited<ReturnType<typeof exchange>>;
+    try {
+      tokens = await exchange({ grant_type: "authorization_code", client_id: client, code, code_verifier: verifier, redirect_uri: redirect }, signal);
+    } catch (error) {
+      // The code is single-use. A fresh authorization can reuse the client already registered for this operation.
+      if (canRetry && error instanceof AuthorizationCodeRejected) return { kind: "retry", registration: { clientId: client, subject: previous?.subject } };
+      throw error;
+    }
     const subject = await verifyIdentity(tokens.id_token, client, nonce, signal);
-    if (previous && previous.subject !== subject) throw unavailable("The signed-in account does not match this connection.");
-    return tokenGrant(tokens, client, subject);
+    if (previous?.subject !== undefined && previous.subject !== subject) throw oauthFailure("accountMismatch");
+    return { kind: "grant", grant: tokenGrant(tokens, client, subject) };
   }) };
 }
 
@@ -136,7 +176,10 @@ const implementations = {
   },
 } satisfies Record<OAuthProviderId, { start: typeof startChatGPT; refresh(grant: OAuthGrant, signal: AbortSignal): Promise<OAuthGrant> }>;
 
-type Attempt = { provider: OAuthProviderId; connectionId: string | null; controller: AbortController; grant?: Promise<OAuthGrant> };
+type Attempt = {
+  provider: OAuthProviderId; connectionId: string | null; controller: AbortController; timeout: AbortSignal;
+  phase: { kind: "opening" } | { kind: "authorizing"; result: Promise<AuthorizationResult> } | { kind: "retry"; registration: Registration };
+};
 
 /** Never persists an attempt. Only a completed grant can become a saved connection value. */
 export class ModelOAuth {
@@ -147,29 +190,56 @@ export class ModelOAuth {
   async start(id: string, provider: OAuthProviderId, connectionId: string | null, previous: string | undefined) {
     if (!this.protection) throw unavailable("Protected credential storage is unavailable.");
     if (this.attempts.has(id)) throw unavailable("This authorization is already in progress.");
-    const controller = new AbortController();
-    const attempt: Attempt = { controller, provider, connectionId };
-    this.attempts.set(id, attempt);
     const timeout = AbortSignal.timeout(5 * 60_000);
-    const signal = AbortSignal.any([this.shutdown, controller.signal, timeout]);
+    const attempt: Attempt = { controller: new AbortController(), timeout, provider, connectionId, phase: { kind: "opening" } };
+    this.attempts.set(id, attempt);
     // Release an abandoned attempt even if the editor disappears without cancelling it.
     timeout.addEventListener("abort", () => this.cancel(id), { once: true });
+    return this.open(id, attempt, previous ? this.read(previous) : null, true);
+  }
+  async retry(id: string) {
+    const attempt = this.attempts.get(id);
+    if (attempt?.phase.kind !== "retry") throw oauthFailure("attemptUnavailable");
+    return this.open(id, attempt, attempt.phase.registration, false);
+  }
+  private async open(id: string, attempt: Attempt, previous: Registration | null | Promise<Registration>, canRetry: boolean) {
+    const { controller, timeout, provider } = attempt;
+    const signal = AbortSignal.any([this.shutdown, controller.signal, timeout]);
+    const failure = (error: unknown) => timeout.aborted && error === signal.reason ? oauthFailure("timedOut")
+      : signal.aborted && error === signal.reason ? unavailable("Authorization was cancelled.") : error;
+    attempt.phase = { kind: "opening" };
     try {
-      const started = await implementations[provider].start(this.root, previous ? await this.read(previous) : null, signal);
-      attempt.grant = started.grant;
-      void started.grant.catch(() => {});
+      const started = await implementations[provider].start(this.root, await previous, signal, canRetry);
+      const result = started.result.catch(error => { throw failure(error); });
+      void result.catch(() => {});
+      attempt.phase = { kind: "authorizing", result };
       return started.url;
-    } catch (error) { this.cancel(id); throw error; }
+    } catch (error) {
+      const reported = failure(error);
+      this.cancel(id);
+      throw reported;
+    }
   }
   async finish(id: string) {
-    const grant = this.attempts.get(id)?.grant;
-    if (!grant) throw unavailable("The authorization attempt is unavailable.");
-    try { await grant; } catch (error) { this.cancel(id); throw error; }
+    const attempt = this.attempts.get(id);
+    if (attempt?.phase.kind === "retry") return "retry";
+    if (attempt?.phase.kind !== "authorizing") throw oauthFailure("attemptUnavailable");
+    try {
+      const result = await attempt.phase.result;
+      attempt.controller.signal.throwIfAborted();
+      if (result.kind === "retry") {
+        attempt.phase = result;
+        return "retry";
+      }
+      return "authorized";
+    } catch (error) { this.cancel(id); throw error; }
   }
   async savedValue(id: string, provider: OAuthProviderId, connectionId: string | null) {
     const attempt = this.attempts.get(id);
-    if (!attempt?.grant || attempt.provider !== provider || attempt.connectionId !== connectionId) throw unavailable("The authorization attempt is unavailable.");
-    const grant = await this.protect(await attempt.grant);
+    if (attempt?.phase.kind !== "authorizing" || attempt.provider !== provider || attempt.connectionId !== connectionId) throw oauthFailure("attemptUnavailable");
+    const result = await attempt.phase.result;
+    if (result.kind !== "grant") throw oauthFailure("attemptUnavailable");
+    const grant = await this.protect(result.grant);
     attempt.controller.signal.throwIfAborted();
     return grant;
   }
