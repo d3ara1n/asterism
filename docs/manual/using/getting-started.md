@@ -37,3 +37,5 @@ A plugin can also provide shortcuts that work only when one of its views has foc
 Before setting work aside, make the current decision, unresolved questions, and next step clear. Keep durable agreements in material you can revisit rather than relying on the Agent to infer them from a long exchange.
 
 Navigating away from a session is not a stop instruction. Decide explicitly whether work should continue unattended. When returning, distinguish the saved conversation from the current state of files and services, especially if they may have changed elsewhere.
+
+Closing the main window does not quit Asterism on macOS or when the system tray is available on Windows or Linux. The window is released while the background runtime stays active. On macOS, reopen the window from the Dock. On Windows and Linux, choose **Open Main Window** from the tray menu or launch Asterism again from the desktop launcher. Some Linux desktops do not display tray icons; the launcher still reopens the window if the application is running. To stop the background runtime, explicitly quit Asterism.

@@ -28,7 +28,7 @@ export function readLanguage(): LanguageState {
   return { preference, ...resolveLanguage(preference, app.getPreferredSystemLanguages()) };
 }
 
-export function serveLanguage(window: BrowserWindow, trusted: (event: Electron.IpcMainInvokeEvent) => boolean): () => void {
+export function serveLanguage(window: BrowserWindow, trusted: (event: Electron.IpcMainInvokeEvent) => boolean, preferenceChanged: () => void): () => void {
   ipcMain.removeHandler(languageGetChannel);
   ipcMain.removeHandler(languageSetChannel);
   const refresh = () => {
@@ -41,6 +41,7 @@ export function serveLanguage(window: BrowserWindow, trusted: (event: Electron.I
     if (parsed.success) {
       readLanguage();
       store?.set("preference", parsed.data);
+      preferenceChanged();
     }
     refresh();
     return readLanguage();

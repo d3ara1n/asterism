@@ -2,7 +2,7 @@ import { serveRendererDocument } from "./renderer-document.ts";
 import { pluginArtifactRoot } from "../plugins/protocol-roots.ts";
 import { hostModuleSource } from "../shared/public-modules.ts";
 import { pathWithin } from "../storage/paths.ts";
-import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, powerMonitor, protocol, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, net, powerMonitor, protocol, session, shell, Tray } from "electron";
 import { randomUUID } from "node:crypto";
 import { externalWebUrl } from "@asterism-app/ui/links";
 import { mkdirSync } from "node:fs";
@@ -40,6 +40,7 @@ import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesS
 
 const here = dirname(fileURLToPath(import.meta.url));
 let window: BrowserWindow | null = null;
+let tray: Tray | null = null;
 let quitting = false;
 /** Only the final handoff may pass before-quit while cleanup is in progress. */
 let quitAllowed = false;
@@ -133,9 +134,44 @@ function requestQuit(restart = false, installUpdate = false): Promise<boolean> {
   return quitRequest;
 }
 
-/** App icon file: packaged builds read extraResource from resources; development uses repository assets/icon. */
+/** Packaged builds read standalone icon files from resources; development uses repository assets/icon. */
 function applicationIconFile(name: string): string {
   return app.isPackaged ? join(process.resourcesPath, name) : join(here, "../../assets/icon", name);
+}
+
+function openMainWindow(): void {
+  if (!app.isReady() || quitting || quitRequest) return;
+  if (!window) { createWindow(); return; }
+  if (window.isMinimized()) window.restore();
+  window.focus();
+}
+
+function refreshTrayMenu(): void {
+  if (!tray) return;
+  const locale = readLanguage().locale;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: startupText(startupMessages.trayOpenMainWindow, () => locale), click: openMainWindow },
+    { type: "separator" },
+    { label: startupText(startupMessages.quitConfirm, () => locale), click: () => { void requestQuit(); } },
+  ]));
+}
+
+function createTray(): void {
+  if (process.platform !== "win32" && process.platform !== "linux") return;
+  try {
+    const windows = process.platform === "win32";
+    const image = nativeImage.createFromPath(applicationIconFile(windows ? "asterism.ico" : "asterism-full.png"));
+    if (image.isEmpty()) throw new Error("The tray icon is unavailable.");
+    tray = new Tray(windows ? image : image.resize({ width: 32 }));
+    tray.setToolTip(applicationBrand.en);
+    refreshTrayMenu();
+    // Linux desktops interpret tray activation differently; the menu is the common entry point.
+    if (windows) tray.on("click", openMainWindow);
+  } catch (error) {
+    tray?.destroy();
+    tray = null;
+    console.error("The tray could not be initialized; closing the window will quit the application.", error);
+  }
 }
 
 function createWindow(): void {
@@ -163,7 +199,8 @@ function createWindow(): void {
   current.on("close", event => {
     if (quitAllowed) return;
     if (quitRequest || quitting) { event.preventDefault(); return; }
-    if (process.platform === "darwin") return;
+    // The native close path checks unsaved views and destroys the renderer without stopping the runtime.
+    if (process.platform === "darwin" || tray) return;
     event.preventDefault();
     requestQuit();
   });
@@ -289,7 +326,7 @@ function createWindow(): void {
   publishDesktopWindow = desktopWindow.publish;
   const stopPreferences = servePreferences(trusted);
   const stopCrashReports = crashReports.serve(trusted);
-  const stopLanguage = serveLanguage(current, trusted);
+  const stopLanguage = serveLanguage(current, trusted, refreshTrayMenu);
   let stopUpdates = () => {};
   let stopNetwork = () => {};
   // Reapply settings and notify loaded pages if host storage becomes ready after the window appears.
@@ -420,6 +457,7 @@ const startup = new StartupCoordinator({
   showWindow: () => { if (!quitting && !quitRequest && !window) createWindow(); },
   settingsReady: () => {
     enableSettings();
+    refreshTrayMenu();
     network = new ApplicationNetwork();
     try { updates = new ApplicationUpdates(); } catch (error) { console.error("Update settings could not be opened.", error); }
     connectSettings?.();
@@ -439,7 +477,7 @@ if (!app.requestSingleInstanceLock()) {
   let logClosed = false;
   // Final quit follows resource cleanup and window closure; cancelled exits leave logging active.
   app.on("will-quit", event => {
-    if (logClosed) return;
+    if (logClosed) { tray?.destroy(); tray = null; return; }
     event.preventDefault();
     if (logClosing) return;
     logClosing = true;
@@ -452,12 +490,7 @@ if (!app.requestSingleInstanceLock()) {
   const sessionRoot = join(dataRoot, applicationStorage.chromiumDirectory);
   mkdirSync(sessionRoot, { recursive: true });
   app.setPath("sessionData", sessionRoot);
-  app.on("second-instance", () => {
-    if (quitting || quitRequest) return;
-    if (process.platform === "darwin" && !window && app.isReady()) createWindow();
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
-  });
+  app.on("second-instance", openMainWindow);
   app.whenReady().then(async () => {
     if (quitting || quitRequest) return;
     powerMonitor.on("resume", () => runtime.resume());
@@ -470,10 +503,11 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
       permitted(contents, permission, details.isMainFrame));
     servePluginArtifacts(dataRoot);
+    createTray();
     // Development runs have no application bundle icon; explicitly use the production icon in the Dock.
     if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(applicationIconFile("asterism.png"));
     app.on("activate", () => {
-      if (!quitting && !quitRequest && BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!window) openMainWindow();
     });
     await startup.run();
   }).catch(error => {
@@ -483,7 +517,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    if (process.platform !== "darwin" && !tray) app.quit();
   });
   app.on("before-quit", event => {
     if (quitAllowed) return;

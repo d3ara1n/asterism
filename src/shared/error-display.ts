@@ -9,6 +9,7 @@ export const startupMessages = pluginNamespace("asterism.host").messages("en", d
   quitConfirm: { id: "shutdown.confirm", defaultMessage: "Quit" },
   quitCancel: { id: "shutdown.cancel", defaultMessage: "Cancel" },
   quitFailed: { id: "shutdown.failed", defaultMessage: "Asterism could not finish quitting. Try quitting again; the logs contain more details." },
+  trayOpenMainWindow: { id: "tray.openMainWindow", defaultMessage: "Open Main Window" },
   windowLoadFailed: { id: "startup.windowLoadFailed", defaultMessage: "The application window could not be loaded." },
   data: { id: "startup.data", defaultMessage: "Upgrading your data…" },
   dataCheck: { id: "startup.dataCheck", defaultMessage: "Checking your data…" },

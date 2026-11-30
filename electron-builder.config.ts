@@ -41,7 +41,10 @@ const config: Configuration = {
     notarize: false,
   },
   dmg: { sign: false },
-  win: { target: ["nsis"], icon: "assets/icon/asterism.ico", verifyUpdateCodeSignature: false },
+  win: {
+    target: ["nsis"], icon: "assets/icon/asterism.ico", verifyUpdateCodeSignature: false,
+    extraResources: [{ from: "assets/icon/asterism.ico", to: "asterism.ico" }],
+  },
   nsis: { oneClick: false, allowToChangeInstallationDirectory: true, perMachine: false, differentialPackage: false, include: "scripts/windows/installer.nsh" },
   linux: { target: ["AppImage"], icon: "assets/icon/asterism.png", category: "Utility" },
 };
