@@ -71,15 +71,15 @@ test('nested helpers record only used realm-specific peer requests; public-only 
   const root = await fixture(t);
   await manifest(root, 'fixture.public', { public: { runtime: ['@fixture/api/runtime'], renderer: ['@fixture/api/renderer'] } }, {
     name: '@fixture/api', exports: { './runtime': './runtime.ts', './renderer': './renderer.ts' },
-    peerDependencies: { '@other/api': '*', '@unused/api': '*', zod: '*', react: '*', '@asterism-app/sdk': '*', 'radix-ui': '*' },
+    peerDependencies: { '@other/api': '*', '@unused/api': '*', zod: '*', react: '*', '@asterism-app/sdk': '*', '@asterism-app/ui': '*', 'radix-ui': '*' },
   });
   await put(root, 'runtime.ts', 'export * from "./runtime-helper.ts"; throw new Error("Never execute at build time");');
   await put(root, 'runtime-helper.ts', 'export { external } from "@other/api/contracts"; export { z } from "zod"; export { definePlugin } from "@asterism-app/sdk/runtime";');
   await put(root, 'renderer.ts', 'export * from "./renderer-helper.ts"; throw new Error("Never execute at build time");');
-  await put(root, 'renderer-helper.ts', 'export { Tooltip } from "radix-ui"; export { external } from "@other/api/renderer"; export { createElement } from "react";');
+  await put(root, 'renderer-helper.ts', 'export { Button } from "@asterism-app/ui/ui/button"; export { Tooltip } from "radix-ui"; export { external } from "@other/api/renderer"; export { createElement } from "react";');
   const result = await buildPlugin({ root });
   assert.deepEqual(result.artifact.imports.runtime, ['@asterism-app/sdk/runtime', '@other/api/contracts', 'zod']);
-  assert.deepEqual(result.artifact.imports.renderer, ['@other/api/renderer', 'radix-ui', 'react']);
+  assert.deepEqual(result.artifact.imports.renderer, ['@asterism-app/ui/ui/button', '@other/api/renderer', 'radix-ui', 'react']);
   assert.equal(result.artifact.runtime, undefined);
   assert.equal(result.artifact.renderer, undefined);
   assert.deepEqual(Object.keys(result.artifact.public.runtime), ['@fixture/api/runtime']);

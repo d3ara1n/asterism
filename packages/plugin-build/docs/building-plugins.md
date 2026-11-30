@@ -8,16 +8,16 @@ Compile plugin-owned implementation and public declarations together within thei
 
 ## Declare application-supplied modules as peers
 
-The application supplies one instance of these modules to every plugin in a realm. Declare each package in `peerDependencies`; the builder keeps the import external and rejects a private copy, including one declared as an ordinary dependency.
+The table lists the modules the application supplies as public plugin interfaces. When your plugin source imports one, declare its package in `peerDependencies` (for example, `motion` for `motion/react`). The builder rejects a direct import without that peer declaration.
 
 | Realm | Modules |
 | --- | --- |
 | Backend | `zod`, `@asterism-app/sdk/contracts`, `@asterism-app/sdk/runtime` |
 | Renderer | `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `react-intl`, `zod`, `@asterism-app/sdk/contracts`, `@asterism-app/sdk/renderer`, `motion/react`, `sonner`, `radix-ui` |
 
-Only these specifiers are shared. Other subpaths of the same packages are not supplied. The application's major version of each package is part of its plugin interface; declare a compatible peer range. A shared module that a newer application adds is available only to plugins loaded by that application, and an artifact that imports it fails to load in an older one. Artifacts built earlier keep their private copies and still load.
+Use the exact specifier listed for the realm; other subpaths of these packages are not supplied. The application's major version of each package is part of its plugin interface; declare a compatible peer range. A shared module that a newer application adds is available only to plugins loaded by that application, and an artifact that imports it fails to load in an older one. Artifacts built earlier keep their private copies and still load.
 
-Shared modules keep application-wide state single. Radix primitives from `radix-ui` share the application's layer stack, so a plugin's popover, menu, or dialog cooperates with the application's dialogs for outside clicks, Escape, and focus, and plugin tooltips follow the application's tooltip provider. Import Radix through `radix-ui` rather than its separate `@radix-ui/react-*` packages; those, including copies inside other libraries, stay private to the plugin and keep a separate layer stack.
+If a component library imports `radix-ui`, declare `radix-ui` as a peer of your plugin even if your own code never imports it. The builder then leaves the library's `radix-ui` import external, so its popovers use the application's layer stack and its tooltips use the application's tooltip provider. Without that peer, the builder can bundle a private Radix instance instead. The peer only matches `radix-ui`: it does not redirect imports from `@radix-ui/react-*` or replace Radix code already bundled into a library.
 
 ## Deliver and verify the same package
 
