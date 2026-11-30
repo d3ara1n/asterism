@@ -4,7 +4,7 @@ import { ArrowUp, ScanSearch, Square, X } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
 import { Message, MessageContent } from "@asterism-app/ui/ui/message";
 import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
@@ -41,10 +41,7 @@ export function PeekPanel({ conversation, ready, onClose }: { conversation: Peek
       <Button variant="ghost" size="icon-sm" aria-label={i18n.text(uiMessages.close)} onClick={onClose}><X /></Button>
     </div>
     {turns.length === 0
-      ? <Empty className="p-6"><EmptyHeader>
-        <EmptyMedia variant="icon"><ScanSearch /></EmptyMedia>
-        <EmptyTitle className="type-label">{i18n.text(messages.question)}</EmptyTitle>
-      </EmptyHeader></Empty>
+      ? <EmptyState className="p-6" icon={<ScanSearch />} label={i18n.text(messages.question)} />
       : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <PeekTimeline turns={turns} />
       </MessageScrollerProvider>}

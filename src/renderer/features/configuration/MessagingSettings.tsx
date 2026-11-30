@@ -6,7 +6,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { FieldGroup } from "@asterism-app/ui/ui/field";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Empty, EmptyContent, EmptyHeader, EmptyDescription, EmptyMedia } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
 import { Switch } from "@asterism-app/ui/ui/switch";
 import { useI18n } from "../../shared/i18n";
@@ -43,11 +43,8 @@ export function MessagingSettings() {
     action={<Button size="sm" disabled={!types.length} onClick={event => open(null, event.currentTarget)}>
       <Plus data-icon="inline-start" />{i18n.text(messages.add)}
     </Button>}>
-    {snapshot && !connections.length ? <Empty className="surface-group">
-      <EmptyHeader><EmptyMedia variant="icon"><MessageSquare /></EmptyMedia><EmptyDescription>{i18n.text(messages.empty)}</EmptyDescription></EmptyHeader>
-      {types.length > 0 && <EmptyContent><Button size="sm" variant="outline" onClick={event => open(null, event.currentTarget)}>
-        <Plus data-icon="inline-start" />{i18n.text(messages.add)}</Button></EmptyContent>}
-    </Empty> : <ItemGroup className="surface-group overflow-clip">{connections.map((connection, index) => {
+    {snapshot && !connections.length ? <EmptyState className="surface-group" icon={<MessageSquare />} label={i18n.text(messages.empty)} />
+      : <ItemGroup className="surface-group overflow-clip">{connections.map((connection, index) => {
       const type = types.find(type => type.id === connection.providerId);
       const platform = type ? i18n.text(type.label) : i18n.text(messages.unavailable);
       // The registry reports an error only while a failure is retried or terminal, so its presence decides the details line.
@@ -95,8 +92,7 @@ function MessagingCreation() {
       onPick: () => setProviderId(type.id) };
   });
   return <ServicePicker title={i18n.text(messages.add)} hint={i18n.text(messages.choosePlatform)} groups={choices.length ? [{ key: "all", choices }] : []}
-    empty={<Empty><EmptyHeader><EmptyMedia variant="icon"><MessageSquare /></EmptyMedia>
-      <EmptyDescription>{i18n.text(messages.noPlatforms)}</EmptyDescription></EmptyHeader></Empty>} />;
+    empty={<EmptyState icon={<MessageSquare />} label={i18n.text(messages.noPlatforms)} />} />;
 }
 
 type MessagingEditorTarget = { connectionId: string } | { providerId: string };

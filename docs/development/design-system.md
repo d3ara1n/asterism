@@ -135,7 +135,15 @@ A choice among a few short options, whether a view or mode in a toolbar or a for
 
 An openable list row is one visual surface. Its primary button fills the row and holds the title, media, descriptions, and passive status. Menus, switches, status popovers, and drag handles are sibling controls with their own hit areas and focus. Hidden actions appear on row hover or visible keyboard focus and stay while their menu is open or their action is busy; retained pointer focus alone does not keep them visible.
 
-An island whose whole content is a list uses the shared panel list body flush in a fill-layout panel: rows keep a small inset so fills stay inside the sheet, row text aligns with the panel title, hairlines separate rows, and the title bar carries the count. Empty, loading, failed, and no-match states replace the list with one centered icon and short label, plus a recovery action where one exists. Rows that open details end in a chevron and keep the selected tone while their island is open; rows whose operations finish in place carry those operations as row actions.
+An island whose whole content is a list uses the shared panel list body flush in a fill-layout panel: rows keep a small inset so fills stay inside the sheet, row text aligns with the panel title, hairlines separate rows, and the title bar carries the count. Empty, loading, failed, and no-match states replace the list with an empty state. Rows that open details end in a chevron and keep the selected tone while their island is open; rows whose operations finish in place carry those operations as row actions.
+
+### Empty states
+
+Absent content, whether a list with no items, a view still loading, a read that failed, a search with no match, or content that cannot be shown, uses the shared empty state wherever it appears: one muted icon above one short line of muted body text, centered where the content would be. The line says what will appear here or how it gets here, such as "Add a connection to start using models.", rather than announcing absence in a heading such as "No connections". A file or record that cannot be shown may add a second fact, such as its size and the reason.
+
+An empty state carries an action only when it is the way forward and is not already in view: a retry after a failure, or a destination elsewhere, such as opening settings from a card. An add action that the section header, title bar, or card actions already show is not repeated inside the empty state.
+
+Placement follows the container. In a settings section the empty state takes the list's place on the group tone; in a list panel, card, or dialog it fills the content area with the container's padding. Titled page-level states, such as a workbench read failure or usage statistics without data, are page states rather than empty states.
 
 ### Settings and forms
 

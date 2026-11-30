@@ -9,7 +9,8 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { PanelList, PanelListState, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
+import { PanelList, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Markdown } from "@asterism-app/ui/markdown";
@@ -140,11 +141,11 @@ function SkillCatalogPanel({ names }: { names: PluginNames }) {
       {issues.flatMap(group => group.issues.map((issue, index) => <p key={`${group.id}:${issue.file}:${index}`} className="break-all select-text">
         <span className="font-mono text-xs" translate="no">{issueFile(group.id, issue.file)}</span>: {issue.message}</p>))}
     </AlertDescription></Alert>;
-  const state = failed ? <PanelListState icon={<TriangleAlert />} label={i18n.text(messages.failed)}
+  const state = failed ? <EmptyState icon={<TriangleAlert />} label={i18n.text(messages.failed)}
       action={<Button variant="outline" size="sm" onClick={retry}>{i18n.text(messages.retry)}</Button>} />
-    : !catalog ? <PanelListState icon={<Spinner />} label={i18n.text(messages.loading)} />
-    : !total ? <PanelListState icon={<BookOpen />} label={`${i18n.text(messages.empty)} ${i18n.text(messages.emptyHint)}`} />
-    : !entries.length ? <PanelListState icon={<Search />} label={i18n.text(messages.noMatch)} /> : null;
+    : !catalog ? <EmptyState icon={<Spinner />} label={i18n.text(messages.loading)} />
+    : !total ? <EmptyState icon={<BookOpen />} label={`${i18n.text(messages.empty)} ${i18n.text(messages.emptyHint)}`} />
+    : !entries.length ? <EmptyState icon={<Search />} label={i18n.text(messages.noMatch)} /> : null;
   return <IslandPanel layout="fill" title={i18n.text(messages.title)} description={catalog ? i18n.formatMessage(messages.count, { count: total }) : undefined}
     toolbar={total > 0 && <SearchInput value={query} onChange={setQuery} label={i18n.text(messages.search)} />}>
     <PanelList entries={entries} notice={notice || undefined} state={state}

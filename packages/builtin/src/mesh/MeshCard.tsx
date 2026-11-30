@@ -6,7 +6,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger } from "@asterism-app/ui/ui/action-menu";
 import { Button } from "@asterism-app/ui/ui/button";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -75,18 +75,16 @@ function ChannelNameForm({ initial, submitLabel, pending, error, onSubmit, onCan
   </form>;
 }
 
-/** Creation joins the new channel; the trigger appears in the card titlebar and in the empty state. */
-function CreateChannel({ variant }: { variant: "icon" | "button" }) {
+/** Creation joins the new channel; the trigger sits in the card titlebar. */
+function CreateChannel() {
   const i18n = useI18n(), action = useChannelAction();
   const [open, setOpen] = useState(false);
   const label = i18n.text(messages.create);
   return <Popover open={open} onOpenChange={next => {
     if (next) { action.clearError(); setOpen(true); } else if (!action.pending) setOpen(false);
   }}>
-    {variant === "icon"
-      ? <IconButton size="icon-xs" label={label} disabled={!action.ready} asChild><PopoverTrigger><Plus /></PopoverTrigger></IconButton>
-      : <PopoverTrigger asChild><Button size="sm" variant="outline" disabled={!action.ready}><Plus />{label}</Button></PopoverTrigger>}
-    <PopoverContent align={variant === "icon" ? "end" : "center"} className={popoverClass}>
+    <IconButton size="icon-xs" label={label} disabled={!action.ready} asChild><PopoverTrigger><Plus /></PopoverTrigger></IconButton>
+    <PopoverContent align="end" className={popoverClass}>
       <ChannelNameForm initial="" submitLabel={i18n.text(commonMessages.create)} pending={action.pending} error={action.error}
         onCancel={() => setOpen(false)}
         onSubmit={async title => { if (await action.run(() => action.object.invoke(CreateMeshChannel, { title }))) setOpen(false); }} />
@@ -121,7 +119,7 @@ export function MeshHeader({ data }: { data: MeshCardData }) {
   return <CardHeader
     status={channel ? undefined : { tone: "warning", label: i18n.text(messages.disconnected) }}
     summary={channel && <><bdi>{channel.title}</bdi> · {i18n.formatMessage(messages.agents, { count: channel.agents })}</>}
-    actions={<><CreateChannel variant="icon" /><ConnectionSettings allowed={data.allowAgentSwitch} /></>} />;
+    actions={<><CreateChannel /><ConnectionSettings allowed={data.allowAgentSwitch} /></>} />;
 }
 
 /**
@@ -189,13 +187,7 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
 
 export function MeshCard({ data }: { data: MeshCardData }) {
   const i18n = useI18n();
-  if (!data.channels.length) return <Empty className="nodrag nopan p-6">
-    <EmptyHeader>
-      <EmptyMedia variant="icon"><Network /></EmptyMedia>
-      <EmptyTitle className="text-sm">{i18n.text(messages.noChannels)}</EmptyTitle>
-    </EmptyHeader>
-    <EmptyContent><CreateChannel variant="button" /></EmptyContent>
-  </Empty>;
+  if (!data.channels.length) return <EmptyState className="nodrag nopan p-6" icon={<Network />} label={i18n.text(messages.noChannels)} />;
   return <ItemGroup aria-label={i18n.text(messages.channels)} className="nodrag nopan min-h-0 flex-1">
     <VirtualList data={data.channels} viewportClassName="p-1">
       {channel => <ChannelRow key={channel.id} channel={channel} selected={channel.id === data.channelId} />}

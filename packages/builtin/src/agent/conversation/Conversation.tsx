@@ -1,6 +1,6 @@
 import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { ArrowDown, ChevronsUp, MessageSquare, RotateCw } from "lucide-react";
-import { Empty, EmptyHeader, EmptyMedia, EmptyDescription } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
@@ -132,12 +132,8 @@ export function Conversation({ feedback, compressions, activity = null, executio
             startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
         </div>
       </ScrollArea>
-      {read.status === "ready" && !timeline.length && !running && <Empty className="pointer-events-none absolute inset-0 p-6">
-        <EmptyHeader>
-          <EmptyMedia variant="icon"><MessageSquare /></EmptyMedia>
-          <EmptyDescription className="text-xs">{i18n.formatMessage(conversationMessages.emptyHint)}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>}
+      {read.status === "ready" && !timeline.length && !running && <EmptyState className="pointer-events-none absolute inset-0 p-6"
+        icon={<MessageSquare />} label={i18n.formatMessage(conversationMessages.emptyHint)} />}
       {/* Output fades as it passes under the floating input tray. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-t from-card to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">

@@ -6,7 +6,7 @@ export const savedTextMessages = builtin.messages("en", defineMessages({
   summary: { id: "savedText.summary", defaultMessage: "Reusable messages" },
   add: { id: "savedText.add", defaultMessage: "Add saved text" },
   newItem: { id: "savedText.newItem", defaultMessage: "New saved text" },
-  empty: { id: "savedText.empty", defaultMessage: "No saved text" },
+  empty: { id: "savedText.empty", defaultMessage: "Save messages you send often, then insert them from the composer." },
   name: { id: "savedText.name", defaultMessage: "Name" },
   content: { id: "savedText.content", defaultMessage: "Content" },
   characters: { id: "savedText.characters", defaultMessage: "{count, number} / {limit, number}" },

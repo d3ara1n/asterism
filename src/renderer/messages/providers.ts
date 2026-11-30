@@ -113,10 +113,6 @@ export const providersMessages = pluginNamespace("asterism.host").messages("en",
     id: "provider.connections.empty",
     defaultMessage: "Add a connection to start using models.",
   },
-  addFirstProvider: {
-    id: "provider.add.emptyAction",
-    defaultMessage: "Add language model provider",
-  },
   modelCount: {
     id: "provider.modelCount",
     defaultMessage: "{count, plural, =0 {No models} one {# model · {enabled} enabled} other {# models · {enabled} enabled}}",

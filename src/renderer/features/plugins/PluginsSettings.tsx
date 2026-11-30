@@ -10,7 +10,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@asterism-app/ui/ui/field";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -183,13 +183,8 @@ export function PluginsSettings() {
         onOpen={origin => { void islands.installer(operation.targetSource ? { source: operation.targetSource } : {}, origin); }} />
     </ItemGroup>}
     {!manager.loaded ? !manager.readError && <p className="type-caption flex items-center justify-center gap-2 py-8" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
-      : !views.length ? <Empty className="surface-group">
-        <EmptyHeader><EmptyMedia variant="icon"><Puzzle /></EmptyMedia><EmptyDescription>{i18n.text(messages.empty)}</EmptyDescription></EmptyHeader>
-        <EmptyContent><AddPluginMenu onError={setError} onNpm={origin => { void islands.installer({}, origin); }} /></EmptyContent>
-      </Empty>
-      : !visible.length ? <Empty className="py-10" role="status">
-        <EmptyHeader><EmptyMedia variant="icon" className="text-muted-foreground"><Search /></EmptyMedia><EmptyDescription>{i18n.text(messages.noResults)}</EmptyDescription></EmptyHeader>
-      </Empty>
+      : !views.length ? <EmptyState className="surface-group" icon={<Puzzle />} label={i18n.text(messages.empty)} />
+      : !visible.length ? <EmptyState className="surface-group" icon={<Search />} label={i18n.text(messages.noResults)} />
       : <div>
         {installed.length > 0 && <Section title={i18n.text(messages.installed)} action={<span className="type-caption tabular-nums">{installed.length}</span>}>
           <ItemGroup className="surface-group">{installed.map((view, index) => <Fragment key={view.entry.source}>{index > 0 && <ItemSeparator />}{row(view)}</Fragment>)}</ItemGroup>

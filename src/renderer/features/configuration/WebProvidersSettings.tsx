@@ -11,7 +11,7 @@ import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Scr
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { Switch } from "@asterism-app/ui/ui/switch";
@@ -79,11 +79,8 @@ export function WebProvidersSettings() {
   return <Section title={i18n.text(messages.title)} hint={i18n.text(messages.hint)}
     action={<Button size="sm" disabled={!snapshot || !types.length || busy} onClick={event => open(null, event.currentTarget)}>
       <Plus />{i18n.text(messages.add)}</Button>}>
-    {snapshot && !states.length ? <Empty className="surface-group">
-      <EmptyHeader><EmptyMedia variant="icon"><Globe /></EmptyMedia><EmptyDescription>{i18n.text(messages.empty)}</EmptyDescription></EmptyHeader>
-      {types.length > 0 && <EmptyContent><Button size="sm" variant="outline" onClick={event => open(null, event.currentTarget)}>
-        <Plus />{i18n.text(messages.addFirst)}</Button></EmptyContent>}
-    </Empty> : snapshot && <Reorder.Group as="div" axis="y" values={ordered.map(state => state.id)} onReorder={ids => {
+    {snapshot && !states.length ? <EmptyState className="surface-group" icon={<Globe />} label={i18n.text(messages.empty)} />
+      : snapshot && <Reorder.Group as="div" axis="y" values={ordered.map(state => state.id)} onReorder={ids => {
       latestOrder.current = ids;
       setDraftOrder(ids);
     }}>

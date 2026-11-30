@@ -1,4 +1,4 @@
-import { Cable, Plus, Zap, Search, PlugZap } from "lucide-react";
+import { Boxes, Cable, Plus, Zap, Search, PlugZap } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { applyModelParameters, boundModelOAuthProvider, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
@@ -9,7 +9,7 @@ import { providersMessages } from "../../messages/providers";
 import { thinkingLabels } from "@asterism-app/ui/messages/model-selection";
 import { getI18n, useI18n } from "../../shared/i18n";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { Button } from "@asterism-app/ui/ui/button";
@@ -106,10 +106,8 @@ export function ModelProvidersSettings() {
   const providers = snapshot?.languageModelProviders ?? [];
   return <Section title={i18n.formatMessage(providersMessages.connections)} hint={i18n.formatMessage(providersMessages.summary)}
     action={<Button size="sm" disabled={!snapshot} onClick={event => open(null, event.currentTarget)}><Plus />{i18n.formatMessage(providersMessages.addProvider)}</Button>}>
-    {snapshot && !providers.length ? <Empty className="surface-group">
-      <EmptyHeader><EmptyMedia variant="icon"><Zap /></EmptyMedia><EmptyDescription>{i18n.formatMessage(providersMessages.emptyConnections)}</EmptyDescription></EmptyHeader>
-      <EmptyContent><Button size="sm" variant="outline" onClick={event => open(null, event.currentTarget)}><Plus />{i18n.formatMessage(providersMessages.addFirstProvider)}</Button></EmptyContent>
-    </Empty> : snapshot && <ItemGroup className="surface-group">{providers.map((provider, index) => {
+    {snapshot && !providers.length ? <EmptyState className="surface-group" icon={<Zap />} label={i18n.formatMessage(providersMessages.emptyConnections)} />
+      : snapshot && <ItemGroup className="surface-group">{providers.map((provider, index) => {
       return <div key={provider.id}>{index > 0 && <ItemSeparator />}
         <ProviderRow provider={provider} snapshot={snapshot} selected={island.has(providerIslandKey(provider.id))} onOpen={origin => open(provider.id, origin)} />
       </div>;
@@ -289,7 +287,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
       {models.length ? <ItemGroup className="surface-group">{models.map((model, index) => <div key={modelReference(model)}>{index > 0 && <ItemSeparator />}
         <ModelRow model={model} provider={current} selected={island.has(modelIslandKey(current.id, modelReference(model)))} onOpen={origin => openModel(modelReference(model), origin)} />
       </div>)}</ItemGroup>
-        : <Empty className="surface-group md:p-6"><EmptyHeader><EmptyDescription>{i18n.formatMessage(providersMessages.emptyModels)}</EmptyDescription></EmptyHeader></Empty>}
+        : <EmptyState className="surface-group" icon={<Boxes />} label={i18n.formatMessage(providersMessages.emptyModels)} />}
     </EditorSection>}
   </Editor>;
 }

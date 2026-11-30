@@ -23,7 +23,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
 import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { ChoiceField, TextField } from "@asterism-app/ui/configuration-forms";
@@ -143,12 +143,9 @@ function ConversationsCard({ data }: { data: z.infer<typeof ConversationsView.sc
   };
 
   if (!data.connections.length) return <div className="nodrag nopan flex min-h-0 flex-1 flex-col justify-center p-3">
-    <Empty>
-      <EmptyHeader><EmptyMedia variant="icon"><MessageSquare /></EmptyMedia>
-        <EmptyDescription>{i18n.text(messages.noConnections)}</EmptyDescription></EmptyHeader>
-      <EmptyContent><Button size="sm" variant="outline" onClick={() => settings.openHost("providers")}>
-        <Settings data-icon="inline-start" />{i18n.text(messages.openSettings)}</Button></EmptyContent>
-    </Empty>
+    <EmptyState icon={<MessageSquare />} label={i18n.text(messages.noConnections)}
+      action={<Button size="sm" variant="outline" onClick={() => settings.openHost("providers")}>
+        <Settings data-icon="inline-start" />{i18n.text(messages.openSettings)}</Button>} />
   </div>;
   return <div className="nodrag nopan relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>

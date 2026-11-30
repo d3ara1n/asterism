@@ -3,14 +3,13 @@ import { useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import type { VirtualizerHandle } from "virtua";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
-import { Check, ListFilter, ListX, Plus, Undo2, UserRoundCheck } from "lucide-react";
+import { Check, ListFilter, ListTodo, ListX, Plus, Undo2, UserRoundCheck } from "lucide-react";
 import { CardHeader, useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
 import { toast } from "sonner";
-import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { ItemGroup } from "@asterism-app/ui/ui/item";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { todoMessages as messages } from "../messages/todo";
@@ -76,9 +75,7 @@ function ListPage({ list, latest, filter, onFilter, onOpen }: {
       </>} />
       <TodoError error={error} className="m-2 w-auto" />
       {!pages ? !error && <div className="flex justify-center py-6"><Spinner className="text-muted-foreground" /></div>
-        : pages.todos.length === 0 ? <Empty className="p-6"><EmptyHeader><EmptyTitle className="text-sm">{i18n.text(messages.noTasks)}</EmptyTitle></EmptyHeader>
-          {filter !== "done" && <EmptyContent><Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus />{i18n.text(messages.newTask)}</Button></EmptyContent>}
-        </Empty>
+        : pages.todos.length === 0 ? <EmptyState className="p-6" icon={<ListTodo />} label={i18n.text(messages.noTasks)} />
           : <ItemGroup className="relative min-h-0 flex-1">
             <VirtualList ref={scroller} data={pages.todos} onScroll={reachEnd} viewportClassName="p-1">
               {todo => <TaskRow key={todo.id} todo={todo} onOpen={() => onOpen(todo.id)} />}
@@ -108,7 +105,7 @@ export function TodoListCard({ data }: { data: TodoListCardData }) {
     direction.current = id === null ? -1 : 1;
     retained.id = id; setSelected(id); setOpened(id !== null);
   };
-  if (!data.list) return <Empty><EmptyHeader><EmptyTitle className="text-sm">{i18n.text(messages.unavailable)}</EmptyTitle></EmptyHeader></Empty>;
+  if (!data.list) return <EmptyState className="p-6" icon={<ListX />} label={i18n.text(messages.unavailable)} />;
   return <div className="nodrag nopan relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={selected ? `task:${selected}` : "list"} direction={direction.current}>

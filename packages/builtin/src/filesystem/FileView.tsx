@@ -4,7 +4,7 @@ import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { File, Folder } from "lucide-react";
 import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -46,14 +46,13 @@ export function FileView({ resource, path, readFile, TextView, navigation }: {
     <Spinner />{i18n.text(commonMessages.loading)}
   </p></IslandPanel>;
   if (file?.kind === "unsupported" || file?.kind === "directory") return <IslandPanel title={path} source={source} action={actions} layout="fill">
-    <Empty><EmptyHeader>
-      <EmptyMedia variant="icon">{file.kind === "directory" ? <Folder /> : <File />}</EmptyMedia>
-      <EmptyTitle>{i18n.text(file.kind === "directory" ? messages.folder : messages.previewUnavailable)}</EmptyTitle>
-      {file.kind === "unsupported" && <EmptyDescription>
+    <EmptyState icon={file.kind === "directory" ? <Folder /> : <File />} label={<>
+      {i18n.text(file.kind === "directory" ? messages.folder : messages.previewUnavailable)}
+      {file.kind === "unsupported" && <span className="block">
         {formatFileSize(i18n, file.size)}
         {file.reason === "size" && <> · {i18n.text(messages.tooLarge)}</>}
-      </EmptyDescription>}
-    </EmptyHeader></Empty>
+      </span>}
+    </>} />
   </IslandPanel>;
   if (file) return <Suspense fallback={loading}>{file.kind === "image"
     ? <ImageViewer path={path} mediaType={file.mediaType} base64={file.base64} source={source} actions={actions} />

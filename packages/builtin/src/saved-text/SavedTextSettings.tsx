@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { Plus } from "lucide-react";
+import { MessageSquare, Plus } from "lucide-react";
 import { useI18n, useRendererIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Empty, EmptyHeader, EmptyTitle } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -36,7 +36,7 @@ export function SavedTextSettings() {
     <ReadStatus loaded={savedText.ready} error={savedText.error} onRetry={() => { void run(savedText.refresh); }} />
     {savedText.status === "invalid" && <Alert><AlertDescription>{i18n.text(settingsMessages.invalid)}</AlertDescription></Alert>}
     {savedText.ready && (savedText.items.length === 0
-      ? <Empty><EmptyHeader><EmptyTitle>{i18n.text(messages.empty)}</EmptyTitle></EmptyHeader></Empty>
+      ? <EmptyState className="surface-group" icon={<MessageSquare />} label={i18n.text(messages.empty)} />
       : <ItemGroup className="surface-group">
         {savedText.items.map((item, index) => <div key={item.id}>
           {index > 0 && <ItemSeparator />}

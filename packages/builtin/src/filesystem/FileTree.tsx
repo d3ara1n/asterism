@@ -5,7 +5,7 @@ import { CircleCheck, GitCompare, RefreshCw } from "lucide-react";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { Empty, EmptyHeader, EmptyMedia, EmptyDescription } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { cn } from "@asterism-app/ui/utils";
 import { filesystemMessages } from "../messages/filesystem";
@@ -142,12 +142,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
           const row = event.nativeEvent.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
           openFile(item.getPath(), row ?? event.currentTarget);
         }} /></div>
-      {blank && <Empty className="pointer-events-none absolute inset-0 p-6">
-        <EmptyHeader>
-          <EmptyMedia variant="icon" className="text-muted-foreground">{blank.icon}</EmptyMedia>
-          <EmptyDescription className="text-xs">{blank.label}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>}
+      {blank && <EmptyState className="pointer-events-none absolute inset-0 p-6" icon={blank.icon} label={blank.label} />}
       {notice && <p className={cn("type-caption absolute inset-x-0 top-0 px-2 py-2", state.error && "text-destructive")}>{notice}</p>}
     </div>
   </div>;

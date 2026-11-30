@@ -10,7 +10,8 @@ import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
-import { PanelList, PanelListState, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
+import { PanelList, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { sessionLifecycleDays, sessionLifecycleDaysSchema, type SessionLifecycle } from "../../../shared/configuration";
@@ -93,8 +94,8 @@ function RecycleBin() {
   return <IslandPanel layout="fill" title={i18n.text(settingsMessages.recycleBin)}
     description={sessions.length ? i18n.formatMessage(settingsMessages.archivedCount, { count: sessions.length }) : undefined}>
     <PanelList entries={entries}
-      state={!snapshot ? <PanelListState icon={<Spinner />} label={i18n.text(commonMessages.loading)} />
-        : !sessions.length ? <PanelListState icon={<Trash2 />} label={i18n.text(settingsMessages.recycleBinEmpty)} /> : null}
+      state={!snapshot ? <EmptyState icon={<Spinner />} label={i18n.text(commonMessages.loading)} />
+        : !sessions.length ? <EmptyState icon={<Trash2 />} label={i18n.text(settingsMessages.recycleBinEmpty)} /> : null}
       renderItem={session => {
         const folder = existingFolder(snapshot?.folders ?? [], session.folder_id);
         return <Item size="sm">

@@ -11,7 +11,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
 import { ActionMenuToggleItem } from "@asterism-app/ui/ui/action-menu";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@asterism-app/ui/ui/empty";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
@@ -233,8 +233,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
                     </MarkdownDocumentImagesProvider>
                   </div>
                 </div>
-                : <Empty className="py-24"><EmptyHeader><EmptyMedia variant="icon"><FileText /></EmptyMedia>
-                  <EmptyTitle>{i18n.text(messages.selectMessages)}</EmptyTitle></EmptyHeader></Empty>}
+                : <EmptyState className="py-24" icon={<FileText />} label={i18n.text(messages.selectMessages)} />}
             </div>
           </div>
         </section>

@@ -9,7 +9,6 @@ export const webProviderMessages = pluginNamespace("asterism.host").messages("en
   enableProvider: { id: "webProviders.enableProvider", defaultMessage: "Enable {provider}" },
   edit: { id: "webProviders.edit", defaultMessage: "Web provider" },
   add: { id: "webProviders.add", defaultMessage: "Add web provider" },
-  addFirst: { id: "webProviders.addFirst", defaultMessage: "Add a web provider" },
   empty: { id: "webProviders.empty", defaultMessage: "Add a provider to search and retrieve web content." },
   pickerHint: { id: "webProviders.pickerHint", defaultMessage: "Choose a service. Each service can be added once." },
   added: { id: "webProviders.added", defaultMessage: "Added" },

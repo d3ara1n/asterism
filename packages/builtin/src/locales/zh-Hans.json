@@ -53,7 +53,7 @@
   "savedText.summary": "可重复使用的消息",
   "savedText.add": "添加常用语",
   "savedText.newItem": "新常用语",
-  "savedText.empty": "暂无常用语",
+  "savedText.empty": "保存常发送的消息，之后可在输入框中插入。",
   "savedText.name": "名称",
   "savedText.content": "内容",
   "savedText.characters": "{count, number} / {limit, number}",

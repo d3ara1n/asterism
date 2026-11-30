@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { cn } from "../utils";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "./empty";
 import { VirtualList } from "./virtual-list";
 
 /** A group heading or one item; keys stay stable across filtering so a focused row remains mounted. */
@@ -12,7 +11,7 @@ export type PanelListEntry<T> =
  * Body of a list-only island panel (`layout="fill"`): one virtualized viewport flush with the panel, no nested card.
  * Rows are inset 4px so hover and selection fills sit inside the island border while row text aligns with the panel title;
  * hairlines between consecutive items share that text inset. A notice (such as discovery issues) scrolls with the list.
- * When state is present it replaces the list: empty, loading, failure, and no-match all use one centered presentation.
+ * When state is present, usually an EmptyState, it replaces the list: empty, loading, failure, and no-match all use one centered presentation.
  */
 export function PanelList<T>({ entries, renderItem, notice, state }: {
   entries: readonly PanelListEntry<T>[];
@@ -41,15 +40,4 @@ export function PanelList<T>({ entries, renderItem, notice, state }: {
       </div>;
     }}
   </VirtualList>;
-}
-
-/** Centered state for a list panel: an icon and a short label, with an optional recovery action. */
-export function PanelListState({ icon, label, action }: { icon?: ReactNode; label: ReactNode; action?: ReactNode }) {
-  return <Empty role="status" className="gap-4">
-    <EmptyHeader>
-      {icon && <EmptyMedia variant="icon" className="text-muted-foreground">{icon}</EmptyMedia>}
-      <EmptyDescription>{label}</EmptyDescription>
-    </EmptyHeader>
-    {action && <EmptyContent>{action}</EmptyContent>}
-  </Empty>;
 }
