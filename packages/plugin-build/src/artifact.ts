@@ -37,14 +37,14 @@ export type PluginArtifact = z.infer<typeof artifactSchema>;
 
 /**
  * Module specifiers whose instances the application supplies to plugins, per realm. Plugins declare their packages
- * as peer dependencies; the builder rejects a private copy because it would split React context, Zod classes, or
- * SDK registrations. Every public subpath of the shared UI package is also a renderer host module.
+ * as peer dependencies; the builder rejects a private copy because it would split React context, Zod classes, Radix
+ * layer stacks, or SDK registrations. Every public subpath of the shared UI package is also a renderer host module.
  */
 export const hostModules = {
   runtime: ["zod", "@asterism-app/sdk/contracts", "@asterism-app/sdk/runtime"],
   renderer: [
     "react", "react/jsx-runtime", "react-dom", "react-dom/client", "react-intl", "zod",
-    "@asterism-app/sdk/contracts", "@asterism-app/sdk/renderer", "sonner", "motion/react",
+    "@asterism-app/sdk/contracts", "@asterism-app/sdk/renderer", "sonner", "motion/react", "radix-ui",
   ],
 } as const satisfies Record<"runtime" | "renderer", readonly string[]>;
 export const sharedUiPackage = "@asterism-app/ui";

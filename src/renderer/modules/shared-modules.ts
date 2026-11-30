@@ -6,6 +6,7 @@ import * as ReactIntl from "react-intl";
 import * as zod from "zod";
 import * as Sonner from "sonner";
 import * as Motion from "motion/react";
+import * as Radix from "radix-ui";
 import * as sdkContracts from "@asterism-app/sdk/contracts";
 import * as sdkRenderer from "@asterism-app/sdk/renderer";
 import uiModules from "virtual:asterism/shared-ui";
@@ -13,7 +14,7 @@ import { hostModules } from "../../shared/host-modules.ts";
 
 const fixed: Record<string, Record<string, unknown>> = {
   react: React, "react/jsx-runtime": ReactJsx, "react-dom": ReactDom, "react-dom/client": ReactDomClient,
-  "react-intl": ReactIntl, zod, sonner: Sonner, "motion/react": Motion,
+  "react-intl": ReactIntl, zod, sonner: Sonner, "motion/react": Motion, "radix-ui": Radix,
   "@asterism-app/sdk/contracts": sdkContracts, "@asterism-app/sdk/renderer": sdkRenderer,
 };
 for (const id of hostModules.renderer) if (!fixed[id]) throw new Error(`The host table lacks shared renderer module ${id}.`);

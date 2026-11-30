@@ -52,6 +52,7 @@
     "@asterism-app/sdk": "*",
     "@asterism-app/ui": "*",
     "motion": "14.7.1",
+    "radix-ui": "1.8.1",
     "sonner": "2.0.8",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -56,7 +56,7 @@ The host supplies optional presentation controls through the SDK renderer. Tool 
 
 ## Style your own controls with workbench tokens
 
-Shared controls cover the workbench-specific presentations above. For ordinary controls such as buttons, checkboxes, menus, and tooltips, keep a headless library such as Radix as a private dependency of the plugin and style it yourself. The builder bundles it with the plugin, so the version and the controls you choose stay yours.
+Shared controls cover the workbench-specific presentations above. For ordinary controls such as buttons, checkboxes, menus, popovers, and tooltips, compose the Radix primitives the application supplies through `radix-ui` and style them yourself; shadcn component sources are a good starting point. Declare `radix-ui` as a peer dependency. The shared instance keeps your popovers, menus, and dialogs in the application's layer stack, so outside clicks, Escape, and focus behave correctly alongside the application's own dialogs, and tooltips follow the application's delay. Other control libraries remain your choice; overlays they draw with their own layer logic do not coordinate with the application's.
 
 The application defines CSS custom properties on the document root. They follow the user's accent, gray, radius, and color scheme, so styles written with them stay in place across themes:
 

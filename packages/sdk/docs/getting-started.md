@@ -14,7 +14,7 @@ Use the Manual's SDK counter and built-in Agent examples to inspect a small plug
 
 For implementation, start at the target release's public SDK or domain package exports, follow the types to their declarations, and trace a similar shipped capability and its tests in the application source. Check which parts are public before reusing them. Use the builder's source and CLI help for build configuration.
 
-Develop against the packages for the application release you intend to support. The application and enabled providers supply shared packages at runtime; adding a development dependency does not install or upgrade the provider. Treat host-supplied packages as peer dependencies and keep ordinary private libraries with the plugin.
+Develop against the packages for the application release you intend to support. The application and enabled providers supply shared packages at runtime; adding a development dependency does not install or upgrade the provider. Treat host-supplied packages as peer dependencies and keep ordinary private libraries with the plugin. The builder's authoring guide in `@asterism-app/plugin-build` lists the modules the application supplies in each realm.
 
 ## Validate what users will load
 
