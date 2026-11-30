@@ -10,7 +10,7 @@ import { QuestionForm } from "./form";
 
 /**
  * Answer UI within the tool execution body; drafts are retained by waiting instance and survive entry unmounts or switches to the enlarged view.
- * While it waits, the form sits on a raised sheet with a ring-tone edge: the one block in the conversation that needs the user.
+ * While it waits, the form sits on a raised sheet inside the tool call, whose ring-tone line marks the block that needs the user.
  */
 export function QuestionPanel({ requestId, questions }: { requestId: string; questions: Question[] }) {
   const { ref } = useRendererObject();
@@ -34,7 +34,7 @@ export function QuestionPanel({ requestId, questions }: { requestId: string; que
     {expanded ? <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="type-caption text-muted-foreground" aria-live="polite">{progress}</p>
       <Button type="button" variant="ghost" size="sm" onClick={() => setExpanded(false)}>{i18n.text(messages.return)}</Button>
-    </div> : <div data-slot="question-attention" className="surface-inset p-3 ring-1 ring-ring">{form(false)}</div>}
+    </div> : <div data-slot="question-sheet" className="surface-inset p-3">{form(false)}</div>}
     <AgentModal open={expanded} onOpenChange={setExpanded} size="wide" title={messages.title} description={progress}>
       {expanded && form(true)}
     </AgentModal>

@@ -237,6 +237,35 @@
   from { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }
   to { height: 0; padding-block: 0; opacity: 0; overflow: clip; }
 }
+/* Choice cards: the shadcn composition of a FieldLabel around a horizontal Field, as in provider settings and the proxy mode.
+   The registry supplies the edge and the checked primary edge and tint; these rules add the inset, hover, timing, and the dark
+   field fill shared with inputs. Unlayered, they take precedence over the registry's utilities and restate the checked state. */
+[data-slot=field-label]:has(> [data-slot=field]) {
+  @apply transition-[border-color,background-color] duration-(--motion-fast) ease-(--ease-out) dark:bg-input/30;
+  & > [data-slot=field] { @apply px-3 py-2.5; }
+  &:hover:not(:has(:disabled, [data-state=checked])) { @apply border-ring/70; }
+  &:has([data-state=checked]) { @apply border-primary bg-primary/5 dark:bg-primary/10; }
+  &:has(:disabled) { @apply opacity-50; }
+}
+label[data-slot=field-label]:has(> [data-slot=field]) { cursor: pointer; }
+label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: not-allowed; }
+/* Choice rows: the same choices inside a surface that already carries its own edge, such as a question waiting for an answer.
+   Rows drop the edge; hover takes the row fill and the checked row keeps the primary tint with its radio dot or check. */
+.choice-rows { @apply gap-1; }
+.choice-rows [data-slot=field-label]:has(> [data-slot=field]) {
+  @apply border-transparent bg-transparent;
+  & > [data-slot=field] { @apply px-2.5 py-2; }
+  &:hover:not(:has(:disabled, [data-state=checked])) { @apply border-transparent bg-accent/60; }
+  &:has([data-state=checked]) { @apply border-transparent bg-primary/5 dark:bg-primary/10; }
+}
+/* An embedded text input: text written in place inside a row or sentence, such as a custom answer among choices.
+   It has no box at rest; an underline in the ring tone appears while it holds focus, and an invalid value keeps a destructive underline. */
+.input-embedded {
+  @apply rounded-none border-0 border-b border-transparent bg-transparent px-0 shadow-none dark:bg-transparent;
+  transition: border-color var(--motion-fast) var(--ease-out);
+  &:focus, &:focus-visible { @apply border-ring ring-0 outline-none; }
+  &[aria-invalid=true] { @apply border-destructive ring-0; }
+}
 /* A process block in a reading flow: the shell tone, with lines reserved for state through the data attributes below. */
 @utility surface-block {
   @apply relative rounded-lg bg-card-shell;
@@ -252,6 +281,8 @@
 .block-state[data-state="forming"] rect { animation: block-state-trace 0.8s linear infinite; }
 .block-state[data-state="generation-error"] rect { stroke: var(--destructive); stroke-dasharray: 4 4; }
 .block-state[data-state="incident"] rect { stroke: var(--destructive); }
+/* A block waiting for the user, such as an executing tool that requested attention: a solid ring-tone line, as on a focused tray. */
+.block-state[data-state="attention"] rect { stroke: var(--ring); }
 @keyframes block-state-trace { to { stroke-dashoffset: -8; } }
 .surface-block[data-tone="failed"] { background-color: var(--destructive-surface); }
 /* An incident already carries a red line, so its fill stays between the status background and the block tone. */

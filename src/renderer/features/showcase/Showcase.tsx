@@ -4,12 +4,12 @@ import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@asterism-app/ui/ui/card";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { CheckboxCardGroup, ChoiceCard, ChoiceCardDescription, ChoiceCardTitle, ChoiceTile, ChoiceTiles, RadioCardGroup } from "@asterism-app/ui/ui/choice-card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@asterism-app/ui/ui/item";
 import { Progress } from "@asterism-app/ui/ui/progress";
-import { RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { Separator } from "@asterism-app/ui/ui/separator";
 import { Switch } from "@asterism-app/ui/ui/switch";
@@ -42,21 +42,25 @@ export function Showcase({ open, onOpenChange }: { open: boolean; onOpenChange: 
         <Textarea className="w-full" placeholder="A long text area" />
       </Section>
       <Section title="Choice cards">
-        <ChoiceTiles defaultValue="api_key" aria-label="Authentication">
-          <ChoiceTile value="api_key">API key</ChoiceTile><ChoiceTile value="oauth">OAuth</ChoiceTile><ChoiceTile value="none">None</ChoiceTile>
-        </ChoiceTiles>
-        <RadioCardGroup defaultValue="api" className="w-72">
+        <ToggleGroup type="single" variant="segmented" defaultValue="api_key" className="w-full" aria-label="Authentication">
+          {[["api_key", "API key"], ["oauth", "OAuth"], ["none", "None"]].map(([value, title]) =>
+            <ToggleGroupItem key={value} value={value!} className="flex-1">{title}</ToggleGroupItem>)}
+        </ToggleGroup>
+        <RadioGroup defaultValue="api" className="w-72 gap-2">
           {[["api", "API key", "A key from the provider console."], ["oauth", "OAuth", "Sign in through the browser."], ["none", "None", "The endpoint needs no credentials."]].map(([value, title, description]) =>
-            <ChoiceCard key={value} htmlFor={`showcase-radio-${value}`} control={<RadioGroupItem id={`showcase-radio-${value}`} value={value!} />}>
-              <ChoiceCardTitle>{title}</ChoiceCardTitle><ChoiceCardDescription>{description}</ChoiceCardDescription>
-            </ChoiceCard>)}
-        </RadioCardGroup>
-        <CheckboxCardGroup aria-label="Checkbox cards" className="w-72">
+            <FieldLabel key={value} htmlFor={`showcase-radio-${value}`}><Field orientation="horizontal">
+              <RadioGroupItem id={`showcase-radio-${value}`} value={value!} />
+              <FieldContent><FieldTitle>{title}</FieldTitle><FieldDescription>{description}</FieldDescription></FieldContent>
+            </Field></FieldLabel>)}
+        </RadioGroup>
+        <FieldGroup data-slot="checkbox-group" role="group" aria-label="Choice rows" className="choice-rows surface-inset w-72 p-2">
           {["Text", "Images", "Audio"].map((title, index) =>
-            <ChoiceCard key={title} htmlFor={`showcase-check-${title}`} control={<Checkbox id={`showcase-check-${title}`} defaultChecked={index === 0} />}>
-              <ChoiceCardTitle>{title}</ChoiceCardTitle>
-            </ChoiceCard>)}
-        </CheckboxCardGroup>
+            <FieldLabel key={title} htmlFor={`showcase-check-${title}`}><Field orientation="horizontal">
+              <Checkbox id={`showcase-check-${title}`} defaultChecked={index === 0} />
+              <FieldContent><FieldTitle>{title}</FieldTitle></FieldContent>
+            </Field></FieldLabel>)}
+        </FieldGroup>
+        <Textarea rows={1} className="input-embedded min-h-0 w-72 resize-none" placeholder="Embedded input: an underline on focus" />
       </Section>
       <Section title="Tabs / Segmented / Progress">
         <Tabs defaultValue="a"><TabsList><TabsTrigger value="a">Current path</TabsTrigger><TabsTrigger value="b">All branches</TabsTrigger></TabsList></Tabs>

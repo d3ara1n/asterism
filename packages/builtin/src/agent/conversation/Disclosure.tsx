@@ -7,7 +7,7 @@ import { NoticeRipple } from "./NoticeRipple";
 import type { BlockLine } from "./block-shell";
 
 /** Draws a rounded state line independently from the block's fill. */
-export function BlockStateLine({ state, outset }: { state: BlockLine | "incident"; outset?: true }) {
+export function BlockStateLine({ state, outset }: { state: BlockLine | "incident" | "attention"; outset?: true }) {
   return <svg aria-hidden="true" data-state={state} data-outset={outset} className="block-state">
     <rect />
   </svg>;
@@ -15,9 +15,10 @@ export function BlockStateLine({ state, outset }: { state: BlockLine | "incident
 
 /**
  * Shared shell for thinking, tools, and summaries: a tone block without a border, where lines appear only for state and focus.
- * The caller owns state, and outer padding does not shrink the clickable title area.
+ * The caller owns state, and outer padding does not shrink the clickable title area. Attention draws the ring-tone line while the
+ * block waits for the user; it replaces no other line, since a block that waits is executing and carries none.
  */
-export function Disclosure({ header, children, open, onOpenChange, expandable = true, line, tone, noticeAt }: {
+export function Disclosure({ header, children, open, onOpenChange, expandable = true, line, tone, noticeAt, attention = false }: {
   header: ReactNode;
   children: ReactNode;
   open: boolean;
@@ -26,12 +27,14 @@ export function Disclosure({ header, children, open, onOpenChange, expandable = 
   line?: BlockLine;
   tone?: "failed";
   noticeAt?: number;
+  attention?: boolean;
 }) {
   return <Collapsible open={open && expandable} onOpenChange={onOpenChange} asChild>
     {/* Radix owns data-state on the collapsible root; the failure tone uses its own attribute. */}
     <div data-tone={tone}
       className={cn("surface-block block text-sm", expandable && !tone && "has-[>button:hover]:bg-accent/60")}>
       {line && <BlockStateLine state={line} />}
+      {attention && <BlockStateLine state="attention" />}
       <NoticeRipple at={noticeAt} />
       {expandable ? <CollapsibleTrigger asChild>
         <Button variant="ghost" size="sm" className="h-auto w-full justify-start rounded-[inherit] whitespace-normal px-3 py-2 hover:bg-transparent dark:hover:bg-transparent">

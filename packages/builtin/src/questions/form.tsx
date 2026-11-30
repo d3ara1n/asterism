@@ -9,7 +9,6 @@ import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Field, FieldDescription, FieldLabel } from "@asterism-app/ui/ui/field";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { Separator } from "@asterism-app/ui/ui/separator";
 import { questionMessages as messages } from "../messages/questions";
 import { answerIssue } from "./answers";
 import { AnswerSummary } from "./answer-summary";
@@ -88,8 +87,7 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
           ? <AgentScrollArea ref={scroller} className="max-h-[60dvh]">{content}</AgentScrollArea>
           : <div className="min-w-0">{content}</div>}
         {failed && <StatusText tone="error">{i18n.text(messages.submitFailed)}</StatusText>}
-        <Separator />
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-1">
             <Button type="button" size="sm" variant="ghost" onClick={cancel}>{i18n.text(messages.cancel)}</Button>
             {onEnlarge && <IconButton type="button" label={i18n.text(messages.enlarge)} onClick={onEnlarge}><Maximize2 /></IconButton>}

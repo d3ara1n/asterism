@@ -44,6 +44,9 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     : state.phase === "executing" ? <StatusIcon tone="progress" className="size-3.5" />
       : view.icon ?? <Wrench className="size-3.5" />;
   const iconKey = state.phase === "input" ? "input" : state.phase === "executing" ? "executing" : "icon";
+  // A tool that requests attention (requiresNotice) keeps the ring-tone line for as long as it executes.
+  const noticeAt = "noticeAt" in node ? node.noticeAt : undefined;
+  const attention = state.phase === "executing" && noticeAt !== undefined;
   const header = <>
     <IconSwap swapKey={iconKey}>{icon}</IconSwap>
     <span className="min-w-0 flex-1 text-left">
@@ -56,7 +59,7 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     {state.phase === "settled" && settled === "succeeded" && <span className="sr-only">{i18n.text(toolOutcomeLabels.succeeded)}</span>}
   </>;
   return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={toolError ? "failed" : undefined}
-    expandable={!filling || hasInputBody} noticeAt={"noticeAt" in node ? node.noticeAt : undefined}>
+    expandable={!filling || hasInputBody} noticeAt={noticeAt} attention={attention}>
     <div className="flex flex-col gap-3 [--code-font-size:var(--text-xs)]">
       <ToolOutcomeNotice result={result} />
       {view.body ?? (fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>

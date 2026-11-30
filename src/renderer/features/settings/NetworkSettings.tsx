@@ -4,11 +4,10 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { ItemGroup } from "@asterism-app/ui/ui/item";
-import { RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
-import { ChoiceCard, ChoiceCardDescription, ChoiceCardTitle, RadioCardGroup } from "@asterism-app/ui/ui/choice-card";
+import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import {
-  Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
+  Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle,
 } from "@asterism-app/ui/ui/field";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -86,16 +85,20 @@ function ProxyEditor({ saved }: { saved: NetworkPreference }) {
       <fieldset disabled={busy} className="flex flex-col gap-6">
         <FieldSet>
           <FieldLegend variant="label">{i18n.text(messages.mode)}</FieldLegend>
-          <RadioCardGroup value={draft.mode} onValueChange={value => {
+          <RadioGroup className="gap-2" value={draft.mode} onValueChange={value => {
             const mode = modes.find(mode => mode === value);
             if (mode) { setDraft({ ...draft, mode }); setServerInvalid(false); }
           }}>
-            {modes.map(mode => <ChoiceCard key={mode} htmlFor={`${id}-${mode}`}
-              control={<RadioGroupItem id={`${id}-${mode}`} value={mode} aria-describedby={`${id}-${mode}-hint`} />}>
-              <ChoiceCardTitle>{i18n.text(messages[mode])}</ChoiceCardTitle>
-              <ChoiceCardDescription id={`${id}-${mode}-hint`}>{i18n.text(messages[`${mode}Hint`])}</ChoiceCardDescription>
-            </ChoiceCard>)}
-          </RadioCardGroup>
+            {modes.map(mode => <FieldLabel key={mode} htmlFor={`${id}-${mode}`}>
+              <Field orientation="horizontal">
+                <RadioGroupItem id={`${id}-${mode}`} value={mode} aria-describedby={`${id}-${mode}-hint`} />
+                <FieldContent>
+                  <FieldTitle>{i18n.text(messages[mode])}</FieldTitle>
+                  <FieldDescription id={`${id}-${mode}-hint`}>{i18n.text(messages[`${mode}Hint`])}</FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldLabel>)}
+          </RadioGroup>
         </FieldSet>
         <FoldPresence>{draft.mode === "custom" && <Fold key="custom"><FieldGroup>
           <Field data-invalid={serverInvalid}>

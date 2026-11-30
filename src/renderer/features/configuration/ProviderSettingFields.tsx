@@ -2,18 +2,18 @@ import { useId } from "react";
 import type { ProviderSetting } from "@asterism-app/sdk/contracts";
 import { providersMessages } from "../../messages/providers";
 import { useI18n } from "../../shared/i18n";
-import { FieldDescription, FieldLegend, FieldSet } from "@asterism-app/ui/ui/field";
-import { RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
-import { ChoiceCard, ChoiceCardDescription, ChoiceCardTitle, ChoiceTile, ChoiceTiles, RadioCardGroup } from "@asterism-app/ui/ui/choice-card";
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@asterism-app/ui/ui/field";
+import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Fold, FoldPresence } from "../../shared/fold";
 import { ChoiceField, TextField } from "./forms";
 import { CredentialField } from "./CredentialField";
 
 type ChoiceSetting = Extract<ProviderSetting, { kind: "choice" }>;
-/** A few options stay visible as tiles or cards; longer lists use a select. */
+/** A few options stay visible as a segmented choice or choice cards; longer lists use a select. */
 const visibleOptionLimit = 4;
 
-/** Options without explanations are short labels and share one row of tiles; explained options stack as cards. */
+/** Options without explanations are short labels and share one segmented track; explained options stack as choice cards. */
 function ChoiceSettingField({ setting, value, onChange }: { setting: ChoiceSetting; value: string; onChange(value: string): void }) {
   const i18n = useI18n(), id = useId();
   if (setting.options.length > visibleOptionLimit) {
@@ -27,17 +27,21 @@ function ChoiceSettingField({ setting, value, onChange }: { setting: ChoiceSetti
   return <FieldSet className="gap-3">
     <FieldLegend variant="label">{i18n.text(setting.label)}</FieldLegend>
     {setting.description && <FieldDescription id={`${id}-hint`}>{i18n.text(setting.description)}</FieldDescription>}
-    {explained ? <RadioCardGroup value={value} onValueChange={onChange}>
-      {setting.options.map(option => <ChoiceCard key={option.value} htmlFor={`${id}-${option.value}`}
-        control={<RadioGroupItem id={`${id}-${option.value}`} value={option.value}
-          aria-describedby={option.description ? `${id}-${option.value}-hint` : undefined} />}>
-        <ChoiceCardTitle>{i18n.text(option.label)}</ChoiceCardTitle>
-        {option.description && <ChoiceCardDescription id={`${id}-${option.value}-hint`}>{i18n.text(option.description)}</ChoiceCardDescription>}
-      </ChoiceCard>)}
-    </RadioCardGroup> : <ChoiceTiles value={value} onValueChange={onChange}
-      aria-describedby={setting.description ? `${id}-hint` : undefined}>
-      {setting.options.map(option => <ChoiceTile key={option.value} value={option.value}>{i18n.text(option.label)}</ChoiceTile>)}
-    </ChoiceTiles>}
+    {explained ? <RadioGroup className="gap-2" value={value} onValueChange={onChange}>
+      {setting.options.map(option => <FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>
+        <Field orientation="horizontal">
+          <RadioGroupItem id={`${id}-${option.value}`} value={option.value}
+            aria-describedby={option.description ? `${id}-${option.value}-hint` : undefined} />
+          <FieldContent>
+            <FieldTitle>{i18n.text(option.label)}</FieldTitle>
+            {option.description && <FieldDescription id={`${id}-${option.value}-hint`}>{i18n.text(option.description)}</FieldDescription>}
+          </FieldContent>
+        </Field>
+      </FieldLabel>)}
+    </RadioGroup> : <ToggleGroup type="single" variant="segmented" className="w-full" value={value}
+      aria-describedby={setting.description ? `${id}-hint` : undefined} onValueChange={next => { if (next) onChange(next); }}>
+      {setting.options.map(option => <ToggleGroupItem key={option.value} value={option.value} className="flex-1">{i18n.text(option.label)}</ToggleGroupItem>)}
+    </ToggleGroup>}
   </FieldSet>;
 }
 

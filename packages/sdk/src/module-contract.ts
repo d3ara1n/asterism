@@ -20,7 +20,7 @@ interface ToolMetadata extends ContractReference {
   requiresInteraction?: boolean;
   /**
    * Each validated invocation requests user attention once when execution starts, independently of interaction endpoint requirements.
-   * The host raises an attention notification for the caller and exposes a transient live-call highlight. Viewing consumes the reminder;
+   * The host raises an attention notification for the caller and exposes the notice time on the live call, which views can use to mark the call while it executes. Viewing consumes the reminder;
    * the notice does not change execution state or track unresolved business work.
    */
   requiresNotice?: boolean;

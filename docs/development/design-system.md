@@ -6,7 +6,7 @@ Asterism presents many plugins' work inside one workbench. The design system kee
 
 Asterism is a desktop work tool in the family of macOS and Windows productivity apps: a sidebar and content window over the native material, with content on calm, opaque surfaces. Region structure follows tonal elevation, as in Material Design's surface containers and Apple's grouped lists. Controls follow the conventions people already know from those platforms and from the shadcn and Radix components the shared controls are built on: what a field, a choice, or a button looks like, how it responds to hover, focus, and selection, and how a form reads from top to bottom. Asterism adds a recognizable surface language on top of these conventions instead of replacing them.
 
-**Regions by tone, controls by their own anatomy.** Shells, sheets, and groups separate by tone and depth, so a page reads as a few calm planes. Controls keep the conventional shape that makes them recognizable as something to operate: fields, selects, and choice cards have their edge at rest, a primary button is solid, and a selected value shows a checked mark. Lines beyond these serve a purpose the reader can name, such as structure between rows or a state such as focus, waiting, or failure, and they stay put while that purpose holds.
+**Regions by tone, controls by their own anatomy.** Shells, sheets, and groups separate by tone and depth, so a page reads as a few calm planes. Controls keep the conventional shape that makes them recognizable as something to operate: fields and selects have their edge at rest, a primary button is solid, and a selected value shows a checked mark. Lines beyond these serve a purpose the reader can name, such as structure between rows or a state such as focus, waiting, or failure, and they stay put while that purpose holds. One edge per purpose: content inside a surface whose edge already marks it, such as choices in a question waiting for an answer, separates by fill and spacing instead of adding its own lines.
 
 **Compose for the space.** Panels are wide relative to their content. Controls in a form fill the field width, related options sit side by side when their labels are short, and explanations stack when options carry them. A form should look intentional at the panel's minimum and maximum width.
 
@@ -81,7 +81,7 @@ Shells, floating surfaces, and controls keep their own edges, as described above
 | Line | Meaning |
 | --- | --- |
 | Light sheet edge in the dark scheme | A raised sheet where a shadow does not read |
-| Ring or border in the ring tone | Keyboard focus, the focused island, dock, or tray, or a block waiting for the user's answer |
+| Ring or border in the ring tone | Keyboard focus, the focused island, dock, or tray, or an executing tool call that requested the user's attention |
 | Moving dashed outline | Only for a tool call whose input is being filled or is ready to run |
 | Still dashed outline | Content that ended incomplete, regardless of its use in model context |
 | Red dashed outline | A generation error left this block unfinished |
@@ -89,9 +89,9 @@ Shells, floating surfaces, and controls keep their own edges, as described above
 | Dashed target with an accent tint | Where a drop will land |
 | Hairline between rows | Rows inside one group, list, or table |
 
-Navigation selection uses the `selected` fill. A selected form value uses its control's checked state instead: a primary edge, a faint primary tint, and the radio dot or check.
+Navigation selection uses the `selected` fill. A selected form value uses its control's checked state instead: the radio dot or check, with a faint primary tint on its choice card or choice row and a primary edge on a choice card.
 
-Block state lines follow the rounded outline. Reduced motion keeps the tool call's moving dash still. A one-time warning ripple marks a newly raised notice and then disappears.
+Block state lines follow the rounded outline. Reduced motion keeps the tool call's moving dash still. A one-time warning ripple marks a newly raised notice and then disappears; the ring-tone line stays on the call until it stops executing.
 
 A rejected or failed tool call carries an error, so it takes a light red fill rather than a red outline. Every outcome other than success is named by trailing header text in its status color, without a badge: red for failed, rejected, and unknown outcomes; the warning color for partial completion; muted text for cancellation. An unknown outcome means the result was lost rather than reported as an error, so it keeps the default fill. Expanded diagnostics show the code and the operation's own explanation without a second colored panel.
 
@@ -129,7 +129,7 @@ Panel islands, such as editors and details, are non-modal and have no bottom act
 
 Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The selected item stays distinct from the focused control.
 
-A choice of view or mode among a few short options, such as a toolbar or page switch, uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action. Tabs mark the active trigger with one travelling indicator, a raised fill in the default variant and an underline in the line variant.
+A choice among a few short options, whether a view or mode in a toolbar or a form value, uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. In a form the track fills the field width and its items share it equally. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action. Tabs mark the active trigger with one travelling indicator, a raised fill in the default variant and an underline in the line variant.
 
 ### Lists
 
@@ -147,17 +147,19 @@ A form value chosen from a few options stays visible instead of hiding in a sele
 
 | Options | Control |
 | --- | --- |
-| Short labels without explanations, up to four | Choice tiles: equal-width bordered tiles in one row across the field; the checked edge and tint travel to the chosen tile |
+| Short labels without explanations, up to four | The segmented toggle group across the field width |
 | Options that carry an explanation | Choice cards: separate bordered cards with a gap between them, each holding its radio or checkbox and the explanation |
 | More than four | A select, with the chosen option's explanation as the field hint |
 
-The whole tile or card is the control's hit area, and a checked card or tile keeps its edge and tint while the pointer moves elsewhere.
+Choice cards are the shadcn Field composition: a field label around a horizontal field that holds the radio or checkbox and its content. The whole card is the control's hit area, and a checked card keeps its edge and tint while the pointer moves elsewhere. Inside a surface that already carries an edge, the same composition renders as choice rows: no edge, the row fill on hover, and the primary tint when checked.
+
+Text written in place inside a row or sentence, such as a custom answer among choices, uses the embedded input: no box at rest, an underline in the ring tone while it holds focus, and a destructive underline while invalid. Standalone fields keep their box.
 
 ### Process blocks and tool views
 
 Tone groups thinking, tool calls, and summaries without a default border. The moving dashed outline is a tool-call cue, not a general process-block style. While thinking streams, the spinner indicates activity; reply text simply streams without a separate in-progress cue. Both keep the static outlines in [Edges and state lines](#edges-and-state-lines) if generation ends incomplete. Those outlines report how generation ended, not whether the block will be reused in model context. A tool's outcome determines its fill and trailing result text independently of its outline. Focus and disclosure describe interaction; they do not change any block's execution appearance. Keep these mappings separate rather than inventing combined states.
 
-A tool body that waits for the user, such as an unanswered question, sits on a raised sheet with a ring-tone edge inside its block, so it reads as the one interactive surface in the conversation. Its choices use the bordered choice cards from forms. Once answered, the result returns to the ordinary block tone.
+A tool whose contract requests the user's attention (`requiresNotice`) carries the ring-tone line on its whole block while it executes, as the composer tray does while focused, so it reads as the one block in the conversation that needs the user. The line belongs to the call rather than its content, so any such tool gets it without drawing its own. An unanswered question's form sits on a raised sheet inside that block without an edge of its own: its choices are choice rows, the custom answer is an embedded input, and spacing rather than a divider separates the actions. Once the call settles, the line goes and the result returns to the ordinary block tone.
 
 A folded process row summarizes what happened inside it. Each folded item counts once by its outcome: failed, rejected, and unknown tool calls, request incidents, and failed compactions count as errors in the error color; partial tool results count in the warning color; occurrences and cancelled compactions count as notices; and completed compactions count as compactions. A failed compaction or tool call is therefore not also counted as a compaction. Tool icons list every call regardless of outcome.
 
@@ -219,7 +221,7 @@ The Asterism identity is a triangular constellation of three rounded six-point s
 
 ## Ownership and extension
 
-The theme owns color values, palettes, radius, density, and fonts. The host stylesheet owns the layer utilities, shadow and radius tokens, process-block state lines, and motion tokens. The SDK renderer defines how plugins contribute views to workbench surfaces and exposes a selection of optional shared controls. `packages/ui/` owns the shared control implementations; the host binds the public controls through `RendererUiProvider`. Plugins own their domain content, controls, and local layout, and can compose shared and custom UI in the same view. The window, its native material, and titlebar behavior belong to the main process and window components; island layout belongs to the weave.
+The theme owns color values, palettes, radius, density, and fonts. The host stylesheet owns the layer utilities, shadow and radius tokens, process-block state lines, motion tokens, and the choice card and choice row styling applied to the registry's field composition. The SDK renderer defines how plugins contribute views to workbench surfaces and exposes a selection of optional shared controls. `packages/ui/` owns the shared control implementations; the host binds the public controls through `RendererUiProvider`. Plugins own their domain content, controls, and local layout, and can compose shared and custom UI in the same view. The window, its native material, and titlebar behavior belong to the main process and window components; island layout belongs to the weave.
 
 Feature code composes these parts instead of creating parallel button, select, border, shadow, or motion styles. Put recurring Asterism-specific appearance in shared theme tokens or styles, and recurring behavior in shared controls composed from upstream primitives. As registry components are revisited, move local design out of them into those shared layers so the upstream source can remain unchanged. Where composition cannot preserve the intended behavior through supported interfaces, let a project-owned control own that behavior explicitly.
 
