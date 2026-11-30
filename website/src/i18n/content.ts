@@ -106,6 +106,16 @@ interface Content {
     chapters: { title: string; body: string }[];
     ui: DemoUi;
   };
+  askAgent: {
+    title: string;
+    body: string;
+    tabsLabel: string;
+    copy: string;
+    copied: string;
+    source: string;
+    /** `{url}` in a prompt is replaced with the absolute URL of the article. */
+    tabs: { id: string; label: string; prompt: string; hint: string }[];
+  };
   resources: {
     title: string;
     body: string;
@@ -262,6 +272,34 @@ export const content: Record<Locale, Content> = {
         continueHere: "Continue from here",
         branchesHere: "1 branch from here",
       },
+    },
+    askAgent: {
+      title: "Ask an AI agent.",
+      body: "Not reading all that? Copy a prompt and let an AI agent introduce Asterism, then ask it whatever you want to know.",
+      tabsLabel: "Prompts",
+      copy: "Copy",
+      copied: "Copied",
+      source: "Read the article the agent reads",
+      tabs: [
+        {
+          id: "tldr",
+          label: "TL;DR",
+          prompt: "Read {url}. In under 200 words, explain what Asterism is and how working in it differs from an ordinary AI chat, then list its key ideas, one line each. Use only what the article says, and say so when it doesn't cover something. I may ask follow-up questions; answer them from the article and the pages it links to.",
+          hint: "Paste into any AI agent that can read a web page.",
+        },
+        {
+          id: "compare",
+          label: "Compare",
+          prompt: "Read {url}. Compare Asterism with the AI tools I use for agent work today (if you don't know which, ask me first) across: how work is organized, how agents get access to files and tools, working with several agents, history, model choice, where data lives, and limitations. Use only what the article says about Asterism, and say so when it doesn't cover something.",
+          hint: "Paste into any AI agent, or a coding agent that already knows your setup.",
+        },
+        {
+          id: "fit",
+          label: "Is it for me?",
+          prompt: "Read {url}. Ask me up to three short questions about what I use AI agents for and how, then tell me whether Asterism fits, what my first session would look like, and which of its limitations might matter to me. Base everything about Asterism on the article, and say so when it doesn't cover something.",
+          hint: "Paste into any AI agent that can read a web page.",
+        },
+      ],
     },
     resources: {
       title: "Every capability is an object.",
@@ -425,6 +463,34 @@ export const content: Record<Locale, Content> = {
         continueHere: "从此处继续",
         branchesHere: "此处有 1 条分支",
       },
+    },
+    askAgent: {
+      title: "让 AI 来介绍。",
+      body: "不想读完整页？复制一段提示词，让 AI 助手介绍 Asterism，想知道什么再接着问。",
+      tabsLabel: "提示词",
+      copy: "复制",
+      copied: "已复制",
+      source: "查看 AI 读取的原文",
+      tabs: [
+        {
+          id: "tldr",
+          label: "概要",
+          prompt: "阅读 {url}。用中文在 300 字以内说明 Asterism 是什么、用起来和普通 AI 聊天有什么不同，再逐条列出它的核心理念，每条一行。只依据文章内容回答，文章没有涉及的就直说。之后我可能会追问，请继续依据这篇文章及其中的链接回答。",
+          hint: "粘贴到任何能读取网页的 AI 助手。",
+        },
+        {
+          id: "compare",
+          label: "对比",
+          prompt: "阅读 {url}。把 Asterism 和我目前用来与 AI 智能体协作的工具做对比（不清楚我用什么就先问我），维度包括：工作的组织方式、智能体如何获得文件与工具的访问、多智能体协作、历史记录、模型选择、数据存放位置，以及局限。关于 Asterism 只依据文章内容，文章没有涉及的就直说。请用中文回答。",
+          hint: "粘贴到任何 AI 助手，或已经了解你工作环境的编码智能体。",
+        },
+        {
+          id: "fit",
+          label: "适合我吗",
+          prompt: "阅读 {url}。先问我最多三个简短的问题，了解我用 AI 智能体做什么、怎么用，然后告诉我 Asterism 是否适合我、我的第一个会话会是什么样子，以及它的哪些局限可能和我有关。关于 Asterism 的一切都依据文章内容，文章没有涉及的就直说。请用中文回答。",
+          hint: "粘贴到任何能读取网页的 AI 助手。",
+        },
+      ],
     },
     resources: {
       title: "每项能力都是一个对象。",

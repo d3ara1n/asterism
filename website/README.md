@@ -2,6 +2,8 @@
 
 The public landing page, built with Astro as a static site for GitHub Pages. English is served at `/` and Chinese at `/zh/`; all copy lives in `src/i18n/content.ts`.
 
+`public/about.md` is an English article that describes Asterism for AI agents. The page's prompt section links to it, and `public/llms.txt` indexes it with the manual and source links. Both locales point to the same English article. Keep its facts consistent with the application and the manual, and update its date line when the content changes.
+
 ```sh
 npm install
 npm run dev      # local preview

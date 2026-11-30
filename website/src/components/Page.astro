@@ -3,6 +3,7 @@ import Base from "../layouts/Base.astro";
 import Header from "./Header.astro";
 import Hero from "./Hero.astro";
 import Demo from "./Demo.astro";
+import AskAgent from "./AskAgent.astro";
 import Resources from "./Resources.astro";
 import Plugins from "./Plugins.astro";
 import Principles from "./Principles.astro";
@@ -22,6 +23,7 @@ const { locale } = Astro.props;
   <main id="main">
     <Hero locale={locale} />
     <Demo locale={locale} />
+    <AskAgent locale={locale} />
     <Resources locale={locale} />
     <Plugins locale={locale} />
     <Principles locale={locale} />

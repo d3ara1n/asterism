@@ -1,0 +1,294 @@
+---
+import Icon from "./Icon.astro";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].askAgent;
+const site = Astro.site ?? new URL("https://asterism.dearain.dev");
+const articleUrl = new URL(`${import.meta.env.BASE_URL}about.md`, site).href;
+const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", articleUrl) }));
+---
+
+<section id="ask-agent" class="ask wrap">
+  <div class="head">
+    <h2>{t.title}</h2>
+    <p>{t.body}</p>
+  </div>
+
+  <div class="box" data-ask>
+    <div class="bar">
+      <div class="tabs" role="tablist" aria-label={t.tabsLabel}>
+        {
+          tabs.map((tab, index) => (
+            <button
+              type="button"
+              role="tab"
+              id={`ask-tab-${tab.id}`}
+              aria-controls={`ask-panel-${tab.id}`}
+              aria-selected={index === 0 ? "true" : "false"}
+              tabindex={index === 0 ? 0 : -1}
+              data-tab
+            >
+              {tab.label}
+            </button>
+          ))
+        }
+      </div>
+      <button type="button" class="copy-btn" data-ask-copy data-label-copy={t.copy} data-label-copied={t.copied}>
+        <span class="icon-copy"><Icon name="copy" size={14} /></span>
+        <span class="icon-check" hidden><Icon name="check" size={14} /></span>
+        <span data-copy-text>{t.copy}</span>
+      </button>
+    </div>
+
+    {
+      tabs.map((tab, index) => (
+        <div
+          class="panel"
+          role="tabpanel"
+          id={`ask-panel-${tab.id}`}
+          aria-labelledby={`ask-tab-${tab.id}`}
+          hidden={index !== 0}
+          data-panel
+        >
+          <p class="prompt" data-prompt>{tab.prompt}</p>
+          <p class="hint">{tab.hint}</p>
+        </div>
+      ))
+    }
+  </div>
+
+  <a class="source" href={articleUrl}>{t.source}</a>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-ask]");
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+    const panels = [...root.querySelectorAll<HTMLElement>("[data-panel]")];
+    let active = 0;
+
+    const select = (index: number, focus: boolean) => {
+      active = index;
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panels.forEach((panel, i) => (panel.hidden = i !== index));
+      if (focus) tabs[index].focus();
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => select(index, false));
+      tab.addEventListener("keydown", event => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === "ArrowRight" ? (index === last ? 0 : index + 1)
+          : event.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : null;
+        if (next === null) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    // Copies the prompt of the selected tab; the text stays selectable if clipboard access is denied.
+    const copyBtn = root.querySelector<HTMLButtonElement>("[data-ask-copy]");
+    if (copyBtn) {
+      const label = copyBtn.querySelector<HTMLElement>("[data-copy-text]");
+      const iconCopy = copyBtn.querySelector<HTMLElement>(".icon-copy");
+      const iconCheck = copyBtn.querySelector<HTMLElement>(".icon-check");
+      let timer = 0;
+      copyBtn.addEventListener("click", async () => {
+        const prompt = panels[active]?.querySelector<HTMLElement>("[data-prompt]")?.textContent ?? "";
+        try {
+          await navigator.clipboard.writeText(prompt);
+        } catch {
+          return;
+        }
+        if (label) label.textContent = copyBtn.dataset.labelCopied!;
+        if (iconCopy) iconCopy.hidden = true;
+        if (iconCheck) iconCheck.hidden = false;
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          if (label) label.textContent = copyBtn.dataset.labelCopy!;
+          if (iconCopy) iconCopy.hidden = false;
+          if (iconCheck) iconCheck.hidden = true;
+        }, 1800);
+      });
+    }
+  }
+</script>
+
+<style>
+  .ask {
+    padding-block: clamp(5rem, 10vw, 8rem);
+    background: linear-gradient(var(--line), var(--line)) top center / calc(100% - var(--gutter) * 2) 1px no-repeat;
+  }
+
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(1.25rem, 6vw, 6rem);
+    align-items: end;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 3.8vw, 3.25rem);
+    line-height: 1.05;
+    font-weight: 340;
+    font-stretch: 110%;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  :global(html:lang(zh)) h2 {
+    letter-spacing: 0;
+    line-height: 1.24;
+  }
+
+  .head p {
+    max-width: 26em;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  /* Same shell-and-surface shape as the resource tiles and the demo's workbench cards. */
+  .box {
+    margin-top: clamp(2.5rem, 5vw, 3.75rem);
+    padding: 0 4px 4px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 70%, var(--bg));
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0.35rem 0.4rem 0.2rem;
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  [role="tab"] {
+    padding: 0.4rem 0.8rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.2s, background-color 0.2s;
+  }
+
+  [role="tab"]:hover {
+    color: var(--ink);
+  }
+
+  [role="tab"][aria-selected="true"] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 0 2px rgb(0 0 0 / 0.04);
+  }
+
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: none;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 0.45rem;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .copy-btn:hover {
+    color: var(--ink);
+    border-color: var(--ink-3);
+  }
+
+  .copy-btn span[hidden] {
+    display: none;
+  }
+
+  .panel {
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.05), 0 0 2px rgb(0 0 0 / 0.03);
+  }
+
+  .panel[hidden] {
+    display: none;
+  }
+
+  .prompt {
+    padding: 1.4rem 1.5rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.875rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .hint {
+    padding: 0.75rem 1.5rem 0.85rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.8125rem;
+    color: var(--ink-3);
+  }
+
+  .source {
+    display: inline-block;
+    margin-top: 1.1rem;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0.12rem;
+    font-size: 0.875rem;
+    color: var(--ink-2);
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .source:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+
+  @media (max-width: 60rem) {
+    .head {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 42rem) {
+    .bar {
+      align-items: flex-start;
+    }
+
+    .prompt {
+      padding: 1.1rem 1.1rem 1.2rem;
+    }
+
+    .hint {
+      padding-inline: 1.1rem;
+    }
+  }
+</style>

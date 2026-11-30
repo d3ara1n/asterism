@@ -1,0 +1,21 @@
+# Asterism
+
+> Asterism is a free, open-source (MIT) desktop workbench for working with AI agents on macOS, Windows, and Linux. Agents, folders, notes, terminals, web search, MCP tools, and chat bridges share one canvas per session; directed links decide what each agent can reach, and every turn is kept in a local, branchable history tree. Users bring their own model providers.
+
+## Overview
+
+- [About Asterism](https://asterism.dearain.dev/about.md): What Asterism is, how working in it feels, built-in resources, models, data and privacy, boundaries, who it suits, and how to get started.
+
+## Manual
+
+- [Manual overview](https://github.com/d3ara1n/asterism/blob/main/docs/manual/README.md): Index of the user and plugin-author manual.
+- [Core concepts](https://github.com/d3ara1n/asterism/blob/main/docs/manual/concepts.md): Sessions, agents, resources, links, tools, cards, and history.
+- [Agent paradigms](https://github.com/d3ara1n/asterism/blob/main/docs/manual/paradigms.md): One-to-one assistance and multi-agent organizational models.
+- [Getting started](https://github.com/d3ara1n/asterism/blob/main/docs/manual/using/getting-started.md): A first task, material, and the command palette.
+- [Resource guides](https://github.com/d3ara1n/asterism/tree/main/docs/manual/using/resources): Directories, notes, terminals, agents and Mesh, subagent pools, todo lists, schedules, web, MCP, and messaging.
+
+## Source
+
+- [Repository](https://github.com/d3ara1n/asterism): Source code and README.
+- [Releases](https://github.com/d3ara1n/asterism/releases): Installers and release notes.
+- [Plugin SDK](https://github.com/d3ara1n/asterism/tree/main/packages/sdk): Public contracts, guides, and examples for plugins.
