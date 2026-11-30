@@ -42,10 +42,7 @@ it("rejects a malformed OAuth callback target and completes the same attempt on 
     );
     const authorization = oauth.takeAuthorization()!;
     await authorization.start();
-    expect(await callbackRequest(oauth.redirectUrl, "http://[")).toEqual({
-      status: 400,
-      body: "Invalid authorization callback.",
-    });
+    expect((await callbackRequest(oauth.redirectUrl, "http://[")).status).toBe(400);
     const state = oauth.state();
     expect(
       (

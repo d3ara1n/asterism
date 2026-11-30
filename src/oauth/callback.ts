@@ -1,7 +1,7 @@
 import { createServer, type RequestListener, type Server } from "node:http";
+import { callbackPageSecurityPolicy, invalidPage, receivedPage } from "./callback-page.ts";
 
 const host = "127.0.0.1";
-const receipt = "Authorization response received. Return to Asterism to see the result.\n已收到授权响应。请返回星图查看授权结果。";
 export const authorizationTimeoutMs = 5 * 60_000;
 
 /** A single-use browser return. The caller owns the OAuth exchange and the time allowed for it. */
@@ -16,13 +16,16 @@ export function loopbackCallback({ port, path, state, signal }: { port: number; 
   const receive: RequestListener = (request, response) => {
     let url: URL | undefined;
     try { url = new URL(request.url ?? "/", `http://${host}`); } catch { /* Invalid request target. */ }
-    const headers = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" };
+    const headers = {
+      "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": callbackPageSecurityPolicy,
+      "Referrer-Policy": "no-referrer", "Cache-Control": "no-store", Connection: "close",
+    };
     if (completed || received || request.method !== "GET" || url?.pathname !== path || url.searchParams.get("state") !== state) {
-      response.writeHead(400, headers).end("Invalid authorization callback.");
+      response.writeHead(400, headers).end(invalidPage);
       return;
     }
     received = true;
-    response.writeHead(200, headers).end(receipt, () => {
+    response.writeHead(200, headers).end(receivedPage, () => {
       completed = true;
       resolve(url.searchParams);
       void close();
