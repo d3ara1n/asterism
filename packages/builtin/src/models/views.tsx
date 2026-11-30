@@ -44,7 +44,7 @@ function ListBody({ result }: ListProps) {
   if (!data) return null;
   if (!data.length) return <p className="type-caption">{i18n.text(messages.empty)}</p>;
   const groups = groupByProvider(data.slice(0, TOOL_BODY_LINE_LIMIT));
-  return <div className="@container/models space-y-2">
+  return <div className="@container/models flex flex-col gap-2">
     <ToolScrollArea className="max-h-80"><div className="grid grid-cols-1 items-start gap-2 @min-[36rem]/models:grid-cols-2">
       {groups.map(group => <section key={group.provider} className="min-w-0 overflow-hidden rounded-md bg-card">
         <header className="flex items-center justify-between gap-2 bg-muted/50 px-3 py-1.5">

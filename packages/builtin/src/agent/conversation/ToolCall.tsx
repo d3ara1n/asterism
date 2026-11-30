@@ -57,7 +57,7 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
   </>;
   return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={toolError ? "failed" : undefined}
     expandable={!filling || hasInputBody} noticeAt={"noticeAt" in node ? node.noticeAt : undefined}>
-    <div className="space-y-3 [--code-font-size:var(--text-xs)]">
+    <div className="flex flex-col gap-3 [--code-font-size:var(--text-xs)]">
       <ToolOutcomeNotice result={result} />
       {view.body ?? (fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>
         <JsonView value={toolTextTail(freeform)} scrollable={false} />

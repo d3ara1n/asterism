@@ -146,7 +146,7 @@ function OmittedLines({ count }: { count: number }) {
 }
 function TextBodyPreview({ text, filename }: { text: string; filename?: string }) {
   const preview = useMemo(() => textBodyPreview(text), [text]);
-  return <div className="space-y-2">
+  return <div className="flex flex-col gap-2">
     <ToolScrollArea><CodeRows rows={preview.rows} filename={filename} /></ToolScrollArea>
     <OmittedLines count={preview.omitted} />
   </div>;

@@ -52,7 +52,7 @@ function AgentListBody({ result }: AgentListProps) {
   const entries = result?.data;
   if (!entries) return null;
   if (!entries.length) return <p className="type-caption">{i18n.text(messages.noAgents)}</p>;
-  return <div className="@container/agents space-y-3">
+  return <div className="@container/agents flex flex-col gap-3">
     <ToolScrollArea className="max-h-80"><ItemGroup className="grid grid-cols-1 items-stretch gap-3 @min-[36rem]/agents:grid-cols-2">
       {entries.slice(0, TOOL_BODY_LINE_LIMIT).map(entry => <Item key={entry.id} role="listitem"
         size="sm" className="min-w-0 flex-col items-stretch gap-3 bg-card">
@@ -112,7 +112,7 @@ function ListBody({ result }: ListProps) {
   const entries = result?.data;
   if (!entries) return null;
   if (!entries.length) return <p className="type-caption">{i18n.text(messages.empty)}</p>;
-  return <div className="@container/creations space-y-2">
+  return <div className="@container/creations flex flex-col gap-2">
     <ToolScrollArea className="max-h-80"><ItemGroup className="grid grid-cols-1 items-stretch gap-2 @min-[36rem]/creations:grid-cols-2">
       {entries.slice(0, TOOL_BODY_LINE_LIMIT).map(entry => <CreationCard key={entry.id} entry={entry} />)}
     </ItemGroup></ToolScrollArea>
