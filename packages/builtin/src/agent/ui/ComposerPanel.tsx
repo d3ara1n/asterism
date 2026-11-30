@@ -1,42 +1,28 @@
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentComposerPanelProps } from "@asterism-app/builtin-api/renderer";
-import { cn } from "@asterism-app/ui/utils";
-import { ComposerDisclosureHeader } from "./ComposerDisclosureHeader";
+import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { ComposerSection } from "./ComposerSection";
 
 const disclosureKey = builtin.name("agent.composer-panels");
 
-export function ComposerPanel({ contributionId, id, title, icon, count, summary, children }: AgentComposerPanelProps & {
+/** A plugin section in the composer tray. The Agent object retains which panels the reader opened. */
+export function ComposerPanel({ contributionId, id, title, icon, count, summary, actions, children }: AgentComposerPanelProps & {
   contributionId: string;
 }) {
   const { retained } = useRendererObject();
   const expanded = retained.get(disclosureKey, () => new Set<string>());
   const identity = JSON.stringify([contributionId, id]);
   const [open, setOpen] = useState(() => expanded.has(identity));
-  const [visited, setVisited] = useState(open);
-  const contentId = useId();
-  const content = useRef<HTMLDivElement>(null);
-
-  return <div className="surface-floating min-w-0 px-2">
-    <ComposerDisclosureHeader title={title} icon={icon} count={count} summary={summary} open={open}
-      contentId={contentId} onClick={event => {
-        if (open) {
-          if (content.current?.contains(document.activeElement)) event.currentTarget.focus({ preventScroll: true });
-          expanded.delete(identity);
-        } else {
-          expanded.add(identity);
-          setVisited(true);
-        }
-        setOpen(!open);
-      }} />
-    <div ref={content} id={contentId} inert={!open} className={cn(
-      "grid min-w-0 transition-[grid-template-rows,opacity] duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none",
-      open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-    )}>
-      <div className="min-h-0 min-w-0 overflow-hidden">
-        {visited && <div className="px-1 pt-0.5 pb-2">{children}</div>}
-      </div>
-    </div>
-  </div>;
+  return <ComposerSection title={title} icon={icon} count={count} summary={summary} actions={actions} open={open}
+    onOpenChange={next => {
+      if (next) expanded.add(identity); else expanded.delete(identity);
+      setOpen(next);
+    }}>
+    {/* The body inherits caption-sized text so plugin rows match the drafts beneath them. */}
+    <ScrollArea type="auto" className="max-h-[min(12rem,35cqh)] text-xs leading-relaxed" contentClassName="p-0.5" viewportClassName="h-auto">
+      {children}
+    </ScrollArea>
+  </ComposerSection>;
 }

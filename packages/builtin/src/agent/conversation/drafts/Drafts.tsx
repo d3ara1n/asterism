@@ -1,5 +1,5 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { useId, useState, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useState, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type MotionProps } from "motion/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { displayInputParts, inputFileName } from "@asterism-app/builtin-api/contracts";
@@ -27,7 +27,7 @@ import { StatusText } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
 import { conversationMessages as messages } from "../../../messages/conversation";
 import { useConversationInteraction } from "../interaction";
-import { ComposerDisclosureHeader } from "../../ui/ComposerDisclosureHeader";
+import { ComposerSection } from "../../ui/ComposerSection";
 import { conversationEase, conversationTransition, immediateTransition } from "../motion";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { AgentDraft, DraftMode } from "../../drafts-contract";
@@ -98,7 +98,6 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
   const transition = reducedMotion ? immediateTransition : conversationTransition;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const draggingId = useRef<string | null>(null);
-  const contentId = useId();
   // A leaving box empties its list so the last row plays its own departure while the box folds.
   const drafts = present ? current : [];
 
@@ -136,59 +135,48 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
   return (
     // Content is bottom-anchored, so the box rises out of the editor and folds back into it.
     <motion.div className="flex shrink-0 flex-col justify-end overflow-hidden" inert={!present} {...boxMotion(reducedMotion)}>
-      <div className="shrink-0 px-2 pb-1" aria-label={i18n.text(messages.drafts)}>
-
-        <ComposerDisclosureHeader title={messages.drafts} icon={<Inbox />} count={current.length}
-          summary={summaryParts.join(" · ")} open={open} contentId={contentId} onClick={() => onOpenChange(!open)}
-          indicator={pendingTake && !open && <AlertTriangle aria-hidden className="size-3 shrink-0 text-warning" />} />
-
+      <ComposerSection title={messages.drafts} icon={<Inbox />} count={current.length}
+        summary={summaryParts.join(" · ")} open={open} onOpenChange={onOpenChange}
+        indicator={pendingTake && !open && <AlertTriangle aria-hidden className="size-3 shrink-0 text-warning" />}>
+        {/* Exchange awaiting confirmation notice */}
         <AnimatePresence initial={false}>
-          {open && <motion.div key="drafts-content" id={contentId} className="overflow-hidden"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={transition}>
-            {/* Exchange awaiting confirmation notice */}
-            <AnimatePresence initial={false}>
-              {pendingTake && <motion.div key="pending-take"
-                initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }} transition={transition}
-                className="mb-1 flex items-center gap-2 px-2 py-1">
-                <StatusText tone="warning" className="min-w-0 flex-1">
-                  {i18n.text(messages.draftExchangePending)}
-                </StatusText>
-                <Button type="button" size="xs" variant="outline"
-                  disabled={!interaction.canRetryTake}
-                  onClick={async () => { if (await interaction.retryTake()) onTake(); }}>
-                  {i18n.text(messages.retryTake)}
-                </Button>
-              </motion.div>}
-            </AnimatePresence>
-
-            {/* Item list; row spacing lives inside each clipped wrapper so a collapsing row ends at zero height */}
-            <div className="max-h-[min(12rem,35cqh)] overflow-y-auto py-0.5"
-              role="list">
-              <AnimatePresence initial={false}>
-                {drafts.map((item, index) => (
-                  <AnimatedDraftRow
-                    key={item.id}
-                    item={item}
-                    index={index}
-                    total={drafts.length}
-                    isDragOver={dragOverIndex === index}
-                    reducedMotion={reducedMotion}
-                    onTake={onTake}
-                    onDragStart={e => onDragStart(e, item.id)}
-                    onDragOver={e => onDragOver(e, index)}
-                    onDrop={e => onDrop(e, index)}
-                    onDragEnd={onDragEnd}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
+          {pendingTake && <motion.div key="pending-take"
+            initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }} transition={transition}
+            className="mb-1 flex items-center gap-2 px-2 py-1">
+            <StatusText tone="warning" className="min-w-0 flex-1">
+              {i18n.text(messages.draftExchangePending)}
+            </StatusText>
+            <Button type="button" size="xs" variant="outline"
+              disabled={!interaction.canRetryTake}
+              onClick={async () => { if (await interaction.retryTake()) onTake(); }}>
+              {i18n.text(messages.retryTake)}
+            </Button>
           </motion.div>}
         </AnimatePresence>
-      </div>
+
+        {/* Item list; row spacing lives inside each clipped wrapper so a collapsing row ends at zero height */}
+        <div className="max-h-[min(12rem,35cqh)] overflow-y-auto py-0.5"
+          role="list">
+          <AnimatePresence initial={false}>
+            {drafts.map((item, index) => (
+              <AnimatedDraftRow
+                key={item.id}
+                item={item}
+                index={index}
+                total={drafts.length}
+                isDragOver={dragOverIndex === index}
+                reducedMotion={reducedMotion}
+                onTake={onTake}
+                onDragStart={e => onDragStart(e, item.id)}
+                onDragOver={e => onDragOver(e, index)}
+                onDrop={e => onDrop(e, index)}
+                onDragEnd={onDragEnd}
+              />
+            ))}
+          </AnimatePresence>
+        </div>
+      </ComposerSection>
     </motion.div>
   );
 }

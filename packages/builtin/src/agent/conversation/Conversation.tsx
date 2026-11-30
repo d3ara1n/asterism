@@ -149,13 +149,13 @@ export function Conversation({ feedback, compressions, activity = null, executio
       </div>
     </div>
     <AgentUIRegion position="bottom" />
-    <AgentComposerPanels hidden={composerHidden} />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
       ? <div className="relative mx-2 mb-2 h-px shrink-0">{edge}</div>
       : <footer className="shrink-0 px-2 pt-1 pb-2">
         <ComposerTray>
           {edge}
+          <AgentComposerPanels />
           <AgentDraftsPanel onTake={() => composer.current?.focus()} />
           <MessageComposer draft={interaction.draft} inputRef={composer}
             ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}

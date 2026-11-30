@@ -64,12 +64,10 @@ export function AgentToolbar({ className }: { className?: string }) {
   return <div ref={refs.toolbar} className={cn("flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden", className)} />;
 }
 
-export function AgentComposerPanels({ hidden }: { hidden: boolean }) {
+/** Plugin sections at the top of the composer tray; they leave with the tray when an overlay hides the composer. */
+export function AgentComposerPanels() {
   const { refs } = useCardUI();
-  return <div ref={refs.composerPanels} className={cn(
-    "max-h-[min(16rem,30cqh)] min-w-0 shrink-0 gap-1 overflow-y-auto overscroll-contain px-2 py-1 empty:hidden",
-    hidden ? "hidden" : "flex flex-col",
-  )} />;
+  return <div ref={refs.composerPanels} className="flex min-w-0 shrink-0 flex-col empty:hidden" />;
 }
 
 export function AgentUIRegion({ position }: { position: "top" | "bottom" }) {
@@ -113,7 +111,7 @@ function ToolbarItem({ children }: AgentToolbarItemProps) {
 function ComposerPanelPortal(props: AgentComposerPanelProps) {
   const contribution = useContext(ContributionContext);
   if (!contribution) throw new Error("AgentComposerPanel requires a registered Agent UI contribution.");
-  return <ContributionPortal position="composerPanels" className="nodrag nopan nokey min-w-0 shrink-0">
+  return <ContributionPortal position="composerPanels" className="nodrag nopan nokey min-w-0">
     <ComposerPanel key={props.id} contributionId={contribution.id} {...props} />
   </ContributionPortal>;
 }

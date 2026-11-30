@@ -39,6 +39,8 @@ Semantic tokens from the theme carry all color. The chosen accent expresses prim
 
 Colored surfaces pair with their foreground token, and contrast holds in both schemes. Color never encodes meaning alone: status pairs with an icon or label, and a folder color appears with its name, visibly or through a tooltip and accessible name.
 
+The theme writes these tokens to the document root as CSS custom properties. Plugins style their own controls with a documented subset, together with the radius and the short motion timing; the SDK's visual-language guide lists it, and renaming one of its members breaks plugin styles.
+
 ### Layers
 
 | Layer | Tone and depth | Holds |
@@ -186,6 +188,8 @@ User, Agent, and resource event messages share body rendering, and source presen
 ### Inputs
 
 The Agent composer and the Home entry are trays: a shell lifted over the content, holding a raised editor sheet, with configuration on the tray's lower edge. The tray border takes the ring tone while the editor is focused. Send and stop share one round slot so the action row keeps its width across execution states.
+
+Sections inside the composer tray sit between its edge and the editor sheet: plugin composer panels first, then the Agent's drafts nearest the editor. Each section is one header row with an icon, the title, a count, and a passive summary, followed by its actions and the fold chevron; the whole row except the actions toggles it. An open section's body folds its height and scrolls within a bounded height of its own, so the header never scrolls away. Bodies take caption-sized text, resting rows have no fill, and hover takes the accent tone. Sections separate by spacing, without lines or surfaces of their own, since the tray already carries the edge.
 
 In the conversation, the execution phase and elapsed time appear together at the end of the timeline. When that row scrolls out of view, the composer edge carries the activity indicator instead, including when an overlay hides the composer.
 

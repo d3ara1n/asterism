@@ -85,10 +85,12 @@ Default-export `defineRendererPlugin(...)` from the renderer entry. Register Age
 | Surface | Use it for |
 | --- | --- |
 | `AgentToolbarItem` | A compact action or control beside the composer. |
-| `AgentComposerPanel` | An at-a-glance summary that stays available while writing, with a body the reader can expand. |
+| `AgentComposerPanel` | An at-a-glance summary that stays available while writing, such as a task list or the files a run changed, with a body the reader can expand. |
 | `AgentOverlay` | A separate surface at the top, center, or bottom of the Agent card, such as a pending question. |
 | `AgentModal` | A focused interaction that needs dialog semantics. |
 
-Composer panels start folded, take no space when not rendered, and hide with the composer. Use a stable ID within the contribution so the Agent can remember the reader's choice when the panel or card comes back. Put passive text in the title and summary and controls in the arbitrary React body. The body mounts on first expansion and remains mounted when folded, but is not interactive while hidden. The Agent bounds and scrolls the panel area; a full management view belongs elsewhere. The [Agent UI example](../examples/agent-ui.tsx) shows a task preview alongside an overlay.
+A composer panel is a section of the composer tray, above the Agent's own drafts. It shares their header row: an icon, the title, a count, and a one-line summary, then optional actions and the fold control. Panels start folded, take no space when not rendered, and leave with the composer when an overlay hides it. Use a stable ID within the contribution so the Agent can remember the reader's choice when the panel or card comes back.
+
+Put passive facts in the title, count, and summary so the folded row answers "how much is there and what state is it in". Header actions are compact controls on the whole panel, such as an icon button that opens a full view or resets it; they never fold the panel. The body mounts while the panel is open, so keep state that must survive folding in the contribution or the plugin's own service. The Agent bounds the body's height, scrolls it, and sets caption-sized text, so rows read like the drafts beneath them. A full management view belongs elsewhere, such as a card or island. The [Agent UI example](../examples/agent-ui.tsx) shows a task preview alongside an overlay; the SDK guide *Fit plugin views into the workbench* covers controls and styles for the body.
 
 When presenting history, distinguish immutable evidence from live progress and retry activity. A generation failure can coexist with useful earlier output or completed tool effects. Show what the evidence supports instead of assigning one blanket status to all preceding work.

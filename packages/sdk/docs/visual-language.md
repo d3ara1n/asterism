@@ -54,8 +54,28 @@ The host supplies optional presentation controls through the SDK renderer. Tool 
 
 `Diff` renders a unified diff of one file. Set wrapping or word-level change highlighting as needed, and turn line numbers off when hunk positions are not real file positions. The view owns its toolbar, preferences, and scroll layout. A plugin can also use its own diff viewer or other controls without changing how it connects to islands, cards, or tool views.
 
-## Keep custom styling local
+## Style your own controls with workbench tokens
 
-For third-party or custom controls, use the workbench's semantic color tokens and type roles when you want the view to follow the user's theme in both color schemes. CSS Modules keep plugin styles local, while global styles share the document cascade with the host and every other plugin. Avoid global selectors that would restyle shared controls or another plugin's views.
+Shared controls cover the workbench-specific presentations above. For ordinary controls such as buttons, checkboxes, menus, and tooltips, keep a headless library such as Radix as a private dependency of the plugin and style it yourself. The builder bundles it with the plugin, so the version and the controls you choose stay yours.
+
+The application defines CSS custom properties on the document root. They follow the user's accent, gray, radius, and color scheme, so styles written with them stay in place across themes:
+
+| Property | Use |
+| --- | --- |
+| `--foreground`, `--muted-foreground` | Primary text; secondary text, icons, and placeholders |
+| `--card`, `--card-shell`, `--popover` | Sheet, shell, and floating surface tones; `--card-foreground` and `--popover-foreground` are their text |
+| `--primary`, `--primary-foreground` | Solid primary fills, such as a checked checkbox, and the text on them |
+| `--primary-text` | Accent text and icons on ordinary surfaces |
+| `--accent`, `--accent-foreground` | Hover and keyboard highlight only |
+| `--selected`, `--selected-foreground` | Persistent selection |
+| `--secondary`, `--muted` | Neutral chip fills and recessed tracks |
+| `--border`, `--input`, `--ring` | Hairlines; control edges at rest; the focus ring |
+| `--success`, `--warning`, `--destructive` | Status text and icons, each with a `-foreground` pair for solid fills; `--destructive-surface` is the light failure fill |
+| `--radius` | The corner radius of cards; derive smaller control radii from it |
+| `--motion-fast`, `--ease-out` | Duration and curve for short state transitions |
+
+Text inherits the user's interface font. Type sizes are relative to the root font size, which follows the density setting, so size text in `rem` or inherit it from the host container. Resting list rows have no fill; hover and focus take `--accent`, and rows separate by spacing or hairlines. Status color pairs with an icon or label.
+
+CSS Modules keep plugin styles local, while global styles share the document cascade with the host and every other plugin. Avoid global selectors that would restyle shared controls or another plugin's views.
 
 Check a view in light and dark modes, at each density, and with reduced motion before release. A typecheck cannot tell whether a view belongs in the workbench; looking at it beside the host's own views can.

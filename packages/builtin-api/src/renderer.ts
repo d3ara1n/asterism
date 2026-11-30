@@ -64,16 +64,18 @@ export interface AgentToolbarItemProps {
   children: ReactNode;
 }
 export interface AgentComposerPanelProps {
-  /** Stable and unique within this Agent UI contribution. */
+  /** Stable and unique within this Agent UI contribution; the Agent remembers whether the reader opened it. */
   id: string;
   title: UiText;
-  /** Decorative only; put interactive controls in the body. */
+  /** Decorative and non-interactive. */
   icon?: ReactNode;
   /** Optional count shown beside the title. Zero is displayed, not treated as empty. */
   count?: number;
-  /** Passive single-line text shown beside the title, even when folded. */
+  /** Passive single-line text after the title, visible while folded. */
   summary?: UiText;
-  /** Mounted on first expansion and kept mounted while folded. */
+  /** Compact controls at the end of the header row, such as icon buttons acting on the whole panel. Activating them does not fold the panel. */
+  actions?: ReactNode;
+  /** Mounted while the panel is open; keep state that must survive folding in the contribution. The Agent bounds and scrolls it. */
   children: ReactNode;
 }
 export type AgentOverlayPosition = "top" | "center" | "bottom";
@@ -120,7 +122,7 @@ export function AgentOverlay(props: AgentOverlayProps): ReactNode {
 export function AgentToolbarItem(props: AgentToolbarItemProps): ReactNode {
   return createElement(useAgentUIRenderer().ToolbarItem, props);
 }
-/** Nonmodal disclosure above the composer. Starts folded; disclosure state belongs to the Agent view. */
+/** A folding section at the top of the composer tray, above the drafts. Starts folded; disclosure state belongs to the Agent view. */
 export function AgentComposerPanel(props: AgentComposerPanelProps): ReactNode {
   return createElement(useAgentUIRenderer().ComposerPanel, props);
 }
