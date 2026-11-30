@@ -217,6 +217,8 @@ Disabled controls still show their tooltips, so a dimmed action can say what it 
 
 A tooltip names or briefly explains the element under the pointer or keyboard focus: an icon action's label, a truncated value's full text, a mark's meaning, or the reason an action is unavailable. It is a floating surface like a popover, in the same tone with the same edge and shadow, and it has no arrow. It never holds the only copy of information the user needs to act, and nothing inside it is interactive.
 
+A tooltip that repeats a truncated value's full text appears only while the value is actually cut off at its current width, so a title that fits shows no hint; the shared hint checks this each time it would open. A tooltip that adds information beyond the visible text, such as a path or a creation time, appears whenever its element is hovered or focused.
+
 One rhythm applies everywhere. Hover opens a tooltip after a deliberate pause, and each trigger waits again, so moving the pointer across a toolbar does not set off a run of hints. Keyboard focus opens the hint at once. Focus that returns to a trigger after a pointer interaction, such as closing its menu, does not reopen it. Placement, offset, and a bounded width come from the shared control, so call sites choose only the side and the content.
 
 Because a tooltip shares the popover tone, its content uses the same tokens as content on a sheet: the foreground for primary lines, muted text for secondary lines, and status tones for warnings. Opacity does not stand in for muted text.

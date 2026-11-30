@@ -119,7 +119,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
         {selectedSessionId === session.id && <SelectionIndicator layoutId={selection} />}
         <ListRow variant="navigation" className={indicatorItem(selectedSessionId === session.id)}
         disabled={disabled} inactive={session.sleeping} onOpen={() => onSession(session.id)}
-        tooltip={session.title}
+        fullTitle={session.title}
         buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
         media={interactive ? undefined : media} leadingActions={interactive ? media : undefined}
         title={<span className="relative block truncate">

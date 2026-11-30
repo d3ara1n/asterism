@@ -1,7 +1,7 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../utils";
-import { TooltipHint } from "../tooltip-hint";
+import { TooltipHint, textClipped } from "../tooltip-hint";
 import { Button } from "./button";
 import { Item, ItemActions } from "./item";
 
@@ -15,10 +15,16 @@ const highlightTones = {
 // keyboard focus, hover, or an active action should keep hidden controls revealed.
 const revealActions = "[--list-row-action-reveal:0] hover:[--list-row-action-reveal:1] has-[:focus-visible]:[--list-row-action-reveal:1] has-[[data-list-row-action]:is([aria-expanded=true],[aria-busy=true])]:[--list-row-action-reveal:1] [@media(hover:none)_and_(pointer:coarse)]:[--list-row-action-reveal:1]";
 
+const titleClipped = (button: HTMLElement) => textClipped(button.querySelector("[data-slot=item-title]"));
+
 /** One visual row. Display content belongs inside the primary button; interactive slots are its siblings. */
-export function ListRow({ title, description, descriptionLines = 1, details, media, mediaVariant, trailing, leadingActions, actions, opens = false, selected = false, disabled, inactive, onOpen, className, contentClassName, variant = "default", buttonProps, tooltip }: {
+export function ListRow({ title, description, descriptionLines = 1, details, media, mediaVariant, trailing, leadingActions, actions, opens = false, selected = false, disabled, inactive, onOpen, className, contentClassName, variant = "default", buttonProps, tooltip, fullTitle }: {
   /** Primary button content (including media, description, details, and trailing) must be non-interactive phrasing content. */
-  title: ReactNode; tooltip?: string; description?: ReactNode; media?: ReactNode; mediaVariant?: "default" | "icon";
+  title: ReactNode; description?: ReactNode; media?: ReactNode; mediaVariant?: "default" | "icon";
+  /** A hint with information beyond the row's text, shown whenever the row is hovered or focused. */
+  tooltip?: string;
+  /** The title's full text, shown as a hint only while the title is truncated; ignored when tooltip is present. */
+  fullTitle?: string;
   /** Non-interactive end matter, such as a badge. Clicks on it open the row. */
   trailing?: ReactNode;
   leadingActions?: ReactNode; actions?: ReactNode;
@@ -40,7 +46,7 @@ export function ListRow({ title, description, descriptionLines = 1, details, med
     selected ? "bg-selected text-selected-foreground" : !disabled && highlightTones[variant],
     actions && revealActions, inactive && "opacity-70", className)}>
     {leadingActions && <ItemActions className="shrink-0 ps-(--list-row-x)">{leadingActions}</ItemActions>}
-    <TooltipHint content={tooltip}>
+    <TooltipHint content={tooltip ?? fullTitle} showWhen={tooltip === undefined ? titleClipped : undefined}>
       <button type="button" data-slot="list-row-open" disabled={disabled} aria-current={selected || undefined}
         aria-labelledby={buttonProps?.["aria-label"] === undefined ? titleId : undefined} {...buttonProps} aria-describedby={describedBy}
         className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-(--list-row-gap) self-stretch rounded-[inherit] px-(--list-row-x) py-(--list-row-y) text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50", leadingActions && "ps-(--list-row-gap)", buttonProps?.className)}

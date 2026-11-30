@@ -140,7 +140,7 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
       <ActionMenuTarget asChild disabled={!edit.ready}>
         <PopoverAnchor asChild><div role="listitem">
           <ListRow className={rowClass} contentClassName="gap-0.5" selected={selected} disabled={!selection.ready}
-            title={<span className="truncate">{channel.title}</span>} tooltip={channel.title}
+            title={<span className="truncate">{channel.title}</span>} fullTitle={channel.title}
             description={i18n.formatMessage(messages.agents, { count: channel.agents })}
             trailing={selection.pending ? <Spinner className="size-3.5 text-muted-foreground" />
               : selected ? <Check aria-hidden="true" className="size-4 text-primary-text" /> : undefined}

@@ -17,6 +17,7 @@ import { PluginsProvider, PluginsSettings, PluginSettingsContent, usePlugins, ty
 import { settingsPageKey, usePluginSettingsRegistry } from "../../modules/settings";
 import { pluginsMessages } from "../../messages/plugins";
 import { AnimatePresence, motion, useIsPresent, type Variants } from "motion/react";
+import { TooltipHint, textClipped } from "@asterism-app/ui/tooltip-hint";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
@@ -168,13 +169,15 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
     <h1 className="sr-only">{i18n.formatMessage(settingsMessages.settings)}</h1>
     {wide && <motion.nav layoutScroll aria-label={i18n.formatMessage(settingsMessages.settings)} className="flex w-48 shrink-0 flex-col overflow-y-auto p-2">
       {groups.map(group => <div key={group.key} role="group" aria-label={group.title && i18n.text(group.title)} className="flex flex-col gap-0.5">
-        {group.title && <p aria-hidden="true" className="type-label truncate px-3 pt-4 pb-1">{i18n.text(group.title)}</p>}
+        {group.title && <TooltipHint content={i18n.text(group.title)} showWhen={textClipped}>
+          <p aria-hidden="true" className="type-label truncate px-3 pt-4 pb-1">{i18n.text(group.title)}</p>
+        </TooltipHint>}
         {group.entries.map(entry => {
           const selected = entry.id === shown?.id;
           return <div key={entry.id} className="relative">
             {selected && <SelectionIndicator layoutId={`${layout}-indicator`} />}
             <ListRow variant="navigation" media={icon(entry)} className={cn("bg-transparent transition-colors", indicatorItem(selected))}
-              title={<span className="block truncate">{i18n.text(entry.title)}</span>} onOpen={() => void select(entry.id)}
+              title={<span className="block truncate">{i18n.text(entry.title)}</span>} fullTitle={i18n.text(entry.title)} onOpen={() => void select(entry.id)}
               buttonProps={{ ref: rowRef(entry.id), "aria-current": selected ? "page" : undefined }} />
           </div>;
         })}
@@ -192,7 +195,7 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
           <motion.div key={shownKey} custom={pageMotion} variants={pageVariants} initial="enter" animate="center" exit="exit"
             className={cn("flex min-w-0 flex-1 items-baseline gap-2", !wide && !shown && "pl-1")}>
             {shown ? <>
-              <PageTitle ref={heading}>{i18n.text(shown.title)}</PageTitle>
+              <PageTitle ref={heading} text={i18n.text(shown.title)} />
               {shown.source && <p className="type-caption min-w-0 truncate">{i18n.formatMessage(pluginsMessages.contributedBy, { plugin_name: i18n.text(shown.source.name) })}</p>}
             </> : <h2 className="type-section min-w-0 truncate">{i18n.formatMessage(settingsMessages.allSettings)}</h2>}
           </motion.div>
@@ -221,10 +224,12 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
   </div>;
 }
 
-/** The page heading takes the focus target only while present, so a leaving heading never holds it. */
-function PageTitle({ ref, children }: { ref: RefObject<HTMLHeadingElement | null>; children: ReactNode }) {
+/** The page heading takes the focus target only while present, so a leaving heading never holds it; a truncated title shows its full text as a hint. */
+function PageTitle({ ref, text }: { ref: RefObject<HTMLHeadingElement | null>; text: string }) {
   const present = useIsPresent();
-  return <h2 ref={present ? ref : undefined} tabIndex={-1} className="type-section min-w-0 truncate outline-none">{children}</h2>;
+  return <TooltipHint content={text} showWhen={textClipped}>
+    <h2 ref={present ? ref : undefined} tabIndex={-1} className="type-section min-w-0 truncate outline-none">{text}</h2>
+  </TooltipHint>;
 }
 
 
