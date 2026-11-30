@@ -47,6 +47,6 @@ Plugin preparation is independent of normal runtime setup. A plugin data failure
 
 For a new host-owned store, define its fixed layout name, assign its read/write owner, and decide whether it is persistent user data or reconstructible state. Include persistent data in the application recovery group and register versioned formats for preparation. A store already covered by a parent recovery directory needs no separate recovery entry.
 
-Use the plugin's directory for private files and the workspace database for session records. Declare versioned formats for either through the plugin storage entry. Both locations are already covered by recovery. Credentials follow their owning connection or plugin rather than a new central secrets directory.
+Use the plugin's directory for private files and the workspace database for session records and current data. Declare versioned formats through the plugin storage entry. Current-data groups include reusable copies of their contracts in templates. Both storage locations are already covered by recovery. Credentials follow their owning connection or plugin rather than a new central secrets directory.
 
 Changes to physical layout or saved formats require an explicit storage decision and the applicable migration or authorized development-data cleanup. Internal path-reference cleanup alone does not change versions or move data.

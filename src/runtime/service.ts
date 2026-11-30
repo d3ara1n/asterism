@@ -21,7 +21,6 @@ import type { PreparedPluginStorage } from "../plugins/loader.ts";
 import { SessionService } from "./sessions.ts";
 import { FolderStore } from "../session/folders.ts";
 import { SessionError } from "../shared/session-timeline.ts";
-import { initializePluginRecordStorage } from "../storage/record-storage.ts";
 import { collectExpiredSessions, openDatabase } from "./storage.ts";
 import { ContentTransferService } from "./content-transfer.ts";
 import type { ManualSource } from "@asterism-app/sdk/runtime";
@@ -47,7 +46,7 @@ export class ApplicationService {
   private readonly startedEntries: readonly PackageEntry[];
   private readonly npm: NpmInstallations;
   constructor(root: string, private readonly options: { credentialProtection?: CredentialProtection; rendererImportMap?: Record<string, string>; packageRoots?: ReadonlyMap<string, string>; skillDirectories?: readonly string[]; catalogs?: TranslationCatalog[]; packages?: readonly PluginCandidate[]; packageEntries?: readonly PackageEntry[]; manualSources?: readonly (ManualSource & { pluginId: string })[]; onConfigurationChanged?: () => void; onSessionChanged?: (event: SessionChanged) => void; onTelemetryChanged?: () => void; adapterFactory?: (settings: ModelSettings) => ModelAdapter; plugins?: readonly PluginDefinition[]; pluginDependencies?: ReadonlyMap<string, readonly string[]>; onPluginConfigurationChanged?: (pluginId: string) => void; preparedStorage?: PreparedPluginStorage; distribution?: Distribution } = {}) {
-    this.db = openDatabase(root);
+    this.db = openDatabase(root, options.preparedStorage);
     this.folders = new FolderStore(this.db);
     this.list = applicationPackages(root, options.distribution);
     this.startedEntries = options.packageEntries ?? this.list.read();
@@ -64,7 +63,6 @@ export class ApplicationService {
     } });
     let telemetry: TelemetryService | undefined;
     try {
-      if (options.preparedStorage) initializePluginRecordStorage(this.db, options.preparedStorage);
       this.configuration = new ConfigurationService(root, () => {
         this.sessions?.refreshSleep();
         this.sessions?.refreshArchive();

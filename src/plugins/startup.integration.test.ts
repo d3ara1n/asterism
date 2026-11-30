@@ -50,7 +50,8 @@ it("runs the storage entry only in preparation and gives runtime the captured cu
   const f = await setup();
   await f.plugin("state", { runtime: "runtime.ts", storage: "storage.ts" }, {
     "storage.ts": `if (process.env.ASTERISM_PHASE !== 'prepare') throw new Error('Storage entry executed in runtime');
-      export default [{kind:'json',path:'state.json',version:2,migrations:{1:()=> 'converted'}}];`,
+      export default [{kind:'json',path:'state.json',version:2,migrations:{1:()=> 'converted'}},
+        {kind:'current-data',id:'selection',version:2,contracts:['fixture.state/selection'],migrations:{1: rows => rows}}];`,
     "runtime.ts": source("runtime", "state"),
   });
   await f.run(`add('state');process.env.ASTERISM_PHASE='prepare';
@@ -60,5 +61,6 @@ it("runs the storage entry only in preparation and gives runtime the captured cu
     loader.savePluginBuild(cache,[{...built,preparedStorage:loader.currentStorage(storage)}]);`);
   await f.run(`const [item]=await loader.importPackages(loader.readPluginBuild(join(cache,'startup.json')),hostModules);
     assert.equal(item.definition.probe,'runtime');
-    assert.deepEqual(item.preparedStorage,[{kind:'json',path:'state.json',version:2}]);`);
+    assert.deepEqual(item.preparedStorage,[{kind:'json',path:'state.json',version:2},
+      {kind:'current-data',id:'selection',version:2,contracts:['fixture.state/selection']}]);`);
 });

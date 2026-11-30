@@ -216,7 +216,7 @@ export type PluginStorageDeclaration = {
 } | {
   kind: "sqlite"; path: string; version: number;
   migrations: Readonly<Record<number, (db: DatabaseSync) => void>>;
-} | PluginRecordStorageDeclaration;
+} | PluginRecordStorageDeclaration | PluginCurrentDataStorageDeclaration;
 /** Encoded input to a grouped record migration. The host retains record identity and provenance. */
 export interface RecordMigrationEntry {
   readonly contract: string;
@@ -240,10 +240,31 @@ export interface PluginRecordStorageDeclaration {
   /** Synchronous transforms of encoded record data. Identity, provenance, and content reference membership stay fixed. */
   migrations: Readonly<Record<number, PluginRecordMigration>>;
 }
+
+export interface CurrentDataMigrationEntry {
+  readonly contract: string;
+  readonly data: Json;
+}
+/** A single session scope, resource scope, or template object. No live object or database is exposed. */
+export type CurrentDataMigrationScope = "session" | "object" | "template";
+export type PluginCurrentDataMigration = (entries: readonly CurrentDataMigrationEntry[],
+  scope: CurrentDataMigrationScope) => readonly CurrentDataMigrationEntry[];
+
+/** A versioned group of owned current-data contracts, including copies in saved templates. */
+export interface PluginCurrentDataStorageDeclaration {
+  kind: "current-data";
+  /** Stable identifier within the plugin, independent of individual contract names. */
+  id: string;
+  /** Disjoint qualified contracts, including retired names used by earlier steps in the chain. */
+  contracts: readonly string[];
+  version: number;
+  /** Synchronous replacement of the group's encoded entries at each nonempty scope. */
+  migrations: Readonly<Record<number, PluginCurrentDataMigration>>;
+}
 /** Default export of the storage entry point (manifest `asterism.storage`); the host imports it separately before the plugin runtime. */
 export function defineStorage(declarations: readonly PluginStorageDeclaration[]): readonly PluginStorageDeclaration[] {
   for (const item of declarations) if (!Number.isSafeInteger(item.version) || item.version < 1)
-    throw new Error(`Storage ${item.kind === "records" ? item.id : item.path} must declare a positive integer version.`);
+    throw new Error(`Storage ${"id" in item ? item.id : item.path} must declare a positive integer version.`);
   return Object.freeze([...declarations]);
 }
 export interface PluginDefinition {

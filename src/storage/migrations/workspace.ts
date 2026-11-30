@@ -30,5 +30,11 @@ export function workspaceStorage(root: string) {
       version INTEGER NOT NULL CHECK (version > 0),
       PRIMARY KEY (plugin_id, storage_id)
     ) STRICT;`); },
+    36: db => { db.exec(`CREATE TABLE plugin_current_data_versions (
+      plugin_id TEXT NOT NULL,
+      storage_id TEXT NOT NULL,
+      version INTEGER NOT NULL CHECK (version > 0),
+      PRIMARY KEY (plugin_id, storage_id)
+    ) STRICT;`); },
   } });
 }

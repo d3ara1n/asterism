@@ -6,8 +6,8 @@ interface StoragePackage extends BuiltPackage { storage?: readonly PluginStorage
 
 /** Storage declarations check structural shape only; migration chains and plugins own format contents. */
 function storageDeclarations(id: string, value: unknown): readonly PluginStorageDeclaration[] {
-  if (!Array.isArray(value) || value.some(item => !item || typeof item !== "object" || (!["json", "sqlite", "records"].includes(item.kind))
-    || (item.kind === "records"
+  if (!Array.isArray(value) || value.some(item => !item || typeof item !== "object" || (!["json", "sqlite", "records", "current-data"].includes(item.kind))
+    || (item.kind === "records" || item.kind === "current-data"
       ? typeof item.id !== "string" || !Array.isArray(item.contracts) || item.contracts.some((contract: unknown) => typeof contract !== "string")
       : typeof item.path !== "string") || !Number.isSafeInteger(item.version) || item.version < 1 || !item.migrations || typeof item.migrations !== "object"))
     throw new PluginPackageError("invalid_entry", `Storage entry of ${id} must default-export defineStorage([...]).`);
@@ -21,7 +21,7 @@ export function importStorageEntries(packages: readonly BuiltPackage[], hostModu
 }
 
 export function currentStorage(declarations: readonly PluginStorageDeclaration[]): CurrentPluginStorage[] {
-  return declarations.map(item => item.kind === "records"
+  return declarations.map(item => "id" in item
     ? { kind: item.kind, id: item.id, version: item.version, contracts: [...item.contracts] }
     : { kind: item.kind, path: item.path, version: item.version });
 }

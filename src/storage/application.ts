@@ -11,8 +11,10 @@ import { currentStorage, importStorageEntries } from "./migrations/plugin-entrie
 import { savePluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
-import { recordStorages } from "./record-storage.ts";
-import { pluginRecordStorage, requireRegisteredRecordStorages } from "./migrations/records.ts";
+import { workspacePluginDeclarations } from "./workspace-plugin-storage.ts";
+import { pluginRecordStorage } from "./migrations/records.ts";
+import { pluginCurrentDataStorage } from "./migrations/current-data.ts";
+import { requireRegisteredWorkspaceGroups } from "./migrations/workspace-plugin.ts";
 import { packageListVersion } from "./formats.ts";
 import { jsonStorage, sqliteStorage, type StorageDefinition } from "./migrations/engine.ts";
 import { prepareData, restorePoint, startFresh, type DataPath, type PluginStorageGroup } from "./preparation.ts";
@@ -52,10 +54,13 @@ export function hostStorages(root: string, decrypt?: (ciphertext: string) => Pro
 
 export function pluginStorages(root: string, id: string, declarations: readonly PluginStorageDeclaration[]): StorageDefinition[] {
   const directory = resolve(root, applicationStorage.pluginDataDirectory, id);
-  const records = recordStorages(id, declarations);
-  requireRegisteredRecordStorages(root, id, records);
-  return [...records.map(declaration => pluginRecordStorage(root, id, declaration)), ...declarations.flatMap(declaration => {
-    if (declaration.kind === "records") return [];
+  const records = workspacePluginDeclarations(id, declarations, "records");
+  const currentData = workspacePluginDeclarations(id, declarations, "current-data");
+  requireRegisteredWorkspaceGroups(root, id, "records", records);
+  requireRegisteredWorkspaceGroups(root, id, "current-data", currentData);
+  return [...records.map(declaration => pluginRecordStorage(root, id, declaration)),
+    ...currentData.map(declaration => pluginCurrentDataStorage(root, id, declaration)), ...declarations.flatMap(declaration => {
+    if ("id" in declaration) return [];
     const file = resolve(directory, declaration.path);
     if (!pathWithin(directory, file))
       throw new Error(`Storage path is outside plugin ${id}: ${declaration.path}.`);

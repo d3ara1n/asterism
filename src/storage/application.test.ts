@@ -26,7 +26,8 @@ it("preparation leaves new persistent stores uncreated and does not record a mig
 it("managed configuration reads and writes envelopes at declared versions", async () => {
   const directory = root();
   const file = join(directory, "extensions", "asterism.builtin", ".asterism", "config.json");
-  const declarations = [{ ...builtinStorage[0]!, version: 2, migrations: { 1: (data: unknown) => ({ ...(data as object), autoExpand: false }) } }];
+  const config = builtinStorage.find(item => item.kind === "json")!;
+  const declarations = [{ ...config, version: 2, migrations: { 1: (data: unknown) => ({ ...(data as object), autoExpand: false }) } }];
   writeJson(file, { version: 1, data: BuiltinSettings.defaults });
   const result = await prepareData(directory, { version: "1", paths: [{ path: "extensions" }], stores: pluginStorages(directory, "asterism.builtin", declarations) });
   expect(result.ok).toBe(true);

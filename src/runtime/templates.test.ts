@@ -5,11 +5,14 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { contentRefSchema, defineAction, defineCreation, defineRecord, jsonSchema, pluginNamespace, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { definePlugin, implementAction, implementCreation, implementResource, type PluginContext, type ResourceContribution } from "@asterism-app/sdk/runtime";
+import { definePlugin, implementAction, implementCreation, implementResource, type CurrentDataMigrationEntry, type PluginContext, type PluginCurrentDataStorageDeclaration, type ResourceContribution } from "@asterism-app/sdk/runtime";
 import { CreateAgent, defaultAgentPreset } from "@asterism-app/builtin-api/contracts";
 import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
 import { BuiltinApplicationService as ApplicationService } from "../../packages/builtin/src/testing.ts";
 import { openDatabase } from "./storage.ts";
+import { pluginStorages } from "../storage/application.ts";
+import { prepareData } from "../storage/preparation.ts";
+import type { TemplateData } from "../shared/templates.ts";
 
 const ns = pluginNamespace("test.templates");
 const Item = ns.resource("item", z.codec(
@@ -73,6 +76,70 @@ async function start(app: ApplicationService, templateId: string) {
   if (reply.kind !== "accepted") throw new Error("Expected a new session.");
   return reply.sessionId;
 }
+
+it("migrates archived current data and its template copy atomically and rebinds content after a split", async () => {
+  const first = open(), sourceId = first.app.sessions.tree.create("Source"), source = first.plugin.session(sourceId);
+  const item = await source.create(Create, { title: "Saved item", seed: "seed" });
+  await source.invoke(Generate, item, "preserved attachment");
+  const file = first.plugin.object(sourceId, Item, item.id).get(State)!.file!;
+  const templateId = await save(first.app, sourceId, [item]);
+  await first.app.sessions.execute({ type: "archive", sessionId: sourceId });
+  await close(first.app);
+
+  const legacy = ns.name("old-state"), foreign = "test.other/state";
+  const oldData = { caption: "saved caption", file, privateField: "source only" };
+  const seed = openDatabase(first.root);
+  try {
+    seed.prepare("UPDATE session_data SET contract_id = ?, data_json = ? WHERE contract_id = ?")
+      .run(legacy, JSON.stringify(oldData), State.id);
+    seed.prepare("UPDATE content_roots SET root_id = ? WHERE kind = 'data' AND root_id = ?").run(legacy, State.id);
+    seed.prepare("INSERT INTO session_data VALUES (?, ?, ?, ?)").run(sourceId, item.id, foreign, '"unrelated"');
+    const template = JSON.parse(String(seed.prepare("SELECT data_json FROM templates WHERE id = ?").get(templateId)!.data_json)) as TemplateData;
+    template.objects[0]!.current = [{ contract: legacy, data: oldData }];
+    seed.prepare("UPDATE templates SET data_json = ? WHERE id = ?").run(JSON.stringify(template), templateId);
+  } finally { seed.close(); }
+
+  const storage: PluginCurrentDataStorageDeclaration = {
+    kind: "current-data", id: "state", version: 2, contracts: [legacy, State.id, Transient.id],
+    migrations: {
+      1([old], scope): readonly CurrentDataMigrationEntry[] {
+        const { caption, file, privateField } = old!.data as typeof oldData;
+        return [
+          { contract: State.id, data: { savedText: caption, file } },
+          ...(scope === "template" ? [] : [{ contract: Transient.id, data: { sourceObjectId: privateField } }]),
+        ];
+      },
+    },
+  };
+  const prepare = (declaration: PluginCurrentDataStorageDeclaration) => prepareData(first.root, {
+    version: "test", paths: [{ path: "db" }], stores: [],
+    discover: async () => [{ id: ns.id, stores: pluginStorages(first.root, ns.id, [declaration]) }],
+  });
+  const readScopes = () => {
+    const db = openDatabase(first.root);
+    try {
+      return {
+        contracts: db.prepare("SELECT contract_id FROM session_data WHERE session_id = ? ORDER BY contract_id").all(sourceId).map(row => row.contract_id),
+        roots: db.prepare("SELECT root_id FROM content_roots WHERE session_id = ? AND kind = 'data'").all(sourceId).map(row => row.root_id),
+      };
+    } finally { db.close(); }
+  };
+  const failed = await prepare({ ...storage, migrations: { 1: (entries, scope) => scope === "template"
+    ? [{ contract: State.id, data: { "$asterism.content": randomUUID() } }] : storage.migrations[1]!(entries, scope) } });
+  expect(failed).toMatchObject({ ok: true, plugins: [{ id: ns.id, error: expect.stringContaining("cannot introduce content references") }] });
+  expect(readScopes()).toEqual({ contracts: [foreign, legacy], roots: [legacy] });
+  expect(pluginStorages(first.root, ns.id, [storage])[0]!.inspect()?.change).toMatchObject({ from: 1, to: 2 });
+
+  expect(await prepare(storage)).toEqual({ ok: true, plugins: [] });
+  expect(() => pluginStorages(first.root, ns.id, [])).toThrow("does not declare current-data storage state");
+  expect(readScopes()).toEqual({ contracts: [foreign, State.id, Transient.id], roots: [State.id] });
+  const second = open(first.root), created = await start(second.app, templateId);
+  const copy = second.app.sessions.tree.workbench(created).objects[0]!;
+  const reader = second.plugin.object(created, Item, copy.id);
+  expect(reader.get(State)?.text).toBe("saved caption");
+  expect(reader.get(Transient)).toBeNull();
+  expect(new TextDecoder().decode(await reader.content.read(reader.get(State)!.file!))).toBe("preserved attachment");
+});
 
 it("adds an ordinary Tutorial template once and keeps the started session after template deletion", async () => {
   const first = open();

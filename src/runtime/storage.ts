@@ -6,7 +6,10 @@ import { sessionSchemaSql } from "../session/schema.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { contentSchemaSql } from "./content-store.ts";
 import { templateSchemaSql } from "./templates.ts";
-import { recordStorageSchemaSql } from "../storage/record-storage.ts";
+import { initializeWorkspacePluginStorage, pluginVersionSchemaSql } from "../storage/workspace-plugin-storage.ts";
+import { recordsStorage } from "../storage/record-storage.ts";
+import { currentDataStorage } from "../storage/current-data-storage.ts";
+import type { PreparedPluginStorage } from "../plugins/loader.ts";
 import { workspaceDatabaseVersion, workspaceDatabasePath } from "../storage/formats.ts";
 import { mcpSchemaSql } from "../mcp/storage.ts";
 import { tutorialTemplate } from "./tutorial-template.ts";
@@ -18,7 +21,9 @@ export class DatabaseVersionError extends Error {
   }
 }
 
-export function openDatabase(root: string): DatabaseSync {
+const workspacePluginStores = [recordsStorage, currentDataStorage];
+
+export function openDatabase(root: string, prepared?: PreparedPluginStorage): DatabaseSync {
   mkdirSync(join(root, applicationStorage.databaseDirectory), { recursive: true });
   const db = new DatabaseSync(workspaceDatabasePath(root));
   try {
@@ -28,9 +33,13 @@ export function openDatabase(root: string): DatabaseSync {
     if (version === 0 && !db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").get()) {
       db.exec("BEGIN IMMEDIATE;");
       initializeWorkspace(db);
+      // Register empty stores before writing host-supplied templates in the current format.
+      if (prepared) initializeWorkspacePluginStorage(db, workspacePluginStores, prepared);
+      seedWorkspace(db);
       db.exec(`PRAGMA user_version = ${workspaceDatabaseVersion}; COMMIT;`);
     }
     else if (version !== workspaceDatabaseVersion) throw new DatabaseVersionError(join(root, applicationStorage.databaseDirectory), version);
+    else if (prepared) initializeWorkspacePluginStorage(db, workspacePluginStores, prepared);
     return db;
   } catch (error) {
     db.close();
@@ -67,7 +76,11 @@ function initializeWorkspace(db: DatabaseSync): void {
       ) STRICT;
       ${templateSchemaSql}
       ${contentSchemaSql}
-      ${recordStorageSchemaSql}`);
+      ${pluginVersionSchemaSql("records")}
+      ${pluginVersionSchemaSql("current-data")}`);
+}
+
+function seedWorkspace(db: DatabaseSync): void {
   db.prepare("INSERT INTO workspace VALUES (?, ?)").run(randomUUID(), "Personal workspace");
   // Seed an ordinary user template only when the workspace is created, never on reopen or upgrade.
   db.prepare("INSERT INTO templates (id, title, created_at, data_json, folder_id) VALUES (?, ?, ?, ?, NULL)")
