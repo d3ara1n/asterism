@@ -1,19 +1,22 @@
 import { z } from "zod";
-import { defineAction, defineCreation, defineImplementation } from "@asterism-app/sdk/contracts";
+import { defineAction, defineCreation, defineImplementation, defineRecord } from "@asterism-app/sdk/contracts";
 import { builtin, GetProfile, List, Peek, peekResultSchema, Send, sendResultSchema, SetProfile } from "@asterism-app/builtin-api/contracts";
 
 export const Mesh = builtin.resource("mesh", z.strictObject({}));
-export const MeshState = builtin.data("mesh.state", z.strictObject({
-  channelId: z.string().min(1),
-  profiles: z.record(z.string(), z.string()),
-}));
+const channelId = z.string().min(1);
+const channelTitle = z.string().trim().min(1).max(160);
+const channelIdentity = z.strictObject({ id: channelId, title: channelTitle });
+export const MeshSelection = builtin.data("mesh.selection", z.strictObject({ channelId }));
+export const MeshProfiles = builtin.data("mesh.profiles", z.record(z.string(), z.string()));
+export const MeshChannelChanged = defineRecord(builtin.name("mesh.channel-changed"), {
+  schema: z.strictObject({ from: channelIdentity.nullable(), to: channelIdentity }),
+});
 export const CreateMesh = defineCreation(Mesh, {
   id: builtin.name("mesh.create"), schema: z.strictObject({}).describe("Create a Mesh without a selected channel."),
 });
 export const SelectMeshChannel = defineAction(Mesh, {
   id: builtin.name("mesh.select-channel"), schema: z.strictObject({ channelId: z.string().min(1) }),
 });
-const channelTitle = z.string().trim().min(1).max(160);
 export const CreateMeshChannel = defineAction(Mesh, {
   id: builtin.name("mesh.create-channel"), schema: z.strictObject({ title: channelTitle }),
 });

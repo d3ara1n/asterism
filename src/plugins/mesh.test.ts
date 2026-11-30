@@ -6,12 +6,15 @@ import { pluginNamespace, type Json, type ResourceRef } from "@asterism-app/sdk/
 import { definePlugin, type PluginContext, type SessionExecutor } from "@asterism-app/sdk/runtime";
 import { AgentInputMessage, CreateAgent, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
-import { CreateMesh, CreateMeshChannel, DeleteMeshChannel, MeshList, MeshGetProfile, MeshView, RenameMeshChannel, SelectMeshChannel } from "../../packages/builtin/src/mesh/contract.ts";
+import { CreateMesh, CreateMeshChannel, DeleteMeshChannel, MeshChannelChanged, MeshList, MeshGetProfile, MeshView, RenameMeshChannel, SelectMeshChannel } from "../../packages/builtin/src/mesh/contract.ts";
 import { BuiltinApplicationService as ApplicationService, configureBuiltin } from "../../packages/builtin/src/testing.ts";
+import builtinStorage from "../../packages/builtin/src/storage.ts";
 import * as runtimeModules from "./loader.ts";
 import { AgentCapabilities } from "../execution/capabilities.ts";
 import type { ModelAdapter } from "../model/contract.ts";
 import type { SessionChanged } from "../shared/session.ts";
+import { openDatabase } from "../runtime/storage.ts";
+import { pluginStorages } from "../storage/application.ts";
 
 const roots: string[] = [], apps: ApplicationService[] = [];
 afterEach(async () => {
@@ -63,6 +66,42 @@ const profile = async (capabilities: AgentCapabilities, mesh: ResourceRef, targe
 const disconnected = { kind: "failed", error: { code: "mesh_channel_not_connected" } };
 
 describe("Mesh resource routing", () => {
+  it("starts a new Mesh on the saved channel without copying profiles or fabricating a switch", async () => {
+    const f = open(), s = f.session("Source"), mesh = await f.mesh(s), agent = await f.agent(s, "Ada");
+    s.link(mesh, agent); s.link(agent, mesh);
+    const channelId = await f.channel(s, mesh, "Saved"), joinedAt = f.app.sessions.tree.cursor(mesh.sessionId);
+    await call(f.capabilities(agent), mesh, "mesh_set_profile", null, { description: "Source only" });
+    const saved = await f.app.sessions.execute({ type: "template.save", sessionId: mesh.sessionId,
+      objectIds: [mesh.id, agent.id], title: "Team", folderId: null });
+    if (saved.kind !== "template.saved") throw new Error("Expected a saved template.");
+    const switchedTo = await f.channel(s, mesh, "New");
+    await s.invoke(SelectMeshChannel, mesh, { channelId: switchedTo });
+    const changes = (id: string) => f.app.sessions.tree.nodes(id).filter(node => node.contract === MeshChannelChanged.id);
+    expect(changes(mesh.sessionId).map(node => node.data)).toEqual([
+      { from: null, to: { id: channelId, title: "Saved" } },
+      { from: { id: channelId, title: "Saved" }, to: { id: switchedTo, title: "New" } },
+    ]);
+    await f.app.sessions.execute({ type: "select", sessionId: mesh.sessionId, nodeId: joinedAt });
+    expect(f.view(mesh).channelId).toBe(switchedTo);
+
+    const start = async () => {
+      const started = await f.app.sessions.execute({ type: "template.start", templateId: saved.templateId });
+      if (started.kind !== "accepted") throw new Error("Expected a new session.");
+      const { sessionId } = started;
+      const { objects } = f.app.sessions.tree.workbench(sessionId);
+      const ref = (kind: string) => ({ sessionId, kind, id: objects.find(object => object.kind === kind)!.id });
+      return { mesh: ref(mesh.kind), agent: ref(agent.kind) };
+    };
+    const created = await start();
+    expect(f.view(created.mesh).channelId).toBe(channelId);
+    expect(changes(created.mesh.sessionId)).toEqual([]);
+    expect(await list(f.capabilities(created.agent), created.mesh)).toEqual([expect.objectContaining({ descriptions: [] })]);
+    expect(f.view(created.mesh).channels.find(channel => channel.id === channelId)?.agents).toBe(1);
+
+    await s.invoke(DeleteMeshChannel, mesh, { channelId });
+    expect(f.view((await start()).mesh).channelId).toBeNull();
+  });
+
   it("links a Mesh without joining a channel and defers connection changes to the next request", async () => {
     const f = open(), s = f.session("Setup"), a = await f.agent(s, "Ada"), mesh = await f.mesh(s);
     expect(f.view(mesh)).toEqual({ channelId: null, channels: [] });
@@ -83,6 +122,25 @@ describe("Mesh resource routing", () => {
     expect(await call(before, mesh, "list")).toMatchObject(disconnected);
     expect(await list(f.capabilities(a), mesh)).toEqual([{ title: "Ada", id: 0, type: "general", descriptions: [] }]);
     expect(f.view(await f.mesh(s))).toMatchObject({ channelId: null, channels: [{ id: channelId, agents: 1 }] });
+  });
+
+  it("restores the selected channel and task descriptions from pre-template Mesh state", async () => {
+    const f = open(), s = f.session("Existing"), mesh = await f.mesh(s), agent = await f.agent(s, "Ada");
+    s.link(mesh, agent); s.link(agent, mesh);
+    const channelId = await f.channel(s, mesh);
+    await f.app.close(); apps.splice(apps.indexOf(f.app), 1);
+    const db = openDatabase(f.root);
+    try {
+      db.prepare("DELETE FROM plugin_current_data_versions WHERE plugin_id = ? AND storage_id = ?").run("asterism.builtin", "mesh");
+      db.prepare("DELETE FROM session_data WHERE session_id = ? AND object_id = ?").run(mesh.sessionId, mesh.id);
+      db.prepare("INSERT INTO session_data VALUES (?, ?, ?, ?)").run(mesh.sessionId, mesh.id, "asterism.builtin/mesh.state",
+        JSON.stringify({ channelId, profiles: { [JSON.stringify([agent.sessionId, agent.id])]: "Investigate messaging" } }));
+    } finally { db.close(); }
+    pluginStorages(f.root, "asterism.builtin", builtinStorage)
+      .find(store => store.id === "current-data:asterism.builtin/mesh")!.inspect()!.apply();
+    const restored = open(f.root);
+    expect(restored.view(mesh).channelId).toBe(channelId);
+    expect((await list(restored.capabilities(agent), mesh))[0]?.descriptions).toEqual(["Investigate messaging"]);
   });
 
   it("disconnects all Meshes selecting a deleted channel without rerouting links or reviving it on restart", async () => {

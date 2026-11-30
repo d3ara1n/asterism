@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { Agent } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { PluginApiError, type ObjectReader, type PluginContext, type ToolCaller } from "@asterism-app/sdk/runtime";
-import { Mesh, MeshState, type MeshCardData, type MeshTarget } from "./contract.ts";
+import { Mesh, MeshProfiles, MeshSelection, type MeshCardData, type MeshTarget } from "./contract.ts";
 import { allocationSchema, memberKey, reconcileMembers, type Allocations, type Member, type Membership } from "./members.ts";
 
 export interface MeshAccess {
@@ -28,20 +28,18 @@ export class MeshService {
     this.allocations = row ? allocationSchema.parse(JSON.parse(String(row.data))) : [];
   }
 
-  state(object: ObjectReader) {
-    return object.get(MeshState);
-  }
-
   private channels(): { id: string; title: string }[] {
     return this.db.prepare("SELECT id, title FROM mesh_channels ORDER BY rowid").all()
       .map(row => ({ id: String(row.id), title: String(row.title) }));
   }
   channel(object: ObjectReader, channels = this.channels()) {
-    const channelId = this.state(object)?.channelId;
+    const channelId = object.get(MeshSelection)?.channelId;
     return channels.find(channel => channel.id === channelId) ?? null;
   }
-  requireChannel(id: string): void {
-    if (!this.channels().some(channel => channel.id === id)) throw new PluginApiError("not_found", "The Mesh channel is unavailable.");
+  requireChannel(id: string): { id: string; title: string } {
+    const channel = this.channels().find(channel => channel.id === id);
+    if (!channel) throw new PluginApiError("not_found", "The Mesh channel is unavailable.");
+    return channel;
   }
   createChannel(title: string): string {
     const id = nanoid();
@@ -76,13 +74,14 @@ export class MeshService {
         if (resource.ref.kind !== Mesh.kind || this.detached.has(resource.ref.id)) continue;
         const object = this.plugin.object(session.id, Mesh, resource.ref.id);
         meshes.push(object);
-        const state = this.state(object);
+        const channelId = object.get(MeshSelection)?.channelId;
         // Missing or deleted selections have no membership, even when old resources are reattached.
-        if (!state || !channelIds.has(state.channelId)) continue;
+        if (!channelId || !channelIds.has(channelId)) continue;
+        const profiles = object.get(MeshProfiles);
         for (const agent of snapshot.resources.linkedTo(resource.ref)) {
           if (agent.ref.kind !== Agent.kind) continue;
-          sources.push({ channelId: state.channelId, mesh: resource.ref, ref: agent.ref, title: agent.title,
-            type: agentServices(this.plugin).describe(agent.ref).type, description: state.profiles[memberKey(agent.ref)] ?? "" });
+          sources.push({ channelId, mesh: resource.ref, ref: agent.ref, title: agent.title,
+            type: agentServices(this.plugin).describe(agent.ref).type, description: profiles?.[memberKey(agent.ref)] ?? "" });
         }
       }
     }
@@ -116,11 +115,11 @@ export class MeshService {
   }
   profile(member: Member) {
     return { ...member.profile, descriptions: [...new Set(member.meshes.map(ref =>
-      this.state(this.plugin.object(ref.sessionId, Mesh, ref.id))?.profiles[memberKey(member.ref)] ?? "").filter(Boolean))] };
+      this.plugin.object(ref.sessionId, Mesh, ref.id).get(MeshProfiles)?.[memberKey(member.ref)] ?? "").filter(Boolean))] };
   }
   ownProfile(object: ObjectReader, caller: ToolCaller, access: MeshAccess) {
     const member = access.members.find(member => memberKey(member.ref) === memberKey(caller.ref));
-    const description = this.state(object)?.profiles[memberKey(caller.ref)] ?? "";
+    const description = object.get(MeshProfiles)?.[memberKey(caller.ref)] ?? "";
     return { title: caller.title, id: member?.profile.id ?? null, type: agentServices(this.plugin).describe(caller.ref).type,
       descriptions: description ? [description] : [] };
   }

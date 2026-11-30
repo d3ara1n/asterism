@@ -13,6 +13,8 @@ export const meshMessages = builtin.messages("en", defineMessages({
   deleteTitle: { id: "mesh.deleteTitle", defaultMessage: "Delete “{title}”?" },
   deleteConfirm: { id: "mesh.deleteConfirm", defaultMessage: "This deletes the channel across all sessions. Mesh resources using it will no longer have a selected channel." },
   disconnected: { id: "mesh.disconnected", defaultMessage: "Not connected" },
+  channelJoined: { id: "mesh.channelJoined", defaultMessage: "Connected to “{to}”" },
+  channelSwitched: { id: "mesh.channelSwitched", defaultMessage: "Switched channel from “{from}” to “{to}”" },
   notConnected: { id: "mesh.notConnected", defaultMessage: "Select or create a channel on the Mesh card to use its tools." },
   name: { id: "mesh.name", defaultMessage: "Channel name" },
   save: { id: "mesh.save", defaultMessage: "Save" },

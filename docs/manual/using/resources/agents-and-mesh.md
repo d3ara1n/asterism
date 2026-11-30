@@ -44,6 +44,8 @@ Disabling the selected role, or deleting or renaming a selected custom role, lea
 
 A new Mesh has no selected channel. Use its card to select an existing channel or create and join a new one. Participating sessions can use separate Mesh resources with the same channel selection. Merely giving them similar card titles does not establish a shared channel.
 
+Include a connected Mesh in a template when new sessions should use the same channel. The template keeps the channel selected when you save it, even if the source Mesh later switches. It does not copy task descriptions. If the saved channel was deleted, the new Mesh starts disconnected. Include the Agents and their links in the template if they should be able to use the channel or appear as members.
+
 Making the Mesh available to an Agent lets that Agent use the selected channel. Mesh tools report that the channel is not connected if none is selected. Making an Agent available to a connected Mesh publishes the Agent as a member that other channel users can discover, message, and investigate. These directions are independent. An Agent can receive a message without having access to the Mesh needed to reply through it.
 
 Membership does not share the member's underlying resources or turn the channel into one shared model context. Pass relevant findings deliberately and give participants separate access to material they must verify. Publication also permits supported investigation of saved records; it is more than opting into notifications.

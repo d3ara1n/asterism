@@ -3,6 +3,7 @@ import { jsonSchema } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { messagingDatabaseStorage, messagingHistoryStorage } from "./storage/messaging.ts";
 import { agentToolHistoryStorage } from "./storage/agent-tool-history.ts";
+import { meshStorage } from "./storage/mesh.ts";
 
 const settingsV2 = z.object({
   paradigm: z.object({
@@ -34,4 +35,5 @@ export default defineStorage([
   messagingDatabaseStorage,
   messagingHistoryStorage,
   agentToolHistoryStorage,
+  meshStorage,
 ]);

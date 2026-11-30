@@ -2,6 +2,8 @@
 
 Mesh is a communication resource connecting agents across sessions. Each Mesh belongs to one session and can select one shared channel. The channel directory can be empty. Channels have stable internal identities and editable display names. Channel selection and task descriptions are current resource data; timeline navigation reconstructs links without restoring that data. The selection is active only while its ID exists in the directory. Deleting the directory entry disconnects all Mesh resources selecting it without rewriting their links or data, including for sessions restored later.
 
+Templates capture the selected channel ID, not the task descriptions or channel directory. A template instance references the existing channel; it does not create one. Explicit joins and switches append a record with the channel names at the time of the change. These records describe changes rather than driving current membership, and restoring a template selection is initialization, not a recorded switch.
+
 ## Direction and access
 
 Exposing a Mesh to an agent grants access to its supported tools, which require a selected channel to succeed. Exposing an agent to a connected Mesh adds that agent to the channel's reachable members. The two directions remain independent. Receiving a message neither creates a link nor grants a return route.

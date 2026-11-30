@@ -1,9 +1,10 @@
 import { List, Network, UserRound, UserRoundPen } from "lucide-react";
-import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import type { UiText } from "@asterism-app/sdk/contracts";
+import { cardRenderer, creationEntry, recordRenderer, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { MeshHeader, MeshCard } from "./MeshCard";
-import { CreateMesh, Mesh, MeshGetProfile, MeshList, MeshPeek, MeshSend, MeshSetProfile, MeshView } from "./contract";
+import { CreateMesh, Mesh, MeshChannelChanged, MeshGetProfile, MeshList, MeshPeek, MeshSend, MeshSetProfile, MeshView } from "./contract";
 import { meshCard as appearance } from "../shared/card-appearance";
 import { meshMessages as messages } from "../messages/mesh";
 import { peekViews } from "../shared/peek-view";
@@ -42,6 +43,13 @@ export default {
   creations: [creationEntry(CreateMesh, {
     id: CreateMesh.id, label: messages.title, icon: <Network className="size-4" />,
     group: "resources", triggers: { menu: { initialInput: {} } },
+  })],
+  records: [recordRenderer(MeshChannelChanged, {
+    icon: <Network className="size-4" />,
+    label: ({ from, to }): UiText => {
+      if (from) return { ...messages.channelSwitched, values: { from: from.title, to: to.title } };
+      return { ...messages.channelJoined, values: { to: to.title } };
+    },
   })],
   tools: [
     toolRenderer(MeshList, { label: messages.list, icon: <List className="size-3.5" />,
