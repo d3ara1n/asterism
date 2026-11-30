@@ -24,6 +24,12 @@ Shared registry components live in `packages/ui/src/ui/` alongside project-owned
 - `hover-card`, `tooltip`: use the shared command-surface motion from the trigger-facing edge, with travel shortened below the default side offset so the surface never covers its trigger.
 - `progress`: forwards `value` to the Radix root so the value attributes are exposed.
 - `toggle-group`: adds the `segmented` variant, a recessed track whose single indicator travels to the selected item; items then use the default toggle styling without their own selected fill.
+- `tabs`: `TabsList` renders one indicator that travels to the trigger with `aria-selected=true`, a raised fill for the default variant and an underline for `line`; triggers drop their own active fill and underline.
+- `toggle-group`, `tabs`: indicator placement comes from the shared `useTravellingIndicator` hook in `packages/ui/src/travelling-indicator.ts`.
+- `radio-group`, `checkbox`: indicators use `forceMount`, so the radio dot scales between states and the check draws its stroke; the checked radio takes the primary border.
+- `radio-group`, `checkbox`, `switch`, `toggle`, `progress`: state transitions use `--motion-fast` (progress uses `--motion-layout`) with `--ease-out` instead of the registry's default timing.
+- `collapsible`: `CollapsibleContent` applies the host `disclosure-motion` utility, which folds height, padding, and opacity on open and close.
+- `alert`: `destructive` uses `destructive-surface` with a faint destructive edge.
 - `chart` (host): the dark theme selector is `[data-mode=dark]`; the tooltip uses the popover surface with sans tabular figures.
 - `scroll-area`: exposes viewport refs/props and content styling; supports both axes; uses an explicit Radix content element with caller-controlled display, a transparent track, and a semantic overlay thumb; normalizes Radix pointer coordinates for scaled canvases.
 - `message-scroller`: the jump button's screen-reader label comes from `commonMessages`; a nested Radix root preserves the primitive root's ref registration, while Viewport and Content compose through `asChild` so the same viewport owns scrolling and an overlay scrollbar; the viewport drops `scroll-fade-b` and native scrollbar styling.

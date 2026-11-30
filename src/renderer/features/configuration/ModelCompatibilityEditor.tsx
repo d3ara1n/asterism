@@ -6,7 +6,6 @@ import { ConfigurationValue } from "../../shared/ConfigurationValue";
 import { useI18n } from "../../shared/i18n";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
-import { Card } from "@asterism-app/ui/ui/card";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@asterism-app/ui/ui/dropdown-menu";
 import { EditorSection } from "./forms";
 import { modelProtocolLabels } from "./protocols";
@@ -38,7 +37,7 @@ export function ModelCompatibilityEditor({ value, inherited, onChange }: {
       const remove = readOnly ? undefined : <Button type="button" variant="ghost" size="icon-xs"
         aria-label={i18n.formatMessage(fromProvider ? providersMessages.restoreProviderCompatibility : providersMessages.removeCompatibility, { name: title })}
         onClick={() => onChange(value.filter(item => item.id !== entry.id))}><X /></Button>;
-      return <Card key={entry.id} className="gap-3 p-4">
+      return <div key={entry.id} className="surface-group flex flex-col gap-3 p-4">
         {fromProvider && <div className="flex items-center justify-between gap-2">
           <Badge variant="secondary">{i18n.formatMessage(readOnly ? providersMessages.compatibilityFromProvider : providersMessages.compatibilityOverridden)}</Badge>
           {readOnly && definition.kind === "options" && <Button type="button" variant="ghost" size="xs"
@@ -55,7 +54,7 @@ export function ModelCompatibilityEditor({ value, inherited, onChange }: {
               }} />
           </fieldset>
         </>}
-      </Card>;
+      </div>;
     })}
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="w-fit" disabled={!available.length}>

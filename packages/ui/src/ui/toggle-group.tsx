@@ -6,6 +6,7 @@ import { cn } from "../utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { toggleVariants } from "./toggle"
+import { useTravellingIndicator } from "../travelling-indicator"
 
 // Local change: the segmented variant draws a track with one indicator that travels to the selected item.
 type ToggleGroupVariant = VariantProps<typeof toggleVariants>["variant"] | "segmented"
@@ -21,28 +22,7 @@ const ToggleGroupContext = React.createContext<
   spacing: 0,
 })
 
-/** Places the segmented indicator under the selected item; the transition starts after the first placement so it never grows in on mount. */
-function useSegmentIndicator(root: React.RefObject<HTMLDivElement | null>, enabled: boolean) {
-  React.useLayoutEffect(() => {
-    const element = root.current
-    if (!enabled || !element) return
-    const update = () => {
-      const on = element.querySelector<HTMLElement>("[data-slot=toggle-group-item][data-state=on]")
-      element.style.setProperty("--indicator-opacity", on ? "1" : "0")
-      if (!on) return
-      element.style.setProperty("--indicator-x", `${on.offsetLeft}px`)
-      element.style.setProperty("--indicator-width", `${on.offsetWidth}px`)
-    }
-    update()
-    const frame = requestAnimationFrame(() => { element.dataset.indicatorReady = "true" })
-    const resize = new ResizeObserver(update)
-    resize.observe(element)
-    for (const item of element.querySelectorAll("[data-slot=toggle-group-item]")) resize.observe(item)
-    const mutation = new MutationObserver(update)
-    mutation.observe(element, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] })
-    return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect() }
-  }, [root, enabled])
-}
+const selectedSegment = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-slot=toggle-group-item][data-state=on]")
 
 function ToggleGroup({
   className,
@@ -59,7 +39,7 @@ function ToggleGroup({
   const segmented = variant === "segmented"
   const gap = segmented ? 0.5 : spacing
   const root = React.useRef<HTMLDivElement>(null)
-  useSegmentIndicator(root, segmented)
+  useTravellingIndicator(root, segmented, selectedSegment)
   return (
     <ToggleGroupPrimitive.Root
       ref={root}

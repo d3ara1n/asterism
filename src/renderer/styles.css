@@ -223,6 +223,20 @@
 @utility surface-group { @apply rounded-lg bg-card-shell text-card-foreground; }
 /* A region inside content whose container tone varies (sheets, message tones, process blocks, floating surfaces): a tint of the current text color separates it on any of them. */
 @utility surface-tint { background-color: color-mix(in oklab, currentColor 5%, transparent); }
+/* Disclosure content folds its height: Radix measures the content and keeps closing content mounted until the animation ends.
+   Padding folds with the height, and the content clips only while it moves. */
+@utility disclosure-motion {
+  &[data-state="open"] { animation: disclosure-open var(--motion-fast) var(--ease-out); }
+  &[data-state="closed"] { animation: disclosure-close var(--motion-fast) var(--ease-out); }
+}
+@keyframes disclosure-open {
+  from { height: 0; padding-block: 0; opacity: 0; overflow: clip; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }
+}
+@keyframes disclosure-close {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }
+  to { height: 0; padding-block: 0; opacity: 0; overflow: clip; }
+}
 /* A process block in a reading flow: the shell tone, with lines reserved for state through the data attributes below. */
 @utility surface-block {
   @apply relative rounded-lg bg-card-shell;
