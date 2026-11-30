@@ -2,9 +2,9 @@
 
 Updated 2026-11-30
 
-Asterism is a desktop application for doing real work with AI agents. Instead of a single chat thread, each piece of work gets a session: a canvas where agents, folders on disk, notes, terminals, web search, MCP tools, and chat bridges sit side by side as cards. Directed links between those cards decide what each agent can reach. Every turn is recorded in a history tree that can be browsed and branched from any point.
+Asterism is a desktop application for doing real work with AI agents. Instead of a single chat thread, each piece of work gets a session: a canvas where agents and the things they work with, such as folders on disk, notes, terminals, web search, MCP tools, and chat bridges, sit side by side as cards. Directed links between those cards decide what each agent can reach. Every turn is recorded in a history tree that can be browsed and branched from any point.
 
-It runs on macOS (Apple Silicon), Windows (x64), and Linux (x86_64). It is free and open source under the MIT license, needs no account, keeps its data on the local machine, and talks directly to the model providers the user configures. The interface is localizable; English and Chinese are available today, and plugins can ship their own translations.
+Current builds run on macOS (Apple Silicon), Windows (x64), and Linux (x86_64). It is free and open source under the MIT license, needs no account, keeps its data on the local machine, and talks directly to the model providers the user configures. The interface is localizable; English and Chinese are available today, and plugins can ship their own translations.
 
 This article explains what Asterism is, how working in it feels, what it includes, where its boundaries are, and who it suits. Links at the end lead to the source code, the full manual, and the downloads.
 
@@ -14,7 +14,7 @@ Most AI tools are organized around a conversation: one thread, one model context
 
 ## How working in Asterism feels
 
-A typical session starts from the home screen with one agent. The user adds the material the task needs, for example a project folder and a note holding the brief, and draws links from those cards to the agent. The agent now has tools for reading and editing those files and that note, and nothing else. A terminal can be added and shared, so the user and the agent type into the same live shell. When a second perspective helps, a second agent joins the canvas with its own role and its own links, and the two can message each other along links the user draws.
+A typical session starts from the home screen by choosing an agent role, such as a general assistant or a reviewer, and sending the first message; there is no model to pick. The user adds the material the task needs, for example a project folder and a note holding the brief, and draws links from those cards to the agent. The agent now has tools for reading and editing those files and that note, and nothing else. A terminal can be added and shared, so the user and the agent type into the same live shell. When a second perspective helps, a second agent joins the canvas with its own role and its own links, and the two can message each other along links the user draws.
 
 While agents work, the canvas shows which objects are busy, which agent needs attention, and which tool call touched which object. Tool calls expand inline in the conversation for inspection. If an approach turns out wrong, the user opens History, picks an earlier turn, and continues from there. The earlier path stays intact as another branch, and the session's cards and links return to how they were at that point.
 
@@ -30,7 +30,7 @@ Switching to another session does not stop the work in the first one. Background
 
 ### Resources, links, and access
 
-Everything an agent can use is a resource with an identity and a type: a directory, a note, a terminal, a web search provider, an MCP host, a todo list, another agent. A link makes a resource available to a receiver, usually an agent. Links are directed: linking a folder to an agent gives that agent the folder's tools, and the reverse direction is a separate decision.
+Everything an agent can use is a resource with an identity and a type, for example a directory, a note, a terminal, a web search provider, an MCP host, a todo list, or another agent. A link makes a resource available to a receiver, usually an agent. Links are directed: linking a folder to an agent gives that agent the folder's tools, and the reverse direction is a separate decision.
 
 The reverse direction has its own meaning. Exposing an agent to a resource lets that resource deliver events to the agent or publish it somewhere. For example, exposing an agent to a timer makes the timer's message arrive as input to that agent, and exposing an agent to a Mesh channel makes it a discoverable member of that channel.
 
@@ -38,9 +38,13 @@ A path or URL mentioned in a message is information, not access. A visible card 
 
 ### Agents, roles, and models
 
-An agent on the canvas is a continuing conversation with its own model context. Several agents can share a session without sharing context or access. Each agent uses an agent configuration: optional role instructions, a default model role, resource and delegation policies, and whether other agents may create or delegate to it. Asterism ships configurations for general work, codebase exploration, code review, research with citations, and architecture advice, plus a plain default with no role prompt. Users can edit these and add their own.
+An agent on the canvas is a continuing conversation with its own model context. Several agents can share a session without sharing context or access.
 
-Model choice is kept separate from responsibility. Model connections are configured once in Settings. Model roles such as `default`, `heavy`, `fast`, `smart`, and `utility` name a reusable model and thinking level, and agent configurations point at a model role. Changing which model backs a role updates every agent that uses it, and a single conversation can still override the model.
+What the user picks for an agent is its agent role: a predefined identity for a kind of work. An agent role carries optional role instructions, the model role it uses by default, its resource and delegation policies, and whether other agents may create it or delegate to it. Asterism ships agent roles for common responsibilities such as code review and research, alongside a plain default with no role prompt, and users can edit these and add their own. Delegated tasks also name an agent role, so a delegating agent asks for a kind of help rather than a particular model.
+
+Model roles are a separate, lower layer: named, reusable model configurations, each a model and a thinking level, set once in settings. They are meant to be the way anything in Asterism refers to a model. Agent roles point at them, and so do application features that are not agents, such as session titles and Peek, which use a lightweight utility role. Users can add model roles of their own.
+
+This layering keeps model choice out of daily work. When a better model arrives or a provider changes, the user reassigns a model role once, and every agent role and feature that uses it follows from the next request without being edited. A single conversation can still switch to a specific model when one task needs it.
 
 ### History as a tree
 
@@ -52,7 +56,7 @@ Long conversations are compacted automatically when they approach the model's co
 
 ### Paradigms are plugins
 
-The agent experience described here comes from the bundled builtin plugin. It holds no private privileges in the host application. Resources, tools, card views, settings pages, model provider presets, and entirely different ways of organizing agents load through the same public plugin SDK that third-party plugins use. Asterism calls these ways of organizing agents paradigms. One-to-one assistance is the main paradigm; router and worker, peer collaboration, and shared-blackboard arrangements are compositions of built-in resources rather than separate modes.
+The agent experience described here comes from the bundled builtin plugin. It holds no private privileges in the host application. Its resources, tools, views, and settings, and even entirely different ways of organizing agents, load through the same public plugin SDK that third-party plugins use. Asterism calls these ways of organizing agents paradigms. One-to-one assistance is the main paradigm; arrangements such as router and worker, peer collaboration, or a shared blackboard are compositions of built-in resources rather than separate modes.
 
 ## Working with several agents
 
@@ -67,24 +71,26 @@ In every arrangement, agents keep separate contexts and only reach what is linke
 
 Workflows themselves come from the user. Asterism provides the primitives (agents, roles, skills, resources, links); the user decides who does what, how results are handed over, and what counts as done, through role instructions, skills, and task instructions.
 
-## What is built in
+## Built-in capabilities
+
+The bundled plugin provides a broad set of resources, and plugins can add more. Some of the main ones:
 
 | Resource | What it does |
 | --- | --- |
 | Agent | A continuing conversation with its own role, model, context, and links. Can itself be linked to other agents or published to a Mesh. |
-| Directory | Real files on disk: a lazy file tree, whole-directory search, reading, verified line-based editing, patches, a Git changes view against HEAD, and shell command execution starting in that folder. |
+| Directory | Real files on disk, with search, verified editing, a Git changes view, and shell commands that start in that folder. |
 | Note | Shared Markdown text that lives inside the session, for briefs, checklists, and agreements. |
 | Terminal | A live interactive shell (PTY) shared between the user and linked agents. |
 | Subagent Pool | Bounded parallel delegation with reports, steering, cancellation, and budgets. |
 | Mesh | Channels connecting agents within and across sessions. |
 | Todo List | Task lists shared across sessions, with claims, completion notes, and notifications. |
 | Timer and Alarm | Countdown or repeating timers and weekday clock alarms that deliver a saved message to agents, so work can start on a schedule. |
-| Web | Web search and page retrieval through configured providers: Tavily, Exa, Firecrawl, Parallel, Perplexity, and DeepSeek. |
+| Web | Web search and page retrieval through the search providers the user configures. |
 | MCP Host | Access to configured Model Context Protocol servers, including servers that require OAuth, with tool search over large catalogs. |
-| Conversations and Chat | Bridges to Telegram, Discord, Slack, and QQ, so an agent can follow, read, and reply in outside conversations as a configured bot identity. |
+| Conversations and Chat | Bridges to external chat platforms, so an agent can follow, read, and reply in outside conversations as a configured bot identity. |
 | Manual | The application's own documentation, searchable by agents inside Asterism. |
 
-Around these resources, the application includes:
+Other parts of the application include:
 
 - **Skills.** Reusable method packages (`SKILL.md` with supporting files) discovered from `~/.agents/skills` and from plugins. Agents see a catalog of names and descriptions and read a skill when it is relevant.
 - **Context files.** `~/.agents/AGENTS.md` and an `AGENTS.md` in any linked directory are added to agent context, the same convention used by many coding agents.
@@ -99,11 +105,15 @@ Around these resources, the application includes:
 
 ## Models and providers
 
-Asterism has no model of its own and no subscription. The user connects providers directly. Connections speak the Anthropic Messages, OpenAI Chat Completions, or OpenAI Responses protocol, which covers official APIs and most compatible relays and gateways.
+Asterism has no model of its own and no subscription. The user connects model providers directly, over the common API protocols that official services, relays, and gateways share.
 
-Presets exist for Anthropic, OpenAI (API key), ChatGPT (sign in with an eligible ChatGPT plan), DeepSeek, xAI, Mistral, OpenRouter, Together AI, Fireworks AI, Hugging Face, ZenMux, Kilo Gateway, OpenCode, Charm Hyper, Command Code, Kimi and Kimi Code, Zhipu AI and Z.ai, and MiniMax, with separate mainland China and international endpoints where providers have them. Any other compatible endpoint can be added as a custom connection.
+Most connections take a minute to set up. Built-in presets cover many official providers, subscription plans, and regional endpoints; choosing one fills in the connection and locks the fields that should not change. Any other compatible endpoint can be added as a custom connection. The provider's model list can be imported, and each model's parameters, such as its context window, capabilities, and prices, can be filled in from models.dev. Imported values arrive as an editable draft, and a connection test confirms that a model responds before real work depends on it.
 
-Model lists can be discovered from the provider, and capabilities and prices can be looked up from models.dev. Thinking levels are configurable per model, and compatibility settings handle relays that differ from the official APIs. API keys are stored in an owner-only local configuration file, OAuth tokens in operating-system protected storage. A credential can also be a shell command, such as a password-manager lookup, whose output is used in memory and never saved.
+Endpoints do not always behave like the API they imitate, which is common with relays. In Asterism such a difference is fixed in settings instead of waiting for the application to support that endpoint. Every model's parameters stay editable, and a connection can enable compatibility settings that adapt how requests are shaped for that endpoint, for example how thinking is requested or which fields are sent. Asterism sends what is configured rather than guessing behavior from model names, and a rejected request is shown as an error instead of being silently retried another way, so a mismatch is visible and has one place to fix it.
+
+The result is that one model can be reached through an official API, a subscription, or a relay, each configured to match how that service actually behaves, and then referred to everywhere through model roles.
+
+API keys are stored in an owner-only local configuration file and OAuth tokens in operating-system protected storage. A credential can also be a shell command, such as a password-manager lookup, whose output stays in memory and is never saved. Prices are kept per connection, so the same model reached through two services shows separate costs in usage statistics.
 
 ## Data, privacy, and network
 
@@ -115,7 +125,7 @@ Model lists can be discovered from the provider, and capabilities and prices can
 
 ## Boundaries and what Asterism does not do
 
-These limits are part of the design and are worth knowing before choosing it.
+These limits are worth knowing before choosing it. Some are design choices that define the product; others describe the current release.
 
 - **Links are not a sandbox.** Links control what is supplied to a model and which operations Asterism's runtime accepts. Shells, terminals, plugins, and MCP servers still run as the current operating-system user. An agent with a terminal or a directory's shell can do whatever that user can do from a shell.
 - **Branching does not roll back the world.** Continuing from an earlier point restores the session's arrangement, not files, note text, or external services. Isolated alternatives need separate folders or Git worktrees.
@@ -123,9 +133,9 @@ These limits are part of the design and are worth knowing before choosing it.
 - **No built-in workflow engine.** Roles and links organize responsibility; they do not enforce execution order or dependencies. Runtime-enforced graphs or state machines would be plugin territory.
 - **Bring your own models.** Using Asterism requires a configured model provider, and provider charges apply.
 - **Not an IDE.** Directories have file editing, search, diffs, and shell access, and Asterism works well for coding with agents, but it has no language server, debugger, or inline code completion.
-- **Desktop only.** There is no mobile version. macOS builds target Apple Silicon only, and Linux builds target x86_64.
-- **Unnotarized macOS builds.** macOS releases use a self-signed certificate instead of Apple notarization, so the first launch may require clearing the quarantine attribute.
-- **No plugin marketplace service.** Plugins install from npm or a local directory and activate after a restart.
+- **Desktop only.** There is no mobile version, and builds exist only for the platforms listed above.
+- **Unnotarized macOS builds.** macOS releases currently use a self-signed certificate instead of Apple notarization, so the first launch may require clearing the quarantine attribute.
+- **No plugin marketplace service.** Plugins currently install from npm or a local directory and activate after a restart.
 
 ## Who it suits
 
@@ -135,8 +145,9 @@ Asterism fits people who already work with AI agents and want more control over 
 - People running more than one agent at once, such as an implementer and a reviewer, a coordinator with parallel researchers, or agents that keep working in the background across several sessions.
 - People who want history they can inspect and branch, kept locally in a format that does not depend on a provider.
 - People who use several model providers or relays and want to switch freely, assign different models to different responsibilities, and see where tokens and money go.
+- People whose relays, gateways, or regional endpoints do not behave exactly like the official APIs, and who want to fix that in settings rather than wait for the tool to support them.
 - People mixing research, writing, file maintenance, and coding, rather than only editing code in an IDE.
-- People who want to bring outside conversations (Telegram, Discord, Slack, QQ) or scheduled triggers into agent work.
+- People who want to bring outside chat conversations or scheduled triggers into agent work.
 - Developers who want to extend an agent workbench with their own resources, tools, views, or agent paradigms through a public SDK.
 
 It suits less well:
@@ -146,7 +157,7 @@ It suits less well:
 - Anyone who needs untrusted agents contained by an operating-system sandbox.
 - Developers who mainly want AI inside their editor, with inline completion and language tooling.
 - People who need guaranteed, scheduled automation pipelines with enforced dependencies.
-- Users on Intel Macs, Linux on ARM, or mobile devices.
+- Users on platforms without a current build, such as Intel Macs, Linux on ARM, or mobile devices.
 
 ## How it differs from familiar kinds of tools
 
@@ -158,15 +169,15 @@ It suits less well:
 ## Getting started
 
 1. Download the installer for the platform from the latest release.
-2. Open Settings and add a model provider connection, then check that it works.
-3. On first launch, the template list contains **Tutorial**. Starting a session from it opens a guided tour led by an agent called Guide. It stays inside the workbench and does not touch files on disk. Along the way it covers the difference between a draft and saved note text, adding the Manual and linking it in the right direction, removing unused context, branching from history to recover a removed object, triggering an agent from a timer through a reverse link, and saving a template.
+2. Open Settings, add a model provider connection and check that it works, then assign a model to the `default` model role.
+3. On first launch, the template list contains **Tutorial**. Starting a session from it opens a guided tour led by an agent that walks through the core mechanics on a small, realistic task: saving shared material, linking a resource in the right direction, branching from history, letting a resource trigger an agent, and saving a template. It stays inside the workbench and does not touch files on disk.
 4. After the tour, start a session for a real task: one agent, the folder or note the task needs, and links from that material to the agent.
 
 Inside the application, any agent linked to the Manual resource can answer questions about Asterism from its documentation.
 
 ## Extending Asterism
 
-Plugins add resources, tools, card and panel views, settings, commands, model and web provider presets, documentation, and new agent paradigms. They use `@asterism-app/sdk` for host contracts and `@asterism-app/builtin-api` to integrate with the built-in agents, and `@asterism-app/plugin-build` produces loadable artifacts. Plugins install from npm or a local build directory and run as trusted local code. The bundled builtin plugin is built on the same public boundary.
+Plugins can add resources, tools, views, settings, provider presets, documentation, and new agent paradigms. They use `@asterism-app/sdk` for host contracts and `@asterism-app/builtin-api` to integrate with the built-in agents, and `@asterism-app/plugin-build` produces loadable artifacts. Plugins install from npm or a local build directory and run as trusted local code. The bundled builtin plugin is built on the same public boundary.
 
 ## Further reading
 
@@ -179,6 +190,6 @@ Plugins add resources, tools, card and panel views, settings, commands, model an
 - Sessions and history: https://github.com/d3ara1n/asterism/blob/main/docs/manual/using/sessions-and-history.md
 - Models and agents: https://github.com/d3ara1n/asterism/blob/main/docs/manual/using/models-and-agents.md
 - User-defined workflows: https://github.com/d3ara1n/asterism/blob/main/docs/manual/using/workflows.md
-- Resource guides (directories, terminals, agents and Mesh, subagent pools, todo lists, schedules, web and MCP, messaging): https://github.com/d3ara1n/asterism/tree/main/docs/manual/using/resources
+- Resource guides: https://github.com/d3ara1n/asterism/tree/main/docs/manual/using/resources
 - Plugin SDK: https://github.com/d3ara1n/asterism/tree/main/packages/sdk
 - Website: https://asterism.dearain.dev

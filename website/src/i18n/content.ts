@@ -290,7 +290,7 @@ export const content: Record<Locale, Content> = {
         {
           id: "compare",
           label: "Compare",
-          prompt: "Read {url}. Compare Asterism with the AI tools I use for agent work today (if you don't know which, ask me first) across: how work is organized, how agents get access to files and tools, working with several agents, history, model choice, where data lives, and limitations. Use only what the article says about Asterism, and say so when it doesn't cover something.",
+          prompt: "Read {url}. Compare Asterism with the AI tools I use for agent work today (if you don't know which, ask me first) across: how work is organized, how agents get access to files and tools, working with several agents, history, model setup and compatibility with providers and relays, where data lives, and limitations. Use only what the article says about Asterism, and say so when it doesn't cover something.",
           hint: "Paste into any AI agent, or a coding agent that already knows your setup.",
         },
         {
@@ -342,7 +342,7 @@ export const content: Record<Locale, Content> = {
       },
       {
         term: "Your models",
-        detail: "Connect Anthropic, OpenAI, or compatible relays directly. Model connections stay separate from reusable agent roles.",
+        detail: "Connect providers and relays directly. Start from a preset, import parameters, and adjust any setting where a service differs. Model connections stay separate from agent roles.",
       },
       {
         term: "Open source",
@@ -481,7 +481,7 @@ export const content: Record<Locale, Content> = {
         {
           id: "compare",
           label: "对比",
-          prompt: "阅读 {url}。把 Asterism 和我目前用来与 AI 智能体协作的工具做对比（不清楚我用什么就先问我），维度包括：工作的组织方式、智能体如何获得文件与工具的访问、多智能体协作、历史记录、模型选择、数据存放位置，以及局限。关于 Asterism 只依据文章内容，文章没有涉及的就直说。请用中文回答。",
+          prompt: "阅读 {url}。把 Asterism 和我目前用来与 AI 智能体协作的工具做对比（不清楚我用什么就先问我），维度包括：工作的组织方式、智能体如何获得文件与工具的访问、多智能体协作、历史记录、模型接入以及与各类服务商和中转的兼容性、数据存放位置，以及局限。关于 Asterism 只依据文章内容，文章没有涉及的就直说。请用中文回答。",
           hint: "粘贴到任何 AI 助手，或已经了解你工作环境的编码智能体。",
         },
         {
@@ -533,7 +533,7 @@ export const content: Record<Locale, Content> = {
       },
       {
         term: "自选模型",
-        detail: "直连 Anthropic、OpenAI 或兼容中转服务；模型连接与可复用的智能体角色彼此独立。",
+        detail: "直连服务商与中转服务。从预设一键创建、自动导入参数，服务行为有差异时可逐项调整；模型连接与智能体角色彼此独立。",
       },
       {
         term: "开源透明",
