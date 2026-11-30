@@ -121,7 +121,13 @@ export class TreeStore {
   private receive(event: DirectoryWatchEvent) {
     switch (event.type) {
       case "filesChanged": this.requestListings(event.parents); return;
-      case "watchReady": this.setState({ watchFailure: null }); return;
+      case "watchReady":
+        if (this.state.watchFailure) {
+          this.setState({ watchFailure: null });
+          // Cover changes during the gap before the recovered subscriptions were installed.
+          void this.refreshFiles();
+        }
+        return;
       case "watchError": this.setState({ watchFailure: messages.directoryWatchFailed }); return;
       case "gitReading": this.setState({ gitRefreshing: true }); return;
       case "gitError": this.setState({ gitRefreshing: false, gitFailure: messages.directoryStatusFailed }); break;

@@ -25,6 +25,7 @@ import { ResolveDirectoryLocation } from "./editor-contract";
 import { DirectoryInput } from "./creation";
 import { execToolRenderer } from "./exec-view";
 import { useTreeStore } from "./tree-store";
+import { openDirectoryWatch } from "./watch-client";
 import { FileTreeBody, FileTreeActions, FileTreeChanges } from "./FileTree";
 import { searchToolRenderers } from "./search-view";
 import { listViews } from "./list-view";
@@ -53,15 +54,7 @@ const seeView = { headerRenderer: SeeHeader, bodyRenderer: SeeBody };
 
 const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (calls, ref, object) => ({
   children: (path, signal) => calls.invoke(DirectoryChildren, { path }, { object: ref, signal }),
-  watch: receive => {
-    const channel = object.openChannel(DirectoryWatch);
-    let stopped = false;
-    channel.onMessage(receive);
-    void channel.closed.then(end => {
-      if (!stopped && end.reason !== "removed") { receive({ type: "watchError" }); receive({ type: "gitError" }); }
-    });
-    return { refresh: () => channel.send({ type: "refresh" }), close: () => { stopped = true; channel.close(); } };
-  },
+  watch: receive => openDirectoryWatch(() => object.openChannel(DirectoryWatch), receive),
 }));
 
 function DirectoryTreeHeader({ data }: { data: { path: string } }) {

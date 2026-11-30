@@ -62,7 +62,7 @@ export function directoryInvalidation(root: string, repository: GitWorktree | nu
 export function watchDirectory(path: string, signal: AbortSignal, send: (event: DirectoryWatchEvent) => void, report: (error: unknown) => void): () => void {
   const subscriptions = new Map<string, AsyncSubscription>();
   let root: string | undefined, repository: GitWorktree | null | undefined;
-  let pending = false, rediscover = true, reading = false, watchFailed = false;
+  let pending = false, rediscover = true, reading = false, watchReady = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function stop(subscription: AsyncSubscription) { void subscription.unsubscribe().catch(report); }
   signal.addEventListener("abort", () => {
@@ -96,7 +96,7 @@ export function watchDirectory(path: string, signal: AbortSignal, send: (event: 
   function failWatch(error: unknown) {
     if (signal.aborted) return;
     report(error);
-    watchFailed = true;
+    watchReady = false;
     send({ type: "watchError" });
   }
   async function syncWatches(base: string) {
@@ -107,8 +107,8 @@ export function watchDirectory(path: string, signal: AbortSignal, send: (event: 
       if (!watched.includes(directory)) { subscriptions.delete(directory); stop(subscription); }
     }
     await Promise.all(watched.filter(directory => directory !== base).map(ensureWatch));
-    if (watchFailed && !signal.aborted && watched.every(directory => subscriptions.has(directory))) {
-      watchFailed = false;
+    if (!watchReady && !signal.aborted && watched.every(directory => subscriptions.has(directory))) {
+      watchReady = true;
       send({ type: "watchReady" });
     }
   }
@@ -121,9 +121,11 @@ export function watchDirectory(path: string, signal: AbortSignal, send: (event: 
       send({ type: "gitReading" });
       try {
         if (locate || !root || repository === undefined) {
-          repository = undefined;
-          root = await directoryRoot(path);
+          const base = await directoryRoot(path);
+          if (root !== base) repository = undefined;
+          root = base;
           await ensureWatch(root);
+          // Keep the previous watch layout if Git discovery fails for the same directory.
           try { repository = await discoverGitWorktree(root, signal); }
           finally { if (!signal.aborted) await syncWatches(root); }
         }

@@ -166,6 +166,8 @@ Commands validate at their owning boundary. Trusted runtime push frames use stru
 
 A connection multiplexes commands, configuration, content transfer, events, calls, and object channels. Disconnection cancels its subscriptions and communication work, releases transfer state, and releases only that connection's session watches. Pending watch admission checks that its connection is still active. Other connections retain their watches, and backend business work continues independently of renderer observation.
 
+The Directory view revalidates live filesystem and Git state from filesystem events and explicit refresh, not periodic queries. Native subscriptions are owned by the mounted view's channel, not by the resource or session. Explicit refresh keeps working subscriptions, restores missing ones, or opens a new object channel if the old one has ended. A failed watch does not turn into a polling job.
+
 Requests are sent once and are not automatically replayed. Requests have no transport deadline, and main does not probe runtime liveness. The runtime becomes unavailable only when its process exits or reports a fatal error.
 
 ## Current state and streaming
