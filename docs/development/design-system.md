@@ -1,20 +1,20 @@
 # Design system
 
-Asterism presents many plugins' work inside one workbench. The design system keeps that work reading as one application: the same layering, the same treatment of lines and motion, and the same controls for the same kinds of choice. This document records the recommended practice behind that consistency: the design direction, its foundations, the patterns that apply it, and where each part is implemented. Exact values live in the theme, stylesheet, and shared controls. Recommendations guide judgment rather than replacing it; when a case is unclear, compare the candidates in both schemes and keep the one that reads more calmly.
+Asterism presents many plugins' work inside one workbench. The design system keeps that work reading as one application. It records the direction, the foundations that carry it, and the decisions that are specific to Asterism; exact values live in the theme, stylesheet, and shared controls. Everything else follows established practice, and the document is a starting point for judgment rather than a checklist. When a case is unclear, compare the candidates in the real view, in both schemes, and keep the one that reads better as a whole.
 
 ## Design language
 
-The native window material is the base, and opaque content surfaces sit above it. The direction is close to tonal elevation, as in Material Design's surface containers, with an inset grouped structure similar to Apple's grouped lists and sidebar-and-content windows.
+Asterism is a desktop work tool in the family of macOS and Windows productivity apps: a sidebar and content window over the native material, with content on calm, opaque surfaces. Region structure follows tonal elevation, as in Material Design's surface containers and Apple's grouped lists. Controls follow the conventions people already know from those platforms and from the shadcn and Radix components the shared controls are built on: what a field, a choice, or a button looks like, how it responds to hover, focus, and selection, and how a form reads from top to bottom. Asterism adds a recognizable surface language on top of these conventions instead of replacing them.
 
-**Tone and depth lead.** A shell holds titles, navigation, and toolbars; reading and editing content sits on a raised sheet inside it; groups recede within the sheet; floating elements lift above everything. Most regions are recognizable from tone and depth alone, and items sharing a background read as one group.
+**Regions by tone, controls by their own anatomy.** Shells, sheets, and groups separate by tone and depth, so a page reads as a few calm planes. Controls keep the conventional shape that makes them recognizable as something to operate: fields, selects, and choice cards have their edge at rest, a primary button is solid, and a selected value shows a checked mark. Lines beyond these serve a purpose the reader can name, such as structure between rows or a state such as focus, waiting, or failure, and they stay put while that purpose holds.
 
-**Lines add what tone cannot.** A line earns its place when it defines an edge that tone and shadow leave soft, shows state such as focus, selection, progress, or failure, or guides the eye along structure such as rows. Lines that only repeat a boundary tone already draws add noise.
+**Compose for the space.** Panels are wide relative to their content. Controls in a form fill the field width, related options sit side by side when their labels are short, and explanations stack when options carry them. A form should look intentional at the panel's minimum and maximum width.
+
+**Attention follows need.** Most of the workbench stays quiet so that the few things waiting for the user, such as a question, an authorization, or a failure, stand out by contrast rather than volume.
 
 **Motion explains cause and continuity.** Movement shows where something came from, where it went, or that a value changed. Motion that expresses none of these is omitted.
 
 **Restraint over effects.** A treatment that does not stand on its own is not compensated with more effects, gradients, or animation.
-
-A new surface usually resolves by deciding which layer its content belongs to; lines and motion follow from what that layer leaves unclear.
 
 ## Foundations
 
@@ -74,24 +74,22 @@ File size labels use the shared file size formatter. It scales byte counts by po
 
 macOS uses native controls and under-window vibrancy. Supported Windows versions use Acrylic with a controls overlay and a solid fallback. Linux defaults to a controls overlay on a solid background and offers a native titlebar mode. Theme, reduced transparency, and high contrast originate in the main process. The root stays transparent to the native material; CSS backdrop blur does not stand in for it.
 
-## Lines
+## Edges and state lines
 
-Lines in use fall into three roles. The tables record current uses rather than a closed list.
+Shells, floating surfaces, and controls keep their own edges, as described above. The lines below carry Asterism-specific meaning, so each one appears only for its state. The table records current uses rather than a closed list.
 
-| Role | Line | Use |
-| --- | --- | --- |
-| Edge | Shell border | The edge between a shell and the window material |
-| Edge | Floating edge | Menus, popovers, and dialogs over arbitrary content |
-| Edge | Light sheet edge in the dark scheme | Raised sheets where a shadow does not read |
-| State | Ring or border in the ring tone | Keyboard focus, or the focused island, dock, or tray |
-| State | Moving dashed outline | Only for a tool call whose input is being filled or is ready to run |
-| State | Still dashed outline | Content that ended incomplete, regardless of its use in model context |
-| State | Red dashed outline | A generation error left this block unfinished |
-| State | Red line on a faint red tone | A standalone incident with its own diagnostic |
-| State | Dashed target with an accent tint | Where a drop will land |
-| Structure | Hairline between rows | Rows inside one group, list, or table |
+| Line | Meaning |
+| --- | --- |
+| Light sheet edge in the dark scheme | A raised sheet where a shadow does not read |
+| Ring or border in the ring tone | Keyboard focus, the focused island, dock, or tray, or a block waiting for the user's answer |
+| Moving dashed outline | Only for a tool call whose input is being filled or is ready to run |
+| Still dashed outline | Content that ended incomplete, regardless of its use in model context |
+| Red dashed outline | A generation error left this block unfinished |
+| Red line on a faint red tone | A standalone incident with its own diagnostic |
+| Dashed target with an accent tint | Where a drop will land |
+| Hairline between rows | Rows inside one group, list, or table |
 
-Persistent selection uses the `selected` fill rather than an outline.
+Navigation selection uses the `selected` fill. A selected form value uses its control's checked state instead: a primary edge, a faint primary tint, and the radio dot or check.
 
 Block state lines follow the rounded outline. Reduced motion keeps the tool call's moving dash still. A one-time warning ripple marks a newly raised notice and then disappears.
 
@@ -104,9 +102,10 @@ Motion uses the shared Motion library for presence, layout, and shared elements,
 | Motion | Meaning |
 | --- | --- |
 | Travelling selection indicator | Selection moved; the same mark slides to the new item |
+| Control state change | A control's own state changed: a radio dot scales in, a check draws its stroke, a switch thumb slides |
 | Directional page change | Order and depth: siblings move along their navigation order; a deeper page enters from the side and returns the way it came |
 | Asymmetric presence | Arriving content takes the shared fade; leaving content clears on the shorter exit timing, so the arrival reads as the subject |
-| Height folding | Items join or leave a list, or a section opens and closes |
+| Height folding | Items join or leave a list, a section opens and closes, or a form choice adds or removes fields |
 | Value transition | A value changed; unchanged values stay still |
 | Activity trace | Work is in progress: an orbit around a stop control, a light along a tray edge, a moving dash on a forming block |
 
@@ -130,7 +129,7 @@ Panel islands, such as editors and details, are non-modal and have no bottom act
 
 Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The selected item stays distinct from the focused control.
 
-A single choice among a few short options uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, radios express explained single choices, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action.
+A choice of view or mode among a few short options, such as a toolbar or page switch, uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action. Tabs mark the active trigger with one travelling indicator, a raised fill in the default variant and an underline in the line variant.
 
 ### Lists
 
@@ -142,11 +141,23 @@ An island whose whole content is a list uses the shared panel list body flush in
 
 Settings rows and fields sit in groups on the page sheet, with hairlines between rows and the control at the row's end. Related fields and operations share a section, and values that override a baseline expose a reset. Every size-adjustment handle restores the default geometry on double-click and has a keyboard-accessible reset elsewhere.
 
-Choose the provider before opening the connection form. If the connection supports multiple authentication methods, choose between them in the form and show the fields for the selected method.
+Choose the provider before opening the connection form. If the connection supports multiple authentication methods, choose between them in the form and show the fields for the selected method. Fields that a choice adds or removes fold in and out with their spacing, so the rest of the form moves instead of jumping.
+
+A form value chosen from a few options stays visible instead of hiding in a select, and its presentation follows the options' content:
+
+| Options | Control |
+| --- | --- |
+| Short labels without explanations, up to four | Choice tiles: equal-width bordered tiles in one row across the field; the checked edge and tint travel to the chosen tile |
+| Options that carry an explanation | Choice cards: separate bordered cards with a gap between them, each holding its radio or checkbox and the explanation |
+| More than four | A select, with the chosen option's explanation as the field hint |
+
+The whole tile or card is the control's hit area, and a checked card or tile keeps its edge and tint while the pointer moves elsewhere.
 
 ### Process blocks and tool views
 
-Tone groups thinking, tool calls, and summaries without a default border. The moving dashed outline is a tool-call cue, not a general process-block style. While thinking streams, the spinner indicates activity; reply text simply streams without a separate in-progress cue. Both keep the static outlines in [Lines](#lines) if generation ends incomplete. Those outlines report how generation ended, not whether the block will be reused in model context. A tool's outcome determines its fill and trailing result text independently of its outline. Focus and disclosure describe interaction; they do not change any block's execution appearance. Keep these mappings separate rather than inventing combined states.
+Tone groups thinking, tool calls, and summaries without a default border. The moving dashed outline is a tool-call cue, not a general process-block style. While thinking streams, the spinner indicates activity; reply text simply streams without a separate in-progress cue. Both keep the static outlines in [Edges and state lines](#edges-and-state-lines) if generation ends incomplete. Those outlines report how generation ended, not whether the block will be reused in model context. A tool's outcome determines its fill and trailing result text independently of its outline. Focus and disclosure describe interaction; they do not change any block's execution appearance. Keep these mappings separate rather than inventing combined states.
+
+A tool body that waits for the user, such as an unanswered question, sits on a raised sheet with a ring-tone edge inside its block, so it reads as the one interactive surface in the conversation. Its choices use the bordered choice cards from forms. Once answered, the result returns to the ordinary block tone.
 
 A folded process row summarizes what happened inside it. Each folded item counts once by its outcome: failed, rejected, and unknown tool calls, request incidents, and failed compactions count as errors in the error color; partial tool results count in the warning color; occurrences and cancelled compactions count as notices; and completed compactions count as compactions. A failed compaction or tool call is therefore not also counted as a compaction. Tool icons list every call regardless of outcome.
 

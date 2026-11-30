@@ -4,10 +4,10 @@ import { useI18n } from "@asterism-app/sdk/renderer";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { CheckboxCardGroup, ChoiceCard, ChoiceCardDescription, ChoiceCardTitle, RadioCardGroup } from "@asterism-app/ui/ui/choice-card";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { InputGroup, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@asterism-app/ui/ui/field";
+import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@asterism-app/ui/ui/field";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { Markdown } from "@asterism-app/ui/markdown";
@@ -42,55 +42,43 @@ export function QuestionFields({ question, value, update, invalid }: {
   const i18n = useI18n();
   const id = useId();
   const patch = (next: Partial<AnswerDraft>) => update({ ...value, skipped: false, ...next });
-  const options = question.type === "text" ? null : <div className="space-y-2">
-    {question.options.map((option, index) => <div key={option.id}>
-      <FieldLabel htmlFor={`${id}-${index}`} className="w-full">
-        <Field orientation="horizontal">
-          {question.type === "single"
-            ? <RadioGroupItem id={`${id}-${index}`} value={`option:${option.id}`} aria-describedby={option.description ? `${id}-description-${index}` : undefined} />
-            : <Checkbox id={`${id}-${index}`} checked={value.selected.includes(option.id)} aria-invalid={invalid}
-              aria-describedby={[option.description ? `${id}-description-${index}` : "", invalid ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined}
-              onCheckedChange={checked => patch({ selected: checked === true ? [...value.selected, option.id] : value.selected.filter(item => item !== option.id) })} />}
-          <FieldContent>
-            <FieldTitle className="flex-wrap break-words">{option.label}
-              {question.recommendation?.optionId === option.id && <Badge variant="secondary">{i18n.text(messages.recommended)}</Badge>}
-              {option.detail && <OptionDetail label={option.label} detail={option.detail} />}
-            </FieldTitle>
-            {option.description && <FieldDescription id={`${id}-description-${index}`}>{option.description}</FieldDescription>}
-            {question.recommendation?.optionId === option.id && <FieldDescription>{question.recommendation.reason}</FieldDescription>}
-          </FieldContent>
-        </Field>
-      </FieldLabel>
-    </div>)}
-    <FieldLabel asChild className="w-full">
-      <InputGroup className="h-auto dark:bg-transparent">
-        <Field orientation="horizontal">
-          {question.type === "single"
-            ? <RadioGroupItem id={`${id}-custom-choice`} value="custom" aria-label={i18n.text(messages.custom)}
-              aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined} />
-            : <Checkbox id={`${id}-custom-choice`} checked={value.custom} aria-label={i18n.text(messages.custom)}
-              aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
-              onCheckedChange={checked => patch({ custom: checked === true })} />}
-          <FieldContent>
-            <InputGroupTextarea rows={1} className="min-h-0 p-0 text-sm font-medium leading-snug" value={value.text}
-              aria-label={i18n.text(messages.custom)} placeholder={i18n.text(messages.customPlaceholder)}
-              aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
-              onChange={event => patch({ text: event.target.value, custom: true })}
-              onKeyDown={event => {
-                // Arrow keys used while editing text move the caret instead of triggering radio-group keyboard navigation.
-                if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) event.stopPropagation();
-              }} />
-          </FieldContent>
-        </Field>
-      </InputGroup>
-    </FieldLabel>
-  </div>;
-  const choiceFields = question.type === "single" ? <RadioGroup
+  const control = (index: number, option: { id: string; description?: string }) => question.type === "single"
+    ? <RadioGroupItem id={`${id}-${index}`} value={`option:${option.id}`} aria-describedby={option.description ? `${id}-description-${index}` : undefined} />
+    : <Checkbox id={`${id}-${index}`} checked={value.selected.includes(option.id)} aria-invalid={invalid}
+      aria-describedby={[option.description ? `${id}-description-${index}` : "", invalid ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined}
+      onCheckedChange={checked => patch({ selected: checked === true ? [...value.selected, option.id] : value.selected.filter(item => item !== option.id) })} />;
+  const options = question.type === "text" ? null : <>
+    {question.options.map((option, index) => <ChoiceCard key={option.id} htmlFor={`${id}-${index}`} control={control(index, option)}>
+      <ChoiceCardTitle className="break-words">{option.label}
+        {question.recommendation?.optionId === option.id && <Badge variant="secondary">{i18n.text(messages.recommended)}</Badge>}
+        {option.detail && <OptionDetail label={option.label} detail={option.detail} />}
+      </ChoiceCardTitle>
+      {option.description && <ChoiceCardDescription id={`${id}-description-${index}`}>{option.description}</ChoiceCardDescription>}
+      {question.recommendation?.optionId === option.id && <ChoiceCardDescription>{question.recommendation.reason}</ChoiceCardDescription>}
+    </ChoiceCard>)}
+    <ChoiceCard element="div"
+      control={question.type === "single"
+        ? <RadioGroupItem id={`${id}-custom-choice`} value="custom" aria-label={i18n.text(messages.custom)}
+          aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined} />
+        : <Checkbox id={`${id}-custom-choice`} checked={value.custom} aria-label={i18n.text(messages.custom)}
+          aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
+          onCheckedChange={checked => patch({ custom: checked === true })} />}>
+      <Textarea rows={1} className="min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm font-medium leading-snug shadow-none focus-visible:ring-0 dark:bg-transparent" value={value.text}
+        aria-label={i18n.text(messages.custom)} placeholder={i18n.text(messages.customPlaceholder)}
+        aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
+        onChange={event => patch({ text: event.target.value, custom: true })}
+        onKeyDown={event => {
+          // Arrow keys used while editing text move the caret instead of triggering radio-group keyboard navigation.
+          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) event.stopPropagation();
+        }} />
+    </ChoiceCard>
+  </>;
+  const choiceFields = question.type === "single" ? <RadioCardGroup
     aria-labelledby={`${id}-title`} aria-describedby={invalid ? `${id}-error` : undefined} aria-invalid={invalid}
     value={value.custom ? "custom" : value.selected[0] ? `option:${value.selected[0]}` : ""}
     onValueChange={selected => patch(selected === "custom" ? { custom: true } : { custom: false, selected: [selected.slice(7)] })}>
     {options}
-  </RadioGroup> : options;
+  </RadioCardGroup> : options && <CheckboxCardGroup aria-labelledby={`${id}-title`}>{options}</CheckboxCardGroup>;
   return <FieldSet className="min-w-0 gap-3">
     <FieldLegend id={`${id}-title`} className="mb-0 type-section break-words">{question.question}</FieldLegend>
     <p className="type-caption text-muted-foreground">{i18n.text(messages[question.type])} · {i18n.text(question.required ? messages.required : messages.optional)}</p>

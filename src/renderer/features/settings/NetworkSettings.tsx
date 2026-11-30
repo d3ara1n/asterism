@@ -4,10 +4,11 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { ItemGroup } from "@asterism-app/ui/ui/item";
-import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
+import { ChoiceCard, ChoiceCardDescription, ChoiceCardTitle, RadioCardGroup } from "@asterism-app/ui/ui/choice-card";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import {
-  Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle,
+  Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
 } from "@asterism-app/ui/ui/field";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -15,6 +16,7 @@ import { networkPreferenceSchema, proxyAddress, type NetworkPreference, type Net
 import { networkMessages as messages } from "../../messages/network";
 import { useI18n } from "../../shared/i18n";
 import { useIsland, useIslandCancel } from "../../shared/weave/Screen";
+import { Fold, FoldPresence } from "../../shared/fold";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Editor, ReadStatus } from "../configuration/forms";
 import { Section } from "@asterism-app/ui/settings-layout";
@@ -81,25 +83,21 @@ function ProxyEditor({ saved }: { saved: NetworkPreference }) {
 
   return <Editor title={i18n.text(messages.proxy)} form={form} dirty={dirty} busy={busy} error={error}>
     <form id={form} className="space-y-6" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <fieldset disabled={busy} className="space-y-6">
+      <fieldset disabled={busy} className="flex flex-col gap-6">
         <FieldSet>
           <FieldLegend variant="label">{i18n.text(messages.mode)}</FieldLegend>
-          <RadioGroup value={draft.mode} onValueChange={value => {
+          <RadioCardGroup value={draft.mode} onValueChange={value => {
             const mode = modes.find(mode => mode === value);
             if (mode) { setDraft({ ...draft, mode }); setServerInvalid(false); }
           }}>
-            {modes.map(mode => <FieldLabel key={mode} htmlFor={`${id}-${mode}`} className="w-full">
-              <Field orientation="horizontal">
-                <RadioGroupItem id={`${id}-${mode}`} value={mode} aria-describedby={`${id}-${mode}-hint`} />
-                <FieldContent>
-                  <FieldTitle>{i18n.text(messages[mode])}</FieldTitle>
-                  <FieldDescription id={`${id}-${mode}-hint`}>{i18n.text(messages[`${mode}Hint`])}</FieldDescription>
-                </FieldContent>
-              </Field>
-            </FieldLabel>)}
-          </RadioGroup>
+            {modes.map(mode => <ChoiceCard key={mode} htmlFor={`${id}-${mode}`}
+              control={<RadioGroupItem id={`${id}-${mode}`} value={mode} aria-describedby={`${id}-${mode}-hint`} />}>
+              <ChoiceCardTitle>{i18n.text(messages[mode])}</ChoiceCardTitle>
+              <ChoiceCardDescription id={`${id}-${mode}-hint`}>{i18n.text(messages[`${mode}Hint`])}</ChoiceCardDescription>
+            </ChoiceCard>)}
+          </RadioCardGroup>
         </FieldSet>
-        {draft.mode === "custom" && <FieldGroup>
+        <FoldPresence>{draft.mode === "custom" && <Fold key="custom"><FieldGroup>
           <Field data-invalid={serverInvalid}>
             <FieldLabel htmlFor={`${id}-server`}>{i18n.text(messages.server)}</FieldLabel>
             <Input id={`${id}-server`} value={draft.server} aria-invalid={serverInvalid}
@@ -120,7 +118,7 @@ function ProxyEditor({ saved }: { saved: NetworkPreference }) {
               onChange={event => setDraft({ ...draft, bypass: event.target.value })} />
             <FieldDescription id={`${id}-bypass-hint`}>{i18n.text(messages.bypassHint)}</FieldDescription>
           </Field>
-        </FieldGroup>}
+        </FieldGroup></Fold>}</FoldPresence>
       </fieldset>
       <p className="type-caption">{i18n.text(messages.externalHint)}</p>
     </form>

@@ -32,6 +32,7 @@ import { authorizationField, ModelOAuthField, useModelOAuth } from "./ModelOAuth
 import { useModelParameters } from "./ModelParameters";
 import { settingValues, settingsComplete } from "./provider-settings";
 import { ProviderSettingFields } from "./ProviderSettingFields";
+import { Fold, FoldPresence } from "../../shared/fold";
 import { modelProviderFields } from "./model-provider-fields";
 import { ServicePicker } from "./ServicePicker";
 import { ProviderUsageButton } from "./ProviderUsageButton";
@@ -266,9 +267,9 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
     }}><fieldset disabled={busy} className="contents">
       <EditorSection title={i18n.formatMessage(providersMessages.connection)}><FieldGroup>
         <ProviderSettingFields settings={fields} values={values} onValue={setField} />
-        {oauthProvider && <ModelOAuthField providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
+        <FoldPresence>{oauthProvider && <Fold key="oauth"><ModelOAuthField providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
           onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
-          onStopWaiting={oauth.stopWaiting} onChange={oauth.change} />}
+          onStopWaiting={oauth.stopWaiting} onChange={oauth.change} /></Fold>}</FoldPresence>
       </FieldGroup></EditorSection>
       {canEditModelProviderField(value, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset></form>
