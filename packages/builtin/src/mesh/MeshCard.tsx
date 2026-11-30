@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Check, MoreHorizontal, Network, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, MoreHorizontal, Network, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -14,8 +14,9 @@ import { ItemGroup } from "@asterism-app/ui/ui/item";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { Switch } from "@asterism-app/ui/ui/switch";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
-import { CreateMeshChannel, DeleteMeshChannel, RenameMeshChannel, SelectMeshChannel, type MeshCardData } from "./contract";
+import { ConfigureMeshConnection, CreateMeshChannel, DeleteMeshChannel, RenameMeshChannel, SelectMeshChannel, type MeshCardData } from "./contract";
 import { meshMessages as messages } from "../messages/mesh";
 
 type Channel = MeshCardData["channels"][number];
@@ -93,6 +94,26 @@ function CreateChannel({ variant }: { variant: "icon" | "button" }) {
   </Popover>;
 }
 
+function ConnectionSettings({ allowed }: { allowed: boolean }) {
+  const i18n = useI18n(), action = useChannelAction(), id = useId();
+  const label = i18n.text(messages.connectionSettings);
+  return <Popover onOpenChange={open => { if (open) action.clearError(); }}>
+    <IconButton size="icon-xs" label={label} disabled={!action.ready} asChild><PopoverTrigger><Settings2 /></PopoverTrigger></IconButton>
+    <PopoverContent align="end" className={popoverClass}>
+      <PopoverHeader>
+        <PopoverTitle>{label}</PopoverTitle>
+        <PopoverDescription id={`${id}-description`}>{i18n.text(messages.allowAgentSwitchDescription)}</PopoverDescription>
+      </PopoverHeader>
+      <Field orientation="horizontal">
+        <FieldLabel htmlFor={id}>{i18n.text(messages.allowAgentSwitch)}</FieldLabel>
+        <Switch id={id} size="sm" aria-describedby={`${id}-description`} checked={allowed} disabled={!action.ready || action.pending}
+          onCheckedChange={allowAgentSwitch => void action.run(() => action.object.invoke(ConfigureMeshConnection, { allowAgentSwitch }))} />
+      </Field>
+      <ChannelError error={action.error} />
+    </PopoverContent>
+  </Popover>;
+}
+
 /** Title bar: the connected channel, or the missing connection, stays visible when the card is collapsed. */
 export function MeshHeader({ data }: { data: MeshCardData }) {
   const i18n = useI18n();
@@ -100,7 +121,7 @@ export function MeshHeader({ data }: { data: MeshCardData }) {
   return <CardHeader
     status={channel ? undefined : { tone: "warning", label: i18n.text(messages.disconnected) }}
     summary={channel && <><bdi>{channel.title}</bdi> · {i18n.formatMessage(messages.agents, { count: channel.agents })}</>}
-    actions={<CreateChannel variant="icon" />} />;
+    actions={<><CreateChannel variant="icon" /><ConnectionSettings allowed={data.allowAgentSwitch} /></>} />;
 }
 
 /**

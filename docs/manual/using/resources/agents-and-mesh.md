@@ -46,7 +46,9 @@ A new Mesh has no selected channel. Use its card to select an existing channel o
 
 Include a connected Mesh in a template when new sessions should use the same channel. The template keeps the channel selected when you save it, even if the source Mesh later switches. It does not copy task descriptions. If the saved channel was deleted, the new Mesh starts disconnected. Include the Agents and their links in the template if they should be able to use the channel or appear as members.
 
-Making the Mesh available to an Agent lets that Agent use the selected channel. Mesh tools report that the channel is not connected if none is selected. Making an Agent available to a connected Mesh publishes the Agent as a member that other channel users can discover, message, and investigate. These directions are independent. An Agent can receive a message without having access to the Mesh needed to reply through it.
+Making the Mesh available to an Agent lets it discover available channels and use the selected one. The channel directory does not reveal members of other channels. Making an Agent available to a connected Mesh publishes the Agent as a member that other channel users can discover, message, and investigate. These directions are independent. An Agent can receive a message without having access to the Mesh needed to reply through it.
+
+Agents can change the connection only if you enable that option in the Mesh card's connection settings. Enable it when Agents should choose where to collaborate; leave it off when you want the channel to stay under your control. A switch or disconnection affects everyone using or published through that Mesh. Templates do not carry the permission to change the connection.
 
 Membership does not share the member's underlying resources or turn the channel into one shared model context. Pass relevant findings deliberately and give participants separate access to material they must verify. Publication also permits supported investigation of saved records; it is more than opting into notifications.
 

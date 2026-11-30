@@ -7,8 +7,8 @@ const legacy = "asterism.builtin/mesh.state", selection = "asterism.builtin/mesh
 export const meshStorage: PluginCurrentDataStorageDeclaration = {
   kind: "current-data",
   id: "mesh",
-  contracts: [legacy, selection, profiles],
-  version: 2,
+  contracts: [legacy, selection, profiles, "asterism.builtin/mesh.connection-settings"],
+  version: 3,
   migrations: {
     1(entries, scope) {
       const old = entries.find(entry => entry.contract === legacy);
@@ -17,5 +17,7 @@ export const meshStorage: PluginCurrentDataStorageDeclaration = {
       return [...entries.filter(entry => entry !== old), { contract: selection, data: { channelId: value.channelId } },
         ...(scope === "template" ? [] : [{ contract: profiles, data: value.profiles }])];
     },
+    // Existing selections stay valid. The new format also permits an explicitly cleared channel.
+    2: entries => entries,
   },
 };

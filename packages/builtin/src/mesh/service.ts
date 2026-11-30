@@ -2,11 +2,11 @@ import { nanoid } from "nanoid";
 import { Agent } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { PluginApiError, type ObjectReader, type PluginContext, type ToolCaller } from "@asterism-app/sdk/runtime";
-import { Mesh, MeshProfiles, MeshSelection, type MeshCardData, type MeshTarget } from "./contract.ts";
+import { Mesh, MeshConnectionSettings, MeshProfiles, MeshSelection, type MeshCardData, type MeshChannel, type MeshTarget } from "./contract.ts";
 import { allocationSchema, memberKey, reconcileMembers, type Allocations, type Member, type Membership } from "./members.ts";
 
 export interface MeshAccess {
-  channelName: string;
+  channel: MeshChannel;
   members: readonly Member[];
 }
 
@@ -28,7 +28,7 @@ export class MeshService {
     this.allocations = row ? allocationSchema.parse(JSON.parse(String(row.data))) : [];
   }
 
-  private channels(): { id: string; title: string }[] {
+  channels(): MeshChannel[] {
     return this.db.prepare("SELECT id, title FROM mesh_channels ORDER BY rowid").all()
       .map(row => ({ id: String(row.id), title: String(row.title) }));
   }
@@ -36,7 +36,10 @@ export class MeshService {
     const channelId = object.get(MeshSelection)?.channelId;
     return channels.find(channel => channel.id === channelId) ?? null;
   }
-  requireChannel(id: string): { id: string; title: string } {
+  allowAgentSwitch(object: ObjectReader): boolean {
+    return object.get(MeshConnectionSettings)?.allowAgentSwitch ?? false;
+  }
+  requireChannel(id: string): MeshChannel {
     const channel = this.channels().find(channel => channel.id === id);
     if (!channel) throw new PluginApiError("not_found", "The Mesh channel is unavailable.");
     return channel;
@@ -60,7 +63,7 @@ export class MeshService {
   detach(id: string): void { this.detached.add(id); this.refresh(); }
   view(object: ObjectReader): MeshCardData {
     const channels = this.channels();
-    return { channelId: this.channel(object, channels)?.id ?? null,
+    return { channelId: this.channel(object, channels)?.id ?? null, allowAgentSwitch: this.allowAgentSwitch(object),
       channels: channels.map(channel => ({ ...channel, agents: this.members.filter(member => member.channelId === channel.id).length })) };
   }
 
@@ -105,12 +108,12 @@ export class MeshService {
     this.refresh();
     const channel = this.channel(object);
     if (!channel) return null;
-    return { channelName: channel.title, members: structuredClone(this.members.filter(member => member.channelId === channel.id)) };
+    return { channel, members: structuredClone(this.members.filter(member => member.channelId === channel.id)) };
   }
   resolve(access: MeshAccess, target: MeshTarget): Member {
     const member = access.members.find(member => member.profile.title === target.title && member.profile.id === (target.id ?? 0));
     if (!member) throw new PluginApiError("not_found",
-      `No Agent named ${JSON.stringify(target.title)} with id ${target.id ?? 0} is exposed to this channel in this request. list returns available names, IDs, types, and task descriptions.`);
+      `No Agent named ${JSON.stringify(target.title)} with id ${target.id ?? 0} is exposed to this channel in this request. list with the connected channel ID returns available names, IDs, types, and task descriptions.`);
     return member;
   }
   profile(member: Member) {

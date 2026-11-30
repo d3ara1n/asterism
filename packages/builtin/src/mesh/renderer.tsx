@@ -1,10 +1,10 @@
-import { List, Network, UserRound, UserRoundPen } from "lucide-react";
+import { ArrowRightLeft, List, Network, UserRound, UserRoundPen } from "lucide-react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { cardRenderer, creationEntry, recordRenderer, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { MeshHeader, MeshCard } from "./MeshCard";
-import { CreateMesh, Mesh, MeshChannelChanged, MeshGetProfile, MeshList, MeshPeek, MeshSend, MeshSetProfile, MeshView } from "./contract";
+import { CreateMesh, Mesh, MeshChannelChanged, MeshGetProfile, MeshList, MeshPeek, MeshSend, MeshSetProfile, MeshSwitch, MeshView } from "./contract";
 import { meshCard as appearance } from "../shared/card-appearance";
 import { meshMessages as messages } from "../messages/mesh";
 import { peekViews } from "../shared/peek-view";
@@ -23,8 +23,17 @@ function Profiles({ profiles }: { profiles: Profile[] }) {
     </li>)}
   </ul></ToolScrollArea>;
 }
-function ListResult({ result }: ToolRenderProps<{ agents: Profile[]; truncated: boolean }>) {
-  return result?.data ? <Profiles profiles={result.data.agents} /> : null;
+function ListResult({ result }: ToolRenderProps<ReturnType<typeof MeshList.schema.parse>>) {
+  const i18n = useI18n(), data = result?.data;
+  if (!data) return null;
+  if ("agents" in data) return <Profiles profiles={data.agents} />;
+  if (!data.channels.length) return <p className="type-caption">{i18n.text(messages.noChannels)}</p>;
+  return <ToolScrollArea className="max-h-80"><ul className="flex flex-col gap-2">
+    {data.channels.map(channel => <li key={channel.id} className="min-w-0">
+      <p className="type-body break-words">{channel.title}</p>
+      <p className="type-caption break-all">{channel.id}</p>
+    </li>)}
+  </ul></ToolScrollArea>;
 }
 function ProfileResult({ result }: ToolRenderProps<Profile>) {
   return result?.data ? <Profiles profiles={[result.data]} /> : null;
@@ -47,6 +56,7 @@ export default {
   records: [recordRenderer(MeshChannelChanged, {
     icon: <Network className="size-4" />,
     label: ({ from, to }): UiText => {
+      if (to === null) return { ...messages.channelLeft, values: { from: from.title } };
       if (from) return { ...messages.channelSwitched, values: { from: from.title, to: to.title } };
       return { ...messages.channelJoined, values: { to: to.title } };
     },
@@ -54,6 +64,7 @@ export default {
   tools: [
     toolRenderer(MeshList, { label: messages.list, icon: <List className="size-3.5" />,
       input: { headerRenderer: ListHeader }, result: { headerRenderer: ListHeader, bodyRenderer: ListResult } }),
+    toolRenderer(MeshSwitch, { label: messages.switchChannel, icon: <ArrowRightLeft className="size-3.5" /> }),
     toolRenderer(MeshGetProfile, { label: messages.getProfile, icon: <UserRound className="size-3.5" />, result: { bodyRenderer: ProfileResult } }),
     toolRenderer(MeshSetProfile, { label: messages.setProfile, icon: <UserRoundPen className="size-3.5" />,
       input: { bodyRenderer: ProfileUpdate }, result: { bodyRenderer: ProfileUpdate } }),

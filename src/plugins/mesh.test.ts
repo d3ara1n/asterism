@@ -6,7 +6,7 @@ import { pluginNamespace, type Json, type ResourceRef } from "@asterism-app/sdk/
 import { definePlugin, type PluginContext, type SessionExecutor } from "@asterism-app/sdk/runtime";
 import { AgentInputMessage, CreateAgent, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
-import { CreateMesh, CreateMeshChannel, DeleteMeshChannel, MeshChannelChanged, MeshList, MeshGetProfile, MeshView, RenameMeshChannel, SelectMeshChannel } from "../../packages/builtin/src/mesh/contract.ts";
+import { ConfigureMeshConnection, CreateMesh, CreateMeshChannel, DeleteMeshChannel, MeshChannelChanged, MeshList, MeshGetProfile, MeshView, RenameMeshChannel, SelectMeshChannel } from "../../packages/builtin/src/mesh/contract.ts";
 import { BuiltinApplicationService as ApplicationService, configureBuiltin } from "../../packages/builtin/src/testing.ts";
 import builtinStorage from "../../packages/builtin/src/storage.ts";
 import * as runtimeModules from "./loader.ts";
@@ -59,18 +59,57 @@ async function call(capabilities: AgentCapabilities, mesh: ResourceRef, name: st
   const prepared = capabilities.resolve(mesh.id, name, target, args);
   return "execute" in prepared ? prepared.execute(new AbortController().signal) : prepared;
 }
-const list = async (capabilities: AgentCapabilities, mesh: ResourceRef) =>
-  MeshList.schema.parse((await call(capabilities, mesh, "list")).data).agents;
+const list = async (capabilities: AgentCapabilities, mesh: ResourceRef, channelId: string) => {
+  const data = MeshList.schema.parse((await call(capabilities, mesh, "list", { channelId })).data);
+  if (!("agents" in data)) throw new Error("Expected channel members.");
+  return data.agents;
+};
 const profile = async (capabilities: AgentCapabilities, mesh: ResourceRef, target: Json = null) =>
   MeshGetProfile.schema.parse((await call(capabilities, mesh, "mesh_get_profile", target)).data);
 const disconnected = { kind: "failed", error: { code: "mesh_channel_not_connected" } };
 
 describe("Mesh resource routing", () => {
+  it("lists channels before connection and lets an authorized Agent switch or disconnect only its Mesh", async () => {
+    const f = open(), s = f.session("Caller"), other = f.session("Other");
+    const caller = await f.agent(s, "Ada"), published = await f.agent(other, "Atlas");
+    const mesh = await f.mesh(s), remote = await f.mesh(other);
+    s.link(caller, mesh); other.link(remote, published);
+    const channelId = await f.channel(other, remote, "Shared");
+    const disconnectedRequest = f.capabilities(caller);
+    expect(await call(disconnectedRequest, mesh, "list")).toMatchObject({
+      kind: "succeeded", data: { channels: [{ id: channelId, title: "Shared" }] },
+    });
+    expect(await call(disconnectedRequest, mesh, "mesh_switch", { channelId }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_switch_disabled" } });
+    expect(f.view(mesh).channelId).toBeNull();
+
+    await s.invoke(ConfigureMeshConnection, mesh, { allowAgentSwitch: true });
+    const joining = f.capabilities(caller);
+    expect(await call(joining, mesh, "mesh_switch", { channelId })).toMatchObject({ kind: "succeeded", data: { changed: true } });
+    expect(await joining.inspect(mesh.id)).toMatchObject({ data: { state: { channel: { id: channelId, title: "Shared" } } } });
+    expect(await call(joining, mesh, "list", { channelId })).toMatchObject(disconnected);
+
+    const leaving = f.capabilities(caller);
+    expect((await list(leaving, mesh, channelId)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect(await call(leaving, mesh, "mesh_switch")).toMatchObject({ kind: "succeeded", data: { changed: true } });
+    expect(await call(leaving, mesh, "mesh_switch")).toMatchObject({ kind: "succeeded", data: { changed: false } });
+    expect(await leaving.inspect(mesh.id)).toMatchObject({ data: { state: { channel: null } } });
+    expect(f.view(remote)).toMatchObject({ channelId, allowAgentSwitch: false });
+    expect(f.app.sessions.tree.nodes(s.id).filter(node => node.contract === MeshChannelChanged.id).map(node => node.data)).toEqual([
+      { from: null, to: { id: channelId, title: "Shared" } },
+      { from: { id: channelId, title: "Shared" }, to: null },
+    ]);
+    await s.invoke(ConfigureMeshConnection, mesh, { allowAgentSwitch: false });
+    expect(await call(f.capabilities(caller), mesh, "mesh_switch", { channelId }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_switch_disabled" } });
+  });
+
   it("starts a new Mesh on the saved channel without copying profiles or fabricating a switch", async () => {
     const f = open(), s = f.session("Source"), mesh = await f.mesh(s), agent = await f.agent(s, "Ada");
     s.link(mesh, agent); s.link(agent, mesh);
     const channelId = await f.channel(s, mesh, "Saved"), joinedAt = f.app.sessions.tree.cursor(mesh.sessionId);
     await call(f.capabilities(agent), mesh, "mesh_set_profile", null, { description: "Source only" });
+    await s.invoke(ConfigureMeshConnection, mesh, { allowAgentSwitch: true });
     const saved = await f.app.sessions.execute({ type: "template.save", sessionId: mesh.sessionId,
       objectIds: [mesh.id, agent.id], title: "Team", folderId: null });
     if (saved.kind !== "template.saved") throw new Error("Expected a saved template.");
@@ -93,9 +132,9 @@ describe("Mesh resource routing", () => {
       return { mesh: ref(mesh.kind), agent: ref(agent.kind) };
     };
     const created = await start();
-    expect(f.view(created.mesh).channelId).toBe(channelId);
+    expect(f.view(created.mesh)).toMatchObject({ channelId, allowAgentSwitch: false });
     expect(changes(created.mesh.sessionId)).toEqual([]);
-    expect(await list(f.capabilities(created.agent), created.mesh)).toEqual([expect.objectContaining({ descriptions: [] })]);
+    expect(await list(f.capabilities(created.agent), created.mesh, channelId)).toEqual([expect.objectContaining({ descriptions: [] })]);
     expect(f.view(created.mesh).channels.find(channel => channel.id === channelId)?.agents).toBe(1);
 
     await s.invoke(DeleteMeshChannel, mesh, { channelId });
@@ -104,12 +143,12 @@ describe("Mesh resource routing", () => {
 
   it("links a Mesh without joining a channel and defers connection changes to the next request", async () => {
     const f = open(), s = f.session("Setup"), a = await f.agent(s, "Ada"), mesh = await f.mesh(s);
-    expect(f.view(mesh)).toEqual({ channelId: null, channels: [] });
+    expect(f.view(mesh)).toMatchObject({ channelId: null, channels: [] });
     s.link(a, mesh); s.link(mesh, a);
     const before = f.capabilities(a);
     const target = { title: "Ada" };
     for (const [tool, address, args] of [
-      ["list", null, {}],
+      ["list", { channelId: "not-connected" }, {}],
       ["mesh_get_profile", null, {}],
       ["mesh_set_profile", null, { description: "Not yet connected" }],
       ["send", target, { parts: [{ kind: "text", text: "Hello" }] }],
@@ -119,8 +158,8 @@ describe("Mesh resource routing", () => {
     }
 
     const channelId = await f.channel(s, mesh);
-    expect(await call(before, mesh, "list")).toMatchObject(disconnected);
-    expect(await list(f.capabilities(a), mesh)).toEqual([{ title: "Ada", id: 0, type: "general", descriptions: [] }]);
+    expect(await call(before, mesh, "list", { channelId })).toMatchObject(disconnected);
+    expect(await list(f.capabilities(a), mesh, channelId)).toEqual([{ title: "Ada", id: 0, type: "general", descriptions: [] }]);
     expect(f.view(await f.mesh(s))).toMatchObject({ channelId: null, channels: [{ id: channelId, agents: 1 }] });
   });
 
@@ -140,7 +179,7 @@ describe("Mesh resource routing", () => {
       .find(store => store.id === "current-data:asterism.builtin/mesh")!.inspect()!.apply();
     const restored = open(f.root);
     expect(restored.view(mesh).channelId).toBe(channelId);
-    expect((await list(restored.capabilities(agent), mesh))[0]?.descriptions).toEqual(["Investigate messaging"]);
+    expect((await list(restored.capabilities(agent), mesh, channelId))[0]?.descriptions).toEqual(["Investigate messaging"]);
   });
 
   it("disconnects all Meshes selecting a deleted channel without rerouting links or reviving it on restart", async () => {
@@ -153,24 +192,24 @@ describe("Mesh resource routing", () => {
     left.link(a, ma); right.link(mb, b);
     const captured = f.capabilities(a);
     await left.invoke(DeleteMeshChannel, ma, { channelId: shared });
-    expect((await list(captured, ma)).map(agent => agent.title)).toEqual(["Atlas"]);
-    expect(await call(f.capabilities(a), ma, "list")).toMatchObject(disconnected);
+    expect((await list(captured, ma, shared)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect(await call(f.capabilities(a), ma, "list", { channelId: shared })).toMatchObject(disconnected);
     for (const mesh of [ma, mb]) {
-      expect(f.view(mesh)).toEqual({ channelId: null, channels: [{ id: remaining, title: "Other", agents: 0 }] });
+      expect(f.view(mesh)).toMatchObject({ channelId: null, channels: [{ id: remaining, title: "Other", agents: 0 }] });
     }
     expect(f.view(other).channelId).toBe(remaining);
 
     const replacement = await f.channel(left, ma);
-    expect(await list(f.capabilities(a), ma)).toEqual([]);
+    expect(await list(f.capabilities(a), ma, replacement)).toEqual([]);
     await right.invoke(SelectMeshChannel, mb, { channelId: replacement });
-    expect((await list(f.capabilities(a), ma)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect((await list(f.capabilities(a), ma, replacement)).map(agent => agent.title)).toEqual(["Atlas"]);
 
     await left.invoke(DeleteMeshChannel, ma, { channelId: remaining });
     await left.invoke(DeleteMeshChannel, ma, { channelId: replacement });
     await f.app.close(); apps.splice(apps.indexOf(f.app), 1);
     const restored = open(f.root);
-    expect(restored.view(mb)).toEqual({ channelId: null, channels: [] });
-    expect(await call(restored.capabilities(a), ma, "list")).toMatchObject(disconnected);
+    expect(restored.view(mb)).toMatchObject({ channelId: null, channels: [] });
+    expect(await call(restored.capabilities(a), ma, "list", { channelId: replacement })).toMatchObject(disconnected);
   });
 
   it("discovers only exposed Agents across sessions and does not grant the reverse link", async () => {
@@ -180,7 +219,7 @@ describe("Mesh resource routing", () => {
     const channelId = await f.channel(left, ma);
     await right.invoke(SelectMeshChannel, mb, { channelId });
     left.link(a, ma); right.link(mb, b);
-    expect(await list(f.capabilities(a), ma)).toEqual([{ title: "Atlas", id: 0, type: "explorer", descriptions: [] }]);
+    expect(await list(f.capabilities(a), ma, channelId)).toEqual([{ title: "Atlas", id: 0, type: "explorer", descriptions: [] }]);
     expect(await call(f.capabilities(b), mb, "list")).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
     expect(await profile(f.capabilities(a), ma)).toEqual({ title: "Ada", id: null, type: "general", descriptions: [] });
     expect(f.view(ma).channels).toEqual([{ id: channelId, title: "Research", agents: 1 }]);
@@ -189,21 +228,22 @@ describe("Mesh resource routing", () => {
   it("keeps descriptions local to each Mesh while deduplicating multiple routes and reading current values", async () => {
     const f = open(), s = f.session("Profiles"), a = await f.agent(s, "Atlas");
     const first = await f.mesh(s), second = await f.mesh(s);
-    await s.invoke(SelectMeshChannel, second, { channelId: await f.channel(s, first) });
+    const shared = await f.channel(s, first);
+    await s.invoke(SelectMeshChannel, second, { channelId: shared });
     for (const mesh of [first, second]) { s.link(a, mesh); s.link(mesh, a); }
     const captured = f.capabilities(a);
     await call(captured, first, "mesh_set_profile", null, { description: "Investigate login" });
     await call(captured, second, "mesh_set_profile", null, { description: "Implement messaging" });
-    expect(await list(captured, first)).toEqual([
+    expect(await list(captured, first, shared)).toEqual([
       { title: "Atlas", id: 0, type: "general", descriptions: ["Investigate login", "Implement messaging"] },
     ]);
     expect((await profile(captured, first)).descriptions).toEqual(["Investigate login"]);
     expect((await profile(captured, second)).descriptions).toEqual(["Implement messaging"]);
     expect(await call(captured, first, "mesh_set_profile", { title: "Other" }, { description: "Spoof" }))
       .toMatchObject({ kind: "rejected", error: { code: "invalid_arguments" } });
-    await s.invoke(CreateMeshChannel, second, { title: "Implementation" });
-    expect((await list(f.capabilities(a), first))[0]!.descriptions).toEqual(["Investigate login"]);
-    expect((await list(f.capabilities(a), second))[0]!.descriptions).toEqual(["Implement messaging"]);
+    const implementation = await f.channel(s, second, "Implementation");
+    expect((await list(f.capabilities(a), first, shared))[0]!.descriptions).toEqual(["Investigate login"]);
+    expect((await list(f.capabilities(a), second, implementation))[0]!.descriptions).toEqual(["Implement messaging"]);
     expect(f.view(first).channels.map(channel => channel.agents)).toEqual([1, 1]);
   });
 
@@ -211,17 +251,17 @@ describe("Mesh resource routing", () => {
     const f = open(), s = f.session("Names");
     const caller = await f.agent(s, "Caller"), a = await f.agent(s, "Atlas"), b = await f.agent(s, "Atlas");
     const mesh = await f.mesh(s); s.link(caller, mesh); s.link(mesh, a); s.link(mesh, b);
-    await f.channel(s, mesh);
-    expect((await list(f.capabilities(caller), mesh)).map(agent => agent.id)).toEqual([0, 1]);
+    const channelId = await f.channel(s, mesh);
+    expect((await list(f.capabilities(caller), mesh, channelId)).map(agent => agent.id)).toEqual([0, 1]);
     s.unlink(mesh, a);
     await expect(profile(f.capabilities(caller), mesh, { title: "Atlas" })).rejects.toThrow("id 0");
     expect(await profile(f.capabilities(caller), mesh, { title: "Atlas", id: 1 })).toMatchObject({ id: 1 });
     await f.app.close(); apps.splice(apps.indexOf(f.app), 1);
     const restored = open(f.root);
-    expect((await list(restored.capabilities(caller), mesh)).map(agent => agent.id)).toEqual([1]);
+    expect((await list(restored.capabilities(caller), mesh, channelId)).map(agent => agent.id)).toEqual([1]);
     const session = restored.plugin.session(s.id), next = await restored.agent(session, "Atlas");
     session.link(mesh, next);
-    expect((await list(restored.capabilities(caller), mesh)).map(agent => agent.id)).toEqual([1, 2]);
+    expect((await list(restored.capabilities(caller), mesh, channelId)).map(agent => agent.id)).toEqual([1, 2]);
   });
 
   it("captures the channel and member scope before a switch and exposes the new selection on the next request", async () => {
@@ -231,14 +271,16 @@ describe("Mesh resource routing", () => {
     await other.invoke(SelectMeshChannel, mb, { channelId });
     s.link(a, ma); other.link(mb, b);
     const captured = f.capabilities(a);
-    await s.invoke(CreateMeshChannel, ma, { title: "New" });
-    expect((await list(captured, ma)).map(agent => agent.title)).toEqual(["Atlas"]);
-    expect(await list(f.capabilities(a), ma)).toEqual([]);
+    const newChannel = await f.channel(s, ma, "New");
+    expect((await list(captured, ma, channelId)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect(await call(captured, ma, "list", { channelId: newChannel }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_channel_not_captured" } });
+    expect(await list(f.capabilities(a), ma, newChannel)).toEqual([]);
     await s.invoke(SelectMeshChannel, ma, { channelId });
     const capturedBeforeDetach = f.capabilities(a);
     other.unlink(mb, b);
-    expect((await list(capturedBeforeDetach, ma)).map(agent => agent.title)).toEqual(["Atlas"]);
-    expect(await list(f.capabilities(a), ma)).toEqual([]);
+    expect((await list(capturedBeforeDetach, ma, channelId)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect(await list(f.capabilities(a), ma, channelId)).toEqual([]);
     await expect(profile(f.capabilities(a), ma, { title: "Atlas" })).rejects.toThrow("No Agent");
   });
 
@@ -286,9 +328,9 @@ describe("Mesh resource routing", () => {
     await f.app.sessions.execute({ type: "archive", sessionId: right.id });
     expect(f.view(ma).channels[0]!.agents).toBe(0);
     const replacement = await f.agent(left, "Atlas"); left.link(ma, replacement);
-    expect((await list(f.capabilities(caller), ma))[0]!.id).toBe(0);
+    expect((await list(f.capabilities(caller), ma, channelId))[0]!.id).toBe(0);
     await f.app.sessions.execute({ type: "restore", sessionId: right.id });
-    expect((await list(f.capabilities(caller), ma)).map(agent => agent.id).sort()).toEqual([0, 1]);
+    expect((await list(f.capabilities(caller), ma, channelId)).map(agent => agent.id).sort()).toEqual([0, 1]);
   });
 
   it("reattaches a Mesh after the previous instance finishes retirement", async () => {
@@ -297,15 +339,15 @@ describe("Mesh resource routing", () => {
     const f = open(undefined, event => { if (event.kind === "session.progress" && !event.timelineBusy) complete(); });
     const s = f.session("History"), a = await f.agent(s, "Atlas");
     const before = s.snapshot().position.nodeId, mesh = await f.mesh(s);
-    await f.channel(s, mesh);
+    const channelId = await f.channel(s, mesh);
     s.link(a, mesh); s.link(mesh, a);
     const attached = s.snapshot().position.nodeId;
     await f.app.sessions.execute({ type: "watch", sessionId: s.id });
     await f.app.sessions.execute({ type: "select", sessionId: s.id, nodeId: before });
     await retired;
     await f.app.sessions.execute({ type: "select", sessionId: s.id, nodeId: attached });
-    expect(await list(f.capabilities(a), mesh)).toEqual([{ title: "Atlas", id: 0, type: "general", descriptions: [] }]);
-    expect(await list(f.capabilities(a), mesh)).toHaveLength(1);
+    expect(await list(f.capabilities(a), mesh, channelId)).toEqual([{ title: "Atlas", id: 0, type: "general", descriptions: [] }]);
+    expect(await list(f.capabilities(a), mesh, channelId)).toHaveLength(1);
     expect(f.view(mesh).channels[0]!.agents).toBe(1);
   });
 });
