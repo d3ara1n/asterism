@@ -4,23 +4,24 @@ import { pluginOf } from "@asterism-app/sdk/contracts";
 import { RendererPreferencesProvider, useI18n } from "@asterism-app/sdk/renderer";
 import { resolveAgentModelSelection, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { useSettingsConfiguration } from "../../configuration/renderer-state";
-import { agentUI, AgentUIRendererProvider, AgentModelSelectionProvider, type AgentModelSelection, type AgentToolbarItemProps, type AgentUIContribution, type AgentOverlayPosition, type AgentOverlayProps, type AgentModalProps } from "@asterism-app/builtin-api/renderer";
+import { agentUI, AgentUIRendererProvider, AgentModelSelectionProvider, type AgentModelSelection, type AgentToolbarItemProps, type AgentComposerPanelProps, type AgentUIContribution, type AgentOverlayPosition, type AgentOverlayProps, type AgentModalProps } from "@asterism-app/builtin-api/renderer";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { useRendererApplication } from "@asterism-app/sdk/renderer";
 import { cn } from "@asterism-app/ui/utils";
 import { createComposerVisibility } from "./composer-visibility";
 import { ScrollArea } from "./ScrollArea";
 import { AgentCommands } from "../command/AgentCommands";
+import { ComposerPanel } from "./ComposerPanel";
 
-type RegionPosition = AgentOverlayPosition | "toolbar";
+type RegionPosition = AgentOverlayPosition | "toolbar" | "composerPanels";
 interface CardUI {
   targets: Record<RegionPosition, HTMLDivElement | null>;
-  refs: Record<"top" | "bottom" | "toolbar", (element: HTMLDivElement | null) => void>;
+  refs: Record<Exclude<RegionPosition, "center">, (element: HTMLDivElement | null) => void>;
   composer: ReturnType<typeof createComposerVisibility>;
 }
 const Context = createContext<CardUI | null>(null);
-const ContributionOrder = createContext(0);
-const renderer = { ToolbarItem, Overlay, Modal, ScrollArea };
+const ContributionContext = createContext<{ id: string; order: number } | null>(null);
+const renderer = { ToolbarItem, ComposerPanel: ComposerPanelPortal, Overlay, Modal, ScrollArea };
 function useCardUI() {
   const context = useContext(Context);
   if (!context) throw new Error("Agent UI requires its card layout.");
@@ -33,6 +34,7 @@ export function AgentUI({ selection, children }: { selection: AgentSelection | n
   const [center, setCenter] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [composerPanels, setComposerPanels] = useState<HTMLDivElement | null>(null);
   const [composer] = useState(createComposerVisibility);
   const composerHidden = useSyncExternalStore(composer.subscribe, composer.getSnapshot);
   const { snapshot: configuration } = useSettingsConfiguration();
@@ -42,10 +44,10 @@ export function AgentUI({ selection, children }: { selection: AgentSelection | n
       : { reference: null, model: null, thinking: null }),
   }), [selection, configuration]);
   const value = useMemo<CardUI>(() => ({
-    targets: { top, center, bottom, toolbar },
-    refs: { top: setTop, bottom: setBottom, toolbar: setToolbar },
+    targets: { top, center, bottom, toolbar, composerPanels },
+    refs: { top: setTop, bottom: setBottom, toolbar: setToolbar, composerPanels: setComposerPanels },
     composer,
-  }), [top, center, bottom, toolbar, composer]);
+  }), [top, center, bottom, toolbar, composerPanels, composer]);
   return <Context.Provider value={value}><AgentUIRendererProvider value={renderer}><AgentModelSelectionProvider value={modelSelection}>
     <AgentCommands composerHidden={composerHidden}>
       {children}
@@ -62,6 +64,14 @@ export function AgentToolbar({ className }: { className?: string }) {
   return <div ref={refs.toolbar} className={cn("flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden", className)} />;
 }
 
+export function AgentComposerPanels({ hidden }: { hidden: boolean }) {
+  const { refs } = useCardUI();
+  return <div ref={refs.composerPanels} className={cn(
+    "max-h-[min(16rem,30cqh)] min-w-0 shrink-0 gap-1 overflow-y-auto overscroll-contain px-2 py-1 empty:hidden",
+    hidden ? "hidden" : "flex flex-col",
+  )} />;
+}
+
 export function AgentUIRegion({ position }: { position: "top" | "bottom" }) {
   const { refs } = useCardUI();
   return <div ref={refs[position]} className="relative z-10 flex min-h-0 shrink-0 flex-col gap-3 p-3 empty:hidden" />;
@@ -74,9 +84,10 @@ function Contributions() {
 function Contribution({ entry, order }: { entry: AgentUIContribution; order: number }) {
   const services = useRendererApplication();
   const preferences = useMemo(() => services.preferences(pluginOf(entry.id)!), [services, entry.id]);
-  return <ContributionOrder.Provider value={order}>
+  const identity = useMemo(() => ({ id: entry.id, order }), [entry.id, order]);
+  return <ContributionContext.Provider value={identity}>
     <RendererPreferencesProvider value={preferences}><entry.Component /></RendererPreferencesProvider>
-  </ContributionOrder.Provider>;
+  </ContributionContext.Provider>;
 }
 
 export function useComposerHidden(): boolean {
@@ -99,11 +110,18 @@ function ToolbarItem({ children }: AgentToolbarItemProps) {
     {children}
   </ContributionPortal>;
 }
+function ComposerPanelPortal(props: AgentComposerPanelProps) {
+  const contribution = useContext(ContributionContext);
+  if (!contribution) throw new Error("AgentComposerPanel requires a registered Agent UI contribution.");
+  return <ContributionPortal position="composerPanels" className="nodrag nopan nokey min-w-0 shrink-0">
+    <ComposerPanel key={props.id} contributionId={contribution.id} {...props} />
+  </ContributionPortal>;
+}
 function ContributionPortal({ position, className = "", children }: {
   position: RegionPosition; className?: string; children: ReactNode;
 }) {
   const { targets } = useCardUI();
-  const order = useContext(ContributionOrder);
+  const order = useContext(ContributionContext)?.order ?? 0;
   const [container] = useState(() => document.createElement("div"));
   const target = targets[position];
   // Portal targets stay stable; position changes move only containers, preserving form state and subscriptions.

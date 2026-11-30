@@ -80,4 +80,15 @@ Provenance accompanies the model items but is not sent to the model. Preserve a 
 
 Use presentation extensions for the integration's controls and business state while preserving builtin's conversation and execution ownership. A view closing does not complete or cancel waiting backend work. Reopening should read the current state rather than depend on an earlier component instance.
 
+Default-export `defineRendererPlugin(...)` from the renderer entry. Register Agent UI with `agentUI.register` in the plugin's `prepare` hook, or in a renderer module's `prepare` hook if the plugin composes modules. Pass the hook's signal to registration. An expanded Agent card mounts each contribution in that Agent's object context. Choose the surface based on how people use it:
+
+| Surface | Use it for |
+| --- | --- |
+| `AgentToolbarItem` | A compact action or control beside the composer. |
+| `AgentComposerPanel` | An at-a-glance summary that stays available while writing, with a body the reader can expand. |
+| `AgentOverlay` | A separate surface at the top, center, or bottom of the Agent card, such as a pending question. |
+| `AgentModal` | A focused interaction that needs dialog semantics. |
+
+Composer panels start folded, take no space when not rendered, and hide with the composer. Use a stable ID within the contribution so the Agent can remember the reader's choice when the panel or card comes back. Put passive text in the title and summary and controls in the arbitrary React body. The body mounts on first expansion and remains mounted when folded, but is not interactive while hidden. The Agent bounds and scrolls the panel area; a full management view belongs elsewhere. The [Agent UI example](../examples/agent-ui.tsx) shows a task preview alongside an overlay.
+
 When presenting history, distinguish immutable evidence from live progress and retry activity. A generation failure can coexist with useful earlier output or completed tool effects. Show what the evidence supports instead of assigning one blanket status to all preceding work.

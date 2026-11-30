@@ -24,7 +24,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { TimelineViewState } from "./view-state";
 
 import { useConversationInteraction } from "./interaction";
-import { AgentToolbar, AgentUIRegion, useComposerHidden } from "../ui/AgentUI";
+import { AgentComposerPanels, AgentToolbar, AgentUIRegion, useComposerHidden } from "../ui/AgentUI";
 import { AgentDraftsPanel } from "./drafts/Drafts";
 import type { AgentExecutionState } from "../state";
 import type { AgentActivity, CompressionActivity, InlineFeedback } from "../feedback";
@@ -149,6 +149,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
       </div>
     </div>
     <AgentUIRegion position="bottom" />
+    <AgentComposerPanels hidden={composerHidden} />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
       ? <div className="relative mx-2 mb-2 h-px shrink-0">{edge}</div>

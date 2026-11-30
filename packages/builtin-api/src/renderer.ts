@@ -63,6 +63,19 @@ export function useAgentModelSelection(): AgentModelSelection {
 export interface AgentToolbarItemProps {
   children: ReactNode;
 }
+export interface AgentComposerPanelProps {
+  /** Stable and unique within this Agent UI contribution. */
+  id: string;
+  title: UiText;
+  /** Decorative only; put interactive controls in the body. */
+  icon?: ReactNode;
+  /** Optional count shown beside the title. Zero is displayed, not treated as empty. */
+  count?: number;
+  /** Passive single-line text shown beside the title, even when folded. */
+  summary?: UiText;
+  /** Mounted on first expansion and kept mounted while folded. */
+  children: ReactNode;
+}
 export type AgentOverlayPosition = "top" | "center" | "bottom";
 export interface AgentOverlayProps {
   position: AgentOverlayPosition;
@@ -89,6 +102,7 @@ export interface AgentScrollAreaProps extends ComponentProps<"div"> {
 /** The built-in Agent injects the layout implementation; the public package does not depend on implementation packages or control libraries. */
 export interface AgentUIRenderer {
   ToolbarItem: ComponentType<AgentToolbarItemProps>;
+  ComposerPanel: ComponentType<AgentComposerPanelProps>;
   Overlay: ComponentType<AgentOverlayProps>;
   Modal: ComponentType<AgentModalProps>;
   ScrollArea: ComponentType<AgentScrollAreaProps>;
@@ -105,6 +119,10 @@ export function AgentOverlay(props: AgentOverlayProps): ReactNode {
 }
 export function AgentToolbarItem(props: AgentToolbarItemProps): ReactNode {
   return createElement(useAgentUIRenderer().ToolbarItem, props);
+}
+/** Nonmodal disclosure above the composer. Starts folded; disclosure state belongs to the Agent view. */
+export function AgentComposerPanel(props: AgentComposerPanelProps): ReactNode {
+  return createElement(useAgentUIRenderer().ComposerPanel, props);
 }
 export function AgentModal(props: AgentModalProps): ReactNode {
   return createElement(useAgentUIRenderer().Modal, props);

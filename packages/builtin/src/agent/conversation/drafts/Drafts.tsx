@@ -27,6 +27,7 @@ import { StatusText } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
 import { conversationMessages as messages } from "../../../messages/conversation";
 import { useConversationInteraction } from "../interaction";
+import { ComposerDisclosureHeader } from "../../ui/ComposerDisclosureHeader";
 import { conversationEase, conversationTransition, immediateTransition } from "../motion";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { AgentDraft, DraftMode } from "../../drafts-contract";
@@ -137,23 +138,9 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
     <motion.div className="flex shrink-0 flex-col justify-end overflow-hidden" inert={!present} {...boxMotion(reducedMotion)}>
       <div className="shrink-0 px-2 pb-1" aria-label={i18n.text(messages.drafts)}>
 
-        {/* Handle / title row */}
-        <button type="button" aria-expanded={open} aria-controls={contentId} onClick={() => onOpenChange(!open)}
-          className="flex w-full items-center gap-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
-          <Inbox aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="type-label shrink-0">{i18n.text(messages.drafts)}</span>
-          <Badge variant="secondary" className="h-4 min-w-4 shrink-0 px-1 tabular-nums">{current.length}</Badge>
-          {summaryParts.length > 0 && (
-            <span className="type-caption min-w-0 flex-1 truncate text-left">{summaryParts.join(" · ")}</span>
-          )}
-          {pendingTake && !open && (
-            <AlertTriangle aria-hidden className="size-3 shrink-0 text-warning" />
-          )}
-          <ChevronDown aria-hidden className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ml-auto",
-            !open && "rotate-180",
-          )} />
-        </button>
+        <ComposerDisclosureHeader title={messages.drafts} icon={<Inbox />} count={current.length}
+          summary={summaryParts.join(" · ")} open={open} contentId={contentId} onClick={() => onOpenChange(!open)}
+          indicator={pendingTake && !open && <AlertTriangle aria-hidden className="size-3 shrink-0 text-warning" />} />
 
         <AnimatePresence initial={false}>
           {open && <motion.div key="drafts-content" id={contentId} className="overflow-hidden"

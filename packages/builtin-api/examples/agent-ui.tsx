@@ -1,13 +1,12 @@
 import { useState } from "react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
-import { AgentModal, AgentOverlay, AgentScrollArea, agentUI, type AgentOverlayPosition } from "@asterism-app/builtin-api/renderer";
+import { AgentComposerPanel, AgentModal, AgentOverlay, AgentScrollArea, agentUI } from "@asterism-app/builtin-api/renderer";
 import { useRendererObject, type RendererModule } from "@asterism-app/sdk/renderer";
 
 /** Plugins provide business state and submission callbacks for the associated Agent; the UI only consumes this interface. */
 export interface AgentUIState {
   question: { id: string; text: string; answer(value: string): Promise<void> } | null;
-  todos: readonly string[];
-  todoPosition: AgentOverlayPosition;
+  todos: readonly { id: string; title: string }[];
   preview: { title: string; url: string } | null;
   closePreview(): void;
 }
@@ -20,9 +19,9 @@ export function questionAndTodoViews(
     const object = useRendererObject();
     const state = useStateForAgent(object.ref);
     return <>
-      {!!state.todos.length && <AgentOverlay position={state.todoPosition}>
-        <ul>{state.todos.map((text, index) => <li key={index}>{text}</li>)}</ul>
-      </AgentOverlay>}
+      {!!state.todos.length && <AgentComposerPanel id="tasks" title="Tasks" count={state.todos.length}>
+        <ul>{state.todos.map(task => <li key={task.id}>{task.title}</li>)}</ul>
+      </AgentComposerPanel>}
       {state.question && <AgentOverlay position="bottom" hideComposer>
         <Question key={state.question.id} question={state.question} />
       </AgentOverlay>}
