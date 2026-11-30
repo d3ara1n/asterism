@@ -197,7 +197,7 @@ export function MeshCard({ data }: { data: MeshCardData }) {
     <EmptyContent><CreateChannel variant="button" /></EmptyContent>
   </Empty>;
   return <ItemGroup aria-label={i18n.text(messages.channels)} className="nodrag nopan min-h-0 flex-1">
-    <VirtualList data={data.channels} viewportClassName="py-1">
+    <VirtualList data={data.channels} viewportClassName="p-1">
       {channel => <ChannelRow key={channel.id} channel={channel} selected={channel.id === data.channelId} />}
     </VirtualList>
   </ItemGroup>;

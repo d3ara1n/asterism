@@ -80,7 +80,7 @@ function ListPage({ list, latest, filter, onFilter, onOpen }: {
           {filter !== "done" && <EmptyContent><Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus />{i18n.text(messages.newTask)}</Button></EmptyContent>}
         </Empty>
           : <ItemGroup className="relative min-h-0 flex-1">
-            <VirtualList ref={scroller} data={pages.todos} onScroll={reachEnd} viewportClassName="py-1">
+            <VirtualList ref={scroller} data={pages.todos} onScroll={reachEnd} viewportClassName="p-1">
               {todo => <TaskRow key={todo.id} todo={todo} onOpen={() => onOpen(todo.id)} />}
             </VirtualList>
             {loadingMore && <Spinner className="absolute bottom-2 left-1/2 -translate-x-1/2 text-muted-foreground" />}

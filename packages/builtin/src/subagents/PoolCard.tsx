@@ -210,7 +210,7 @@ export function PoolCard({ data }: { data: { tasks: TaskSummary[] } }) {
       <SlidePage key={selected ? `task:${selected}` : "list"} direction={direction.current}>
         {selected ? <TaskDetail id={selected} back={() => select(null)} focus={opened} /> : <>
           <CardHeader summary={activeSummary(i18n, data.tasks)} />
-          {data.tasks.length ? <ItemGroup className="min-h-0 flex-1"><VirtualList data={data.tasks.toReversed()}>{task =>
+          {data.tasks.length ? <ItemGroup className="min-h-0 flex-1"><VirtualList data={data.tasks.toReversed()} viewportClassName="p-1">{task =>
               <ListRow key={task.id} title={<>
                 {task.name !== undefined && <bdi className="min-w-0 truncate">{task.name}</bdi>}
                 <span className={cn("min-w-0 shrink-0", task.name !== undefined && "type-caption")}>{task.id}</span>
