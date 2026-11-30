@@ -1,6 +1,6 @@
 import { withValues, type ProviderSetting, type UsageProviderInfo } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "../../../shared/configuration";
+import { boundModelOAuthProvider, canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "../../../shared/configuration";
 import { providersMessages as messages } from "../../messages/providers";
 import { modelProtocolLabels } from "./protocols";
 
@@ -20,7 +20,8 @@ export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled"
   });
   if (canEditModelProviderField(provider, "auth")) fields.push({
     kind: "choice", key: "auth", label: messages.authentication, default: provider.auth,
-    options: [{ value: "api_key", label: commonMessages.apiKey }, { value: "oauth", label: messages.oauth }, { value: "none", label: messages.noAuthenticationOption }],
+    options: [{ value: "api_key", label: commonMessages.apiKey }, { value: "oauth", label: messages.oauth },
+      ...(!boundModelOAuthProvider(provider) ? [{ value: "none", label: messages.noAuthenticationOption }] : [])],
   });
   // A single OAuth implementation needs no choice; the draft already names it.
   if (provider.auth === "oauth" && canEditModelProviderField(provider, "oauthProvider") && modelOAuthProviderOptions.length > 1) fields.push({

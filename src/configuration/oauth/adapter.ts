@@ -17,7 +17,7 @@ export interface ModelOAuthAdapter {
   read(data: ModelOAuthData): {
     accessToken: string;
     expiresAt: number;
-    refresh(signal: AbortSignal): Promise<{ data: ModelOAuthData; accessToken: string }>;
+    refresh?(signal: AbortSignal): Promise<{ data: ModelOAuthData; accessToken: string }>;
     invalidate(): ModelOAuthData;
   };
 }

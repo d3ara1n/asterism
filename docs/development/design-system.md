@@ -142,7 +142,7 @@ An island whose whole content is a list uses the shared panel list body flush in
 
 Settings rows and fields sit in groups on the page sheet, with hairlines between rows and the control at the row's end. Related fields and operations share a section, and values that override a baseline expose a reset. Every size-adjustment handle restores the default geometry on double-click and has a keyboard-accessible reset elsewhere.
 
-When a choice determines which fields a new provider connection needs, the creation panel presents that choice before the form. The form then edits one connection with a stable set of fields.
+Choose the provider before opening the connection form. If the connection supports multiple authentication methods, choose between them in the form and show the fields for the selected method.
 
 ### Process blocks and tool views
 

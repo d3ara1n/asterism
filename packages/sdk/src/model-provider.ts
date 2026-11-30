@@ -8,7 +8,7 @@ import { providerIconIdSchema } from "./provider-icon.ts";
 export const languageModelProtocolIds = ["openai-responses", "openai-chat", "anthropic"] as const;
 export type LanguageModelProtocolId = typeof languageModelProtocolIds[number];
 export const languageModelProviderFixedFields = ["protocol", "baseUrl", "auth", "oauthProvider", "compatibility", "usage"] as const;
-export const oauthProviderIdSchema = z.literal("chatgpt");
+export const oauthProviderIdSchema = z.enum(["chatgpt", "huggingface"]);
 export type OAuthProviderId = z.infer<typeof oauthProviderIdSchema>;
 export type ModelCredential =
   | { kind: "none" }
@@ -19,6 +19,7 @@ export interface LanguageModelProviderConnection {
   protocol: LanguageModelProtocolId;
   baseUrl: string;
   auth: "api_key" | "none" | "oauth";
+  /** Selected OAuth adapter, or the bound adapter for an API key / OAuth connection with a fixed oauthProvider field. */
   oauthProvider?: OAuthProviderId;
   compatibility: { id: string; value?: Json }[];
   usage?: string | null;

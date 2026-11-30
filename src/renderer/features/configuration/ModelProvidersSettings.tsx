@@ -1,7 +1,7 @@
 import { Cable, Plus, Zap, Search, PlugZap } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
-import { applyModelParameters, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
+import { applyModelParameters, boundModelOAuthProvider, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
 import { modelProviderPresetDraft, type LanguageModelProviderPreset, type ModelProviderDraft } from "../../../shared/provider-presets";
 import { modelMediaModalities, type ModelMediaModality, type UiMessage } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -218,8 +218,9 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
   const waiting = oauth.draft.waiting !== null;
   const saved = current ? providerValue(current) : null;
   const dirty = oauth.draft.change.kind !== "keep" || !saved || JSON.stringify(saved) !== JSON.stringify(value);
-  const oauthState = current?.oauthProvider === value.oauthProvider ? current?.oauthState : undefined;
   const oauthProvider = value.auth === "oauth" ? value.oauthProvider : undefined;
+  const sameOAuth = current?.auth === "oauth" && current.oauthProvider === oauthProvider;
+  const oauthState = sameOAuth ? current?.oauthState : undefined;
   const fields = modelProviderFields(value, snapshot?.usageProviders ?? [], keyUrl);
   const values = settingValues(fields, {
     name: value.name, id: value.id, protocol: value.protocol, baseUrl: value.baseUrl, auth: value.auth, apiKey: value.apiKey,
@@ -227,7 +228,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
   });
   const complete = modelProviderSchema.safeParse({ ...value, enabled: current?.enabled ?? true }).success
     && modelProviderComplete(value) && settingsComplete(fields, values)
-    && (value.auth !== "oauth" || !!value.oauthProvider && (!!current || oauth.draft.change.kind === "grant"));
+    && (value.auth !== "oauth" || !!oauthProvider && (sameOAuth || oauth.draft.change.kind === "grant"));
   const setField = (key: string, next: string) => {
     if (key === "name") setName(next);
     else if (key === "id") { setIdEdited(true); set("id", next); }
@@ -235,7 +236,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
     else if (key === "auth" || key === "oauthProvider") {
       oauth.change({ kind: "keep" });
       setValue(previous => key === "auth" ? { ...previous, auth: next as ProviderValue["auth"],
-        oauthProvider: next === "oauth" ? previous.oauthProvider ?? modelOAuthProviderOptions[0]?.value : undefined }
+        oauthProvider: boundModelOAuthProvider(previous) ?? (next === "oauth" ? previous.oauthProvider ?? modelOAuthProviderOptions[0]?.value : undefined) }
         : { ...previous, oauthProvider: next as ProviderValue["oauthProvider"] });
     } else setValue(previous => ({ ...previous, [key]: next }));
   };

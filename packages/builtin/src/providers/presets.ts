@@ -129,10 +129,11 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "huggingface", name: "Hugging Face", iconId: "huggingface", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://router.huggingface.co/v1", auth: "api_key",
+    connection: { fixedFields: [...fixedFields.filter(field => field !== "auth"), "oauthProvider"],
+      protocol: "openai-responses", baseUrl: "https://router.huggingface.co/v1", auth: "api_key", oauthProvider: "huggingface",
       compatibility: [{ id: "responsesReasoning", value: { encryptedContent: false, summary: false } }] },
     keyUrl: "https://huggingface.co/settings/tokens",
-    sources: ["https://huggingface.co/docs/inference-providers/en/guides/responses-api"],
+    sources: ["https://huggingface.co/docs/inference-providers/en/guides/responses-api", "https://huggingface.co/docs/hub/en/oauth"],
     verifiedOn: "2026-11-04", keywords: ["hf", "inference providers", "aggregator"],
   },
   {

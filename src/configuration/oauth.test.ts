@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigurationService } from "./service.ts";
+import { ModelOAuth } from "./oauth.ts";
 import { applicationStorage } from "../shared/application.ts";
 
 const network = globalThis.fetch;
@@ -62,6 +63,64 @@ async function sendCallback(authorization: URL, parameters: Record<string, strin
   expect(response.status).toBe(200);
   await response.text();
 }
+
+it.each(["inference-api", "profile"])("connects Hugging Face only when authorized for inference (granted: %s)", async scope => {
+  const root = mkdtempSync(join(tmpdir(), "asterism-model-oauth-"));
+  const service = new ConfigurationService(root);
+  const id = randomUUID();
+  const value = { id: "huggingface", name: "Hugging Face", baseUrl: "https://router.huggingface.co/v1", protocol: "openai-responses",
+    auth: "api_key", oauthProvider: "huggingface", fixedFields: ["baseUrl", "oauthProvider"], apiKey: "hf-test-key", compatibility: [], enabled: true };
+  const save = (auth: "api_key" | "oauth", authorization?: string) => service.execute({
+    type: "languageModelProvider.save", id: value.id, value: { ...value, auth }, authorization,
+  });
+  try {
+    await service.execute({ type: "languageModelProvider.save", id: null, value });
+    await expect(save("oauth")).rejects.toMatchObject({ code: "invalid_request" });
+    const { authorizationUrl } = await service.execute({
+      type: "languageModelProvider.oauth.start", provider: "huggingface", id, connectionId: value.id,
+    });
+    const url = new URL(authorizationUrl!);
+    expect(`${url.origin}${url.pathname}`).toBe("https://huggingface.co/oauth/authorize");
+    expect(url.searchParams.get("scope")).toBe("inference-api");
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      expect(input).toBe("https://huggingface.co/oauth/token");
+      const body = init?.body as URLSearchParams;
+      expect(body.get("grant_type")).toBe("authorization_code");
+      expect(body.get("code")).toBe("hf-test-code");
+      expect(body.get("redirect_uri")).toBe(url.searchParams.get("redirect_uri"));
+      expect(createHash("sha256").update(body.get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
+      expect(body.has("client_secret")).toBe(false);
+      return Response.json({ access_token: "hf-test-access", token_type: "Bearer", expires_in: 3600, scope });
+    });
+    vi.stubGlobal("fetch", fetch);
+    await sendCallback(url, { code: "hf-test-code" });
+    const finished = service.execute({ type: "languageModelProvider.oauth.finish", id });
+    if (scope !== "inference-api") {
+      await expect(finished).rejects.toMatchObject({ display: { id: "provider.oauth.huggingface.inferenceNotGranted" } });
+      await expect(service.executionCredential(value.id)).resolves.toEqual({ kind: "api_key", key: "hf-test-key" });
+      return;
+    }
+    await finished;
+    await save("oauth", id);
+    await expect(service.executionCredential(value.id)).resolves.toEqual({
+      kind: "oauth", provider: "huggingface", accessToken: "hf-test-access",
+    });
+    await save("api_key");
+    await expect(service.executionCredential(value.id)).resolves.toEqual({ kind: "api_key", key: "hf-test-key" });
+    await expect(save("oauth")).rejects.toMatchObject({ code: "invalid_request" });
+    expect(readFileSync(join(root, applicationStorage.configurationFile), "utf8")).not.toContain("hf-test-access");
+  } finally { service.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+it("marks an expired Hugging Face grant without a refresh token for reauthorization instead of exchanging it", async () => {
+  const oauth = new ModelOAuth("", new AbortController().signal);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const commit = vi.fn();
+  await expect(oauth.access("huggingface", "huggingface", { accessToken: "expired", expiresAt: 0 }, commit)).rejects.toThrow(/authorize again/i);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(commit).toHaveBeenCalledWith({ accessToken: "", expiresAt: 0 }, true);
+});
 
 it("reuses the issued registration with fresh authorization parameters, then saves and refreshes the grant", async () => {
   const root = mkdtempSync(join(tmpdir(), "asterism-model-oauth-"));

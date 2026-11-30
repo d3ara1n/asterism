@@ -18,3 +18,15 @@ export const modelOAuthMessages = pluginNamespace("asterism.host").messages("en"
   attemptUnavailable: { id: "provider.oauth.error.attemptUnavailable", defaultMessage: "This authorization attempt is no longer available. Start a new connection attempt." },
   savedCredentialUnreadable: { id: "provider.oauth.error.savedCredentialUnreadable", defaultMessage: "The saved OAuth credential could not be read." },
 }));
+
+export const huggingFaceOAuthMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
+  callbackUnavailable: { id: "provider.oauth.huggingface.callbackUnavailable", defaultMessage: "Could not open the local sign-in callback." },
+  callbackDenied: { id: "provider.oauth.huggingface.callbackDenied", defaultMessage: "Hugging Face authorization was declined." },
+  callbackRejected: { id: "provider.oauth.huggingface.callbackRejected", defaultMessage: "Hugging Face returned an authorization error." },
+  callbackInvalid: { id: "provider.oauth.huggingface.callbackInvalid", defaultMessage: "Hugging Face did not return an authorization code." },
+  tokenUnreachable: { id: "provider.oauth.huggingface.tokenUnreachable", defaultMessage: "Asterism could not reach Hugging Face’s authorization service. Check the app’s network settings." },
+  tokenRejected: { id: "provider.oauth.huggingface.tokenRejected", defaultMessage: "Hugging Face rejected the OAuth token request." },
+  tokenInvalid: { id: "provider.oauth.huggingface.tokenInvalid", defaultMessage: "Hugging Face returned an incomplete or invalid token response." },
+  inferenceNotGranted: { id: "provider.oauth.huggingface.inferenceNotGranted", defaultMessage: "This connection was not granted permission to use Hugging Face Inference Providers." },
+  expired: { id: "provider.oauth.huggingface.expired", defaultMessage: "Hugging Face authorization expired. Authorize again." },
+}));

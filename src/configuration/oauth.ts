@@ -6,8 +6,9 @@ import { modelOAuthMessages as messages } from "../shared/model-oauth-messages.t
 import { ConfigurationError } from "./errors.ts";
 import { OAuthReauthorization, type ModelAuthorization, type ModelOAuthAdapter, type ModelOAuthData } from "./oauth/adapter.ts";
 import { chatgptOAuth } from "./oauth/chatgpt.ts";
+import { huggingFaceOAuth } from "./oauth/huggingface.ts";
 
-const adapters = { chatgpt: chatgptOAuth } satisfies Record<OAuthProviderId, ModelOAuthAdapter>;
+const adapters = { chatgpt: chatgptOAuth, huggingface: huggingFaceOAuth } satisfies Record<OAuthProviderId, ModelOAuthAdapter>;
 const unavailable = (message: string) => new ConfigurationError("unavailable", message);
 function failure(stage: keyof typeof messages, provider?: OAuthProviderId) {
   reportOAuthFailure(provider ? modelOAuthProviderNames[provider] : "Model", stage);
@@ -87,8 +88,9 @@ export class ModelOAuth {
     if (!pending) {
       pending = (async () => {
         const grant = adapters[provider].read(data);
-        if (grant.expiresAt > Date.now() + 60_000) return grant.accessToken;
+        if (grant.expiresAt > Date.now() + (grant.refresh ? 60_000 : 0)) return grant.accessToken;
         try {
+          if (!grant.refresh) throw new OAuthReauthorization("OAuth authorization expired. Authorize again.");
           const next = await grant.refresh(AbortSignal.any([this.shutdown, AbortSignal.timeout(30_000)]));
           commit(next.data);
           return next.accessToken;

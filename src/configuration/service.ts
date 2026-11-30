@@ -1,4 +1,4 @@
-import { configurationCommandSchema, createModelInput, modelReference, modelProviderComplete, resolveLanguageModel,
+import { boundModelOAuthProvider, configurationCommandSchema, createModelInput, modelReference, modelProviderComplete, resolveLanguageModel,
   type ConfigurationCommand, type ConfigurationResult, type ConfigurationSnapshot, type ModelProvider } from "../shared/configuration.ts";
 import type { ModelCredential } from "@asterism-app/sdk/contracts";
 import { ModelOAuth } from "./oauth.ts";
@@ -257,12 +257,14 @@ export class ConfigurationService {
     const previous = command.id ? this.store.get("languageModelProvider", command.id) : null;
     const value: StoredModelProvider = { ...command.value };
     if (!modelProviderComplete(value)) throw new ConfigurationError("invalid_request", "An API key is required for API key authentication.");
+    if (value.auth === "none" && boundModelOAuthProvider(value)) throw new ConfigurationError("invalid_request", "This connection requires an API key or OAuth.");
     if (value.auth === "oauth") {
       if (!value.oauthProvider) throw new ConfigurationError("invalid_request", "Select an OAuth provider.");
+      const sameOAuth = previous?.auth === "oauth" && previous.oauthProvider === value.oauthProvider;
       if (command.authorization) value.oauthCredential = { data: await this.oauth.savedValue(command.authorization, value.oauthProvider, command.id) };
-      else if (command.authorization !== null && previous?.oauthProvider === value.oauthProvider) value.oauthCredential = previous.oauthCredential;
-      if (!previous && !value.oauthCredential) throw new ConfigurationError("invalid_request", "Connect the account before saving.");
-    } else delete value.oauthProvider;
+      else if (command.authorization !== null && sameOAuth) value.oauthCredential = previous.oauthCredential;
+      if (!sameOAuth && !value.oauthCredential) throw new ConfigurationError("invalid_request", "Connect the account before saving.");
+    } else if (!boundModelOAuthProvider(value)) delete value.oauthProvider;
     if (value.auth !== "api_key") value.apiKey = "";
     this.store.save({ kind: "languageModelProvider", id: command.id, value });
     if (command.authorization) this.oauth.cancel(command.authorization);

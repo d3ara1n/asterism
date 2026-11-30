@@ -42,7 +42,7 @@ export const modelProviderSchema = modelProviderInputSchema.extend({ apiKey: z.s
 const modelOAuthStateSchema = z.enum(["connected", "disconnected", "reauthorize"]);
 export type ModelOAuthState = z.infer<typeof modelOAuthStateSchema>;
 const modelProviderViewSchema = modelProviderSchema.extend({ oauthState: modelOAuthStateSchema.optional() });
-export const modelOAuthProviderNames = { chatgpt: "ChatGPT" } satisfies Record<z.infer<typeof oauthProviderIdSchema>, string>;
+export const modelOAuthProviderNames = { chatgpt: "ChatGPT", huggingface: "Hugging Face" } satisfies Record<z.infer<typeof oauthProviderIdSchema>, string>;
 export const modelOAuthProviderOptions = Object.entries(modelOAuthProviderNames).map(([id, label]) => ({
   value: oauthProviderIdSchema.parse(id), label,
 }));
@@ -191,6 +191,10 @@ export type ModelProviderInput = z.infer<typeof modelProviderInputSchema>;
 /** Connections without editing rules remain freely configurable; do not infer sources from names, endpoints, or catalogs. */
 export function canEditModelProviderField(provider: Pick<ModelProviderInput, "fixedFields">, field: ModelProviderFixedField): boolean {
   return !provider.fixedFields?.includes(field);
+}
+/** A fixed adapter remains bound to the connection even when the active credential is an API key. */
+export function boundModelOAuthProvider(provider: Pick<ModelProviderInput, "fixedFields" | "oauthProvider">) {
+  return canEditModelProviderField(provider, "oauthProvider") ? undefined : provider.oauthProvider;
 }
 export type ProviderModel = z.infer<typeof modelSchema>;
 export type ConfigurationSnapshot = z.infer<typeof configurationSnapshotSchema>;
