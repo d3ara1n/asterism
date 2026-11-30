@@ -43,6 +43,9 @@ const modelOAuthStateSchema = z.enum(["connected", "disconnected", "reauthorize"
 export type ModelOAuthState = z.infer<typeof modelOAuthStateSchema>;
 const modelProviderViewSchema = modelProviderSchema.extend({ oauthState: modelOAuthStateSchema.optional() });
 export const modelOAuthProviderNames = { chatgpt: "ChatGPT" } satisfies Record<z.infer<typeof oauthProviderIdSchema>, string>;
+export const modelOAuthProviderOptions = Object.entries(modelOAuthProviderNames).map(([id, label]) => ({
+  value: oauthProviderIdSchema.parse(id), label,
+}));
 /** API-key authentication requires a key; other authentication methods carry none. */
 export function modelProviderComplete(provider: Pick<ModelProvider, "auth" | "apiKey">): boolean {
   return provider.auth !== "api_key" || provider.apiKey.trim() !== "";

@@ -13,7 +13,7 @@ const doubles = vi.hoisted(() => ({
 vi.mock("node:http", async () => {
   const { EventEmitter } = await import("node:events");
   return {
-    createServer: (handle: (request: { url: string }, response: unknown) => void) => {
+    createServer: (handle: (request: { method: string; url: string }, response: unknown) => void) => {
       const events = new EventEmitter();
       const server = Object.assign(events, {
         listening: false,
@@ -29,7 +29,7 @@ vi.mock("node:http", async () => {
             writeHead(value: number) { status = value; return this; },
             end(_text: string, done?: () => void) { done?.(); },
           };
-          handle({ url: `/callback?${params}` }, response);
+          handle({ method: "GET", url: `/callback?${params}` }, response);
           return status;
         },
       });

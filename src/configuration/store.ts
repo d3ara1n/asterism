@@ -10,8 +10,11 @@ import { mcpSettingsSchema, defaultMcpSettings, shellSettingsSchema, defaultShel
 import { ConfigurationError } from "./errors.ts";
 import { providerEditingMessages } from "../shared/provider-editing-messages.ts";
 import { configurationVersion } from "../storage/formats.ts";
+import { modelOAuthDataSchema } from "./oauth/adapter.ts";
 
-const storedProviderSchema = modelProviderSchema.extend({ oauthGrant: z.string().optional(), oauthInvalid: z.boolean().optional() }).strip();
+const storedProviderSchema = modelProviderSchema.extend({
+  oauthCredential: z.strictObject({ data: modelOAuthDataSchema, reauthorize: z.literal(true).optional() }).optional(),
+}).strip();
 const storedModelSchema = modelSchema.extend({ cost: modelCostSchema.nullable().default(null) }).strip();
 /** Models use `<providerId>/<modelId>` identities; other entries use id. */
 const keyOf = (item: { id: string } | { providerId: string; modelId: string }): string => "id" in item ? item.id : modelReference(item);

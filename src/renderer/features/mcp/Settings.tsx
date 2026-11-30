@@ -25,6 +25,7 @@ import { phaseTone, useMcpStatus } from "@asterism-app/ui/mcp-status";
 import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import type { UiText } from "@asterism-app/sdk/contracts";
+import { OAuthBrowserActions, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
 
 const blank = (taken: string[]): McpServerConfig => ({ id: slugifyServerId("", taken), name: "", enabled: true, mode: "lazy",
   idleSeconds: 300, transport: "stdio", command: "", args: [], cwd: "", url: "", auth: "none", env: {}, headers: {} });
@@ -87,15 +88,11 @@ function McpSettingsBody() {
       case "awaiting_auth": return <>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => { void run(server.id, async signal => {
           const { url } = await calls.invoke(AuthorizeMcpServer, { serverId: server.id }, { signal });
-          if (!signal.aborted) window.open(url, "_blank", "noopener,noreferrer");
+          if (!signal.aborted) openAuthorizationBrowser(url);
         }); }}>{busy && <Spinner data-icon="inline-start" />}{i18n.text(messages.authorize)}</Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={invoke(DisconnectMcpServer)}>{i18n.text(messages.cancel)}</Button>
       </>;
-      case "authorizing": return <>
-        {state.authorizationUrl && <Button variant="outline" size="sm" asChild>
-          <a href={state.authorizationUrl} target="_blank" rel="noopener noreferrer">{i18n.text(messages.reopenAuthorization)}</a></Button>}
-        <Button variant="ghost" size="sm" disabled={busy} onClick={invoke(DisconnectMcpServer)}>{i18n.text(messages.cancel)}</Button>
-      </>;
+      case "authorizing": return <OAuthBrowserActions url={state.authorizationUrl} onCancel={invoke(DisconnectMcpServer)} disabled={busy} />;
       case "connecting": return <Button variant="ghost" size="sm" disabled={busy} onClick={invoke(DisconnectMcpServer)}>{i18n.text(messages.cancel)}</Button>;
       case "connected": return <>
         <IconButton label={i18n.text(messages.refresh)} disabled={busy} onClick={invoke(ConnectMcpServer)}><RefreshCw /></IconButton>

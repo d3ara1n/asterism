@@ -1,7 +1,8 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { OAuthClientProvider, OAuthDiscoveryState, StoredOAuthTokens, StoredOAuthClientInformation } from "@modelcontextprotocol/client";
+import { authorizationTimeoutMs, loopbackCallback } from "../oauth/callback.ts";
 import type { McpAuthorizations } from "./environment.ts";
 
 const savedSchema = z.object({
@@ -22,8 +23,6 @@ function freePort(): Promise<number> {
   });
 }
 
-const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;
-
 export interface AuthorizationRequest {
   url: string;
   callback: Promise<URLSearchParams>;
@@ -38,8 +37,7 @@ export interface AuthorizationRequest {
  * Once interactive is disabled, expired tokens no longer trigger browser authorization; the caller closes the connection and authorizes again on the next connection.
  */
 export class McpOAuth implements OAuthClientProvider {
-  private listener?: Server;
-  private closing?: Promise<void>;
+  private callback?: ReturnType<typeof loopbackCallback>;
   private verifier = "";
   private readonly nonce = randomUUID();
   private discovery?: OAuthDiscoveryState;
@@ -47,7 +45,6 @@ export class McpOAuth implements OAuthClientProvider {
   private client?: StoredOAuthClientInformation;
   private port = 0;
   private pending?: AuthorizationRequest;
-  private cancelAuthorization?: (reason: unknown) => void;
   interactive = true;
   constructor(private readonly authorizations: McpAuthorizations, private readonly serverId: string, private readonly signal: AbortSignal) {}
 
@@ -95,55 +92,26 @@ export class McpOAuth implements OAuthClientProvider {
     if (!this.interactive) throw new Error("MCP authorization expired. The next connection starts a new authorization.");
     await this.close();
     this.signal.throwIfAborted();
-    let deliver!: (params: URLSearchParams) => void, fail!: (error: unknown) => void;
-    const callback = new Promise<URLSearchParams>((resolve, reject) => { deliver = resolve; fail = reject; });
+    const callback = loopbackCallback({ port: this.port, path: "/callback", state: this.nonce, signal: this.signal });
+    this.callback = callback;
     let timer: ReturnType<typeof setTimeout> | undefined, starting: Promise<void> | undefined;
-    const abort = () => fail(this.signal.reason);
-    this.cancelAuthorization = fail;
-    this.signal.addEventListener("abort", abort, { once: true });
-    void callback.finally(async () => {
-      clearTimeout(timer);
-      this.signal.removeEventListener("abort", abort);
-      this.cancelAuthorization = undefined;
-      await this.close();
-    }).catch(() => {});
+    const callbackFailure = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code === "EADDRINUSE"
+      ? new Error(`OAuth callback port ${this.port} is in use. Reset authorization in MCP settings to choose another port.`) : error;
+    const result = callback.result.catch(error => { throw callbackFailure(error); });
+    void result.finally(() => clearTimeout(timer)).catch(() => {});
     const authorization: AuthorizationRequest = {
-      url: url.toString(), callback, expiresAt: null,
+      url: url.toString(), callback: result, expiresAt: null,
       start: () => starting ??= (async () => {
+        await callback.start();
         this.signal.throwIfAborted();
-        const listener = createServer((request, response) => {
-          let received: URL;
-          try { received = new URL(request.url ?? "/", this.redirectUrl); }
-          catch {
-            response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("Invalid authorization callback."); return;
-          }
-          if (received.pathname !== "/callback" || received.searchParams.get("state") !== this.nonce) {
-            response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("Invalid authorization callback."); return;
-          }
-          response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", Connection: "close" })
-            .end("Authorization response received. Return to Asterism. / 已收到授权响应，请返回星图。",
-              () => deliver(received.searchParams));
-        });
-        await new Promise<void>((resolve, reject) => {
-          listener.once("error", error => reject((error as NodeJS.ErrnoException).code === "EADDRINUSE"
-            ? new Error(`OAuth callback port ${this.port} is in use. Reset authorization in MCP settings to choose another port.`) : error));
-          listener.listen(this.port, "127.0.0.1", () => resolve());
-        });
-        this.listener = listener;
-        this.signal.throwIfAborted();
-        authorization.expiresAt = Date.now() + AUTHORIZATION_TIMEOUT_MS;
-        timer = setTimeout(() => fail(new Error("MCP authorization timed out. Start authorization again in MCP settings.")), AUTHORIZATION_TIMEOUT_MS);
-      })().catch(async error => { fail(error); await this.close(); throw error; }),
+        authorization.expiresAt = Date.now() + authorizationTimeoutMs;
+        timer = setTimeout(() => { void callback.close(new Error("MCP authorization timed out. Start authorization again in MCP settings.")); }, authorizationTimeoutMs);
+      })().catch(async error => { await callback.close(error); throw callbackFailure(error); }),
     };
     this.pending = authorization;
   }
   async close(): Promise<void> {
-    this.cancelAuthorization?.(new Error("MCP authorization was cancelled."));
-    this.cancelAuthorization = undefined;
     this.pending = undefined;
-    const listener = this.listener; this.listener = undefined;
-    if (!listener?.listening) return this.closing;
-    listener.closeAllConnections();
-    await (this.closing = new Promise<void>(resolve => listener.close(() => resolve())));
+    await this.callback?.close(new Error("MCP authorization was cancelled."));
   }
 }

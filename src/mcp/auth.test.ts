@@ -60,3 +60,26 @@ it("rejects a malformed OAuth callback target and completes the same attempt on 
     await oauth.close();
   }
 });
+
+it("closes a cancelled callback before accepting a new authorization on the registered port", async () => {
+  const oauth = new McpOAuth({ get: () => null, set: () => {}, delete: () => {} }, "fixture", new AbortController().signal);
+  const authorizationUrl = new URL("https://example.test/authorize");
+  await oauth.load();
+  try {
+    const redirect = oauth.redirectUrl;
+    await oauth.redirectToAuthorization(authorizationUrl);
+    const cancelled = oauth.takeAuthorization()!;
+    await cancelled.start();
+    await oauth.close();
+    await expect(cancelled.callback).rejects.toThrow(/cancelled/i);
+
+    await oauth.redirectToAuthorization(authorizationUrl);
+    const next = oauth.takeAuthorization()!;
+    await next.start();
+    const response = await callbackRequest(redirect, `/callback?state=${oauth.state()}&code=next-code`);
+    expect(response.status).toBe(200);
+    expect((await next.callback).get("code")).toBe("next-code");
+  } finally {
+    await oauth.close();
+  }
+});

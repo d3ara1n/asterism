@@ -15,10 +15,7 @@ it.each([
   { stage: "tokenRejected", tokenError: "sensitive-unrecognized-error" },
 ])("reports $stage without including sensitive provider data", async ({ stage, callbackError, tokenError, safeCode }) => {
   const root = mkdtempSync(join(tmpdir(), "asterism-model-oauth-"));
-  const service = new ConfigurationService(root, undefined, { credentialProtection: {
-    async protect(value) { return value; },
-    async unprotect(value) { return value; },
-  } });
+  const service = new ConfigurationService(root);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const fetch = vi.fn(async () => Response.json({
     error: tokenError, error_description: "sensitive-token-error-description",
@@ -68,12 +65,8 @@ async function sendCallback(authorization: URL, parameters: Record<string, strin
 
 it("reuses the issued registration with fresh authorization parameters, then saves and refreshes the grant", async () => {
   const root = mkdtempSync(join(tmpdir(), "asterism-model-oauth-"));
-  // An opaque in-memory fixture substitutes only for OS protection; network traffic goes to the loopback listener or the mock below.
-  const values = new Map<string, string>();
-  const service = new ConfigurationService(root, undefined, { credentialProtection: {
-    async protect(value) { const handle = randomUUID(); values.set(handle, value); return handle; },
-    async unprotect(handle) { return values.get(handle)!; },
-  } });
+  let service = new ConfigurationService(root);
+  const configuration = () => JSON.parse(readFileSync(join(root, applicationStorage.configurationFile), "utf8"));
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const record = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const clientId = "issued-test-client";
@@ -122,18 +115,24 @@ it("reuses the issued registration with fresh authorization parameters, then sav
     nonce = retryQuery.get("nonce");
     await sendCallback(retry, { code: "fresh-code" });
     expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationRetry).toBeUndefined();
-    expect(service.current().languageModelProviders).toEqual([]);
+    expect(configuration().languageModelProviders).toEqual([]);
     const value = { id: "chatgpt", name: "ChatGPT", baseUrl: "http://127.0.0.1:1234/v1", protocol: "openai-responses", auth: "oauth",
       oauthProvider: "chatgpt", apiKey: "", compatibility: [], enabled: true };
     const save = (connectionId: string | null, authorization: string | null) => service.execute({ type: "languageModelProvider.save", id: connectionId, value, authorization });
     const { snapshot } = await save(null, id);
     expect(snapshot.languageModelProviders[0]).toEqual({ ...value, oauthState: "connected" });
-    expect(readFileSync(join(root, applicationStorage.configurationFile), "utf8")).not.toContain("initial-refresh-token");
+    expect(configuration().languageModelProviders[0]).toMatchObject({
+      id: value.id, oauthCredential: { data: { clientId, accessToken: "initial-access-token", refreshToken: "initial-refresh-token" } },
+    });
+    expect(service.languageModelProviders()[0]).not.toHaveProperty("oauthCredential");
     const expected = { kind: "oauth", provider: "chatgpt", accessToken: "renewed-access-token" };
     expect(await Promise.all([service.executionCredential(value.id), service.executionCredential(value.id)])).toEqual([expected, expected]);
+    service.close();
+    service = new ConfigurationService(root);
     expect(await service.executionCredential(value.id)).toEqual(expected);
     expect(refreshes).toBe(1);
     expect((await save(value.id, null)).snapshot.languageModelProviders[0]).toEqual({ ...value, oauthState: "disconnected" });
+    expect(configuration().languageModelProviders[0]).not.toHaveProperty("oauthCredential");
     await expect(service.executionCredential(value.id)).rejects.toThrow("credential is unavailable");
   } finally { service.close(); rmSync(root, { recursive: true, force: true }); }
 });

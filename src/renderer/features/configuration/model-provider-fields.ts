@@ -1,6 +1,6 @@
 import { withValues, type ProviderSetting, type UsageProviderInfo } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { canEditModelProviderField, modelOAuthProviderNames, type ModelProviderInput } from "../../../shared/configuration";
+import { canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "../../../shared/configuration";
 import { providersMessages as messages } from "../../messages/providers";
 import { modelProtocolLabels } from "./protocols";
 
@@ -23,9 +23,9 @@ export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled"
     options: [{ value: "api_key", label: commonMessages.apiKey }, { value: "oauth", label: messages.oauth }, { value: "none", label: messages.noAuthenticationOption }],
   });
   // A single OAuth implementation needs no choice; the draft already names it.
-  if (provider.auth === "oauth" && canEditModelProviderField(provider, "oauthProvider") && Object.keys(modelOAuthProviderNames).length > 1) fields.push({
-    kind: "choice", key: "oauthProvider", label: messages.oauthProvider, default: provider.oauthProvider ?? "chatgpt",
-    options: Object.entries(modelOAuthProviderNames).map(([value, label]) => ({ value, label })),
+  if (provider.auth === "oauth" && canEditModelProviderField(provider, "oauthProvider") && modelOAuthProviderOptions.length > 1) fields.push({
+    kind: "choice", key: "oauthProvider", label: messages.oauthProvider, default: provider.oauthProvider ?? modelOAuthProviderOptions[0]?.value,
+    options: modelOAuthProviderOptions,
   });
   if (provider.auth === "api_key") fields.push({
     kind: "secret", key: "apiKey", label: commonMessages.apiKey, required: true, helpUrl: keyUrl,

@@ -1,7 +1,6 @@
 import { configurationCommandSchema, createModelInput, modelReference, modelProviderComplete, resolveLanguageModel,
   type ConfigurationCommand, type ConfigurationResult, type ConfigurationSnapshot, type ModelProvider } from "../shared/configuration.ts";
 import type { ModelCredential } from "@asterism-app/sdk/contracts";
-import type { CredentialProtection } from "../shared/credential-protection.ts";
 import { ModelOAuth } from "./oauth.ts";
 import { ConfigurationError } from "./errors.ts";
 import { ConfigurationStore, type StoredModelProvider } from "./store.ts";
@@ -15,6 +14,7 @@ import { ModelConnectionTests } from "./connection-tests.ts";
 import { WebProviderRegistry } from "./web-providers.ts";
 import { WebError, MessagingError } from "@asterism-app/sdk/runtime";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { MessagingRegistry } from "./messaging.ts";
 import { validateProviderSettings } from "../shared/provider-settings.ts";
 
@@ -26,7 +26,6 @@ interface ConfigurationOptions {
   testTimeoutMs?: number;
   discover?: DiscoverModels;
   catalog?: LoadModelCatalog;
-  credentialProtection?: CredentialProtection;
 }
 
 export class ConfigurationService {
@@ -63,9 +62,9 @@ export class ConfigurationService {
   private readonly oauth: ModelOAuth;
   private readonly catalog: LoadModelCatalog;
   constructor(root: string, private readonly onChanged: () => void = () => {}, options: ConfigurationOptions = {}) {
-    const { probe = runConnectionProbe, testTimeoutMs = 30_000, discover = discoverModels, catalog = loadModelCatalog, credentialProtection } = options;
+    const { probe = runConnectionProbe, testTimeoutMs = 30_000, discover = discoverModels, catalog = loadModelCatalog } = options;
     this.store = new ConfigurationStore(root);
-    this.oauth = new ModelOAuth(root, credentialProtection, this.shutdown.signal);
+    this.oauth = new ModelOAuth(root, this.shutdown.signal);
     this.resolver = new CredentialResolver(this.shutdown.signal);
     this.discoveries = new ModelDiscoveries(onChanged, discover, testTimeoutMs);
     this.tests = new ModelConnectionTests(onChanged, probe, testTimeoutMs);
@@ -136,7 +135,7 @@ export class ConfigurationService {
     if (command.type === "languageModelProvider.oauth.start") {
       const previous = command.connectionId ? this.store.get("languageModelProvider", command.connectionId) : null;
       result = { authorizationUrl: await this.oauth.start(command.id, command.provider, command.connectionId,
-        previous?.oauthProvider === command.provider ? previous.oauthGrant : undefined) };
+        previous?.oauthProvider === command.provider ? previous.oauthCredential?.data : undefined) };
     } else if (command.type === "languageModelProvider.oauth.retry") result = { authorizationUrl: await this.oauth.retry(command.id) };
     else if (command.type === "languageModelProvider.oauth.finish") {
       if (await this.oauth.finish(command.id) === "retry") result = { authorizationRetry: true };
@@ -152,12 +151,13 @@ export class ConfigurationService {
   private async providerCredential(provider: StoredModelProvider, signal?: AbortSignal): Promise<ModelCredential> {
     if (provider.auth === "none") return { kind: "none" };
     if (provider.auth === "api_key" && provider.apiKey) return { kind: "api_key", key: await this.resolver.resolve(provider.apiKey, signal) };
-    if (provider.auth === "oauth" && provider.oauthProvider && provider.oauthGrant && !provider.oauthInvalid) {
-      const accessToken = await this.oauth.access(provider.oauthProvider, provider.oauthGrant, (next, invalid) => {
+    const credential = provider.oauthCredential;
+    if (provider.auth === "oauth" && provider.oauthProvider && credential && !credential.reauthorize) {
+      const accessToken = await this.oauth.access(provider.id, provider.oauthProvider, credential.data, (data, reauthorize) => {
         const current = this.store.get("languageModelProvider", provider.id);
-        if (this.closed || !current || current.oauthGrant !== provider.oauthGrant) return;
-        this.store.save({ kind: "languageModelProvider", id: provider.id, value: { ...current, oauthGrant: next, oauthInvalid: invalid || undefined } });
-        if (invalid) { this.providersChanged(); this.onChanged(); }
+        if (this.closed || !current || current.oauthProvider !== provider.oauthProvider || !isDeepStrictEqual(current.oauthCredential, credential)) return;
+        this.store.save({ kind: "languageModelProvider", id: provider.id, value: { ...current, oauthCredential: { data, reauthorize } } });
+        if (reauthorize) { this.providersChanged(); this.onChanged(); }
       }, signal);
       return { kind: "oauth", provider: provider.oauthProvider, accessToken };
     }
@@ -165,12 +165,12 @@ export class ConfigurationService {
   }
   languageModelProviders(): Omit<ModelProvider, "apiKey">[] {
     this.assertOpen();
-    return this.store.list("languageModelProvider").map(({ apiKey: _key, oauthGrant: _grant, oauthInvalid: _invalid, ...value }) => value);
+    return this.store.list("languageModelProvider").map(({ apiKey: _key, oauthCredential: _credential, ...value }) => value);
   }
   languageModelCatalog(): Pick<ConfigurationSnapshot, "languageModelProviders" | "languageModels"> {
     this.assertOpen();
-    return { languageModelProviders: this.store.list("languageModelProvider").map(({ oauthGrant, oauthInvalid, ...provider }) => ({ ...provider,
-      ...(provider.auth === "oauth" && { oauthState: oauthInvalid ? "reauthorize" as const : oauthGrant ? "connected" as const : "disconnected" as const }),
+    return { languageModelProviders: this.store.list("languageModelProvider").map(({ oauthCredential, ...provider }) => ({ ...provider,
+      ...(provider.auth === "oauth" && { oauthState: oauthCredential?.reauthorize ? "reauthorize" as const : oauthCredential ? "connected" as const : "disconnected" as const }),
     })), languageModels: this.store.list("languageModel") };
   }
   private snapshot(): ConfigurationSnapshot {
@@ -259,12 +259,9 @@ export class ConfigurationService {
     if (!modelProviderComplete(value)) throw new ConfigurationError("invalid_request", "An API key is required for API key authentication.");
     if (value.auth === "oauth") {
       if (!value.oauthProvider) throw new ConfigurationError("invalid_request", "Select an OAuth provider.");
-      if (command.authorization) value.oauthGrant = await this.oauth.savedValue(command.authorization, value.oauthProvider, command.id);
-      else if (command.authorization !== null && previous?.oauthProvider === value.oauthProvider) {
-        value.oauthGrant = previous.oauthGrant;
-        value.oauthInvalid = previous.oauthInvalid;
-      }
-      if (!previous && !value.oauthGrant) throw new ConfigurationError("invalid_request", "Connect the account before saving.");
+      if (command.authorization) value.oauthCredential = { data: await this.oauth.savedValue(command.authorization, value.oauthProvider, command.id) };
+      else if (command.authorization !== null && previous?.oauthProvider === value.oauthProvider) value.oauthCredential = previous.oauthCredential;
+      if (!previous && !value.oauthCredential) throw new ConfigurationError("invalid_request", "Connect the account before saving.");
     } else delete value.oauthProvider;
     if (value.auth !== "api_key") value.apiKey = "";
     this.store.save({ kind: "languageModelProvider", id: command.id, value });

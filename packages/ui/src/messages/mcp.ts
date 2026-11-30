@@ -53,7 +53,6 @@ export const mcpMessages = pluginNamespace("asterism.host").messages("en", defin
   refresh: { id: "mcp.refresh", defaultMessage: "Refresh tools" },
   disconnect: { id: "mcp.disconnect", defaultMessage: "Disconnect" },
   authorize: { id: "mcp.authorize", defaultMessage: "Start authorization" },
-  reopenAuthorization: { id: "mcp.reopenAuthorization", defaultMessage: "Reopen browser" },
   authorizationRemaining: { id: "mcp.authorizationRemaining", defaultMessage: "Complete authorization in your browser. {time} remaining." },
   authorizeInSettings: { id: "mcp.authorizeInSettings", defaultMessage: "Authorize in MCP settings." },
   resetAuth: { id: "mcp.resetAuth", defaultMessage: "Reset authorization" },

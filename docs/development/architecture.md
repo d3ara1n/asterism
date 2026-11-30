@@ -122,6 +122,10 @@ Application identity and data layout are centralized. Development and installed 
 
 Global configuration survives replacement of the session database. Host connection credentials and MCP OAuth state are saved in configuration; plugin secrets are saved in plugin storage. Literal credentials and credential-command expressions remain with their owning entries. These files and their recovery points can contain sensitive data; they are not sanitized configuration exports.
 
+OAuth is a way to obtain credentials, not a model protocol or an inference endpoint. A model connection selects a registered OAuth adapter independently of its request URL. The model account editor handles transient attempts and commits the resulting credential only when the connection is saved. The adapter interprets the credential stored with that connection, including registration, identity, and renewal rules; the editor handles status and actions without reading OAuth credentials. API keys remain host-interpreted credentials.
+
+Share browser actions and the loopback listener across OAuth consumers, not the service-specific state machines or credential schemas. Providers that use the browser authorization-code flow can share PKCE request construction and the form-encoded token request. MCP delegates discovery and token handling to its SDK, retains the registered callback port, and resumes the server connection after authorization. A browser return acknowledges receipt, not a verified grant.
+
 SQLite has one runtime writer, WAL, and foreign keys. Session deletion cascades its history, cursor selections, current data, views, and content roots. Templates own separate content roots. Folder deletion clears the membership of its sessions and templates.
 
 Message attachments and tool-produced media are backed by the same immutable content store. A message record retains the original independently of any model request. A local copy of a non-native attachment gives filesystem tools an ordinary path without exposing the store’s internal layout. Such copies are reconstructible plugin cache data, not owners of original content; they do not belong in the original message or in backups.
@@ -198,4 +202,4 @@ Published content uses controlled rendering: untrusted HTML is not executed, KaT
 
 Resource authorization defines model context and operation scope, not an operating system sandbox. Shells, terminals, MCP servers, and trusted plugins run with the current user’s capabilities. Asterism does not implement a general permission model. Auditability comes from attributable records rather than a separate audit layer: history, the usage ledger, and plugin-owned logs take their identity, such as the session, request, tool call, and declaring plugin, from the request context instead of from content a plugin supplies. A new capability becomes auditable by recording its facts through these records.
 
-Credentials are stored as entered in host configuration with owner-only file permissions; external credential managers are reached through user-configured commands. Raw keys remain separate from history and diagnostics.
+Credentials are stored in host configuration with owner-only file permissions. External credential managers for user-entered credentials are reached through user-configured commands. Raw credentials remain separate from history and diagnostics.

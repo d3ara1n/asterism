@@ -1,7 +1,7 @@
 import { Cable, Plus, Zap, Search, PlugZap } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
-import { applyModelParameters, canEditModelProviderField, createModelInput, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
+import { applyModelParameters, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
 import { modelProviderPresetDraft, type LanguageModelProviderPreset, type ModelProviderDraft } from "../../../shared/provider-presets";
 import { modelMediaModalities, type ModelMediaModality, type UiMessage } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -235,7 +235,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
     else if (key === "auth" || key === "oauthProvider") {
       oauth.change({ kind: "keep" });
       setValue(previous => key === "auth" ? { ...previous, auth: next as ProviderValue["auth"],
-        oauthProvider: next === "oauth" ? previous.oauthProvider ?? "chatgpt" : undefined }
+        oauthProvider: next === "oauth" ? previous.oauthProvider ?? modelOAuthProviderOptions[0]?.value : undefined }
         : { ...previous, oauthProvider: next as ProviderValue["oauthProvider"] });
     } else setValue(previous => ({ ...previous, [key]: next }));
   };
@@ -265,7 +265,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
     }}><fieldset disabled={busy} className="contents">
       <EditorSection title={i18n.formatMessage(providersMessages.connection)}><FieldGroup>
         <ProviderSettingFields settings={fields} values={values} onValue={setField} />
-        {oauthProvider && <ModelOAuthField provider={oauthProvider} state={oauthState} draft={oauth.draft} error={oauth.error}
+        {oauthProvider && <ModelOAuthField providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
           onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
           onStopWaiting={oauth.stopWaiting} onChange={oauth.change} />}
       </FieldGroup></EditorSection>
