@@ -1,10 +1,11 @@
 import { agentChangeReportType, agentReportSchema, agentSentReportType,
   type AgentChangeReport, type AgentReport } from "@asterism-app/builtin-api/contracts";
 import type { ModelBlock, RecordInfo } from "@asterism-app/sdk/contracts";
+import { sentPreview, type SentPreview } from "./sent-preview.ts";
 import { turnChanges, type TurnChanges } from "./turn-changes.ts";
 
 export type ReportResource = NonNullable<AgentReport["resource"]>;
-export interface TurnSent { resource: ReportResource; recipient?: string; messageId?: string; partial: boolean }
+export interface TurnSent { resource: ReportResource; recipient?: string; messageId?: string; partial: boolean; preview?: SentPreview }
 export interface TurnScheduled { resource: ReportResource; nextAt: number; message: string }
 export interface TurnReports {
   changes: TurnChanges | null;
@@ -17,8 +18,8 @@ export function turnReports(blocks: readonly { record: RecordInfo; block: ModelB
   const changes: { resource: ReportResource; report: AgentChangeReport }[] = [];
   const sent: TurnSent[] = [], scheduled: TurnScheduled[] = [];
   const calls = blocks.flatMap(({ record, block }) => block.kind === "toolcall" && block.outcome
-    ? [{ record, outcome: block.outcome }] : []).sort((a, b) => a.record.sequence - b.record.sequence);
-  for (const { record, outcome } of calls) {
+    ? [{ record, block, outcome: block.outcome }] : []).sort((a, b) => a.record.sequence - b.record.sequence);
+  for (const { record, block, outcome } of calls) {
     if (outcome.kind !== "succeeded" && outcome.kind !== "partial") continue;
     const { data, resource: target } = outcome;
     if (!data || typeof data !== "object" || !("agentReports" in data) || !Array.isArray(data.agentReports)) continue;
@@ -33,7 +34,7 @@ export function turnReports(blocks: readonly { record: RecordInfo; block: ModelB
       if (report.type === agentChangeReportType) changes.push({ resource, report });
       else if (report.type === agentSentReportType) {
         const { recipient, messageId } = report;
-        sent.push({ resource, recipient, messageId, partial: outcome.kind === "partial" });
+        sent.push({ resource, recipient, messageId, partial: outcome.kind === "partial", preview: sentPreview(block, outcome) });
       } else {
         const { nextAt, message } = report;
         scheduled.push({ resource, nextAt, message });

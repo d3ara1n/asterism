@@ -3,6 +3,7 @@ import { ChevronRight, LocateFixed } from "lucide-react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
 import { formatCount } from "@asterism-app/ui/format-count";
+import { HeaderExcerpt, headerExcerptText } from "@asterism-app/ui/header-excerpt";
 import { TooltipHint, textClipped } from "@asterism-app/ui/tooltip-hint";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
@@ -50,8 +51,8 @@ export function TurnReportPopover({ title, count, total, summary, icon, triggerD
 }
 
 /** A compact row with optional detail that yields space before its title and trailing facts. */
-export function TurnReportRow({ icon, title, detail, iconLabel, trailing, onOpen, location }: {
-  icon: ReactNode; title: string; detail?: string; iconLabel?: string; trailing?: ReactNode;
+export function TurnReportRow({ icon, title, detail, detailLimit, iconLabel, trailing, onOpen, location }: {
+  icon: ReactNode; title: string; detail?: string; detailLimit?: number; iconLabel?: string; trailing?: ReactNode;
   onOpen?: () => void; location?: string;
 }) {
   const content = <>
@@ -59,14 +60,17 @@ export function TurnReportRow({ icon, title, detail, iconLabel, trailing, onOpen
     {iconLabel && <span className="sr-only">{iconLabel}</span>}
     <span className="flex min-w-0 flex-1 items-baseline gap-1.5" translate="no">
       <span className="shrink truncate">{title}</span>
-      {detail && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{detail}</span>}
+      {detail && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        {detailLimit === undefined ? detail : <HeaderExcerpt text={detail} maxCharacters={detailLimit} />}
+      </span>}
     </span>
     {trailing}
   </>;
   const row = "flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm";
   if (!onOpen) return <div className={row}>{content}<span aria-hidden className="size-3.5 shrink-0" /></div>;
   const Indicator = location ? ChevronRight : LocateFixed;
-  return <TooltipHint content={detail ? `${title} · ${detail}` : title} showWhen={textClipped}>
+  const hint = detail && detailLimit !== undefined ? headerExcerptText(detail, detailLimit) : detail;
+  return <TooltipHint content={hint ? `${title} · ${hint}` : title} showWhen={textClipped}>
     <button type="button" className={cn(row, "group/report outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground")}
       onClick={onOpen}>
       {content}

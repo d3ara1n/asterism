@@ -12,7 +12,7 @@ describe("header excerpt text", () => {
     expect(headerExcerptText(command + "\n\t")).toBe(command);
   });
 
-  it("caps an unbroken token without splitting a Unicode code point", () => {
+  it("caps an unbroken token without splitting a surrogate pair", () => {
     const prefix = "x".repeat(159) + "🐚";
     expect(headerExcerptText(prefix + " continued")).toBe(prefix + "…");
   });
@@ -20,5 +20,10 @@ describe("header excerpt text", () => {
   it("omits a trailing separator when the next word cannot fit", () => {
     const prefix = "x".repeat(159);
     expect(headerExcerptText(prefix + " \nnext")).toBe(prefix + "…");
+  });
+
+  it("honors a shorter character limit without splitting emoji or combining marks", () => {
+    expect(headerExcerptText("👩🏽‍💻e\u0301\n中文", 3)).toBe("👩🏽‍💻e\u0301…");
+    expect(headerExcerptText("👩🏽‍💻e\u0301字尾", 3)).toBe("👩🏽‍💻e\u0301字…");
   });
 });

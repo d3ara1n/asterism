@@ -1,9 +1,10 @@
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /** A single-line header excerpt; stops scanning once the normalized prefix must be truncated. */
-export function headerExcerptText(text: string): string {
-  const limit = 160;
+export function headerExcerptText(text: string, limit = 160): string {
   let summary = "", length = 0, space = false;
-  for (const character of text) {
-    if (/\s/u.test(character)) {
+  for (const { segment } of graphemes.segment(text)) {
+    if (/^\s+$/u.test(segment)) {
       space = length > 0;
       continue;
     }
@@ -13,7 +14,7 @@ export function headerExcerptText(text: string): string {
       length++;
       space = false;
     }
-    summary += character;
+    summary += segment;
     length++;
   }
   return summary;

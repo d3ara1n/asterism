@@ -14,6 +14,7 @@
   "turnReports.sentCount": "{count, plural, other {# 次发送}}",
   "turnReports.sentPartial": "部分已发送",
   "turnReports.sentMessage": "消息 ID：{id}",
+  "turnReports.sentAttachments": "{count, plural, other {# 个附件}}",
   "turnReports.scheduled": "本轮已安排",
   "turnReports.scheduledCount": "{count, plural, other {# 项安排}}",
   "editor.previewUnavailable": "无法预览",

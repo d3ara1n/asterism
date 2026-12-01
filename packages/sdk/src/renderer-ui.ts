@@ -4,6 +4,8 @@ import type { ToolInvocationInfo } from "./tool-result.ts";
 export interface HeaderExcerptProps {
   /** Full value. Only a bounded, single-line prefix is rendered; keep the full value in the body. */
   text: string;
+  /** Maximum number of visible characters before the ellipsis. Defaults to 160. */
+  maxCharacters?: number;
   /** Inherit the title's font for prose, or opt into monospace for code. */
   font?: "inherit" | "mono";
 }
@@ -72,7 +74,7 @@ function useRendererUi(): RendererUi {
   return ui;
 }
 
-/** An excerpt for a shrinkable title slot: up to 160 Unicode code points plus an ellipsis, then ellipsized to fit. */
+/** A single-line excerpt for a shrinkable slot, shortened by character count and then ellipsized to fit. */
 export function HeaderExcerpt(props: HeaderExcerptProps) {
   return createElement(useRendererUi().HeaderExcerpt, props);
 }
