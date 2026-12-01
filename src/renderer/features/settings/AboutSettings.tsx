@@ -17,6 +17,7 @@ import { toast } from "../../shared/toast";
 import { useUpdates } from "../updates/state";
 import { UpdateAction, UpdateStatus, UpdateVersions } from "../updates/controls";
 import { Row } from "@asterism-app/ui/settings-layout";
+import { UserFeedbackRow } from "./UserFeedbackRow";
 
 /** About page: the application identity card (icon, name, version) presents update state, with secondary information in compact rows afterward. */
 export function AboutSettings() {
@@ -38,6 +39,8 @@ export function AboutSettings() {
       </Row>
       <ItemSeparator />
       <CrashReportsRow />
+      <ItemSeparator />
+      <UserFeedbackRow />
       <ItemSeparator />
       <Row label={i18n.text(settingsMessages.aboutLogs)}>
         <Button size="sm" variant="outline" onClick={() => void window.host.openLogs().then(error => { if (error) console.error(`Log folder could not be opened: ${error}`); })}>

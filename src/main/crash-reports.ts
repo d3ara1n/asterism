@@ -4,9 +4,8 @@ import * as Sentry from "@sentry/electron/main";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
 import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, type CrashReportsState } from "../shared/crash-reports.ts";
 import { crashReportEvent } from "./crash-report-event.ts";
+import { sentryDsn } from "./sentry-project.ts";
 
-// A Sentry DSN is a public ingestion address, not an account or CI credential.
-const dsn = "https://d1ec123feb28efb05c3c5182a1403bf2@o941379.ingest.us.sentry.io/4512458484416512";
 const integrations = new Set(["SentryMinidump", "NormalizePaths", "EventFilters", "OnUncaughtException", "OnUnhandledRejection"]);
 
 export class CrashReports {
@@ -22,7 +21,7 @@ export class CrashReports {
       this.enabled = this.store.get("enabled") === true;
       if (!this.enabled) return;
       Sentry.init({
-        dsn, ipcMode: Sentry.IPCMode.Classic, environment: app.isPackaged ? "production" : "development",
+        dsn: sentryDsn, ipcMode: Sentry.IPCMode.Classic, environment: app.isPackaged ? "production" : "development",
         release: `asterism@${app.getVersion()}`, sendClientReports: false, maxBreadcrumbs: 0,
         dataCollection: { userInfo: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, cookies: false, stackFrameVariables: false, frameContextLines: 0 },
         integrations: defaults => defaults.filter(integration => integrations.has(integration.name)),

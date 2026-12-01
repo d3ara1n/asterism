@@ -122,6 +122,7 @@ export interface DesktopBridge {
   startup: StartupBridge;
   updates: UpdatesBridge;
   crashReports: CrashReportsBridge;
+  sendUserFeedback(message: string, contactEmail?: string): Promise<void>;
   network: NetworkBridge;
   language: LanguageBridge;
   appearance: AppearanceBridge;

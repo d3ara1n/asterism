@@ -75,6 +75,7 @@ After launching, configure a model provider in **Settings** (Anthropic, OpenAI, 
 - **Configured services** — Model requests go directly to the providers you configure. Optional integrations (Web search, MCP servers, external chat platforms) connect only when configured.
 - **Updates** — Checking for updates in **Settings** queries GitHub Releases and downloads installers on request.
 - **Crash & error reporting (opt-in)** — Builds include Sentry crash reporting, **disabled by default**. When enabled in **Settings → About** (takes effect after restart), Asterism sends sanitized JavaScript error stacks (application frames and generic error types only, excluding user messages and local variables) and native crash minidumps (which can contain data from application memory) to Sentry.
+- **Feedback** — In **Settings → About**, choose **Write feedback** to report a bug or suggest an improvement. Only your message and any contact email you choose to provide for follow-up are sent to Sentry. No screenshots, logs, or conversation content are attached. Sending feedback does not require or enable crash reporting.
 - **Execution boundaries** — Resource links enforce model context and resource-tool authorization; they are not an operating-system sandbox. Shells, terminals, plugins, and MCP servers run with the current OS user's permissions. Branching history switches active session state without rolling back external files on disk.
 
 ## Plugins & packages

@@ -14,6 +14,7 @@ import { rendererFailureChannel } from "../shared/renderer-failure.ts";
 import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "../shared/updates.ts";
 import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "../shared/network.ts";
 import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "../shared/crash-reports.ts";
+import { userFeedbackChannel } from "../shared/user-feedback.ts";
 
 const crashReportsActive = process.argv.includes(crashReportsArgument);
 if (crashReportsActive) hookupIpc();
@@ -24,6 +25,7 @@ ipcRenderer.on(connectionRequestChannel, event => {
   window.postMessage({ type: connectionPortMessage }, "*", event.ports.length ? [event.ports[0]!] : []);
 });
 const bridge: DesktopBridge = {
+  async sendUserFeedback(message, contactEmail) { await ipcRenderer.invoke(userFeedbackChannel, message, contactEmail); },
   crashReports: {
     active: crashReportsActive,
     async get() { return crashReportsStateSchema.parse(await ipcRenderer.invoke(crashReportsGetChannel)); },

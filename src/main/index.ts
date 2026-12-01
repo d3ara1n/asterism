@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
 import { connectionRequestChannel } from "../shared/connection.ts";
 import { CrashReports } from "./crash-reports.ts";
+import { serveUserFeedback } from "./user-feedback.ts";
 import { RuntimeHost } from "./runtime-host.ts";
 import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl } from "../shared/application.ts";
 import { followWindowAppearance, initialWindowAppearance } from "./window-appearance.ts";
@@ -326,6 +327,7 @@ function createWindow(): void {
   publishDesktopWindow = desktopWindow.publish;
   const stopPreferences = servePreferences(trusted);
   const stopCrashReports = crashReports.serve(trusted);
+  const stopUserFeedback = serveUserFeedback(trusted);
   const stopLanguage = serveLanguage(current, trusted, refreshTrayMenu);
   let stopUpdates = () => {};
   let stopNetwork = () => {};
@@ -411,6 +413,7 @@ function createWindow(): void {
     closeConnection();
     window = null; ipcMain.removeHandler(pickDirectoryChannel); ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel);
     stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopCrashReports();
+    stopUserFeedback();
   });
   const loading = current.loadURL(developmentURL ?? applicationRendererUrl);
   loading.catch(error => { console.error("Renderer initialization failed.", error); show(); dialog.showErrorBox(applicationBrand.en, startupText(startupMessages.windowLoadFailed, () => readLanguage().locale)); });
