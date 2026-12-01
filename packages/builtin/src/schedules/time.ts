@@ -49,3 +49,26 @@ export function configureTimer(settings: TimerSettings): TimerData {
 export function setAlarmEnabled(state: AlarmData, enabled: boolean, now: number): AlarmData {
   return { ...state, enabled, nextAt: enabled ? nextAlarmAt(state, now) : null };
 }
+
+export type TimerPhase = "running" | "paused" | "finished" | "stopped";
+export function timerPhase(data: TimerData): TimerPhase {
+  return data.nextAt !== null ? "running"
+    : data.remainingMs === 0 ? "finished" : data.remainingMs < data.durationSeconds * 1000 ? "paused" : "stopped";
+}
+
+/** Countdown left as observed at one moment; a running deadline is measured from that moment, never from the current clock. */
+export function remainingAt(data: TimerData, at: number): number {
+  return data.nextAt === null ? data.remainingMs : Math.max(0, data.nextAt - at);
+}
+
+/** Share of the full duration left at one moment; a finished countdown reads as complete rather than empty. */
+export function remainingFraction(data: TimerData, at: number): number {
+  if (timerPhase(data) === "finished") return 1;
+  return Math.min(1, remainingAt(data, at) / (data.durationSeconds * 1000));
+}
+
+/** Named weekday sets; other selections are listed day by day. */
+export function weekdayPattern(weekdays: readonly number[]): "daily" | "weekdays" | "weekends" | null {
+  const days = normalizeWeekdays(weekdays).join();
+  return days === "0,1,2,3,4,5,6" ? "daily" : days === "1,2,3,4,5" ? "weekdays" : days === "0,6" ? "weekends" : null;
+}

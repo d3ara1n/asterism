@@ -7,6 +7,11 @@ import { commonMessages as uiMessages } from "@asterism-app/ui/messages/common";
 import { scheduleMessages as messages } from "../messages/schedules";
 
 export const pad2 = (value: number) => String(value).padStart(2, "0");
+/** Countdown digits; hours appear only when the configured duration reaches an hour. */
+export function formatDuration(totalSeconds: number, withHours: boolean): string {
+  const hours = Math.floor(totalSeconds / 3600), minutes = Math.floor(totalSeconds / 60) % 60, seconds = totalSeconds % 60;
+  return withHours ? `${hours}:${pad2(minutes)}:${pad2(seconds)}` : `${pad2(minutes)}:${pad2(seconds)}`;
+}
 /** Monday-first display order of Sunday-0 weekday numbers. */
 export const weekOrder = [1, 2, 3, 4, 5, 6, 0] as const;
 /** 2024-01-07 is a Sunday, so adding a weekday number yields a date on that weekday. */

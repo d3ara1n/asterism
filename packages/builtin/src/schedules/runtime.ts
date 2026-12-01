@@ -8,6 +8,7 @@ import { Alarm, AlarmState, AlarmView, ConfigureAlarm, ConfigureTimer, ControlTi
   SetAlarmEnabled, Timer, TimerState, TimerView, AlarmGet, AlarmSet, AlarmEnable, AlarmDisable,
   TimerGet, TimerSet, TimerStart, TimerPause, TimerReset, type AlarmSettings, type TimerSettings } from "./contract.ts";
 import { configureTimer, controlTimer, expireAlarm, expireTimer, normalizeWeekdays, setAlarmEnabled } from "./time.ts";
+import { alarmStatusToModel, alarmToModel, configuredAlarmToModel, configuredTimerToModel, timerStatusToModel, timerToModel } from "./model.ts";
 import { scheduleMessages as messages } from "../messages/schedules.ts";
 
 function requireState<T>(state: T | null): T {
@@ -161,31 +162,31 @@ export default defineModule(plugin => {
     tools: [
       implementTool(TimerGet, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => requireState(object.get(TimerState)));
-      } }),
+      }, toModel: timerToModel }),
       implementTool(TimerSet, { async call(_data, _target, args, { object, signal }) {
         return scheduleResult(signal, () => saveTimerSettings(object, args));
-      } }),
+      }, toModel: configuredTimerToModel }),
       implementTool(TimerStart, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => scheduleReceipt(changeTimer(object, "start")));
-      }, toModel: agentReportToModel() }),
+      }, toModel: agentReportToModel(timerStatusToModel) }),
       implementTool(TimerPause, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => changeTimer(object, "pause").next);
-      } }),
+      }, toModel: timerStatusToModel }),
       implementTool(TimerReset, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => changeTimer(object, "reset").next);
-      } }),
+      }, toModel: timerStatusToModel }),
       implementTool(AlarmGet, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => requireState(object.get(AlarmState)));
-      } }),
+      }, toModel: alarmToModel }),
       implementTool(AlarmSet, { async call(_data, _target, args, { object, signal }) {
         return scheduleResult(signal, () => saveAlarmSettings(object, args));
-      } }),
+      }, toModel: configuredAlarmToModel }),
       implementTool(AlarmEnable, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => scheduleReceipt(changeAlarmEnabled(object, true)));
-      }, toModel: agentReportToModel() }),
+      }, toModel: agentReportToModel(alarmStatusToModel) }),
       implementTool(AlarmDisable, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => changeAlarmEnabled(object, false).next);
-      } }),
+      }, toModel: alarmStatusToModel }),
     ],
   };
 });

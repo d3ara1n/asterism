@@ -11,12 +11,10 @@ import { WheelPicker } from "@asterism-app/ui/ui/wheel-picker";
 import { scheduleMessages as messages } from "../messages/schedules";
 import { ConfigureTimer, ControlTimer, timerSettingsSchema, type TimerData, type TimerSettings } from "./contract";
 import { FlipCard } from "./FlipCard";
-import { BackFooter, MessageInput, MessageLine, ScheduleError, pad2, useScheduleAction } from "./shared";
+import { BackFooter, MessageInput, MessageLine, ScheduleError, formatDuration, pad2, useScheduleAction } from "./shared";
+import { timerPhase, type TimerPhase } from "./time";
 
-type Phase = "running" | "paused" | "finished" | "stopped";
-const phaseOf = (data: TimerData): Phase => data.nextAt !== null ? "running"
-  : data.remainingMs === 0 ? "finished" : data.remainingMs < data.durationSeconds * 1000 ? "paused" : "stopped";
-const ringTone: Record<Phase, string> = {
+const ringTone: Record<TimerPhase, string> = {
   running: "text-primary", paused: "text-warning", finished: "text-success", stopped: "text-muted-foreground",
 };
 
@@ -38,12 +36,7 @@ function useRemainingMs(data: TimerData): number {
   return data.nextAt === null ? data.remainingMs : Math.max(0, data.nextAt - now);
 }
 
-function formatDuration(totalSeconds: number, withHours: boolean): string {
-  const hours = Math.floor(totalSeconds / 3600), minutes = Math.floor(totalSeconds / 60) % 60, seconds = totalSeconds % 60;
-  return withHours ? `${hours}:${pad2(minutes)}:${pad2(seconds)}` : `${pad2(minutes)}:${pad2(seconds)}`;
-}
-
-function Ring({ data, phase }: { data: TimerData; phase: Phase }) {
+function Ring({ data, phase }: { data: TimerData; phase: TimerPhase }) {
   const i18n = useI18n(), reduced = useReducedMotion();
   const remainingMs = useRemainingMs(data), totalMs = data.durationSeconds * 1000;
   const fraction = phase === "finished" ? 1 : Math.min(1, remainingMs / totalMs);
@@ -72,7 +65,7 @@ function Ring({ data, phase }: { data: TimerData; phase: Phase }) {
 function TimerFront({ data, disabled, error, onControl, onEdit }: {
   data: TimerData; disabled: boolean; error: string | null; onControl(action: "start" | "pause" | "reset"): void; onEdit(): void;
 }) {
-  const i18n = useI18n(), phase = phaseOf(data), running = phase === "running";
+  const i18n = useI18n(), phase = timerPhase(data), running = phase === "running";
   const startable = running || data.message.trim().length > 0;
   return <div className="flex h-full flex-col items-center gap-3 p-4">
     <div className="flex min-h-0 w-full flex-1 items-center justify-center"><Ring data={data} phase={phase} /></div>

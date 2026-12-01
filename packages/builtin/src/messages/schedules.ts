@@ -37,4 +37,11 @@ export const scheduleMessages = builtin.messages("en", defineMessages({
   timerRunning: { id: "schedule.timerRunning", defaultMessage: "Pause or reset the timer before editing it." },
   alarmEnabled: { id: "schedule.alarmEnabled", defaultMessage: "Turn off the alarm before editing it." },
   messageRequired: { id: "schedule.messageRequired", defaultMessage: "Add a message first." },
+  expiresAt: { id: "schedule.expiresAt", defaultMessage: "Expires {time}" },
+  totalDuration: { id: "schedule.totalDuration", defaultMessage: "{duration} total" },
+  off: { id: "schedule.off", defaultMessage: "Off" },
+  daily: { id: "schedule.daily", defaultMessage: "Every day" },
+  workdays: { id: "schedule.workdays", defaultMessage: "Weekdays" },
+  weekends: { id: "schedule.weekends", defaultMessage: "Weekends" },
+  nextOccurrence: { id: "schedule.nextOccurrence", defaultMessage: "Next occurrence" },
 }));

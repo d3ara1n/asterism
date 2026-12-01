@@ -6,6 +6,8 @@ import { Alarm, AlarmView, CreateAlarm, CreateTimer, Timer, TimerView, AlarmGet,
   TimerGet, TimerSet, TimerStart, TimerPause, TimerReset } from "./contract";
 import { TimerCard } from "./TimerCard";
 import { AlarmCard } from "./AlarmCard";
+import { alarmDisableViews, alarmEnableViews, alarmGetViews, alarmSetViews,
+  timerGetViews, timerPauseViews, timerResetViews, timerSetViews, timerStartViews } from "./tool-views";
 
 export default {
   resources: [
@@ -20,15 +22,16 @@ export default {
     creationEntry(CreateAlarm, { id: CreateAlarm.id, label: messages.alarm, icon: <AlarmClock className="size-4" />,
       group: "resources", triggers: { menu: { initialInput: {} } } }),
   ],
+  // Schedule operations complete synchronously: input and execution use the default header, and only results have a view.
   tools: [
-    toolRenderer(TimerGet, { label: messages.timerGet, icon: <TimerIcon className="size-3.5" /> }),
-    toolRenderer(TimerSet, { label: messages.timerSet, icon: <Settings2 className="size-3.5" /> }),
-    toolRenderer(TimerStart, { label: messages.timerStart, icon: <Play className="size-3.5" /> }),
-    toolRenderer(TimerPause, { label: messages.timerPause, icon: <Pause className="size-3.5" /> }),
-    toolRenderer(TimerReset, { label: messages.timerReset, icon: <RotateCcw className="size-3.5" /> }),
-    toolRenderer(AlarmGet, { label: messages.alarmGet, icon: <AlarmClock className="size-3.5" /> }),
-    toolRenderer(AlarmSet, { label: messages.alarmSet, icon: <Settings2 className="size-3.5" /> }),
-    toolRenderer(AlarmEnable, { label: messages.alarmEnable, icon: <Power className="size-3.5" /> }),
-    toolRenderer(AlarmDisable, { label: messages.alarmDisable, icon: <PowerOff className="size-3.5" /> }),
+    toolRenderer(TimerGet, { label: messages.timerGet, icon: <TimerIcon className="size-3.5" />, ...timerGetViews }),
+    toolRenderer(TimerSet, { label: messages.timerSet, icon: <Settings2 className="size-3.5" />, ...timerSetViews }),
+    toolRenderer(TimerStart, { label: messages.timerStart, icon: <Play className="size-3.5" />, ...timerStartViews }),
+    toolRenderer(TimerPause, { label: messages.timerPause, icon: <Pause className="size-3.5" />, ...timerPauseViews }),
+    toolRenderer(TimerReset, { label: messages.timerReset, icon: <RotateCcw className="size-3.5" />, ...timerResetViews }),
+    toolRenderer(AlarmGet, { label: messages.alarmGet, icon: <AlarmClock className="size-3.5" />, ...alarmGetViews }),
+    toolRenderer(AlarmSet, { label: messages.alarmSet, icon: <Settings2 className="size-3.5" />, ...alarmSetViews }),
+    toolRenderer(AlarmEnable, { label: messages.alarmEnable, icon: <Power className="size-3.5" />, ...alarmEnableViews }),
+    toolRenderer(AlarmDisable, { label: messages.alarmDisable, icon: <PowerOff className="size-3.5" />, ...alarmDisableViews }),
   ],
 } satisfies RendererModule;
