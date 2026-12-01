@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { jsonSchema, webFetchResultSchema, webSearchResultSchema } from "@asterism-app/sdk/contracts";
 import { keenableWebProvider } from "./keenable.ts";
 
 const url = "https://example.com/article";
@@ -40,6 +41,20 @@ describe("Keenable Web adapter", () => {
     expect(result.hints.map(({ code, parameter }) => [code, parameter])).toEqual([
       ["unsupported_parameter", "language"], ["unsupported_parameter", "region"], ["parameter_adjusted", "maxResults"],
     ]);
+    const encoded = webSearchResultSchema.encode({ ...result, provider: "keenable", query: "runtime" });
+    expect(jsonSchema.safeParse(encoded).success).toBe(true);
+  });
+
+  it("encodes a fetched page when optional response metadata is absent", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      results: [{ url, title: "Article", content: "# Body" }],
+    })));
+    const provider = keenableWebProvider.create({ settings: {} });
+    const result = await provider.fetch!({ url }, options());
+    const encoded = webFetchResultSchema.encode({ ...result, provider: "keenable", requestedUrl: url });
+    expect(jsonSchema.parse(encoded)).toMatchObject({
+      documents: [{ url, content: [{ kind: "body", text: "# Body" }] }],
+    });
   });
 
   it("uses the saved API key for retrieval and keeps the page body instead of requesting a generated answer", async () => {

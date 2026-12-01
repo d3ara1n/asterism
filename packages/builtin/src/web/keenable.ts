@@ -82,8 +82,9 @@ export const keenableWebProvider: WebProviderDefinition = {
         const { query, options, hints } = searchOptions(request);
         const response = await sdkRequest(client.search(query, { ...options, signal }), signal);
         const { results, warnings, ...details } = parseWebResponse("Keenable", searchEnvelope, response.raw);
+        const usage = reportedUsage(details.usage);
         return {
-          requestId: response.requestId, usage: reportedUsage(details.usage),
+          ...(response.requestId && { requestId: response.requestId }), ...(usage && { usage }),
           hints: [...hints, ...(warnings ?? []).map(({ message }) => ({ code: "provider_warning", message }))],
           details: [present(KeenableResponseDetails, { ...details, ...(warnings && { warnings }) })],
           documents: results.map(({ url, title, snippet, published_at: _published, ...extra }, index) => {
@@ -105,16 +106,18 @@ export const keenableWebProvider: WebProviderDefinition = {
         if (!page?.content.trim()) throw new WebError("request_failed", "Keenable returned no page body for this URL.");
         const { content: _content, url: _url, title: _title, author: _author, published_at: _published, ...extra } = results[0];
         const image = webUrlSchema.safeParse(page.image), favicon = webUrlSchema.safeParse(page.favicon);
+        const usage = reportedUsage(page.usage);
         return {
-          requestId: response.requestId, usage: reportedUsage(page.usage),
+          ...(response.requestId && { requestId: response.requestId }), ...(usage && { usage }),
           hints: request.query ? [{ code: "unsupported_parameter", parameter: "query",
             message: "Keenable does not provide focused excerpts alongside the page body." }] : [],
           details: [present(KeenableResponseDetails, details)],
           documents: [{
-            url: parseWebResponse("Keenable", webUrlSchema, page.url), ...(page.title && { title: page.title }), author: page.author,
+            url: parseWebResponse("Keenable", webUrlSchema, page.url), ...(page.title && { title: page.title }),
+            ...(page.author && { author: page.author }),
             ...(page.publishedAt && { dates: [{ kind: "published", value: page.publishedAt }] }),
             ...(image.success && { image: image.data }), ...(favicon.success && { favicon: favicon.data }),
-            content: [{ kind: "body", format: "markdown", text: page.content, truncated: page.truncated || undefined }],
+            content: [{ kind: "body", format: "markdown", text: page.content, ...(page.truncated && { truncated: true }) }],
             details: [present(KeenableDocumentDetails, extra)],
           }],
         };
