@@ -263,6 +263,7 @@ export class SessionService {
     const records = this.tree.since(sessionId, head), appended = new Set(records.map(node => node.id));
     const change = { records, completed: [...completed].filter(id => !appended.has(id)).map(id => this.tree.node(sessionId, id)),
       cursorChanged: before !== this.tree.position(sessionId) };
+    if (!this.closed && (change.records.length > 0 || change.completed.length > 0)) this.changed({ kind: "session.committed", sessionId });
     if (this.watching.has(sessionId)) {
       const update = this.pendingUpdate(sessionId);
       update.nodes.push(...change.records);

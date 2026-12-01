@@ -77,12 +77,16 @@ export class SessionTree {
       .run(id, title, title, now, now, folderId);
     return id;
   }
-  /** Host catalog includes sleeping sessions without making their runtime content available. */
-  list(): { id: string; title: string; createdAt: string; completed: boolean; sleeping: boolean; keepAwake: boolean; lastOpenedAt: string }[] {
-    return (this.db.prepare(`SELECT id, title, created_at, completed, sleeping_at, keep_awake, last_opened_at
+  /**
+   * Host catalog includes sleeping sessions without making their runtime content available.
+   * updatedAt is the creation time of the session's most recently appended record on any branch, or the session's own creation time without records.
+   */
+  list(): { id: string; title: string; createdAt: string; updatedAt: string; completed: boolean; sleeping: boolean; keepAwake: boolean; lastOpenedAt: string }[] {
+    return (this.db.prepare(`SELECT id, title, created_at, completed, sleeping_at, keep_awake, last_opened_at,
+      COALESCE((SELECT json_extract(payload, '$.createdAt') FROM session_nodes WHERE session_id = sessions.id ORDER BY seq DESC LIMIT 1), created_at) AS updated_at
       FROM sessions WHERE archived_at IS NULL ORDER BY created_at DESC, rowid DESC`).all() as
-      { id: string; title: string; created_at: string; completed: number; sleeping_at: string | null; keep_awake: number; last_opened_at: string }[])
-      .map(r => ({ id: r.id, title: r.title, createdAt: r.created_at, completed: r.completed === 1,
+      { id: string; title: string; created_at: string; updated_at: string; completed: number; sleeping_at: string | null; keep_awake: number; last_opened_at: string }[])
+      .map(r => ({ id: r.id, title: r.title, createdAt: r.created_at, updatedAt: r.updated_at, completed: r.completed === 1,
         sleeping: r.sleeping_at !== null, keepAwake: r.keep_awake === 1, lastOpenedAt: r.last_opened_at }));
   }
   /** Running sessions: the runtime catalog. */

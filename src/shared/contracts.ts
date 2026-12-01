@@ -83,7 +83,8 @@ export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 export const snapshotSchema = z.strictObject({
   workspace: z.strictObject({ id, title: z.string() }),
   folders: z.array(folderSchema),
-  sessions: z.array(z.strictObject({ id, title: z.string(), created_at: z.string(), folder_id: folderIdSchema, completed: z.boolean(), sleeping: z.boolean(), keepAwake: z.boolean() })),
+  /** updated_at is the time of the latest record stored in the session, or its creation time without records. */
+  sessions: z.array(z.strictObject({ id, title: z.string(), created_at: z.string(), updated_at: z.string(), folder_id: folderIdSchema, completed: z.boolean(), sleeping: z.boolean(), keepAwake: z.boolean() })),
   templates: z.array(templateSummarySchema),
   /** Trash catalog containing sessions themselves only, used for settings counts and restoration. */
   archivedSessions: z.array(z.strictObject({ id, title: z.string(), created_at: z.string(), archived_at: z.string(), folder_id: folderIdSchema })),

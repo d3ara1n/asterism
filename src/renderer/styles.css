@@ -404,7 +404,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 
   /* The main page docks navigation and auxiliary panels beside the Island viewport. Screen owns the gaps next to its contents and its overflow indicator. */
   .main-page { @apply relative flex h-full min-h-0 min-w-0 overflow-clip; }
-  .main-sidebar { --dock-width: 224px; }
+  .main-sidebar { --dock-width: 272px; }
   .main-panel { --dock-width: 320px; }
   /* Only the slot changes width; its fixed-size surface cannot cover the neighboring Screen. */
   .dock-slot { @apply relative min-h-0 shrink-0 overflow-clip; transition: width var(--motion-layout) var(--ease-out); }

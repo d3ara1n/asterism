@@ -26,16 +26,38 @@ export class ApplicationController {
   private pending: ReturnType<typeof setTimeout> | null = null;
   /** Titles received after the subscription takes effect; subsequent list snapshots use these to prevent old snapshots from overwriting new titles. */
   private titles = new Map<string, string>();
+  /** Receipt time of the latest observed commit per session; list snapshots show the later of this and their stored update time. */
+  private commits = new Map<string, string>();
+  private commitFlush: ReturnType<typeof setTimeout> | null = null;
   constructor(private readonly bridge: Pick<RuntimeBridge, "execute" | "session"> & Pick<DesktopBridge, "onStatus">,
     private readonly events: EventSubscriber, private readonly calls: PluginCalls, private readonly settleMs = 300) {}
   getSnapshot = (): ApplicationState => this.state;
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private update(next: Partial<ApplicationState>): void {
     this.state = { ...this.state, ...next };
-    const snapshot = this.state.snapshot;
-    if (snapshot && this.titles.size && snapshot.sessions.some(session => this.titles.has(session.id) && this.titles.get(session.id) !== session.title))
-      this.state.snapshot = { ...snapshot, sessions: snapshot.sessions.map(session => ({ ...session, title: this.titles.get(session.id) ?? session.title })) };
+    if (this.state.snapshot) this.state.snapshot = this.overlay(this.state.snapshot);
     this.listeners.forEach(listener => listener());
+  }
+  /** Apply observed titles and commit times; returns the same snapshot when nothing differs. */
+  private overlay(snapshot: AppSnapshot): AppSnapshot {
+    if (!this.titles.size && !this.commits.size) return snapshot;
+    let changed = false;
+    const sessions = snapshot.sessions.map(session => {
+      const title = this.titles.get(session.id) ?? session.title;
+      const committed = this.commits.get(session.id);
+      // Both sides are UTC ISO strings, which order lexicographically.
+      const updated_at = committed !== undefined && committed > session.updated_at ? committed : session.updated_at;
+      if (title === session.title && updated_at === session.updated_at) return session;
+      changed = true;
+      return { ...session, title, updated_at };
+    });
+    return changed ? { ...snapshot, sessions } : snapshot;
+  }
+  /** Record the commit at receipt and publish at most once per settle interval. */
+  private committed(sessionId: string): void {
+    this.commits.set(sessionId, new Date().toISOString());
+    if (this.commitFlush) return;
+    this.commitFlush = setTimeout(() => { this.commitFlush = null; this.update({}); }, this.settleMs);
   }
   /** Subscribe to titles before reading the list; after disconnection, resubscribe and reread without relying on replay. */
   private watchTitles(): () => void {
@@ -116,6 +138,7 @@ export class ApplicationController {
     });
     // Public title events update titles immediately; session commits and lifecycle changes coalesce catalog rereads.
     const stopSessions = this.bridge.session.onChanged(event => {
+      if (event.kind === "session.committed") { this.committed(event.sessionId); return; }
       if ((event.kind !== "session.changed" && event.kind !== "session.lifecycle") || this.pending) return;
       this.pending = setTimeout(() => { this.pending = null; void this.refresh({ quiet: true }); }, this.settleMs);
     });
@@ -123,6 +146,7 @@ export class ApplicationController {
     return () => {
       unsubscribe(); stopSessions(); stopTitles(); stopResources();
       if (this.pending) { clearTimeout(this.pending); this.pending = null; }
+      if (this.commitFlush) { clearTimeout(this.commitFlush); this.commitFlush = null; }
     };
   }
   clearError = (): void => this.update({ error: null, resourceActivityError: null });

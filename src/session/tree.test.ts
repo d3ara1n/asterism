@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionTree } from "./tree.ts";
 import { sessionSchemaSql } from "./schema.ts";
 import { attached, created, event, removed } from "./test-nodes.ts";
@@ -67,6 +67,23 @@ describe("Session-level flat tree", () => {
     expect(tree.nodes(s).map(node => node.id)).toEqual([first.id, old.id, next.id]);
     expect(tree.timeline(s).map(node => node.id)).toEqual([first.id, next.id]);
     expect(next.parentId).toBe(first.id);
+  });
+
+  // The catalog update time reflects the latest stored change, not the visible branch or history selection.
+  it("catalog update time follows the latest appended record on any branch and falls back to creation", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse("2025-01-01T00:00:00Z"));
+      const { tree, s } = setup();
+      expect(tree.list()[0]).toMatchObject({ updatedAt: "2025-01-01T00:00:00.000Z" });
+      vi.setSystemTime(Date.parse("2025-01-02T00:00:00Z"));
+      const first = tree.appendToTimeline(s, record("first"));
+      vi.setSystemTime(Date.parse("2025-01-03T00:00:00Z"));
+      tree.appendToTimeline(s, record("abandoned branch"));
+      vi.setSystemTime(Date.parse("2025-01-04T00:00:00Z"));
+      tree.select(s, first.id);
+      expect(tree.list()[0]).toMatchObject({ updatedAt: "2025-01-03T00:00:00.000Z" });
+    } finally { vi.useRealTimers(); }
   });
 
   it("records with audit metadata append consecutively with later records and every record is selectable and advances the cursor", () => {

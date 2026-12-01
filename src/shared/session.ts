@@ -103,6 +103,8 @@ export type SessionResult = z.infer<typeof sessionResultSchema>;
 /** Session changes pushed in backend order; runtime is trusted and receivers do not revalidate. */
 export type SessionChanged =
   | { kind: "session.lifecycle"; sessionId: string }
+  /** Records were appended or completed in any session, watched or not; carries identity only. */
+  | { kind: "session.committed"; sessionId: string }
   | { kind: "session.opened"; sessionId: string; data: SessionData }
   | { kind: "session.changed"; sessionId: string; nodes: SessionNode[]; cursor: string | null; title: string;
       completed?: SessionNode[]; objects: WorkbenchSnapshot["objects"]; workbench?: WorkbenchSnapshot; layout?: WorkbenchLayout }

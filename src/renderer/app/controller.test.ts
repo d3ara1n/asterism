@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppSnapshot, CommandResult } from "../../shared/contracts.ts";
+import type { RuntimeBridge } from "../../shared/connection.ts";
 import { ApplicationController } from "./controller.ts";
 import { ResourceActivitiesChanged, ResourceNoticeRaised, ResourcePresenceChanged, type EventContract, type EventSubscriber, type EventSubscribeOptions, type Json, type PluginCalls, type ResourceActivity, type ResourceNotice, type ResourceRef, type Source } from "@asterism-app/sdk/contracts";
 import { summarizeResourceNotices } from "./resource-status.ts";
@@ -44,10 +45,31 @@ describe("Application session list", () => {
     void controller.refresh();
     requests[0]!({ ok: true, snapshot });
     await Promise.resolve();
-    requests[1]!({ ok: true, snapshot: { ...snapshot, sessions: [{ id: "new", title: "New", created_at: "", folder_id: null, completed: false, sleeping: false, keepAwake: false }] } });
+    requests[1]!({ ok: true, snapshot: { ...snapshot, sessions: [{ id: "new", title: "New", created_at: "", updated_at: "", folder_id: null, completed: false, sleeping: false, keepAwake: false }] } });
     await first;
     expect(execute.mock.calls).toHaveLength(2);
     expect(controller.getSnapshot().snapshot?.sessions.map(session => session.id)).toEqual(["new"]);
+  });
+
+  // A list read can return a stored update time older than a commit already observed; the later value wins either way.
+  it("keeps the later of an observed commit and the listed update time", async () => {
+    const summary = { id: "s", title: "S", created_at: "2025-01-01T00:00:00.000Z", folder_id: null, completed: false, sleeping: false, keepAwake: false };
+    const future = "2999-01-01T00:00:00.000Z";
+    let listener: Parameters<RuntimeBridge["session"]["onChanged"]>[0] = () => {};
+    const execute = vi.fn<() => Promise<CommandResult>>()
+      .mockResolvedValueOnce({ ok: true, snapshot: { ...snapshot, sessions: [{ ...summary, updated_at: summary.created_at }] } })
+      .mockResolvedValueOnce({ ok: true, snapshot: { ...snapshot, sessions: [{ ...summary, updated_at: future }] } });
+    const controller = new ApplicationController({ execute, onStatus: () => () => {},
+      session: { execute: vi.fn(), onChanged: next => { listener = next; return () => {}; } } }, quietEvents, emptyActivities);
+    const stop = controller.connect({ read: false });
+    try {
+      const before = new Date().toISOString();
+      listener({ kind: "session.committed", sessionId: "s" });
+      await controller.refresh();
+      expect(controller.getSnapshot().snapshot!.sessions[0]!.updated_at >= before).toBe(true);
+      await controller.refresh();
+      expect(controller.getSnapshot().snapshot?.sessions[0]!.updated_at).toBe(future);
+    } finally { stop(); }
   });
 });
 

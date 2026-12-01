@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
@@ -31,10 +31,24 @@ import { sidebarViews, type SidebarView } from "./sidebar-state";
 import { useConfiguration } from "../features/configuration/state";
 import { sidebarListRows, type SidebarListRow } from "./sidebar-list";
 import type { RegisteredMainView } from "../features/plugins/PluginMainView";
+import { formatUpdatedTime } from "./updated-time";
 
 export { noFolderGroup } from "./sidebar-list";
 
 const UsagePanel = lazy(() => import("../features/usage/UsagePanel").then(module => ({ default: module.UsagePanel })));
+
+/** One clock for every row's relative time: ticks each minute and again when the window becomes visible. */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 60_000);
+    const visible = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+  }, []);
+  return now;
+}
 
 type SessionSummary = AppSnapshot["sessions"][number];
 type SidebarRow = SidebarListRow<SessionSummary> | { kind: "empty-list" | "loading" | "unavailable" | "retry"; key: string };
@@ -62,6 +76,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   const i18n = useI18n();
   const { folders, ready } = useFolders();
   const { snapshot: configuration } = useConfiguration(status === "ready");
+  const now = useMinuteClock();
   const [creating, setCreating] = useState(false);
   const createTrigger = useRef<HTMLButtonElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -122,11 +137,18 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
         fullTitle={session.title}
         buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
         media={interactive ? undefined : media} leadingActions={interactive ? media : undefined}
-        title={<span className="relative block truncate">
+        title={<span className="flex min-w-0 items-center">
+          <span className="relative block min-w-0 flex-1 truncate">
           {session.title}{folder && <span className="sr-only">, {folder.name}</span>}
           {session.sleeping && <span className="sr-only">, {i18n.text(appMessages.sleeping)}</span>}
           {!session.sleeping && session.keepAwake && <span className="sr-only">, {i18n.text(appMessages.keepAwake)}</span>}
           {session.completed && <span className="sr-only">, {i18n.text(appMessages.completed)}</span>}
+          </span>
+          {/* The update time, spacing included, yields its place to the row actions whenever they are revealed. */}
+          <time dateTime={session.updated_at}
+            className="ms-[calc(--spacing(2)*(1-var(--list-row-action-reveal,0)))] max-w-[calc(5rem*(1-var(--list-row-action-reveal,0)))] shrink-0 overflow-hidden text-xs font-normal text-muted-foreground tabular-nums opacity-[calc(1-var(--list-row-action-reveal,0))] transition-[opacity,max-width,margin]">
+            <span className="sr-only">, </span>{formatUpdatedTime(i18n.locale, Date.parse(session.updated_at), now)}
+          </time>
         </span>}
         actions={trigger} /></div>}
     </SessionActions>;
