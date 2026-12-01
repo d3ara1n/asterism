@@ -1,5 +1,4 @@
 import { useId } from "react";
-import type { ProviderSetting } from "@asterism-app/sdk/contracts";
 import { providersMessages } from "../../messages/providers";
 import { useI18n } from "../../shared/i18n";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@asterism-app/ui/ui/field";
@@ -8,15 +7,15 @@ import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Fold, FoldPresence } from "../../shared/fold";
 import { ChoiceField, TextField } from "./forms";
 import { CredentialField } from "./CredentialField";
+import type { ProviderFormChoice, ProviderFormSetting } from "./provider-settings";
 
-type ChoiceSetting = Extract<ProviderSetting, { kind: "choice" }>;
-/** A few options stay visible as a segmented choice or choice cards; longer lists use a select. */
+/** A few fixed options can stay visible; longer lists use a select. */
 const visibleOptionLimit = 4;
 
-/** Options without explanations are short labels and share one segmented track; explained options stack as choice cards. */
-function ChoiceSettingField({ setting, value, onChange }: { setting: ChoiceSetting; value: string; onChange(value: string): void }) {
+/** Inline options share a segmented track or stack as choice cards when they have explanations. */
+function ChoiceSettingField({ setting, value, onChange }: { setting: ProviderFormChoice; value: string; onChange(value: string): void }) {
   const i18n = useI18n(), id = useId();
-  if (setting.options.length > visibleOptionLimit) {
+  if (setting.presentation === "select" || setting.options.length > visibleOptionLimit) {
     const selected = setting.options.find(option => option.value === value);
     const hint = [setting.description, selected?.description].filter(text => text !== undefined).map(text => i18n.text(text)).join(" ");
     return <ChoiceField label={i18n.text(setting.label)} value={value} hint={hint || undefined}
@@ -47,7 +46,7 @@ function ChoiceSettingField({ setting, value, onChange }: { setting: ChoiceSetti
 
 /** Render a provider's declared settings in declaration order; settings that another choice adds or removes fold in and out. */
 export function ProviderSettingFields({ settings, values, onValue }: {
-  settings: readonly ProviderSetting[];
+  settings: readonly ProviderFormSetting[];
   values: Readonly<Record<string, string>>;
   onValue(key: string, value: string): void;
 }) {
@@ -57,7 +56,7 @@ export function ProviderSettingFields({ settings, values, onValue }: {
 }
 
 /** Secrets edit their saved values in masked inputs. */
-function ProviderSettingField({ setting, value, onChange }: { setting: ProviderSetting; value: string | undefined; onChange(value: string): void }) {
+function ProviderSettingField({ setting, value, onChange }: { setting: ProviderFormSetting; value: string | undefined; onChange(value: string): void }) {
   const i18n = useI18n();
   const description = setting.description && i18n.text(setting.description);
   if (setting.kind === "secret") return <CredentialField label={i18n.text(setting.label)}

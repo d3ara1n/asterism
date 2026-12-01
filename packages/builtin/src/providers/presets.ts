@@ -234,7 +234,7 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "kimi-plan-cn", name: "Kimi Code", iconId: "kimi", billing: "subscription", region: presetMessages.mainlandChina,
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.kimi.com/coding/v1", auth: "api_key", usage: "kimi-plan-cn",
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.kimi.com/coding/v1", auth: "api_key", usage: "kimi-plan",
       compatibility: [{ id: "responsesReasoning", value: { encryptedContent: false, summary: false } }] },
     keyUrl: "https://www.kimi.com/code/console",
     sources: ["https://www.kimi.com/code/docs/third-party-tools/codex.html", "https://www.kimi.com/code/docs/kimi-code/community-guidelines.html"],

@@ -36,6 +36,6 @@ export function parseKimiQuota(raw: unknown): UsageItem[] {
   }
   return [...windows.values()];
 }
-export const createKimiUsage = (id: "kimi-plan-cn" | "kimi-plan", transport: typeof fetch = fetch) => jsonUsage({
-  id, label: id === "kimi-plan-cn" ? "Kimi Code (CN)" : "Kimi Code", path: "/coding/v1/usages", parse: parseKimiQuota,
+export const createKimiUsage = (transport: typeof fetch = fetch) => jsonUsage({
+  id: "kimi-plan", label: "Kimi Code", path: "/coding/v1/usages", parse: parseKimiQuota,
 }, transport);

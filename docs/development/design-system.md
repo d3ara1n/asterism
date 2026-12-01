@@ -153,13 +153,13 @@ Settings rows and fields sit in groups on the page sheet, with hairlines between
 
 Choose the provider before opening the connection form. If the connection supports multiple authentication methods, choose between them in the form and show the fields for the selected method. Fields that a choice adds or removes fold in and out with their spacing, so the rest of the form moves instead of jumping.
 
-A form value chosen from a few options stays visible instead of hiding in a select, and its presentation follows the options' content:
+A form value chosen from a few fixed options stays visible instead of hiding in a select. An extensible list, such as OAuth sources, uses a select even when only a few options are available. Choose the presentation based on the nature of the list, not just its current length:
 
 | Options | Control |
 | --- | --- |
-| Short labels without explanations, up to four | The segmented toggle group across the field width |
-| Options that carry an explanation | Choice cards: separate bordered cards with a gap between them, each holding its radio or checkbox and the explanation |
-| More than four | A select, with the chosen option's explanation as the field hint |
+| Up to four fixed options with short labels and no explanations | The segmented toggle group across the field width |
+| Up to four fixed options that carry an explanation | Choice cards: separate bordered cards with a gap between them, each holding its radio or checkbox and the explanation |
+| Extensible lists, or more than four options | A select, with the chosen option's explanation as the field hint |
 
 Choice cards are the shadcn Field composition: a field label around a horizontal field that holds the radio or checkbox and its content. The whole card is the control's hit area, and a checked card keeps its edge and tint while the pointer moves elsewhere. Inside a surface that already carries an edge, the same composition renders as choice rows: no edge, the row fill on hover, and the primary tint when checked.
 

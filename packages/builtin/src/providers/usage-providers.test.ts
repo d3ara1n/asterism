@@ -118,7 +118,7 @@ describe("built-in balance and plan queries", () => {
     for (const { provider, body, path } of [
       { provider: createDeepSeekUsage, body: deepseek, path: "/user/balance" },
       { provider: createOpenCodeUsage, body: opencode, path: "/zen/go/v1/usage" },
-      { provider: (transport: typeof fetch) => createKimiUsage("kimi-plan-cn", transport), body: kimi, path: "/coding/v1/usages" },
+      { provider: createKimiUsage, body: kimi, path: "/coding/v1/usages" },
       { provider: (transport: typeof fetch) => createMoonshotUsage("kimi", transport), body: moonshot, path: "/v1/users/me/balance" },
     ]) {
       const transport = vi.fn<typeof fetch>(async () => Response.json(body));

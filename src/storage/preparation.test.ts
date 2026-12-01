@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { configurationStorage } from "./migrations/configuration.ts";
 import { jsonStorage, sqliteStorage, type StorageDefinition } from "./migrations/engine.ts";
 import { clearPause, listRecoveryPoints, prepareData, recoveryPointDirectory, restorePoint, startFresh, type DataPath } from "./preparation.ts";
 import { readJson, writeJson } from "./files.ts";
@@ -21,6 +22,23 @@ const prepare = (directory: string, stores: StorageDefinition[], discover?: Para
 const pointFile = (directory: string, id: string, ...parts: string[]) => join(recoveryPointDirectory(directory, id), "files", ...parts);
 
 describe("Data preparation", () => {
+  it("migrates the selected Kimi Code query without renaming connections or changing their endpoints and credentials", async () => {
+    const directory = root();
+    const file = join(directory, "configuration.json");
+    const china = { id: "kimi-plan-cn", baseUrl: "https://api.kimi.com/coding/v1", apiKey: "cn-test-key", usage: "kimi-plan-cn" };
+    const custom = { id: "relay", baseUrl: "https://relay.test/coding/v1", apiKey: "relay-test-key", usage: "kimi-plan-cn" };
+    const international = { id: "kimi-plan", baseUrl: "https://api.kimi.ai/coding/v1", usage: "kimi-plan" };
+    const balance = { id: "kimi-cn", baseUrl: "https://api.moonshot.cn/v1", usage: "kimi-cn" };
+    const languageModels = [{ providerId: "kimi-plan-cn", modelId: "kimi-for-coding" }];
+    writeJson(file, { version: 19, languageModelProviders: [china, custom, international, balance], languageModels });
+
+    expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
+    expect(readJson(file)).toEqual({
+      version: 20, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
+      languageModels,
+    });
+  });
+
   // Multiversion upgrades retain original values and save the complete data set, including attachments, to recovery points before rewriting.
   it("upgrades multiple versions incrementally and places pre-migration data in recovery points", async () => {
     const directory = root();

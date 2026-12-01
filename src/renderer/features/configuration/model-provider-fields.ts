@@ -1,12 +1,13 @@
-import { withValues, type ProviderSetting, type UsageProviderInfo } from "@asterism-app/sdk/contracts";
+import { withValues, type UsageProviderInfo } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { boundModelOAuthProvider, canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "../../../shared/configuration";
 import { providersMessages as messages } from "../../messages/providers";
 import { modelProtocolLabels } from "./protocols";
+import type { ProviderFormSetting } from "./provider-settings";
 
 /** All model connections share these fields; presets supply values and editing rules. */
-export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled">, usageProviders: readonly UsageProviderInfo[], keyUrl?: string): ProviderSetting[] {
-  const fields: ProviderSetting[] = [
+export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled">, usageProviders: readonly UsageProviderInfo[], keyUrl?: string): ProviderFormSetting[] {
+  const fields: ProviderFormSetting[] = [
     { kind: "text", key: "name", label: messages.displayName, required: true },
     { kind: "text", key: "id", label: messages.providerId, description: messages.providerIdHint, required: true },
   ];
@@ -25,7 +26,8 @@ export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled"
   });
   // A single OAuth implementation needs no choice; the draft already names it.
   if (provider.auth === "oauth" && canEditModelProviderField(provider, "oauthProvider") && modelOAuthProviderOptions.length > 1) fields.push({
-    kind: "choice", key: "oauthProvider", label: messages.oauthProvider, default: provider.oauthProvider ?? modelOAuthProviderOptions[0]?.value,
+    kind: "choice", key: "oauthProvider", label: messages.oauthProvider, presentation: "select",
+    default: provider.oauthProvider ?? modelOAuthProviderOptions[0]?.value,
     options: modelOAuthProviderOptions,
   });
   if (provider.auth === "api_key") fields.push({

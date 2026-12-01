@@ -28,5 +28,10 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
       18: value => {
         const document = value as { sessionLifecycle: object };
         return { ...document, sessionLifecycle: { ...document.sessionLifecycle, archiveDays: null } };
+      },
+      19: value => {
+        const document = value as { languageModelProviders: { usage?: string | null }[] };
+        return { ...document, languageModelProviders: document.languageModelProviders.map(provider =>
+          provider.usage === "kimi-plan-cn" ? { ...provider, usage: "kimi-plan" } : provider) };
       } } });
 }
