@@ -1,7 +1,8 @@
+import { TransformerRegistry } from "./transformers.ts";
 import { dirname, join } from "node:path";
 import { applicationTempRoot } from "../storage/temporary.ts";
 import { applicationStorage } from "../shared/application.ts";
-import { belongsTo, ResourcePresenceChanged, type ActionContract, type ResourceCall, type ResourceSnapshot, type SessionRecord, type SessionSnapshot, type ToolContract } from "@asterism-app/sdk/contracts";
+import { belongsTo, ModelProviderExchange, McpToolExchange, type TransformerContract, type TransformerDirectory, type TransformerContribution, ResourcePresenceChanged, type ActionContract, type ResourceCall, type ResourceSnapshot, type SessionRecord, type SessionSnapshot, type ToolContract } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type PluginDefinition, type PluginLogger, type PluginTasks,
   type ResourceRef, type SessionObserver, type CommandPreparer, type ModuleContribution } from "@asterism-app/sdk/runtime";
 import type { ResourceBackend } from "../resources/contract.ts";
@@ -64,6 +65,7 @@ export interface PluginManifest {
   implementations: ToolImplementationStatus[];
 }
 export interface LoadedPlugins {
+  readonly transformers: TransformerDirectory;
   calls: CallRegistry;
   channels: ChannelRegistry;
   events: EventBus;
@@ -90,6 +92,7 @@ interface Collected {
   topLevelTools: RegisteredTopLevelTool[];
   actions: readonly ActionContract<unknown>[];
   observers: readonly SessionObserver[]; preparers: readonly CommandPreparer[];
+  transformerContracts: TransformerContract[]; transformers: TransformerContribution[];
   sdk: SdkContext; tasks: TaskHost; storage: PluginStorage; lifecycle: RunLifecycle; preparations: RunGroup; lifetime: LifetimeScope;
 }
 
@@ -139,6 +142,11 @@ function initializationOrder(plugins: readonly PluginDefinition[], dependencies:
 
 /** Collect SDK contributions at startup, resolve overrides in plugin order, and freeze the catalog. */
 export function loadPlugins(plugins: readonly PluginDefinition[], services: PluginHostServices): LoadedPlugins {
+  let registry: TransformerRegistry | undefined;
+  const directoryOfTransforms: TransformerDirectory = { capture(contract) {
+    if (!registry) throw new PluginApiError("unavailable", "The transformer directory is unavailable.");
+    return registry.capture(contract);
+  } };
   const { agentCatalog, webProviders, messaging, extensions } = services.shared;
   const dependencies = services.pluginDependencies ?? new Map<string, readonly string[]>();
   const directory = Object.freeze({ list: () => services.sessions.list(), sleeping: () => services.sessions.sleeping(), archived: () => services.sessions.archived() });
@@ -191,15 +199,25 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
         tempDir: join(applicationTempRoot(dirname(services.extensionsDirectory)), id), log, config: contract => storage.config(contract),
         secrets: storage.secrets, db: () => storage.db(), tasks: taskHost }, services, lifecycle.group("model"), lifecycle.group("action"), directory, eventScope,
         calls.client(id, lifecycle.group("call")), (caller, policy, linked, interactive, resourceToolRestriction) => bindTopLevelTools(topLevelTools, caller, policy, linked, interactive, resourceToolRestriction),
-        () => resourceRegistry);
+        () => resourceRegistry, directoryOfTransforms);
       const resources: ResourceBackend[] = [], tools: ToolImplementation[] = [], observers: SessionObserver[] = [], preparers: CommandPreparer[] = [];
-      const actions: ActionContract<unknown>[] = [];
-      entry = { plugin, resources, tools, topLevelTools: [], actions, observers, preparers, sdk, tasks: taskHost, storage, lifecycle, events: eventScope, preparations: lifecycle.group("prepare"), lifetime };
+      const transformerContracts: TransformerContract[] = [], transformers: TransformerContribution[] = [], actions: ActionContract<unknown>[] = [];
+      entry = { plugin, resources, tools, topLevelTools: [], actions, observers, preparers, transformerContracts, transformers, sdk, tasks: taskHost, storage, lifecycle, events: eventScope, preparations: lifecycle.group("prepare"), lifetime };
       initialized.push(entry);
       const commandIds = new Set<string>();
       const pluginTools = entry.topLevelTools;
       // Root entries and feature modules share registration; each module registers cleanup responsibility with plugin.lifetime during setup.
       const register = (contribution: ModuleContribution) => {
+        for (const contract of contribution.transformerContracts ?? []) {
+          if (!belongsTo(id, contract.id) || transformerContracts.some(item => item.id === contract.id))
+            throw new Error(`Invalid or duplicate transformer contract: ${contract.id}`);
+          transformerContracts.push(contract);
+        }
+        for (const transformer of contribution.transformers ?? []) {
+          if (!transformer.id.trim() || transformers.some(item => item.contract === transformer.contract && item.id === transformer.id))
+            throw new Error(`Empty or duplicate transformer ID in ${id}: ${transformer.id}`);
+          transformers.push(transformer);
+        }
         agentCatalog.register(id, sdk.context.assets, contribution.agentSkills ?? [], contribution.agentInstructions ?? []);
         if (contribution.messagingProviders?.length) messaging.declare(id, contribution.messagingProviders, lifecycle.group("call"));
         if (contribution.webProviders?.length) webProviders.declare(id, contribution.webProviders, lifecycle.group("call"));
@@ -282,11 +300,14 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   let invalidated = true;
   while (invalidated) {
     invalidated = false;
+    const boundaries = new Set<TransformerContract>([ModelProviderExchange, McpToolExchange, ...collected.flatMap(entry => entry.transformerContracts)]);
     const actionContracts = new Map(collected.flatMap(entry => entry.actions.map(action => [action.id, action] as const)));
     for (let i = collected.length - 1; i >= 0; i--) {
       const entry = collected[i]!;
       const invalid = entry.preparers.find(preparer => actionContracts.get(preparer.contract.id) !== preparer.contract);
       const id = entry.plugin.namespace.id;
+      const missing = entry.transformers.find(stage => !boundaries.has(stage.contract));
+      if (missing) availability.fail(id, { stage: "validation", message: `Transformer ${missing.id} must import the registered contract: ${missing.contract.id}.` });
       if (invalid) availability.fail(id, { stage: "validation",
         message: `Preparer ${invalid.id} must import the registered action declaration: ${invalid.contract.id}.` });
       const diagnostic = availability.get(id);
@@ -315,6 +336,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   const disposalOrder = [...collected].reverse();
   const index = (id: string) => plugins.findIndex(plugin => plugin.namespace.id === id);
   collected.sort((a, b) => index(a.plugin.namespace.id) - index(b.plugin.namespace.id));
+  registry = new TransformerRegistry(collected.flatMap(entry => entry.transformers));
   agentCatalog.refresh(new AbortController().signal);
   manifest.sort((a, b) => index(a.id) - index(b.id));
   const resolvedTools = resolveToolContributions(collected.map(entry => ({
@@ -391,6 +413,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   let closing: Promise<void> | undefined;
   return {
     calls, channels,
+    transformers: directoryOfTransforms,
     events,
     configure(command) {
       if (closed) throw new PluginApiError("unavailable", "Plugins are closing.");
@@ -490,6 +513,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
     close() {
       if (closing) return closing;
       closed = true;
+      registry = undefined;
       extensions.removeOwners(collected.map(entry => entry.plugin.namespace.id));
       webProviders.removeOwners(collected.map(entry => entry.plugin.namespace.id));
       messaging.removeOwners(collected.map(entry => entry.plugin.namespace.id));

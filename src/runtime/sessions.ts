@@ -1,6 +1,6 @@
 import { planSessionSleep, SessionSleepPolicy } from "./session-sleep.ts";
 import { createSharedServices } from "./shared-services.ts";
-import { SessionTitleAssigned, type Presentation, type Source, resourceCall, resourceTitleSchema, jsonSchema, type ActionContract, type CreationContract, type ResourceCall, type ResourceCreationResult, type Json, type ModelInputPart, type FileRef, SessionTitleChanged, SystemResumed } from "@asterism-app/sdk/contracts";
+import { ModelProviderExchange, SessionTitleAssigned, type Presentation, type Source, resourceCall, resourceTitleSchema, jsonSchema, type ActionContract, type CreationContract, type ResourceCall, type ResourceCreationResult, type Json, type ModelInputPart, type FileRef, SessionTitleChanged, SystemResumed } from "@asterism-app/sdk/contracts";
 import { type ResourceRef, type PluginDefinition, type ResourceCreationOptions, type ResourceActionOptions, type ManualSource, type PreparedCreation, PluginApiError } from "@asterism-app/sdk/runtime";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -158,8 +158,9 @@ export class SessionService {
     };
     const refOf = (objectId: string): ResourceRef | null => this.tree.resourceRef(objectId);
     const ledger = options.usageLedger ?? noUsageRecorder;
-    const languageModels = createLanguageModelServices(configuration, options.adapterFactory, record => ledger.recordModelUsage(record));
-    const modules = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
+    const languageModels = createLanguageModelServices(configuration, options.adapterFactory, record => ledger.recordModelUsage(record),
+      () => modules.transformers.capture(ModelProviderExchange));
+    const modules: LoadedPlugins = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
       pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, languageModels, shared: this.shared });
     this.resources = modules.resources;

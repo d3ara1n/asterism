@@ -1,5 +1,5 @@
 import type { ModelSettings } from "../shared/model.ts";
-import type { ModelItem, ModelToolDeclaration, SystemPrompt, ModelInputPart, ModelRequestIdentity, ModelResponse, ModelEvent, RequestTiming, ErrorDetails, Usage } from "@asterism-app/sdk/contracts";
+import type { ModelItem, ModelToolDeclaration, SystemPrompt, ResolvedModelItem, ModelRequestIdentity, ModelResponse, ModelEvent, RequestTiming, ErrorDetails, Usage } from "@asterism-app/sdk/contracts";
 
 /** message is a failure summary; details retain the original exception and response diagnostics. */
 export class ModelFailure extends Error {
@@ -12,11 +12,7 @@ export class ModelFailure extends Error {
 }
 export type ToolDeclaration = ModelToolDeclaration;
 export type { ModelEvent, StreamPart } from "@asterism-app/sdk/contracts";
-export type ResolvedInputPart = Extract<ModelInputPart, { kind: "text" }> | { kind: "file"; data: Uint8Array; mediaType: string; filename?: string };
-/** Tool results retain only success/failure and parts needed by the model; UI data and execution metadata stay outside requests. */
-export type ResolvedModelItem = Extract<ModelItem, { kind: "output" }>
-  | { kind: "input" | "context"; parts: readonly ResolvedInputPart[] }
-  | { kind: "result"; callId: string; name: string; error: boolean; parts: readonly ResolvedInputPart[] };
+export type { ResolvedInputPart, ResolvedModelItem } from "@asterism-app/sdk/contracts";
 export interface ModelInput extends ModelRequestIdentity { settings: ModelSettings; system: SystemPrompt; messages: ResolvedModelItem[]; tools: ToolDeclaration[]; maxOutputTokens?: number }
 export type ModelValidationInput = Omit<ModelInput, "messages"> & { messages: readonly (ModelItem | ResolvedModelItem)[] };
 export interface PreparedModel {

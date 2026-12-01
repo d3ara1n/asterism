@@ -1,4 +1,5 @@
 export * from "./identity.ts";
+export * from "./context-projection.ts";
 export * from "./agent.ts";
 export * from "./agent-events.ts";
 export * from "./agent-reports.ts";

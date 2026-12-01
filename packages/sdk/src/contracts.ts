@@ -14,6 +14,8 @@ export * from "./channels.ts";
 export * from "./tool-result.ts";
 export * from "./workspace.ts";
 export * from "./reference-urls.ts";
+export * from "./transformers.ts";
+export * from "./model-exchange.ts";
 export type * from "./models.ts";
 export { thinkingLevels } from "./models.ts";
 export * from "./model-records.ts";

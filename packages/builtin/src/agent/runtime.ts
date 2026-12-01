@@ -6,7 +6,7 @@ import { AgentView, AgentSelection, AgentDrafts } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
-  Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, StartAgentSession, inputSummary,
+  AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, StartAgentSession, inputSummary,
   AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
@@ -80,6 +80,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         }
         return { sessionId };
       }), createShareImageCall(application.userAgent)],
+      transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
       topLevelTools: [createAgentStateTool({ selection, currentRequest: controller.currentRequest, models: plugin.languageModels, usage })],
       tools: [createPeekTool(peekAgent), createSendTool(), createWaitTool(controller)],

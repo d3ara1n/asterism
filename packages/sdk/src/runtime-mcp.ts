@@ -1,13 +1,7 @@
 import type { Json } from "./json.ts";
-import type { McpCatalogServer, McpServerState } from "./mcp.ts";
+import type { McpCatalogServer, McpServerState, McpCallResult, McpProgress } from "./mcp.ts";
 
-export type McpContent =
-  | { type: "text"; text: string }
-  | { type: "image" | "audio"; data: string; mimeType: string }
-  | { type: "resource"; resource: { uri: string; mimeType?: string } & ({ text: string } | { blob: string }) }
-  | { type: "resource_link"; uri: string; name: string; description?: string };
-export interface McpCallResult { content: McpContent[]; structuredContent?: unknown; isError?: boolean }
-export interface McpProgress { progress: number; total?: number; message?: string }
+export type { McpContent, McpCallResult, McpProgress } from "./mcp.ts";
 /** Bound to the server instance and tool identity captured by resolve. */
 export interface McpToolHandle {
   readonly serverId: string;

@@ -1,7 +1,8 @@
+import { defineTransformerContract, type Transformer } from "./transformers.ts";
 import { z } from "zod";
 import { defineCall } from "./calls.ts";
 import { defineEvent } from "./events.ts";
-import { jsonSchema } from "./json.ts";
+import { jsonSchema, type Json } from "./json.ts";
 
 export const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/u;
 export const serverIdSchema = z.string().min(1).max(64).regex(SERVER_ID_PATTERN);
@@ -41,6 +42,20 @@ export type CachedMcpTool = z.infer<typeof cachedMcpToolSchema>;
 export const mcpDirectorySchema = z.object({ tools: z.array(cachedMcpToolSchema), instructions: z.string().optional() });
 export type McpDirectory = z.infer<typeof mcpDirectorySchema>;
 export interface McpCatalogServer { config: McpServerConfig; state: McpServerState; directory?: McpDirectory }
+
+export type McpContent =
+  | { type: "text"; text: string }
+  | { type: "image" | "audio"; data: string; mimeType: string }
+  | { type: "resource"; resource: { uri: string; mimeType?: string } & ({ text: string } | { blob: string }) }
+  | { type: "resource_link"; uri: string; name: string; description?: string };
+export interface McpCallResult { content: McpContent[]; structuredContent?: unknown; isError?: boolean }
+export interface McpProgress { progress: number; total?: number; message?: string }
+export interface McpExchangeContext { readonly serverId: string; readonly toolName: string; readonly signal: AbortSignal }
+/** Progress is synchronous. Both progress and result transformations share the state of this one call. */
+export interface McpExchangeStage {
+  open(context: McpExchangeContext): Transformer<Record<string, Json>, McpCallResult> & { progress(value: McpProgress): McpProgress };
+}
+export const McpToolExchange = defineTransformerContract<McpExchangeStage>("mcp.tool-exchange");
 
 export const McpChanged = defineEvent("core.mcp.changed", { schema: z.object({}), source: "host", semantics: { kind: "snapshot", key: [] } });
 export const ReadMcp = defineCall("core.mcp.status", { scope: "plugin", input: z.object({}), output: z.array(mcpServerStateSchema) });

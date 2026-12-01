@@ -72,6 +72,8 @@ Keep preparation deterministic within the captured request environment. Changes 
 
 ## Transform model context without rewriting history
 
+Register `implementTransformer(AgentContextProjection, { id, transform })` in the module’s `transformers`. This is a one-way, synchronous projection, not a provider exchange: there is no response to restore. `defineAgentContextTransform` is the module shorthand for that same registration.
+
 Use context transforms to shape what a particular request needs, not to change the recorded facts. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
 
 Provenance accompanies the model items but is not sent to the model. Preserve a part's original identity only when forwarding that part. Synthetic or replaced parts do not claim its provenance. Treat a recall ticket as an address, not authority: resolve it on the calling Agent's request path and return the original content as a new tool result. Projection changes neither the saved timeline nor user-facing history.

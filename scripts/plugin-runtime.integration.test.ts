@@ -101,9 +101,9 @@ test("compiled host executes the built-in distribution and its public consumer i
   const consumer = await plugin(root, "builtin-consumer", {
     runtime: "runtime.ts", peers: ["@asterism-app/builtin-api"],
   }, {
-    "runtime.ts": `import {builtin} from '@asterism-app/builtin-api/contracts';
+    "runtime.ts": `import {builtin,AgentContextProjection} from '@asterism-app/builtin-api/contracts';
       import {agentCreations} from '@asterism-app/builtin-api/runtime';
-      export const evidence={builtin,agentCreations};export default {namespace:{id:'fixture.builtin-consumer'}};`,
+      export const evidence={builtin,agentCreations,AgentContextProjection};export default {namespace:{id:'fixture.builtin-consumer'}};`,
   });
   const builtin = resolve(process.env.ASTERISM_TEST_BUILTIN_ROOT ?? "packages/builtin");
   await run(root, "builtin", [consumer, builtin]);

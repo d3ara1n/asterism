@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { thinkingLevels, modelToolCallBlockSchema, toolOutcomeSchema, ResourceNoticeRaised, ReadResourceActivities, ResourceActivitiesChanged, type EventEnvelope, type ResourceNotice, type Json, type ModelMediaModality } from "@asterism-app/sdk/contracts";
+import { ModelProviderExchange, thinkingLevels, modelToolCallBlockSchema, toolOutcomeSchema, ResourceNoticeRaised, ReadResourceActivities, ResourceActivitiesChanged, type EventEnvelope, type ResourceNotice, type Json, type ModelMediaModality } from "@asterism-app/sdk/contracts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { defineCall, defineCreation, defineAction, resourceCall, defineRecord, defineOperationRecord, defineImplementation, defineTool, pluginNamespace, modelRunRecordSchema, ResourceCreated, ResourceRemoved, type SessionRecord, type ModelRunEvent } from "@asterism-app/sdk/contracts";
-import { defineTopLevelTool, implementCall, defineModule, definePlugin, implementCreation, implementAction, implementPreparer, implementResource, implementTool, type ObjectReader, type ObjectExecutor, type ObjectWriter, type PluginContext, type PluginDefinition } from "@asterism-app/sdk/runtime";
+import { defineTopLevelTool, implementCall, defineModule, definePlugin, implementCreation, implementAction, implementPreparer, implementTransformer, implementResource, implementTool, type ObjectReader, type ObjectExecutor, type ObjectWriter, type PluginContext, type PluginDefinition } from "@asterism-app/sdk/runtime";
 import { BuiltinApplicationService as ApplicationService } from "../../packages/builtin/src/testing.ts";
 import { DatabaseVersionError } from "../runtime/storage.ts";
 import * as runtimeModules from "./loader.ts";
@@ -137,6 +137,73 @@ describe("Host implementation of the workbench SDK", () => {
     expect(events.find(event => event.type === "tool.complete")).toMatchObject({ block: { requestParentId: "temporary-position" } });
     expect(service.sessions.tree.workbench(sessionId).objects).toEqual([]);
     expect(service.sessions.tree.nodes(sessionId)).toEqual([]);
+  });
+
+  it("composes provider aliases for stream and restores them before local tool execution", async () => {
+    const c = counter();
+    const alias = (id: string, from: string, to: string) => implementTransformer(ModelProviderExchange, { id, open() {
+      const reverse = new Map<string, string>();
+      return {
+        outbound(content) {
+          for (const block of content.system.blocks) if (block.text === from) { reverse.set(to, from); block.text = to; }
+          return content;
+        },
+        async *inbound(events) {
+          for await (const event of events) {
+            if (event.type === "part.end" && event.input?.kind === "freeform")
+              yield { ...event, input: { kind: "freeform" as const, text: reverse.get(event.input.text) ?? event.input.text } };
+            else yield event;
+          }
+        },
+      };
+    } });
+    const { service } = open([c.plugin, definePlugin({ namespace: pluginNamespace("test.aliases"), setup: () => ({
+      transformers: [alias("first", "private", "intermediate"), alias("second", "intermediate", "public")],
+    }) })], () => ({ format: () => "generic", validate() {}, prepare(input) {
+      expect(input.system.blocks[0]?.text).toBe("public");
+      return { async *stream() {
+        yield { type: "part.start", part: { id: "t", kind: "toolcall", callId: "t", name: "save", inputKind: "freeform" } };
+        yield { type: "part.end", partId: "t", input: { kind: "freeform", text: "public" } };
+        yield { type: "finish", reason: "tool-calls", usage: null };
+      } };
+    } }));
+    const models = c.context().languageModels, target = await configureModel(service);
+    const req = { target, system: { blocks: [{ id: "note", text: "private" }] }, messages: [], signal: new AbortController().signal };
+    const tool = { kind: "freeform", name: "save", description: "Save text" } as const;
+    const events = [];
+    for await (const event of models.stream({ ...req, tools: [tool] })) events.push(event);
+    expect(events).toContainEqual({ type: "part.end", partId: "t", input: { kind: "freeform", text: "private" } });
+    const result = await models.run({ ...req, requestParentId: null, observer: { event() {} }, tools: {
+      declarations: [tool], async execute(calls, _signal, settle) {
+        for (const call of calls) settle(call, { kind: "succeeded", data: call.input, model: [{ kind: "text", text: "ok" }] });
+      },
+    } });
+    expect(result).toMatchObject({ reason: "completed", tools: [{ data: { kind: "freeform", text: "private" } }] });
+  });
+
+  it("does not send the original request on outbound failure or execute a tool after inbound failure", async () => {
+    const c = counter();
+    let outboundFailure = true;
+    const { service } = open([c.plugin, definePlugin({ namespace: pluginNamespace("test.broken"), setup: () => ({
+      transformers: [implementTransformer(ModelProviderExchange, { id: "broken", open: () => ({
+        outbound(value) { if (outboundFailure) throw new Error("Cannot encode"); return value; },
+        async *inbound(events) { for await (const event of events) { if (event.type === "finish") throw new Error("Cannot decode"); yield event; } },
+      }) })],
+    }) })], () => ({ format: () => "generic", validate() {}, prepare() { sent(); return { async *stream() {
+      yield { type: "part.start", part: { id: "t", kind: "toolcall", callId: "t", name: "save", inputKind: "freeform" } };
+      yield { type: "part.end", partId: "t", input: { kind: "freeform", text: "alias" } };
+      yield { type: "finish", reason: "tool-calls", usage: null };
+    } }; } }));
+    const sent = vi.fn(), execute = vi.fn(async () => {}), models = c.context().languageModels;
+    const req = { target: await configureModel(service), system: { blocks: [] }, messages: [], signal: new AbortController().signal };
+    await expect(models.stream(req)[Symbol.asyncIterator]().next()).rejects.toThrow("Cannot encode");
+    expect(sent).not.toHaveBeenCalled();
+    outboundFailure = false;
+    expect(await models.run({ ...req, requestParentId: null, observer: { event() {} }, tools: {
+      declarations: [{ kind: "freeform", name: "save", description: "Save text" }], execute,
+    } })).toMatchObject({ reason: "failed" });
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
   });
 
   // Writers receive domain objects; state, records, and resource projections must decode their distinct stored shapes exactly once.

@@ -7,7 +7,8 @@ import { formatModelExpression, languageModelInfoSchema, type ModelRunRequest, t
 import { modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
 import { modelExpression, modelScope, type ModelSettings } from "../shared/model.ts";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
-import type { LanguageModelServices } from "@asterism-app/sdk/runtime";
+import { exchangeAdapter } from "../model/exchange.ts";
+import type { LanguageModelServices, ModelExchangeTransformer } from "@asterism-app/sdk/runtime";
 import { inputReferences, resolveInput, type ModelContent } from "../model/input.ts";
 import type { ModelItem, RequestTiming, Usage } from "@asterism-app/sdk/contracts";
 import type { ModelUsageRecord, ToolUsageRecord, UsageSubjectRecord } from "../telemetry/types.ts";
@@ -79,7 +80,7 @@ export function resolveLanguageModelTarget(snapshot: Pick<ConfigurationSnapshot,
 }
 
 export function createLanguageModelServices(configuration: ConfigurationService, adapterFactory?: (settings: ModelSettings) => ModelAdapter,
-  recordUsage: RecordModelUsage = () => {}): HostLanguageModels {
+  recordUsage: RecordModelUsage = () => {}, transformers: () => readonly ModelExchangeTransformer[] = () => []): HostLanguageModels {
   // Capture current connection settings before requests; catalog reads remain synchronous.
   const current = () => configuration.languageModelCatalog();
   const resolve = async (target: LanguageModelTarget, execute = true, signal?: AbortSignal): Promise<ResolvedTarget> => {
@@ -96,7 +97,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     });
     const adapter = adapterFactory?.(settings)
       ?? new AiSdkAdapter(async () => credential);
-    return { settings, adapter };
+    return { settings, adapter: execute ? exchangeAdapter(adapter, transformers(), target) : adapter };
   };
   const catalog = {
     languageModels: () => {

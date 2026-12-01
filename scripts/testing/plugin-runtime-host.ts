@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PackageList, buildPackages, importPackages, type ResolvedPackage } from "../../src/plugins/packages.ts";
 import type { PluginContext, TopLevelToolContext } from "@asterism-app/sdk/runtime";
+import { TransformerRegistry } from "../../src/plugins/transformers.ts";
 import { sessionSnapshot } from "../../src/plugins/records.ts";
 import { nodeView } from "../../src/session/view.ts";
 import * as sdkRuntime from "@asterism-app/sdk/runtime";
@@ -73,6 +74,8 @@ if (mode === "fixtures") {
   const publicEntry = builtin.artifact!.public.runtime["@asterism-app/builtin-api/runtime"]!;
   const api = await import(pathToFileURL(join(builtin.artifactRoot!, publicEntry)).href);
   assert.equal(evidence.agentCreations, api.agentCreations);
+  const [stage] = api.defineAgentContextTransform({ id: "identity", transform: (value: unknown) => value }).setup({}).transformers;
+  assert.equal(stage.contract, evidence.AgentContextProjection, "Module shorthand and public contract must share a projection boundary across compiled entries.");
   assert.deepEqual(consumer.runtimeDependencies, ["asterism.builtin"]);
 } else if (mode === "context-fold") {
   const items = await load();
@@ -82,7 +85,9 @@ if (mode === "fixtures") {
   const contracts = await import(pathToFileURL(join(builtin.artifactRoot!, builtin.artifact!.public.runtime["@asterism-app/builtin-api/contracts"]!)).href);
   const lifetime = new AbortController();
   const context = { id: "asterism.context-fold", sessions: {}, lifetime: { signal: lifetime.signal } } as PluginContext;
-  const tool = fold.definition!.modules!.flatMap(module => module.setup(context).topLevelTools ?? [])[0]!;
+  const contributions = fold.definition!.modules!.map(module => module.setup(context));
+  Object.assign(context, { transformers: new TransformerRegistry(contributions.flatMap(module => module.transformers ?? [])) });
+  const tool = contributions.flatMap(module => module.topLevelTools ?? [])[0]!;
   assert(tool.kind !== "freeform");
   const image = { kind: "file", mediaType: "image/png", file: { "$asterism.content": "550e8400-e29b-41d4-a716-446655440000" } } as const;
   const outcome = { kind: "succeeded", data: null, model: [image] };
@@ -112,7 +117,6 @@ if (mode === "fixtures") {
   assert.deepEqual(tool.toModel!(recalled.data!), [image]);
   assert.equal((await tool.execute({ ticket: "sibling:0" }, callContext)).kind, "rejected");
   lifetime.abort();
-  assert.equal(api.captureAgentContextTransforms(context), null);
 } else if (mode === "pnpm") {
   const launcher = pnpmLauncher();
   assert.equal(launcher, join(root, "app.asar.unpacked/node_modules/pnpm/bin/pnpm.cjs"));

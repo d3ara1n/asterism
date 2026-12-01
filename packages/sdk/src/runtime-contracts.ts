@@ -1,3 +1,4 @@
+import type { TransformerContract, TransformerContribution, TransformerDirectory } from "./transformers.ts";
 /** Backend interfaces shared by plugins and the host; the host implements storage, transactions, and authorization. */
 import type { UiText } from "./i18n.ts";
 import type { CardAppearance } from "./card.ts";
@@ -41,6 +42,7 @@ export interface Lifetime {
   defer(cleanup: () => void | Promise<void>): void;
 }
 export interface PluginContext {
+  readonly transformers: TransformerDirectory;
   readonly mcp: import("./runtime-mcp.ts").McpServices;
   readonly shell: import("./runtime-shell.ts").ShellServices;
   readonly application: import("./runtime-application.ts").ApplicationIdentity;
@@ -199,6 +201,8 @@ export interface ModuleContribution {
   tools?: readonly ToolContribution[];
   observers?: readonly SessionObserver[];
   preparers?: readonly CommandPreparer[];
+  transformerContracts?: readonly TransformerContract[];
+  transformers?: readonly TransformerContribution[];
 }
 /** Named module entry point: plugins provide contributions, and the host handles assembly and invocation. */
 export interface PluginModule { setup(plugin: PluginContext): ModuleContribution }

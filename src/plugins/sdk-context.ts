@@ -1,5 +1,5 @@
 import { applicationBrand, applicationUserAgent } from "../shared/application.ts";
-import type { SessionDirectory, PluginCalls } from "@asterism-app/sdk/contracts";
+import type { TransformerDirectory, SessionDirectory, PluginCalls } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type PluginContext, type ResourceRef, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "./lifecycle.ts";
 import type { PluginHostServices } from "./loader.ts";
@@ -24,7 +24,7 @@ type PluginServices = Pick<PluginContext, "id" | "dir" | "cacheDir" | "tempDir" 
 /** Assemble plugin-facing capabilities; each domain adapter owns its data and execution boundaries. */
 export function createSdkContext(internal: PluginServices, host: PluginHostServices, modelRuns: RunGroup, sessionRuns: RunGroup, directory: SessionDirectory, eventScope: PluginEventScope,
   calls: PluginCalls, topLevelTools: (caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], interactive: boolean, resourceToolRestriction: (kind: string) => string | null) => BoundTopLevelTool[],
-  resources: () => ResourceRegistry) {
+  resources: () => ResourceRegistry, transformers: TransformerDirectory) {
   const scope = createSdkScope(internal.lifetime), { checkAvailable } = scope;
   const objects = bindObjects(internal.id, host, sessionRuns, eventScope, checkAvailable);
   const languageModels = bindLanguageModels(internal.id, host, modelRuns, checkAvailable);
@@ -41,7 +41,8 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
         }, { signal });
       },
     },
-    mcp: bindMcp(shared.mcp, sessionRuns, scope),
+    transformers,
+    mcp: bindMcp(shared.mcp, sessionRuns, scope, transformers),
     shell: bindShellServices(shared.shell, sessionRuns, checkAvailable),
     ...bindWeb(shared.webProviders, sessionRuns, scope),
     messaging: bindMessaging(shared.messaging, sessionRuns, internal.lifetime, scope),
