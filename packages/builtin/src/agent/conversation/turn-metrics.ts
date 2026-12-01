@@ -4,7 +4,7 @@ import { diagnosticRecords, type DiagnosticRequest } from "../diagnostics/histor
 import { performanceOverview } from "../diagnostics/performance.ts";
 import { cacheUsage } from "../diagnostics/usage.ts";
 import { projectTurnState } from "../state-projection.ts";
-import { turnChanges, type TurnChanges } from "./turn-changes.ts";
+import { turnReports, type TurnReports } from "./turn-reports.ts";
 
 export const usageFields = ["input", "output", "cacheRead", "cacheWrite", "reasoning"] as const satisfies readonly (keyof Usage)[];
 
@@ -20,12 +20,11 @@ function summarizeRequests(requests: readonly DiagnosticRequest[]) {
   return { count: requests.length, cache: cacheUsage(requests), usage, performance: performanceOverview(requests) };
 }
 export type TurnMetricsData = ReturnType<typeof summarizeRequests>;
-export interface TurnMeasurement {
+export interface TurnMeasurement extends TurnReports {
   inputId: string;
   nextInputId: string | null;
   incomplete: boolean;
   metrics: TurnMetricsData;
-  changes: TurnChanges | null;
   replyMarkdown: string | null;
   replyCreatedAt: string | null;
   /** Recorded identity of the model that produced the final reply. */
@@ -54,7 +53,7 @@ export function turnMetrics(path: readonly SessionRecord[], agentId: string): Tu
       inputId: start.record.id, nextInputId: next?.record.id ?? null,
       incomplete,
       metrics: summarizeRequests(current),
-      changes: turnChanges(current.flatMap(request => request.blocks)),
+      ...turnReports(current.flatMap(request => request.blocks)),
       replyMarkdown: reply,
       // Blocks are ordered by ordinal; the terminal record timestamps the final response, not an intermediate request or later input.
       replyCreatedAt: incomplete ? null : final.blocks.at(-1)!.record.createdAt,

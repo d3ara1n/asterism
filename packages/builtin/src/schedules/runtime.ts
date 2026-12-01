@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { Agent, SubmitAgentInput, resourceEventText } from "@asterism-app/builtin-api/contracts";
+import { Agent, agentReportToModel, agentScheduledReportType, SubmitAgentInput, resourceEventText } from "@asterism-app/builtin-api/contracts";
 import type { DataContract, Json, ResourceContract } from "@asterism-app/sdk/contracts";
 import { defineModule, implementAction, implementCreation, implementResource, implementTool, PluginApiError,
   type CallResult, type Lifetime, type ObjectExecutor, type ObjectReader, type PluginContext, type ResourceRef, type ResourceSnapshot } from "@asterism-app/sdk/runtime";
@@ -29,6 +29,14 @@ async function scheduleResult<T extends Json>(signal: AbortSignal, work: () => T
     if (error instanceof PluginApiError) return { kind: "rejected", error: { code: error.reason ?? error.code, message: error.message } };
     throw error;
   }
+}
+
+function scheduleReceipt<T extends { nextAt: number | null; message: string }>(
+  { previousAt, next }: { previousAt: number | null; next: T },
+) {
+  const { nextAt, message } = next;
+  if (nextAt === null || nextAt === previousAt) return next;
+  return { ...next, agentReports: [{ type: agentScheduledReportType, nextAt, message } as const] };
 }
 
 /** State advances before independent submissions; recipient execution and delivery outcomes do not control the schedule. */
@@ -99,7 +107,7 @@ export default defineModule(plugin => {
     const next = controlTimer(state, action, Date.now());
     object.commit(writer => { writer.set(TimerState, next); });
     update(object.ref, next.nextAt);
-    return next;
+    return { previousAt: state.nextAt, next };
   };
   const saveAlarmSettings = (object: ObjectExecutor, { weekdays, ...settings }: AlarmSettings) => {
     const state = requireState(object.get(AlarmState));
@@ -115,7 +123,7 @@ export default defineModule(plugin => {
     const next = setAlarmEnabled(state, enabled, Date.now());
     object.commit(writer => { writer.set(AlarmState, next); });
     update(object.ref, next.nextAt);
-    return next;
+    return { previousAt: state.nextAt, next };
   };
   return {
     resources: [
@@ -158,13 +166,13 @@ export default defineModule(plugin => {
         return scheduleResult(signal, () => saveTimerSettings(object, args));
       } }),
       implementTool(TimerStart, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => changeTimer(object, "start"));
-      } }),
+        return scheduleResult(signal, () => scheduleReceipt(changeTimer(object, "start")));
+      }, toModel: agentReportToModel() }),
       implementTool(TimerPause, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => changeTimer(object, "pause"));
+        return scheduleResult(signal, () => changeTimer(object, "pause").next);
       } }),
       implementTool(TimerReset, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => changeTimer(object, "reset"));
+        return scheduleResult(signal, () => changeTimer(object, "reset").next);
       } }),
       implementTool(AlarmGet, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => requireState(object.get(AlarmState)));
@@ -173,10 +181,10 @@ export default defineModule(plugin => {
         return scheduleResult(signal, () => saveAlarmSettings(object, args));
       } }),
       implementTool(AlarmEnable, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => changeAlarmEnabled(object, true));
-      } }),
+        return scheduleResult(signal, () => scheduleReceipt(changeAlarmEnabled(object, true)));
+      }, toModel: agentReportToModel() }),
       implementTool(AlarmDisable, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => changeAlarmEnabled(object, false));
+        return scheduleResult(signal, () => changeAlarmEnabled(object, false).next);
       } }),
     ],
   };

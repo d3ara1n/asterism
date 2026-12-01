@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineAction, defineCreation, defineImplementation, defineTool, type Json, type ToolInput } from "@asterism-app/sdk/contracts";
-import { builtin } from "@asterism-app/builtin-api/contracts";
+import { agentScheduledReportSchema, builtin, withAgentReports } from "@asterism-app/builtin-api/contracts";
 
 /** The wheel editor covers 0–23 hours; longer countdowns are outside this resource's range. */
 export const MAX_TIMER_SECONDS = 23 * 3600 + 59 * 60 + 59;
@@ -26,15 +26,17 @@ export const alarmSettingsSchema = z.strictObject({
 export const Timer = builtin.resource("timer", z.object({}));
 export const Alarm = builtin.resource("alarm", z.object({}));
 /** nextAt is set only while the countdown runs; remainingMs is the countdown left when stopped. */
-export const TimerState = builtin.data("timer.state", timerSettingsSchema.extend({
+const timerStateSchema = timerSettingsSchema.extend({
   nextAt: timestampSchema.nullable().describe("Expiration as Unix epoch milliseconds while running; null while stopped."),
   remainingMs: z.number().int().min(0).describe("Remaining milliseconds while stopped. While running, nextAt determines the remaining time."),
-}));
+});
 /** nextAt is set only while the alarm is enabled. */
-export const AlarmState = builtin.data("alarm.state", alarmSettingsSchema.extend({
+const alarmStateSchema = alarmSettingsSchema.extend({
   enabled: z.boolean(),
   nextAt: timestampSchema.nullable().describe("Next occurrence as Unix epoch milliseconds; null while disabled."),
-}));
+});
+export const TimerState = builtin.data("timer.state", timerStateSchema);
+export const AlarmState = builtin.data("alarm.state", alarmStateSchema);
 export const TimerView = builtin.data("timer.card", TimerState.schema.nullable());
 export const AlarmView = builtin.data("alarm.card", AlarmState.schema.nullable());
 export const CreateTimer = defineCreation(Timer, {
@@ -67,8 +69,8 @@ export const SetAlarmEnabled = defineAction(Alarm, {
 });
 
 const empty = z.strictObject({}).describe("No operation parameters.");
-const timerResult = TimerState.schema.describe("Timer configuration, expiration deadline, and remaining duration while stopped.");
-const alarmResult = AlarmState.schema.describe("Alarm configuration, enabled state, and next occurrence.");
+const timerResult = timerStateSchema.describe("Timer configuration, expiration deadline, and remaining duration while stopped.");
+const alarmResult = alarmStateSchema.describe("Alarm configuration, enabled state, and next occurrence.");
 function scheduleTool<A extends ToolInput, D extends Json>(
   resource: typeof Timer, name: string, description: string, args: z.ZodType<A>, result: z.ZodType<D>, effect: "read" | "write",
 ) {
@@ -86,7 +88,7 @@ export const TimerSet = scheduleTool(Timer, "timer_set",
   timerSettingsSchema, timerResult, "write");
 export const TimerStart = scheduleTool(Timer, "timer_start",
   "Start or resume the timer. A finished timer starts a full countdown; an already running timer keeps its deadline. Starting requires a non-empty message.",
-  empty, timerResult, "write");
+  empty, withAgentReports(timerResult, agentScheduledReportSchema), "write");
 export const TimerPause = scheduleTool(Timer, "timer_pause",
   "Pause the timer and preserve its remaining duration.", empty, timerResult, "write");
 export const TimerReset = scheduleTool(Timer, "timer_reset",
@@ -98,7 +100,7 @@ export const AlarmSet = scheduleTool(Alarm, "alarm_set",
   alarmSettingsSchema, alarmResult, "write");
 export const AlarmEnable = scheduleTool(Alarm, "alarm_enable",
   "Enable the alarm and select its next future local clock occurrence. Enabling requires a non-empty message.",
-  empty, alarmResult, "write");
+  empty, withAgentReports(alarmResult, agentScheduledReportSchema), "write");
 export const AlarmDisable = scheduleTool(Alarm, "alarm_disable",
   "Disable the alarm and clear its pending occurrence.", empty, alarmResult, "write");
 export type TimerSettings = z.infer<typeof timerSettingsSchema>;

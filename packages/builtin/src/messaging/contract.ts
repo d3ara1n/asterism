@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineAction, defineCall, defineCreation, defineImplementation, defineRecord, defineTool,
   conversationAddressSchema, conversationListSchema, messageListSchema, messagingConnectionInfoSchema,
   messageSchema, messageReadTargetSchema, uiTextSchema, messagingFilePartSchema, messagingTextPartSchema, contentRefSchema, fileRefSchema } from "@asterism-app/sdk/contracts";
-import { builtin, List, Read, Send, See } from "@asterism-app/builtin-api/contracts";
+import { agentSentReportSchema, builtin, List, Read, Send, See, withAgentReports } from "@asterism-app/builtin-api/contracts";
 
 export const Conversations = builtin.resource("conversations", z.strictObject({}));
 export const chatBindingSchema = conversationAddressSchema.extend({ connectionId: z.string().min(1) });
@@ -70,7 +70,7 @@ export const ChatRead = defineImplementation({
   effect: "read", execution: "parallel",
 });
 export const ChatSend = defineImplementation({
-  ...builtin.data("chat.send", chatMessageSchema.describe("The message accepted by the external messaging service. When QQ sends multiple messages or Telegram sends an album, the receipt represents the first accepted message; all confirmed messages appear in Chat reads. A partial QQ outcome identifies the confirmed messages and whether delivery of the next message is uncertain.")),
+  ...builtin.data("chat.send", withAgentReports(chatMessageSchema.describe("The message accepted by the external messaging service. When QQ sends multiple messages or Telegram sends an album, the receipt represents the first accepted message; all confirmed messages appear in Chat reads. A partial QQ outcome identifies the confirmed messages and whether delivery of the next message is uncertain."), agentSentReportSchema)),
   resource: Chat, tool: Send,
   targetSchema: z.strictObject({ replyTo: z.string().min(1).optional() }).nullable().describe("Send to this conversation. Null sends without a reply; replyTo quotes a message ID. QQ sends contiguous text as Markdown and each file reference as a separate media message, in parts order. Markdown requires the bot's platform Markdown permission. Telegram converts Markdown to supported formatting in message bodies and attachment captions; tables use text rows and image markup becomes a link."),
   effect: "write", execution: "sequential",

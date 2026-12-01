@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { applyPatch, createTwoFilesPatch } from "diff";
 import { describe, expect, it } from "vitest";
-import { AgentInputMessage, agentChangeReportType, agentReportToModel, decodeExecution, reportedTextChangeSchema, textChangeDiff,
-  ToolExecution, type AgentChangeReport, type ReportedTextChange } from "@asterism-app/builtin-api/contracts";
-import type { SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
+import { AgentInputMessage, agentChangeReportType, agentReportToModel, agentScheduledReportType, agentSentReportType, decodeExecution,
+  reportedTextChangeSchema, textChangeDiff, ToolExecution, type AgentChangeReport, type ReportedTextChange } from "@asterism-app/builtin-api/contracts";
+import type { Json, SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
 import { editToModel, textChange } from "../shared/text.ts";
 import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
 import { composeChangePatches } from "./conversation/compose-change-patches.ts";
 import { savedTimeline } from "./conversation/timeline.ts";
-import { turnChanges } from "./conversation/turn-changes.ts";
+import { turnReports } from "./conversation/turn-reports.ts";
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const report = (before: string | null, after: string | null, path = "file.txt", to = path): AgentChangeReport => ({
@@ -23,7 +23,7 @@ const record = (sequence: number, contract: { id: string }, data: SessionRecord[
   source, contract: { id: contract.id }, data, createdAt: "2026-11-22T00:00:00.000Z", context: null,
 });
 const directory = (id: string) => ({ id, kind: "directory", title: id });
-function tool(sequence: number, reports: AgentChangeReport[], target = directory("dir"), kind: "succeeded" | "partial" | "unknown" = "succeeded") {
+function tool(sequence: number, reports: Json[], target = directory("dir"), kind: "succeeded" | "partial" | "unknown" = "succeeded") {
   const outcome: ToolOutcome = {
     kind, data: { agentReports: reports }, resource: target, implementation: { id: "external.edit" },
     model: [{ kind: "text", text: "Tool result." }],
@@ -37,11 +37,11 @@ function tool(sequence: number, reports: AgentChangeReport[], target = directory
   }));
 }
 
-const summarize = (records: SessionRecord[]) => turnChanges(records.map(record => {
+const summarize = (records: SessionRecord[]) => turnReports(records.map(record => {
   const decoded = decodeExecution(record);
   if (decoded?.status !== "known") throw new Error("Invalid tool fixture.");
   return { record, block: decoded.data.block };
-}));
+})).changes;
 
 describe("historical turn changes", () => {
   it("stores one patch for history and preserves the model receipt without sending the patch", () => {
@@ -117,5 +117,26 @@ describe("historical turn changes", () => {
     const projected = savedTimeline(history, "agent", false);
     expect(projected.items.find(item => item.kind === "turn-metrics")).toMatchObject({ inputId: "1", changes: { added: 2, removed: 1 } });
     expect(projected.tail).toMatchObject({ inputId: "5", changes: { added: 1, removed: 1 } });
+  });
+});
+
+it("keeps confirmed sends and scheduled triggers on their own turn, including partial receipts but not uncertain outcomes", () => {
+  const input = (sequence: number) => record(sequence, AgentInputMessage, {
+    startsTurn: true, sender: { kind: "user" }, parts: [{ kind: "text", text: "Send and schedule" }],
+  });
+  const chat = { id: "chat", kind: "chat", title: "Project" };
+  const timer = { id: "timer", kind: "timer", title: "Follow-up" };
+  const scheduled = { type: agentScheduledReportType, nextAt: Date.parse("2026-12-01T01:00:00Z"), message: "Review" };
+  const history = [input(1),
+    tool(2, [{ type: agentSentReportType, messageId: "accepted" }, { type: agentScheduledReportType, nextAt: null }], chat, "partial"),
+    tool(3, [{ type: agentSentReportType, messageId: "unconfirmed" }], chat, "unknown"),
+    input(4), tool(5, [scheduled], timer)];
+  const timeline = savedTimeline(history, "agent", false);
+  expect(timeline.items.find(item => item.kind === "turn-metrics")).toMatchObject({
+    inputId: "1", scheduled: [], sent: [{ resource: { ref: { sessionId: "session", id: "chat", kind: "chat" }, title: "Project" },
+      messageId: "accepted", partial: true }],
+  });
+  expect(timeline.tail).toMatchObject({
+    inputId: "4", sent: [], scheduled: [{ resource: { title: "Follow-up" }, nextAt: scheduled.nextAt, message: "Review" }],
   });
 });

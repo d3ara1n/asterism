@@ -3,7 +3,7 @@ import { nanoid } from "nanoid";
 import { defineModule, implementResource, implementCreation, implementTool, implementAction, implementCall,
   MessagingError, type CallResult, type Lifetime, type ObjectExecutor, type ObjectReader, type ToolContribution, type MessagingHandle } from "@asterism-app/sdk/runtime";
 import type { ConnectionEvent, ConversationAddress, Json, MessagingConnectionInfo, MessagingMessage, ResourceRef } from "@asterism-app/sdk/contracts";
-import { Agent, SubmitAgentInput, resourceEventText, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { Agent, agentReportToModel, agentSentReportType, SubmitAgentInput, resourceEventText, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema, ConversationsView, ChatView,
   ConversationsList, ConversationsSubscribe, ConfigureSubscription, SubscriptionChanged, ChatRead, ChatSend,
@@ -22,6 +22,9 @@ import { markdownLabel } from "./markdown.ts";
 
 type ListTarget = { connectionId: string; since?: string } | null;
 const objectKey = (ref: ResourceRef) => JSON.stringify([ref.sessionId, ref.id]);
+const sendReceipt = (message: ChatMessage) => ({
+  ...message, agentReports: [{ type: agentSentReportType, messageId: message.id } as const],
+});
 const messageMetadata = (message: MessagingMessage): Json => ({
   id: message.id, sender: message.sender, sentAt: message.sentAt,
   ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.groupId ? { groupId: message.groupId } : {}),
@@ -234,22 +237,22 @@ export default defineModule(plugin => {
         toModel: image => inputPartsToModel([{ kind: "file", file: image.file, ref: image.ref, mediaType: image.mediaType, size: image.size }]),
       })),
       capturedTool(captured => implementTool(ChatSend, {
-        async call(data, target, { parts }, { signal, object }): Promise<CallResult<ChatMessage>> {
+        async call(data, target, { parts }, { signal, object }): Promise<CallResult<ReturnType<typeof sendReceipt>>> {
           const { connectionId, ...address } = data;
           try {
             signal.throwIfAborted();
             const message = chatMessage(object.ref, await (await captured().get(connectionId)).sendMessage({ ...address, ...target, parts }, { signal }));
             sent(connectionId, address, message);
-            return { kind: "succeeded", data: message };
+            return { kind: "succeeded", data: sendReceipt(message) };
           } catch (error) {
             if (error instanceof PartialMessageDelivery) {
               sent(connectionId, address, error.first);
-              return { kind: "partial", data: chatMessage(object.ref, error.first), message: error.message };
+              return { kind: "partial", data: sendReceipt(chatMessage(object.ref, error.first)), message: error.message };
             }
             return messagingFailure(error, "write", signal.aborted);
           }
         },
-        toModel: data => chatMessagesToModel([data]),
+        toModel: agentReportToModel((data: ChatMessage) => chatMessagesToModel([data])),
       })),
     ],
   };

@@ -21,4 +21,11 @@ export const turnMetricMessages = pluginNamespace("asterism.builtin").messages("
   changeMoved: { id: "turnChanges.moved", defaultMessage: "Moved" },
   changeModified: { id: "turnChanges.modified", defaultMessage: "Modified" },
   changeMovedFrom: { id: "turnChanges.movedFrom", defaultMessage: "from {path}" },
+  reportSummary: { id: "turnReports.summary", defaultMessage: "{title}: {count}" },
+  sent: { id: "turnReports.sent", defaultMessage: "Sent this turn" },
+  sentCount: { id: "turnReports.sentCount", defaultMessage: "{count, plural, one {# send} other {# sends}}" },
+  sentPartial: { id: "turnReports.sentPartial", defaultMessage: "Partially sent" },
+  sentMessage: { id: "turnReports.sentMessage", defaultMessage: "Message ID: {id}" },
+  scheduled: { id: "turnReports.scheduled", defaultMessage: "Scheduled this turn" },
+  scheduledCount: { id: "turnReports.scheduledCount", defaultMessage: "{count, plural, one {# trigger} other {# triggers}}" },
 }));

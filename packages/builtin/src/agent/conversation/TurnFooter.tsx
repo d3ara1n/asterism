@@ -9,24 +9,25 @@ import type { TurnMetricsData } from "./turn-metrics";
 import { TurnMetrics } from "./TurnMetrics";
 import { MessageTimestamp } from "./MessageTimestamp";
 import { TurnChangesButton } from "./TurnChanges";
-import type { TurnChanges } from "./turn-changes";
+import { TurnScheduledButton, TurnSentButton } from "./TurnReports";
+import type { TurnReports } from "./turn-reports";
 
 import { ConversationShareContext } from "./share/share-context";
 import { shareMessages } from "../../messages/share";
 
-export function TurnFooter({ inputId, metrics, changes, incomplete, replyMarkdown, replyCreatedAt }: {
-  inputId: string; metrics: TurnMetricsData; changes: TurnChanges | null; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null;
+export function TurnFooter({ inputId, metrics, changes, sent, scheduled, incomplete, replyMarkdown, replyCreatedAt }: TurnReports & {
+  inputId: string; metrics: TurnMetricsData; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null;
 }) {
   const share = useContext(ConversationShareContext);
   const i18n = useI18n();
   return <div className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2">
-    {/* Measurements describe how the turn ran; changes describe what it did, so a divider sets them apart on one line. */}
+    {/* Measurements describe how the turn ran; reports describe what it did. */}
     <div className="flex min-w-0 flex-wrap items-center gap-x-1">
       <TurnMetrics metrics={metrics} incomplete={incomplete} />
-      {changes && <>
-        <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-3.5" />
-        <TurnChangesButton changes={changes} />
-      </>}
+      {(changes || sent.length > 0 || scheduled.length > 0) && <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-3.5" />}
+      {changes && <TurnChangesButton changes={changes} />}
+      {sent.length > 0 && <TurnSentButton reports={sent} />}
+      {scheduled.length > 0 && <TurnScheduledButton reports={scheduled} />}
     </div>
     {replyMarkdown !== null && <div className="flex items-center gap-2">
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}

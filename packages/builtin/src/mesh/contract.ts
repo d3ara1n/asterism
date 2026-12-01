@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineAction, defineCreation, defineImplementation, defineRecord, defineTool } from "@asterism-app/sdk/contracts";
-import { builtin, GetProfile, List, Peek, peekResultSchema, Send, sendResultSchema, SetProfile } from "@asterism-app/builtin-api/contracts";
+import { agentSentReportSchema, builtin, GetProfile, List, Peek, peekResultSchema, Send, sendResultSchema, SetProfile,
+  withAgentReports } from "@asterism-app/builtin-api/contracts";
 
 export const Mesh = builtin.resource("mesh", z.strictObject({}));
 const channelId = z.string().min(1);
@@ -92,7 +93,7 @@ export const MeshSetProfile = defineImplementation({
   effect: "write", execution: "sequential",
 });
 export const MeshSend = defineImplementation({
-  ...builtin.data("mesh.send", sendResultSchema), resource: Mesh, tool: Send,
+  ...builtin.data("mesh.send", withAgentReports(sendResultSchema, agentSentReportSchema)), resource: Mesh, tool: Send,
   targetSchema: meshTargetSchema.describe("Select an Agent exposed to this channel by title and optional numeric disambiguator. File references in parts are forwarded into Agent input as addresses without reading their bytes."),
   effect: "write", execution: "sequential",
 });

@@ -84,6 +84,10 @@ For factual output that belongs to a turn summary rather than a plugin view, ext
 
 A `change` report describes one confirmed resource item mutation. Use resource-defined locations, not absolute machine paths or patch header names, to identify items; the empty location names the resource itself, such as a note's text. Omit `resource` when the changed resource is the recorded call target; supply the resource reference and its display title otherwise. A missing endpoint denotes creation or deletion, and distinct locations on two existing endpoints denote a move within the resource. Report a complete single-file unified patch with the lowercase SHA-256 of each existing endpoint's exact UTF-8 text, including line endings. If there is no complete text patch, report `unavailable` and use a null digest when no content digest is known. A diff is historical evidence; only opening the current item requires the resource to remain present. The Agent does not infer unreported modifications from filesystem or Git state.
 
+A `sent` report describes one accepted send, not proof that the recipient has read or processed it. On a partial outcome, include a report only when there is positive confirmation that at least one message was accepted. The optional message ID identifies the first confirmed platform message; the summary counts sends, not the number of messages produced by a provider.
+
+A `scheduled` report records a newly established trigger and its next occurrence at the time of the call. Repeating an operation without changing the pending occurrence produces no new report. The report remains historical after the trigger fires or is cancelled; it is not a list of pending schedules.
+
 Default-export `defineRendererPlugin(...)` from the renderer entry. Register Agent UI with `agentUI.register` in the plugin's `prepare` hook, or in a renderer module's `prepare` hook if the plugin composes modules. Pass the hook's signal to registration. An expanded Agent card mounts each contribution in that Agent's object context. Choose the surface based on how people use it:
 
 | Surface | Use it for |

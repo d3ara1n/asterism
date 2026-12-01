@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { implementTool, PluginApiError } from "@asterism-app/sdk/runtime";
-import { SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
+import { agentReportToModel, agentSentReportType, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
 import { AgentSend } from "./contract.ts";
 
 export function createSendTool() {
@@ -12,7 +12,8 @@ export function createSendTool() {
         submissionId: nanoid(16), mode: "steer", parts: args.parts,
         sender: { kind: "agent", resource: { ...caller.ref }, name: caller.title },
       }, { signal });
-      return { kind: "succeeded", data: { name: recipient.title } };
+      return { kind: "succeeded", data: { name: recipient.title, agentReports: [{ type: agentSentReportType } as const] } };
     },
+    toModel: agentReportToModel(),
   });
 }

@@ -185,6 +185,8 @@ Links in rendered prose share one face: the label keeps the body color and wraps
 
 User, Agent, and resource event messages share body rendering, and source presentation has one definition wherever a message appears. Placement, labels, and icons distinguish sources alongside the message tones.
 
+Turn report popovers place the report title on the left and its count on the right. Compact rows pair a leading icon and item name with muted detail, then reserve trailing space for facts such as a trigger time, partial result, or line counts. When space is limited, secondary text yields before those trailing facts.
+
 ### Inputs
 
 The Agent composer and the Home entry are trays: a shell lifted over the content, holding a raised editor sheet, with configuration on the tray's lower edge. The tray border takes the ring tone while the editor is focused. Send and stop share one round slot so the action row keeps its width across execution states.
