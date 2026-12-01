@@ -8,6 +8,7 @@ import { perplexityWebProvider } from "./perplexity.ts";
 import { tavilyWebProvider } from "./tavily.ts";
 import { firecrawlWebProvider } from "./firecrawl.ts";
 import { deepseekWebProvider } from "./deepseek.ts";
+import { keenableWebProvider } from "./keenable.ts";
 import { webToModel, webToolError } from "./projection.ts";
 import { costOf, emptyWebStats, finishRequest, projectStats, startRequest, type WebRequestKind, type WebSessionStats } from "./stats.ts";
 
@@ -58,7 +59,7 @@ export default defineModule(plugin => {
     return outcome;
   }
   return {
-    webProviders: [exaWebProvider, parallelWebProvider, perplexityWebProvider, tavilyWebProvider, firecrawlWebProvider, deepseekWebProvider],
+    webProviders: [exaWebProvider, parallelWebProvider, perplexityWebProvider, tavilyWebProvider, firecrawlWebProvider, deepseekWebProvider, keenableWebProvider],
     resources: [implementResource(WebResource, WebView, {
       card: webCard,
       template: { current: [] },

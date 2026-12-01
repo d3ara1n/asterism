@@ -20,6 +20,7 @@ export const webMessages = builtin.messages("en", defineMessages({
   outcome: { id: "web.outcome", defaultMessage: "{outcome, select, succeeded {Succeeded} failed {Failed} other {Cancelled}}" },
   results: { id: "web.results", defaultMessage: "{count, plural, one {# result} other {# results}}" },
   apiKey: { id: "web.settings.apiKey", defaultMessage: "API key" },
+  keenableApiKeyHint: { id: "web.settings.keenable.apiKeyHint", defaultMessage: "Leave blank to use Keenable's public endpoints with lower rate limits." },
   tavilySearchDepth: { id: "web.settings.tavily.searchDepth", defaultMessage: "Search depth" },
   tavilySearchDepthHint: { id: "web.settings.tavily.searchDepthHint", defaultMessage: "Advanced search retrieves more relevant excerpts and uses more credits." },
   tavilyExtractDepth: { id: "web.settings.tavily.extractDepth", defaultMessage: "Extraction depth" },

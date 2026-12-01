@@ -39,6 +39,7 @@
     "discord.js": "14.28.0",
     "exa-js": "2.26.0",
     "grammy": "1.46.0",
+    "keenable": "0.3.0",
     "lucide-react": "1.64.0",
     "marked": "18.2.0",
     "modern-screenshot": "4.7.0",
