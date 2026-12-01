@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { firecrawlFetchResponse, firecrawlSearchOptions, firecrawlSearchResponse } from "./firecrawl.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { firecrawlFetchResponse, firecrawlSearchOptions, firecrawlSearchResponse, firecrawlWebProvider } from "./firecrawl.ts";
+
+afterEach(() => vi.unstubAllGlobals());
 
 // Time-range filters and page failures have provider-specific semantics independent of HTTP success.
 describe("Firecrawl search and scrape contracts", () => {
@@ -35,5 +37,21 @@ describe("Firecrawl search and scrape contracts", () => {
     expect(result.documents[0]).toMatchObject({ url: "https://page.test/final", content: [{ kind: "body", format: "markdown", text: "# Body" }] });
     expect(result.hints).toMatchObject([{ parameter: "query", code: "unsupported_parameter" }]);
     expect(result.usage).toBeUndefined();
+  });
+
+  it("omits authorization for keyless requests and still uses the saved key when configured", async () => {
+    const transport = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ success: true, data: { markdown: "# Page" } }))
+      .mockResolvedValueOnce(Response.json({ success: true, data: { web: [] } }));
+    vi.stubGlobal("fetch", transport);
+    const options = { signal: new AbortController().signal };
+
+    const keyless = firecrawlWebProvider.create({ settings: {} });
+    await keyless.fetch!({ url: "https://page.test/" }, options);
+    const authenticated = firecrawlWebProvider.create({ settings: { apiKey: "saved-key" } });
+    await authenticated.search!({ query: "test", maxResults: 5 }, options);
+
+    expect(transport.mock.calls.map(([, init]) => new Headers(init?.headers).get("Authorization")))
+      .toEqual([null, "Bearer saved-key"]);
   });
 });

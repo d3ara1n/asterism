@@ -29,14 +29,18 @@ describe("Tavily search and extraction contracts", () => {
     expect(result.hints).toEqual([{ code: "content_unavailable", message: "Content retrieval for https://blocked.test/ failed: Blocked" }]);
   });
 
-  it("retrieves the body separately and preserves both requests' content and usage", async () => {
+  it("uses keyless access for both body and focused extraction and preserves both results", async () => {
     const requests: Record<string, unknown>[] = [];
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (_input, init) => {
+      const headers = new Headers(init?.headers);
+      if (headers.has("Authorization") || headers.get("X-Tavily-Access-Mode") !== "keyless") {
+        return reply({ detail: "Missing keyless access header or unexpected credentials" }, 401);
+      }
       const body = JSON.parse(String(init?.body)); requests.push(body);
       return reply(body.query ? { request_id: "excerpts-1", usage: { credits: 1 }, results: [{ url: "https://page.test/", raw_content: "Focused chunk", source: "ranked" }] }
         : { request_id: "body-1", usage: { credits: 1 }, results: [{ url: "https://page.test/", raw_content: "# Full body" }] });
     }));
-    const provider = tavilyWebProvider.create({ settings: { apiKey: "test", searchDepth: "basic", extractDepth: "advanced" } });
+    const provider = tavilyWebProvider.create({ settings: { extractDepth: "advanced" } });
     const result = await provider.fetch!({ url: "https://page.test/", query: "focus", maxCharacters: 4 }, { signal: new AbortController().signal });
     expect(requests).toEqual([
       { urls: ["https://page.test/"], format: "markdown", extract_depth: "advanced", include_usage: true },

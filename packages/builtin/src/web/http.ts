@@ -1,9 +1,9 @@
 import { WebError } from "@asterism-app/sdk/runtime";
 
 /** JSON transport for providers whose HTTP APIs expose cancellation through native fetch. */
-export async function postWebJson(provider: string, url: string, apiKey: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+export async function postWebJson(provider: string, url: string, headers: Readonly<Record<string, string>>, body: unknown, signal: AbortSignal): Promise<unknown> {
   const response = await fetch(url, {
-    method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
     body: JSON.stringify(body), signal,
   });
   const text = await response.text();

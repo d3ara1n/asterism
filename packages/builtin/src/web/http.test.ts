@@ -11,7 +11,7 @@ describe("Web HTTP errors and cancellation", () => {
       .mockResolvedValueOnce(new Response("Upstream unavailable", { status: 503 }))
       .mockResolvedValueOnce(reply({ error: { message: "Invalid count", code: "invalid_request_error" } }, 400))
       .mockResolvedValueOnce(new Response("not JSON")));
-    const request = () => postWebJson("Service", "https://provider.test/search", "test", {}, new AbortController().signal);
+    const request = () => postWebJson("Service", "https://provider.test/search", {}, {}, new AbortController().signal);
     await expect(request()).rejects.toMatchObject({ code: "request_failed", message: "Service request failed (HTTP 503): Upstream unavailable" });
     await expect(request()).rejects.toMatchObject({ code: "invalid_request", message: expect.stringContaining("invalid_request_error") });
     await expect(request()).rejects.toMatchObject({ code: "protocol", message: "Service returned invalid JSON." });
@@ -25,6 +25,6 @@ describe("Web HTTP errors and cancellation", () => {
       vi.spyOn(response, "text").mockImplementation(async () => { controller.abort(reason); throw reason; });
       return response;
     }));
-    await expect(postWebJson("Service", "https://provider.test/search", "test", {}, controller.signal)).rejects.toBe(reason);
+    await expect(postWebJson("Service", "https://provider.test/search", {}, {}, controller.signal)).rejects.toBe(reason);
   });
 });

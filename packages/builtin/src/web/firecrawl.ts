@@ -80,15 +80,17 @@ export function firecrawlFetchResponse(raw: unknown, requestedUrl: string, query
 
 export const firecrawlWebProvider: WebProviderDefinition = {
   id: "firecrawl", label: "Firecrawl", iconId: "firecrawl", search: true, fetch: true, urlPatterns: ["*"],
-  settings: [{ kind: "secret", key: "apiKey", label: messages.apiKey, required: true, helpUrl: "https://www.firecrawl.dev/app/api-keys" }],
+  settings: [{ kind: "secret", key: "apiKey", label: messages.apiKey, required: false,
+    description: messages.keylessApiKeyHint, helpUrl: "https://www.firecrawl.dev/app/api-keys" }],
   create({ settings }) {
+    const headers: Record<string, string> = settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {};
     return {
       async search(request, { signal }) {
         const { options, hints } = firecrawlSearchOptions(request);
-        return firecrawlSearchResponse(await postWebJson("Firecrawl", `${BASE_URL}/search`, settings.apiKey!, options, signal), hints);
+        return firecrawlSearchResponse(await postWebJson("Firecrawl", `${BASE_URL}/search`, headers, options, signal), hints);
       },
       async fetch(request, { signal }) {
-        return firecrawlFetchResponse(await postWebJson("Firecrawl", `${BASE_URL}/scrape`, settings.apiKey!, {
+        return firecrawlFetchResponse(await postWebJson("Firecrawl", `${BASE_URL}/scrape`, headers, {
           url: request.url, formats: ["markdown"], onlyMainContent: true,
         }, signal), request.url, request.query);
       },

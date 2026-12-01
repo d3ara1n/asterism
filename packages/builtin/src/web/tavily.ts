@@ -65,7 +65,8 @@ export function tavilyResponse(raw: unknown, mode: "search" | "body" | "excerpt"
 export const tavilyWebProvider: WebProviderDefinition = {
   id: "tavily", label: "Tavily", iconId: "tavily", search: true, fetch: true, urlPatterns: ["*"],
   settings: [
-    { kind: "secret", key: "apiKey", label: messages.apiKey, required: true, helpUrl: "https://app.tavily.com" },
+    { kind: "secret", key: "apiKey", label: messages.apiKey, required: false,
+      description: messages.keylessApiKeyHint, helpUrl: "https://app.tavily.com" },
     { kind: "choice", key: "searchDepth", label: messages.tavilySearchDepth, description: messages.tavilySearchDepthHint, default: "basic", options: [
       { value: "basic", label: messages.tavilyBasic }, { value: "advanced", label: messages.tavilyAdvanced },
     ] },
@@ -74,18 +75,21 @@ export const tavilyWebProvider: WebProviderDefinition = {
     ] },
   ],
   create({ settings }) {
+    const headers: Record<string, string> = settings.apiKey
+      ? { Authorization: `Bearer ${settings.apiKey}` }
+      : { "X-Tavily-Access-Mode": "keyless" };
     return {
       async search(request, { signal }) {
         const { options, hints } = tavilySearchOptions(request, settings.searchDepth);
-        return tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/search`, settings.apiKey!, options, signal), "search", hints);
+        return tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/search`, headers, options, signal), "search", hints);
       },
       async fetch(request, { signal }) {
         const body = { urls: [request.url], format: "markdown", extract_depth: settings.extractDepth, include_usage: true };
-        const result = tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/extract`, settings.apiKey!, body, signal), "body");
+        const result = tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/extract`, headers, body, signal), "body");
         if (!result.documents.some(document => document.content.some(part => part.kind === "body" && part.text.trim())))
           throw new WebError("request_failed", result.hints.map(hint => hint.message).join("\n") || "Tavily returned no page body for this URL.");
         if (request.query) {
-          const focused = tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/extract`, settings.apiKey!, { ...body, query: request.query }, signal), "excerpt");
+          const focused = tavilyResponse(await postWebJson("Tavily", `${BASE_URL}/extract`, headers, { ...body, query: request.query }, signal), "excerpt");
           for (const document of focused.documents) {
             const target = result.documents.find(item => item.url === document.url);
             if (target) {

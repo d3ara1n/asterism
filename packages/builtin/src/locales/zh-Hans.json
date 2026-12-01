@@ -666,6 +666,7 @@
   "web.results": "{count, plural, other {# 条结果}}",
   "web.settings.apiKey": "API 密钥",
   "web.settings.keenable.apiKeyHint": "留空时使用 Keenable 的公开接口，调用限额较低。",
+  "web.settings.keylessApiKeyHint": "留空即可免密钥使用，但调用限额较低。",
   "web.settings.tavily.searchDepth": "搜索深度",
   "web.settings.tavily.searchDepthHint": "高级搜索获取更相关的摘录，消耗更多积分。",
   "web.settings.tavily.extractDepth": "提取深度",

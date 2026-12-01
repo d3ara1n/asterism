@@ -61,13 +61,14 @@ export const deepseekWebProvider: WebProviderDefinition = {
   id: "deepseek", label: "DeepSeek", iconId: "deepseek", search: true, fetch: true, urlPatterns: ["*"],
   settings: [{ kind: "secret", key: "apiKey", label: messages.apiKey, required: true, helpUrl: "https://platform.deepseek.com/api_keys" }],
   create({ settings }) {
+    const headers = { Authorization: `Bearer ${settings.apiKey}` };
     return {
       async search(request, { signal }) {
         const { options, hints } = deepseekSearchOptions(request);
-        return deepseekSearchResponse(await postWebJson("DeepSeek", `${BASE_URL}/search`, settings.apiKey!, options, signal), hints);
+        return deepseekSearchResponse(await postWebJson("DeepSeek", `${BASE_URL}/search`, headers, options, signal), hints);
       },
       async fetch(request, { signal }) {
-        return deepseekFetchResponse(await postWebJson("DeepSeek", `${BASE_URL}/fetch`, settings.apiKey!, { url: request.url }, signal), request.url, request.query);
+        return deepseekFetchResponse(await postWebJson("DeepSeek", `${BASE_URL}/fetch`, headers, { url: request.url }, signal), request.url, request.query);
       },
     };
   },
