@@ -1,4 +1,4 @@
-import { localeSchema } from "@asterism-app/sdk/contracts";
+import { localeSchema, uiTextSchema } from "@asterism-app/sdk/contracts";
 import { parse } from "@formatjs/icu-messageformat-parser";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
@@ -15,6 +15,7 @@ interface Group {
   owner: string;
   root: string;
   files: string[];
+  manifest?: string;
   catalogs: Record<string, string>;
   complete: boolean;
 }
@@ -32,12 +33,14 @@ function files(root: string): string[] {
 function groups(packageRoot?: string): Group[] {
   if (packageRoot) {
     const root = resolve(packageRoot);
-    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const manifest = join(root, "package.json");
+    const pkg = JSON.parse(readFileSync(manifest, "utf8"));
     if (typeof pkg.asterism?.id !== "string") throw new Error("The package requires an Asterism identity.");
     return [{
       owner: pkg.asterism.id,
       root,
       files: files(root),
+      manifest,
       catalogs: pkg.asterism.i18n?.catalogs ?? {},
       complete: false
     }];
@@ -54,6 +57,7 @@ function groups(packageRoot?: string): Group[] {
     owner: "asterism.builtin",
     root: project,
     files: files(join(project, "packages/builtin/src")),
+    manifest: join(project, "packages/builtin/package.json"),
     catalogs: {
       "zh-Hans": "packages/builtin/src/locales/zh-Hans.json"
     },
@@ -71,6 +75,18 @@ export function extractMessages(paths: readonly string[], scratch: string): Reco
     "--out-file", output, "--throws", "--id-interpolation-pattern", "__missing_explicit_id__[sha512:contenthash:base64:6]",
   ], { cwd: project, stdio: ["ignore", "pipe", "pipe"] });
   return JSON.parse(readFileSync(output, "utf8"));
+}
+
+/** Manifest labels are used before plugin code loads and are translation sources in their own right. */
+function manifestMessages(file: string, owner: string): [string, Source][] {
+  const { asterism } = JSON.parse(readFileSync(file, "utf8"));
+  return [asterism?.displayName, asterism?.description].flatMap(raw => {
+    if (raw === undefined) return [];
+    const text = uiTextSchema.parse(raw);
+    if (typeof text === "string" || text.owner !== owner) return [];
+    const { id, defaultMessage, description } = text;
+    return [[id, { defaultMessage, description }]];
+  });
 }
 
 function inside(root: string, file: string) {
@@ -106,18 +122,23 @@ export function run(mode: string, packageRoot?: string): void {
   const scratch = mkdtempSync(join(project, ".i18n-check-"));
   try {
     for (const group of groups(packageRoot)) {
-      // Extract and compare per file so aggregate output cannot overwrite duplicate IDs and hide inconsistent default copy.
       const source: Record<string, Source> = {};
+      const add = (id: string, message: Source, file: string) => {
+        if (id.startsWith("__missing_explicit_id__") || !message.defaultMessage?.trim()) throw new Error(`A stable ID and default message are required: ${file}.`);
+        if (!packageRoot && !/^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+$/u.test(id))
+          throw new Error(`Repository message IDs require dot-separated lowerCamelCase semantic segments: ${group.owner}/${id} (${file}).`);
+        parse(message.defaultMessage);
+        const previous = source[id];
+        if (previous && (previous.defaultMessage !== message.defaultMessage || previous.description !== message.description))
+          throw new Error(`Conflicting declaration: ${group.owner}/${id}.`);
+        source[id] = message;
+      };
+      if (group.manifest)
+        for (const [id, message] of manifestMessages(group.manifest, group.owner)) add(id, message, group.manifest);
+      // Extract per file so aggregate output cannot hide conflicting declarations.
       for (const file of group.files.filter(path => /\bdefineMessages\s*\(/u.test(readFileSync(path, "utf8")))) {
         const declarations = extractMessages([file], scratch);
-        for (const [id, message] of Object.entries(declarations)) {
-          if (id.startsWith("__missing_explicit_id__") || !message.defaultMessage?.trim()) throw new Error(`A stable ID and default message are required: ${file}.`);
-          if (!packageRoot && !/^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+$/u.test(id))
-            throw new Error(`Repository message IDs require dot-separated lowerCamelCase semantic segments: ${group.owner}/${id} (${file}).`);
-          parse(message.defaultMessage);
-          if (source[id] && JSON.stringify(source[id]) !== JSON.stringify(message)) throw new Error(`Conflicting declaration: ${group.owner}/${id}.`);
-          source[id] = message;
-        }
+        for (const [id, message] of Object.entries(declarations)) add(id, message, file);
       }
       if (mode === "extract") {
         const output = join(group.root, ".i18n", `${group.owner}.json`);

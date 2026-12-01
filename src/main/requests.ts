@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { applicationBrand } from "../shared/application.ts";
-import { protocolVersion, runtimeMessageSchema, type Command, type CommandResult } from "../shared/contracts.ts";
+import { responseSchema, type Command, type CommandResult } from "../shared/contracts.ts";
 
 /** Workspace requests on the main-process control channel; send once, wait without a deadline, and never replay potentially committed commands after disconnect. */
 export class RuntimeRequests {
@@ -12,13 +12,13 @@ export class RuntimeRequests {
     return new Promise(resolve => {
       const id = randomUUID();
       this.pending.set(id, resolve);
-      try { this.send({ version: protocolVersion, id, command }); }
+      try { this.send({ id, command }); }
       catch { this.close(`The task runtime disconnected. Restart ${applicationBrand.en} before retrying.`); }
     });
   }
   receive(raw: unknown): void {
-    const parsed = runtimeMessageSchema.safeParse(raw);
-    if (!parsed.success || parsed.data.kind !== "response") return;
+    const parsed = responseSchema.safeParse(raw);
+    if (!parsed.success) return;
     const resolve = this.pending.get(parsed.data.id);
     if (!resolve) return;
     this.pending.delete(parsed.data.id); resolve(parsed.data.result);

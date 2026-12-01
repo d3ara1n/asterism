@@ -65,7 +65,7 @@ function RetiringObject({ data }: { data: ObjectNodeType["data"] }) {
 }
 
 /**
- * Card content: the workbench owns the frame, and modules provide content through versioned projections; raw data remains viewable when a module is missing.
+ * Card content: the workbench owns the frame, and modules provide content through projections; raw data remains viewable when a module is missing.
  * While the object's island is open, content lives there; the card retains view actions and shows only a notice in its content area.
  *
  * Receives only id/data/selected, so the default memo shallow comparison prevents rerenders during dragging;

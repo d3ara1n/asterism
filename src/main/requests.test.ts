@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { RuntimeRequests } from "./requests.ts";
-import { protocolVersion } from "../shared/contracts.ts";
 
 // Main-process control contract: workspace requests such as exit confirmation pair by identity, settle on disconnect, and are never replayed.
 describe("Main-process workspace request lifetime", () => {
@@ -8,8 +7,8 @@ describe("Main-process workspace request lifetime", () => {
     const sent: { id: string }[] = [];
     const requests = new RuntimeRequests(message => sent.push(message as { id: string }));
     const pending = requests.execute({ type: "workspace.read" });
-    requests.receive({ kind: "response", version: protocolVersion, id: crypto.randomUUID(), result: { ok: false, error: { code: "other", message: "Other." } } });
-    requests.receive({ kind: "response", version: protocolVersion, id: sent[0]!.id, result: { ok: false, error: { code: "not_found", message: "Missing task." } } });
+    requests.receive({ kind: "response", id: crypto.randomUUID(), result: { ok: false, error: { code: "other", message: "Other." } } });
+    requests.receive({ kind: "response", id: sent[0]!.id, result: { ok: false, error: { code: "not_found", message: "Missing task." } } });
     expect(await pending).toEqual({ ok: false, error: { code: "not_found", message: "Missing task." } });
     requests.close();
   });

@@ -3,8 +3,7 @@ import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { ConfigurationError } from "../configuration/errors.ts";
 import { SessionError } from "../session/tree.ts";
 import type { ConnectionService, ConnectionServices } from "../shared/connection.ts";
-import type { CommandResult, RuntimeMessage } from "../shared/contracts.ts";
-import { protocolVersion, requestSchema } from "../shared/contracts.ts";
+import { requestSchema, type CommandResult, type RuntimeMessage } from "../shared/contracts.ts";
 import type { ConfigurationResult } from "../shared/configuration.ts";
 import type { ContentResult } from "../shared/content.ts";
 import type { PluginConfigurationResult } from "../shared/plugin-configuration.ts";
@@ -95,5 +94,5 @@ export async function serve(service: ApplicationService, name: ConnectionService
 export function dispatch(service: ApplicationService, raw: unknown): RuntimeMessage | null {
   const request = requestSchema.safeParse(raw);
   if (!request.success) return null;
-  return { kind: "response", version: protocolVersion, id: request.data.id, result: serveWorkspace(service, request.data.command) };
+  return { kind: "response", id: request.data.id, result: serveWorkspace(service, request.data.command) };
 }

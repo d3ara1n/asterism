@@ -39,7 +39,7 @@ export const applicationDataPaths: readonly DataPath[] = [
   { path: join(applicationStorage.contentDirectory, applicationStorage.sealedContentDirectory), link: true },
 ];
 
-/** Main-process preferences are flat electron-store documents with `version` in defaults. */
+/** Preference version 1 has no migration steps. Give a store its own version and migration when its saved format first changes incompatibly. */
 function preferenceStorage(root: string, name: string): StorageDefinition {
   return jsonStorage({ id: name, file: join(root, `${name}.json`), version: preferenceVersion, migrations: {} });
 }

@@ -1,12 +1,5 @@
 import type { CreationEntry, DropAccepts, DropItem } from "@asterism-app/sdk/renderer";
 
-/**
- * Pure drag-and-drop arbitration logic: declarative matching, candidate sets, and routing memory keys.
- * Memory keys are normalized and versioned by the host, using the first available discriminator in fixed priority order (extension > MIME > URL scheme > category),
- * independently of candidate assembly order.
- */
-export const routeKeyVersion = 1;
-
 /** Only coarse categories are readable during hover; the complete snapshot is available after drop. */
 export type DragKind = "file" | "url" | "text";
 export type DropStatus = "disabled" | "supported" | "unsupported";
@@ -72,7 +65,8 @@ export function canDropKind(entries: readonly CreationEntry[], kind: DragKind): 
 
 /** Normalized routing memory key; use the most specific discriminator for a given payload. */
 export function routeKey(item: DropItem): string {
-  const prefix = `creation-route/v${routeKeyVersion}/drop`;
+  // Keep the existing namespace so saved choices remain readable.
+  const prefix = "creation-route/v1/drop";
   switch (item.kind) {
     case "file": {
       if (item.directory) return `${prefix}:file/directory`;

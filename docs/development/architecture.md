@@ -156,7 +156,7 @@ Recovery points cover application data, including locally stored credentials and
 
 ## Direct runtime transport
 
-Main transfers a MessagePort between the renderer and runtime. Business requests and updates use that direct connection; main retains startup, supervision, and shutdown traffic.
+Main transfers a MessagePort between the renderer and runtime. Business requests and updates use that direct connection; main retains startup, supervision, and shutdown traffic. Both processes ship in the same application build and share the current control-message schema without a separate protocol version.
 
 On macOS, closing the window destroys its renderer and disconnects its transport while main and the runtime keep running. Dock activation or relaunching the running application recreates the window and connects it to current runtime state. Unsaved frontend edits require confirmation before the renderer unloads. Explicit application quit stops the runtime through the normal shutdown flow. On Windows and Linux, closing the window initiates application quit.
 

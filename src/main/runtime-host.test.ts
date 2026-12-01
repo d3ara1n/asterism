@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import type { MessagePortMain } from "electron";
-import { protocolVersion } from "../shared/contracts.ts";
 import { RuntimeHost } from "./runtime-host.ts";
 
 const { fork } = vi.hoisted(() => ({ fork: vi.fn() }));
@@ -29,7 +28,7 @@ it("rejects direct port handoff before readiness and transfers it to the task pr
     const ready = host.start("unused-runtime.js", root, [], join(root, "startup.json"));
     expect(host.connect("a", port)).toBe(false);
     expect(child.postMessage).not.toHaveBeenCalled();
-    child.emit("message", { kind: "ready", version: protocolVersion });
+    child.emit("message", { kind: "ready" });
     await ready;
     expect(host.connect("a", port)).toBe(true);
     expect(child.postMessage).toHaveBeenLastCalledWith({ kind: "connection.open", id: "a" }, [port]);
@@ -54,7 +53,7 @@ it("rejects failed runtime cleanup, reports the dead child unavailable, and lets
       [],
       join(root, "startup.json"),
     );
-    child.emit("message", { kind: "ready", version: protocolVersion });
+    child.emit("message", { kind: "ready" });
     await ready;
     const stopped = host.stop();
     const rejected = expect(stopped).rejects.toThrow(

@@ -1,6 +1,6 @@
 import { ApplicationService } from "./service.ts";
 import { dispatch } from "./dispatch.ts";
-import { protocolVersion, systemResumeMessage } from "../shared/contracts.ts";
+import { systemResumeMessage } from "../shared/contracts.ts";
 import { SystemResumed } from "@asterism-app/sdk/contracts";
 import { importPackages, packageCandidates, runtimeDependencies, rendererImportMap } from "../plugins/packages.ts";
 import { readPluginBuild } from "../plugins/artifacts.ts";
@@ -94,7 +94,7 @@ try {
     if (response) port.postMessage(response);
   });
   console.info(`Task runtime initialization completed in ${Math.round(performance.now() - started)} ms.`);
-  port.postMessage({ kind: "ready", version: protocolVersion });
+  port.postMessage({ kind: "ready" });
 } catch (error) {
   proxy.close();
   await network.close();

@@ -49,7 +49,6 @@ export const pluginEntrySchema = z.strictObject({
 });
 export type PluginEntry = z.infer<typeof pluginEntrySchema>;
 
-export const protocolVersion = 18;
 export const systemResumeMessage = "system.resume";
 export const statusChannel = coreChannel("runtime-status");
 export const pickDirectoryChannel = coreChannel("pick-directory");
@@ -108,12 +107,12 @@ export const resultSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(false), error: errorSchema }),
 ]);
 export type CommandResult = z.infer<typeof resultSchema>;
-export const requestSchema = z.strictObject({ version: z.literal(protocolVersion), id, command: z.unknown() });
-export const responseSchema = z.strictObject({ version: z.literal(protocolVersion), id, result: resultSchema });
+export const requestSchema = z.strictObject({ id, command: z.unknown() });
+export const responseSchema = z.strictObject({ kind: z.literal("response"), id, result: resultSchema });
 export const runtimeMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("startup"), stage: startupStageSchema, detail: z.string().optional() }),
-  z.strictObject({ kind: z.literal("ready"), version: z.literal(protocolVersion) }),
-  z.strictObject({ kind: z.literal("response"), ...responseSchema.shape }),
+  z.strictObject({ kind: z.literal("ready") }),
+  responseSchema,
   // reason identifies startup failure categories and main selects prompts accordingly; extend categories when migration lands without changing message shapes.
   z.strictObject({ kind: z.literal("fatal"), message: z.string(), reason: z.enum(["database_version", "unknown"]), directory: z.string().optional() }),
 ]);
