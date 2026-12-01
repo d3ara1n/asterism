@@ -1,5 +1,5 @@
 import { webCard } from "../shared/card-appearance.ts";
-import { defineModule, implementResource, implementCreation, implementTool, type CallResult } from "@asterism-app/sdk/runtime";
+import { defineModule, implementResource, implementCreation, implementTool, type CallResult, type ExternalUsageRecord } from "@asterism-app/sdk/runtime";
 import type { Json, ResourceRef, WebFetchResult, WebSearchResult } from "@asterism-app/sdk/contracts";
 import { WebResource, CreateWeb, WebView, WebSearch, WebFetch } from "./contract.ts";
 import { exaWebProvider } from "./exa.ts";
@@ -31,7 +31,7 @@ export default defineModule(plugin => {
     sessions.set(sessionId, change(sessions.get(sessionId) ?? emptyWebStats()));
     notify(sessionId);
   };
-  /** Records duration, outcome, and reported cost for one request; recording does not affect the tool result. */
+  /** Records each request's duration, outcome, successful provider, and any reported monetary cost. */
   async function tracked<T extends WebSearchResult | WebFetchResult>(sessionId: string, kind: WebRequestKind, subject: string,
     work: () => Promise<T>, signal: AbortSignal): Promise<CallResult<T>> {
     const started = performance.now();
@@ -42,19 +42,16 @@ export default defineModule(plugin => {
     const status = outcome.kind === "succeeded" ? "succeeded" : outcome.kind === "cancelled" ? "cancelled" : "failed";
     const costs = outcome.kind === "succeeded" ? costOf(outcome.data.usage) : [];
     update(sessionId, stats => finishRequest(stats, { kind, subject, outcome: status, at, durationMs, cost: costs }));
-    const provider = outcome.kind === "succeeded" ? outcome.data.provider : undefined;
+    const usageRecord: ExternalUsageRecord = {
+      category: `web.${kind}`, provider: outcome.kind === "succeeded" ? outcome.data.provider : undefined,
+      sessionId, quantity: 1, unit: "request", outcome: status, durationMs, recordedAt: at,
+    };
     if (costs.length) {
       for (const item of costs) {
-        plugin.telemetry.recordExternalUsage({
-          category: `web.${kind}`, provider, sessionId, quantity: 1, unit: "request",
-          currency: item.currency, amount: item.amount, outcome: status, durationMs, recordedAt: at,
-        });
+        plugin.telemetry.recordExternalUsage({ ...usageRecord, currency: item.currency, amount: item.amount });
       }
     } else {
-      plugin.telemetry.recordExternalUsage({
-        category: `web.${kind}`, provider, sessionId, quantity: 1, unit: "request",
-        outcome: status, durationMs, recordedAt: at,
-      });
+      plugin.telemetry.recordExternalUsage(usageRecord);
     }
     return outcome;
   }
