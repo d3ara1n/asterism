@@ -84,8 +84,8 @@ Shells, floating surfaces, and controls keep their own edges, as described above
 | --- | --- |
 | Light sheet edge in the dark scheme | A raised sheet where a shadow does not read |
 | Ring or border in the ring tone | Keyboard focus, the focused island, dock, or tray, or an executing tool call that requested the user's attention |
-| Moving dashed outline | Only for a tool call whose input is being filled or is ready to run |
-| Still gray dashed outline | A block excluded from model continuation even if its own generation finished |
+| Moving dashed outline in the ring tone | Only for a tool call whose input is being filled or is ready to run |
+| Still dashed outline in the neutral border tone | A block excluded from model continuation without a generation failure; the outline does not change the fill |
 | Still red dashed outline | A block excluded from model continuation because its own generation failed |
 | Red line on a faint red tone | A standalone incident with its own diagnostic |
 | Dashed target with an accent tint | Where a drop will land |

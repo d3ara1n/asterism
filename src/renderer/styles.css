@@ -277,8 +277,8 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 /* Geometry is set through CSS so the outline follows the block size and the shared radius. */
 .block-state[data-outset] { inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
 .block-state rect { x: 0.5px; y: 0.5px; width: calc(100% - 1px); height: calc(100% - 1px); rx: calc(var(--radius) - 0.5px); fill: none; stroke-width: 1; }
-.block-state[data-state="forming"] rect, .block-state[data-state="phantom"] rect { stroke: var(--ring); stroke-dasharray: 4 4; }
-.block-state[data-state="forming"] rect { animation: block-state-trace 0.8s linear infinite; }
+.block-state[data-state="forming"] rect { stroke: var(--ring); stroke-dasharray: 4 4; animation: block-state-trace 0.8s linear infinite; }
+.block-state[data-state="phantom"] rect { stroke: var(--border); stroke-dasharray: 4 4; }
 .block-state[data-state="generation-error"] rect { stroke: var(--destructive); stroke-dasharray: 4 4; }
 .block-state[data-state="incident"] rect { stroke: var(--destructive); }
 /* A block waiting for the user, such as an executing tool that requested attention: a solid ring-tone line, as on a focused tray. */
