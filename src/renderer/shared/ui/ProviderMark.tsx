@@ -7,6 +7,7 @@ import fireworks from "@lobehub/icons-static-svg/icons/fireworks.svg?url";
 import huggingface from "@lobehub/icons-static-svg/icons/huggingface-color.svg?url";
 import kilocode from "@lobehub/icons-static-svg/icons/kilocode.svg?url";
 import kimi from "@lobehub/icons-static-svg/icons/kimi.svg?url";
+import meta from "@lobehub/icons-static-svg/icons/meta-color.svg?url";
 import minimax from "@lobehub/icons-static-svg/icons/minimax-color.svg?url";
 import mistral from "@lobehub/icons-static-svg/icons/mistral-color.svg?url";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg?url";
@@ -39,6 +40,7 @@ const providerIcons = new Map(Object.entries({
   huggingface: { src: huggingface },
   kilocode: { src: kilocode, mono: true },
   kimi: { src: kimi, mono: true },
+  meta: { src: meta },
   minimax: { src: minimax },
   mistral: { src: mistral },
   openai: { src: openai, mono: true },

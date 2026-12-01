@@ -146,6 +146,13 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
     verifiedOn: "2026-10-14", keywords: ["grok"],
   },
   {
+    id: "meta", name: "Meta Model API", iconId: "meta", billing: "usage",
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.meta.ai/v1", auth: "api_key", compatibility: [] },
+    keyUrl: "https://dev.meta.ai/",
+    sources: ["https://dev.meta.ai/docs/quickstart", "https://dev.meta.ai/docs/protocols/responses", "https://dev.meta.ai/docs/tool-calling"],
+    verifiedOn: "2026-12-01", keywords: ["meta", "muse", "spark", "wonder", "ember"],
+  },
+  {
     id: "openrouter", name: "OpenRouter", iconId: "openrouter", billing: "usage",
     connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://openrouter.ai/api/v1", auth: "api_key", compatibility: [], usage: "openrouter" },
     keyUrl: "https://openrouter.ai/settings/keys",
