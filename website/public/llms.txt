@@ -1,6 +1,6 @@
 # Asterism
 
-> Asterism is a free, open-source (MIT) desktop workbench for working with AI agents on macOS, Windows, and Linux. Agents and the resources they work with share one canvas per session; directed links decide what each agent can reach, and every turn is kept in a local, branchable history tree. Users bring their own model providers.
+> Asterism is a free, open-source (MIT) desktop agent environment for macOS, Windows, and Linux. Users connect their own model providers and create agents directly on a canvas alongside files, notes, terminals, and tools. Directed links decide what each agent can access. Several agents can share materials and hand off tasks in the same session while keeping separate conversations. Session history is stored locally and can be branched.
 
 ## Overview
 

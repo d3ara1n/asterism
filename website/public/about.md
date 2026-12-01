@@ -1,20 +1,20 @@
-# Asterism: a desktop workbench for working with agents
+# Asterism: a desktop agent environment
 
-Updated 2026-11-30
+Updated 2026-12-01
 
-Asterism is a desktop application for doing real work with AI agents. Instead of a single chat thread, each piece of work gets a session: a canvas where agents and the things they work with, such as folders on disk, notes, terminals, web search, MCP tools, and chat bridges, sit side by side as cards. Directed links between those cards decide what each agent can reach. Every turn is recorded in a history tree that can be browsed and branched from any point.
+Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource available to a particular agent, so two agents can share a note without having the same conversation or access to all the same tools. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
-Current builds run on macOS (Apple Silicon), Windows (x64), and Linux (x86_64). It is free and open source under the MIT license, needs no account, keeps its data on the local machine, and talks directly to the model providers the user configures. The interface is localizable; English and Chinese are available today, and plugins can ship their own translations.
+Current builds run on macOS (Apple Silicon), Windows (x64), and Linux (x86_64). Asterism is free and open source under the MIT license. It doesn't require an Asterism account, stores session data locally, and connects directly to the model providers you configure. English and Chinese are available today, and plugins can ship their own translations.
 
 This article explains what Asterism is, how working in it feels, what it includes, where its boundaries are, and who it suits. Links at the end lead to the source code, the full manual, and the downloads.
 
 ## The idea in one paragraph
 
-Most AI tools are organized around a conversation: one thread, one model context, and whatever the tool decides to give that context. Asterism is organized around the work itself. A session holds the objects a task involves, and the person arranging the session decides which agent can see which object. Agents become one kind of object among others, which makes it natural to run several of them with separate contexts and responsibilities, let them hand work to each other, and still see exactly who had access to what. The name refers to a recognizable pattern of stars: objects become meaningful through how a person arranges them.
+Asterism is organized around a piece of work, which might need one conversation or several. You create agents in Asterism using the model providers you configure, without installing or launching a separate agent CLI. Add a terminal whenever you want a shell that you and an agent can use together. It sits on the canvas like a folder or a note, ready to link to whichever agent needs it. The name refers to a recognizable pattern of stars: objects become meaningful through how a person arranges them.
 
 ## How working in Asterism feels
 
-A typical session starts from the home screen by choosing an agent role, such as a general assistant or a reviewer, and sending the first message; there is no model to pick. The user adds the material the task needs, for example a project folder and a note holding the brief, and draws links from those cards to the agent. The agent now has tools for reading and editing those files and that note, and nothing else. A terminal can be added and shared, so the user and the agent type into the same live shell. When a second perspective helps, a second agent joins the canvas with its own role and its own links, and the two can message each other along links the user draws.
+Suppose you're preparing a release. Start with one agent and link it to the project folder and a note with the release brief. If you want a separate review, add a second agent to the same canvas and link the materials you want it to see. The writer can then send the reviewer a draft through an agent link, and the reviewer can send feedback over a link of its own. They share the materials you give them, but each conversation follows its own task.
 
 While agents work, the canvas shows which objects are busy, which agent needs attention, and which tool call touched which object. Tool calls expand inline in the conversation for inspection. If an approach turns out wrong, the user opens History, picks an earlier turn, and continues from there. The earlier path stays intact as another branch, and the session's cards and links return to how they were at that point.
 

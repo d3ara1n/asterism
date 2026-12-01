@@ -181,9 +181,9 @@ const basePlatforms = {
 export const content: Record<Locale, Content> = {
   en: {
     htmlLang: "en",
-    title: "Asterism — a desktop workbench for agents",
+    title: "Asterism — The Desktop Agent Environment",
     description:
-      "Organize agents, files, terminals, and services on one desktop workbench. Explicit links decide access, and work history stays inspectable as a tree.",
+      "Asterism brings agents, files, terminals, and tools onto one desktop canvas. Choose what each agent can access, share materials, and hand off work.",
     skipToContent: "Skip to content",
     nav: {
       source: "GitHub",
@@ -191,9 +191,9 @@ export const content: Record<Locale, Content> = {
       switchName: "中文",
     },
     hero: {
-      lede: "A desktop workbench for working with agents.",
+      lede: "A desktop environment for you and your agents.",
       sublede:
-        "Agents, files, terminals, and services share one canvas. Links decide what each agent can reach, and history keeps every turn.",
+        "Put agents, files, notes, and tools on one canvas. Start with one agent and bring in another when it helps to split the work. They can share materials and hand off tasks while keeping their own conversations.",
       download: "Download",
       source: "View source",
     },
@@ -373,9 +373,9 @@ export const content: Record<Locale, Content> = {
   },
   zh: {
     htmlLang: "zh-CN",
-    title: "Asterism — 智能体桌面工作台",
+    title: "Asterism — 智能体桌面工作环境",
     description:
-      "在同一张桌面工作台上组织智能体、文件、终端与外部服务。显式链接决定访问边界，会话历史以树状结构完整留存。",
+      "Asterism 把智能体、文件、终端和工具放在同一张桌面画布上。你可以决定每个智能体能访问哪些资源，让它们共用材料、分工协作。",
     skipToContent: "跳至正文",
     nav: {
       source: "GitHub",
@@ -383,8 +383,8 @@ export const content: Record<Locale, Content> = {
       switchName: "EN",
     },
     hero: {
-      lede: "面向智能体的桌面工作台。",
-      sublede: "智能体、文件、终端与外部服务同在一张画布上。链接决定各自能触及什么，历史保留每一轮推进。",
+      lede: "你和智能体一起工作的桌面环境。",
+      sublede: "在同一张画布上，把文件、笔记和工具连给智能体。一个智能体就能开始工作，需要分工时再加一个。它们可以共用材料、互相交接，也各有自己的对话。",
       download: "下载应用",
       source: "查看源码",
     },
