@@ -5,6 +5,7 @@ import { createKimiUsage, parseKimiQuota } from "./kimi.ts";
 import { createOpenCodeUsage, parseOpenCodeQuota } from "./opencode.ts";
 import { createMoonshotUsage, parseMoonshotBalance } from "./moonshot.ts";
 import { createOpenRouterUsage, parseOpenRouterKey } from "./openrouter.ts";
+import { parseStepFunBalance, parseStepFunPlan } from "./stepfun.ts";
 
 const deepseek = { is_available: true, balance_infos: [
   { currency: "CNY", total_balance: "12.50", granted_balance: "2.50", topped_up_balance: "10.00" },
@@ -31,6 +32,19 @@ describe("built-in balance and plan queries", () => {
       { id: "balance-USD", remaining: -0.25, unit: { type: "currency", code: "USD" } },
     ]);
     expect(() => parseDeepSeekBalance({ balance_infos: [{ currency: "USD", total_balance: "" }] })).toThrow();
+  });
+  it("StepFun reports available balance rather than totals for deposits and vouchers", () => {
+    expect(usageItemsSchema.parse(parseStepFunBalance({ balance: 0, total_cash_balance: 0, total_voucher_balance: 26 })))
+      .toMatchObject([{ scope: "account", remaining: 0, unit: { type: "currency", code: "CNY" } }]);
+  });
+  it("Step Plan combines spendable buckets without treating expiry as a reset", () => {
+    const subscription = { type: "subscription", total: "1600000000", remaining: "0", resets_at_ms: null, expires_at_ms: 1769875200000 };
+    const topUp = { type: "topup", total: "400000000", remaining: "248000000", resets_at_ms: null, expires_at_ms: 1771113600000 };
+    expect(usageItemsSchema.parse(parseStepFunPlan({ schema_version: 1, quota: { credit_buckets: [subscription, topUp] } })))
+      .toMatchObject([{ scope: "plan", value: { type: "quantity", remaining: 248_000_000, limit: 2_000_000_000 }, window: { resetAt: null } }]);
+    expect(parseStepFunPlan({ schema_version: 1, quota: { credit_buckets: [] } })).toEqual([]);
+    expect(() => parseStepFunPlan({ schema_version: 1, quota: { credit_buckets: [{ ...subscription, remaining: "" }] } }))
+      .toThrow();
   });
   // Official Moonshot domestic and international documentation specifies CNY/USD respectively; responses carry no currency, and component balances must not be summed twice.
   it("Moonshot preserves currency and total available balance for the selected region and rejects business errors", () => {

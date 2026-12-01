@@ -43,6 +43,20 @@ function commandCodePreset(id: string, billing: "usage" | "subscription", protoc
   };
 }
 
+/** Both billing products use the same Responses endpoint but their API keys are not interchangeable. */
+function unisoundPreset(billing: "usage" | "subscription"): LanguageModelProviderPreset {
+  const subscription = billing === "subscription";
+  const platform = "https://maas.unisound.com";
+  return {
+    id: subscription ? "unisound-plan" : "unisound", name: "Unisound", billing,
+    ...(subscription && { plan: "U Plan" }),
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://maas-api.unisound.com/v1", auth: "api_key", compatibility: [] },
+    keyUrl: `${platform}/admin/${subscription ? "subscript" : "project/api-key"}`,
+    sources: [`${platform}/docs/toolAI/codex`, `${platform}/docs/api/text/responses-compatible`],
+    verifiedOn: "2026-12-01", keywords: ["unisound", "云知声", "u2", ...(subscription ? ["u plan", "token plan"] : [])],
+  };
+}
+
 export const languageModelProviderPresets: readonly LanguageModelProviderPreset[] = [
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
@@ -71,6 +85,24 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
     sources: ["https://api-docs.deepseek.com/guides/responses_api"],
     verifiedOn: "2026-10-14", keywords: ["深度求索"],
   },
+  {
+    id: "stepfun", name: "StepFun", iconId: "stepfun", billing: "usage",
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.stepfun.com/v1", auth: "api_key", usage: "stepfun",
+      compatibility: [{ id: "responsesReasoning", value: { content: "object", encryptedContent: false, summary: false } }] },
+    keyUrl: "https://platform.stepfun.com/interface-key",
+    sources: ["https://platform.stepfun.com/docs/zh/api-reference/responses/responses-create", "https://platform.stepfun.com/docs/zh/api-reference/accounts/get"],
+    verifiedOn: "2026-12-01", keywords: ["stepfun", "阶跃星辰"],
+  },
+  {
+    id: "stepfun-plan", name: "StepFun", iconId: "stepfun", billing: "subscription", plan: "Step Plan",
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.stepfun.com/step_plan/v1", auth: "api_key", usage: "stepfun-plan",
+      compatibility: [{ id: "responsesReasoning", value: { content: "object", encryptedContent: false, summary: false } }] },
+    keyUrl: "https://platform.stepfun.com/interface-key",
+    sources: ["https://platform.stepfun.com/docs/zh/step-plan/integrations/codex", "https://platform.stepfun.com/docs/zh/step-plan/usage"],
+    verifiedOn: "2026-12-01", keywords: ["stepfun", "阶跃星辰", "step plan", "token plan"],
+  },
+  unisoundPreset("usage"),
+  unisoundPreset("subscription"),
   {
     id: "xai", name: "xAI", iconId: "xai", billing: "usage",
     connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.x.ai/v1", auth: "api_key", compatibility: [], usage: "xai" },

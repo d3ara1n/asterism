@@ -16,6 +16,7 @@ export const usageMessages = builtin.messages("en", defineMessages({
   balance: { id: "usage.balance", defaultMessage: "Account balance" },
   keyBalance: { id: "usage.keyBalance", defaultMessage: "API key budget" },
   credits: { id: "usage.credits", defaultMessage: "credits" },
+  creditAllowance: { id: "usage.creditAllowance", defaultMessage: "Credit allowance" },
   planUnits: { id: "usage.planUnits", defaultMessage: "quota units" },
   window: { id: "usage.window", defaultMessage: "Quota window" },
   remaining: { id: "usage.remaining", defaultMessage: "{value} remaining" },

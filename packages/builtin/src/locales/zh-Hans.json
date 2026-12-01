@@ -242,6 +242,7 @@
   "usage.zhipu": "智谱 Coding Plan",
   "usage.balance": "账户余额",
   "usage.keyBalance": "API key 预算",
+  "usage.creditAllowance": "点数额度",
   "usage.credits": "点数",
   "usage.planUnits": "额度单位",
   "usage.window": "额度窗口",
