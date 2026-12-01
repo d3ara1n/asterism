@@ -75,6 +75,7 @@ describe("Resource script execution", () => {
       const outcome = {
         kind: "succeeded" as const, data: { value: 3, model: "Domain data" },
         model: [{ kind: "text" as const, text: "Selected view" }],
+        reports: [{ contract: { id: "test.report" }, data: "History only." }],
         resource: { id: "r", kind: "test", title: "Captured" }, startedAt: 1, finishedAt: 2,
         futureMetadata: "Private execution detail",
       };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { defineData, reference } from "@asterism-app/sdk/contracts";
+import { defineData, present, reference } from "@asterism-app/sdk/contracts";
 import { defineImplementation, defineResource, defineTool } from "@asterism-app/sdk/contracts";
 import type { Json, ToolOutcome } from "../shared/model.ts";
 import type { ToolModelOutput } from "@asterism-app/sdk/contracts";
@@ -39,7 +39,9 @@ describe("Tool output and completion", () => {
   // Without a declared projection, domain data shaped like model parts must not become file parts that bypass the tool's projection.
   it("undeclared projections send strings as text and other data as JSON text, never as model parts", () => {
     const partsLike = [{ kind: "file", content: { id: "x" } }];
-    expect(finishToolResult({ kind: "succeeded", data: partsLike }).model).toEqual([{ kind: "text", text: JSON.stringify(partsLike) }]);
+    const report = present(defineData("test.report", z.string()), "History only.");
+    const outcome = finishToolResult({ kind: "succeeded", data: partsLike, reports: [report] });
+    expect(outcome).toMatchObject({ reports: [report], model: [{ kind: "text", text: JSON.stringify(partsLike) }] });
     expect(finishToolResult({ kind: "succeeded", data: "plain" }).model).toEqual([{ kind: "text", text: "plain" }]);
   });
   it("previews only consult the captured catalog without preparation or execution; unknown resources and policy-excluded tools have no implementation identity", () => {

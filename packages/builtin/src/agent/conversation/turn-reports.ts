@@ -1,4 +1,4 @@
-import { agentChangeReportType, agentReportSchema, agentSentReportType,
+import { agentChangeReportType, AgentToolReport, agentSentReportType,
   type AgentChangeReport, type AgentReport } from "@asterism-app/builtin-api/contracts";
 import type { ModelBlock, RecordInfo } from "@asterism-app/sdk/contracts";
 import { sentPreview, type SentPreview } from "./sent-preview.ts";
@@ -21,10 +21,10 @@ export function turnReports(blocks: readonly { record: RecordInfo; block: ModelB
     ? [{ record, block, outcome: block.outcome }] : []).sort((a, b) => a.record.sequence - b.record.sequence);
   for (const { record, block, outcome } of calls) {
     if (outcome.kind !== "succeeded" && outcome.kind !== "partial") continue;
-    const { data, resource: target } = outcome;
-    if (!data || typeof data !== "object" || !("agentReports" in data) || !Array.isArray(data.agentReports)) continue;
-    for (const value of data.agentReports) {
-      const parsed = agentReportSchema.safeParse(value);
+    const { reports, resource: target } = outcome;
+    for (const entry of reports ?? []) {
+      if (entry.contract.id !== AgentToolReport.id) continue;
+      const parsed = AgentToolReport.schema.safeParse(entry.data);
       if (!parsed.success) continue;
       const report = parsed.data;
       const resource = report.resource ?? (target && {

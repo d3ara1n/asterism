@@ -1,4 +1,5 @@
 import { HeaderExcerpt, StreamingScrollArea, useI18n, useRendererTools, useRendererConfig } from "@asterism-app/sdk/renderer";
+import { toolCompletion } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
 import { TextCursorInput, Wrench } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -78,7 +79,7 @@ function ToolCallDetails({ node }: { node: ToolCallNode }) {
       : JSON.stringify({ tool: node.name, arguments: node.input?.value ?? null }, null, 2));
     // Raw result details stay reachable for every ending, including the error an unsuccessful outcome records.
     const result = outcome && outcome.model.every(part => part.kind === "text")
-      ? JSON.stringify(outcome.kind === "succeeded" || outcome.kind === "partial" ? outcome.data : outcome, null, 2) : null;
+      ? JSON.stringify(outcome.kind === "succeeded" || outcome.kind === "partial" ? outcome.data : toolCompletion(outcome), null, 2) : null;
     const model = outcome?.model.map(part => part.kind === "text" ? part.text : JSON.stringify(part, null, 2)) ?? [];
     return { call, result, model };
   }, [node.name, node.input, node.draft, outcome]);

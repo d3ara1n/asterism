@@ -6,7 +6,7 @@ import { z } from "zod";
 import { contentRefSchema, defineCreation, defineAction, defineRecord, defineImplementation, defineTool, pluginNamespace, thinkingLevels, type ContentRef, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin, defineModule, implementCreation, implementResource, implementPreparer, implementTool, type PluginContext, type PluginDefinition, type ObjectExecutor, type ToolSession, defineTopLevelTool, UsageQueryError } from "@asterism-app/sdk/runtime";
 import { agentCreations, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
-import { CreateAgent, ReadAgentCreations, SubmitAgentInput, ConfigureAgent, AgentTurnEnded, decodeExecution } from "@asterism-app/builtin-api/contracts";
+import { CreateAgent, ReadAgentCreations, SubmitAgentInput, ConfigureAgent, AgentTurnEnded, AgentToolReport, decodeExecution } from "@asterism-app/builtin-api/contracts";
 import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
 import { ConfigureAlarm, ConfigureTimer, ControlTimer, SetAlarmEnabled } from "../../packages/builtin/src/schedules/contract.ts";
 import { BuiltinApplicationService as ApplicationService, configureBuiltin } from "../../packages/builtin/src/testing.ts";
@@ -743,11 +743,10 @@ describe("Agent schedule controls", () => {
     await call("timer_pause");
     await f.session.invoke(ConfigureTimer, timer, { ...settings, durationSeconds: 7200 });
     const started = await call("timer_start");
-    expect(started).toMatchObject({ kind: "succeeded", data: { durationSeconds: 7200, agentReports: [{
-      type: "asterism.builtin/scheduled", message: "Review progress.", nextAt: expect.any(Number),
-    }] } });
-    expect(JSON.stringify(started.model)).not.toContain("agentReports");
-    expect((await call("timer_start")).data).not.toHaveProperty("agentReports");
+    expect(started).toMatchObject({ kind: "succeeded", data: { durationSeconds: 7200 }, reports: [{
+      contract: { id: AgentToolReport.id }, data: { type: "asterism.builtin/scheduled", message: "Review progress.", nextAt: expect.any(Number) },
+    }] });
+    expect(await call("timer_start")).not.toHaveProperty("reports");
     expect(await call("timer_reset")).toMatchObject({
       kind: "succeeded", data: { nextAt: null, remainingMs: 7_200_000 },
     });
@@ -780,10 +779,10 @@ describe("Agent schedule controls", () => {
     expect((await call("alarm_get")).data).toEqual(armed.data);
     expect(await call("alarm_disable")).toMatchObject({ kind: "succeeded", data: { enabled: false, nextAt: null } });
     await call("alarm_set", { ...settings, time: "08:30", message: "New review." });
-    expect(await call("alarm_enable")).toMatchObject({ kind: "succeeded", data: { enabled: true, time: "08:30", agentReports: [{
-      type: "asterism.builtin/scheduled", message: "New review.", nextAt: expect.any(Number),
-    }] } });
-    expect((await call("alarm_enable")).data).not.toHaveProperty("agentReports");
+    expect(await call("alarm_enable")).toMatchObject({ kind: "succeeded", data: { enabled: true, time: "08:30" }, reports: [{
+      contract: { id: AgentToolReport.id }, data: { type: "asterism.builtin/scheduled", message: "New review.", nextAt: expect.any(Number) },
+    }] });
+    expect(await call("alarm_enable")).not.toHaveProperty("reports");
   });
 });
 

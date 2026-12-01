@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { agentChangeReportSchema, withAgentReports } from "./agent-reports.ts";
 
 export const lineAnchorSchema = z.strictObject({
   line: z.number().int().positive().describe("1-based line number copied from an anchored read, grep, edit, or replace result."),
@@ -58,7 +57,3 @@ export const textReplaceSchema = textChangeSchema.extend({
 export type TextReplace = z.infer<typeof textReplaceSchema>;
 
 /** The result keeps its own diff for tool views; the report repeats the patch for builtin turn history. */
-export const reportedTextChangeSchema = withAgentReports(textChangeSchema, agentChangeReportSchema);
-export const reportedTextReplaceSchema = withAgentReports(textReplaceSchema, agentChangeReportSchema);
-export type ReportedTextChange = z.infer<typeof reportedTextChangeSchema>;
-export type ReportedTextReplace = z.infer<typeof reportedTextReplaceSchema>;

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { applyPatch, createTwoFilesPatch } from "diff";
 import { describe, expect, it } from "vitest";
-import { AgentInputMessage, agentChangeReportType, agentScheduledReportType, agentSentReportType, decodeExecution,
-  ToolExecution, type AgentChangeReport } from "@asterism-app/builtin-api/contracts";
-import type { Json, SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
+import { AgentInputMessage, AgentToolReport, agentChangeReportType, agentScheduledReportType, agentSentReportType, decodeExecution,
+  ToolExecution, type AgentChangeReport, type AgentReport } from "@asterism-app/builtin-api/contracts";
+import { present, type SessionRecord, type ToolOutcome } from "@asterism-app/sdk/contracts";
 import { composeChangePatches } from "./conversation/compose-change-patches.ts";
 import { savedTimeline } from "./conversation/timeline.ts";
 import { turnReports } from "./conversation/turn-reports.ts";
@@ -21,12 +21,12 @@ const record = (sequence: number, contract: { id: string }, data: SessionRecord[
   source, contract: { id: contract.id }, data, createdAt: "2026-11-22T00:00:00.000Z", context: null,
 });
 const directory = (id: string) => ({ id, kind: "directory", title: id });
-function tool(sequence: number, reports: Json[], target = directory("dir"), kind: "succeeded" | "partial" | "unknown" = "succeeded") {
-  const outcome: ToolOutcome = {
-    kind, data: { agentReports: reports }, resource: target, implementation: { id: "external.edit" },
-    model: [{ kind: "text", text: "Tool result." }],
-    ...(kind === "succeeded" ? {} : { message: "Interrupted." }),
-  } as ToolOutcome;
+function tool(sequence: number, facts: AgentReport[], target = directory("dir"), kind: "succeeded" | "partial" | "unknown" = "succeeded") {
+  const common = { data: null, resource: target, implementation: { id: "external.edit" }, model: [{ kind: "text" as const, text: "Tool result." }] };
+  const reports = facts.map(fact => present(AgentToolReport, fact));
+  const outcome: ToolOutcome = kind === "unknown" ? { ...common, kind, message: "Interrupted." }
+    : kind === "partial" ? { ...common, kind, reports, message: "Partially completed." }
+      : { ...common, kind, reports };
   return record(sequence, ToolExecution, ToolExecution.schema.parse({
     input: { kind: "toolcall", responseId: `response-${sequence}`, ordinal: 0, source: { model: "model", adapter: "adapter", scope: "scope" },
       requestParentId: null, continuation: null, callId: String(sequence), name: "external-edit",
@@ -73,8 +73,8 @@ describe("historical turn changes", () => {
     const result = summarize([
       tool(1, [report("B\n", "A\n")]),
       tool(2, [report("D\n", "C\n")], directory("other"), "partial"),
-      tool(3, [report("C\n", "E\n")], directory("other"), "unknown"),
-      tool(4, [{ ...report("A\n", "F\n"), resource: { ref: { ...directory("dir"), sessionId: "session" }, title: "Different saved title" } }], directory("other")),
+      tool(3, [], directory("other"), "unknown"),
+      tool(4, [{ ...report("A\n", "F\n"), resource: { ref: { id: "dir", kind: "directory", sessionId: "session" }, title: "Different saved title" } }], directory("other")),
     ]);
     expect(result).toMatchObject({ files: 2, added: 2, removed: 2, partial: false });
     expect(result?.groups.map(group => [group.resource.title, group.files.length])).toEqual([["dir", 1], ["other", 1]]);
@@ -113,10 +113,10 @@ it("keeps confirmed sends and scheduled triggers on their own turn, including pa
   });
   const chat = { id: "chat", kind: "chat", title: "Project" };
   const timer = { id: "timer", kind: "timer", title: "Follow-up" };
-  const scheduled = { type: agentScheduledReportType, nextAt: Date.parse("2026-12-01T01:00:00Z"), message: "Review" };
+  const scheduled = { type: agentScheduledReportType, nextAt: Date.parse("2026-12-01T01:00:00Z"), message: "Review" } satisfies AgentReport;
   const history = [input(1),
-    tool(2, [{ type: agentSentReportType, messageId: "accepted" }, { type: agentScheduledReportType, nextAt: null }], chat, "partial"),
-    tool(3, [{ type: agentSentReportType, messageId: "unconfirmed" }], chat, "unknown"),
+    tool(2, [{ type: agentSentReportType, messageId: "accepted" }], chat, "partial"),
+    tool(3, [], chat, "unknown"),
     input(4), tool(5, [scheduled], timer)];
   const timeline = savedTimeline(history, "agent", false);
   expect(timeline.items.find(item => item.kind === "turn-metrics")).toMatchObject({

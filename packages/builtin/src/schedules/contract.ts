@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineAction, defineCreation, defineImplementation, defineTool, type Json, type ToolInput } from "@asterism-app/sdk/contracts";
-import { agentScheduledReportSchema, builtin, withAgentReports } from "@asterism-app/builtin-api/contracts";
+import { builtin } from "@asterism-app/builtin-api/contracts";
 
 /** The wheel editor covers 0–23 hours; longer countdowns are outside this resource's range. */
 export const MAX_TIMER_SECONDS = 23 * 3600 + 59 * 60 + 59;
@@ -88,7 +88,7 @@ export const TimerSet = scheduleTool(Timer, "timer_set",
   timerSettingsSchema, timerResult, "write");
 export const TimerStart = scheduleTool(Timer, "timer_start",
   "Start or resume the timer. A finished timer starts a full countdown; an already running timer keeps its deadline. Starting requires a non-empty message.",
-  empty, withAgentReports(timerResult, agentScheduledReportSchema), "write");
+  empty, timerResult, "write");
 export const TimerPause = scheduleTool(Timer, "timer_pause",
   "Pause the timer and preserve its remaining duration.", empty, timerResult, "write");
 export const TimerReset = scheduleTool(Timer, "timer_reset",
@@ -100,7 +100,7 @@ export const AlarmSet = scheduleTool(Alarm, "alarm_set",
   alarmSettingsSchema, alarmResult, "write");
 export const AlarmEnable = scheduleTool(Alarm, "alarm_enable",
   "Enable the alarm and select its next future local clock occurrence. Enabling requires a non-empty message.",
-  empty, withAgentReports(alarmResult, agentScheduledReportSchema), "write");
+  empty, alarmResult, "write");
 export const AlarmDisable = scheduleTool(Alarm, "alarm_disable",
   "Disable the alarm and clear its pending occurrence.", empty, alarmResult, "write");
 export type TimerSettings = z.infer<typeof timerSettingsSchema>;

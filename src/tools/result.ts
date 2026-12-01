@@ -1,5 +1,5 @@
 import type { Json, ModelInputPart, ToolModelOutput } from "@asterism-app/sdk/contracts";
-import { defaultToolModel, toolCompletionSchema, toolOutcomeSchema, type ToolInvocationInfo, type ToolOutcome } from "@asterism-app/sdk/contracts";
+import { defaultToolModel, toolCompletionSchema, toolOutcomeSchema, toolReportsSchema, type ToolInvocationInfo, type ToolOutcome } from "@asterism-app/sdk/contracts";
 import type { CallResult } from "./contract.ts";
 
 /** Shared rejection for interaction-required tools on a noninteractive surface, checked before implementation entry. */
@@ -12,11 +12,16 @@ export function resolveToolCompletion(result: CallResult, latest: Json = null) {
   if ((result.kind === "succeeded" || result.kind === "partial") && result.data === undefined) {
     throw new Error("A successful or partial tool result must explicitly provide final data.");
   }
-  return toolCompletionSchema.parse({
+  const completion = toolCompletionSchema.parse({
     kind: result.kind, data: result.data === undefined ? latest : result.data,
     ...("error" in result ? { error: result.error } : {}),
     ...("message" in result ? { message: result.message } : {}),
   });
+  if (!("reports" in result) || result.reports === undefined) return completion;
+  if (completion.kind !== "succeeded" && completion.kind !== "partial") {
+    throw new Error("Only succeeded or partial tool results can carry reports.");
+  }
+  return { ...completion, reports: toolReportsSchema.parse(result.reports) };
 }
 
 /** Declared projections may return parts; tool data is never interpreted as parts without a projection. */

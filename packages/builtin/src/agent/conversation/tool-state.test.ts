@@ -68,6 +68,10 @@ describe("Tool call display projection", () => {
     expect(toolCallState({ ...node, complete: false, outcome: null, invocation })).toMatchObject({
       phase: "incomplete", props: { phase: "input", args, invocation, result: null },
     });
+    expect(toolCallState({ ...node, outcome: {
+      ...invocation, kind: "succeeded", data, model: [{ kind: "text", text: "Model output." }],
+      reports: [{ contract: { id: "test.report" }, data: "History only." }],
+    } }).props.result).toEqual({ kind: "succeeded", data });
   });
 
   it("forwards a freeform draft as exact text, even when it resembles JSON", () => {

@@ -162,8 +162,8 @@ export interface ResourceContribution {
 }
 type OptionalData<T, D> = T extends unknown ? Omit<T, "data"> & { data?: D | null } : never;
 export type CallResult<D extends Json = Json> =
-  | { kind: "succeeded"; data: D }
-  | { kind: "partial"; data: D; message: string }
+  | { kind: "succeeded"; data: D; reports?: readonly Presentation[] }
+  | { kind: "partial"; data: D; message: string; reports?: readonly Presentation[] }
   | OptionalData<Exclude<ToolCompletion, { kind: "succeeded" | "partial" }>, D>;
 export type PreparedResult = CallResult & ToolInvocationInfo;
 /** Tool caller identity captured at the request boundary; carries neither private resource state nor operation permissions. */

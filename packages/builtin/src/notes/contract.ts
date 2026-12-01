@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineImplementation, defineCreation, defineCall } from "@asterism-app/sdk/contracts";
-import { builtin, Read, Edit, Write, Replace, Grep, textReadSchema, textReadTargetSchema, textRowSchema, reportedTextChangeSchema, reportedTextReplaceSchema } from "@asterism-app/builtin-api/contracts";
+import { builtin, Read, Edit, Write, Replace, Grep, textReadSchema, textReadTargetSchema, textRowSchema, textChangeSchema, textReplaceSchema } from "@asterism-app/builtin-api/contracts";
 import { stopReasonSchema } from "../filesystem/search-contract.ts";
 
 export const MAX_NOTE_LENGTH = 100_000;
@@ -41,14 +41,14 @@ export const NoteGrep = defineImplementation({
   effect: "read", execution: "parallel",
 });
 export const NoteEdit = defineImplementation({
-  ...builtin.data("note.edit", reportedTextChangeSchema),
+  ...builtin.data("note.edit", textChangeSchema),
   resource: Note, tool: Edit, targetSchema, effect: "write", execution: "sequential",
 });
 export const NoteWrite = defineImplementation({
-  ...builtin.data("note.write", reportedTextChangeSchema),
+  ...builtin.data("note.write", textChangeSchema),
   resource: Note, tool: Write, targetSchema, effect: "write", execution: "sequential",
 });
 export const NoteReplace = defineImplementation({
-  ...builtin.data("note.replace", reportedTextReplaceSchema),
+  ...builtin.data("note.replace", textReplaceSchema),
   resource: Note, tool: Replace, targetSchema, effect: "write", execution: "sequential",
 });

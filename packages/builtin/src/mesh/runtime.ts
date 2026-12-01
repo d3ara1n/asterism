@@ -1,7 +1,8 @@
 import { nanoid } from "nanoid";
 import { defineModule, implementAction, implementCreation, implementResource, implementTool, PluginApiError,
   type ObjectReader, type ObjectExecutor, type ToolContribution } from "@asterism-app/sdk/runtime";
-import { agentReportToModel, agentSentReportType, builtin, peekToModel, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
+import { present } from "@asterism-app/sdk/contracts";
+import { AgentToolReport, agentSentReportType, builtin, peekToModel, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { meshMessages } from "../messages/mesh.ts";
 import { meshCard } from "../shared/card-appearance.ts";
@@ -121,9 +122,8 @@ export default defineModule(plugin => {
               mesh: { channel: captured.channel.title, id: sender?.profile.id ?? null } },
           }, { signal });
           const name = recipient.profile.title;
-          return { kind: "succeeded", data: { name, agentReports: [{ type: agentSentReportType, recipient: name } as const] } };
+          return { kind: "succeeded", data: { name }, reports: [present(AgentToolReport, { type: agentSentReportType, recipient: name })] };
         },
-        toModel: agentReportToModel(),
       })),
       capturedTool(access => implementTool(MeshPeek, {
         async call(_data, target, args, { object, signal, publish }) {

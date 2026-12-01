@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
-import { Agent, agentReportToModel, agentScheduledReportType, SubmitAgentInput, resourceEventText } from "@asterism-app/builtin-api/contracts";
-import type { DataContract, Json, ResourceContract } from "@asterism-app/sdk/contracts";
+import { Agent, AgentToolReport, agentScheduledReportType, SubmitAgentInput, resourceEventText } from "@asterism-app/builtin-api/contracts";
+import { present, type DataContract, type Json, type ResourceContract } from "@asterism-app/sdk/contracts";
 import { defineModule, implementAction, implementCreation, implementResource, implementTool, PluginApiError,
   type CallResult, type Lifetime, type ObjectExecutor, type ObjectReader, type PluginContext, type ResourceRef, type ResourceSnapshot } from "@asterism-app/sdk/runtime";
 import { scheduleCard } from "../shared/card-appearance.ts";
@@ -21,10 +21,10 @@ function requireMessage(message: string): void {
   if (!message.trim()) throw new PluginApiError("conflict", "Set a non-empty message before activating the schedule.", undefined, messages.messageRequired);
 }
 
-async function scheduleResult<T extends Json>(signal: AbortSignal, work: () => T): Promise<CallResult<T>> {
+async function scheduleCall<T extends Json>(signal: AbortSignal, work: () => CallResult<T>): Promise<CallResult<T>> {
   try {
     signal.throwIfAborted();
-    return { kind: "succeeded", data: work() };
+    return work();
   } catch (error) {
     if (signal.aborted) return { kind: "cancelled", message: "The schedule operation was cancelled before completion." };
     if (error instanceof PluginApiError) return { kind: "rejected", error: { code: error.reason ?? error.code, message: error.message } };
@@ -32,12 +32,17 @@ async function scheduleResult<T extends Json>(signal: AbortSignal, work: () => T
   }
 }
 
+function scheduleResult<T extends Json>(signal: AbortSignal, work: () => T): Promise<CallResult<T>> {
+  return scheduleCall(signal, () => ({ kind: "succeeded", data: work() }));
+}
+
 function scheduleReceipt<T extends { nextAt: number | null; message: string }>(
-  { previousAt, next }: { previousAt: number | null; next: T },
+  { previousAt, next: data }: { previousAt: number | null; next: T },
 ) {
-  const { nextAt, message } = next;
-  if (nextAt === null || nextAt === previousAt) return next;
-  return { ...next, agentReports: [{ type: agentScheduledReportType, nextAt, message } as const] };
+  const { nextAt, message } = data;
+  return { kind: "succeeded" as const, data, ...(nextAt !== null && nextAt !== previousAt && {
+    reports: [present(AgentToolReport, { type: agentScheduledReportType, nextAt, message })],
+  }) };
 }
 
 /** State advances before independent submissions; recipient execution and delivery outcomes do not control the schedule. */
@@ -167,8 +172,8 @@ export default defineModule(plugin => {
         return scheduleResult(signal, () => saveTimerSettings(object, args));
       }, toModel: configuredTimerToModel }),
       implementTool(TimerStart, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => scheduleReceipt(changeTimer(object, "start")));
-      }, toModel: agentReportToModel(timerStatusToModel) }),
+        return scheduleCall(signal, () => scheduleReceipt(changeTimer(object, "start")));
+      }, toModel: timerStatusToModel }),
       implementTool(TimerPause, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => changeTimer(object, "pause").next);
       }, toModel: timerStatusToModel }),
@@ -182,8 +187,8 @@ export default defineModule(plugin => {
         return scheduleResult(signal, () => saveAlarmSettings(object, args));
       }, toModel: configuredAlarmToModel }),
       implementTool(AlarmEnable, { async call(_data, _target, _args, { object, signal }) {
-        return scheduleResult(signal, () => scheduleReceipt(changeAlarmEnabled(object, true)));
-      }, toModel: agentReportToModel(alarmStatusToModel) }),
+        return scheduleCall(signal, () => scheduleReceipt(changeAlarmEnabled(object, true)));
+      }, toModel: alarmStatusToModel }),
       implementTool(AlarmDisable, { async call(_data, _target, _args, { object, signal }) {
         return scheduleResult(signal, () => changeAlarmEnabled(object, false).next);
       }, toModel: alarmStatusToModel }),

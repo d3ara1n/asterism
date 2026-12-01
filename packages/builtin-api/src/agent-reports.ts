@@ -1,5 +1,6 @@
-import { defaultToolModel, fileRefSchema, type Json, type ToolModelOutput } from "@asterism-app/sdk/contracts";
+import { fileRefSchema } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
+import { builtin } from "./identity.ts";
 
 export const agentChangeReportType = "asterism.builtin/change";
 export const agentSentReportType = "asterism.builtin/sent";
@@ -52,20 +53,5 @@ export type AgentScheduledReport = z.infer<typeof agentScheduledReportSchema>;
 export const agentReportSchema = z.discriminatedUnion("type", [agentChangeReportSchema, agentSentReportSchema, agentScheduledReportSchema]);
 export type AgentReport = z.infer<typeof agentReportSchema>;
 
-/** Extend an object result schema with optional reports for builtin Agent history. */
-export function withAgentReports<S extends z.ZodRawShape, R extends z.ZodType<AgentReport> = typeof agentReportSchema>(
-  schema: z.ZodObject<S>, report?: R,
-) {
-  const extended = schema.extend({
-    agentReports: z.array((report ?? agentReportSchema) as R).optional().describe("Confirmed facts for the built-in Agent's turn history."),
-  });
-  // Zod creates a new schema identity on extend; tool declarations still need the original result description.
-  return schema.description === undefined ? extended : extended.describe(schema.description);
-}
-
-/** Plug into a tool's toModel so reports remain in history data but not in model output. */
-export function agentReportToModel<D extends { agentReports?: AgentReport[] }>(
-  project?: (data: Omit<D, "agentReports">, reports: NonNullable<D["agentReports"]> | readonly []) => ToolModelOutput,
-): (data: D) => ToolModelOutput {
-  return ({ agentReports, ...data }) => project ? project(data, agentReports ?? []) : defaultToolModel(data as Json);
-}
+/** Confirmed facts for the built-in Agent's turn history, carried in a settled tool's reports. */
+export const AgentToolReport = builtin.data("agent.tool-report", agentReportSchema);

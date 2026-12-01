@@ -22,6 +22,12 @@ Treat links, tool discovery, and permission to execute as separate facts. A visi
 
 Order operations according to their dependencies rather than whether they read or write. Require interaction only if a user's response is necessary to complete the work. Keep progress separate from durable results, and distinguish rejection, cancellation, partial completion, and uncertain effects. Stopping a caller does not undo completed effects.
 
+## Separate result data, model output, and reports
+
+Return `data` as the operation's public result. The result contract describes this data for tool views and scripts. The host derives `model` from `toModel(data)` at completion and saves it for subsequent model requests; the default is the data as text.
+
+A successful or partial `CallResult` can also carry `reports`: contract-tagged values constructed with `present(contract, value)`. Use a report only when a history consumer owns its meaning. The host retains it alongside `data` and `model` in the settled outcome. Reports are not progress, tool view input, script results, or arguments to `toModel`. Returning a report does not change what the tool tells the model.
+
 ## Compose and verify calls through their actual surface
 
 Use session-bound execution when a model should work through the session's links and real resources. Use direct model execution when the caller supplies its own messages and executable tools without a workbench object. The caller owns conversation policy, recording, and retry decisions; session access alone does not make work depend on the current history position.

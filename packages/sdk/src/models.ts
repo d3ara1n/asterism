@@ -4,7 +4,7 @@ import type { Json } from "./json.ts";
 import type { LanguageModelInfo } from "./model-catalog.ts";
 import type { ModelInputPart } from "./model-input.ts";
 import type { ContentReader } from "./content-runtime.ts";
-import type { ToolOutcome, ToolInvocationInfo, ToolResult } from "./tool-result.ts";
+import type { ToolFeedback, ToolOutcome, ToolInvocationInfo, ToolResult } from "./tool-result.ts";
 import type { RequestTiming } from "./model-records.ts";
 import type { Presentation } from "./presentation.ts";
 import type { ErrorDetails } from "./error-details.ts";
@@ -36,7 +36,7 @@ export type ModelItem =
   | { kind: "input" | "context"; parts: readonly ModelInputPart[] }
   // scope and adapter (the producing protocol's continuation format) constrain native data; they do not gate public content in cross-model requests.
   | { kind: "output"; parts: ModelPart[]; scope: string; adapter: string }
-  | { kind: "result"; callId: string; name: string; outcome: ToolOutcome };
+  | { kind: "result"; callId: string; name: string; outcome: ToolFeedback };
 export interface Usage {
   input: number | null; output: number | null; total: number | null;
   reasoning: number | null; cacheRead: number | null; cacheWrite: number | null;

@@ -1,5 +1,5 @@
 import type { TimelineItem } from "./timeline";
-import type { ToolInvocationInfo } from "@asterism-app/sdk/contracts";
+import { toolCompletion, type ToolInvocationInfo } from "@asterism-app/sdk/contracts";
 import type { AnyToolRenderProps } from "@asterism-app/sdk/renderer";
 
 export type ToolCallNode = Extract<TimelineItem, { kind: "toolcall" }>;
@@ -22,5 +22,5 @@ export function toolCallState(node: ToolCallNode): ToolCallState {
       : { ...call, phase: "input", draft, invocation, result: null } };
   const { implementation, resource, startedAt, finishedAt } = node.outcome;
   const recorded: ToolInvocationInfo = { implementation, resource, startedAt, finishedAt };
-  return { phase: "settled", props: { ...call, phase: "settled", invocation: recorded, result: node.outcome } };
+  return { phase: "settled", props: { ...call, phase: "settled", invocation: recorded, result: toolCompletion(node.outcome) } };
 }

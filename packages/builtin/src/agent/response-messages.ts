@@ -1,4 +1,4 @@
-import type { ModelBlock, ModelGeneratedBlock, ModelItem, ModelPart, ToolOutcome } from "@asterism-app/sdk/contracts";
+import type { ModelBlock, ModelGeneratedBlock, ModelItem, ModelPart, ToolFeedback, ToolOutcome } from "@asterism-app/sdk/contracts";
 import type { AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 
 /** Keep generated content through the last reusable body block. A complete tool input counts before it has an outcome. */
@@ -31,6 +31,12 @@ const notExecuted = missingResult("cancelled", "This tool call was not executed 
 /** The call was handed to execution, but no result was recorded; its effects are unknown. */
 const unrecorded = missingResult("unknown", "This tool call was submitted for execution, but its result was not recorded. Its effects are unknown.");
 
+function toolFeedback(outcome: ToolOutcome): ToolFeedback {
+  if (!("reports" in outcome)) return outcome;
+  const { reports: _reports, ...feedback } = outcome;
+  return feedback;
+}
+
 /** One response and its tool outcomes project together, independent of timeline or temporary conversation storage.
  * submitted lists call IDs handed to execution; other calls without an outcome never ran. */
 export function responseMessages(blocks: readonly AgentResponseBlock[], submitted: ReadonlySet<string> = new Set()): ModelItem[] {
@@ -47,7 +53,9 @@ export function responseMessages(blocks: readonly AgentResponseBlock[], submitte
       : { kind: "text", text: block.text, continuation };
   });
   const items: ModelItem[] = parts.length ? [{ kind: "output", scope: first.source.scope, adapter: first.source.adapter, parts }] : [];
-  for (const block of ordered) if (block.kind === "toolcall")
-    items.push({ kind: "result", callId: block.callId, name: block.name, outcome: block.outcome ?? (submitted.has(block.callId) ? unrecorded : notExecuted) });
+  for (const block of ordered) if (block.kind === "toolcall") {
+    const outcome = block.outcome ?? (submitted.has(block.callId) ? unrecorded : notExecuted);
+    items.push({ kind: "result", callId: block.callId, name: block.name, outcome: toolFeedback(outcome) });
+  }
   return items;
 }
