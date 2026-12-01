@@ -41,10 +41,21 @@ export interface RendererResourceIdentity { readonly ref: ResourceRef; readonly 
 export interface RendererResourceNavigation {
   /** Read the resource's current identity and title at call time; null when the session or resource is absent. Other failures reject. */
   resolve(resource: Pick<ResourceRef, "sessionId" | "id">): Promise<RendererResourceIdentity | null>;
-  /** Resolve current presence and available location actions. The host supplies "open" when an in-app opener exists; resource actions retain their declared IDs. Lookup failures reject; action execution reports failures through the host. */
+  /**
+   * Resolve current presence and available location actions. The host supplies "open" for the empty location and, for other locations, when the resource has an in-app opener;
+   * resource actions retain their declared IDs. Lookup failures reject; action execution reports failures through the host.
+   */
   actions(resource: Pick<ResourceRef, "sessionId" | "id">, location: string, options?: Pick<RendererResourceOpenOptions, "fragment">): Promise<readonly RendererResourceLocationAction[]>;
-  /** Resolve current presence without model-request authorization. Failures are shown by the host; a cancelled open returns false. */
+  /**
+   * Resolve current presence without model-request authorization. The empty location names the resource itself and locates it as locate does;
+   * other locations go to the resource's opener. Failures are shown by the host; a cancelled open returns false.
+   */
   open(resource: Pick<ResourceRef, "sessionId" | "id">, location: string, options?: RendererResourceOpenOptions): Promise<boolean>;
+  /**
+   * Show the resource's card in the workbench displaying its session: a hidden card is shown, then framed and selected.
+   * Returns false when the resource is absent or no workbench displays its session; failures are shown by the host.
+   */
+  locate(resource: Pick<ResourceRef, "sessionId" | "id">): Promise<boolean>;
 }
 
 const Navigation = createContext<RendererResourceNavigation | null>(null);

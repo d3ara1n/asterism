@@ -30,7 +30,7 @@ import { directoryCreation } from "./creation-runtime.ts";
 import { inspectPathTool } from "./inspect-path.ts";
 import { readAgentContext } from "./agent-context.ts";
 
-const changeLocation = ({ root, path }: { root: string; path: string }) => relative(root, path).split(sep).join("/") || ".";
+const changeLocation = ({ root, path }: { root: string; path: string }) => relative(root, path).split(sep).join("/");
 
 function textFailure(error: unknown, signal: AbortSignal, operation: string): CallResult<never> {
   if (signal.aborted) return { kind: "cancelled", message: `${operation} was cancelled before committing file content.` };

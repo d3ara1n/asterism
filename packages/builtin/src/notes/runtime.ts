@@ -99,7 +99,7 @@ export default defineModule(plugin => ({
           const before = requireText(object);
           const edited = editText(before, args.edits);
           validateNoteText(edited.text);
-          const data = reportTextChange(textChange(before, edited.text, titleOf(object), edited.touchedLines), ".", before, edited.text);
+          const data = reportTextChange(textChange(before, edited.text, titleOf(object), edited.touchedLines), "", before, edited.text);
           signal.throwIfAborted();
           save(object, edited.text);
           return { kind: "succeeded", data };
@@ -115,7 +115,7 @@ export default defineModule(plugin => ({
           const replaced = replaceText(before, args);
           validateNoteText(replaced.text);
           const data = reportTextChange({ matches: replaced.matches, ...textChange(before, replaced.text, titleOf(object), "diff") },
-            ".", before, replaced.text);
+            "", before, replaced.text);
           signal.throwIfAborted();
           if (data.changed) save(object, replaced.text);
           return { kind: "succeeded", data };
@@ -129,7 +129,7 @@ export default defineModule(plugin => ({
           signal.throwIfAborted();
           validateNoteText(args.content);
           const before = requireText(object);
-          const data = reportTextChange(textChange(before, args.content, titleOf(object)), ".", before, args.content);
+          const data = reportTextChange(textChange(before, args.content, titleOf(object)), "", before, args.content);
           signal.throwIfAborted();
           if (data.changed) save(object, args.content);
           return { kind: "succeeded", data };

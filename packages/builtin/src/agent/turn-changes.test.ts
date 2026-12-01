@@ -47,7 +47,7 @@ describe("historical turn changes", () => {
   it("stores one patch for history and preserves the model receipt without sending the patch", () => {
     const initial = "old line\nuntouched\n", final = "new line\nuntouched\n";
     const original = textChange(initial, final, "note", [0]);
-    const data = reportedTextChangeSchema.parse(reportTextChange(original, ".", initial, final));
+    const data = reportedTextChangeSchema.parse(reportTextChange(original, "", initial, final));
     expect(textChangeDiff(data)).toBe(original.diff);
     expect(textChangeDiff(reportedTextChangeSchema.parse(original))).toBe(original.diff);
     expect(agentReportToModel<ReportedTextChange>()(data)).not.toContain("old line");

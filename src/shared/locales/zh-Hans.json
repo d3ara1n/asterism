@@ -302,6 +302,8 @@
   "objects.resourceMissing": "资源不存在。",
   "objects.resourceOpenUnsupported": "此资源不支持打开位置。",
   "objects.resourceOpenFailed": "无法打开资源。",
+  "objects.locateResource": "在工作台中定位",
+  "objects.resourceLocateUnavailable": "打开此资源所在的会话后才能定位。",
   "objects.returnToCard": "返回卡片",
   "objects.openedInIsland": "内容已在浮岛中打开。",
   "modelCatalog.fetch": "获取参数",

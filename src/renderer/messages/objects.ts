@@ -7,6 +7,8 @@ export const objectsMessages = pluginNamespace("asterism.host").messages("en", d
   resourceMissing: { id: "objects.resourceMissing", defaultMessage: "Resource does not exist." },
   resourceOpenUnsupported: { id: "objects.resourceOpenUnsupported", defaultMessage: "This resource does not support opening locations." },
   resourceOpenFailed: { id: "objects.resourceOpenFailed", defaultMessage: "Could not open resource." },
+  locateResource: { id: "objects.locateResource", defaultMessage: "Locate in workbench" },
+  resourceLocateUnavailable: { id: "objects.resourceLocateUnavailable", defaultMessage: "Open this resource’s session to locate it." },
   resourceRetiring: { id: "objects.retiring", defaultMessage: "Removed. Waiting for ongoing work to finish." },
   linkHolds: { id: "objects.linkHolds", defaultMessage: "Disconnected. {count, plural, one {# request still uses this link} other {# requests still use this link}}." },
   renameObject: { id: "objects.rename", defaultMessage: "Rename resource" },

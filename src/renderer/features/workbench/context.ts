@@ -39,6 +39,9 @@ export class WorkbenchStore {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
 }
 
+/** The application's outlet, read at handling time by services that act on whichever workbench is current, such as resource location. */
+export const WorkbenchStoreContext = createContext<WorkbenchStore | null>(null);
+
 export const WorkbenchContext = createContext<WorkbenchView | null>(null);
 
 /**

@@ -4,7 +4,8 @@ import { z } from "zod";
 export const agentChangeReportType = "asterism.builtin/change";
 
 const changeEndpoint = z.strictObject({
-  location: z.string().min(1).max(4096),
+  /** Resource-defined; the empty location names the resource itself. */
+  location: z.string().max(4096),
   digest: z.string().regex(/^[a-f0-9]{64}$/u).nullable(),
 });
 

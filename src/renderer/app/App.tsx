@@ -10,7 +10,7 @@ import { WorkbenchFeedback } from "../features/workbench/WorkbenchFeedback";
 import { workbenchPhase } from "../features/workbench/feedback";
 import { Workbench, type WorkbenchHandle } from "../features/workbench/Workbench";
 import { LayoutMenu } from "../features/workbench/LayoutMenu";
-import { WorkbenchScope, WorkbenchStore } from "../features/workbench/context";
+import { WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
 import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
 import { AccessPanel } from "../features/workbench/AccessPanel";
 import { SessionHistoryPanel } from "../features/session/History";
@@ -365,7 +365,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     onDismiss: controller.clearError,
   });
 
-  return <RendererCatalogProvider ready={ready}><UpdatesProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={{ open(pluginId, pageId, location) {
+  return <WorkbenchStoreContext.Provider value={workbenchStore}><RendererCatalogProvider ready={ready}><UpdatesProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={{ open(pluginId, pageId, location) {
     const settings = pluginSettings.pages.get(settingsPageKey(pluginId, pageId));
     if (!settings) throw new Error(`Plugin ${pluginId} has no available settings page ${pageId}.`);
     if (location !== undefined && !settings.locations?.includes(location)) throw new Error(`Unknown settings location: ${location}`);
@@ -396,5 +396,5 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     {creation.element}
     <ApplicationCommands open={commandsOpen} onOpenChange={setCommandsOpen} session={commandSession} ready={commandSession !== null && writable} returnFocus={commandFocus}
       sessions={{ sessions: snapshot?.sessions ?? [], selectedId: view.kind === "conversation" ? view.sessionId : null, ready, open: openSession }} />
-  </RendererSettingsNavigationProvider></FolderServicesProvider></UpdatesProvider></RendererCatalogProvider>;
+  </RendererSettingsNavigationProvider></FolderServicesProvider></UpdatesProvider></RendererCatalogProvider></WorkbenchStoreContext.Provider>;
 }

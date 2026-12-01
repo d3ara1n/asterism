@@ -1,10 +1,10 @@
-import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication,
   type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
-import { AppWindow } from "lucide-react";
+import { AppWindow, LocateFixed } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -16,6 +16,7 @@ import { useI18n } from "../../shared/i18n";
 import { operationSucceeded, toast } from "../../shared/toast";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Screen";
+import { WorkbenchStoreContext } from "../workbench/context";
 import type { IslandView } from "../../../shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { pluginPreferences } from "../creation/preferences";
@@ -121,6 +122,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const application = useRendererApplication();
   const calls = useRendererCalls();
   const i18n = useI18n();
+  const workbenches = useContext(WorkbenchStoreContext);
   const opened = useRef(new Set<string>());
   const owned = page ? opened.current : undefined;
   const adapter = useMemo(() => pluginIsland(island, pluginId, undefined, owned), [island, pluginId, owned]);
@@ -137,7 +139,8 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
       const { ref: resource } = read.resource;
       const descriptor = registry.resource(resource.kind);
       const actions = [...(descriptor.actions?.(location, { resource, calls, application }) ?? [])];
-      if (descriptor.open) actions.unshift({ id: "open", label: commonMessages.openInApp, icon: <AppWindow />,
+      if (location === "") actions.unshift({ id: "open", label: objectsMessages.locateResource, icon: <LocateFixed />, run: () => navigation.locate(target) });
+      else if (descriptor.open) actions.unshift({ id: "open", label: commonMessages.openInApp, icon: <AppWindow />,
         run: activation => navigation.open(target, location, { ...options, ...activation }) });
       return actions.map(action => ({ ...action, async run(options) {
         try { return await action.run(options); }
@@ -148,7 +151,8 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         }
       } }));
     },
-    async open(target, location, options) {
+    async open(target, location, options): Promise<boolean> {
+      if (location === "") return navigation.locate(target);
       try {
         const read = await readResource(target);
         if (!read.ok) { operationSucceeded(read); return false; }
@@ -164,7 +168,23 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         return false;
       }
     },
-  }), [island, registry, calls, application, i18n, owned]);
+    async locate(target) {
+      try {
+        const read = await readResource(target);
+        if (!read.ok) { operationSucceeded(read); return false; }
+        if (!read.resource) { toast.error(i18n.text(objectsMessages.resourceMissing)); return false; }
+        // The current workbench at handling time; a workbench showing another session cannot frame this card.
+        const workbench = workbenches?.get();
+        if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
+        await workbench.canvas.locateObjects([target.id], { select: true });
+        return true;
+      } catch (error) {
+        console.error("Resource could not be located.", error);
+        toast.error(i18n.text(failureDisplay(error, objectsMessages.resourceOpenFailed)));
+        return false;
+      }
+    },
+  }), [island, registry, calls, application, i18n, owned, workbenches]);
   useEffect(() => {
     if (!owned) return;
     // Home and the workbench share a host island and overlap during page transitions.
