@@ -271,13 +271,13 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   @apply relative rounded-lg bg-card-shell;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
-/* Dashed outlines show unfinished content; motion distinguishes forming content, and red marks a generation error.
-   The fill is independent of the outline. Reduced motion keeps the dash still. */
+/* A moving dash marks tool input formation; a still dash marks exclusion from continuation.
+   Red marks the block where generation failed. Tool outcome fill is independent of the outline. */
 .block-state { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* Geometry is set through CSS so the outline follows the block size and the shared radius. */
 .block-state[data-outset] { inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
 .block-state rect { x: 0.5px; y: 0.5px; width: calc(100% - 1px); height: calc(100% - 1px); rx: calc(var(--radius) - 0.5px); fill: none; stroke-width: 1; }
-.block-state[data-state="forming"] rect, .block-state[data-state="incomplete"] rect { stroke: var(--ring); stroke-dasharray: 4 4; }
+.block-state[data-state="forming"] rect, .block-state[data-state="phantom"] rect { stroke: var(--ring); stroke-dasharray: 4 4; }
 .block-state[data-state="forming"] rect { animation: block-state-trace 0.8s linear infinite; }
 .block-state[data-state="generation-error"] rect { stroke: var(--destructive); stroke-dasharray: 4 4; }
 .block-state[data-state="incident"] rect { stroke: var(--destructive); }

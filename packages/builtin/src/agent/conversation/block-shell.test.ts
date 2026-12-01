@@ -16,9 +16,14 @@ it("animates a tool outline while its input is forming or ready, not while it ex
   expect(blockLine({ ...ready, state: "executing" })).toBeUndefined();
 });
 
-it("keeps the unfinished and error outlines without treating phantom itself as a visual state", () => {
-  const saved = { ...block, kind: "text" as const, text: "Reply", createdAt: "2026-01-01", phantom: true };
-  expect(blockLine({ ...saved, complete: false })).toBe("incomplete");
-  expect(blockLine({ ...saved, complete: false, generationFailed: true })).toBe("generation-error");
-  expect(blockLine({ ...saved, complete: true })).toBeUndefined();
+it("dashes completed thinking excluded from continuation and gives the failing block a red line", () => {
+  const createdAt = "2026-01-01";
+  expect(blockLine({ ...block, kind: "thinking", text: "Reasoning", createdAt, complete: true, phantom: true })).toBe("phantom");
+  expect(blockLine({ ...block, kind: "text", text: "Partial reply", createdAt, complete: false, phantom: true,
+    generationFailed: true })).toBe("generation-error");
+});
+
+it("leaves a saved tool input unoutlined while it has no outcome if it can still be replayed", () => {
+  expect(blockLine({ ...block, kind: "toolcall", callId: "call", name: "example", input: { kind: "structured", value: {} },
+    draft: null, outcome: null, createdAt: "2026-01-01", complete: false, phantom: false })).toBeUndefined();
 });
