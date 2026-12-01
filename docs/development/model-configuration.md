@@ -94,6 +94,8 @@ Packs can adapt protocol placement, supported file transport, reasoning encoding
 
 Messages prompt caching is an explicit pack, not a default of the protocol. The official Anthropic preset includes it for new connections. It requests automatic caching with the service default lifetime and leaves connectivity probes unchanged. Compatible endpoints that cache implicitly do not need this pack.
 
+Responses normally declares freeform tools as native custom tools. Endpoints that accept only functions can select the freeform tool wrapping pack. It uses the same single-text-argument envelope for declarations and historical calls, keeps the paired results on the same wire format, and leaves recorded tool inputs as raw text.
+
 ## Account usage
 
 Account balance and quota are separate from response token usage and reference cost. A connection explicitly selects a usage provider.

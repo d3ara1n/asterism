@@ -3,6 +3,7 @@ import { languageModelProviderPresets } from "./presets.ts";
 import { createZhipuUsage } from "./zhipu.ts";
 import { createDeepSeekUsage } from "./deepseek.ts";
 import { createStepFunUsage, createStepFunPlanUsage } from "./stepfun.ts";
+import { createMiMoUsage, createMiMoPlanUsage } from "./mimo.ts";
 import { createNewApiUsage } from "./new-api.ts";
 import { createSub2ApiUsage } from "./sub2api.ts";
 import { createMoonshotUsage } from "./moonshot.ts";
@@ -20,6 +21,7 @@ export const createBuiltinUsageProviders = (transport: typeof fetch = fetch) => 
   createZhipuUsage(transport), createZhipuUsage(transport, "zai-plan"),
   createDeepSeekUsage(transport), createMoonshotUsage("kimi-cn", transport), createMoonshotUsage("kimi", transport),
   createStepFunUsage(transport), createStepFunPlanUsage(transport),
+  createMiMoUsage(transport), createMiMoPlanUsage(transport),
   createOpenRouterUsage(transport), createOpenCodeUsage(transport), createCommandCodeUsage(transport), createCharmHyperUsage(transport),
   createKiloUsage(transport), createMiniMaxUsage(transport), createNewApiUsage(transport),
   createSub2ApiUsage(transport),

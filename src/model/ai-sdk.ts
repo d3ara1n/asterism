@@ -18,6 +18,7 @@ function json(value: unknown): Json { return jsonSchema.parse(JSON.parse(JSON.st
 export function sdkMessages(input: ModelInput): ModelMessage[] {
   const messages: ModelMessage[] = [];
   const protocol = languageModelProtocol(input.settings.provider.protocol);
+  const nativeFreeformTool = protocol.nativeFreeformTool?.(input.settings);
   const filesInUserMessage = protocol.toolResultFiles(input.settings) === "user-message";
   const attachments: Extract<ResolvedInputPart, { kind: "file" }>[] = [];
   /** Files from the same batch merge into the subsequent user message when the protocol selects that representation. */
@@ -37,11 +38,11 @@ export function sdkMessages(input: ModelInput): ModelMessage[] {
       const parts = item.parts;
       if (parts.length) messages.push({ role: "assistant", content: parts.map(p => {
         // Projection has restored continuation through the target protocol's allowlist.
-        const providerOptions = protocol.replay(p, p.continuation as Record<string, Json>);
+        const providerOptions = protocol.replay(p, p.continuation as Record<string, Json>, input.settings);
         if (p.kind !== "toolcall") return { type: p.kind === "text" ? "text" as const : "reasoning" as const, text: p.text, providerOptions };
-        const input = p.input.kind === "structured" ? p.input.value
-          : protocol.declareFreeformTool ? p.input.text : { input: p.input.text };
-        return { type: "tool-call" as const, toolCallId: p.callId, toolName: p.name, input, providerOptions };
+        const toolInput = p.input.kind === "structured" ? p.input.value
+          : nativeFreeformTool ? p.input.text : { input: p.input.text };
+        return { type: "tool-call" as const, toolCallId: p.callId, toolName: p.name, input: toolInput, providerOptions };
       }) });
     }
     if (item.kind === "result") {
@@ -87,12 +88,13 @@ function toolCallInput(wire: WireInput, value: unknown): ToolCallInput {
 type RequestTools = { tools: ToolSet; textEnvelopes: ReadonlySet<string> };
 
 function requestTools(input: ModelInput, protocol: LanguageModelProtocol): RequestTools {
+  const nativeFreeformTool = protocol.nativeFreeformTool?.(input.settings);
   const textEnvelopes = new Set<string>();
   const tools: ToolSet = Object.fromEntries(input.tools.map(declaration => {
     if (declaration.kind === "structured") return [declaration.name, tool({
       description: declaration.description, inputSchema: sdkJsonSchema(declaration.parameters as Record<string, unknown>),
     })];
-    if (protocol.declareFreeformTool) return [declaration.name, protocol.declareFreeformTool(declaration)];
+    if (nativeFreeformTool) return [declaration.name, nativeFreeformTool(declaration)];
     textEnvelopes.add(declaration.name);
     return [declaration.name, tool({ description: declaration.description, inputSchema: freeformEnvelope })];
   }));

@@ -142,6 +142,39 @@ describe("Freeform tools on the provider wire", () => {
       .rejects.toMatchObject({ code: "invalid_tool_input", origin: "model" });
   });
 
+  it("wraps Responses freeform calls as functions, including replay after the tool is no longer offered", async () => {
+    const current = input();
+    current.settings.provider.compatibility = [{ id: "responsesWrapFreeformTools" }];
+    current.tools = [freeformTool];
+    const args = JSON.stringify({ input: noteText });
+    const item = { type: "function_call", id: "fc_note", call_id: "call_note", name: freeformTool.name };
+    const { body, events } = await wireRequest(current, [
+      { type: "response.created", response: { id: "response", model: "test", created_at: 0, status: "in_progress" } },
+      { type: "response.output_item.added", output_index: 0, item: { ...item, arguments: "" } },
+      { type: "response.function_call_arguments.delta", item_id: item.id, output_index: 0, delta: args },
+      { type: "response.function_call_arguments.done", item_id: item.id, output_index: 0, arguments: args },
+      { type: "response.output_item.done", output_index: 0, item: { ...item, arguments: args, status: "completed" } },
+      { type: "response.completed", response: { id: "response", model: "test", created_at: 0, status: "completed", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } },
+    ]);
+    expect(body.tools).toMatchObject([{ type: "function", name: freeformTool.name, parameters: {
+      type: "object", properties: { input: { type: "string" } }, required: ["input"], additionalProperties: false,
+    } }]);
+    const end = events.find(event => event.type === "part.end" && event.partId === "tool:call_note");
+    expect(end).toMatchObject({ input: { kind: "freeform", text: noteText } });
+    if (end?.type !== "part.end" || !end.input) throw new Error("Expected completed tool input.");
+    current.messages.push(
+      { kind: "output", scope: modelScope(current.settings), adapter: languageModelProtocol("openai-responses").continuationFormat, parts: [
+        { kind: "toolcall", callId: item.call_id, name: item.name, input: end.input, continuation: end.continuation ?? null },
+      ] },
+      { kind: "result", callId: item.call_id, name: item.name, error: false, parts: [{ kind: "text", text: "Formatted" }] },
+    );
+    current.tools = [];
+    expect(((await request(current)).input as unknown[]).slice(-2)).toMatchObject([
+      { type: "function_call", call_id: item.call_id, name: item.name, arguments: args },
+      { type: "function_call_output", call_id: item.call_id, output: "Formatted" },
+    ]);
+  });
+
   const history = (target: ModelInput, itemId = "foreign_id"): ModelInput["messages"] => [...target.messages,
     { kind: "output", scope: "foreign", adapter: "foreign/1", parts: [
       { kind: "toolcall", callId: "call_note", name: freeformTool.name, input: { kind: "freeform", text: noteText }, continuation: { itemId } },

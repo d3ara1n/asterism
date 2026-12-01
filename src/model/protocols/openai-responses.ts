@@ -6,6 +6,7 @@ import { bearerHeaders, namespaced, pickNative, type LanguageModelProtocol, type
 import { withResponsesInput } from "./responses-input.ts";
 
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
+const nativeFreeform = (target: CompatibilityTarget) => !compatibility(target).has("responsesWrapFreeformTools");
 
 /** Endpoint field conventions declared by compatibility packs; defaults follow the OpenAI Responses API. */
 function responsesFields(target: CompatibilityTarget) {
@@ -71,7 +72,7 @@ export const openaiResponses: LanguageModelProtocol = {
   continuationFormat: "openai-responses/1",
   sdkReasoning: false,
   toolResultFiles: () => "content",
-  declareFreeformTool: declaration => openai.tools.customTool({ description: declaration.description }),
+  nativeFreeformTool: target => nativeFreeform(target) ? declaration => openai.tools.customTool({ description: declaration.description }) : undefined,
   createModel(target, connection) {
     const fields = responsesFields(target);
     const mappings = thinkingMappings(target);
@@ -101,11 +102,11 @@ export const openaiResponses: LanguageModelProtocol = {
   },
   capture: metadata => pickNative(namespaced(metadata, "openai"), nativeKeys),
   restore: value => pickNative(value, nativeKeys),
-  replay(part, native) {
+  replay(part, native, target) {
     const options: ProviderOptions = Object.keys(native).length ? { openai: native } : {};
     // The reasoning encoder pairs summaries with encrypted items; summaries are never sent as reasoning text.
     if (part.kind === "thinking") options.asterism = { summary: part.summary };
-    if (part.kind === "toolcall" && part.input.kind === "freeform") options.asterism = { freeform: true };
+    if (part.kind === "toolcall" && part.input.kind === "freeform" && nativeFreeform(target)) options.asterism = { freeform: true };
     return options;
   },
   replaysThinking: (part, native) => Boolean(part.text || part.summary || typeof native.reasoningEncryptedContent === "string"),

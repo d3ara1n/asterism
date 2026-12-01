@@ -70,6 +70,11 @@ export const modelCompatibilityMessages = pluginNamespace("asterism.host").messa
     id: "compatibility.responsesOmitStoredItems.description",
     defaultMessage: "Strip stored item IDs and references from stateless history. Tool call IDs are preserved.",
   },
+  responsesWrapFreeformTools: { id: "compatibility.responsesWrapFreeformTools.title", defaultMessage: "Wrap freeform tools as functions" },
+  responsesWrapFreeformToolsDescription: {
+    id: "compatibility.responsesWrapFreeformTools.description",
+    defaultMessage: "Send freeform tool calls as functions with a single text argument instead of native custom tools.",
+  },
   toolFilesAsUserMessage: { id: "compatibility.toolFilesAsUserMessage.title", defaultMessage: "Tool files in a user message" },
   toolFilesAsUserMessageDescription: {
     id: "compatibility.toolFilesAsUserMessage.description",

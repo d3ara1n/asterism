@@ -6,6 +6,7 @@ import { createOpenCodeUsage, parseOpenCodeQuota } from "./opencode.ts";
 import { createMoonshotUsage, parseMoonshotBalance } from "./moonshot.ts";
 import { createOpenRouterUsage, parseOpenRouterKey } from "./openrouter.ts";
 import { parseStepFunBalance, parseStepFunPlan } from "./stepfun.ts";
+import { parseMiMoBalance, parseMiMoPlan } from "./mimo.ts";
 
 const deepseek = { is_available: true, balance_infos: [
   { currency: "CNY", total_balance: "12.50", granted_balance: "2.50", topped_up_balance: "10.00" },
@@ -45,6 +46,23 @@ describe("built-in balance and plan queries", () => {
     expect(parseStepFunPlan({ schema_version: 1, quota: { credit_buckets: [] } })).toEqual([]);
     expect(() => parseStepFunPlan({ schema_version: 1, quota: { credit_buckets: [{ ...subscription, remaining: "" }] } }))
       .toThrow();
+  });
+  it("MiMo subtracts the frozen portion of the reported total and preserves the supplied currency", () => {
+    const account = { object: "balance", is_available: true, balance_infos: [
+      { currency: "USD", total_available: "500.50", frozen_balance: "498.51", cash_balance: "100.50", gift_balance: "20.00" },
+    ] };
+    expect(usageItemsSchema.parse(parseMiMoBalance(account))).toMatchObject([
+      { scope: "account", remaining: 1.99, unit: { type: "currency", code: "USD" } },
+    ]);
+  });
+  it("MiMo reads UTC billing dates and does not show a reset for a plan that will expire", () => {
+    const plan = { object: "token_plan", period: { start_at: "2026-09-21 23:59:59", end_at: "2027-09-21 23:59:59" },
+      quota: { total_credits: 10_000_000, used_credits: 1_500_000, remaining_credits: 8_500_000 }, auto_renew: true };
+    expect(usageItemsSchema.parse(parseMiMoPlan(plan))).toMatchObject([{
+      scope: "plan", value: { type: "quantity", limit: 10_000_000, remaining: 8_500_000 },
+      window: { resetAt: Date.parse("2027-09-21T23:59:59Z"), periodSeconds: 31_536_000 },
+    }]);
+    expect(parseMiMoPlan({ ...plan, auto_renew: false })).toMatchObject([{ window: { resetAt: null } }]);
   });
   // Official Moonshot domestic and international documentation specifies CNY/USD respectively; responses carry no currency, and component balances must not be summed twice.
   it("Moonshot preserves currency and total available balance for the selected region and rejects business errors", () => {

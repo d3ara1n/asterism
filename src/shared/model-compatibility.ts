@@ -134,6 +134,13 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
     schema: z.undefined(),
   },
   {
+    id: "responsesWrapFreeformTools",
+    kind: "tag",
+    copy: { title: messages.responsesWrapFreeformTools, description: messages.responsesWrapFreeformToolsDescription },
+    appliesTo: { protocols: ["openai-responses"] },
+    schema: z.undefined(),
+  },
+  {
     id: "toolFilesAsUserMessage",
     kind: "tag",
     copy: { title: messages.toolFilesAsUserMessage, description: messages.toolFilesAsUserMessageDescription },

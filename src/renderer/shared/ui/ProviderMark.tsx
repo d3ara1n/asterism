@@ -17,6 +17,7 @@ import stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?url";
 import tavily from "@lobehub/icons-static-svg/icons/tavily-color.svg?url";
 import together from "@lobehub/icons-static-svg/icons/together-color.svg?url";
 import xai from "@lobehub/icons-static-svg/icons/xai.svg?url";
+import xiaomimimo from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?url";
 import zai from "@lobehub/icons-static-svg/icons/zai.svg?url";
 import zenmux from "@lobehub/icons-static-svg/icons/zenmux.svg?url";
 import type { ReactNode } from "react";
@@ -47,6 +48,7 @@ const providerIcons = new Map(Object.entries({
   tavily: { src: tavily },
   together: { src: together },
   xai: { src: xai, mono: true },
+  xiaomimimo: { src: xiaomimimo, mono: true },
   zai: { src: zai, mono: true },
   zenmux: { src: zenmux, mono: true },
 } satisfies Record<string, { src: string; mono?: boolean }>));

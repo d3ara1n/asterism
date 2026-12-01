@@ -35,8 +35,8 @@ export interface LanguageModelProtocol {
   readonly sdkReasoning: boolean;
   /** Where tool-result files are carried: inside the result, or in a following user message. */
   toolResultFiles(target: ProtocolTarget): "content" | "user-message";
-  /** Native declaration for protocols with text tool input; other protocols use the shared JSON envelope. */
-  declareFreeformTool?(declaration: Extract<ToolDeclaration, { kind: "freeform" }>): Tool;
+  /** Resolve native text tool declarations for this target; otherwise use the shared JSON envelope. */
+  nativeFreeformTool?(target: ProtocolTarget): ((declaration: Extract<ToolDeclaration, { kind: "freeform" }>) => Tool) | undefined;
   createModel(target: ProtocolTarget, connection: ModelConnection): LanguageModelV4;
   callOptions(target: ProtocolTarget, request: ProtocolRequest): { system?: string; providerOptions: ProviderOptions };
   /** Extract allowlisted native values from SDK provider metadata into this protocol's flat continuation record. */
@@ -44,7 +44,7 @@ export interface LanguageModelProtocol {
   /** Re-read stored continuation through the same allowlist. */
   restore(value: Json): Record<string, Json>;
   /** Convert restored continuation into SDK provider options for one replayed part. */
-  replay(part: ModelPart, continuation: Record<string, Json>): ProviderOptions;
+  replay(part: ModelPart, continuation: Record<string, Json>, target: ProtocolTarget): ProviderOptions;
   /** Whether a thinking part has input this protocol can encode. */
   replaysThinking(part: { text: string; summary: string }, continuation: Record<string, Json>): boolean;
   decoder?(): RawDecoder;
