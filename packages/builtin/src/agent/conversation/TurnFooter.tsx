@@ -3,6 +3,7 @@ import { Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { Separator } from "@asterism-app/ui/ui/separator";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import type { TurnMetricsData } from "./turn-metrics";
 import { TurnMetrics } from "./TurnMetrics";
@@ -19,9 +20,14 @@ export function TurnFooter({ inputId, metrics, changes, incomplete, replyMarkdow
   const share = useContext(ConversationShareContext);
   const i18n = useI18n();
   return <div className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2">
-    <div className="min-w-0"><TurnMetrics metrics={metrics} incomplete={incomplete}>
-      {changes && <TurnChangesButton inputId={inputId} changes={changes} />}
-    </TurnMetrics></div>
+    {/* Measurements describe how the turn ran; changes describe what it did, so a divider sets them apart on one line. */}
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+      <TurnMetrics metrics={metrics} incomplete={incomplete} />
+      {changes && <>
+        <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-3.5" />
+        <TurnChangesButton changes={changes} />
+      </>}
+    </div>
     {replyMarkdown !== null && <div className="flex items-center gap-2">
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}
       <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover/turn:opacity-100 has-[:focus-visible]:opacity-100">

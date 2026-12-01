@@ -1,123 +1,132 @@
-import { useRef, useState } from "react";
-import { ChevronRight, ExternalLink, FileDiff } from "lucide-react";
-import { toast } from "sonner";
-import { Diff, IslandPanel, useI18n, useRendererIsland, useRendererObject } from "@asterism-app/sdk/renderer";
-import { failureDisplay } from "@asterism-app/ui/error-display";
+import { useRef, useState, type ReactNode } from "react";
+import { ChevronRight, FileDiff, FilePen, FilePlus2, FileSymlink, FileX2, LocateFixed } from "lucide-react";
+import { useI18n, useRendererResourceNavigation, useRendererResources } from "@asterism-app/sdk/renderer";
 import { formatCount } from "@asterism-app/ui/format-count";
-import { useResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@asterism-app/ui/ui/hover-card";
+import { TooltipHint, textClipped } from "@asterism-app/ui/tooltip-hint";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
+import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { cn } from "@asterism-app/ui/utils";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
+import { diffStatBlocks, diffStatSize } from "./diff-stat";
 import type { TurnChanges, TurnFileChange, TurnResourceChanges } from "./turn-changes";
 
-const locationLabel = (group: TurnResourceChanges, location: string) => location === "." ? group.resource.title : location;
-function fileLabel(group: TurnResourceChanges, file: TurnFileChange) {
-  const from = file.before?.location, to = file.after?.location;
-  return from && to && from !== to ? `${locationLabel(group, from)} → ${locationLabel(group, to)}`
-    : locationLabel(group, (to ?? from)!);
+type Status = "created" | "deleted" | "moved" | "modified";
+const statusOf = ({ before, after }: TurnFileChange): Status => before === null ? "created" : after === null ? "deleted"
+  : before.location !== after.location ? "moved" : "modified";
+const statusIcons: Record<Status, ReactNode> = {
+  created: <FilePlus2 className="text-success" />, deleted: <FileX2 className="text-destructive" />,
+  moved: <FileSymlink className="text-muted-foreground" />, modified: <FilePen className="text-muted-foreground" />,
+};
+const statusLabels = { created: messages.changeCreated, deleted: messages.changeDeleted, moved: messages.changeMoved, modified: messages.changeModified };
+
+/** The empty location names the resource itself; any other location splits into its last segment and the directory before it. */
+function splitLocation(location: string): { name: string; directory: string } {
+  const slash = location.lastIndexOf("/");
+  return slash < 0 ? { name: location, directory: "" } : { name: location.slice(slash + 1), directory: location.slice(0, slash) };
 }
 
-function LineCounts({ added, removed }: { added: number; removed: number }) {
-  return <span className="inline-flex shrink-0 gap-1 tabular-nums">
+function LineCounts({ added, removed, className }: { added: number; removed: number; className?: string }) {
+  return <span className={cn("inline-flex shrink-0 gap-1 tabular-nums", className)}>
     <span className="text-success">+{formatCount(added)}</span><span className="text-destructive">−{formatCount(removed)}</span>
   </span>;
 }
 
-export function TurnChangesButton({ inputId, changes }: { inputId: string; changes: TurnChanges }) {
-  const i18n = useI18n(), island = useRendererIsland(), { ref } = useRendererObject();
+/** Proportions of added and removed lines; the counts beside it carry the values, so it stays out of the accessible text. */
+function DiffStat({ added, removed }: { added: number; removed: number }) {
+  const blocks = diffStatBlocks(added, removed);
+  return <span aria-hidden className="flex shrink-0 gap-px">
+    {Array.from({ length: diffStatSize }, (_, index) => <span key={index} className={cn("size-1.5 rounded-[1px]",
+      index < blocks.added ? "bg-success" : index < blocks.added + blocks.removed ? "bg-destructive" : "bg-muted-foreground/20")} />)}
+  </span>;
+}
+
+/** Footer entry for the turn's recorded changes; the popover lists them and each row opens the current item through its resource. */
+export function TurnChangesButton({ changes }: { changes: TurnChanges }) {
+  const i18n = useI18n();
+  const navigation = useRendererResourceNavigation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const title = i18n.text(messages.changes);
   const count = i18n.formatMessage(messages.changeFiles, { count: changes.files });
-  const openDiff = (group: TurnResourceChanges, file: TurnFileChange, index: number) => {
+  const summary = i18n.formatMessage(messages.changeSummary, { title, count, added: formatCount(changes.added), removed: formatCount(changes.removed),
+    partial: changes.partial ? i18n.text(messages.changePartial) : "" }).trim();
+  const lines = changes.added > 0 || changes.removed > 0 || !changes.partial;
+  const openItem = (group: TurnResourceChanges, location: string) => {
     setOpen(false);
-    void island.open({
-      key: JSON.stringify(["turn-change", ref.sessionId, ref.id, inputId, group.resource.ref, index]),
-      label: fileLabel(group, file), origin: trigger.current ?? undefined, size: "content",
-      render: () => <HistoricalDiff group={group} file={file} />,
-    }).catch(error => toast.error(i18n.text(failureDisplay(error, messages.changeOpenFailed))));
+    // The popover leaves with the click, so the footer entry is the island's origin.
+    void navigation.open(group.resource.ref, location, { origin: trigger.current });
   };
   return <Popover open={open} onOpenChange={setOpen}>
-    <HoverCard openDelay={300} closeDelay={100}>
-      <HoverCardTrigger asChild>
-        <PopoverTrigger asChild>
-          <Button ref={trigger} variant="ghost" size="xs" className="h-7 gap-1.5 px-1.5 tabular-nums"
-            aria-label={i18n.formatMessage(messages.changeSummary, { title, count, added: changes.added, removed: changes.removed,
-              partial: changes.partial ? i18n.text(messages.changePartial) : "" })}>
-            <FileDiff aria-hidden />
-            {changes.partial && changes.added === 0 && changes.removed === 0 ? <span>{changes.files}</span> : <LineCounts {...changes} />}
-            {changes.partial && <span aria-hidden className="text-muted-foreground">…</span>}
-          </Button>
-        </PopoverTrigger>
-      </HoverCardTrigger>
-      {open ? null : <HoverCardContent side="top" align="start"
-        className="nodrag nopan w-80 max-w-[calc(100vw-1rem)] max-h-(--radix-hover-card-content-available-height) space-y-2 overflow-y-auto">
-        <ChangeList changes={changes} />
-      </HoverCardContent>}
-    </HoverCard>
-    <PopoverContent side="top" align="start" aria-label={title}
-      className="nodrag nopan nokey w-96 max-w-[calc(100vw-1rem)] max-h-(--radix-popover-content-available-height) space-y-2 overflow-y-auto">
-      <ChangeList changes={changes} openDiff={openDiff} />
+    <TooltipHint content={summary}>
+      <PopoverTrigger asChild>
+        <button ref={trigger} type="button" aria-label={summary}
+          className="type-caption inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 tabular-nums outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&>svg]:size-3.5">
+          <FileDiff aria-hidden />
+          <span>{formatCount(changes.files)}</span>
+          {lines && <LineCounts added={changes.added} removed={changes.removed} />}
+        </button>
+      </PopoverTrigger>
+    </TooltipHint>
+    <PopoverContent motionPreset="command" side="top" align="start" sideOffset={6} collisionPadding={8} aria-label={title}
+      className="nodrag nopan nokey flex w-96 max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0">
+      <div className="shrink-0 border-b px-3 py-2.5">
+        <div className="flex items-baseline gap-2">
+          <h4 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h4>
+          <span className="type-caption shrink-0">{count}</span>
+          {lines && <LineCounts added={changes.added} removed={changes.removed} className="text-xs" />}
+        </div>
+        {changes.partial && <p className="type-caption">{i18n.text(messages.changePartial)}</p>}
+      </div>
+      <ScrollArea className="min-h-0" viewportClassName="max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-4rem))] overscroll-contain">
+        <div className="flex flex-col gap-1 p-1">
+          {changes.groups.map(group => <ChangeGroup key={JSON.stringify([group.resource.ref.sessionId, group.resource.ref.id])}
+            group={group} onOpen={location => openItem(group, location)} />)}
+        </div>
+      </ScrollArea>
     </PopoverContent>
   </Popover>;
 }
 
-function ChangeList({ changes, openDiff }: { changes: TurnChanges; openDiff?: (group: TurnResourceChanges, file: TurnFileChange, index: number) => void }) {
+/** A resource changed only as a whole needs no heading: its single row names it. */
+function ChangeGroup({ group, onOpen }: { group: TurnResourceChanges; onOpen(location: string): void }) {
+  const resources = useRendererResources();
+  const icon = resources.get(group.resource.ref.kind).icon;
+  const whole = group.files.length === 1 && (group.files[0]!.after ?? group.files[0]!.before)!.location === "";
+  return <section className="flex flex-col">
+    {!whole && <h5 className="type-label flex min-w-0 items-center gap-1.5 px-2 pt-1.5 pb-1 [&_svg]:size-3.5 [&_svg]:shrink-0">
+      {icon}<span className="truncate">{group.resource.title}</span>
+    </h5>}
+    {group.files.map((file, index) => <ChangeRow key={index} group={group} file={file} icon={icon} onOpen={onOpen} />)}
+  </section>;
+}
+
+function ChangeRow({ group, file, icon, onOpen }: { group: TurnResourceChanges; file: TurnFileChange; icon: ReactNode; onOpen(location: string): void }) {
   const i18n = useI18n();
-  return <>
-    <div className="flex items-baseline justify-between gap-2">
-      <h4 className="type-label">{i18n.text(messages.changes)}</h4>
-      <span className="type-caption text-muted-foreground">{i18n.formatMessage(messages.changeFiles, { count: changes.files })}</span>
-    </div>
-    {changes.partial && <p className="type-caption text-muted-foreground">{i18n.text(messages.changePartial)}</p>}
-    {changes.groups.map(group => {
-      const { ref, title } = group.resource;
-      return <div key={JSON.stringify([ref.sessionId, ref.kind, ref.id])}>
-        <p className="type-caption truncate text-muted-foreground" title={title}>{title}</p>
-        <ul>
-          {group.files.map((file, index) => {
-            const label = fileLabel(group, file);
-            const row = <>
-              <span className="min-w-0 flex-1 truncate text-left" title={label}>{label}</span>
-              {file.net ? <LineCounts {...file.net} /> : <span className="shrink-0 text-muted-foreground">—</span>}
-              {openDiff && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-            </>;
-            return <li key={index}>{openDiff ?
-              <Button variant="ghost" size="xs" className="flex w-full gap-2 px-1" onClick={() => openDiff(group, file, index)}>{row}</Button>
-              : <span className="type-caption flex items-center gap-2 py-0.5">{row}</span>}</li>;
-          })}
-        </ul>
-      </div>;
-    })}
+  const status = statusOf(file);
+  const location = (file.after ?? file.before)!.location;
+  const root = location === "";
+  const { name, directory } = root ? { name: group.resource.title, directory: "" } : splitLocation(location);
+  const detail = status === "moved" ? i18n.formatMessage(messages.changeMovedFrom, { path: file.before!.location || group.resource.title }) : directory;
+  const fullLabel = [name, detail].filter(Boolean).join(" · ");
+  const content = <>
+    <span className="flex shrink-0 [&_svg]:size-3.5" aria-hidden>{root ? icon : statusIcons[status]}</span>
+    <span className="sr-only">{i18n.text(statusLabels[status])}</span>
+    <span className="flex min-w-0 flex-1 items-baseline gap-1.5" translate="no">
+      <span className="shrink truncate">{name}</span>
+      {detail && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{detail}</span>}
+    </span>
+    {file.net ? (file.net.added > 0 || file.net.removed > 0) && <><LineCounts added={file.net.added} removed={file.net.removed} className="text-xs" /><DiffStat added={file.net.added} removed={file.net.removed} /></>
+      : <span className="type-caption shrink-0">{i18n.formatMessage(messages.changeSteps, { count: file.steps.length })}</span>}
   </>;
-}
-
-function HistoricalDiff({ group, file }: { group: TurnResourceChanges; file: TurnFileChange }) {
-  const i18n = useI18n();
-  return <IslandPanel title={fileLabel(group, file)} description={i18n.formatMessage(messages.changeHistory, { resource: group.resource.title })}
-    action={file.after && <OpenCurrent resource={group.resource.ref} location={file.after.location} />}>
-    {file.net ? file.net.text ? <Diff diff={file.net.text} highlightChanges="word" />
-      : <p className="type-caption text-muted-foreground">{i18n.text(file.before === null ? messages.changeCreated
-        : file.after === null ? messages.changeDeleted : messages.changeMoved)}</p>
-      : <>
-        <p className="type-caption text-muted-foreground">{i18n.text(messages.changeUnmerged)}</p>
-        {file.steps.map((patch, index) => <section key={index} className="min-w-0 space-y-1">
-          {file.steps.length > 1 && <h4 className="type-label">{i18n.formatMessage(messages.changeStep, { number: index + 1 })}</h4>}
-          {patch.format === "unified" && patch.text ? <Diff diff={patch.text} highlightChanges="word" />
-            : <p className="type-caption text-muted-foreground">{i18n.text(messages.changeNoPatch)}</p>}
-        </section>)}
-      </>}
-  </IslandPanel>;
-}
-
-function OpenCurrent({ resource, location }: { resource: TurnResourceChanges["resource"]["ref"]; location: string }) {
-  const i18n = useI18n();
-  const { actions, pending, run } = useResourceLocationActions(resource, location);
-  const open = actions.find(action => action.id === "open");
-  return open ? <IconButton label={i18n.text(messages.changeOpenCurrent)} disabled={pending !== null}
-    onClick={event => { void run(open, event.currentTarget).catch(error => toast.error(i18n.text(failureDisplay(error, messages.changeOpenFailed)))); }}>
-    <ExternalLink />
-  </IconButton> : null;
+  const row = "flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm";
+  // A deleted item has no current location to open.
+  if (!file.after) return <div className={row}>{content}<span aria-hidden className="size-3.5 shrink-0" /></div>;
+  return <TooltipHint content={fullLabel} showWhen={textClipped}>
+    <button type="button" className={cn(row, "group/change outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground")}
+      onClick={() => onOpen(file.after!.location)}>
+      {content}
+      {root ? <LocateFixed aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover/change:text-foreground" />
+        : <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover/change:text-foreground" />}
+    </button>
+  </TooltipHint>;
 }

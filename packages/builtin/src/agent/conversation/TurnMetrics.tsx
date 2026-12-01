@@ -1,5 +1,4 @@
 import { DatabaseZap, Gauge } from "lucide-react";
-import type { ReactNode } from "react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import { formatCount } from "@asterism-app/ui/format-count";
 import { Separator } from "@asterism-app/ui/ui/separator";
@@ -18,7 +17,7 @@ const throughput = (i18n: I18n, value: number | null) => value === null ? "—"
 const count = (value: number | null) => value === null ? "—" : formatCount(value);
 
 /** Read-only summary for each settled turn; usage belongs in cache details, while duration and rates belong in throughput details. */
-export function TurnMetrics({ metrics, incomplete, children }: { metrics: TurnMetricsData; incomplete: boolean; children?: ReactNode }) {
+export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData; incomplete: boolean }) {
   const i18n = useI18n();
   const title = i18n.text(messages.turn);
   const coverage = (reported: number) => reported < metrics.count
@@ -56,7 +55,6 @@ export function TurnMetrics({ metrics, incomplete, children }: { metrics: TurnMe
           caption={coverage(metrics.performance.rates[key].count)} />)}
       </Stats>
     </MetricCard>
-    {children}
     {metrics.performance.timed > 0 && <span className="type-caption tabular-nums">
       {formatDuration(i18n, metrics.performance.durationMs)}
     </span>}
