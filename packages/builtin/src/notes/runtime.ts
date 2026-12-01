@@ -1,5 +1,5 @@
 import { agentReportToModel } from "@asterism-app/builtin-api/contracts";
-import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
+import { reportTextChange } from "../shared/text-report.ts";
 import { noteCard } from "../shared/card-appearance.ts";
 import { defineModule, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
 import { Note, CreateNote, NoteContent, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, MAX_NOTE_LENGTH } from "./contract.ts";
@@ -105,7 +105,7 @@ export default defineModule(plugin => ({
           return { kind: "succeeded", data };
         } catch (error) { return mutationFailure(error, signal, "Note editing"); }
       },
-      toModel: agentReportToModel((data, reports) => editToModel(reportedModelChange(data, reports))),
+      toModel: agentReportToModel(editToModel),
     }),
     implementTool(NoteReplace, {
       async call(_data, _target, args, { object, signal }) {
@@ -121,7 +121,7 @@ export default defineModule(plugin => ({
           return { kind: "succeeded", data };
         } catch (error) { return mutationFailure(error, signal, "Note replacement"); }
       },
-      toModel: agentReportToModel((data, reports) => replaceToModel(reportedModelChange(data, reports))),
+      toModel: agentReportToModel(replaceToModel),
     }),
     implementTool(NoteWrite, {
       async call(_data, _target, args, { object, signal }) {

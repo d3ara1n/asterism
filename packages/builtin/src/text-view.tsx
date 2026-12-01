@@ -5,7 +5,7 @@ import { toolsMessages } from "@asterism-app/ui/messages/tools";
 import { Diff, useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
 import type { Json, ToolResult } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
-import { textChangeDiff, type TextRead, type ReportedTextChange, type ReportedTextReplace } from "@asterism-app/builtin-api/contracts";
+import { type TextRead, type ReportedTextChange, type ReportedTextReplace } from "@asterism-app/builtin-api/contracts";
 import { inputField, inputText, toolTextTail, editPreviewText, editIntents } from "./shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT, diffBodyPreview, textBodyPreview } from "./shared/tool-body";
 import { displayLine, displayText } from "./shared/text-row";
@@ -95,7 +95,7 @@ function TextWriteBody(props: ToolRenderProps<ReportedTextChange>) {
   const content = inputText(props.args, "content");
   const filename = inputText(props.target, "path");
   if (props.phase === "input") return <InputTail text={content ?? ""} filename={filename} />;
-  const diff = props.result?.data ? textChangeDiff(props.result.data) : "";
+  const diff = props.result?.data?.diff ?? "";
   if (diff) return <DiffBodyPreview diff={diff} />;
   return content !== undefined ? <TextBodyPreview text={content} filename={filename} /> : <TextChangeBody result={props.result} />;
 }
@@ -135,7 +135,7 @@ function TextReadBody({ result, target }: ToolRenderProps<TextRead>) {
 function TextChangeBody({ result }: { result: ToolResult<ReportedTextChange> | null }) {
   const i18n = useI18n();
   const data = result?.data;
-  const diff = data ? textChangeDiff(data) : "";
+  const diff = data?.diff ?? "";
   return data ? diff
     ? <DiffBodyPreview diff={diff} />
     : <p className="type-caption">{data.changed ? i18n.formatMessage(toolsMessages.toolNoOutput) : i18n.formatMessage(textMessages.toolTextUnchanged)}</p>

@@ -1,5 +1,5 @@
 import { agentReportToModel } from "@asterism-app/builtin-api/contracts";
-import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
+import { reportTextChange } from "../shared/text-report.ts";
 import { directoryCard } from "../shared/card-appearance.ts";
 import { createReadStream } from "node:fs";
 import { z } from "zod";
@@ -121,7 +121,7 @@ export function createFilesystemModule(shell: ShellServices) {
           return { kind: "succeeded" as const, data };
         } catch (error) { return textFailure(error, signal, "Edit target file"); }
       },
-      toModel: agentReportToModel((data, reports) => `${data.path}\n${editToModel(reportedModelChange(data, reports))}`),
+      toModel: agentReportToModel(data => `${data.path}\n${editToModel(data)}`),
     }),
     implementTool(DirectoryReplace, {
       async call(directory, target, args, { signal }) {
@@ -136,7 +136,7 @@ export function createFilesystemModule(shell: ShellServices) {
           return { kind: "succeeded" as const, data };
         } catch (error) { return textFailure(error, signal, "Replace target text"); }
       },
-      toModel: agentReportToModel((data, reports) => `${data.path}\n${replaceToModel(reportedModelChange(data, reports))}`),
+      toModel: agentReportToModel(data => `${data.path}\n${replaceToModel(data)}`),
     }),
     implementTool(DirectoryWrite, {
       async call(directory, target, args, { signal }) {

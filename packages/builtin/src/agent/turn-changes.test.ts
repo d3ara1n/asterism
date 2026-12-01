@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import { applyPatch, createTwoFilesPatch } from "diff";
 import { describe, expect, it } from "vitest";
-import { AgentInputMessage, agentChangeReportType, agentReportToModel, agentScheduledReportType, agentSentReportType, decodeExecution,
-  reportedTextChangeSchema, textChangeDiff, ToolExecution, type AgentChangeReport, type ReportedTextChange } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, agentChangeReportType, agentScheduledReportType, agentSentReportType, decodeExecution,
+  ToolExecution, type AgentChangeReport } from "@asterism-app/builtin-api/contracts";
 import type { Json, SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
-import { editToModel, textChange } from "../shared/text.ts";
-import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
 import { composeChangePatches } from "./conversation/compose-change-patches.ts";
 import { savedTimeline } from "./conversation/timeline.ts";
 import { turnReports } from "./conversation/turn-reports.ts";
@@ -44,17 +42,6 @@ const summarize = (records: SessionRecord[]) => turnReports(records.map(record =
 })).changes;
 
 describe("historical turn changes", () => {
-  it("stores one patch for history and preserves the model receipt without sending the patch", () => {
-    const initial = "old line\nuntouched\n", final = "new line\nuntouched\n";
-    const original = textChange(initial, final, "note", [0]);
-    const data = reportedTextChangeSchema.parse(reportTextChange(original, "", initial, final));
-    expect(textChangeDiff(data)).toBe(original.diff);
-    expect(textChangeDiff(reportedTextChangeSchema.parse(original))).toBe(original.diff);
-    expect(agentReportToModel<ReportedTextChange>()(data)).not.toContain("old line");
-    expect(agentReportToModel<ReportedTextChange>((base, reports) => editToModel(reportedModelChange(base, reports)))(data))
-      .toBe(editToModel(original));
-  });
-
   it("cancels a same-location inverse without counting it against other edits", () => {
     const result = summarize([
       tool(1, [report("B\n", "A\n"), report("B\nkeep\nD\n", "A\nkeep\nD\n", "another")]),
