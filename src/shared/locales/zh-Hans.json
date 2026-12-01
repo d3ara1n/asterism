@@ -732,6 +732,8 @@
   "provider.authentication.label": "鉴权",
   "provider.authentication.none": "无需认证",
   "provider.credential.getKey": "获取密钥",
+  "provider.credential.show": "显示凭据",
+  "provider.credential.hide": "隐藏凭据",
   "provider.credential.commandHint": "输入凭据或命令，例如 !rbw get openai-api-key。",
   "provider.models.title": "模型",
   "provider.models.add": "添加模型",

@@ -219,6 +219,8 @@ export const providersMessages = pluginNamespace("asterism.host").messages("en",
     id: "provider.credential.getKey",
     defaultMessage: "Get a key",
   },
+  showCredential: { id: "provider.credential.show", defaultMessage: "Show credential" },
+  hideCredential: { id: "provider.credential.hide", defaultMessage: "Hide credential" },
   credentialCommandHint: {
     id: "provider.credential.commandHint",
     defaultMessage: "Enter a value or a command such as !rbw get openai-api-key.",
