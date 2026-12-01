@@ -13,6 +13,7 @@ import openai from "@lobehub/icons-static-svg/icons/openai.svg?url";
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?url";
 import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg?url";
 import perplexity from "@lobehub/icons-static-svg/icons/perplexity-color.svg?url";
+import sensenova from "@lobehub/icons-static-svg/icons/sensenova-color.svg?url";
 import stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?url";
 import tavily from "@lobehub/icons-static-svg/icons/tavily-color.svg?url";
 import together from "@lobehub/icons-static-svg/icons/together-color.svg?url";
@@ -44,6 +45,7 @@ const providerIcons = new Map(Object.entries({
   opencode: { src: opencode, mono: true },
   openrouter: { src: openrouter, mono: true },
   perplexity: { src: perplexity },
+  sensenova: { src: sensenova },
   stepfun: { src: stepfun },
   tavily: { src: tavily },
   together: { src: together },

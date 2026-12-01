@@ -57,6 +57,21 @@ function unisoundPreset(billing: "usage" | "subscription"): LanguageModelProvide
   };
 }
 
+function senseNovaPlanPreset(mainland: boolean): LanguageModelProviderPreset {
+  const domain = mainland ? "sensenova.cn" : "sensenova.ai";
+  const platform = `https://platform.${domain}`;
+  return {
+    id: mainland ? "sensenova-plan-cn" : "sensenova-plan", name: "SenseNova", iconId: "sensenova",
+    billing: "subscription", plan: "Token Plan", region: mainland ? presetMessages.mainlandChina : presetMessages.international,
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: `https://token.${domain}/v1`, auth: "api_key",
+      compatibility: [{ id: "responsesReasoning", value: { encryptedContent: false } }, { id: "responsesWrapFreeformTools" }] },
+    keyUrl: `${platform}/console/keys`,
+    sources: [mainland ? `${platform}/docs.html` : `${platform}/docs`,
+      mainland ? `${platform}/token-plan.html` : `https://www.${domain}/token-plan`],
+    verifiedOn: "2026-12-01", keywords: ["sensenova", "商汤", "日日新", "token plan"],
+  };
+}
+
 export const languageModelProviderPresets: readonly LanguageModelProviderPreset[] = [
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
@@ -103,6 +118,8 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   unisoundPreset("usage"),
   unisoundPreset("subscription"),
+  senseNovaPlanPreset(true),
+  senseNovaPlanPreset(false),
   {
     id: "mimo", name: "Xiaomi MiMo", iconId: "xiaomimimo", billing: "usage",
     connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.xiaomimimo.com/v1", auth: "api_key", usage: "mimo",
