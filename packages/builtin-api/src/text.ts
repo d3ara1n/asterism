@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withAgentReports, type AgentChangeReport } from "./agent-reports.ts";
 
 export const lineAnchorSchema = z.strictObject({
   line: z.number().int().positive().describe("1-based line number copied from an anchored read, grep, edit, or replace result."),
@@ -55,3 +56,17 @@ export const textReplaceSchema = textChangeSchema.extend({
   matches: z.number().int().nonnegative().describe("Number of matched occurrences, including matches whose replacement leaves content unchanged."),
 }).describe("Match count, actual content diff, and bounded fresh anchors for the resulting changed lines.");
 export type TextReplace = z.infer<typeof textReplaceSchema>;
+
+/** Old tool records may still carry their patch in `diff`. New reporting tools keep it only in the report. */
+export const reportedTextChangeSchema = withAgentReports(textChangeSchema.partial({ diff: true })
+  .describe("The committed content change, its reported patch, and bounded fresh edit anchors. write returns an empty anchors array."));
+export const reportedTextReplaceSchema = reportedTextChangeSchema.extend(textReplaceSchema.pick({ matches: true }).shape)
+  .describe("Match count, the reported patch for committed changes, and bounded fresh edit anchors.");
+export type ReportedTextChange = z.infer<typeof reportedTextChangeSchema>;
+export type ReportedTextReplace = z.infer<typeof reportedTextReplaceSchema>;
+
+export function textChangeDiff(data: { diff?: string; agentReports?: readonly AgentChangeReport[] }): string {
+  if (data.diff !== undefined) return data.diff;
+  const patch = data.agentReports?.[0]?.patch;
+  return patch?.format === "unified" ? patch.text : "";
+}

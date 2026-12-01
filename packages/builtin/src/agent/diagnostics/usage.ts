@@ -1,4 +1,4 @@
-import type { DiagnosticRequest } from "./history";
+import type { DiagnosticRequest } from "./history.ts";
 
 /** Hit-rate numerator and denominator use the same conversation requests with complete reports, excluding compression material. */
 export function cacheUsage(requests: readonly DiagnosticRequest[]) {

@@ -1,3 +1,5 @@
+import { agentReportToModel } from "@asterism-app/builtin-api/contracts";
+import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
 import { noteCard } from "../shared/card-appearance.ts";
 import { defineModule, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
 import { Note, CreateNote, NoteContent, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, MAX_NOTE_LENGTH } from "./contract.ts";
@@ -97,13 +99,13 @@ export default defineModule(plugin => ({
           const before = requireText(object);
           const edited = editText(before, args.edits);
           validateNoteText(edited.text);
-          const data = textChange(before, edited.text, titleOf(object), edited.touchedLines);
+          const data = reportTextChange(textChange(before, edited.text, titleOf(object), edited.touchedLines), ".", before, edited.text);
           signal.throwIfAborted();
           save(object, edited.text);
           return { kind: "succeeded", data };
         } catch (error) { return mutationFailure(error, signal, "Note editing"); }
       },
-      toModel: editToModel,
+      toModel: agentReportToModel((data, reports) => editToModel(reportedModelChange(data, reports))),
     }),
     implementTool(NoteReplace, {
       async call(_data, _target, args, { object, signal }) {
@@ -112,13 +114,14 @@ export default defineModule(plugin => ({
           const before = requireText(object);
           const replaced = replaceText(before, args);
           validateNoteText(replaced.text);
-          const data = { matches: replaced.matches, ...textChange(before, replaced.text, titleOf(object), "diff") };
+          const data = reportTextChange({ matches: replaced.matches, ...textChange(before, replaced.text, titleOf(object), "diff") },
+            ".", before, replaced.text);
           signal.throwIfAborted();
           if (data.changed) save(object, replaced.text);
           return { kind: "succeeded", data };
         } catch (error) { return mutationFailure(error, signal, "Note replacement"); }
       },
-      toModel: replaceToModel,
+      toModel: agentReportToModel((data, reports) => replaceToModel(reportedModelChange(data, reports))),
     }),
     implementTool(NoteWrite, {
       async call(_data, _target, args, { object, signal }) {
@@ -126,13 +129,13 @@ export default defineModule(plugin => ({
           signal.throwIfAborted();
           validateNoteText(args.content);
           const before = requireText(object);
-          const data = textChange(before, args.content, titleOf(object));
+          const data = reportTextChange(textChange(before, args.content, titleOf(object)), ".", before, args.content);
           signal.throwIfAborted();
           if (data.changed) save(object, args.content);
           return { kind: "succeeded", data };
         } catch (error) { return mutationFailure(error, signal, "Note writing"); }
       },
-      toModel: writeToModel,
+      toModel: agentReportToModel(writeToModel),
     }),
   ],
 }));

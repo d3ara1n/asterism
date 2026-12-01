@@ -1,5 +1,5 @@
 import type { RequestTiming, Usage } from "@asterism-app/sdk/contracts";
-import type { DiagnosticRequest } from "./history";
+import type { DiagnosticRequest } from "./history.ts";
 
 export const rateKeys = ["output", "nonReasoning", "reasoning", "total", "streaming"] as const;
 export type RateKey = typeof rateKeys[number];

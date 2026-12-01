@@ -5,7 +5,7 @@ import { toolsMessages } from "@asterism-app/ui/messages/tools";
 import { Diff, useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
 import type { Json, ToolResult } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
-import type { TextRead, TextChange, TextReplace } from "@asterism-app/builtin-api/contracts";
+import { textChangeDiff, type TextRead, type ReportedTextChange, type ReportedTextReplace } from "@asterism-app/builtin-api/contracts";
 import { inputField, inputText, toolTextTail, editPreviewText, editIntents } from "./shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT, diffBodyPreview, textBodyPreview } from "./shared/tool-body";
 import { displayLine, displayText } from "./shared/text-row";
@@ -23,7 +23,7 @@ function TextReadHeader({ target, invocation, result }: ToolRenderProps<TextRead
     summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
     meta={data && i18n.formatMessage(textMessages.toolTextLines, { shown: data.rows.length, total: data.totalLines })} />;
 }
-function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<TextChange>) {
+function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<ReportedTextChange>) {
   const i18n = useI18n();
   const path = inputText(target, "path");
   const content = inputText(args, "content");
@@ -35,7 +35,7 @@ function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<T
     meta={<>{data && <>+{data.added} −{data.removed}{count !== undefined && " · "}</>}
       {count !== undefined && i18n.formatMessage(textMessages.toolTextCharacters, { count: formatCount(count) })}</>} />;
 }
-function TextEditHeader({ target, args, invocation, result }: ToolRenderProps<TextChange>) {
+function TextEditHeader({ target, args, invocation, result }: ToolRenderProps<ReportedTextChange>) {
   const i18n = useI18n();
   const path = inputText(target, "path");
   const edits = inputField(args, "edits");
@@ -47,7 +47,7 @@ function TextEditHeader({ target, args, invocation, result }: ToolRenderProps<Te
       {Array.isArray(edits) && <>{data && " · "}{i18n.formatMessage(textMessages.toolTextEdits, { count: edits.length })}</>}</>} />;
 }
 
-function TextReplaceHeader({ target, args, invocation, result }: ToolRenderProps<TextReplace>) {
+function TextReplaceHeader({ target, args, invocation, result }: ToolRenderProps<ReportedTextReplace>) {
   const i18n = useI18n();
   const path = inputText(target, "path");
   const data = result?.data;
@@ -58,7 +58,7 @@ function TextReplaceHeader({ target, args, invocation, result }: ToolRenderProps
     summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
     meta={<>{mode}{flags ? ` /${flags}` : ""}{data && <> · {i18n.formatMessage(textMessages.toolTextMatches, { count: data.matches })} · +{data.added} −{data.removed}</>}</>} />;
 }
-function TextReplaceBody(props: ToolRenderProps<TextReplace>) {
+function TextReplaceBody(props: ToolRenderProps<ReportedTextReplace>) {
   const i18n = useI18n();
   if (props.result?.data) return <TextChangeBody result={props.result} />;
   const find = inputText(props.args, "find"), replacement = inputText(props.args, "replace");
@@ -91,11 +91,12 @@ function InputTail(props: { text: string; filename?: string }) {
 function EditPreview({ args }: { args: Json }) {
   return <InputTail text={editPreviewText(args)} />;
 }
-function TextWriteBody(props: ToolRenderProps<TextChange>) {
+function TextWriteBody(props: ToolRenderProps<ReportedTextChange>) {
   const content = inputText(props.args, "content");
   const filename = inputText(props.target, "path");
   if (props.phase === "input") return <InputTail text={content ?? ""} filename={filename} />;
-  if (props.result?.data?.diff) return <DiffBodyPreview diff={props.result.data.diff} />;
+  const diff = props.result?.data ? textChangeDiff(props.result.data) : "";
+  if (diff) return <DiffBodyPreview diff={diff} />;
   return content !== undefined ? <TextBodyPreview text={content} filename={filename} /> : <TextChangeBody result={props.result} />;
 }
 /** Edit input is complete once the call is submitted, so a failed attempt still states every operation the model requested. */
@@ -114,7 +115,7 @@ function EditIntents({ args }: { args: Json }) {
     </div>)}
   </div></ToolScrollArea>;
 }
-function TextEditBody(props: ToolRenderProps<TextChange>) {
+function TextEditBody(props: ToolRenderProps<ReportedTextChange>) {
   if (props.result?.data) return <TextChangeBody result={props.result} />;
   return props.result ? <EditIntents args={props.args} /> : <EditPreview args={props.args} />;
 }
@@ -131,11 +132,12 @@ function TextReadBody({ result, target }: ToolRenderProps<TextRead>) {
     {data.nextOffset !== null && <p className="type-caption">{i18n.formatMessage(textMessages.toolTextMore, { line: data.nextOffset })}</p>}
   </div> : null;
 }
-function TextChangeBody({ result }: { result: ToolResult<TextChange> | null }) {
+function TextChangeBody({ result }: { result: ToolResult<ReportedTextChange> | null }) {
   const i18n = useI18n();
   const data = result?.data;
-  return data ? data.diff
-    ? <DiffBodyPreview diff={data.diff} />
+  const diff = data ? textChangeDiff(data) : "";
+  return data ? diff
+    ? <DiffBodyPreview diff={diff} />
     : <p className="type-caption">{data.changed ? i18n.formatMessage(toolsMessages.toolNoOutput) : i18n.formatMessage(textMessages.toolTextUnchanged)}</p>
     : null;
 }
@@ -168,12 +170,12 @@ export const textReadViews = {
 export const textWriteViews = {
   input: { ...writeView, streaming: ({ args }) => !!inputText(args, "content") },
   execution: writeView, result: writeView,
-} satisfies ToolRendererDefinition<TextChange>;
+} satisfies ToolRendererDefinition<ReportedTextChange>;
 export const textEditViews = {
   input: { ...editView, streaming: ({ args }) => editPreviewText(args).trim().length > 0 },
   execution: editView, result: editView,
-} satisfies ToolRendererDefinition<TextChange>;
+} satisfies ToolRendererDefinition<ReportedTextChange>;
 export const textReplaceViews = {
   input: { ...replaceView, streaming: ({ args }) => !!inputText(args, "find") || !!inputText(args, "replace") },
   execution: replaceView, result: replaceView,
-} satisfies ToolRendererDefinition<TextReplace>;
+} satisfies ToolRendererDefinition<ReportedTextReplace>;

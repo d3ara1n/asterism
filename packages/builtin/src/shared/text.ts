@@ -119,7 +119,7 @@ export function textChange(before: string, after: string, label: string, touched
     anchors, anchorsTruncated: anchors.length < indices.length,
   };
 }
-export function writeToModel(data: TextChange): string {
+export function writeToModel(data: Pick<TextChange, "changed" | "added" | "removed">): string {
   return data.changed ? `Content saved (+${data.added} -${data.removed}).` : "Content was already identical; no change was needed.";
 }
 /** Use new-side hunk rows for anchor content without persisting another copy of the edited text. */

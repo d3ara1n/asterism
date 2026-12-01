@@ -113,7 +113,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
     case "summary": return <Summary text={node.text} />;
     case "compression-summary": return <CompressionSummary text={node.text} />;
     case "compression": return <CompressionMarker node={node} />;
-    case "turn-metrics": return <TurnFooter inputId={node.inputId} metrics={node.metrics} incomplete={node.incomplete} replyMarkdown={node.replyMarkdown} replyCreatedAt={node.replyCreatedAt} />;
+    case "turn-metrics": return <TurnFooter inputId={node.inputId} metrics={node.metrics} changes={node.changes} incomplete={node.incomplete} replyMarkdown={node.replyMarkdown} replyCreatedAt={node.replyCreatedAt} />;
     case "notice": return <FeedbackNotice node={node} />;
     default: return null;
   }

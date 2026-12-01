@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineImplementation, defineCreation, defineCall, defineChannel, contentRefSchema, fileRefSchema } from "@asterism-app/sdk/contracts";
-import { builtin, List, Metadata, Read, Edit, Write, Save, Replace, See, textReadSchema, textReadTargetSchema, textChangeSchema, textReplaceSchema } from "@asterism-app/builtin-api/contracts";
+import { builtin, List, Metadata, Read, Edit, Write, Save, Replace, See, textReadSchema, textReadTargetSchema, reportedTextChangeSchema, reportedTextReplaceSchema } from "@asterism-app/builtin-api/contracts";
 
 export const Directory = builtin.resource("directory", z.object({ path: z.string() }));
 export const CreateDirectory = defineCreation(Directory, { id: builtin.name("directory.create"),
@@ -62,12 +62,12 @@ export const DirectoryRead = defineImplementation({
   effect: "read", execution: "parallel",
 });
 export const DirectoryEdit = defineImplementation({
-  ...builtin.data("directory.edit", textChangeSchema.extend({ path: filePath })
+  ...builtin.data("directory.edit", reportedTextChangeSchema.extend({ path: filePath })
     .describe("The actual committed file diff and fresh edit anchors. The full resulting file is limited to 8 MiB.")),
   resource: Directory, tool: Edit, targetSchema: fileTarget, effect: "write", execution: "sequential",
 });
 export const DirectoryWrite = defineImplementation({
-  ...builtin.data("directory.write", textChangeSchema.extend({
+  ...builtin.data("directory.write", reportedTextChangeSchema.extend({
     path: filePath,
     created: z.boolean().describe("True when this call created the target file; false when it already existed."),
   }).describe("The written file's actual diff and creation status, with an empty anchors array. Full content is limited to 8 MiB.")),
@@ -81,7 +81,7 @@ export const DirectorySave = defineImplementation({
   effect: "write", execution: "sequential",
 });
 export const DirectoryReplace = defineImplementation({
-  ...builtin.data("directory.replace", textReplaceSchema.extend({ path: filePath })
+  ...builtin.data("directory.replace", reportedTextReplaceSchema.extend({ path: filePath })
     .describe("Match count, actual committed file diff, and fresh anchors. The full resulting file is limited to 8 MiB.")),
   resource: Directory, tool: Replace, targetSchema: fileTarget, effect: "write", execution: "sequential",
 });

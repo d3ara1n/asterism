@@ -7,17 +7,21 @@ import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import type { TurnMetricsData } from "./turn-metrics";
 import { TurnMetrics } from "./TurnMetrics";
 import { MessageTimestamp } from "./MessageTimestamp";
+import { TurnChangesButton } from "./TurnChanges";
+import type { TurnChanges } from "./turn-changes";
 
 import { ConversationShareContext } from "./share/share-context";
 import { shareMessages } from "../../messages/share";
 
-export function TurnFooter({ inputId, metrics, incomplete, replyMarkdown, replyCreatedAt }: {
-  inputId: string; metrics: TurnMetricsData; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null;
+export function TurnFooter({ inputId, metrics, changes, incomplete, replyMarkdown, replyCreatedAt }: {
+  inputId: string; metrics: TurnMetricsData; changes: TurnChanges | null; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null;
 }) {
   const share = useContext(ConversationShareContext);
   const i18n = useI18n();
   return <div className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2">
-    <div className="min-w-0"><TurnMetrics metrics={metrics} incomplete={incomplete} /></div>
+    <div className="min-w-0"><TurnMetrics metrics={metrics} incomplete={incomplete}>
+      {changes && <TurnChangesButton inputId={inputId} changes={changes} />}
+    </TurnMetrics></div>
     {replyMarkdown !== null && <div className="flex items-center gap-2">
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}
       <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover/turn:opacity-100 has-[:focus-visible]:opacity-100">

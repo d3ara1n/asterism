@@ -1,9 +1,11 @@
+import { agentReportToModel } from "@asterism-app/builtin-api/contracts";
+import { reportTextChange, reportedModelChange } from "../shared/text-report.ts";
 import { directoryCard } from "../shared/card-appearance.ts";
 import { createReadStream } from "node:fs";
 import { z } from "zod";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { defineModule, implementResource, implementTool, implementCall, implementChannel, PluginApiError, type CallResult, type ObjectReader } from "@asterism-app/sdk/runtime";
 import { TextError, readToModel, editText, textChange, writeToModel, editToModel } from "../shared/text.ts";
 import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectorySee, DirectoryChildren, DirectoryWatch } from "./contract.ts";
@@ -27,6 +29,8 @@ import { editorCalls } from "./editor-runtime.ts";
 import { directoryCreation } from "./creation-runtime.ts";
 import { inspectPathTool } from "./inspect-path.ts";
 import { readAgentContext } from "./agent-context.ts";
+
+const changeLocation = ({ root, path }: { root: string; path: string }) => relative(root, path).split(sep).join("/") || ".";
 
 function textFailure(error: unknown, signal: AbortSignal, operation: string): CallResult<never> {
   if (signal.aborted) return { kind: "cancelled", message: `${operation} was cancelled before committing file content.` };
@@ -111,12 +115,13 @@ export function createFilesystemModule(shell: ShellServices) {
           const before = await readTextFile(selected.path, signal);
           const edited = editText(before.text, args.edits);
           validateTextSize(edited.text);
-          const data = { path: target.path, ...textChange(before.text, edited.text, target.path, edited.touchedLines) };
+          const data = reportTextChange({ path: target.path, ...textChange(before.text, edited.text, target.path, edited.touchedLines) },
+            changeLocation(selected), before.text, edited.text);
           await commitTextFile(selected.path, before, edited.text, signal);
           return { kind: "succeeded" as const, data };
         } catch (error) { return textFailure(error, signal, "Edit target file"); }
       },
-      toModel: data => `${data.path}\n${editToModel(data)}`,
+      toModel: agentReportToModel((data, reports) => `${data.path}\n${editToModel(reportedModelChange(data, reports))}`),
     }),
     implementTool(DirectoryReplace, {
       async call(directory, target, args, { signal }) {
@@ -125,12 +130,13 @@ export function createFilesystemModule(shell: ShellServices) {
           const before = await readTextFile(selected.path, signal);
           const replaced = replaceText(before.text, args);
           validateTextSize(replaced.text);
-          const data = { path: target.path, matches: replaced.matches, ...textChange(before.text, replaced.text, target.path, "diff") };
+          const data = reportTextChange({ path: target.path, matches: replaced.matches, ...textChange(before.text, replaced.text, target.path, "diff") },
+            changeLocation(selected), before.text, replaced.text);
           if (data.changed) await commitTextFile(selected.path, before, replaced.text, signal);
           return { kind: "succeeded" as const, data };
         } catch (error) { return textFailure(error, signal, "Replace target text"); }
       },
-      toModel: data => `${data.path}\n${replaceToModel(data)}`,
+      toModel: agentReportToModel((data, reports) => `${data.path}\n${replaceToModel(reportedModelChange(data, reports))}`),
     }),
     implementTool(DirectoryWrite, {
       async call(directory, target, args, { signal }) {
@@ -145,12 +151,13 @@ export function createFilesystemModule(shell: ShellServices) {
             if (outcome.error.code !== "path_not_found") throw error;
           }
           const change = textChange(before?.text ?? "", args.content, target.path);
-          const data = { path: target.path, created: before === null, ...change, changed: before === null || change.changed };
+          const data = reportTextChange({ path: target.path, created: before === null, ...change, changed: before === null || change.changed },
+            changeLocation(selected), before?.text ?? null, args.content);
           if (before === null || data.changed) await commitTextFile(selected.path, before, args.content, signal);
           return { kind: "succeeded" as const, data };
         } catch (error) { return textFailure(error, signal, "Write target file"); }
       },
-      toModel: data => `${data.path}${data.created ? " (created)" : ""}: ${writeToModel(data)}`,
+      toModel: agentReportToModel(data => `${data.path}${data.created ? " (created)" : ""}: ${writeToModel(data)}`),
     }),
     implementTool(DirectorySave, {
       async call(directory, target, { ref }, { object, signal }) {

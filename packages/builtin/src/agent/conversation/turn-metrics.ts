@@ -1,9 +1,10 @@
 import type { SessionRecord, Usage } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
-import { diagnosticRecords, type DiagnosticRequest } from "../diagnostics/history";
-import { performanceOverview } from "../diagnostics/performance";
-import { cacheUsage } from "../diagnostics/usage";
-import { projectTurnState } from "../state-projection";
+import { diagnosticRecords, type DiagnosticRequest } from "../diagnostics/history.ts";
+import { performanceOverview } from "../diagnostics/performance.ts";
+import { cacheUsage } from "../diagnostics/usage.ts";
+import { projectTurnState } from "../state-projection.ts";
+import { turnChanges, type TurnChanges } from "./turn-changes.ts";
 
 export const usageFields = ["input", "output", "cacheRead", "cacheWrite", "reasoning"] as const satisfies readonly (keyof Usage)[];
 
@@ -24,6 +25,7 @@ export interface TurnMeasurement {
   nextInputId: string | null;
   incomplete: boolean;
   metrics: TurnMetricsData;
+  changes: TurnChanges | null;
   replyMarkdown: string | null;
   replyCreatedAt: string | null;
   /** Recorded identity of the model that produced the final reply. */
@@ -42,7 +44,8 @@ export function turnMetrics(path: readonly SessionRecord[], agentId: string): Tu
     const next = starts[index + 1];
     const current = requests.filter(request => request.sequence > start.record.sequence && (!next || request.sequence < next.record.sequence));
     if (!current.length) return [];
-    const incomplete = projectTurnState(path.slice(start.index, next?.index), agentId) !== "completed";
+    const turn = path.slice(start.index, next?.index);
+    const incomplete = projectTurnState(turn, agentId) !== "completed";
     // Copy only the final reply, not earlier progress or partial output.
     const final = current[0]!;
     const reply = !incomplete ? final.blocks.flatMap(({ block }) =>
@@ -51,6 +54,7 @@ export function turnMetrics(path: readonly SessionRecord[], agentId: string): Tu
       inputId: start.record.id, nextInputId: next?.record.id ?? null,
       incomplete,
       metrics: summarizeRequests(current),
+      changes: turnChanges(current.flatMap(request => request.blocks)),
       replyMarkdown: reply,
       // Blocks are ordered by ordinal; the terminal record timestamps the final response, not an intermediate request or later input.
       replyCreatedAt: incomplete ? null : final.blocks.at(-1)!.record.createdAt,
