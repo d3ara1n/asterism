@@ -58,6 +58,7 @@ it("migrates format 34 templates without a use time and keeps their catalog fiel
   const before = db.prepare("SELECT id, title, created_at, data_json, folder_id FROM templates").all();
   expect(before).toHaveLength(1);
   revertTemplateUse(db);
+  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
   db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 34;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
@@ -76,6 +77,7 @@ it("migrates format 33 with a fresh inactivity baseline and preserves saved hist
   tree.archive(archived, "2020-01-01T00:00:00.000Z");
   db.prepare("UPDATE sessions SET created_at = ?").run("2019-01-01T00:00:00.000Z");
   revertSleeping(db);
+  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
   db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 33;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
@@ -286,10 +288,24 @@ describe("Archived session presence gate", () => {
 const islandWorkbench = (db: DatabaseSync, tree: SessionTree) =>
   new SessionWorkbench(db, tree, {} as ResourceRegistry);
 
+it("migrates format 37 island layouts without inventing a focus", () => {
+  const { root, db, tree } = setup();
+  const sessionId = tree.create("Existing");
+  tree.appendToTimeline(sessionId, created("a1", "Agent"));
+  const islands = [{ id: "object:a1", owner: "main-view", size: 900, view: { kind: "object", objectId: "a1" } }];
+  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id; PRAGMA user_version = 37;");
+  db.prepare("INSERT INTO workbench_islands (session_id, islands_json) VALUES (?, ?)").run(sessionId, JSON.stringify(islands));
+  db.close(); databases.splice(databases.indexOf(db), 1);
+
+  workspaceStorage(root).inspect()!.apply();
+  const reopened = openDatabase(root); databases.push(reopened);
+  expect(islandWorkbench(reopened, new SessionTree(reopened)).layout(sessionId)).toMatchObject({ islands, focusedIslandId: null });
+});
+
 // Island arrangement contract: stored as written; projection drops islands whose content left the current projection and the islands they opened.
 describe("Session island layout", () => {
-  it("keeps order, owners, and sizes, and drops islands of removed objects transitively", () => {
-    const { db, tree } = setup();
+  it("keeps order, owners, sizes, and focus after reopening, and drops focus on islands removed through ownership", () => {
+    const { root, db, tree } = setup();
     const s = tree.create("S");
     tree.appendToTimeline(s, created("a1", "Agent"));
     tree.appendToTimeline(s, created("d1", "Directory"));
@@ -303,10 +319,16 @@ describe("Session island layout", () => {
       { id: "file:a", owner: "object:d1", size: null, view: { kind: "resource" as const, resourceId: "a1", location: "a.md" } },
       { id: "file:b", owner: "file:a", size: null, view: { kind: "resource" as const, resourceId: "a1", location: "b.md" } },
     ];
-    workbench.mutate({ type: "islands.set", sessionId: s, islands });
-    expect(workbench.layout(s).islands).toEqual(islands);
+    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "object:a1" });
+    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "file:b" });
+    db.close(); databases.splice(databases.indexOf(db), 1);
+    const reopened = openDatabase(root); databases.push(reopened);
+    const nextTree = new SessionTree(reopened), nextWorkbench = islandWorkbench(reopened, nextTree);
+    expect(nextWorkbench.layout(s)).toMatchObject({ islands, focusedIslandId: "file:b" });
 
-    tree.appendToTimeline(s, removed("d1"));
-    expect(workbench.layout(s).islands.map(island => island.id)).toEqual(["object:a1"]);
+    nextTree.appendToTimeline(s, removed("d1"));
+    const layout = nextWorkbench.layout(s);
+    expect(layout.islands.map(island => island.id)).toEqual(["object:a1"]);
+    expect(layout.focusedIslandId).toBeNull();
   });
 });

@@ -36,5 +36,6 @@ export function workspaceStorage(root: string) {
       version INTEGER NOT NULL CHECK (version > 0),
       PRIMARY KEY (plugin_id, storage_id)
     ) STRICT;`); },
+    37: db => { db.exec("ALTER TABLE workbench_islands ADD COLUMN focused_island_id TEXT;"); },
   } });
 }

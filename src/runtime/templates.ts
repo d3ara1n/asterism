@@ -112,9 +112,9 @@ export class TemplateStore {
     for (const view of value.views) this.workbench.mutate({
       type: "view.set", sessionId, ...view, objectId: identities.get(view.objectId)!,
     });
-    // Initial object islands are independent; source-session island ownership is not reusable.
+    // Initial object islands are independent and start with focus on the root.
     this.workbench.mutate({
-      type: "islands.set", sessionId,
+      type: "islands.set", sessionId, focusedIslandId: null,
       islands: value.islands.map(island => {
         const objectId = identities.get(island.objectId)!;
         return { id: objectIslandId(objectId), owner: null, size: island.size, view: { kind: "object", objectId } };

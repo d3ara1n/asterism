@@ -131,10 +131,10 @@ export class SessionWorkbench {
           .run(command.sessionId, command.viewport.x, command.viewport.y, command.viewport.zoom);
         break;
       case "islands.set":
-        // The arrangement is stored as written; projection drops islands whose content has left the current projection.
-        this.db.prepare(`INSERT INTO workbench_islands (session_id, islands_json) VALUES (?, ?)
-          ON CONFLICT(session_id) DO UPDATE SET islands_json=excluded.islands_json`)
-          .run(command.sessionId, JSON.stringify(command.islands));
+        // Projection drops islands whose content has left the current projection.
+        this.db.prepare(`INSERT INTO workbench_islands (session_id, islands_json, focused_island_id) VALUES (?, ?, ?)
+          ON CONFLICT(session_id) DO UPDATE SET islands_json=excluded.islands_json, focused_island_id=excluded.focused_island_id`)
+          .run(command.sessionId, JSON.stringify(command.islands), command.focusedIslandId);
         break;
     }
   }
@@ -170,13 +170,15 @@ export class SessionWorkbench {
     const ids = new Set(this.tree.workbench(sessionId).objects.map(object => object.id));
     const rows = this.db.prepare("SELECT * FROM object_views WHERE session_id = ?").all(sessionId) as ViewRow[];
     const viewport = this.db.prepare("SELECT x, y, zoom FROM viewports WHERE session_id = ?").get(sessionId) as Viewport | undefined;
-    const stored = this.db.prepare("SELECT islands_json FROM workbench_islands WHERE session_id = ?").get(sessionId) as { islands_json: string } | undefined;
-    const islands = stored ? sessionIslandsSchema.parse(JSON.parse(stored.islands_json)) : [];
+    const stored = this.db.prepare("SELECT islands_json, focused_island_id FROM workbench_islands WHERE session_id = ?").get(sessionId) as
+      { islands_json: string; focused_island_id: string | null } | undefined;
+    const islands = stored ? liveIslands(sessionIslandsSchema.parse(JSON.parse(stored.islands_json)), ids) : [];
+    const focusedIslandId = islands.find(island => island.id === stored?.focused_island_id)?.id ?? null;
     return {
       views: rows.filter(row => ids.has(row.object_id) || retiring.includes(row.object_id)).map(row => ({
         objectId: row.object_id, position: { x: row.x, y: row.y }, hidden: !!row.hidden, collapsed: !!row.collapsed,
         size: row.width === null || row.height === null ? null : { width: row.width, height: row.height },
       })), viewport: viewport ?? { x: 0, y: 0, zoom: 1 },
-      islands: liveIslands(islands, ids) };
+      islands, focusedIslandId };
   }
 }

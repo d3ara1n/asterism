@@ -100,9 +100,17 @@ describe("ordinary islands", () => {
     expect(focusAfterClose(["a"], ["a"], "a", "root")).toBe("root");
   });
   it("restores without repeated identities or owners absent from the restored set", () => {
-    expect(restoreIslands([island("a", "panel"), island("b", "a"), island("a")])).toEqual([island("a"), island("b", "a")]);
+    expect(restoreIslands([island("a", "panel"), island("b", "a"), island("a")]).islands).toEqual([island("a"), island("b", "a")]);
     // The root always exists, so islands it opened keep their owner.
-    expect(restoreIslands([island("a", "root"), island("b", "panel")], new Set(["root"]))).toEqual([island("a", "root"), island("b")]);
+    expect(restoreIslands([island("a", "root"), island("b", "panel")], { keep: new Set(["root"]) }).islands).toEqual([island("a", "root"), island("b")]);
+  });
+  it("reveals the restored focus on an overflowing strip and falls back to the root if it is absent", () => {
+    const restored = [island("a"), island("b"), island("c")];
+    const { islands, focus } = restoreIslands(restored, { focus: "c" });
+    const order = ["root", ...islands.map(item => item.id)];
+    const { spans } = layout(order.map(id => ({ id, width: { min: 500, grow: 1 } })), 500, 10);
+    expect(follow(spans, order.indexOf(focus!), 500, 0)).toBe(1530);
+    expect(restoreIslands(restored, { focus: "missing" }).focus).toBeNull();
   });
   it("coalesces restored content with a currently open instance and remaps its restored children", () => {
     const current = [island("live-parent", "root", "server:foo")];
@@ -111,10 +119,11 @@ describe("ordinary islands", () => {
       island("child", "old-parent", "child"),
       island("other", "missing", "server:bar"),
       island("duplicate-child", "root", "child"),
-    ], new Set(["root"]), current);
-    expect(result).toEqual([
+    ], { keep: new Set(["root"]), current, focus: "old-parent" });
+    expect(result.islands).toEqual([
       island("child", "live-parent", "child"), island("other", null, "server:bar"), current[0],
     ]);
-    expect(closure(result, "live-parent")).toEqual(["child", "live-parent"]);
+    expect(closure(result.islands, "live-parent")).toEqual(["child", "live-parent"]);
+    expect(result.focus).toBe("live-parent");
   });
 });

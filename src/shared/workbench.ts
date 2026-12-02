@@ -62,8 +62,8 @@ export const workbenchCommands = [
   z.strictObject({ type: z.literal("views.position"), sessionId,
     positions: z.array(z.strictObject({ objectId: id, position: pointSchema })) }),
   z.strictObject({ type: z.literal("viewport.set"), sessionId, viewport: viewportSchema }),
-  /** Replaces the session's restorable island arrangement. */
-  z.strictObject({ type: z.literal("islands.set"), sessionId, islands: sessionIslandsSchema }),
+  /** Replaces the session's restorable island arrangement and focus. */
+  z.strictObject({ type: z.literal("islands.set"), sessionId, islands: sessionIslandsSchema, focusedIslandId: islandId.nullable() }),
 ] as const;
 export const workbenchCommandSchema = z.discriminatedUnion("type", workbenchCommands);
 export type WorkbenchCommand = z.infer<typeof workbenchCommandSchema>;
@@ -81,11 +81,13 @@ export type WorkbenchObject = z.infer<typeof objectSchema>;
 const viewSchema = z.strictObject({ objectId: id, position: pointSchema, hidden: z.boolean(),
   collapsed: z.boolean(), size: cardSizeSchema.nullable().default(null) });
 export type ObjectView = z.infer<typeof viewSchema>;
-export type WorkbenchLayout = Pick<WorkbenchSnapshot, "views" | "viewport" | "islands">;
+export type WorkbenchLayout = Pick<WorkbenchSnapshot, "views" | "viewport" | "islands" | "focusedIslandId">;
 export const workbenchSnapshotSchema = z.strictObject({
   id: sessionId, title: z.string(), objects: z.array(objectSchema), views: z.array(viewSchema), viewport: viewportSchema,
   /** Restorable ordinary islands whose content is present in the current projection. */
   islands: sessionIslandsSchema,
+  /** A restorable ordinary island in this arrangement; null focuses the root. */
+  focusedIslandId: islandId.nullable(),
   /** Both directed-link endpoints are resources: resourceId points to receiverId, which receives access eligibility. */
   links: z.array(z.strictObject({ receiverId: id, resourceId: id })),
   /** Disconnected relationships still held by requests; display only, never a grant of access. */

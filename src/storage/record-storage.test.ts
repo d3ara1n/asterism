@@ -10,6 +10,7 @@ import { ChatMessageSent } from "../../packages/builtin/src/messaging/contract.t
 import { agentToolHistoryStorage } from "../../packages/builtin/src/storage/agent-tool-history.ts";
 import { SessionTree } from "../session/tree.ts";
 import { openDatabase } from "../runtime/storage.ts";
+import { workspaceDatabaseVersion } from "./formats.ts";
 import { workspaceStorage } from "./migrations/workspace.ts";
 import { pluginStorages } from "./application.ts";
 import { listRecoveryPoints, prepareData, recoveryPointDirectory } from "./preparation.ts";
@@ -51,13 +52,14 @@ it("migrates only owned, declared timeline records, keeps session positions, and
   tree.select(sessionId, old.id);
   const branch = add(tree, sessionId, { body: "another branch" });
   // Reconstruct the prior physical format with no record-version registry.
-  before.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 35;");
+  before.exec(`DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions;
+    ALTER TABLE workbench_islands DROP COLUMN focused_island_id; PRAGMA user_version = 35;`);
   before.close();
 
   expect(await prepare(root)).toEqual({ ok: true, plugins: [] });
   const [point] = listRecoveryPoints(root);
   expect(point?.notice).toBe(true);
-  expect(point?.changes).toEqual([{ id: "workspace", from: 35, to: 37 }, { id: `records:${owner}/history`, from: 1, to: 2 }]);
+  expect(point?.changes).toEqual([{ id: "workspace", from: 35, to: workspaceDatabaseVersion }, { id: `records:${owner}/history`, from: 1, to: 2 }]);
   const snapshotPath = join(recoveryPointDirectory(root, point!.id), "files");
   const snapshot = new DatabaseSync(join(snapshotPath, "db", "workspace.sqlite"), { readOnly: true });
   try { expect(new SessionTree(snapshot).node(sessionId, old.id)).toEqual(old); } finally { snapshot.close(); }

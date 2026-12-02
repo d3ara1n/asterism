@@ -241,7 +241,7 @@ it("copies selected object islands in strip order with saved widths and fresh ob
   const b = await session.create(Create, { title: "B", seed: "b" });
   const closed = await session.create(Create, { title: "Closed", seed: "closed" });
   const excluded = await session.create(Create, { title: "Excluded", seed: "excluded" });
-  await first.app.sessions.execute({ type: "islands.set", sessionId, islands: [
+  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: "object-b", islands: [
     { id: "object-b", owner: "main-view", size: 960, view: { kind: "object", objectId: b.id } },
     { id: "editor", owner: "object-b", size: 1200, view: { kind: "resource", resourceId: b.id, location: "document.md" } },
     { id: "excluded", owner: "main-view", size: 480, view: { kind: "object", objectId: excluded.id } },
@@ -249,7 +249,7 @@ it("copies selected object islands in strip order with saved widths and fresh ob
   ] });
   const templateId = await save(first.app, sessionId, [a, b, closed]);
   // Later changes and a restart must not change the template's captured arrangement.
-  await first.app.sessions.execute({ type: "islands.set", sessionId, islands: [] });
+  await first.app.sessions.execute({ type: "islands.set", sessionId, islands: [], focusedIslandId: null });
   await close(first.app);
   const second = open(first.root);
   const created = await start(second.app, templateId);
@@ -260,6 +260,7 @@ it("copies selected object islands in strip order with saved widths and fresh ob
     { id: `object:${newB.id}`, owner: null, size: 960, view: { kind: "object", objectId: newB.id } },
     { id: `object:${newA.id}`, owner: null, size: null, view: { kind: "object", objectId: newA.id } },
   ]);
+  expect(workbench.focusedIslandId).toBeNull();
   expect(newA.id).not.toBe(a.id);
   expect(newB.id).not.toBe(b.id);
   await close(second.app);
@@ -356,7 +357,7 @@ it("replaces a template snapshot while preserving its metadata, same-name neighb
   replacement.link(a, b); replacement.link(a, excluded);
   await first.app.sessions.execute({ type: "view.set", sessionId: replacementId, objectId: a.id,
     position: { x: 320, y: 640 }, collapsed: true });
-  await first.app.sessions.execute({ type: "islands.set", sessionId: replacementId, islands: [
+  await first.app.sessions.execute({ type: "islands.set", sessionId: replacementId, focusedIslandId: null, islands: [
     { id: "new-b", owner: null, size: 800, view: { kind: "object", objectId: b.id } },
   ] });
   await first.app.sessions.execute({ type: "template.replace", templateId, sessionId: replacementId, objectIds: [a.id, b.id] });

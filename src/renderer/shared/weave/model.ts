@@ -141,10 +141,12 @@ export function focusAfterClose(order: readonly string[], removed: readonly stri
 }
 
 /**
- * Restore before currently open islands. Current instances win key collisions; owners of coalesced entries follow the surviving instance.
+ * Restore before currently open islands. Current instances win key collisions; owners and focus follow the surviving instance.
  * Missing owners detach, except persistent identities such as the root supplied by keep.
  */
-export function restoreIslands<T extends KeyedIsland>(islands: readonly T[], keep: ReadonlySet<string> = new Set(), current: readonly T[] = []): T[] {
+export function restoreIslands<T extends KeyedIsland>(islands: readonly T[], {
+  keep = new Set<string>(), current = [], focus = null,
+}: { keep?: ReadonlySet<string>; current?: readonly T[]; focus?: string | null } = {}): { islands: T[]; focus: string | null } {
   const keys = new Map(current.map(island => [island.key, island.id]));
   const ids = new Set(current.map(island => island.id));
   const renamed = new Map<string, string>();
@@ -158,8 +160,10 @@ export function restoreIslands<T extends KeyedIsland>(islands: readonly T[], kee
     keys.set(island.key, island.id); ids.add(island.id);
     restored.push(island);
   }
-  return [...restored.map(island => {
+  const arranged = restored.map(island => {
     const owner = island.owner === null ? null : renamed.get(island.owner) ?? island.owner;
     return { ...island, owner: owner !== null && (ids.has(owner) || keep.has(owner)) ? owner : null };
-  }), ...current];
+  });
+  const resolvedFocus = focus === null ? null : renamed.get(focus) ?? focus;
+  return { islands: [...arranged, ...current], focus: resolvedFocus !== null && ids.has(resolvedFocus) ? resolvedFocus : null };
 }

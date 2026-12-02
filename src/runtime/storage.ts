@@ -91,7 +91,8 @@ function seedWorkspace(db: DatabaseSync): void {
 const islandsTableSql = `
       CREATE TABLE workbench_islands (
         session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-        islands_json TEXT NOT NULL
+        islands_json TEXT NOT NULL,
+        focused_island_id TEXT
       ) STRICT;`;
 
 /** Startup cleanup hard-deletes archived sessions past retention, cascades associated rows through foreign keys, and leaves orphan content for the subsequently constructed store. */
