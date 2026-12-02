@@ -338,7 +338,7 @@ export const content: Record<Locale, Content> = {
     principles: [
       {
         term: "Local storage",
-        detail: "Sessions, SQLite history, and settings live on your machine with no Asterism account. Model requests go to your providers, and Sentry crash reporting is opt-in.",
+        detail: "Sessions, SQLite history, and settings live on your machine with no Asterism account. Model requests go to your providers. Basic error reporting to Sentry can be turned off; native crash dumps are opt-in.",
       },
       {
         term: "Your models",
@@ -529,7 +529,7 @@ export const content: Record<Locale, Content> = {
     principles: [
       {
         term: "数据留在本地",
-        detail: "会话、SQLite 历史记录与配置均保存在本机，无需 Asterism 账号。模型请求直连你配置的服务商，Sentry 崩溃报告默认关闭、按需开启。",
+        detail: "会话、SQLite 历史记录与配置均保存在本机，无需 Asterism 账号。模型请求直连你配置的服务商。发往 Sentry 的基础错误报告可以关闭；原生崩溃转储需主动开启。",
       },
       {
         term: "自选模型",

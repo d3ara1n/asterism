@@ -28,7 +28,9 @@ Keep the private key outside the repository. Ordinary checks do not need signing
 
 ## Configure crash reporting
 
-Error and crash reporting is opt-in. The main process assigns the Sentry environment: unpackaged development and preview runs use `development`, and packaged builds, including locally built installers, use `production`. Both use the same project and public DSN. Use the Environment filter in Sentry to view production issues without development events.
+Basic error reporting defaults on for a fresh packaged install, with a first-launch notice and opt-out. Existing installations keep their basic reporting choice; unpackaged runs and existing installations without a saved preference default off. Native crash dumps require a separate opt-in and a restart. Turning either setting off stops new uploads for that setting immediately; restart to stop local native dump collection. Each native dump opt-in uses a separate local dump directory so a later opt-in does not submit files from an earlier period.
+
+The main process assigns the Sentry environment: unpackaged development and preview runs use `development`, and packaged builds, including locally built installers, use `production`. Both use the same project and public DSN. Use the Environment filter in Sentry to view production issues without development events.
 
 Set `SENTRY_AUTH_TOKEN` in GitHub Actions to enable source map uploads to `gravitylab/asterism`. The release workflow injects matching debug IDs and uploads source maps before packaging; installers exclude the maps. Without the secret the workflow skips upload and still packages the app. The token belongs only in CI, never in a local build or in application code.
 

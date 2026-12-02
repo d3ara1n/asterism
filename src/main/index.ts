@@ -12,7 +12,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
 import { connectionRequestChannel } from "../shared/connection.ts";
-import { CrashReports } from "./crash-reports.ts";
+import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
 import { RuntimeHost } from "./runtime-host.ts";
 import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl } from "../shared/application.ts";
@@ -471,11 +471,14 @@ const startup = new StartupCoordinator({
     void updates?.check();
   },
 });
+let discloseErrorReporting = false;
+try { discloseErrorReporting = defaultsToBasicCrashReports(); }
+catch (error) { console.error("Could not determine the default error reporting preference.", error); }
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   initializeApplicationLog(dataRoot, app.getVersion());
-  crashReports.start();
+  if (!discloseErrorReporting) crashReports.start();
   let logClosing = false;
   let logClosed = false;
   // Final quit follows resource cleanup and window closure; cancelled exits leave logging active.
@@ -496,6 +499,21 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", openMainWindow);
   app.whenReady().then(async () => {
     if (quitting || quitRequest) return;
+    if (discloseErrorReporting) {
+      const text = (message: typeof startupMessages.errorReportsNotice) => startupText(message, () => readLanguage().locale);
+      let enabled = false;
+      try {
+        const { response } = await dialog.showMessageBox({
+          type: "info", message: text(startupMessages.errorReportsNotice),
+          detail: text(startupMessages.errorReportsNoticeDetail),
+          buttons: [text(startupMessages.errorReportsKeepOn), text(startupMessages.errorReportsTurnOff)],
+          defaultId: 0, cancelId: 1, noLink: true,
+        });
+        enabled = response === 0;
+      } catch (error) { console.error("The first-launch error reporting notice could not be shown.", error); }
+      if (quitting || quitRequest) return;
+      crashReports.start(enabled);
+    }
     powerMonitor.on("resume", () => runtime.resume());
     // Permission checks and requests share one policy, allowing only trusted main-frame font enumeration and clipboard writes.
     // Permissions use the exact trusted document URL, not just an origin string.

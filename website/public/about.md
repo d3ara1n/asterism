@@ -121,7 +121,7 @@ API keys are stored in an owner-only local configuration file and OAuth tokens i
 - Model requests go straight from the application to the configured providers. Whatever an agent reads is sent to that provider as part of the request.
 - Web search, MCP servers, and chat platforms connect only when configured.
 - Checking for updates queries GitHub Releases; installers download on request.
-- Crash and error reporting through Sentry is off by default. When enabled, it sends sanitized JavaScript error stacks (without user messages or local variables) and native crash dumps.
+- Basic error reporting to Sentry is on by default for fresh installations and can be declined on first launch or turned off in Settings → About. Reports include the app version, generic error types, filtered app stacks, and known crash reasons. Sentry can see the connection's IP address. Native crash dumps are a separate opt-in and can contain sensitive memory contents such as conversations or API keys.
 
 ## Boundaries and what Asterism does not do
 

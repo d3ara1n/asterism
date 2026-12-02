@@ -3,7 +3,7 @@ import type { ErrorEvent } from "@sentry/electron/main";
 const applicationFile = /^(?:app:\/\/\/dist\/(?:main|preload)\/|asterism-plugin:\/\/app\/assets\/)[a-zA-Z0-9_.-]+\.(?:js|cjs)$/u;
 const errorTypes = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "URIError", "EvalError", "AggregateError", "OutOfMemoryError"]);
 const processes = new Set(["browser", "main", "renderer", "utility", "gpu", "GPU", "node", "zygote"]);
-const exitReasons = new Set(["crashed", "abnormal-exit", "oom", "launch-failed", "integrity-failure", "memory-eviction"]);
+export const reportedExitReasons: ReadonlySet<string> = new Set(["crashed", "abnormal-exit", "oom", "launch-failed", "integrity-failure", "memory-eviction"]);
 const stages = new Set(["startup", "preload", "render", "runtime", "preparation"]);
 
 /** Rebuild the event from known-safe fields; messages and stack locals can contain workspace data. */
@@ -21,7 +21,7 @@ export function crashReportEvent(event: ErrorEvent): ErrorEvent {
   const images = event.debug_meta?.images?.filter(image => image.type === "sourcemap" && applicationFile.test(image.code_file) &&
     /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(image.debug_id));
   const tags: NonNullable<ErrorEvent["tags"]> = {};
-  for (const [key, allowed] of [["event.process", processes], ["exit.reason", exitReasons], ["stage", stages]] as const) {
+  for (const [key, allowed] of [["event.process", processes], ["exit.reason", reportedExitReasons], ["stage", stages]] as const) {
     const value = event.tags?.[key];
     if (typeof value === "string" && allowed.has(value)) tags[key] = value;
   }

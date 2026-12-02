@@ -7,7 +7,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import appIcon from "../../../../assets/icon/asterism.svg";
 import darkAppIcon from "../../../../assets/icon/asterism-dark.svg";
-import type { CrashReportsState } from "../../../shared/crash-reports";
+import type { CrashReportsChange, CrashReportsState } from "../../../shared/crash-reports";
 import { applicationDeveloper, applicationId, applicationLicense, applicationRepository } from "../../../shared/application";
 import { appMessages } from "../../messages/app";
 import { settingsMessages } from "../../messages/settings";
@@ -38,7 +38,7 @@ export function AboutSettings() {
         <CopyIdentity />
       </Row>
       <ItemSeparator />
-      <CrashReportsRow />
+      <CrashReportsRows />
       <ItemSeparator />
       <UserFeedbackRow />
       <ItemSeparator />
@@ -103,7 +103,7 @@ function GitHubMark() {
   </svg>;
 }
 
-function CrashReportsRow() {
+function CrashReportsRows() {
   const i18n = useI18n();
   const [state, setState] = useState<CrashReportsState>();
   const [saving, setSaving] = useState(false);
@@ -112,20 +112,44 @@ function CrashReportsRow() {
     void window.host.crashReports.get().then(value => { if (mounted) setState(value); }, error => console.error("Crash reporting preference could not be loaded.", error));
     return () => { mounted = false; };
   }, []);
-  const setEnabled = async (enabled: boolean) => {
+  const change = async (change: CrashReportsChange) => {
     setSaving(true);
-    try { setState(await window.host.crashReports.set(enabled)); }
+    try { setState(await window.host.crashReports.set(change)); }
     catch (error) {
       console.error("Crash reporting preference could not be saved.", error);
       toast.error(i18n.text(settingsMessages.crashReportsSaveFailed));
     } finally { setSaving(false); }
   };
-  const label = i18n.text(settingsMessages.crashReports);
-  return <Row label={label} hint={i18n.text(settingsMessages.crashReportsHint)}>
-    {state?.restartRequired && <span className="type-caption">{i18n.text(settingsMessages.crashReportsRestart)}</span>}
-    <Switch aria-label={label} checked={state?.enabled ?? false} disabled={!state || saving}
-      onCheckedChange={enabled => { void setEnabled(enabled); }} />
-  </Row>;
+  const restart = i18n.text(settingsMessages.crashReportsRestart);
+  return <>
+    <CrashReportToggle label={i18n.text(settingsMessages.crashReports)} hint={i18n.text(settingsMessages.crashReportsHint)}
+      status={state?.enabled && state.restartRequired ? restart : undefined}
+      checked={state?.enabled ?? false} disabled={!state || saving}
+      onChange={enabled => { void change({ setting: "enabled", enabled }); }} />
+    <ItemSeparator />
+    <CrashReportToggle label={i18n.text(settingsMessages.crashReportsMinidumps)} hint={i18n.text(settingsMessages.crashReportsMinidumpsHint)}
+      status={state?.minidumpsRestartRequired ? state.minidumps ? restart : i18n.text(settingsMessages.crashReportsMinidumpsStop) : undefined}
+      checked={state?.minidumps ?? false} disabled={!state?.enabled || saving}
+      onChange={enabled => { void change({ setting: "minidumps", enabled }); }} />
+  </>;
+}
+
+function CrashReportToggle({ label, hint, status, checked, disabled, onChange }: {
+  label: string; hint: string; status?: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void;
+}) {
+  const descriptionId = useId();
+  const statusId = useId();
+  return <Item className="flex-nowrap items-start">
+    <ItemContent className="min-w-0">
+      <ItemTitle>{label}</ItemTitle>
+      <ItemDescription id={descriptionId} className="line-clamp-none text-pretty">{hint}</ItemDescription>
+      {status && <p id={statusId} className="type-caption">{status}</p>}
+    </ItemContent>
+    <ItemActions>
+      <Switch aria-label={label} aria-describedby={status ? `${descriptionId} ${statusId}` : descriptionId}
+        checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </ItemActions>
+  </Item>;
 }
 
 /** The single visual focus for update state: versions, action, status, and progress share one subdued surface, replacing content by state. */

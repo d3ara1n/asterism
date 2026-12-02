@@ -29,7 +29,7 @@ const bridge: DesktopBridge = {
   crashReports: {
     active: crashReportsActive,
     async get() { return crashReportsStateSchema.parse(await ipcRenderer.invoke(crashReportsGetChannel)); },
-    async set(enabled) { return crashReportsStateSchema.parse(await ipcRenderer.invoke(crashReportsSetChannel, enabled)); },
+    async set(change) { return crashReportsStateSchema.parse(await ipcRenderer.invoke(crashReportsSetChannel, change)); },
   },
   network: {
     async get() { return networkStateSchema.parse(await ipcRenderer.invoke(networkGetChannel)); },

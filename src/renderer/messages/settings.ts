@@ -60,15 +60,27 @@ export const settingsMessages = pluginNamespace("asterism.host").messages("en", 
   feedbackFailed: { id: "settings.about.feedback.failed", defaultMessage: "Could not send your feedback. Please try again." },
   crashReports: {
     id: "settings.about.crashReports.label",
-    defaultMessage: "Send error and crash reports",
+    defaultMessage: "Send error reports",
   },
   crashReportsHint: {
     id: "settings.about.crashReports.hint",
-    defaultMessage: "Send error stacks and crash dumps to Sentry. Dumps can contain data from application memory.",
+    defaultMessage: "Send the app version, generic error types, filtered app stacks, and known crash reasons to Sentry. This helps us identify recurring errors and which versions are affected. Basic reports do not include conversations, workspace content, credentials, or memory dumps. Sentry can see the connection’s IP address.",
+  },
+  crashReportsMinidumps: {
+    id: "settings.about.crashReports.minidumps",
+    defaultMessage: "Include native crash dumps",
+  },
+  crashReportsMinidumpsHint: {
+    id: "settings.about.crashReports.minidumpsHint",
+    defaultMessage: "Send crash-time memory snapshots to Sentry to help diagnose crashes that app stacks cannot explain. Dumps can contain sensitive data in memory, including conversation or workspace contents and API keys. Requires error reporting to be on.",
+  },
+  crashReportsMinidumpsStop: {
+    id: "settings.about.crashReports.minidumpsStop",
+    defaultMessage: "Uploads stopped. Restart to stop collecting dumps locally.",
   },
   crashReportsRestart: {
     id: "settings.about.crashReports.restart",
-    defaultMessage: "Restart required",
+    defaultMessage: "Starts after restart.",
   },
   crashReportsSaveFailed: {
     id: "settings.about.crashReports.saveFailed",
