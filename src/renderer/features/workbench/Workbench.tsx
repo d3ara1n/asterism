@@ -2,6 +2,7 @@ import { RendererNavigationProvider, type DropItem } from "@asterism-app/sdk/ren
 import { SmartEdgeProvider, type SmartEdgeProviderOptions } from "@tisoap/react-flow-smart-edge";
 import { ReactFlowProvider, ReactFlow, useReactFlow, applyNodeChanges, applyEdgeChanges, ConnectionMode, ConnectionLineType, type NodeChange, type EdgeChange, type Edge, type Connection, type IsValidConnection } from "@xyflow/react";
 import { Crosshair, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
+import { cubicBezier } from "motion";
 import { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 
 import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot } from "../../../shared/workbench";
@@ -13,6 +14,7 @@ import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
 import { operationSucceeded } from "../../shared/toast";
 import { useIsland, useIslandStrip } from "../../shared/weave/Screen";
+import { easeOut, fastDuration } from "../../shared/weave/motion";
 import { useAppearance, useScheme } from "../appearance/state";
 import { dropCandidates, type DragKind, type DropStatus } from "../creation/routing";
 import { dragKinds, snapshotDrop } from "../creation/snapshot";
@@ -31,6 +33,7 @@ import { confirmCardSizes, saveCardSize, type SizeIntent } from "./size-intents"
 import { WorkbenchBackground, WorkbenchFooter } from "./WorkbenchSurface";
 
 const nodeTypes = { object: ObjectNode };
+const zoomResetEase = cubicBezier(...easeOut);
 const connectionLineTypes = { default: ConnectionLineType.Bezier, step: ConnectionLineType.Step, smoothstep: ConnectionLineType.SmoothStep };
 // Always route: a clear endpoint-to-endpoint segment does not mean the native curve clears every card.
 const routingOptions: SmartEdgeProviderOptions = { ...linkRoutingOptions, routeOnlyWhenBlocked: false, routeWhileDragging: true };
@@ -278,10 +281,14 @@ function ViewControls({ session, run, canvas, objects, selected }: { session: Wo
     // Toolbar actions are explicit user operations; programmatic zoom produces no DOM event and must be saved explicitly.
     await run({ type: "viewport.set", sessionId: session.id, viewport: flow.getViewport() });
   };
+  const resetZoom = () => move(() => flow.zoomTo(1, {
+    duration: flow.getZoom() === 1 || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : fastDuration * 1000,
+    ease: zoomResetEase,
+  }));
   // All objects are peers: locate the currently selected cards rather than a “main” agent.
   const controls = [
     [i18n.formatMessage(commonMessages.zoomIn), Plus, () => move(() => flow.zoomIn())],
-    [i18n.formatMessage(commonMessages.resetZoom), RotateCcw, () => move(() => flow.zoomTo(1))],
+    [i18n.formatMessage(commonMessages.resetZoom), RotateCcw, resetZoom],
     [i18n.formatMessage(commonMessages.zoomOut), Minus, () => move(() => flow.zoomOut())],
     [i18n.formatMessage(commonMessages.fitObjects), Maximize, () => canvas.locateObjects(objects)],
     ...(selected.length ? [[i18n.formatMessage(objectsMessages.focusSelection), Crosshair, () => canvas.locateObjects(selected)] as const] : []),
