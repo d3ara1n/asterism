@@ -2,9 +2,9 @@ import { EditorView } from "@codemirror/view";
 
 /** Editor chrome follows the application's live theme variables. */
 export const editorTheme = EditorView.theme({
-  "&": { height: "100%", color: "var(--foreground)", backgroundColor: "var(--card)", fontSize: "var(--code-font-size, 1em)" },
+  "&": { height: "100%", color: "var(--foreground)", backgroundColor: "var(--card)", fontSize: "var(--code-font-size, var(--code-view-default-size))" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)", overscrollBehavior: "contain" },
+  ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)", lineHeight: "var(--code-view-line-height)", overscrollBehavior: "contain" },
   ".cm-content": { padding: "12px 0", caretColor: "var(--foreground)" },
   ".cm-line": { padding: "0 12px" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },

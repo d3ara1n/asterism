@@ -9,6 +9,9 @@
 /* Theme tokens, two surfaces, window and weave layout mechanisms; public controls consume semantic tokens through packages/ui. */
 :root {
   color-scheme: light;
+  /* Editors and code viewers use the same defaults even when their containers use different text roles. */
+  --code-view-default-size: var(--text-sm);
+  --code-view-line-height: 1.4;
   /* Standard shadcn semantic tokens; components and business code consume only this layer. Replace the whole set to change themes. */
   --radius: 8px;
   --background: #ffffff;
@@ -318,7 +321,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .type-display { @apply text-4xl font-light leading-none tracking-tight tabular-nums; }
   .type-page { @apply text-xl font-semibold tracking-tight; }
   .type-section { @apply text-sm font-semibold; }
-  /* Code text: code font + code size (inheriting surrounding text when unset), shared by blocks, inline code, and editors. */
+  /* Inline code follows the surrounding text size when no code size is set. */
   .type-code { font-family: var(--font-mono); font-size: var(--code-font-size, 1em); }
   .type-body { @apply text-sm leading-relaxed; }
   .type-caption { @apply text-xs leading-relaxed text-muted-foreground; }
@@ -538,8 +541,8 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   display: block;
   min-width: 0;
   --diffs-font-family: var(--font-mono);
-  --diffs-font-size: var(--code-font-size, 1em);
-  --diffs-line-height: 1.5em;
+  --diffs-font-size: var(--code-font-size, var(--code-view-default-size));
+  --diffs-line-height: var(--code-view-line-height);
   --diffs-gap-inline: 0.375rem;
   --diffs-min-number-column-width: 3ch;
   /* Code reads on the sheet tone in both schemes rather than on the syntax theme's own editor background. */

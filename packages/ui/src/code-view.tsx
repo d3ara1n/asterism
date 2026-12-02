@@ -52,7 +52,7 @@ export function CodeRows({ rows, filename, dimmed, overflow }: {
       }
     },
   }), [firstLine, dimmedKey, overflow]);
-  return rows.length ? <File file={file} options={options} className="pierre-code type-code" disableWorkerPool /> : null;
+  return rows.length ? <File file={file} options={options} className="pierre-code" disableWorkerPool /> : null;
 }
 
 /** Resolved languages; remounting (such as switching back to static rendering after streaming) highlights immediately without first falling back to plain text. */
@@ -88,7 +88,7 @@ export function CodeText({ contents, language, lineNumbers = false, overflow = "
     onPostRender(_node, _instance, phase) { if (phase !== "unmount") setRendered(file); },
   }), [file, lineNumbers, overflow, themeType]);
   return <div data-render-pending={rendered !== file || (requested && requested !== "text" && !resolvedLanguages.has(requested)) ? "" : undefined}>
-    <File file={file} options={options} className="pierre-code type-code" disableWorkerPool />
+    <File file={file} options={options} className="pierre-code" disableWorkerPool />
   </div>;
 }
 
@@ -115,5 +115,5 @@ export function Diff({ diff, wrap = true, highlightChanges = "none", syntax = "a
     ...diffViewOptions, overflow, lineDiffType: highlightChanges === "word" ? "word-alt" : "none", disableLineNumbers: !lineNumbers,
   }), [overflow, highlightChanges, lineNumbers]);
   if (!fileDiff) return <CodeText contents={diff} language="diff" overflow={overflow} />;
-  return <FileDiff fileDiff={fileDiff} options={options} className="pierre-code type-code" disableWorkerPool />;
+  return <FileDiff fileDiff={fileDiff} options={options} className="pierre-code" disableWorkerPool />;
 }

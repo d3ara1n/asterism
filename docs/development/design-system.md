@@ -64,7 +64,7 @@ One radius setting drives every corner. A sheet nests concentrically inside its 
 
 ### Typography, icons, and density
 
-Text uses the shared display, page, section, body, caption, label, and code roles. Interface, terminal, and code fonts are independent settings; code text inherits the surrounding size unless the user sets one, and terminal size is independent of interface density. The host publishes typography as root tokens that plugin content inherits; renderers that need explicit font options read the resolved tokens and follow later changes. Interactive terminals and terminal images use the same font settings, and a font change recalculates terminal geometry without restarting the shell.
+Text uses the shared display, page, section, body, caption, label, and code roles. Interface, terminal, and code fonts are independent settings. Editors, source previews, and diffs share the same default font size and line height, so the same source reads at the same scale across standalone islands; inline code stays in proportion to its surrounding text. Terminal size is independent of interface density. The host publishes typography as root tokens that plugin content inherits; renderers that need explicit font options read the resolved tokens and follow later changes. Interactive terminals and terminal images use the same font settings, and a font change recalculates terminal geometry without restarting the shell.
 
 Density scales the root size, so spacing and type scale together without component changes. Resizing a card or island changes its content area, never its typography or control size.
 

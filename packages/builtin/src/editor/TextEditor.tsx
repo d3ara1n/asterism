@@ -133,7 +133,7 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
     view.focus();
   }, [navigation]);
 
-  return <><div ref={container} className="min-h-0 flex-1 overflow-hidden text-sm" />
+  return <><div ref={container} className="min-h-0 flex-1 overflow-hidden" />
     {panel && createPortal(<SearchPanel view={panel.view} query={panel.query} readOnly={readOnly} />, panel.dom)}
     <HintPortals portals={hints} />
   </>;
