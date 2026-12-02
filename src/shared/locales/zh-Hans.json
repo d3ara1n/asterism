@@ -1159,6 +1159,8 @@
   "plugins.filter.disabled": "已禁用",
   "plugins.filter.enabled": "已启用",
   "plugins.filter.issues": "有问题",
+  "plugins.issues.notice": "{count} 个插件加载出现问题",
+  "plugins.issues.view": "查看",
   "plugins.group.included": "随星图提供",
   "plugins.group.installed": "已安装",
   "plugins.metadataFailed": "无法读取包信息：{message}",

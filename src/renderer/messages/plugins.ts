@@ -50,6 +50,10 @@ export const pluginsMessages = pluginNamespace("asterism.host").messages("en", d
   changeRemove: { id: "plugins.change.remove", defaultMessage: "Restart to remove" },
   changeUpdate: { id: "plugins.change.update", defaultMessage: "Restart to update" },
 
+  // Startup notice
+  issuesNotice: { id: "plugins.issues.notice", defaultMessage: "{count, plural, one {# plugin has a loading problem} other {# plugins have loading problems}}" },
+  issuesView: { id: "plugins.issues.view", defaultMessage: "View" },
+
   // Diagnostics
   diagnostic: { id: "plugins.diagnostic", defaultMessage: "{stage}: {message}" },
   moduleNumber: { id: "plugins.moduleNumber", defaultMessage: "Module {number}" },

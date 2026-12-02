@@ -26,6 +26,8 @@ Window controls and dragging remain usable. The main process handles failures th
 
 Runtime readiness and frontend plugin preparation precede mounting Home. Loading feedback is delayed to avoid a flash on fast startup.
 
+After Home mounts, a persistent toast names the plugins with backend or interface loading problems and links to the Plugins page. Storage failures have their own startup notice. Package information problems alone stay on the Plugins page.
+
 ## State and feedback ownership
 
 The session controller owns connection state and view-read failures. Individual commands, forms, and buttons own their pending and error state. Ordinary writes do not mark the whole workbench unavailable.

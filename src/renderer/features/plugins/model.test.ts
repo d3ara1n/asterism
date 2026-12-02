@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NpmOperation, PluginEntry } from "../../../shared/contracts";
-import { installSteps, matchesFilter, pluginView } from "./model";
+import { installSteps, matchesFilter, pluginView, startupIssues } from "./model";
 
 const entry = (patch: Partial<PluginEntry>): PluginEntry => ({
   source: "/plugins/a", id: "acme.a", origin: { kind: "path", path: "/plugins/a" }, metadata: {}, metadataError: null,
@@ -36,6 +36,23 @@ describe("plugin filters", () => {
     expect(matchesFilter(view({ metadataError: "bad json" }), "issues")).toBe(true);
     expect(pluginView(entry({}), new Map([["acme.a", { status: "failed", diagnostics: [] }]])).condition).toBe("interfaceFailed");
     expect(matchesFilter(view({}), "issues")).toBe(false);
+  });
+});
+
+describe("startup issues", () => {
+  // Storage failures already have their own startup notice; reporting them again would duplicate one failure.
+  it("reports loading failures except storage failures", () => {
+    const failed = (stage: "storage" | "setup", id: string) => entry({ source: `/plugins/${id}`, id,
+      startup: { source: `/plugins/${id}`, status: "failed", version: null, diagnostic: { stage, message: "x" } } });
+    expect(startupIssues([failed("storage", "a"), failed("setup", "b"), entry({ source: "/plugins/c", id: "c" })], new Map())
+      .map(view => view.entry.id)).toEqual(["b"]);
+  });
+  it.each(["failed", "partial"] as const)("reports a %s frontend even when the backend loaded", status => {
+    expect(startupIssues([entry({})], new Map([["acme.a", { status, diagnostics: [] }]]))
+      .map(view => view.entry.id)).toEqual(["acme.a"]);
+  });
+  it("does not report a missing icon on an otherwise loaded plugin", () => {
+    expect(startupIssues([entry({ metadataError: "Icon file not found" })], new Map())).toEqual([]);
   });
 });
 

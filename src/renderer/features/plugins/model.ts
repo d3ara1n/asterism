@@ -18,7 +18,7 @@ export interface PluginView {
   issue: boolean;
 }
 
-const issues = new Set<PluginCondition>(["interfacePartial", "interfaceFailed", "failed", "invalid"]);
+const loadingIssues = new Set<PluginCondition>(["interfacePartial", "interfaceFailed", "failed", "invalid"]);
 
 export function pluginView(entry: PluginEntry, renderers: ReadonlyMap<string, RendererOutcome>): PluginView {
   const status = entry.startup?.status;
@@ -27,7 +27,7 @@ export function pluginView(entry: PluginEntry, renderers: ReadonlyMap<string, Re
     ? renderer?.status === "failed" ? "interfaceFailed" : renderer?.status === "partial" ? "interfacePartial" : "running"
     : status === "failed" ? "failed" : status === "invalid" ? "invalid" : status === "disabled" ? "disabled" : "notRunning";
   return { entry, condition, change: pluginChange(entry), installed: entry.selection !== null || entry.pending,
-    issue: issues.has(condition) || entry.metadataError !== null };
+    issue: loadingIssues.has(condition) || entry.metadataError !== null };
 }
 
 function pluginChange(entry: PluginEntry): PluginChange | null {
@@ -54,6 +54,14 @@ export function filterCounts(views: readonly PluginView[]): Record<Exclude<Plugi
     disabled: views.filter(view => matchesFilter(view, "disabled")).length,
     issues: views.filter(view => matchesFilter(view, "issues")).length,
   };
+}
+
+/**
+ * Installed plugins with loading problems in this run, in list order. Storage failures have their own startup notice.
+ */
+export function startupIssues(entries: readonly PluginEntry[], renderers: ReadonlyMap<string, RendererOutcome>): PluginView[] {
+  return entries.map(entry => pluginView(entry, renderers))
+    .filter(view => view.installed && loadingIssues.has(view.condition) && view.entry.startup?.diagnostic?.stage !== "storage");
 }
 
 /** Case-insensitive match over the displayed name, description, author, ID, and package name. */

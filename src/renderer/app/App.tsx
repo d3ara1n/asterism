@@ -19,6 +19,7 @@ import { readCollapsedGroups, readSidebarView, writeCollapsedGroups, writeSideba
 
 import { HomePage } from "../features/home/HomePage";
 import { PluginMainViewContent, type RegisteredMainView } from "../features/plugins/PluginMainView";
+import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
 import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
 import { Window, Titlebar } from "./Window";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -394,6 +395,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <Toaster position="bottom-center" containerAriaLabel={i18n.formatMessage(commonMessages.notifications)}
       toastOptions={{ closeButtonAriaLabel: i18n.formatMessage(commonMessages.close) }} />
     {creation.element}
+    <PluginIssuesNotice entries={snapshot?.plugins} />
     <ApplicationCommands open={commandsOpen} onOpenChange={setCommandsOpen} session={commandSession} ready={commandSession !== null && writable} returnFocus={commandFocus}
       sessions={{ sessions: snapshot?.sessions ?? [], selectedId: view.kind === "conversation" ? view.sessionId : null, ready, open: openSession }} />
   </RendererSettingsNavigationProvider></FolderServicesProvider></UpdatesProvider></RendererCatalogProvider></WorkbenchStoreContext.Provider>;
