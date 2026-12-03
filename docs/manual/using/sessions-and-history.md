@@ -30,6 +30,8 @@ Before continuing an old approach, reconcile its assumptions with the present ma
 
 Templates are useful for recurring combinations of participants, resources, and links. Save the parts of a setup that express how you want to begin similar work, then supply the new task's goal and material separately.
 
+To start new sessions at a particular object island, focus that island before saving and include its object in the template. If the template has no saved focus, the new session starts at the canvas. File editors and other resource locations are not part of a template's starting layout.
+
 Replacing an existing template updates the starting arrangement for future sessions, not sessions already created from it. The replacement is a complete snapshot rather than a merge: objects omitted from the new selection are no longer part of that template. Its name and folder stay the same, and changes in a source session do not update it automatically.
 
 Home can list templates by recent use. A template's use time is recorded each time a session starts from it. Templates that have not been started since this record was introduced have no use time and appear after used ones.

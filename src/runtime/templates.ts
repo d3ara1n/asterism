@@ -69,6 +69,7 @@ export class TemplateStore {
     if (objects.length !== selected.size)
       throw new SessionError("not_found", "A selected template object is no longer present.", templateMessages.sourceChanged);
     const layout = this.workbench.layout(sessionId);
+    const focused = layout.islands.find(island => island.id === layout.focusedIslandId)?.view;
     return {
       objects: objects.map(object => {
         const template = this.resources.template(object.kind);
@@ -81,6 +82,7 @@ export class TemplateStore {
       views: layout.views.filter(view => selected.has(view.objectId)),
       islands: layout.islands.flatMap(island => island.view.kind === "object" && selected.has(island.view.objectId)
         ? [{ objectId: island.view.objectId, size: island.size }] : []),
+      focusedObjectId: focused?.kind === "object" && selected.has(focused.objectId) ? focused.objectId : null,
     };
   }
   private bindContent(id: string, sessionId: string, value: TemplateData): void {
@@ -112,9 +114,11 @@ export class TemplateStore {
     for (const view of value.views) this.workbench.mutate({
       type: "view.set", sessionId, ...view, objectId: identities.get(view.objectId)!,
     });
-    // Initial object islands are independent and start with focus on the root.
+    // Map the template's focus to the new session's island identity, not the source island's instance ID.
+    const focusedIsland = value.islands.find(island => island.objectId === value.focusedObjectId);
     this.workbench.mutate({
-      type: "islands.set", sessionId, focusedIslandId: null,
+      type: "islands.set", sessionId,
+      focusedIslandId: focusedIsland ? objectIslandId(identities.get(focusedIsland.objectId)!) : null,
       islands: value.islands.map(island => {
         const objectId = identities.get(island.objectId)!;
         return { id: objectIslandId(objectId), owner: null, size: island.size, view: { kind: "object", objectId } };

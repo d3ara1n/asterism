@@ -58,6 +58,7 @@ it("migrates format 34 templates without a use time and keeps their catalog fiel
   const before = db.prepare("SELECT id, title, created_at, data_json, folder_id FROM templates").all();
   expect(before).toHaveLength(1);
   revertTemplateUse(db);
+  db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');");
   db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
   db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 34;");
   db.close(); databases.splice(databases.indexOf(db), 1);

@@ -37,5 +37,7 @@ export function workspaceStorage(root: string) {
       PRIMARY KEY (plugin_id, storage_id)
     ) STRICT;`); },
     37: db => { db.exec("ALTER TABLE workbench_islands ADD COLUMN focused_island_id TEXT;"); },
+    // Existing templates did not record focus and continue to start at the canvas.
+    38: db => { db.exec("UPDATE templates SET data_json = json_set(data_json, '$.focusedObjectId', NULL);"); },
   } });
 }

@@ -11,6 +11,7 @@ import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
 import { BuiltinApplicationService as ApplicationService } from "../../packages/builtin/src/testing.ts";
 import { openDatabase } from "./storage.ts";
 import { pluginStorages } from "../storage/application.ts";
+import { workspaceStorage } from "../storage/migrations/workspace.ts";
 import { prepareData } from "../storage/preparation.ts";
 import type { TemplateData } from "../shared/templates.ts";
 
@@ -233,7 +234,7 @@ it("saves declared reusable data and selected relationships; reuse excludes unde
 });
 
 // Only selected object islands belong to a reusable layout; resource locations and their editor state do not.
-it("copies selected object islands in strip order with saved widths and fresh object identities", async () => {
+it("copies selected object islands in strip order with saved widths and remaps focus to the new island", async () => {
   const first = open();
   const sessionId = first.app.sessions.tree.create("Source");
   const session = first.plugin.session(sessionId);
@@ -241,7 +242,7 @@ it("copies selected object islands in strip order with saved widths and fresh ob
   const b = await session.create(Create, { title: "B", seed: "b" });
   const closed = await session.create(Create, { title: "Closed", seed: "closed" });
   const excluded = await session.create(Create, { title: "Excluded", seed: "excluded" });
-  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: "object-b", islands: [
+  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: "object-a", islands: [
     { id: "object-b", owner: "main-view", size: 960, view: { kind: "object", objectId: b.id } },
     { id: "editor", owner: "object-b", size: 1200, view: { kind: "resource", resourceId: b.id, location: "document.md" } },
     { id: "excluded", owner: "main-view", size: 480, view: { kind: "object", objectId: excluded.id } },
@@ -260,30 +261,52 @@ it("copies selected object islands in strip order with saved widths and fresh ob
     { id: `object:${newB.id}`, owner: null, size: 960, view: { kind: "object", objectId: newB.id } },
     { id: `object:${newA.id}`, owner: null, size: null, view: { kind: "object", objectId: newA.id } },
   ]);
-  expect(workbench.focusedIslandId).toBeNull();
+  expect(workbench.focusedIslandId).toBe(`object:${newA.id}`);
   expect(newA.id).not.toBe(a.id);
   expect(newB.id).not.toBe(b.id);
   await close(second.app);
   const third = open(first.root);
-  expect(third.app.sessions.current(created).workbench.islands).toEqual(workbench.islands);
+  expect(third.app.sessions.current(created).workbench).toMatchObject({
+    islands: workbench.islands, focusedIslandId: workbench.focusedIslandId,
+  });
 });
 
-it("starts templates saved before object island layouts without opening islands", async () => {
+it.each(["excluded", "editor"])("starts at the canvas when the focused %s island is not copied", async focusedIslandId => {
+  const { app, plugin } = open();
+  const sessionId = app.sessions.tree.create("Source");
+  const session = plugin.session(sessionId);
+  const included = await session.create(Create, { title: "Included", seed: "included" });
+  const excluded = await session.create(Create, { title: "Excluded", seed: "excluded" });
+  await app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId, islands: [
+    { id: "included", owner: null, size: null, view: { kind: "object", objectId: included.id } },
+    { id: "excluded", owner: null, size: null, view: { kind: "object", objectId: excluded.id } },
+    { id: "editor", owner: "included", size: null, view: { kind: "resource", resourceId: included.id, location: "document.md" } },
+  ] });
+  const templateId = await save(app, sessionId, [included]);
+  const created = await start(app, templateId);
+  expect(app.sessions.current(created).workbench.focusedIslandId).toBeNull();
+});
+
+it.each([true, false])("starts legacy templates at the canvas after migration (saved islands: %s)", async hasIslands => {
   const first = open();
   const sessionId = first.app.sessions.tree.create("Source");
   const item = await first.plugin.session(sessionId).create(Create, { title: "A", seed: "a" });
+  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: null, islands: [
+    { id: "object-a", owner: null, size: 900, view: { kind: "object", objectId: item.id } },
+  ] });
   const templateId = await save(first.app, sessionId, [item]);
   await close(first.app);
   const db = openDatabase(first.root);
   try {
-    const row = db.prepare("SELECT data_json FROM templates WHERE id = ?").get(templateId) as { data_json: string };
-    const data = JSON.parse(row.data_json);
-    delete data.islands;
-    db.prepare("UPDATE templates SET data_json = ? WHERE id = ?").run(JSON.stringify(data), templateId);
+    db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId'); PRAGMA user_version = 38;");
+    if (!hasIslands) db.prepare("UPDATE templates SET data_json = json_remove(data_json, '$.islands') WHERE id = ?").run(templateId);
   } finally { db.close(); }
+  workspaceStorage(first.root).inspect()!.apply();
   const second = open(first.root);
   const created = await start(second.app, templateId);
-  expect(second.app.sessions.current(created).workbench.islands).toEqual([]);
+  const workbench = second.app.sessions.current(created).workbench;
+  expect(workbench.focusedIslandId).toBeNull();
+  expect(workbench.islands.map(island => island.size)).toEqual(hasIslands ? [900] : []);
 });
 
 it("persists template renames for future conversations while preserving existing conversations and saved data", async () => {
@@ -357,7 +380,7 @@ it("replaces a template snapshot while preserving its metadata, same-name neighb
   replacement.link(a, b); replacement.link(a, excluded);
   await first.app.sessions.execute({ type: "view.set", sessionId: replacementId, objectId: a.id,
     position: { x: 320, y: 640 }, collapsed: true });
-  await first.app.sessions.execute({ type: "islands.set", sessionId: replacementId, focusedIslandId: null, islands: [
+  await first.app.sessions.execute({ type: "islands.set", sessionId: replacementId, focusedIslandId: "new-b", islands: [
     { id: "new-b", owner: null, size: 800, view: { kind: "object", objectId: b.id } },
   ] });
   await first.app.sessions.execute({ type: "template.replace", templateId, sessionId: replacementId, objectIds: [a.id, b.id] });
@@ -382,6 +405,7 @@ it("replaces a template snapshot while preserving its metadata, same-name neighb
   expect(created.workbench.islands).toEqual([
     { id: `object:${newB!.id}`, owner: null, size: 800, view: { kind: "object", objectId: newB!.id } },
   ]);
+  expect(created.workbench.focusedIslandId).toBe(`object:${newB!.id}`);
   const existing = second.app.sessions.current(existingId).workbench.objects;
   expect(existing.map(object => object.title)).toEqual(["Old"]);
   expect(second.plugin.object(existingId, Item, existing[0]!.id).get(State)).toEqual({ text: "old", file: null });

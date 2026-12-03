@@ -180,5 +180,6 @@ export const tutorialTemplate = {
       { objectId: "guide", position: { x: -592, y: -512 }, hidden: false, collapsed: false, size: null },
     ],
     islands: [{ objectId: "read-me", size: null }, { objectId: "guide", size: null }],
+    focusedObjectId: null,
   } satisfies TemplateData,
 };

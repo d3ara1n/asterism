@@ -24,6 +24,8 @@ export const templateDataSchema = z.strictObject({
   views: workbenchSnapshotSchema.shape.views,
   /** Only object islands are reusable; templates saved before this layout field open no islands. */
   islands: z.array(z.strictObject({ objectId: id, size: sessionIslandSchema.shape.size })).default([]),
+  /** The template-local object identity of the initially focused island; null starts at the canvas. */
+  focusedObjectId: id.nullable(),
 });
 export type TemplateData = z.infer<typeof templateDataSchema>;
 export const templateCommands = [
