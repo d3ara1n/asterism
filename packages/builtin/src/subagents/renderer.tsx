@@ -1,4 +1,4 @@
-import { Boxes, List, Search, Hourglass, Send, Square, MessageSquarePlus } from "lucide-react";
+import { Boxes, List, Search, Hourglass, GitFork, Square, MessageSquarePlus } from "lucide-react";
 import { cardRenderer, creationEntry, recordRenderer, toolRenderer, type RendererModule } from "@asterism-app/sdk/renderer";
 import { subagentPoolCard as appearance } from "../shared/card-appearance";
 import { subagentMessages as messages } from "../messages/subagents";
@@ -15,7 +15,7 @@ export default {
   records: [recordRenderer(Delegation, { icon: <Boxes className="size-4" />,
     label: data => `${data.input.id} · ${data.input.role} · ${data.input.task}` })],
   tools: [
-    toolRenderer(Delegate, { ...delegateViews, icon: <Send className="size-3.5" /> }),
+    toolRenderer(Delegate, { ...delegateViews, icon: <GitFork className="size-3.5" /> }),
     toolRenderer(Check, { ...checkViews, icon: <Search className="size-3.5" /> }),
     toolRenderer(PoolList, { ...listViews, icon: <List className="size-3.5" /> }),
     toolRenderer(Wait, { ...waitViews, icon: <Hourglass className="size-3.5" /> }),
