@@ -37,7 +37,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
   };
   const checkRef = (ref: ResourceRef, provisional = false) => {
     checkAvailable();
-    const actual = host.refOf(ref.id);
+    const actual = host.refOf(ref.id, ref.sessionId);
     if (!actual && provisional) return;
     if (!actual || actual.sessionId !== ref.sessionId || actual.kind !== ref.kind)
       throw new PluginApiError("unavailable", "The resource reference is no longer valid.");
@@ -67,7 +67,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
     // After action scopes end, objects still read through their own record roots and request handoffs; closed tool execution scopes reject strictly.
     return { owner, sessionId, objectId,
       // Associating objects from other plugins grants no access to their in-flight staged content; history and current-data roots validate ownership separately.
-      allowHandover: !objectId || belongsTo(owner, host.refOf(objectId)?.kind ?? ""),
+      allowHandover: !objectId || belongsTo(owner, host.refOf(objectId, sessionId)?.kind ?? ""),
       get recordIds() { return new Set(view?.timelineIds()); },
       get scope() { return scope?.active ? scope.content : undefined; }, check: () => {
       checkAvailable();
@@ -80,7 +80,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
   const readOnly = (source: ContentReader): ContentReader => Object.freeze({ read: source.read, open: source.open, ...(source.size ? { size: source.size } : {}) });
   const content = (lease?: ContentLease, ref?: ResourceRef, signal?: AbortSignal): ContentScope => {
     if (signal) linkAbort(lease, signal);
-    const context = access(ref?.sessionId, ref?.id, lease || ref ? { active: true, content: lease, provisional: !ref || !host.refOf(ref.id) } : undefined);
+    const context = access(ref?.sessionId, ref?.id, lease || ref ? { active: true, content: lease, provisional: !ref || !host.refOf(ref.id, ref.sessionId) } : undefined);
     return host.content?.writer(context) ?? missing;
   };
   const session = (id: string, objectId?: string, checkMutation = checkAvailable, scope?: ObjectScope): SessionExecutor => ({
@@ -114,7 +114,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
             signal, linkTo, resources, content: contentReader, owner, check: checkMutation,
           });
         } catch (error) { return sessionError(error); }
-      }, { signal: options.signal, ...(objectId ? { object: host.refOf(objectId) ?? undefined } : {}) }).done;
+      }, { signal: options.signal, ...(objectId ? { object: host.refOf(objectId, id) ?? undefined } : {}) }).done;
     },
     link(receiver, resource) {
       checkMutation();
@@ -142,7 +142,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
       set: (text, detail) => {
         checkMutation();
         if (detail) own(detail.contract.id);
-        host.sessions.setTitle(id, text, { plugin: owner, resource: objectId ? host.refOf(objectId) : null }, detail);
+        host.sessions.setTitle(id, text, { plugin: owner, resource: objectId ? host.refOf(objectId, id) : null }, detail);
       },
     },
     commit: work => { checkMutation(); commit(id, work, undefined, scope); },
@@ -242,13 +242,13 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
       snapshot() {
         checkRef(ref, scope?.active && scope.provisional);
         if (captured) return captured;
-        if (scope?.active && scope.provisional && !host.refOf(ref.id)) return null;
+        if (scope?.active && scope.provisional && !host.refOf(ref.id, ref.sessionId)) return null;
         const current = host.sessions.workbench(ref.sessionId).objects.find(object => object.id === ref.id);
         return current ? resourceSnapshot(ref, current) : null;
       },
       get(contract) {
         own(ref.kind); checkRef(ref, scope?.active && scope.provisional); checkData(contract);
-        if (scope?.active && scope.provisional && !host.refOf(ref.id)) {
+        if (scope?.active && scope.provisional && !host.refOf(ref.id, ref.sessionId)) {
           try { host.sessions.available(ref.sessionId); } catch { return null; }
         }
         return readData(ref.sessionId, ref.id, contract);

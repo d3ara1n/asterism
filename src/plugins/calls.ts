@@ -41,7 +41,7 @@ export class CallRegistry {
     if (entry.contribution.contract.scope === "object") {
       if (!options.object) throw new PluginApiError("invalid_argument", "The call requires an associated object.");
       ref = Object.freeze({ ...options.object });
-      const actual = this.host.refOf(ref.id);
+      const actual = this.host.refOf(ref.id, ref.sessionId);
       if (!actual || actual.kind !== ref.kind || actual.sessionId !== ref.sessionId ||
         !this.host.sessions.workbench(ref.sessionId).objects.some(object => object.id === ref!.id))
         throw new PluginApiError("unavailable", "The associated object is not on the current session path.");

@@ -68,7 +68,7 @@ export class ChannelRegistry {
     const entry = this.entries.get(contractId);
     if (!entry) throw new PluginApiError("unavailable", "The channel is unavailable.");
     const ref = Object.freeze({ ...object });
-    const actual = this.host.refOf(ref.id);
+    const actual = this.host.refOf(ref.id, ref.sessionId);
     if (!actual || actual.kind !== ref.kind || actual.sessionId !== ref.sessionId || !belongsTo(entry.owner, ref.kind) ||
       !this.host.sessions.workbench(ref.sessionId).objects.some(item => item.id === ref.id))
       throw new PluginApiError("unavailable", "The associated object is not on the current session path.");

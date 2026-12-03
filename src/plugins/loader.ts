@@ -50,7 +50,7 @@ export interface PluginHostServices {
   extensionsDirectory: string;
   data: SessionDataStore;
   content?: ContentStore;
-  refOf(objectId: string): ResourceRef | null;
+  refOf(objectId: string, sessionId?: string): ResourceRef | null;
   sessions: SessionHost;
   languageModels: HostLanguageModels;
   /** Plugin configuration changes: settings saves, default restoration, and backend updates all notify here. */
@@ -494,7 +494,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
       current.content = context.content;
       for (const entry of collected) for (const preparer of entry.preparers) {
         if (preparer.contract.resource.kind !== kind || preparer.contract.id !== current.id) continue;
-        const scope = { active: true, provisional: !services.refOf(ref.id), content: context.content };
+        const scope = { active: true, provisional: !services.refOf(ref.id, ref.sessionId), content: context.content };
         let result;
         try { result = await entry.preparations.start(async signal => {
           signal.throwIfAborted();

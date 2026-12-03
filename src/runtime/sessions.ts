@@ -156,7 +156,7 @@ export class SessionService {
       capabilities: (linked, policy, caller, interactive, resourcePolicy) => new AgentCapabilities(this.resources, this.tools, linked, policy, caller, interactive, resourcePolicy),
       context: linked => this.resources.context(linked),
     };
-    const refOf = (objectId: string): ResourceRef | null => this.tree.resourceRef(objectId);
+    const refOf = (objectId: string, sessionId?: string): ResourceRef | null => this.tree.resourceRef(objectId, sessionId);
     const ledger = options.usageLedger ?? noUsageRecorder;
     const languageModels = createLanguageModelServices(configuration, options.adapterFactory, record => ledger.recordModelUsage(record),
       () => modules.transformers.capture(ModelProviderExchange));
@@ -515,7 +515,7 @@ export class SessionService {
   }
   /** Renderer file consumption resolves through the same FileRef rules as plugin consumers. */
   openFile(ref: FileRef, signal: AbortSignal): AsyncIterable<Uint8Array> {
-    return this.resources.openFile(ref, { refOf: id => this.tree.resourceRef(id), workbench: id => this.tree.workbench(id) }, signal);
+    return this.resources.openFile(ref, { refOf: (id, sessionId) => this.tree.resourceRef(id, sessionId), workbench: id => this.tree.workbench(id) }, signal);
   }
   /** Disconnect releases only this connection's established watches; pending admission checks its active flag. */
   releaseWatches(owner: SessionWatchOwner): void {

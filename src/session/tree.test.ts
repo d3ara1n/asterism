@@ -149,6 +149,9 @@ describe("Resource identities learned from record reads", () => {
     tree.appendToTimeline(s, created("historical", "Historical"));
     tree.select(s, null);
     const other = tree.create("Other");
+    expect(tree.resourceRef("historical", other)).toBeNull();
+    expect(tree.resourceRef("historical", s)).toMatchObject({ sessionId: s });
+    expect(tree.resourceRef("historical", other)).toBeNull();
     expect(tree.hasResourceCreation(s, "historical")).toBe(true);
     expect(tree.hasResourceCreation(other, "historical")).toBe(false);
   });
@@ -167,7 +170,9 @@ describe("Resource identities learned from record reads", () => {
     db.exec("BEGIN");
     tree.appendToTimeline(s, created("reused", "Provisional", "example.plugin/provisional"));
     tree.view(s).read({ scope: "timeline" });
+    expect(tree.resourceRef("reused", s)).toMatchObject({ sessionId: s });
     db.exec("ROLLBACK");
+    expect(tree.resourceRef("reused", s)).toBeNull();
     expect(tree.resourceRef("reused")).toBeNull();
     const committedSession = tree.create("Committed");
     tree.appendToTimeline(committedSession, created("reused", "Committed", "example.plugin/committed"));
@@ -181,6 +186,7 @@ describe("Resource identities learned from record reads", () => {
     captured.read({ scope: "timeline" });
     tree[action](s);
     expect(captured.read({ scope: "timeline" }).map(({ node }) => node.id)).toEqual([creation.id]);
+    expect(tree.resourceRef("resource", s)).toBeNull();
     expect(tree.resourceRef("resource")).toBeNull();
   });
 

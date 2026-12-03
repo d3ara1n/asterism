@@ -52,13 +52,13 @@ export class ResourceRegistry {
    * Resolve a FileRef at consumption time: its source must still exist with the recorded identity on the current session path.
    * The lookups describe the current resource tree; the provider owns acquisition and cleanup of the stream.
    */
-  async *openFile(ref: unknown, lookup: { refOf(id: string): ResourceRef | null; workbench(sessionId: string): FoldedState },
+  async *openFile(ref: unknown, lookup: { refOf(id: string, sessionId: string): ResourceRef | null; workbench(sessionId: string): FoldedState },
     signal: AbortSignal): AsyncIterable<Uint8Array> {
     const parsed = fileRefSchema.safeParse(ref);
     if (!parsed.success) throw new PluginApiError("invalid_argument", `Invalid file reference: ${parsed.error.message}`);
     const { source, locator } = parsed.data;
     signal.throwIfAborted();
-    const actual = lookup.refOf(source.id);
+    const actual = lookup.refOf(source.id, source.sessionId);
     const resource = actual && actual.sessionId === source.sessionId && actual.kind === source.kind
       ? lookup.workbench(source.sessionId).objects.find(item => item.id === source.id) : undefined;
     if (!resource) throw new PluginApiError("not_found", "The file source resource does not exist.", "file_source_not_found");

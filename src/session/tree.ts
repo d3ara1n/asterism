@@ -44,13 +44,15 @@ export class SessionTree {
   }
 
   /** Creation identity is immutable; reuse committed creation reads and resolved IDs without rereading historical bodies. */
-  resourceRef(id: string): ResourceRef | null {
+  resourceRef(id: string, sessionId?: string): ResourceRef | null {
     const known = this.identities.get(id);
-    if (known) return known;
+    if (known) return sessionId === undefined || known.sessionId === sessionId ? known : null;
+    // A provisional or uncached resource in a known session must not scan unrelated history.
+    const scope = sessionId === undefined ? [] : [sessionId];
     const row = this.db.prepare(`SELECT session_id AS sessionId, json_extract(payload, '$.data.type') AS kind
-      FROM session_nodes WHERE json_extract(payload, '$.contract') = ?
+      FROM session_nodes WHERE ${sessionId === undefined ? "" : "session_id = ? AND "}contract = ?
       AND json_extract(payload, '$.data.id') = ?
-      AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = session_nodes.session_id AND s.archived_at IS NULL AND s.sleeping_at IS NULL) LIMIT 1`).get(ResourceCreated.id, id) as { sessionId: string; kind: string } | undefined;
+      AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = session_nodes.session_id AND s.archived_at IS NULL AND s.sleeping_at IS NULL) LIMIT 1`).get(...scope, ResourceCreated.id, id) as { sessionId: string; kind: string } | undefined;
     if (!row) return null;
     const ref = { ...row, id };
     if (!this.db.isTransaction) this.identities.set(id, ref);

@@ -110,7 +110,7 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
         },
         async prepareCommand(call: ParsedCall, ref: ResourceRef, signal: AbortSignal) {
           const action = actionFor(call);
-          const scope = { active: true, provisional: !host.refOf(ref.id), content: call.content };
+          const scope = { active: true, provisional: !host.refOf(ref.id, ref.sessionId), content: call.content };
           let result;
           try { result = await runs.start(async preparationSignal => {
             preparationSignal.throwIfAborted();
@@ -121,7 +121,7 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
           finally { scope.active = false; }
           const value = applyPreparation(action.contract, call.value, result);
           if (contentReferences(value).length) host.content?.validate(value, { scope: call.content, sessionId: ref.sessionId, objectId: ref.id,
-            recordIds: new Set(host.refOf(ref.id) ? host.sessions.view(ref.sessionId).timelineIds() : []) });
+            recordIds: new Set(host.refOf(ref.id, ref.sessionId) ? host.sessions.view(ref.sessionId).timelineIds() : []) });
           return { ...call, value };
         },
         async execute(context, raw, before) {
@@ -133,9 +133,9 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
             await previous.catch(() => {});
             signal.throwIfAborted();
             if (runs.closed) throw new PluginApiError("unavailable", "The resource controller is closed.");
-            const scope = { active: true, provisional: !host.refOf(ref.id), before, content: raw.content };
+            const scope = { active: true, provisional: !host.refOf(ref.id, ref.sessionId), before, content: raw.content };
             sdk.linkAbort(raw.content, signal);
-            if (host.refOf(ref.id)) before?.();
+            if (host.refOf(ref.id, ref.sessionId)) before?.();
             const entry = { id: ref.id, active: true };
             try {
               await executing.run([...(executing.getStore() ?? []), entry],
@@ -151,10 +151,10 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
             })
             .finally(() => {
               if (queued.get(ref.id)?.done === done) queued.delete(ref.id);
-              if (host.refOf(ref.id)) host.sessions.progressChanged(ref.sessionId);
+              if (host.refOf(ref.id, ref.sessionId)) host.sessions.progressChanged(ref.sessionId);
             });
           queued.set(ref.id, { sessionId: ref.sessionId, done });
-          if (host.refOf(ref.id)) host.sessions.progressChanged(ref.sessionId);
+          if (host.refOf(ref.id, ref.sessionId)) host.sessions.progressChanged(ref.sessionId);
           await done;
         },
       } : {}),
