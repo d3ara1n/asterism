@@ -108,8 +108,8 @@ export class SessionWorkbench {
       }
       case "view.set": {
         // Layout is outside historical paths; cards for side-branch and removed objects can also move.
-        const exists = this.tree.resourceRef(command.objectId)?.sessionId === command.sessionId;
-        if (!exists) throw new SessionError("not_found", "Object does not belong to this session.");
+        if (!this.tree.hasResourceCreation(command.sessionId, command.objectId))
+          throw new SessionError("not_found", "Object does not belong to this session.");
         const previous = this.db.prepare("SELECT * FROM object_views WHERE session_id = ? AND object_id = ?").get(command.sessionId, command.objectId) as ViewRow | undefined;
         const size = command.size === undefined
           ? { width: previous?.width ?? null, height: previous?.height ?? null }

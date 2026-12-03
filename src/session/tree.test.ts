@@ -144,6 +144,24 @@ describe("Session-level flat tree", () => {
 });
 
 describe("Resource identities learned from record reads", () => {
+  it("recognizes creations outside the selected branch only in their owning session", () => {
+    const { tree, s } = setup();
+    tree.appendToTimeline(s, created("historical", "Historical"));
+    tree.select(s, null);
+    const other = tree.create("Other");
+    expect(tree.hasResourceCreation(s, "historical")).toBe(true);
+    expect(tree.hasResourceCreation(other, "historical")).toBe(false);
+  });
+
+  it("does not retain a session-local creation check after rollback", () => {
+    const { db, tree, s } = setup();
+    db.exec("BEGIN");
+    tree.appendToTimeline(s, created("provisional", "Provisional"));
+    expect(tree.hasResourceCreation(s, "provisional")).toBe(true);
+    db.exec("ROLLBACK");
+    expect(tree.hasResourceCreation(s, "provisional")).toBe(false);
+  });
+
   it("does not retain a creation read from a rolled-back transaction when its ID is reused", () => {
     const { db, tree, s } = setup();
     db.exec("BEGIN");

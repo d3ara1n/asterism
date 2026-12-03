@@ -549,9 +549,20 @@ export class SessionService {
         return { kind: "template.deleted" };
       case "template.start": {
         const sessionId = randomUUID();
-        this.commit(sessionId, () => this.templates.instantiate(command.templateId, sessionId), { workbench: true });
-        this.refreshSleep();
-        return { kind: "accepted", sessionId };
+        const started = performance.now();
+        const progress = (stage: string) => {
+          console.info(`Template start. sessionId=${sessionId} stage=${stage} elapsedMs=${Math.round(performance.now() - started)}`);
+        };
+        progress("started");
+        try {
+          this.commit(sessionId, () => this.templates.instantiate(command.templateId, sessionId, progress), { workbench: true });
+          this.refreshSleep();
+          progress("completed");
+          return { kind: "accepted", sessionId };
+        } catch (error) {
+          progress("failed");
+          throw error;
+        }
       }
       case "read": return { kind: "view", data: this.current(command.sessionId) };
       case "records.read": return { kind: "records", nodes: this.tree.readRecords(command.sessionId, command.ids) };

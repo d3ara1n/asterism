@@ -90,12 +90,13 @@ export class TemplateStore {
     for (const object of value.objects)
       this.content.bindTemplate(id, { sessionId, objectId: object.id, recordIds }, { data: object.data, current: object.current });
   }
-  instantiate(templateId: string, sessionId: string): void {
+  instantiate(templateId: string, sessionId: string, progress: (stage: string) => void): void {
     const row = this.db.prepare("SELECT title, data_json, folder_id FROM templates WHERE id = ?").get(templateId) as
       { title: string; data_json: string; folder_id: string | null } | undefined;
     if (!row) throw new SessionError("not_found", "Template not found.");
     const value = templateDataSchema.parse(JSON.parse(row.data_json));
     for (const object of value.objects) this.resources.validateTemplate(object.kind, object.data, object.current);
+    progress("validated");
     const identities = new Map(value.objects.map(object => [object.id, createResourceId()]));
     // New sessions land in the template's folder; the foreign key keeps a deleted folder from lingering here.
     this.tree.create(row.title, sessionId, row.folder_id);
@@ -111,6 +112,7 @@ export class TemplateStore {
       this.workbench.insert(sessionId, { id, kind: object.kind, title, data: object.data },
         value.views.find(view => view.objectId === object.id)?.position ?? this.workbench.placement(sessionId, object.kind), { templateId });
     }
+    progress("objects-restored");
     for (const view of value.views) this.workbench.mutate({
       type: "view.set", sessionId, ...view, objectId: identities.get(view.objectId)!,
     });
@@ -124,12 +126,14 @@ export class TemplateStore {
         return { id: objectIslandId(objectId), owner: null, size: island.size, view: { kind: "object", objectId } };
       }),
     });
+    progress("layout-restored");
     for (const link of value.links) this.workbench.mutate({
       type: "link.set", sessionId, linked: true,
       receiverId: identities.get(link.receiverId)!, resourceId: identities.get(link.resourceId)!,
     });
     // Written inside the creation transaction, so a failed start leaves the previous use time.
     this.db.prepare("UPDATE templates SET last_used_at = ? WHERE id = ?").run(new Date().toISOString(), templateId);
+    progress("writes-prepared");
   }
   rename(id: string, title: string): void {
     const result = this.db.prepare("UPDATE templates SET title = ? WHERE id = ?").run(title, id);

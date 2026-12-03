@@ -57,6 +57,14 @@ export class SessionTree {
     return ref;
   }
 
+  /** Check ownership in an already available session, including creations on other branches and in the current transaction. */
+  hasResourceCreation(sessionId: string, id: string): boolean {
+    const known = this.identities.get(id);
+    if (known) return known.sessionId === sessionId;
+    return this.db.prepare(`SELECT 1 FROM session_nodes WHERE session_id = ? AND contract = ?
+      AND json_extract(payload, '$.data.id') = ? LIMIT 1`).get(sessionId, ResourceCreated.id, id) !== undefined;
+  }
+
   /** Sole current-workbench reconstruction entry; replay fully on cursor changes and use the actual cursor again after rollback. */
   workbench(sessionId: string): FoldedState {
     const cursor = this.cursor(sessionId);
