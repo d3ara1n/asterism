@@ -1,5 +1,7 @@
 # Release automation and installed updates
 
+Archived 2026-12-03. The maintainer confirmed release and update verification and successful plugin loading. The original plan below is retained as a historical record.
+
 Filed on 2026-09-17.
 
 Packaging, fixed macOS signing, and the three-platform release pipeline are in routine prerelease use: prereleases have been published from main since 2026-10-26, mostly by manual dispatch, with changed public packages published automatically under the `next` dist-tag. Commit-driven prereleases and manual promotion are implemented. One installed prerelease update has been accepted; platform-specific and stable-release acceptance remains pending.

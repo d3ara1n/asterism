@@ -1,5 +1,7 @@
 # Agent reports: Artifacts and Checks
 
+Archived 2026-12-03. The maintainer confirmed that both Artifacts and Checks are complete. The original plan below is retained as a historical record.
+
 Filed on 2026-12-01. Status: deferred until there is a concrete producer for each type.
 
 Agent Reports surface confirmed tool outcomes in the turn footer. Both types should come from a tool that owns the meaning of the result, not from assistant prose or inferred patterns in other results.

@@ -1,5 +1,7 @@
 # Plugin system follow-up
 
+Archived 2026-12-03. The maintainer confirmed normal plugin loading and closed this follow-up. Optional extensions below are not release requirements. The original plan below is retained as a historical record.
+
 Filed on 2026-10-12.
 
 The SDK, package loader, shared public modules, typed creation/actions/calls/events, renderer contributions, top-level tools, and built-in public extensions are implemented.

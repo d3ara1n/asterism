@@ -1,5 +1,7 @@
 # Composer reference chips and skill selection
 
+Archived 2026-12-03. The maintainer accepted the composer reference work and closed this plan. The original plan below is retained as a historical record.
+
 Filed on 2026-11-05. Supersedes `todo-2026-10-25-skill-picker.md`, which posed the open question this work answers.
 
 ## Goal

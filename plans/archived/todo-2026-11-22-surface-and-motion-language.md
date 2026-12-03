@@ -1,5 +1,7 @@
 # Shell-and-sheet surface language and interaction motion
 
+Archived 2026-12-03. The maintainer approved archiving the completed visual work. The original plan below is retained as a historical record.
+
 Filed: 2026-11-22
 Status: Complete. Stages 1 and 1b accepted by the user; the user then delegated the remaining visual decisions and will review the finished result as a whole. Archive after that review. The user approved the direction and its staged rollout. Each stage needs the user's visual acceptance in light and dark modes before the next starts.
 

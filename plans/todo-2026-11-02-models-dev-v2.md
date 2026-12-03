@@ -8,6 +8,8 @@ Use models.dev v2 metadata to improve Asterism's explicit model-parameter lookup
 
 Keep the current SDK integration until this condition is met. Release monitoring and automatic dependency updates are outside this task.
 
+Upstream check on 2026-12-03: the [npm registry](https://registry.npmjs.org/@opencode-ai%2fmodels) lists `0.0.154` as `latest` and no `2.x` release. The published `0.0.154` client exposes `/api.json`, `/models.json`, and `/catalog.json`, not a dedicated v2 catalog method. The start condition is not met.
+
 ## Current baseline
 
 Asterism depends on `@opencode-ai/models` 0.0.119 and loads `/catalog.json` through `Models.make().catalog()`. The adapter maps context and output limits, reasoning and tool support, representable thinking levels, and reference prices into the model editor's draft.
