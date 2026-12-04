@@ -14,7 +14,7 @@ function responsesFields(target: CompatibilityTarget) {
   const reasoning = entries.value<{ content?: "array" | "object"; encryptedContent?: boolean; summary?: boolean;
     requireInputSummary?: boolean }>("responsesReasoning") ?? {};
   return {
-    systemMessage: entries.has("systemMessageInMessages"),
+    systemRole: entries.value<{ role: "developer" | "system" }>("systemMessageInMessages")?.role,
     reasoningContent: reasoning.content ?? "array",
     encryptedContent: reasoning.encryptedContent ?? true,
     reasoningSummary: reasoning.summary ?? true,
@@ -88,13 +88,13 @@ export const openaiResponses: LanguageModelProtocol = {
     const fields = responsesFields(target);
     const reasoning = target.model.capabilities.reasoning;
     return {
-      ...(fields.systemMessage ? { system: request.system } : {}),
+      ...(fields.systemRole ? { system: request.system } : {}),
       providerOptions: { openai: {
         // Explicit false matters too: otherwise the SDK automatically requests encrypted reasoning by model name.
         store: false, forceReasoning: reasoning, passThroughUnsupportedFiles: true,
         ...(reasoning && fields.encryptedContent ? { include: ["reasoning.encrypted_content"] } : {}),
         ...(reasoning && fields.reasoningSummary ? { reasoningSummary: "auto" } : {}),
-        ...(fields.systemMessage ? { systemMessageMode: "system" }
+        ...(fields.systemRole ? { systemMessageMode: fields.systemRole }
           : request.system !== undefined ? { instructions: request.system } : {}),
         ...(request.reasoning ? { reasoningEffort: request.reasoning } : {}),
       } },

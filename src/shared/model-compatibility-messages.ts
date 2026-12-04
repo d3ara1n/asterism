@@ -41,8 +41,10 @@ export const modelCompatibilityMessages = pluginNamespace("asterism.host").messa
   systemMessageInMessages: { id: "compatibility.systemMessageInMessages.title", defaultMessage: "System prompt in messages" },
   systemMessageInMessagesDescription: {
     id: "compatibility.systemMessageInMessages.description",
-    defaultMessage: "Send the system prompt as the first system message instead of the instructions field.",
+    defaultMessage: "Send the system prompt in the first input message instead of the instructions field.",
   },
+  promptRole: { id: "compatibility.systemMessageInMessages.role.title", defaultMessage: "Message role" },
+  promptRoleDescription: { id: "compatibility.systemMessageInMessages.role.description", defaultMessage: "Use developer for reusable instructions, or system if the endpoint requires it." },
   responsesReasoning: { id: "compatibility.responsesReasoning.title", defaultMessage: "Responses reasoning fields" },
   responsesReasoningDescription: {
     id: "compatibility.responsesReasoning.description",

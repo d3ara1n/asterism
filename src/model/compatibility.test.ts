@@ -543,17 +543,17 @@ describe("Explicit compatibility and target projection", () => {
     expect({ provider, model }).toEqual(original);
   });
 
-  // Send one system prompt: instructions by default, or the first system message only with an explicit tag.
-  it.each(["none", "provider", "model", "both"])("Responses system prompt placement follows tags from both layers: %s", async source => {
+  // Send the prompt exactly once; a model role overrides a different provider role.
+  it.each(["none", "provider", "model", "both"])("Responses system prompt placement follows settings from both layers: %s", async source => {
     const current = input();
-    current.settings.provider.compatibility = source === "provider" || source === "both" ? [{ id: "systemMessageInMessages" }] : [];
-    current.settings.model.compatibility = source === "model" || source === "both" ? [{ id: "systemMessageInMessages" }] : [];
+    current.settings.provider.compatibility = source === "provider" || source === "both" ? [{ id: "systemMessageInMessages", value: { role: "system" } }] : [];
+    current.settings.model.compatibility = source === "model" || source === "both" ? [{ id: "systemMessageInMessages", value: { role: "developer" } }] : [];
     const body = await request(current);
     const messages = body.input as Record<string, unknown>[];
     if (source !== "none") {
       expect(body).not.toHaveProperty("instructions");
-      expect(messages[0]).toMatchObject({ role: "system", content: projectSystemPrompt(current.system) });
-      expect(messages.filter(message => message.role === "system")).toHaveLength(1);
+      expect(messages[0]).toMatchObject({ role: source === "provider" ? "system" : "developer", content: projectSystemPrompt(current.system) });
+      expect(messages.filter(message => message.role === "system" || message.role === "developer")).toHaveLength(1);
     } else {
       expect(body.instructions).toBe(projectSystemPrompt(current.system));
       expect(messages.some(message => message.role === "system" || message.role === "developer")).toBe(false);
@@ -563,7 +563,7 @@ describe("Explicit compatibility and target projection", () => {
   // Reference protocols do not restrict additions; protocols unaware of these behaviors continue encoding normally.
   it("Responses tags do not change Anthropic requests", async () => {
     const current = input("anthropic");
-    current.settings.provider.compatibility = [{ id: "systemMessageInMessages" }, { id: "responsesReasoning", value: {} }];
+    current.settings.provider.compatibility = [{ id: "systemMessageInMessages", value: { role: "developer" } }, { id: "responsesReasoning", value: {} }];
     const body = await request(current);
     expect(body).not.toHaveProperty("instructions");
     expect(body.system).toEqual([{ type: "text", text: projectSystemPrompt(current.system) }]);
@@ -589,7 +589,7 @@ describe("Explicit compatibility and target projection", () => {
   // Plaintext reasoning must retain its position without being dropped by the SDK or disrupting adjacent images, tool pairing, or assistant text.
   it("plaintext reasoning requires no compatibility package, inserts in original order, and uses only public text across origins", async () => {
     const current = input();
-    current.settings.model.compatibility = [{ id: "systemMessageInMessages" }];
+    current.settings.model.compatibility = [{ id: "systemMessageInMessages", value: { role: "developer" } }];
     const foreign = { adapter: "foreign-adapter", scope: "foreign-scope" };
     current.messages = [
       { kind: "input", parts: [{ kind: "text", text: "Look" }, { kind: "file", data: new Uint8Array([1, 2, 3]), mediaType: "image/png" }] },
@@ -607,7 +607,7 @@ describe("Explicit compatibility and target projection", () => {
     const original = structuredClone(current.messages);
     const body = await request(current);
     const items = body.input as Record<string, unknown>[];
-    expect(items.map(item => item.type ?? item.role)).toEqual(["system", "user", "reasoning", "assistant", "function_call", "function_call_output", "reasoning", "assistant"]);
+    expect(items.map(item => item.type ?? item.role)).toEqual(["developer", "user", "reasoning", "assistant", "function_call", "function_call_output", "reasoning", "assistant"]);
     expect(items[1]).toMatchObject({ content: [{ type: "input_text", text: "Look" }, { type: "input_image", image_url: "data:image/png;base64,AQID" }] });
     expect(items[2]).toEqual({ type: "reasoning", content: [{ type: "reasoning_text", text: "Before tool" }] });
     expect(items[6]).toEqual({ type: "reasoning", content: [{ type: "reasoning_text", text: "After tool" }] });

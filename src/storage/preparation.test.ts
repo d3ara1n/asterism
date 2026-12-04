@@ -34,9 +34,21 @@ describe("Data preparation", () => {
 
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     expect(readJson(file)).toEqual({
-      version: 20, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
+      version: 21, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
       languageModels,
     });
+  });
+
+  it("upgrades existing prompt placement tags at both layers without enabling the pack elsewhere", async () => {
+    const directory = root();
+    const file = join(directory, "configuration.json");
+    const tag = { id: "systemMessageInMessages" };
+    const other = { id: "responsesReasoning", value: { summary: false } };
+    const untouched = { id: "custom", compatibility: [] };
+    writeJson(file, { version: 20, languageModelProviders: [{ compatibility: [tag, other] }, untouched], languageModels: [{ compatibility: [tag] }] });
+    expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
+    const pack = { ...tag, value: { role: "developer" } };
+    expect(readJson(file)).toEqual({ version: 21, languageModelProviders: [{ compatibility: [pack, other] }, untouched], languageModels: [{ compatibility: [pack] }] });
   });
 
   // Multiversion upgrades retain original values and save the complete data set, including attachments, to recovery points before rewriting.

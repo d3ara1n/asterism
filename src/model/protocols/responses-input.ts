@@ -10,7 +10,7 @@ type ResponsesInputFields = {
 };
 type InputStep =
   | { kind: "thinking"; item: Record<string, unknown> }
-  | { kind: "message"; role: "system" | "user" | "assistant"; text?: string }
+  | { kind: "message"; role: "developer" | "system" | "user" | "assistant"; text?: string }
   | { kind: "call"; callId: string; freeform: boolean; input: unknown; itemId: unknown }
   | { kind: "result"; callId: string; freeform: boolean };
 
@@ -30,7 +30,7 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
   const prompt: CallOptions["prompt"] = [];
   for (const message of options.prompt) {
     if (message.role === "system" || message.role === "user") {
-      steps.push({ kind: "message", role: message.role });
+      steps.push({ kind: "message", role: message.role === "system" && openai.systemMessageMode === "developer" ? "developer" : message.role });
       prompt.push(message);
     } else if (message.role === "assistant") {
       const content = message.content.filter(part => {

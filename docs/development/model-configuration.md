@@ -10,6 +10,8 @@ A preset is a one-time template for connection values and editing rules. Saving 
 
 Plugins supply presets. Payment products and regions can require separate entries even for one brand. A subscription description does not establish client admission or authorize impersonating another client.
 
+For OpenAI Responses, the prompt placement pack sends reusable instructions as the first input message rather than turn-scoped top-level `instructions`. The OpenAI and ChatGPT presets select the `developer` role for this cacheable prefix; endpoints requiring a `system` message can select that role instead. Without the pack, placement stays in `instructions`.
+
 Fixed fields constrain connection editing without changing credential replacement or request semantics. Custom connections accept explicitly supplied endpoint and compatibility choices.
 
 Model connections share one field declaration and the same input controls and credential rules as other provider families. Presets supply initial values and fixed fields. Required text must be entered, and choices must belong to their declaration. Protocol, endpoint, identity, and compatibility constraints remain owned by the model connection schema.

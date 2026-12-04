@@ -46,9 +46,9 @@ describe("Protocol connection tests", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "environment-key-must-not-be-used");
     const transport = vi.fn<typeof fetch>(async () => Response.json(responses[protocol]));
     // Probes verify connectivity only; send a minimal request without reasoning options even when the model menu has no levels.
-    await runConnectionProbe({ provider: { ...provider(protocol), compatibility: [{ id: "systemMessageInMessages" }, { id: "responsesReasoning", value: {} }, { id: "messagesPromptCaching" }] }, model: { ...model,
+    await runConnectionProbe({ provider: { ...provider(protocol), compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }, { id: "responsesReasoning", value: {} }, { id: "messagesPromptCaching" }] }, model: { ...model,
       capabilities: { ...model.capabilities, reasoning: true, thinkingLevels: [] },
-      compatibility: [{ id: "systemMessageInMessages" }, { id: "responsesReasoning", value: {} }, { id: "toolFilesAsUserMessage" }],
+      compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }, { id: "responsesReasoning", value: {} }, { id: "toolFilesAsUserMessage" }],
       generation: { temperature: 0.3, topP: 0.8, maxOutputTokens: 1000 } },
       credential: { kind: "none" as const }, signal: new AbortController().signal }, transport);
     expect(transport).toHaveBeenCalledTimes(1);

@@ -76,12 +76,12 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
     connection: { fixedFields: [...fixedFields, "oauthProvider"], protocol: "openai-responses", baseUrl: "https://api.openai.com/v1",
-      auth: "oauth", oauthProvider: "chatgpt", compatibility: [] },
+      auth: "oauth", oauthProvider: "chatgpt", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] },
     sources: ["https://developers.openai.com/siwc/token-sharing-open-source"], verifiedOn: "2026-11-26",
   },
   {
     id: "openai", name: "OpenAI", iconId: "openai", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", auth: "api_key", compatibility: [], usage: "openai" },
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", auth: "api_key", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }], usage: "openai" },
     keyUrl: "https://platform.openai.com/api-keys",
     sources: ["https://developers.openai.com/api/docs/guides/reasoning"],
     verifiedOn: "2026-10-14", keywords: ["gpt", "chatgpt"],

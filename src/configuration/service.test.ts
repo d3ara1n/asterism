@@ -278,8 +278,8 @@ describe("Real configuration and consumption boundaries", () => {
     await reopened.execute({ type: "languageModelProvider.save", id: value.id, value: changed });
     expect(reopened.current().languageModelProviders[0]).toMatchObject(changed);
     const model = createModelInput(value.id, { modelId: "test", name: "Test" });
-    await reopened.execute({ type: "languageModel.save", id: null, value: { ...model, compatibility: [{ id: "systemMessageInMessages" }] } });
-    expect(reopened.current().languageModels[0]?.compatibility).toEqual([{ id: "systemMessageInMessages" }]);
+    await reopened.execute({ type: "languageModel.save", id: null, value: { ...model, compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] } });
+    expect(reopened.current().languageModels[0]?.compatibility).toEqual([{ id: "systemMessageInMessages", value: { role: "developer" } }]);
   });
 
   // Lookup needs only the draft's model ID; it must not create configuration records.
@@ -357,7 +357,7 @@ describe("Real configuration and consumption boundaries", () => {
     const save = (target: ConfigurationService, compatibility: ModelCompatibility[]) => kind === "languageModelProvider"
       ? target.execute({ type: "languageModelProvider.save", id: providerId, value: { ...providerValue, compatibility } })
       : target.execute({ type: "languageModel.save", id: modelId, value: { ...value, compatibility } });
-    const compatibility = [{ id: "responsesReasoning", value: {} }, { id: "systemMessageInMessages" }];
+    const compatibility = [{ id: "responsesReasoning", value: {} }, { id: "systemMessageInMessages", value: { role: "developer" } }];
     await save(service, compatibility);
     for (const invalid of [
       [compatibility[0]!, compatibility[0]!],

@@ -14,6 +14,14 @@ function migrateConfiguration12(value: unknown): unknown {
     ...provider, settings: {}, secretRefs: credentialRef ? { apiKey: credentialRef } : {},
   })) };
 }
+/** v20 stored prompt placement as a tag at either compatibility layer. */
+function migrateConfiguration20(value: unknown): unknown {
+  type Layer = { compatibility?: { id: string }[] };
+  const document = value as { languageModelProviders: Layer[]; languageModels: Layer[] };
+  const migrate = (layer: Layer) => layer.compatibility ? { ...layer, compatibility: layer.compatibility.map(entry =>
+    entry.id === "systemMessageInMessages" ? { ...entry, value: { role: "developer" } } : entry) } : layer;
+  return { ...document, languageModelProviders: document.languageModelProviders.map(migrate), languageModels: document.languageModels.map(migrate) };
+}
 /** Append conversions for released formats here; business reads and writes always consume the current document. */
 export function configurationStorage(root: string, decrypt?: (ciphertext: string) => Promise<string>) {
   return jsonStorage({ id: "configuration", file: join(root, applicationStorage.configurationFile), version: configurationVersion,
@@ -33,5 +41,6 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
         const document = value as { languageModelProviders: { usage?: string | null }[] };
         return { ...document, languageModelProviders: document.languageModelProviders.map(provider =>
           provider.usage === "kimi-plan-cn" ? { ...provider, usage: "kimi-plan" } : provider) };
-      } } });
+      },
+      20: migrateConfiguration20 } });
 }

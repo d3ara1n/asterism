@@ -100,10 +100,15 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
   },
   {
     id: "systemMessageInMessages",
-    kind: "tag",
+    kind: "options",
+    initialValue: { role: "developer" },
     copy: { title: messages.systemMessageInMessages, description: messages.systemMessageInMessagesDescription },
     appliesTo: { protocols: ["openai-responses"] },
-    schema: z.undefined(),
+    schema: z.strictObject({
+      role: z.enum(["developer", "system"]).register(fieldCopy, {
+        title: messages.promptRole, description: messages.promptRoleDescription,
+      }),
+    }),
   },
   {
     id: "responsesReasoning",

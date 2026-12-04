@@ -7,7 +7,7 @@ const draft: ProviderModel = {
   contextWindow: 1000,
   capabilities: { reasoning: true, tools: true, thinkingLevels: ["off", "high"] },
   generation: { temperature: 0.5, topP: 0.9, maxOutputTokens: 100 },
-  compatibility: [{ id: "systemMessageInMessages" }],
+  compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }],
   cost: { currency: "USD", rates: emptyModelRates(), tiers: [] },
 };
 
