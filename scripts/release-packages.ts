@@ -1,13 +1,11 @@
 import { inc, prerelease, valid } from "semver";
-import type { ReleaseCommit, ReleaseLevel, ReleaseMode } from "./release-commits.ts";
+import { commitHasScope, packageScope, type ReleaseCommit, type ReleaseLevel, type ReleaseMode } from "./release-commits.ts";
 
 export interface PackageInput {
   directory: string;
   name: string;
   /** Registry versions mapped to the source commit npm recorded for each publication. */
   published: Record<string, string | null>;
-  /** SHAs on the source's first-parent history whose first-parent diff touches the directory. */
-  touched: string[];
   /** Complete shipped example manifests and the managed public packages in their devDependencies. */
   examples?: Array<{ path: string; dependencies: string[] }>;
 }
@@ -39,15 +37,15 @@ function nextVersion(input: PackageInput, baseVersion: string, level: ReleaseLev
 
 /**
  * Package versions advance independently from the nearest publication on the source history,
- * using the same commit-level rules as the application. Channels are distinguished by dist-tags.
+ * matched by package directory scope rather than touched paths. Channels are distinguished by dist-tags.
  */
 export function planPackage(input: PackageInput, commits: ReleaseCommit[], mode: ReleaseMode): PackagePlan {
   const positions = new Map(commits.map((commit, index) => [commit.sha, index]));
   const baseline = publicationAt(input, positions);
   if (!baseline) throw new Error(`${input.name} has no publication on the source history; publish an initial version manually.`);
   const { version: baseVersion, position } = baseline;
-  const touched = new Set(input.touched);
-  const levels = commits.slice(0, position).filter(commit => touched.has(commit.sha)).map(commit => commit.level);
+  const scope = packageScope(input.directory);
+  const levels = commits.slice(0, position).filter(commit => commitHasScope(commit, scope)).map(commit => commit.level);
   const plan = { directory: input.directory, name: input.name,
     ...(input.examples ? { examples: input.examples.map(example => example.path) } : {}) };
   if (!levels.some(level => level !== null)) return { ...plan, version: baseVersion, publish: false };

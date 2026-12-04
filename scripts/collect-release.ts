@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { hasReleasableChanges, parseGitLog, type PublishedRelease, type ReleaseInput } from "./release-commits.ts";
+import { hasReleasableChanges, packageScope, parseGitLog, type PublishedRelease, type ReleaseInput } from "./release-commits.ts";
 import type { PackageInput } from "./release-packages.ts";
 import { releaseCatalogue, registryPublished } from "./release-registry.ts";
 
@@ -33,18 +33,19 @@ const manifests = directories.map(directory => {
 });
 const publicNames = new Set(manifests.map(item => item.name));
 const packages: PackageInput[] = await Promise.all(manifests.map(async ({ directory, name }) => {
-  const touched = git("log", "--first-parent", "--format=%H", sourceSha, "--", directory).split("\n").filter(Boolean);
   const examples = git("ls-tree", "-r", "--name-only", sourceSha, "--", `${directory}/examples`).split("\n")
     .filter(path => path.endsWith("/package.json")).flatMap(path => {
       const example = JSON.parse(git("show", `${sourceSha}:${path}`));
       if (!example.asterism?.id || !example.asterism?.build) return [];
       return [{ path, dependencies: Object.keys(example.devDependencies ?? {}).filter(name => publicNames.has(name)) }];
     });
-  return { directory, name, published: await registryPublished(name), touched, examples };
+  return { directory, name, published: await registryPublished(name), examples };
 }));
 const input: ReleaseInput & { packages: PackageInput[] } = {
   mode, repository, sourceSha, sourceTag: sourceRelease?.tag_name ?? null, releases: published,
-  commits: parseGitLog(git("log", "--first-parent", "-z", "--format=%H%x00%B", sourceSha)), packages,
+  commits: parseGitLog(git("log", "--first-parent", "-z", "--format=%H%x00%B", sourceSha)),
+  packageScopes: manifests.map(item => packageScope(item.directory)),
+  packages,
 };
 const skip = mode === "prerelease" && !hasReleasableChanges(input);
 mkdirSync(dirname(outputFile), { recursive: true });

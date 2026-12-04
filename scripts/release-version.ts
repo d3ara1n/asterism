@@ -1,5 +1,5 @@
 import { gt, inc, parse, prerelease, rcompare, valid } from "semver";
-import { commitsAfter, hasReleasableChanges, previousRelease, releaseNotes, type PublishedRelease, type ReleaseInput } from "./release-commits.ts";
+import { APP_SCOPE, commitHasScope, commitsAfter, hasReleasableChanges, previousRelease, releaseNotes, type PublishedRelease, type ReleaseInput } from "./release-commits.ts";
 
 export interface ReleasePlan {
   version: string;
@@ -45,13 +45,20 @@ export function planRelease(input: ReleaseInput): ReleasePlan | null {
     // Fix the initial target when no historical tag exists; commits before the first package do not affect subsequent version calculations.
     const baseline = stable ?? published.at(-1);
     if (baseline) {
-      const levels = commitsAfter(input.commits, baseline.sha).map(commit => commit.level);
+      const levels = commitsAfter(input.commits, baseline.sha)
+        .filter(commit => commitHasScope(commit, APP_SCOPE))
+        .map(commit => commit.level);
       const level = levels.includes("major") ? "major" : levels.includes("minor") ? "minor" : "patch";
       target = inc(coreVersion(versionOf(baseline)), level)!;
     }
+    const highest = published[0];
+    // Preserve an already published higher prerelease target in the current cycle (for example across rule transitions).
+    if (highest && highest.prerelease && (!stableVersion || gt(versionOf(highest), stableVersion))) {
+      const highestTarget = coreVersion(versionOf(highest));
+      if (gt(highestTarget, target)) target = highestTarget;
+    }
     const existing = published.map(versionOf).filter(value => coreVersion(value) === target && parse(value)!.prerelease[0] === "prerelease");
     version = existing.length ? inc(existing[0]!, "prerelease", "prerelease")! : `${target}-prerelease.1`;
-    const highest = published[0];
     if (highest && !gt(version, versionOf(highest))) throw new Error("The calculated prerelease must be newer than published versions. Check commit messages and the release baseline.");
     const previous = previousRelease(input);
     notesFrom = previous?.tag ?? null;

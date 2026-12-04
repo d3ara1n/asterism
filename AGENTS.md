@@ -76,6 +76,17 @@ Real data cleanup requires explicit authorization. For persistent-format changes
 
 Main is the trunk; develop and commit directly on main by default. Branches and PRs are optional when useful for collaboration or review. Use Conventional Commits with a lowercase English type; commit subjects and bodies may use any language.
 
+Before committing, set Conventional Commit scopes and impact levels according to the release targets (release automation reads scopes rather than changed file paths):
+
+- **Release scopes**: Use `app` for the desktop application (including private bundled packages `packages/builtin` and `packages/ui`), and the directory name for each public package in `asterismRelease.packages` (`sdk`, `builtin-api`, `plugin-build`). Separate multiple affected targets with commas (for example, `feat(app,sdk): ...`).
+- **Non-release commits**: Omit release scopes (or use non-release scopes such as `docs`, `ci`, `plans`) for maintenance work that should not bump any published target.
+- **Split different SemVer impacts**: Because `!` or `BREAKING CHANGE:` applies to every scope on a commit, split changes that affect targets at different SemVer levels into separate commits (for example, a breaking `builtin-api` change with a compatible internal `app` adaptation belongs in `feat(builtin-api)!:` and `refactor(app):`, or only `feat(builtin-api)!:` when `app` has no user-facing change).
+- **Public package levels** (`sdk`, `builtin-api`, `plugin-build`): Follow standard SemVer / Conventional Commits (`!` / `BREAKING CHANGE:` for breaking public API or contract changes, `feat` for backward-compatible additions, `fix`/`refactor`/`perf` for fixes and internal improvements).
+- **Application levels (`app`)**:
+  - `major` (`type(app)!:` or `BREAKING CHANGE:`): Only for user- or environment-breaking changes that cannot upgrade seamlessly (requiring manual migration or data reset, removing automatic migration support, breaking external user workflows or formats, breaking host compatibility with installed plugins, or raising minimum OS requirements). Seamless automatic migrations and user-invisible internal rewrites are not `app` major changes.
+  - `minor` (`feat(app):`): Backward-compatible new user-facing capabilities, views, built-in resources/tools, provider presets, or settings.
+  - `patch` (`fix(app):`, `refactor(app):`, `perf(app):`): Bug/crash/security fixes, UI/copy fixes, performance improvements, dependency updates, and compatible internal refactors.
+
 AI-assisted commits include both a `Co-Authored-By` trailer for the model and an `Agent-Harness` trailer for the agent software:
 
 ```text

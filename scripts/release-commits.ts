@@ -1,9 +1,12 @@
+export const APP_SCOPE = "app";
+
 export type ReleaseMode = "prerelease" | "release";
 export type ReleaseLevel = "major" | "minor" | "patch";
-type ReleaseSection = "Breaking Changes" | "Features" | "Bug Fixes" | "Refactoring" | "Documentation" | "Maintenance";
+type ReleaseSection = "Breaking Changes" | "Features" | "Bug Fixes" | "Performance" | "Refactoring" | "Documentation" | "Maintenance";
 export interface ReleaseCommit {
   sha: string;
   subject: string;
+  scopes: string[];
   level: ReleaseLevel | null;
   section: ReleaseSection;
 }
@@ -21,18 +24,34 @@ export interface ReleaseInput {
   releases: PublishedRelease[];
   /** First-parent chain of the target commit, ordered newest first. */
   commits: ReleaseCommit[];
+  /** Public package scopes eligible to trigger a release alongside `app`. */
+  packageScopes?: string[];
+}
+
+export function packageScope(directory: string): string {
+  const match = /^packages\/([a-z0-9-]+)$/u.exec(directory);
+  if (!match) throw new Error(`Invalid package directory for release scope: ${directory}`);
+  return match[1]!;
+}
+
+export function commitHasScope(commit: ReleaseCommit, scope: string): boolean {
+  return commit.scopes.includes(scope);
 }
 
 /** One parse yields both version impact and release-note category; maintenance commits may still appear in notes. */
 export function parseCommit(sha: string, message: string): ReleaseCommit {
   const subject = message.split(/\r?\n/, 1)[0]!;
-  const match = /^([a-z]+)(?:\([^)]+\))?(!)?:\s+\S/.exec(subject);
+  const match = /^([a-z]+)(?:\(([^)]+)\))?(!)?:\s+\S/.exec(subject);
   const type = match?.[1];
-  const breaking = !!match?.[2] || /^BREAKING[ -]CHANGE:\s+\S/m.test(message);
-  const level = breaking ? "major" : type === "feat" ? "minor" : type === "fix" || type === "refactor" ? "patch" : null;
+  const scopes = match?.[2]
+    ? [...new Set(match[2].split(",").map(scope => scope.trim()).filter(Boolean))]
+    : [];
+  const breaking = !!match?.[3] || /^BREAKING[ -]CHANGE:\s+\S/m.test(message);
+  const level = breaking ? "major" : type === "feat" ? "minor"
+    : type === "fix" || type === "refactor" || type === "perf" ? "patch" : null;
   const section = breaking ? "Breaking Changes" : type === "feat" ? "Features" : type === "fix" ? "Bug Fixes"
-    : type === "refactor" ? "Refactoring" : type === "docs" ? "Documentation" : "Maintenance";
-  return { sha, subject, level, section };
+    : type === "perf" ? "Performance" : type === "refactor" ? "Refactoring" : type === "docs" ? "Documentation" : "Maintenance";
+  return { sha, subject, scopes, level, section };
 }
 
 /** Matches git log -z --format=%H%x00%B; newlines in the body do not separate records. */
@@ -60,7 +79,9 @@ export function previousRelease(input: ReleaseInput): PublishedRelease | undefin
 
 export function hasReleasableChanges(input: ReleaseInput): boolean {
   if (!input.releases.length) return input.commits.length > 0;
-  return commitsAfter(input.commits, previousRelease(input)?.sha).some(commit => commit.level !== null);
+  const allowedScopes = new Set([APP_SCOPE, ...(input.packageScopes ?? [])]);
+  return commitsAfter(input.commits, previousRelease(input)?.sha)
+    .some(commit => commit.level !== null && commit.scopes.some(scope => allowedScopes.has(scope)));
 }
 
 /** The caller supplies the range newest first; commit SHAs identify release-note entries. */
@@ -73,7 +94,7 @@ export function releaseNotes(commits: ReleaseCommit[], repository: string, from:
   }
   const base = `https://github.com/${repository}`;
   const lines: string[] = [];
-  for (const section of ["Breaking Changes", "Features", "Bug Fixes", "Refactoring", "Documentation", "Maintenance"] as const) {
+  for (const section of ["Breaking Changes", "Features", "Bug Fixes", "Performance", "Refactoring", "Documentation", "Maintenance"] as const) {
     const entries = groups.get(section);
     if (!entries) continue;
     lines.push(`## ${section}`, "", ...entries.slice(0, sectionLimit).map(commit =>
