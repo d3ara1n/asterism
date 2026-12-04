@@ -4,6 +4,13 @@ export const appMessages = pluginNamespace("asterism.host").messages("en", defin
   keepAwake: { id: "sessions.keepAwake", defaultMessage: "Keep awake" },
   sleeping: { id: "sessions.sleeping", defaultMessage: "Sleeping" },
   completed: { id: "sessions.completed", defaultMessage: "Completed" },
+  previewUpdated: { id: "sessions.preview.updated", defaultMessage: "Updated {time}" },
+  previewEmpty: { id: "sessions.preview.empty", defaultMessage: "Empty workbench" },
+  previewLoading: { id: "sessions.preview.loading", defaultMessage: "Loading preview…" },
+  previewUnavailable: { id: "sessions.preview.unavailable", defaultMessage: "Preview is unavailable." },
+  previewRecords: { id: "sessions.preview.records", defaultMessage: "{count, plural, one {# record} other {# records}}" },
+  previewBranches: { id: "sessions.preview.branches", defaultMessage: "{count, plural, one {# branch} other {# branches}}" },
+  previewRewound: { id: "sessions.preview.rewound", defaultMessage: "Earlier position" },
   appName: {
     id: "app.name",
     defaultMessage: "Asterism",

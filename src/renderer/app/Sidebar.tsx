@@ -1,11 +1,10 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { BarChart3, ChevronRight, Folder as FolderIcon, FolderPlus, House, MoreHorizontal, PanelLeftClose, Pencil, Puzzle, Trash2 } from "lucide-react";
 import { cn } from "@asterism-app/ui/utils";
 
@@ -20,8 +19,11 @@ import type { AppSnapshot, RuntimeStatus } from "../../shared/contracts";
 import type { SessionResult } from "../../shared/session";
 import { SessionActions } from "./SessionActions";
 import { indicatorItem, SelectionIndicator } from "../shared/selection-indicator";
-import { SessionGlyph, SessionStatus, hasSessionIndicator } from "./SessionStatus";
+import { SessionGlyph } from "./SessionStatus";
+import { SessionPreviewCard } from "./SessionPreview";
+import { SessionPreviewCache } from "./session-preview-cache";
 import { sessionIndicator, type ResourceNoticeMark } from "./resource-status";
+import { runtime } from "../runtime";
 import type { ResourceActivity } from "@asterism-app/sdk/contracts";
 import { useFolders } from "../features/folders/context";
 import { groupByFolder, type FolderGroup } from "../features/folders/grouping";
@@ -77,6 +79,16 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   const { folders, ready } = useFolders();
   const { snapshot: configuration } = useConfiguration(status === "ready");
   const now = useMinuteClock();
+  const previewCache = useMemo(() => new SessionPreviewCache(command => runtime.session.execute(command)), []);
+  useEffect(() => {
+    if (status !== "ready") { previewCache.clear(); return; }
+    return runtime.session.onChanged(event => {
+      if (event.kind === "session.committed" || event.kind === "session.changed"
+        || event.kind === "session.lifecycle" || event.kind === "session.opened") {
+        previewCache.invalidate(event.sessionId);
+      }
+    });
+  }, [previewCache, status]);
   const [creating, setCreating] = useState(false);
   const createTrigger = useRef<HTMLButtonElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -106,51 +118,47 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   const row = (session: SessionSummary) => {
     const activities = resourceActivities.filter(activity => activity.resource.sessionId === session.id);
     const notices = resourceNotices.filter(notice => notice.resource.sessionId === session.id);
-    const folder = marked && session.folder_id !== null ? folderById.get(session.folder_id) : undefined;
+    const sessionFolder = session.folder_id !== null ? folderById.get(session.folder_id) : undefined;
+    const folder = marked ? sessionFolder : undefined;
     const indicator = sessionIndicator(activities, notices);
     const icon = <SessionGlyph session={session} indicator={indicator} />;
-    // Resource details open from the icon; the row button cannot contain another button, so the icon then moves beside it with the same spacing.
-    const interactive = hasSessionIndicator(indicator);
-    const glyph = interactive ? <SessionStatus indicator={indicator} activities={activities} notices={notices}>{icon}</SessionStatus> : icon;
-    // Sessions without a folder keep the dot slot so titles align.
-    const media = !marked ? glyph : <span className="flex items-center gap-1.5">
-      {folder ? <Tooltip>
-        <TooltipTrigger asChild>
-          {/* Keep the folder tooltip accessible over a slightly larger area inside the session button. */}
-          <span className="-m-1 flex p-1">
-            <FolderDot color={folder.color} />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="right">{folder.name}</TooltipContent>
-      </Tooltip> : <span aria-hidden="true" className="size-2 shrink-0" />}
-      {glyph}
-    </span>;
     return <SessionActions key={session.id} sessionId={session.id} title={session.title} folderId={session.folder_id} disabled={disabled} sleeping={session.sleeping}
       keepAwake={session.keepAwake} onKeepAwakeChange={value => onKeepAwakeChange(session.id, value)}
       completed={session.completed} onCompletedChange={completed => onCompletedChange(session.id, completed)}
       renameDisabled={renameDisabledSessionId === session.id}
       onRename={title => onRename(session.id, title)} onArchive={() => onArchive(session.id)} onTemplateSaved={onTemplateSaved} templates={snapshot?.templates ?? []}>
-      {trigger => <div className="relative">
-        {selectedSessionId === session.id && <SelectionIndicator layoutId={selection} />}
-        <ListRow variant="navigation" className={indicatorItem(selectedSessionId === session.id)}
-        disabled={disabled} inactive={session.sleeping} onOpen={() => onSession(session.id)}
-        fullTitle={session.title}
-        buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
-        media={interactive ? undefined : media} leadingActions={interactive ? media : undefined}
-        title={<span className="flex min-w-0 items-center">
-          <span className="relative block min-w-0 flex-1 truncate">
-          {session.title}{folder && <span className="sr-only">, {folder.name}</span>}
-          {session.sleeping && <span className="sr-only">, {i18n.text(appMessages.sleeping)}</span>}
-          {!session.sleeping && session.keepAwake && <span className="sr-only">, {i18n.text(appMessages.keepAwake)}</span>}
-          {session.completed && <span className="sr-only">, {i18n.text(appMessages.completed)}</span>}
-          </span>
-          {/* The update time, spacing included, yields its place to the row actions whenever they are revealed. */}
-          <time dateTime={session.updated_at}
-            className="ms-[calc(--spacing(2)*(1-var(--list-row-action-reveal,0)))] max-w-[calc(5rem*(1-var(--list-row-action-reveal,0)))] shrink-0 overflow-hidden text-xs font-normal text-muted-foreground tabular-nums opacity-[calc(1-var(--list-row-action-reveal,0))] transition-[opacity,max-width,margin]">
-            <span className="sr-only">, </span>{formatUpdatedTime(i18n.locale, Date.parse(session.updated_at), now)}
-          </time>
-        </span>}
-        actions={trigger} /></div>}
+      {(trigger, menuOpen) => <SessionPreviewCard session={session} folder={sessionFolder} indicator={indicator}
+        activities={activities} notices={notices} now={now} ready={status === "ready"} menuOpen={menuOpen} cache={previewCache} icon={icon}>
+        {({ pinButton, dismiss }) => {
+          const glyph = pinButton ?? icon;
+          // Sessions without a folder keep the dot slot so titles align.
+          const media = !marked ? glyph : <span className="flex items-center gap-1.5">
+            {folder ? <FolderDot color={folder.color} /> : <span aria-hidden="true" className="size-2 shrink-0" />}
+            {glyph}
+          </span>;
+          return <div className="relative">
+            {selectedSessionId === session.id && <SelectionIndicator layoutId={selection} />}
+            <ListRow variant="navigation" className={indicatorItem(selectedSessionId === session.id)}
+              disabled={disabled} inactive={session.sleeping} onOpen={() => { dismiss(); onSession(session.id); }}
+              buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
+              media={pinButton ? undefined : media} leadingActions={pinButton ? media : undefined}
+              title={<span className="flex min-w-0 items-center">
+                <span className="relative block min-w-0 flex-1 truncate">
+                  {session.title}{folder && <span className="sr-only">, {folder.name}</span>}
+                  {session.sleeping && <span className="sr-only">, {i18n.text(appMessages.sleeping)}</span>}
+                  {!session.sleeping && session.keepAwake && <span className="sr-only">, {i18n.text(appMessages.keepAwake)}</span>}
+                  {session.completed && <span className="sr-only">, {i18n.text(appMessages.completed)}</span>}
+                </span>
+                {/* The update time, spacing included, yields its place to the row actions whenever they are revealed. */}
+                <time dateTime={session.updated_at}
+                  className="ms-[calc(--spacing(2)*(1-var(--list-row-action-reveal,0)))] max-w-[calc(5rem*(1-var(--list-row-action-reveal,0)))] shrink-0 overflow-hidden text-xs font-normal text-muted-foreground tabular-nums opacity-[calc(1-var(--list-row-action-reveal,0))] transition-[opacity,max-width,margin]">
+                  <span className="sr-only">, </span>{formatUpdatedTime(i18n.locale, Date.parse(session.updated_at), now)}
+                </time>
+              </span>}
+              actions={trigger} />
+          </div>;
+        }}
+      </SessionPreviewCard>}
     </SessionActions>;
   };
   return <aside id="app-sidebar" className="app-sidebar" aria-label={i18n.formatMessage(appMessages.appNavigation)}>

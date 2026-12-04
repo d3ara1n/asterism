@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { nanoid } from "nanoid";
 import type { DatabaseSync } from "node:sqlite";
-import { sessionNodeSchema, type NewNode, type SessionNode, type SessionNodeInfo } from "../shared/session.ts";
+import { sessionNodeSchema, type NewNode, type SessionNode, type SessionNodeInfo, type SessionPreview } from "../shared/session.ts";
 import { SessionError } from "../shared/session-timeline.ts";
 import type { NodeQuery, NodeView, SequencedNode } from "./view.ts";
 import { selectNodes } from "./query.ts";
@@ -9,7 +9,7 @@ import { foldWorkbench, workbenchRecordIds, type FoldedState } from "./fold.ts";
 import { SessionStructure, type StructuralNode } from "./structure.ts";
 import { deepFreeze } from "../shared/immutable.ts";
 import { requireFolder } from "./folders.ts";
-import { ResourceCreated, SessionTitleAssigned, type ResourceRef, type Json } from "@asterism-app/sdk/contracts";
+import { ResourceCreated, ResourceRenamed, SessionTitleAssigned, type ResourceRef, type Json } from "@asterism-app/sdk/contracts";
 export { SessionError } from "../shared/session-timeline.ts";
 
 export type CursorSelection = {
@@ -408,5 +408,65 @@ export class SessionTree {
   timeline(sessionId: string, at?: string | null): SessionNode[] {
     const cursor = this.cursor(sessionId);
     return this.readNodes(this.pathNodes(sessionId, at === undefined ? cursor : at));
+  }
+
+  /**
+   * Read-only preview summary at the session's execution cursor, independent of sleep or archive state.
+   * Does not wake runtime objects, touch last_opened_at, or populate active caches.
+   */
+  preview(sessionId: string, recentLimit = 24): SessionPreview {
+    const session = this.db.prepare("SELECT cursor FROM sessions WHERE id = ?").get(sessionId) as { cursor: string | null } | undefined;
+    if (!session) throw new SessionError("not_found", "Session not found.");
+    const rows = this.db.prepare("SELECT id, parent_id AS parentId, contract FROM session_nodes WHERE session_id = ? ORDER BY seq")
+      .all(sessionId) as { id: string; parentId: string | null; contract: string }[];
+    if (!rows.length) {
+      return { sessionId, objects: [], recent: [], resourceTitles: {}, timelineCount: 0, totalCount: 0, branchCount: 0, rewound: false };
+    }
+    const byId = new Map<string, { id: string; parentId: string | null; contract: string }>();
+    const extended = new Set<string | null>();
+    let branchCount = 1;
+    for (const row of rows) {
+      byId.set(row.id, row);
+      if (extended.has(row.parentId)) branchCount++;
+      extended.add(row.parentId);
+    }
+    const path: { id: string; parentId: string | null; contract: string }[] = [];
+    for (let id = session.cursor; id !== null;) {
+      const node = byId.get(id);
+      if (!node) throw new SessionError("not_found", "Session node not found.");
+      if (path.length >= byId.size) throw new SessionError("conflict", "Session tree contains a cycle.");
+      path.push(node);
+      id = node.parentId;
+    }
+    path.reverse();
+    const workbenchContracts = new Set(workbenchRecordIds);
+    const omittedRecentContracts = new Set([...workbenchRecordIds, SessionTitleAssigned.id]);
+    const workbenchEntries = path.filter(node => workbenchContracts.has(node.contract));
+    const workbenchNodes = this.readNodes(workbenchEntries);
+    const folded = foldWorkbench(workbenchNodes);
+    const resourceTitles: Record<string, string> = {};
+    for (const node of workbenchNodes) {
+      if (node.contract === ResourceCreated.id) {
+        const parsed = ResourceCreated.schema.safeParse(node.data);
+        if (parsed.success) resourceTitles[parsed.data.id] = parsed.data.title;
+      } else if (node.contract === ResourceRenamed.id) {
+        const parsed = ResourceRenamed.schema.safeParse(node.data);
+        if (parsed.success) resourceTitles[parsed.data.id] = parsed.data.title;
+      }
+    }
+    const recentEntries = recentLimit > 0
+      ? path.filter(node => !omittedRecentContracts.has(node.contract)).slice(-recentLimit)
+      : [];
+    const recent = this.readNodes(recentEntries);
+    return {
+      sessionId,
+      objects: folded.objects.map(({ id, kind, title }) => ({ id, kind, title })),
+      recent,
+      resourceTitles,
+      timelineCount: path.length,
+      totalCount: rows.length,
+      branchCount,
+      rewound: extended.has(session.cursor),
+    };
   }
 }

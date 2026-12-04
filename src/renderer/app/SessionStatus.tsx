@@ -1,9 +1,8 @@
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@asterism-app/ui/ui/hover-card";
 import { ProgressRing } from "@asterism-app/ui/ui/progress-ring";
 import { cn } from "@asterism-app/ui/utils";
 import { CircleCheck, Flame, Hand, MessageSquare, Moon, OctagonAlert, createLucideIcon, type LucideIcon } from "lucide-react";
 import type { ResourceActivity, ResourceNotice } from "@asterism-app/sdk/contracts";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { AppSnapshot } from "../../shared/contracts";
 import { resourceStatusMessages as messages } from "../messages/resource-status";
 import { useI18n } from "../shared/i18n";
@@ -75,54 +74,36 @@ export function hasSessionIndicator(indicator: SessionIndicator): boolean {
 }
 
 function DetailRow({ icon, title, label }: { icon: ReactNode; title: string; label: ReactNode }) {
-  return <li className="flex h-8 min-w-0 items-center gap-2 rounded-sm px-2 text-sm">
-    <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
+  return <li className="flex h-7 min-w-0 items-center gap-2 rounded-sm px-2 text-xs">
+    <span className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
     <span className="min-w-0 flex-1 truncate">{title}</span>
     <span className="type-caption shrink-0 tabular-nums">{label}</span>
   </li>;
 }
 
-/**
- * Hovering the session icon previews resource details; clicking pins them until an outside press or Escape.
- * Details do not navigate; entering the session consumes only notices.
- */
-export function SessionStatus({ indicator, activities, notices, children }: {
-  indicator: SessionIndicator; activities: readonly ResourceActivity[]; notices: readonly ResourceNoticeMark[]; children: ReactNode;
-}) {
+/** Accessible summary label for active work, notices, and open resource instances. */
+export function useSessionStatusLabel(indicator: SessionIndicator): string {
   const i18n = useI18n();
-  const [open, setOpen] = useState(false);
-  const pinned = useRef(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const label = [
+  return [
     indicator.state && i18n.text(messages[indicator.state.kind]),
     indicator.instances > 0 && i18n.formatMessage(messages.instanceSummary, { count: indicator.instances }),
   ].filter(Boolean).join(" · ");
+}
+
+/** Live notices, running work, and open resource instances displayed inside the unified session preview card. */
+export function SessionStatusRows({ activities, notices }: {
+  activities: readonly ResourceActivity[]; notices: readonly ResourceNoticeMark[];
+}) {
+  const i18n = useI18n();
   const sortedNotices = [...notices].sort((a, b) => noticeOrder.indexOf(a.kind) - noticeOrder.indexOf(b.kind));
   const sortedActivities = [...activities].sort((a, b) => Number(a.kind === "instance") - Number(b.kind === "instance"));
-  return <HoverCard open={open} openDelay={300} closeDelay={100} onOpenChange={next => { if (next || !pinned.current) setOpen(next); }}>
-    <HoverCardTrigger asChild>
-      <button ref={trigger} type="button" aria-label={label}
-        className="-m-1 flex cursor-pointer rounded-sm p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => { pinned.current = !pinned.current; setOpen(pinned.current); }}>
-        {children}
-      </button>
-    </HoverCardTrigger>
-    <HoverCardContent side="right" align="start" sideOffset={8} collisionPadding={8} className="w-72 p-1" aria-label={label}
-      onPointerDownOutside={event => {
-        // The trigger's own click toggles pinning.
-        if (trigger.current?.contains(event.target as Node)) event.preventDefault();
-        else pinned.current = false;
-      }}
-      onEscapeKeyDown={() => { pinned.current = false; }}>
-      <ul className="flex max-h-80 flex-col overflow-y-auto">
-        {sortedNotices.map(notice => <DetailRow key={JSON.stringify([notice.resource.id, notice.kind])} title={i18n.text(notice.title)}
-          icon={<NoticeMark kind={notice.kind} className="size-4" />} label={i18n.text(messages[notice.kind])} />)}
-        {sortedActivities.map(activity => activity.kind === "work"
-          ? <DetailRow key={activity.id} title={i18n.text(activity.title)}
-            icon={<ProgressRing value={activity.progress?.value ?? "indeterminate"} className="size-4 text-primary-text" />}
-            label={activity.progress ? `${Math.round(activity.progress.value * 100)}%` : i18n.text(messages.running)} />
-          : <DetailRow key={activity.id} title={i18n.text(activity.title)} icon={<InstanceMark className="size-4" />} label={i18n.text(messages.instanceOpen)} />)}
-      </ul>
-    </HoverCardContent>
-  </HoverCard>;
+  return <ul className="flex max-h-40 flex-col overflow-y-auto">
+    {sortedNotices.map(notice => <DetailRow key={JSON.stringify([notice.resource.id, notice.kind])} title={i18n.text(notice.title)}
+      icon={<NoticeMark kind={notice.kind} className="size-3.5" />} label={i18n.text(messages[notice.kind])} />)}
+    {sortedActivities.map(activity => activity.kind === "work"
+      ? <DetailRow key={activity.id} title={i18n.text(activity.title)}
+        icon={<ProgressRing value={activity.progress?.value ?? "indeterminate"} className="size-3.5 text-primary-text" />}
+        label={activity.progress ? `${Math.round(activity.progress.value * 100)}%` : i18n.text(messages.running)} />
+      : <DetailRow key={activity.id} title={i18n.text(activity.title)} icon={<InstanceMark className="size-3.5" />} label={i18n.text(messages.instanceOpen)} />)}
+  </ul>;
 }

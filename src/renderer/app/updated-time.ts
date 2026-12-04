@@ -15,3 +15,13 @@ export function formatUpdatedTime(locale: string, at: number, now: number): stri
   const format = new Intl.RelativeTimeFormat(locale, { style: "narrow", numeric: value === 0 ? "auto" : "always" });
   return format.format(-value, unit);
 }
+
+/** Exact timestamp for session preview headers: time only today, month/day + time this year, full date in earlier years. */
+export function formatPreviewTime(locale: string, at: number, now: number): string {
+  const target = new Date(at), current = new Date(now);
+  const sameYear = target.getFullYear() === current.getFullYear();
+  const sameDay = sameYear && target.getMonth() === current.getMonth() && target.getDate() === current.getDate();
+  if (sameDay) return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(target);
+  if (sameYear) return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(target);
+  return new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" }).format(target);
+}

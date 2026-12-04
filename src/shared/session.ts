@@ -29,6 +29,7 @@ export type NewNode = Omit<SessionNode, "id" | "sessionId" | "parentId" | "creat
 const uuid = z.string().uuid();
 export const sessionCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("read"), sessionId: id }),
+  z.strictObject({ type: z.literal("preview"), sessionId: id }),
   z.strictObject({ type: z.literal("watch"), sessionId: id }),
   z.strictObject({ type: z.literal("unwatch"), sessionId: id }),
   z.strictObject({ type: z.literal("records.read"), sessionId: id, ids: z.array(id) }),
@@ -53,7 +54,7 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
   ...templateCommands,
 ]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
-export type SessionMutation = Exclude<SessionCommand, { type: "read" | "watch" | "unwatch" | "records.read" | "disposal.warnings" | `template.${string}` }>;
+export type SessionMutation = Exclude<SessionCommand, { type: "read" | "preview" | "watch" | "unwatch" | "records.read" | "disposal.warnings" | `template.${string}` }>;
 /** Runtime-only output projection without parent pointers, outside selectable history nodes. */
 const liveBase = { id, objectId: id, responseId: id, ordinal: z.number().int().nonnegative() };
 export const liveBlockSchema = z.discriminatedUnion("kind", [
@@ -82,12 +83,27 @@ export const sessionDataSchema = z.strictObject({
   workbench: workbenchSnapshotSchema, progress: sessionProgressSchema,
 });
 export type SessionData = z.infer<typeof sessionDataSchema>;
+export const sessionPreviewObjectSchema = z.strictObject({ id, kind: id, title: z.string() });
+export type SessionPreviewObject = z.infer<typeof sessionPreviewObjectSchema>;
+/** Read-only summary of a session at its execution cursor, readable without waking sleeping runtime objects. */
+export const sessionPreviewSchema = z.strictObject({
+  sessionId: id,
+  objects: z.array(sessionPreviewObjectSchema),
+  recent: z.array(sessionNodeSchema),
+  resourceTitles: z.record(z.string(), z.string()),
+  timelineCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  branchCount: z.number().int().nonnegative(),
+  rewound: z.boolean(),
+});
+export type SessionPreview = z.infer<typeof sessionPreviewSchema>;
 export const sessionReplySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("template.source"), objects: z.array(templateObjectSummarySchema) }),
   z.strictObject({ kind: z.literal("template.saved"), templateId: uuid }),
   z.strictObject({ kind: z.literal("template.renamed") }),
   z.strictObject({ kind: z.literal("template.deleted") }),
   z.strictObject({ kind: z.literal("view"), data: sessionDataSchema }),
+  z.strictObject({ kind: z.literal("preview"), preview: sessionPreviewSchema }),
   z.strictObject({ kind: z.literal("records"), nodes: z.array(sessionNodeSchema) }),
   z.strictObject({ kind: z.literal("accepted"), sessionId: id }),
   z.strictObject({ kind: z.literal("resource.created"), sessionId: id, objectId: id }),

@@ -21,8 +21,8 @@ import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, Act
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
 
 /** Session row menu: rename, folder membership, save as template, and archive; actions are independent of session navigation. */
-export function SessionActions({ sessionId, title, folderId, disabled, sleeping, renameDisabled, onRename, onArchive, onTemplateSaved, templates, completed, onCompletedChange, keepAwake, onKeepAwakeChange, children }: {
-  children: (trigger: ReactNode) => ReactElement;
+export function SessionActions({ sessionId, title, folderId, disabled, sleeping, renameDisabled, onRename, onArchive, onTemplateSaved, templates, completed, onCompletedChange, keepAwake, onKeepAwakeChange, onMenuOpenChange, children }: {
+  children: (trigger: ReactNode, menuOpen: boolean) => ReactElement;
   sessionId: string; title: string; folderId: string | null; disabled: boolean; sleeping: boolean; renameDisabled: boolean;
   onRename: (title: string) => Promise<SessionResult>;
   onArchive: () => Promise<SessionResult>;
@@ -30,6 +30,7 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
   templates: readonly TemplateSummary[];
   completed: boolean; onCompletedChange: (completed: boolean) => Promise<void>;
   keepAwake: boolean; onKeepAwakeChange: (keepAwake: boolean) => Promise<void>;
+  onMenuOpenChange?: (open: boolean) => void;
 }) {
   const i18n = useI18n();
   const { run } = useFolders();
@@ -42,6 +43,7 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
   /** Archiving always requires confirmation; resources with disposal notices are listed additionally, using the same content as exit confirmation. */
   const [confirming, setConfirming] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const warnings = useDisposalWarnings(sessionId, confirming ? "all" : null);
   const cannotRename = disabled || sleeping || renameDisabled;
   const move = async (target: string | null) => {
@@ -64,14 +66,14 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
     finally { setArchiving(false); }
   };
   return <>
-    <ActionMenu modal={false}>
+    <ActionMenu modal={false} onOpenChange={next => { setMenuOpen(next); onMenuOpenChange?.(next); }}>
       <ActionMenuTarget asChild disabled={disabled}>
         <div>{children(<ActionMenuTrigger asChild>
           <ListRowAction ref={trigger} disabled={disabled}
             aria-label={i18n.formatMessage(appMessages.conversationActions, { title })}>
             <MoreHorizontal />
           </ListRowAction>
-        </ActionMenuTrigger>)}</div>
+        </ActionMenuTrigger>, menuOpen)}</div>
       </ActionMenuTarget>
       <ActionMenuContent align="end" onCloseAutoFocus={event => { if (renaming || confirming || savingTemplate || creatingFolder) event.preventDefault(); }}>
         <ActionMenuItem disabled={cannotRename} onSelect={() => setRenaming(true)}>

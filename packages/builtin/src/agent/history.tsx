@@ -13,6 +13,7 @@ const record = (value: unknown): Record<string, unknown> => value !== null && ty
 export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(ToolExecution, {
     icon: <Wrench className="size-4" />,
+    preview: "detail",
     label: data => {
       const block = data.input;
       if (block.kind !== "toolcall") return "";
@@ -23,6 +24,7 @@ export const agentRecordViews: RecordRenderer[] = [
   }),
   recordRenderer(ContextSummary, {
     icon: <Info className="size-4" />,
+    preview: "primary",
     label: (data, context) => `${context.text(conversationMessages.contextSummary)} · ${data.summary}`,
   }),
   recordRenderer(AgentInputMessage, {
@@ -30,6 +32,7 @@ export const agentRecordViews: RecordRenderer[] = [
       const { Icon } = messageAppearance[data.sender.kind];
       return <Icon className={data.sender.kind === "user" ? "size-4 text-primary-text" : "size-4"} />;
     },
+    preview: "primary",
     label: (data, context) => data.sender.kind === "user" ? inputSummary(data.parts)
       : `${context.text(messageSenderLabel(data.sender))} · ${inputSummary(displayInputParts(data))}`,
     Row: ({ label }) => <RowText label={label} className="font-medium" />,
@@ -37,6 +40,7 @@ export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(Execution, {
     icon: data => data.block.kind === "thinking" ? <Brain className="size-4" />
       : data.block.kind === "toolcall" ? <Wrench className="size-4" /> : <MessageSquareText className="size-4" />,
+    preview: data => data.block.kind === "text" ? "primary" : data.block.kind === "thinking" ? "omit" : "detail",
     label: data => {
       const block = data.block;
       if (block.kind !== "toolcall") return block.kind === "thinking" ? block.text || block.summary : block.text;

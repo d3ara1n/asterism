@@ -565,6 +565,7 @@ export class SessionService {
         }
       }
       case "read": return { kind: "view", data: this.current(command.sessionId) };
+      case "preview": return { kind: "preview", preview: this.tree.preview(command.sessionId) };
       case "records.read": return { kind: "records", nodes: this.tree.readRecords(command.sessionId, command.ids) };
       case "watch": {
         await this.deactivations.get(command.sessionId);

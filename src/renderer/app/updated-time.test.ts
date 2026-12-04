@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elapsedUnit, formatUpdatedTime } from "./updated-time.ts";
+import { elapsedUnit, formatPreviewTime, formatUpdatedTime } from "./updated-time.ts";
 
 const now = Date.parse("2025-06-01T12:00:00Z");
 const ago = (seconds: number) => now - seconds * 1000;
@@ -23,5 +23,17 @@ describe("Session updated time", () => {
   it("labels elapsed units as past values", () => {
     expect(formatUpdatedTime("en", ago(5 * 60), now)).toBe("5m ago");
     expect(formatUpdatedTime("zh-CN", ago(86_400), now)).toBe("1天前");
+  });
+
+  it("formats preview timestamps with progressively more date detail across day and year boundaries", () => {
+    const base = new Date(2025, 5, 10, 14, 30).getTime();
+    const sameDay = new Date(2025, 5, 10, 9, 15).getTime();
+    const earlierMonth = new Date(2025, 4, 20, 18, 5).getTime();
+    const earlierYear = new Date(2024, 11, 31, 23, 59).getTime();
+
+    expect(formatPreviewTime("en-US", sameDay, base)).not.toContain("Jun");
+    expect(formatPreviewTime("en-US", earlierMonth, base)).toContain("May");
+    expect(formatPreviewTime("en-US", earlierMonth, base)).not.toContain("2025");
+    expect(formatPreviewTime("en-US", earlierYear, base)).toContain("2024");
   });
 });

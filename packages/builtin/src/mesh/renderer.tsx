@@ -55,6 +55,7 @@ export default {
   })],
   records: [recordRenderer(MeshChannelChanged, {
     icon: <Network className="size-4" />,
+    preview: "detail",
     label: ({ from, to }): UiText => {
       if (to === null) return { ...messages.channelLeft, values: { from: from.title } };
       if (from) return { ...messages.channelSwitched, values: { from: from.title, to: to.title } };

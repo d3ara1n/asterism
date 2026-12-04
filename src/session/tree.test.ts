@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionTree } from "./tree.ts";
 import { sessionSchemaSql } from "./schema.ts";
 import { attached, created, event, removed } from "./test-nodes.ts";
+import { ResourceRenamed, SessionTitleAssigned } from "@asterism-app/sdk/contracts";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -233,5 +234,56 @@ describe("Timeline structure index", () => {
     expect(read(tree, s, { scope: "timeline", contracts: ["example/other", "example/marker"] }))
       .toEqual([[{ value: "root" }, 1], [{ value: "left" }, 2], [{ value: "left" }, 3]]);
     expect(read(tree, s, { scope: "session", contracts: ["example/marker"], edge: "last" })).toEqual([[{ value: "right" }, 4]]);
+  });
+
+  it("previews empty, branched, rewound, sleeping, and archived sessions without waking them", () => {
+    const { tree, s } = setup();
+    expect(tree.preview(s)).toEqual({
+      sessionId: s, objects: [], recent: [], resourceTitles: {},
+      timelineCount: 0, totalCount: 0, branchCount: 0, rewound: false,
+    });
+
+    const c1 = tree.appendToTimeline(s, created("r1", "Assistant", "agent"));
+    tree.appendToTimeline(s, created("r2", "Workspace", "directory"));
+    tree.appendToTimeline(s, event(ResourceRenamed.id, { id: "r2", title: "Asterism" }));
+    tree.appendToTimeline(s, attached("r2", "r1"));
+    tree.appendToTimeline(s, removed("r2"));
+    tree.appendToTimeline(s, event(SessionTitleAssigned.id, { title: "Renamed Session" }));
+    const m1 = tree.appendToTimeline(s, record("first"));
+    const m2 = tree.appendToTimeline(s, record("second"));
+    tree.select(s, m1.id);
+    const m3 = tree.appendToTimeline(s, record("branch-two"));
+
+    const activePreview = tree.preview(s, 1);
+    expect(activePreview.objects).toEqual([{ id: "r1", kind: "agent", title: "Assistant" }]);
+    // Removed resources retain their latest title on the path so recent records can still label them.
+    expect(activePreview.resourceTitles).toEqual({ r1: "Assistant", r2: "Asterism" });
+    expect(activePreview.recent.map(node => node.id)).toEqual([m3.id]);
+    expect(activePreview.timelineCount).toBe(8);
+    expect(activePreview.totalCount).toBe(9);
+    expect(activePreview.branchCount).toBe(2);
+    expect(activePreview.rewound).toBe(false);
+
+    // Selecting an earlier ancestor marks the preview as rewound and hides later descendants.
+    tree.select(s, c1.id);
+    const rewoundPreview = tree.preview(s);
+    expect(rewoundPreview.rewound).toBe(true);
+    expect(rewoundPreview.timelineCount).toBe(1);
+    expect(rewoundPreview.recent).toEqual([]);
+    tree.select(s, null);
+    expect(tree.preview(s).rewound).toBe(true);
+    expect(tree.preview(s).timelineCount).toBe(0);
+
+    // Sleeping and archived sessions remain readable for preview without altering lifecycle state.
+    tree.select(s, m2.id);
+    tree.sleep(s);
+    expect(tree.lifecycle(s)).toBe("sleeping");
+    const sleepingPreview = tree.preview(s);
+    expect(sleepingPreview.recent.map(node => node.id)).toEqual([m1.id, m2.id]);
+    expect(tree.lifecycle(s)).toBe("sleeping");
+
+    tree.archive(s);
+    expect(tree.lifecycle(s)).toBeNull();
+    expect(tree.preview(s).recent.map(node => node.id)).toEqual([m1.id, m2.id]);
   });
 });
