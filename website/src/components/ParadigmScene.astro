@@ -1,0 +1,595 @@
+---
+// Declarative mock workbench canvas + two focused detail cards for each paradigm slide.
+import MockCanvas from "./mock/MockCanvas.astro";
+import MockCard from "./mock/MockCard.astro";
+import MockLinks, { type MockLink } from "./mock/MockLinks.astro";
+import MockConversation from "./mock/MockConversation.astro";
+import MockDirectory from "./mock/MockDirectory.astro";
+import MockNote from "./mock/MockNote.astro";
+import MockSubagentPool from "./mock/MockSubagentPool.astro";
+import MockSchedule from "./mock/MockSchedule.astro";
+import MockTodoList from "./mock/MockTodoList.astro";
+import MockMesh from "./mock/MockMesh.astro";
+import MockWeb from "./mock/MockWeb.astro";
+import MockChat from "./mock/MockChat.astro";
+import type { Paradigm, ParadigmScenes } from "../i18n/content";
+
+interface Props {
+  item: Paradigm;
+  scenes: ParadigmScenes;
+}
+
+const { item, scenes } = Astro.props;
+const k = scenes.kinds;
+
+const linksById: Record<Paradigm["id"], MockLink[]> = {
+  fanout: [
+    { id: "web-pool", from: [216, 105], to: [266, 152], d: "M216 105 C244 105 238 152 259 152" },
+    { id: "dir-pool", from: [216, 297], to: [266, 258], d: "M216 297 C244 297 238 258 259 258" },
+    { id: "pool-lead", from: [476, 205], to: [522, 205], d: "M476 205 L515 205" },
+  ],
+  supervisor: [
+    { id: "dir-worker", from: [208, 92], to: [254, 92], d: "M208 92 L247 92" },
+    { id: "dir-sup", from: [208, 152], to: [254, 276], d: "M208 152 C234 152 228 276 247 276" },
+    { id: "goal-sup", from: [208, 326], to: [254, 326], d: "M208 326 L247 326" },
+    { id: "worker-sup", from: [361, 192], to: [361, 226], d: "M361 199 L361 219", bidirectional: true },
+    { id: "sup-timer", from: [468, 306], to: [516, 205], d: "M468 306 C496 306 490 205 509 205", trigger: true },
+  ],
+  router: [
+    { id: "todo-router", from: [238, 205], to: [286, 205], d: "M245 205 L279 205", bidirectional: true },
+    { id: "mesh-router", from: [482, 205], to: [530, 205], d: "M489 205 L523 205", bidirectional: true },
+  ],
+  peer: [
+    { id: "note-arch", from: [274, 101], to: [226, 101], d: "M274 101 L233 101" },
+    { id: "note-impl", from: [466, 101], to: [514, 101], d: "M466 101 L507 101" },
+    { id: "dir-arch", from: [274, 280], to: [226, 280], d: "M274 280 L233 280" },
+    { id: "dir-impl", from: [466, 280], to: [514, 280], d: "M466 280 L507 280" },
+    {
+      id: "peer-link",
+      from: [123, 362],
+      to: [617, 362],
+      d: "M123 369 L123 386 Q123 394 133 394 L607 394 Q617 394 617 386 L617 369",
+      bidirectional: true,
+    },
+  ],
+  scheduled: [
+    { id: "web-agent", from: [222, 110], to: [272, 148], d: "M222 110 C250 110 244 148 265 148" },
+    { id: "chat-agent", from: [222, 299], to: [272, 262], d: "M222 299 C250 299 244 262 265 262" },
+    { id: "agent-alarm", from: [484, 205], to: [532, 205], d: "M484 205 L525 205", trigger: true },
+  ],
+};
+---
+
+<div class="scene">
+  <figure class="shot shot-main">
+    <MockCanvas width={740} height={410} label={item.canvasLabel} data-scene-canvas>
+      {
+        item.id === "fanout" && (
+          <>
+            <MockCard icon="globe" kind={k.web} title="Search" nodeId="web" compact chrome={false} x={20} y={24} w={196} h={162}>
+              <MockWeb query={scenes.fanout.webQuery} sources={scenes.fanout.webSources} />
+            </MockCard>
+            <MockCard icon="folder" kind={k.directory} title="~/papers" nodeId="dir" compact chrome={false} x={20} y={208} w={196} h={178}>
+              <MockDirectory
+                dense
+                entries={[
+                  { name: "storage", kind: "dir-open" },
+                  { name: "lsm-compaction.pdf", kind: "file", indent: 1 },
+                  { name: "raft-leases.md", kind: "file", indent: 1 },
+                  { name: "benchmarks.csv", kind: "file", indent: 1 },
+                ]}
+              />
+            </MockCard>
+            <MockCard
+              icon="boxes"
+              kind={k.pool}
+              title={scenes.fanout.poolTitle}
+              status="working"
+              nodeId="pool"
+              compact
+              chrome={false}
+              x={266}
+              y={58}
+              w={210}
+              h={294}
+            >
+              <MockSubagentPool tasks={scenes.fanout.tasks.map(({ title, status, badge }) => ({ title, status, badge }))} />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.fanout.leadTitle}
+              nodeId="lead"
+              compact
+              chrome={false}
+              x={522}
+              y={34}
+              w={198}
+              h={342}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "user", text: scenes.fanout.leadPrompt },
+                  {
+                    type: "tool",
+                    icon: "boxes",
+                    label: scenes.fanout.leadToolLabel,
+                    badge: scenes.fanout.leadToolBadge,
+                    status: "done",
+                  },
+                  { type: "reply", text: scenes.fanout.leadReply },
+                ]}
+              />
+            </MockCard>
+          </>
+        )
+      }
+
+      {
+        item.id === "supervisor" && (
+          <>
+            <MockCard icon="folder" kind={k.directory} title="~/app" nodeId="dir" compact chrome={false} x={20} y={24} w={188} h={170}>
+              <MockDirectory
+                dense
+                entries={[
+                  { name: "src", kind: "dir-open" },
+                  { name: "routes.ts", kind: "file", indent: 1, git: "M" },
+                  { name: "session.spec.ts", kind: "file", indent: 1, git: "M" },
+                  { name: "schema.ts", kind: "file", indent: 1 },
+                ]}
+              />
+            </MockCard>
+            <MockCard icon="file-text" kind={k.note} title={scenes.supervisor.goalTitle} nodeId="goal" compact chrome={false} x={20} y={216} w={188} h={170}>
+              <MockNote dense heading={scenes.supervisor.goalHeading} lines={scenes.supervisor.goalLines} checklist checked={[0, 1]} />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.supervisor.workerTitle}
+              status="working"
+              nodeId="worker"
+              compact
+              chrome={false}
+              x={254}
+              y={24}
+              w={214}
+              h={168}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "tool", icon: "pencil", label: scenes.supervisor.workerTool, badge: "routes.ts" },
+                  { type: "reply", text: scenes.supervisor.workerReport },
+                ]}
+              />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.supervisor.supervisorTitle}
+              nodeId="supervisor"
+              compact
+              chrome={false}
+              x={254}
+              y={226}
+              w={214}
+              h={160}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "tool", label: scenes.supervisor.supCheckTool, badge: scenes.supervisor.supFailBadge, status: "error" },
+                  { type: "reply", text: scenes.supervisor.supRejectReply },
+                ]}
+              />
+            </MockCard>
+            <MockCard
+              icon="timer"
+              kind={k.timer}
+              title={scenes.supervisor.timerTitle}
+              nodeId="timer"
+              compact
+              chrome={false}
+              x={516}
+              y={122}
+              w={204}
+              h={166}
+            >
+              <MockSchedule
+                time={scenes.supervisor.timerTime}
+                badge={scenes.supervisor.timerBadge}
+                message={scenes.supervisor.timerMsg}
+                meta={scenes.supervisor.timerMeta}
+              />
+            </MockCard>
+          </>
+        )
+      }
+
+      {
+        item.id === "router" && (
+          <>
+            <MockCard icon="list-todo" kind={k.todo} title={scenes.router.todoTitle} nodeId="todo" compact chrome={false} x={20} y={28} w={218} h={354}>
+              <MockTodoList items={scenes.router.todos} />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.router.routerTitle}
+              nodeId="router"
+              compact
+              chrome={false}
+              x={286}
+              y={42}
+              w={196}
+              h={326}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "incoming", from: scenes.router.routerIncomingFrom, icon: "list-todo", text: scenes.router.routerIncomingText },
+                  {
+                    type: "tool",
+                    icon: "send",
+                    label: scenes.router.routerToolLabel,
+                    badge: scenes.router.routerToolBadge,
+                    status: "done",
+                  },
+                  { type: "reply", text: scenes.router.routerReply },
+                ]}
+              />
+            </MockCard>
+            <MockCard icon="network" kind={k.mesh} title={scenes.router.meshTitle} nodeId="mesh" compact chrome={false} x={530} y={28} w={190} h={354}>
+              <MockMesh channel={scenes.router.meshTitle} countLabel={scenes.router.meshCount} members={scenes.router.members} />
+            </MockCard>
+          </>
+        )
+      }
+
+      {
+        item.id === "peer" && (
+          <>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.peer.archTitle}
+              nodeId="arch"
+              compact
+              chrome={false}
+              x={20}
+              y={44}
+              w={206}
+              h={318}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "incoming", from: scenes.peer.implTitle, text: scenes.peer.archIncomingText },
+                  { type: "tool", label: scenes.peer.archToolLabel, badge: scenes.peer.archToolBadge },
+                  { type: "reply", text: scenes.peer.archReply },
+                ]}
+              />
+            </MockCard>
+            <MockCard icon="file-text" kind={k.note} title={scenes.peer.noteTitle} nodeId="note" compact chrome={false} x={274} y={20} w={192} h={162}>
+              <MockNote dense heading={scenes.peer.noteHeading} lines={scenes.peer.noteLines} checklist checked={[0, 1]} />
+            </MockCard>
+            <MockCard icon="folder" kind={k.directory} title="~/core" nodeId="dir" compact chrome={false} x={274} y={198} w={192} h={164}>
+              <MockDirectory
+                dense
+                entries={[
+                  { name: "src", kind: "dir-open" },
+                  { name: "cursor.ts", kind: "file", indent: 1, git: "M" },
+                  { name: "routes.ts", kind: "file", indent: 1 },
+                  { name: "cursor.test.ts", kind: "file", indent: 1, git: "A" },
+                ]}
+              />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.peer.implTitle}
+              nodeId="impl"
+              compact
+              chrome={false}
+              x={514}
+              y={44}
+              w={206}
+              h={318}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "incoming", from: scenes.peer.archTitle, text: scenes.peer.implIncomingText },
+                  { type: "tool", icon: "pencil", label: scenes.peer.implToolLabel, badge: scenes.peer.implToolBadge },
+                  { type: "reply", text: scenes.peer.implReply },
+                ]}
+              />
+            </MockCard>
+          </>
+        )
+      }
+
+      {
+        item.id === "scheduled" && (
+          <>
+            <MockCard icon="globe" kind={k.web} title="Search" nodeId="web" compact chrome={false} x={20} y={28} w={202} h={164}>
+              <MockWeb query={scenes.scheduled.webQuery} sources={scenes.scheduled.webSources} />
+            </MockCard>
+            <MockCard icon="message-square" kind={k.chat} title={scenes.scheduled.chatTitle} nodeId="chat" compact chrome={false} x={20} y={216} w={202} h={166}>
+              <MockChat
+                dense
+                provider={scenes.scheduled.chatProvider}
+                account={scenes.scheduled.chatAccount}
+                sender={scenes.scheduled.chatSender}
+                time={scenes.scheduled.chatTime}
+                lines={scenes.scheduled.chatLines.slice(0, 2)}
+              />
+            </MockCard>
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.scheduled.agentTitle}
+              nodeId="agent"
+              compact
+              chrome={false}
+              x={272}
+              y={36}
+              w={212}
+              h={338}
+            >
+              <MockConversation
+                dense
+                items={[
+                  { type: "incoming", from: scenes.scheduled.agentIncomingFrom, icon: "alarm-clock", text: scenes.scheduled.agentIncomingText },
+                  { type: "tool", icon: "globe", label: scenes.scheduled.agentSearchTool, badge: "3", status: "done" },
+                  { type: "tool", icon: "send", label: scenes.scheduled.agentSendTool, badge: scenes.scheduled.chatTitle, status: "ok" },
+                  { type: "reply", text: scenes.scheduled.agentReply },
+                ]}
+              />
+            </MockCard>
+            <MockCard
+              icon="alarm-clock"
+              kind={k.alarm}
+              title={scenes.scheduled.alarmTitle}
+              nodeId="alarm"
+              compact
+              chrome={false}
+              x={532}
+              y={112}
+              w={188}
+              h={186}
+            >
+              <MockSchedule
+                time={scenes.scheduled.alarmTime}
+                badge={scenes.scheduled.alarmBadge}
+                message={scenes.scheduled.alarmMsg}
+                meta={scenes.scheduled.alarmMeta}
+              />
+            </MockCard>
+          </>
+        )
+      }
+
+      <MockLinks width={740} height={410} prefix={`p-${item.id}`} links={linksById[item.id]} />
+    </MockCanvas>
+    <figcaption>{item.canvasCaption}</figcaption>
+  </figure>
+
+  <div class="details">
+    {
+      item.id === "fanout" && (
+        <>
+          <figure class="shot shot-detail">
+            <MockCard icon="boxes" kind={k.pool} title={scenes.fanout.poolTitle} status="working" standalone chrome={false} class="detail-card">
+              <MockSubagentPool tasks={scenes.fanout.tasks} />
+            </MockCard>
+            <figcaption>{item.detailCaptions[0]}</figcaption>
+          </figure>
+          <figure class="shot shot-detail">
+            <MockCard icon="bot" kind={k.agent} title={scenes.fanout.leadTitle} standalone chrome={false} class="detail-card">
+              <MockConversation
+                items={[
+                  {
+                    type: "tool",
+                    icon: "boxes",
+                    label: scenes.fanout.leadToolLabel,
+                    badge: scenes.fanout.leadToolBadge,
+                    meta: scenes.fanout.leadToolMeta,
+                    status: "ok",
+                  },
+                  { type: "reply", text: scenes.fanout.leadDetailReply },
+                ]}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[1]}</figcaption>
+          </figure>
+        </>
+      )
+    }
+
+    {
+      item.id === "supervisor" && (
+        <>
+          <figure class="shot shot-detail">
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.supervisor.supervisorTitle}
+              status="error"
+              badge={scenes.supervisor.badgeRejected}
+              standalone
+              chrome={false}
+              class="detail-card"
+            >
+              <MockConversation
+                items={[
+                  { type: "incoming", from: scenes.supervisor.workerTitle, text: scenes.supervisor.workerReport },
+                  { type: "tool", label: scenes.supervisor.supCheckTool, badge: scenes.supervisor.supFailBadge, status: "error" },
+                  { type: "reply", text: scenes.supervisor.supRejectReply },
+                ]}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[0]}</figcaption>
+          </figure>
+          <figure class="shot shot-detail">
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.supervisor.supervisorTitle}
+              status="ok"
+              badge={scenes.supervisor.badgeAccepted}
+              standalone
+              chrome={false}
+              class="detail-card"
+            >
+              <MockConversation
+                items={[
+                  { type: "incoming", from: scenes.supervisor.workerTitle, text: scenes.supervisor.supWorkerFix },
+                  { type: "tool", label: scenes.supervisor.supCheckTool, badge: scenes.supervisor.supPassBadge, status: "ok" },
+                  { type: "reply", text: scenes.supervisor.supAcceptReply },
+                ]}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[1]}</figcaption>
+          </figure>
+        </>
+      )
+    }
+
+    {
+      item.id === "router" && (
+        <>
+          <figure class="shot shot-detail">
+            <MockCard icon="network" kind={k.mesh} title={scenes.router.meshTitle} standalone chrome={false} class="detail-card">
+              <MockMesh channel={scenes.router.meshTitle} countLabel={scenes.router.meshCount} members={scenes.router.members} />
+            </MockCard>
+            <figcaption>{item.detailCaptions[0]}</figcaption>
+          </figure>
+          <figure class="shot shot-detail">
+            <MockCard
+              icon="bot"
+              kind={k.agent}
+              title={scenes.router.workerTitle}
+              badge={scenes.router.workerSessionBadge}
+              standalone
+              chrome={false}
+              class="detail-card"
+            >
+              <MockConversation
+                items={[
+                  { type: "incoming", from: scenes.router.routerTitle, icon: "network", text: scenes.router.workerIncomingText },
+                  { type: "tool", icon: "pencil", label: scenes.router.workerToolLabel, badge: scenes.router.workerToolBadge, status: "ok" },
+                  { type: "reply", text: scenes.router.workerReply },
+                ]}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[1]}</figcaption>
+          </figure>
+        </>
+      )
+    }
+
+    {
+      item.id === "peer" && (
+        <>
+          <figure class="shot shot-detail">
+            <MockCard icon="file-text" kind={k.note} title={scenes.peer.noteTitle} standalone chrome={false} class="detail-card">
+              <MockNote heading={scenes.peer.noteHeading} lines={scenes.peer.noteLines} checklist checked={[0, 1]} />
+            </MockCard>
+            <figcaption>{item.detailCaptions[0]}</figcaption>
+          </figure>
+          <figure class="shot shot-detail">
+            <MockCard icon="bot" kind={k.agent} title={scenes.peer.implTitle} standalone chrome={false} class="detail-card">
+              <MockConversation
+                items={[
+                  { type: "incoming", from: scenes.peer.archTitle, text: scenes.peer.implIncomingText },
+                  { type: "tool", icon: "pencil", label: scenes.peer.implToolLabel, badge: scenes.peer.implToolBadge, status: "ok" },
+                  {
+                    type: "tool",
+                    icon: "send",
+                    label: scenes.peer.implSendLabel,
+                    badge: scenes.peer.archTitle,
+                    meta: scenes.peer.implSendMeta,
+                    status: "done",
+                  },
+                ]}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[1]}</figcaption>
+          </figure>
+        </>
+      )
+    }
+
+    {
+      item.id === "scheduled" && (
+        <>
+          <figure class="shot shot-detail">
+            <MockCard icon="alarm-clock" kind={k.alarm} title={scenes.scheduled.alarmTitle} standalone chrome={false} class="detail-card">
+              <MockSchedule
+                time={scenes.scheduled.alarmTime}
+                badge={scenes.scheduled.alarmBadge}
+                message={scenes.scheduled.alarmMsg}
+                meta={scenes.scheduled.alarmMeta}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[0]}</figcaption>
+          </figure>
+          <figure class="shot shot-detail">
+            <MockCard icon="message-square" kind={k.chat} title={scenes.scheduled.chatTitle} standalone chrome={false} class="detail-card">
+              <MockChat
+                provider={scenes.scheduled.chatProvider}
+                account={scenes.scheduled.chatAccount}
+                sender={scenes.scheduled.chatSender}
+                time={scenes.scheduled.chatTime}
+                heading={scenes.scheduled.chatHeading}
+                lines={scenes.scheduled.chatLines}
+              />
+            </MockCard>
+            <figcaption>{item.detailCaptions[1]}</figcaption>
+          </figure>
+        </>
+      )
+    }
+  </div>
+</div>
+
+<style>
+  .scene {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.75rem;
+    align-items: stretch;
+  }
+
+  .shot {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 0.5rem;
+  }
+
+  .shot-main {
+    grid-template-rows: auto auto;
+  }
+
+  .shot-detail :global(.detail-card) {
+    height: 100%;
+  }
+
+  figcaption {
+    font-size: 0.8125rem;
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 42rem) {
+    .details {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

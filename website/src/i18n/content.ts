@@ -85,28 +85,148 @@ interface DemoUi {
   branchesHere: string;
 }
 
-export interface UseCaseShot {
-  /** Describes what the screenshot shows; also rendered inside the placeholder until `src` is supplied. */
-  alt: string;
-  caption?: string;
-  /** Paths under `public/`, one per color scheme. */
-  src?: { light: string; dark: string };
+export type ParadigmId = "fanout" | "supervisor" | "router" | "peer" | "scheduled";
+
+export interface ParadigmLinkRow {
+  who: string;
+  what: string[];
+  /** Indicates reverse exposure where a resource wakes or publishes an agent. */
+  trigger?: boolean;
+  /** Canvas node and link IDs highlighted when hovering or focusing this row. */
+  focusNodes: string[];
+  focusLinks: string[];
 }
 
-export interface UseCase {
-  id: string;
-  /** Short label for the navigation row. */
+export interface Paradigm {
+  id: ParadigmId;
+  /** Short paradigm name for the navigation row. */
   nav: string;
+  /** Eyebrow label naming the paradigm pattern. */
+  eyebrow: string;
+  /** Core structural headline of the paradigm. */
+  headline: string;
+  /** Real user need grounded in everyday work. */
   need: string;
-  /**
-   * Each receiver and the objects linked to it, which is everything it sees and can use. A resource row, such as a
-   * timer seeing an agent, means the resource can deliver to that agent.
-   */
-  sees: { who: string; what: string[] }[];
+  /** Visibility and exposure topology on the canvas. */
+  topology: ParadigmLinkRow[];
+  /** Concise explanation of why this composition works. */
   body: string;
-  /** The first shot is the main image; at most two detail shots follow. */
-  shots: UseCaseShot[];
-  origin?: { prefix: string; label: string; url: string };
+  /** Caption below the main MockCanvas. */
+  canvasCaption: string;
+  /** Accessible description of the MockCanvas. */
+  canvasLabel: string;
+  /** Captions for the two detail MockCards beneath the canvas. */
+  detailCaptions: [string, string];
+  /** Industry pattern or product paradigm reference. */
+  origin?: { prefix: string; label: string; url?: string };
+}
+
+export interface ParadigmScenes {
+  kinds: {
+    agent: string;
+    directory: string;
+    note: string;
+    web: string;
+    pool: string;
+    timer: string;
+    alarm: string;
+    todo: string;
+    mesh: string;
+    chat: string;
+  };
+  fanout: {
+    webQuery: string;
+    webSources: { title: string; domain: string }[];
+    poolTitle: string;
+    leadTitle: string;
+    tasks: { title: string; status: "done" | "running"; badge: string; detail: string }[];
+    leadPrompt: string;
+    leadToolLabel: string;
+    leadToolBadge: string;
+    leadToolMeta: string;
+    leadReply: string;
+    leadDetailReply: string;
+  };
+  supervisor: {
+    workerTitle: string;
+    supervisorTitle: string;
+    goalTitle: string;
+    goalHeading: string;
+    goalLines: string[];
+    timerTitle: string;
+    timerTime: string;
+    timerBadge: string;
+    timerMsg: string;
+    timerMeta: string;
+    workerTool: string;
+    workerReport: string;
+    supCheckTool: string;
+    supFailBadge: string;
+    supRejectReply: string;
+    supWorkerFix: string;
+    supPassBadge: string;
+    supAcceptReply: string;
+    badgeRejected: string;
+    badgeAccepted: string;
+  };
+  router: {
+    todoTitle: string;
+    routerTitle: string;
+    meshTitle: string;
+    meshCount: string;
+    todos: { title: string; state: "open" | "claimed" | "done"; assignee?: string }[];
+    members: { name: string; session: string; badge: string; active?: boolean }[];
+    routerIncomingFrom: string;
+    routerIncomingText: string;
+    routerToolLabel: string;
+    routerToolBadge: string;
+    routerReply: string;
+    workerTitle: string;
+    workerSessionBadge: string;
+    workerIncomingText: string;
+    workerToolLabel: string;
+    workerToolBadge: string;
+    workerReply: string;
+  };
+  peer: {
+    archTitle: string;
+    implTitle: string;
+    noteTitle: string;
+    noteHeading: string;
+    noteLines: string[];
+    archIncomingText: string;
+    archToolLabel: string;
+    archToolBadge: string;
+    archReply: string;
+    implIncomingText: string;
+    implToolLabel: string;
+    implToolBadge: string;
+    implSendLabel: string;
+    implSendMeta: string;
+    implReply: string;
+  };
+  scheduled: {
+    agentTitle: string;
+    webQuery: string;
+    webSources: { title: string; domain: string }[];
+    chatTitle: string;
+    chatProvider: string;
+    chatAccount: string;
+    chatSender: string;
+    chatTime: string;
+    chatHeading: string;
+    chatLines: string[];
+    alarmTitle: string;
+    alarmTime: string;
+    alarmBadge: string;
+    alarmMsg: string;
+    alarmMeta: string;
+    agentIncomingFrom: string;
+    agentIncomingText: string;
+    agentSearchTool: string;
+    agentSendTool: string;
+    agentReply: string;
+  };
 }
 
 interface Content {
@@ -140,14 +260,16 @@ interface Content {
     /** `{url}` in a prompt is replaced with the absolute URL of the article. */
     tabs: { id: string; label: string; prompt: string; hint: string }[];
   };
-  useCases: {
+  paradigms: {
     title: string;
     body: string;
-    seesTitle: string;
+    topologyTitle: string;
+    topologyHint: string;
     label: string;
     previous: string;
     next: string;
-    items: UseCase[];
+    items: Paradigm[];
+    scenes: ParadigmScenes;
   };
   resources: {
     title: string;
@@ -334,105 +456,306 @@ export const content: Record<Locale, Content> = {
         },
       ],
     },
-    useCases: {
-      title: "Arranged for the job.",
-      body: "Each arrangement links every agent to what its task needs. What an agent sees, it can use, and nothing else takes up its context.",
-      seesTitle: "Who sees what",
-      label: "Use cases",
-      previous: "Previous use case",
-      next: "Next use case",
+    paradigms: {
+      title: "One canvas, many paradigms.",
+      body: "Most agent tools lock you into a single organization—a subagent tree, a goal loop, or a router. Asterism composes any of them from the same objects and directed links.",
+      topologyTitle: "Canvas topology",
+      topologyHint: "Hover a row to highlight",
+      label: "Multi-paradigm compositions",
+      previous: "Previous paradigm",
+      next: "Next paradigm",
       items: [
         {
-          id: "terminal",
-          nav: "Shared terminal",
-          need: "I already started the dev server. Watch it and fix whatever breaks.",
-          sees: [{ who: "Agent", what: ["Terminal · zsh", "Directory · ~/app"] }],
-          body: "The agent reads the same terminal screen you do and can type into it, so there is no second server to keep in step. The directory gives it the code. With only those two links, its context is the running app and its source.",
-          shots: [
-            { alt: "Canvas crop: the zsh Terminal and the ~/app Directory, both linked to one Agent.", caption: "One agent, two links." },
-            { alt: "Terminal island showing the stack trace the agent read.", caption: "It reads the error from your terminal." },
-            { alt: "Agent conversation: the file edit, then the restarted server's output.", caption: "It edits the file, then checks the screen again." },
+          id: "fanout",
+          nav: "Fan-out",
+          eyebrow: "FAN-OUT & SYNTHESIS",
+          headline: "Split noisy research across isolated contexts.",
+          need: "“Compare three storage engines across papers and web docs without filling my main thread with raw search pages.”",
+          topology: [
+            {
+              who: "Lead",
+              what: ["Subagent Pool · Research"],
+              focusNodes: ["lead", "pool"],
+              focusLinks: ["pool-lead"],
+            },
+            {
+              who: "Subagent Pool",
+              what: ["Web", "Directory · ~/papers"],
+              focusNodes: ["pool", "web", "dir"],
+              focusLinks: ["web-pool", "dir-pool"],
+            },
           ],
-        },
-        {
-          id: "brief",
-          nav: "Morning brief",
-          need: "Every weekday at nine, give me a short brief on what changed in the projects I follow.",
-          sees: [
-            { who: "Agent", what: ["Web", "Note · Morning brief"] },
-            { who: "Alarm · weekdays 9:00", what: ["Agent"] },
-          ],
-          body: "At nine the alarm delivers its saved message to the agent, which searches and rewrites the note. You read the note, not the search trail. Reminders run while Asterism is open and the session is awake, so turn on Keep awake for the session.",
-          shots: [
-            { alt: "Canvas crop: Alarm linked to the Agent; Web and the Morning brief Note linked to the same Agent.", caption: "The alarm starts the agent. The note holds the result." },
-            { alt: "Alarm card set to weekdays at 9:00.", caption: "Weekdays at 9:00." },
-            { alt: "The Morning brief Note after this morning's run.", caption: "This morning's brief." },
-          ],
-        },
-        {
-          id: "research",
-          nav: "Parallel research",
-          need: "Answer one question from several sources without filling my main conversation with search results.",
-          sees: [
-            { who: "Lead agent", what: ["Subagent Pool"] },
-            { who: "Subagent Pool", what: ["Web", "Directory · ~/papers"] },
-          ],
-          body: "The lead sees only the pool, so it splits the question and combines the answers. Each task researches one part in its own context, using the Web and Directory linked to the pool, and sends back a report. The lead's conversation keeps the reports, not every page that was read.",
-          shots: [
-            { alt: "Canvas crop: Lead Agent linked to a Subagent Pool; Web and the ~/papers Directory linked to the pool.", caption: "The pool has the sources. The lead has the pool." },
-            { alt: "Subagent Pool island with three tasks running side by side.", caption: "Three questions, three contexts." },
-            { alt: "The lead's answer, built from the three reports.", caption: "The lead combines the reports." },
-          ],
+          body: "The lead sees only the pool, so it breaks the question apart and synthesizes reports. Each delegated task uses the pool's linked Web and Directory in its own context. Because links are not inherited, raw search pages stay out of the main conversation.",
+          canvasCaption: "Sources link to the pool; the pool links to the lead.",
+          canvasLabel: "Canvas diagram: Web and ~/papers Directory linked into a Research Subagent Pool, which is linked to the Lead Agent.",
+          detailCaptions: ["Three sub-questions, three isolated contexts.", "The lead combines reports without ingesting raw pages."],
           origin: {
-            prefix: "Based on",
+            prefix: "Pattern reference:",
             label: "Anthropic's multi-agent research system",
             url: "https://www.anthropic.com/engineering/multi-agent-research-system",
           },
         },
         {
           id: "supervisor",
-          nav: "Goal supervisor",
-          need: "Keep a long migration moving, and call it done only when the tests pass.",
-          sees: [
-            { who: "Worker", what: ["Directory · ~/app", "Supervisor"] },
-            { who: "Supervisor", what: ["Worker", "Note · Goal", "Directory · ~/app"] },
-            { who: "Timer · every 30 min", what: ["Supervisor"] },
+          nav: "Supervisor loop",
+          eyebrow: "SUPERVISOR LOOP",
+          headline: "Separate doing the work from verifying it is done.",
+          need: "“Keep a long migration moving, and only accept it as done when the test suite actually passes.”",
+          topology: [
+            {
+              who: "Worker",
+              what: ["Directory · ~/app", "Supervisor"],
+              focusNodes: ["worker", "dir", "supervisor"],
+              focusLinks: ["dir-worker", "worker-sup"],
+            },
+            {
+              who: "Supervisor",
+              what: ["Worker", "Note · Goal", "Directory · ~/app"],
+              focusNodes: ["supervisor", "worker", "goal", "dir"],
+              focusLinks: ["worker-sup", "goal-sup", "dir-sup"],
+            },
+            {
+              who: "Timer · every 30m",
+              what: ["wakes Supervisor"],
+              trigger: true,
+              focusNodes: ["timer", "supervisor"],
+              focusLinks: ["sup-timer"],
+            },
           ],
-          body: "The worker does the migration. The supervisor has the goal note and the same directory, so it runs the tests itself instead of taking a \"done\" report at its word. Every half hour the timer wakes it: it asks for the next step, sends a failure back, or brings a blocker to you.",
-          shots: [
-            { alt: "Canvas crop: Timer linked to the Supervisor; Supervisor and Worker linked both ways; the Goal Note and the ~/app Directory.", caption: "Two agents, one goal, the same files." },
-            { alt: "Supervisor conversation rejecting a \"done\" report because two tests still fail.", caption: "\"Done\" is checked, not trusted." },
-            { alt: "Supervisor accepting the result after a passing test run.", caption: "Accepted on a passing run." },
-          ],
+          body: "Instead of trusting a self-reported finish in one thread, the supervisor gets the goal note and the same repository so it runs tests itself. Exposing it to a timer wakes it on schedule to check progress, return failures, or bring a blocker to you.",
+          canvasCaption: "Two agents on one directory, plus a goal note and periodic timer.",
+          canvasLabel: "Canvas diagram: Directory linked to Worker and Supervisor; Goal Note linked to Supervisor; Worker and Supervisor linked both ways; Supervisor exposed to a 30-minute Timer.",
+          detailCaptions: ["“Done” is checked against real tests, not trusted.", "Accepted only after the test run passes."],
           origin: {
-            prefix: "Stop condition from",
+            prefix: "Stop condition reference:",
             label: "Codex /goal",
             url: "https://developers.openai.com/codex/use-cases/follow-goals",
           },
         },
         {
-          id: "intake",
-          nav: "One list, many projects",
-          need: "Drop tasks into one list and have each picked up by the agent working on the right project.",
-          sees: [
-            { who: "Router", what: ["Todo List · Inbox", "Mesh · team"] },
-            { who: "Each project's worker", what: ["Its own Directory", "Mesh · team"] },
-            { who: "Todo List · Inbox", what: ["Router"] },
-            { who: "Mesh · team", what: ["Router", "Workers"] },
+          id: "router",
+          nav: "Router–Worker",
+          eyebrow: "ROUTER–WORKER",
+          headline: "One intake for every project, zero mixed context.",
+          need: "“Drop incoming tasks into one list and have each picked up by the agent working on the right project.”",
+          topology: [
+            {
+              who: "Router",
+              what: ["Todo List · Inbox", "Mesh · team"],
+              focusNodes: ["router", "todo", "mesh"],
+              focusLinks: ["todo-router", "mesh-router"],
+            },
+            {
+              who: "Todo List · Inbox",
+              what: ["notifies Router"],
+              trigger: true,
+              focusNodes: ["todo", "router"],
+              focusLinks: ["todo-router"],
+            },
+            {
+              who: "Mesh · team",
+              what: ["connects Router & project Workers"],
+              trigger: true,
+              focusNodes: ["mesh", "router"],
+              focusLinks: ["mesh-router"],
+            },
           ],
-          body: "The router sees only the list and the Mesh channel, so its whole job is matching tasks to workers. Each worker, in its own session, sees its own project. A new task notifies the router, which passes it over the channel to the right worker, and the result comes back the same way. A worker is reachable while its session is awake.",
-          shots: [
-            { alt: "Canvas crop of the router session: the Inbox Todo List and the team Mesh linked to the Router.", caption: "The router sees the list and the channel." },
-            { alt: "Mesh card listing members from three sessions.", caption: "Workers in three sessions." },
-            { alt: "A worker session receiving a task from the router.", caption: "The task arrives where the work is." },
-          ],
+          body: "The router sees only the shared inbox and Mesh channel—never any project's source files. Each worker lives in its own session with its own directory. New tasks wake the router, which dispatches over Mesh to the right awake worker and collects results back.",
+          canvasCaption: "Router session: only the inbox and Mesh channel are linked.",
+          canvasLabel: "Canvas diagram: Inbox Todo List and #team Mesh channel linked both ways to the Router Agent.",
+          detailCaptions: ["Workers discovered across awake project sessions.", "Tasks arrive where each project's files live."],
           origin: {
-            prefix: "Router and Worker split from",
+            prefix: "Router/Worker split reference:",
             label: "DeepSeek Harness, Exploring Super-agent Design",
             url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
           },
         },
+        {
+          id: "peer",
+          nav: "Peer & Blackboard",
+          eyebrow: "PEER & BLACKBOARD",
+          headline: "Peers align on shared material without a central boss.",
+          need: "“Let an architect and an implementer refine the same spec note and codebase directly, trading feedback as they go.”",
+          topology: [
+            {
+              who: "Architect",
+              what: ["Note · API Spec", "Directory · ~/core", "Implementer"],
+              focusNodes: ["arch", "note", "dir", "impl"],
+              focusLinks: ["note-arch", "dir-arch", "peer-link"],
+            },
+            {
+              who: "Implementer",
+              what: ["Note · API Spec", "Directory · ~/core", "Architect"],
+              focusNodes: ["impl", "note", "dir", "arch"],
+              focusLinks: ["note-impl", "dir-impl", "peer-link"],
+            },
+          ],
+          body: "No hierarchy or workflow engine is required. Both agents treat the shared spec note as a blackboard, inspect the same repository, and talk directly over a mutual link while keeping their own conversations clean.",
+          canvasCaption: "Shared spec note and directory in the center; peers linked both ways.",
+          canvasLabel: "Canvas diagram: API Spec Note and ~/core Directory linked to both Architect and Implementer Agents, with a mutual link between the two peers.",
+          detailCaptions: ["Both peers read and update the same blackboard.", "Direct peer feedback with separate contexts."],
+          origin: {
+            prefix: "Built-in model:",
+            label: "Peer & blackboard collaboration",
+          },
+        },
+        {
+          id: "scheduled",
+          nav: "Event-driven",
+          eyebrow: "EVENT-DRIVEN",
+          headline: "Let a schedule wake an agent and send straight to your chat.",
+          need: "“Every weekday at nine, summarize what changed in the projects I follow and send it to my Telegram.”",
+          topology: [
+            {
+              who: "Agent",
+              what: ["Web", "Chat · Telegram"],
+              focusNodes: ["agent", "web", "chat"],
+              focusLinks: ["web-agent", "chat-agent"],
+            },
+            {
+              who: "Alarm · Weekdays 9:00",
+              what: ["wakes Agent"],
+              trigger: true,
+              focusNodes: ["alarm", "agent"],
+              focusLinks: ["agent-alarm"],
+            },
+          ],
+          body: "Link direction carries meaning: exposing an agent to an alarm lets the schedule deliver its saved prompt as input. Linking a Chat lets the agent send the finished brief directly to Telegram—or Slack, Discord, or QQ—while the session stays awake.",
+          canvasCaption: "Web and Chat feed the agent; exposing the agent to Alarm triggers it.",
+          canvasLabel: "Canvas diagram: Web and Telegram Chat linked to an Agent, with the Agent exposed to a weekday 9:00 Alarm.",
+          detailCaptions: ["Saved prompt fires on weekdays at 9:00.", "The brief lands directly in your Telegram chat."],
+          origin: {
+            prefix: "Mechanism:",
+            label: "Reverse-exposure delivery links",
+          },
+        },
       ],
+      scenes: {
+        kinds: {
+          agent: "Agent",
+          directory: "Directory",
+          note: "Note",
+          web: "Web",
+          pool: "Subagent Pool",
+          timer: "Timer",
+          alarm: "Alarm",
+          todo: "Todo List",
+          mesh: "Mesh",
+          chat: "Chat",
+        },
+        fanout: {
+          webQuery: "LSM vs B-tree write amplification",
+          webSources: [
+            { title: "RocksDB Tuning Guide", domain: "rocksdb.org" },
+            { title: "SQLite WAL Benchmarks", domain: "sqlite.org" },
+          ],
+          poolTitle: "Research",
+          leadTitle: "Lead",
+          tasks: [
+            { title: "Storage layout", status: "done", badge: "Done", detail: "Compared LSM compaction vs page-level COW." },
+            { title: "Replication", status: "done", badge: "Done", detail: "Checked Raft log shipping and read leases." },
+            { title: "Benchmarks", status: "running", badge: "Running", detail: "Cross-checking p99 tail latency from ~/papers." },
+          ],
+          leadPrompt: "Compare the three storage engines across our papers and docs.",
+          leadToolLabel: "Delegate",
+          leadToolBadge: "3 tasks",
+          leadToolMeta: "Research",
+          leadReply: "Synthesized all three reports into a trade-off matrix.",
+          leadDetailReply: "LSM leads on write throughput; B-tree stays predictable on point reads. Two papers disagreed on p99 latency due to fsync batching.",
+        },
+        supervisor: {
+          workerTitle: "Worker",
+          supervisorTitle: "Supervisor",
+          goalTitle: "Goal",
+          goalHeading: "Migration exit criteria",
+          goalLines: ["Move all routes to v2 schema", "Zero skipped specs", "npm test exits 0"],
+          timerTitle: "Check-in",
+          timerTime: "30:00",
+          timerBadge: "Repeating",
+          timerMsg: "Check migration status against Goal and run tests.",
+          timerMeta: "Wakes Supervisor",
+          workerTool: "Edit file",
+          workerReport: "Migration complete. Ready to wrap up.",
+          supCheckTool: "Run tests",
+          supFailBadge: "2 failed",
+          supRejectReply: "Two auth fixture tests still fail. Fix session.spec.ts before closing.",
+          supWorkerFix: "Updated the two auth fixtures; please re-check.",
+          supPassBadge: "48 passed",
+          supAcceptReply: "All 48 tests pass and criteria are met. Marking migration complete.",
+          badgeRejected: "Rejected",
+          badgeAccepted: "Accepted",
+        },
+        router: {
+          todoTitle: "Inbox",
+          routerTitle: "Router",
+          meshTitle: "team",
+          meshCount: "3 awake",
+          todos: [
+            { title: "Fix webhook retry backoff", state: "claimed", assignee: "API" },
+            { title: "Update pricing copy on /zh", state: "claimed", assignee: "Web" },
+            { title: "Audit OAuth refresh logs", state: "open" },
+            { title: "Publish v2.1 changelog", state: "done", assignee: "Docs" },
+          ],
+          members: [
+            { name: "Router", session: "Triage", badge: "This session", active: true },
+            { name: "API Worker", session: "backend-api", badge: "Awake", active: true },
+            { name: "Web Worker", session: "website", badge: "Awake" },
+          ],
+          routerIncomingFrom: "Inbox",
+          routerIncomingText: "New task: Fix webhook retry backoff",
+          routerToolLabel: "Mesh send",
+          routerToolBadge: "API Worker",
+          routerReply: "Dispatched to API Worker in backend-api.",
+          workerTitle: "API Worker",
+          workerSessionBadge: "backend-api",
+          workerIncomingText: "Task from Inbox: fix webhook retry backoff and report back.",
+          workerToolLabel: "Edit file",
+          workerToolBadge: "webhooks.ts",
+          workerReply: "Added capped exponential backoff with jitter; unit tests pass.",
+        },
+        peer: {
+          archTitle: "Architect",
+          implTitle: "Implementer",
+          noteTitle: "API Spec",
+          noteHeading: "Pagination contract",
+          noteLines: ["Opaque base64 cursor tokens", "Stable sort by (ts, id)", "Return Retry-After on 429"],
+          archIncomingText: "Cursor encoder is up in src/cursor.ts—can you review the edge cases?",
+          archToolLabel: "Read text",
+          archToolBadge: "cursor.ts",
+          archReply: "Looks clean. Add a tie-breaker on id and note it in API Spec.",
+          implIncomingText: "Use an opaque cursor sorted by (ts, id) so inserts never shift pages.",
+          implToolLabel: "Edit file",
+          implToolBadge: "cursor.ts",
+          implSendLabel: "Send",
+          implSendMeta: "Accepted",
+          implReply: "Updated cursor.ts and checked off the spec note.",
+        },
+        scheduled: {
+          agentTitle: "Briefing",
+          webQuery: "Astro Vite Electron release notes",
+          webSources: [
+            { title: "Vite 7.4 changelog", domain: "github.com" },
+            { title: "Electron 36 security fix", domain: "releases.electronjs.org" },
+          ],
+          chatTitle: "Telegram",
+          chatProvider: "Telegram",
+          chatAccount: "@asterism_bot",
+          chatSender: "Asterism Bot",
+          chatTime: "09:01",
+          chatHeading: "Morning brief",
+          chatLines: ["Vite 7.4 cuts CSS chunk overhead", "Electron 36 ships Chromium patch", "No breaking Astro updates today"],
+          alarmTitle: "Weekday brief",
+          alarmTime: "09:00",
+          alarmBadge: "Mon–Fri",
+          alarmMsg: "Check tracked releases and send the brief to Telegram.",
+          alarmMeta: "Next: Mon 09:00 · Keep awake",
+          agentIncomingFrom: "Alarm · 09:00",
+          agentIncomingText: "Check tracked releases and send the brief to Telegram.",
+          agentSearchTool: "Web search",
+          agentSendTool: "Send chat",
+          agentReply: "Sent today's brief with 3 highlights to Telegram.",
+        },
+      },
     },
     resources: {
       title: "Every capability is an object.",
@@ -625,105 +948,306 @@ export const content: Record<Locale, Content> = {
         },
       ],
     },
-    useCases: {
-      title: "按任务搭配。",
-      body: "每种搭配只把任务需要的东西连给智能体。看得见的就能用，其余的不占它的上下文。",
-      seesTitle: "谁看得见什么",
-      label: "用例",
-      previous: "上一个用例",
-      next: "下一个用例",
+    paradigms: {
+      title: "同一张画布，多种范式。",
+      body: "多数智能体工具只绑定一种组织方式——子代理树、目标循环或路由分发。在 Asterism 里，它们都是同一批对象与有向链接的不同组合。",
+      topologyTitle: "画布拓扑",
+      topologyHint: "悬停条目可在画布高亮",
+      label: "多范式组合",
+      previous: "上一个范式",
+      next: "下一个范式",
       items: [
         {
-          id: "terminal",
-          nav: "共用终端",
-          need: "开发服务器我已经跑起来了，帮我盯着，哪里报错就修哪里。",
-          sees: [{ who: "智能体", what: ["终端 · zsh", "目录 · ~/app"] }],
-          body: "智能体和你看的是同一个终端画面，也能直接输入，不用再另起一个服务器去对齐状态。目录给它代码。只连了这两样，它的上下文就是正在运行的程序和它的源码。",
-          shots: [
-            { alt: "画布局部：zsh 终端和 ~/app 目录都连到同一个智能体。", caption: "一个智能体，两条连线。" },
-            { alt: "终端分栏，显示智能体读到的报错堆栈。", caption: "从你的终端里读到报错。" },
-            { alt: "智能体对话：修改文件，随后是重启后的服务器输出。", caption: "改完文件，再看一眼终端。" },
+          id: "fanout",
+          nav: "委派与扇出",
+          eyebrow: "FAN-OUT · 委派与扇出",
+          headline: "把检索噪音隔离在子上下文，主对话只留结论。",
+          need: "“跨多份论文和网页对比三种存储引擎，但别让几十页检索原文塞满主对话。”",
+          topology: [
+            {
+              who: "主助手",
+              what: ["子代理池 · 调研"],
+              focusNodes: ["lead", "pool"],
+              focusLinks: ["pool-lead"],
+            },
+            {
+              who: "子代理池",
+              what: ["网络检索", "目录 · ~/papers"],
+              focusNodes: ["pool", "web", "dir"],
+              focusLinks: ["web-pool", "dir-pool"],
+            },
           ],
-        },
-        {
-          id: "brief",
-          nav: "每日简报",
-          need: "每个工作日早上九点，把我关注的项目有什么变化整理成一份简报。",
-          sees: [
-            { who: "智能体", what: ["网络检索", "笔记 · 晨间简报"] },
-            { who: "闹钟 · 工作日 9:00", what: ["智能体"] },
-          ],
-          body: "九点一到，闹钟把保存好的消息发给智能体，它去检索，然后重写笔记。你读的是笔记，不用翻检索过程。提醒要在 Asterism 开着、会话没有休眠时才会触发，所以给这个会话打开“保持唤醒”。",
-          shots: [
-            { alt: "画布局部：闹钟连到智能体，网络检索和“晨间简报”笔记也连到这个智能体。", caption: "闹钟叫醒智能体，结果写进笔记。" },
-            { alt: "闹钟卡片，设为工作日 9:00。", caption: "工作日 9:00。" },
-            { alt: "今天早上运行后的“晨间简报”笔记。", caption: "今天早上的简报。" },
-          ],
-        },
-        {
-          id: "research",
-          nav: "并行调研",
-          need: "从几个来源回答同一个问题，但别让检索结果塞满我的主对话。",
-          sees: [
-            { who: "主智能体", what: ["子代理池"] },
-            { who: "子代理池", what: ["网络检索", "目录 · ~/papers"] },
-          ],
-          body: "主智能体只看得见子代理池，所以它负责拆问题、合答案。每个子任务在自己的上下文里查一部分，用的是连给池子的网络检索和目录，最后交回一份报告。主对话里留下的是报告，不是读过的每一页。",
-          shots: [
-            { alt: "画布局部：主智能体连着子代理池，网络检索和 ~/papers 目录连到池子。", caption: "资料连给池子，池子连给主智能体。" },
-            { alt: "子代理池分栏，三个任务同时运行。", caption: "三个问题，三份上下文。" },
-            { alt: "主智能体根据三份报告给出的回答。", caption: "主智能体汇总报告。" },
-          ],
+          body: "主助手只看得见子代理池，专心拆解问题和汇总报告。每个子任务在各自独立的上下文里使用连给池子的网络检索和目录；链接不自动继承，原始检索页不会涌入主对话。",
+          canvasCaption: "资料连给子代理池，子代理池再连给主助手。",
+          canvasLabel: "画布拓扑：网络检索与 ~/papers 目录连向调研子代理池，子代理池连向主助手。",
+          detailCaptions: ["三个子问题，三份独立上下文。", "主助手只汇总报告，不吞原始网页。"],
           origin: {
-            prefix: "思路来自",
-            label: "Anthropic 的多智能体研究系统",
+            prefix: "范式参考：",
+            label: "Anthropic 多智能体研究系统",
             url: "https://www.anthropic.com/engineering/multi-agent-research-system",
           },
         },
         {
           id: "supervisor",
-          nav: "目标监督",
-          need: "让一次耗时很长的迁移持续推进，测试全过了才算完成。",
-          sees: [
-            { who: "执行者", what: ["目录 · ~/app", "监督者"] },
-            { who: "监督者", what: ["执行者", "笔记 · 目标", "目录 · ~/app"] },
-            { who: "定时器 · 每 30 分钟", what: ["监督者"] },
+          nav: "监督闭环",
+          eyebrow: "SUPERVISOR LOOP · 监督闭环",
+          headline: "把执行与验收拆开，靠证据而不是汇报判完成。",
+          need: "“让一次耗时很长的迁移持续推进，不能听一句‘做完了’，必须测试全过才算完。”",
+          topology: [
+            {
+              who: "执行者",
+              what: ["目录 · ~/app", "监督者"],
+              focusNodes: ["worker", "dir", "supervisor"],
+              focusLinks: ["dir-worker", "worker-sup"],
+            },
+            {
+              who: "监督者",
+              what: ["执行者", "笔记 · 目标", "目录 · ~/app"],
+              focusNodes: ["supervisor", "worker", "goal", "dir"],
+              focusLinks: ["worker-sup", "goal-sup", "dir-sup"],
+            },
+            {
+              who: "定时器 · 每 30 分钟",
+              what: ["唤醒 监督者"],
+              trigger: true,
+              focusNodes: ["timer", "supervisor"],
+              focusLinks: ["sup-timer"],
+            },
           ],
-          body: "执行者做迁移。监督者看得见目标笔记和同一个目录，所以它自己跑测试，不只听一句“做完了”。定时器每半小时叫醒它一次：要么让执行者继续下一步，要么把失败退回去，遇到卡住的地方就交给你决定。",
-          shots: [
-            { alt: "画布局部：定时器连到监督者，监督者和执行者双向相连，还有“目标”笔记和 ~/app 目录。", caption: "两个智能体，一个目标，同一份文件。" },
-            { alt: "监督者对话：因为还有两个测试失败，退回了“已完成”的汇报。", caption: "“完成”要核实，不靠汇报。" },
-            { alt: "测试全部通过后，监督者接受结果。", caption: "测试通过才接受。" },
-          ],
+          body: "不再在同一条对话里让模型自己给自己打勾。监督者连着目标笔记和同一代码目录，亲自跑测试核实；把它暴露给定时器后，它会按周期醒来跟进、退回失败项，或在卡住时交给你决定。",
+          canvasCaption: "两个助手共享同一目录，另配目标笔记与定时唤醒。",
+          canvasLabel: "画布拓扑：~/app 目录连向执行者与监督者，目标笔记连向监督者，执行者与监督者双向相连，监督者暴露给 30 分钟定时器。",
+          detailCaptions: ["“完成”要跑测试核实，不轻信汇报。", "测试全部通过后才确认完成。"],
           origin: {
-            prefix: "停止条件参考",
+            prefix: "停止条件参考：",
             label: "Codex /goal",
             url: "https://developers.openai.com/codex/use-cases/follow-goals",
           },
         },
         {
-          id: "intake",
-          nav: "一个清单，多个项目",
-          need: "任务都丢进一个清单，由负责对应项目的智能体各自接手。",
-          sees: [
-            { who: "路由", what: ["待办清单 · 收件箱", "助手网络 · team"] },
-            { who: "各项目的执行者", what: ["各自的目录", "助手网络 · team"] },
-            { who: "待办清单 · 收件箱", what: ["路由"] },
-            { who: "助手网络 · team", what: ["路由", "执行者们"] },
+          id: "router",
+          nav: "路由分发",
+          eyebrow: "ROUTER–WORKER · 路由分发",
+          headline: "一个统一入口接任务，多个项目各守各的上下文。",
+          need: "“把零散任务都丢进同一个清单，自动分发给对应项目的专属助手去处理。”",
+          topology: [
+            {
+              who: "路由",
+              what: ["待办清单 · 收件箱", "助手网络 · team"],
+              focusNodes: ["router", "todo", "mesh"],
+              focusLinks: ["todo-router", "mesh-router"],
+            },
+            {
+              who: "待办清单 · 收件箱",
+              what: ["通知 路由"],
+              trigger: true,
+              focusNodes: ["todo", "router"],
+              focusLinks: ["todo-router"],
+            },
+            {
+              who: "助手网络 · team",
+              what: ["连接 路由 与各项目执行者"],
+              trigger: true,
+              focusNodes: ["mesh", "router"],
+              focusLinks: ["mesh-router"],
+            },
           ],
-          body: "路由只看得见清单和助手网络频道，所以它只做一件事：把任务交给合适的执行者。每个执行者在自己的会话里，只看得见自己的项目。新任务会通知路由，路由通过频道转给对应的执行者，结果也从这条路回来。执行者所在的会话醒着，才能被找到。",
-          shots: [
-            { alt: "路由会话的画布局部：“收件箱”待办清单和 team 助手网络连到路由。", caption: "路由看得见清单和频道。" },
-            { alt: "助手网络卡片，列出来自三个会话的成员。", caption: "三个会话里的执行者。" },
-            { alt: "某个执行者的会话收到路由转来的任务。", caption: "任务送到干活的地方。" },
-          ],
+          body: "路由只看得见共享清单和助手网络频道，不接触任何项目源码；各执行者在各自会话里只连自己的目录。新任务通知路由后，它通过频道转给唤醒中的对应执行者，结果也沿原路返回。",
+          canvasCaption: "路由会话：只链接收件箱与助手网络频道。",
+          canvasLabel: "画布拓扑：收件箱待办清单与 team 助手网络分别与路由助手双向相连。",
+          detailCaptions: ["跨唤醒会话发现各项目执行者。", "任务直接送到各自项目的专属会话中执行。"],
           origin: {
-            prefix: "路由与执行者的分工参考",
+            prefix: "路由与执行者分工参考：",
             label: "DeepSeek Harness《Exploring Super-agent Design》",
             url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
           },
         },
+        {
+          id: "peer",
+          nav: "对等与黑板",
+          eyebrow: "PEER & BLACKBOARD · 对等与黑板",
+          headline: "无需中心调度者，对等助手围绕共享黑板直接协作。",
+          need: "“让架构师与实现者围绕同一份设计笔记和代码库直接切磋、各自修改，不必层层转述。”",
+          topology: [
+            {
+              who: "架构师",
+              what: ["笔记 · 接口规格", "目录 · ~/core", "实现者"],
+              focusNodes: ["arch", "note", "dir", "impl"],
+              focusLinks: ["note-arch", "dir-arch", "peer-link"],
+            },
+            {
+              who: "实现者",
+              what: ["笔记 · 接口规格", "目录 · ~/core", "架构师"],
+              focusNodes: ["impl", "note", "dir", "arch"],
+              focusLinks: ["note-impl", "dir-impl", "peer-link"],
+            },
+          ],
+          body: "不需要预设层级或编排引擎。两位助手把共享笔记当作黑板共同查阅和修订，同时查看同一代码目录，并通过双向链接直接沟通，各自保留独立清晰的对话上下文。",
+          canvasCaption: "中间是共享规格笔记与代码目录，两位助手双向直连。",
+          canvasLabel: "画布拓扑：接口规格笔记与 ~/core 目录分别连向架构师与实现者，两位助手之间双向直连。",
+          detailCaptions: ["双方共同读写同一份共享黑板。", "保持各自上下文，直接交换评审意见。"],
+          origin: {
+            prefix: "内置组织模型：",
+            label: "对等协作与黑板模式",
+          },
+        },
+        {
+          id: "scheduled",
+          nav: "事件与定时驱动",
+          eyebrow: "EVENT-DRIVEN · 事件与定时驱动",
+          headline: "由定时主动唤醒智能体，把简报直接发到你的聊天软件。",
+          need: "“每个工作日早上九点，把我关注的项目动态整理好，直接发到我的 Telegram。”",
+          topology: [
+            {
+              who: "助手",
+              what: ["网络检索", "对话 · Telegram"],
+              focusNodes: ["agent", "web", "chat"],
+              focusLinks: ["web-agent", "chat-agent"],
+            },
+            {
+              who: "闹钟 · 工作日 9:00",
+              what: ["唤醒 助手"],
+              trigger: true,
+              focusNodes: ["alarm", "agent"],
+              focusLinks: ["agent-alarm"],
+            },
+          ],
+          body: "有向链接的反向同样有语义：把助手暴露给闹钟，就能让定时消息作为输入主动唤醒它；再连上外部对话资源，助手就能把整理好的简报直接发往 Telegram（或 Slack、Discord、QQ）。需为会话开启“保持唤醒”。",
+          canvasCaption: "网络检索与外部对话连给助手；助手暴露给闹钟以接收定时触发。",
+          canvasLabel: "画布拓扑：网络检索与 Telegram 对话连向助手，助手暴露给工作日 9:00 闹钟。",
+          detailCaptions: ["工作日 9:00 自动送达预设指令。", "整理好的简报直接送达你的 Telegram 对话。"],
+          origin: {
+            prefix: "组合机制：",
+            label: "反向暴露与事件投递链接",
+          },
+        },
       ],
+      scenes: {
+        kinds: {
+          agent: "助手",
+          directory: "目录",
+          note: "笔记",
+          web: "网络检索",
+          pool: "子代理池",
+          timer: "定时器",
+          alarm: "闹钟",
+          todo: "待办清单",
+          mesh: "助手网络",
+          chat: "对话",
+        },
+        fanout: {
+          webQuery: "LSM 与 B-Tree 写放大对比",
+          webSources: [
+            { title: "RocksDB 调优指南", domain: "rocksdb.org" },
+            { title: "SQLite WAL 基准测试", domain: "sqlite.org" },
+          ],
+          poolTitle: "调研",
+          leadTitle: "主助手",
+          tasks: [
+            { title: "存储结构", status: "done", badge: "已完成", detail: "对比 LSM 压缩与页级写时复制。" },
+            { title: "复制协议", status: "done", badge: "已完成", detail: "核对 Raft 日志同步与读租约机制。" },
+            { title: "性能基准", status: "running", badge: "进行中", detail: "交叉比对 ~/papers 中的 p99 尾延迟。" },
+          ],
+          leadPrompt: "结合论文目录和网页资料，对比这三种存储引擎。",
+          leadToolLabel: "委派任务",
+          leadToolBadge: "3 项",
+          leadToolMeta: "调研",
+          leadReply: "已汇总三份调研报告并整理出权衡对比。",
+          leadDetailReply: "写吞吐以 LSM 占优，点查延迟 B-Tree 更稳；两篇论文在 p99 上的分歧来自 fsync 批量策略不同。",
+        },
+        supervisor: {
+          workerTitle: "执行者",
+          supervisorTitle: "监督者",
+          goalTitle: "目标",
+          goalHeading: "迁移验收标准",
+          goalLines: ["全部路由切至 v2 Schema", "无跳过测试用例", "npm test 退出码为 0"],
+          timerTitle: "巡检",
+          timerTime: "30:00",
+          timerBadge: "循环",
+          timerMsg: "对照目标笔记核查迁移进度并运行测试。",
+          timerMeta: "唤醒 监督者",
+          workerTool: "编辑文件",
+          workerReport: "迁移已完成，可以收尾。",
+          supCheckTool: "运行测试",
+          supFailBadge: "2 项失败",
+          supRejectReply: "仍有 2 个鉴权测试未通过，请先修复 session.spec.ts 再提交。",
+          supWorkerFix: "两处测试夹具已修复，请复查。",
+          supPassBadge: "48 项通过",
+          supAcceptReply: "48 项测试全部通过，满足目标标准，确认迁移完成。",
+          badgeRejected: "已退回",
+          badgeAccepted: "已验收",
+        },
+        router: {
+          todoTitle: "收件箱",
+          routerTitle: "路由",
+          meshTitle: "team",
+          meshCount: "3 个在线",
+          todos: [
+            { title: "修复 Webhook 重试退避", state: "claimed", assignee: "API" },
+            { title: "更新中文页价格文案", state: "claimed", assignee: "官网" },
+            { title: "排查 OAuth 刷新日志", state: "open" },
+            { title: "整理 v2.1 发布说明", state: "done", assignee: "文档" },
+          ],
+          members: [
+            { name: "路由", session: "任务分诊", badge: "当前会话", active: true },
+            { name: "API 执行者", session: "backend-api", badge: "唤醒中", active: true },
+            { name: "官网执行者", session: "website", badge: "唤醒中" },
+          ],
+          routerIncomingFrom: "收件箱",
+          routerIncomingText: "新任务：修复 Webhook 重试退避",
+          routerToolLabel: "频道发送",
+          routerToolBadge: "API 执行者",
+          routerReply: "已转交至 backend-api 会话的 API 执行者。",
+          workerTitle: "API 执行者",
+          workerSessionBadge: "backend-api",
+          workerIncomingText: "来自收件箱：修复 Webhook 重试退避并回报结果。",
+          workerToolLabel: "编辑文件",
+          workerToolBadge: "webhooks.ts",
+          workerReply: "已加上带抖动的上限指数退避，单元测试通过。",
+        },
+        peer: {
+          archTitle: "架构师",
+          implTitle: "实现者",
+          noteTitle: "接口规格",
+          noteHeading: "分页游标约定",
+          noteLines: ["使用不透明 Base64 游标", "按 (ts, id) 稳定排序", "429 返回 Retry-After"],
+          archIncomingText: "src/cursor.ts 的游标编码已实现，麻烦核对边界情况。",
+          archToolLabel: "读取文本",
+          archToolBadge: "cursor.ts",
+          archReply: "整体清晰，补上 id 次序消歧并同步到接口规格。",
+          implIncomingText: "建议改用按 (ts, id) 排序的不透明游标，避免插入数据导致翻页漂移。",
+          implToolLabel: "编辑文件",
+          implToolBadge: "cursor.ts",
+          implSendLabel: "发送消息",
+          implSendMeta: "已受理",
+          implReply: "已更新 cursor.ts 并在规格笔记中勾选完成。",
+        },
+        scheduled: {
+          agentTitle: "简报助手",
+          webQuery: "Astro Vite Electron 最新版本动态",
+          webSources: [
+            { title: "Vite 7.4 更新日志", domain: "github.com" },
+            { title: "Electron 36 安全补丁", domain: "releases.electronjs.org" },
+          ],
+          chatTitle: "Telegram",
+          chatProvider: "Telegram",
+          chatAccount: "@asterism_bot",
+          chatSender: "Asterism Bot",
+          chatTime: "09:01",
+          chatHeading: "晨间简报",
+          chatLines: ["Vite 7.4 降低 CSS 分包体积", "Electron 36 合并 Chromium 修复", "Astro 今日无破坏性更新"],
+          alarmTitle: "工作日简报",
+          alarmTime: "09:00",
+          alarmBadge: "周一至五",
+          alarmMsg: "检索关注项目的版本变化并发送到 Telegram。",
+          alarmMeta: "下次：周一 09:00 · 保持唤醒",
+          agentIncomingFrom: "闹钟 · 09:00",
+          agentIncomingText: "检索关注项目的版本变化并发送到 Telegram。",
+          agentSearchTool: "网络检索",
+          agentSendTool: "发送对话",
+          agentReply: "已向 Telegram 发送今日简报，共 3 条动态。",
+        },
+      },
     },
     resources: {
       title: "每项能力都是一个对象。",

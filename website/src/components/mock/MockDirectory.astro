@@ -1,0 +1,32 @@
+---
+// Static file tree preview inside a mock Directory card.
+import Icon from "../Icon.astro";
+
+export interface MockDirectoryEntry {
+  name: string;
+  kind: "dir" | "dir-open" | "file";
+  indent?: 0 | 1;
+  git?: "M" | "A";
+}
+
+interface Props {
+  entries: MockDirectoryEntry[];
+  dense?: boolean;
+}
+
+const { entries, dense = false } = Astro.props;
+---
+
+<div class:list={["m-tree", { "m-tree-dense": dense }]}>
+  {
+    entries.map(entry => (
+      <span class:list={{ "m-tree-in": entry.indent === 1 }}>
+        {entry.kind === "dir" && <Icon name="chevron-right" class="m-dim" />}
+        {entry.kind === "dir-open" && <Icon name="chevron-down" class="m-dim" />}
+        <Icon name={entry.kind === "file" ? "file" : entry.kind === "dir-open" ? "folder-open" : "folder"} />
+        {entry.name}
+        {entry.git && <em class:list={{ "is-added": entry.git === "A" }}>{entry.git}</em>}
+      </span>
+    ))
+  }
+</div>

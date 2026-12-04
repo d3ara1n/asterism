@@ -1,0 +1,32 @@
+---
+// Static Todo List preview inside a mock Todo List card.
+import Icon from "../Icon.astro";
+
+export interface MockTodoItem {
+  title: string;
+  state: "open" | "claimed" | "done";
+  assignee?: string;
+}
+
+interface Props {
+  items: MockTodoItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<div class="m-todo">
+  {
+    items.map(item => (
+      <div class:list={["m-todo-item", { "is-done": item.state === "done" }]}>
+        <Icon name={item.state === "done" ? "square-check" : item.state === "claimed" ? "circle-dot" : "list-todo"} />
+        <span class="m-todo-title">{item.title}</span>
+        {item.assignee && (
+          <span class:list={["m-badge", item.state === "claimed" ? "m-badge-warn" : item.state === "done" ? "m-badge-ok" : undefined]}>
+            {item.assignee}
+          </span>
+        )}
+      </div>
+    ))
+  }
+</div>

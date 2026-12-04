@@ -1,0 +1,38 @@
+---
+// Static Mesh channel preview inside a mock Mesh card.
+import Icon from "../Icon.astro";
+
+export interface MockMeshMember {
+  name: string;
+  session: string;
+  badge?: string;
+  active?: boolean;
+}
+
+interface Props {
+  channel: string;
+  countLabel: string;
+  members: MockMeshMember[];
+}
+
+const { channel, countLabel, members } = Astro.props;
+---
+
+<div class="m-mesh">
+  <div class="m-mesh-head">
+    <span class="m-mesh-ch">#{channel}</span>
+    <span>{countLabel}</span>
+  </div>
+  {
+    members.map(member => (
+      <div class:list={["m-mesh-member", { "is-active": member.active }]}>
+        <Icon name="bot" class="m-dim" />
+        <div class="m-mesh-info">
+          <b>{member.name}</b>
+          <span>{member.session}</span>
+        </div>
+        {member.badge && <span class:list={["m-badge", member.active ? "m-badge-ok" : undefined]}>{member.badge}</span>}
+      </div>
+    ))
+  }
+</div>

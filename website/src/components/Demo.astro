@@ -2,7 +2,7 @@
 // One large, self-playing mock of the Asterism window. The layout follows the app (titlebar parts, docked sidebar,
 // canvas island, object cards, docked panels); content is illustrative and does not track interface details.
 import Icon from "./Icon.astro";
-import MockCard from "./MockCard.astro";
+import MockCard from "./mock/MockCard.astro";
 import { content, type Locale } from "../i18n/content";
 import { matches, stateAt } from "./demo-timeline";
 
@@ -70,7 +70,7 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
 
   <div class="stage-wrap wrap">
     <div class="stage" data-stage role="img" aria-label={t.label}>
-      <div class:list={["m-window", mods("fade:fade")]} data-window data-class="fade:fade" aria-hidden="true">
+      <div class:list={["m-window m-surface", mods("fade:fade")]} data-window data-class="fade:fade" aria-hidden="true">
         <span class="m-lights"><i /><i /><i /></span>
 
         <!-- Titlebar: navigation part and actions part -->
@@ -722,28 +722,6 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
   }
 
   .m-window {
-    /* Application tokens, light */
-    --material: #e6e6e8;
-    --card: #ffffff;
-    --shell: #f9f9f9;
-    --fg: #202020;
-    --muted: #f0f0f0;
-    --muted-fg: #646464;
-    --border: #e0e0e0;
-    --input: #d9d9d9;
-    --selected: #e0e0e0;
-    --accent: #ebebeb;
-    --canvas: #f0f0f0;
-    --grid: #d4d4d4;
-    --primary: #202020;
-    --primary-fg: #ffffff;
-    --ext: #f4f0fe;
-    --ext-fg: #2f265f;
-    --success: #218358;
-    --warning: #ab6400;
-    --read: #fff3d6;
-    --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-
     position: absolute;
     top: 0;
     left: 0;
@@ -756,11 +734,6 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     overflow: hidden;
     border-radius: 12px;
     background: var(--material);
-    color: var(--fg);
-    font-family: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
-    font-size: 13px;
-    line-height: 1.45;
-    letter-spacing: 0;
     transform-origin: 0 0;
     scale: var(--s, 0.9375);
     transition: translate 0.9s cubic-bezier(0.65, 0, 0.35, 1);
@@ -769,31 +742,10 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
       0 1px 0 rgb(255 255 255 / 0.6) inset,
       0 40px 90px -30px rgb(16 19 22 / 0.42),
       0 14px 30px -18px rgb(16 19 22 / 0.3);
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   @media (prefers-color-scheme: dark) {
     .m-window {
-      --material: #262628;
-      --card: #191919;
-      --shell: #222222;
-      --fg: #eeeeee;
-      --muted: #222222;
-      --muted-fg: #b4b4b4;
-      --border: #3a3a3a;
-      --input: #484848;
-      --selected: #313131;
-      --accent: #2a2a2a;
-      --canvas: #111111;
-      --grid: #333333;
-      --primary: #eeeeee;
-      --primary-fg: #111111;
-      --ext: #291f43;
-      --ext-fg: #e2ddfe;
-      --success: #3dd68c;
-      --warning: #ffca16;
-      --read: #3a2e10;
       box-shadow:
         0 0 0 0.5px rgb(255 255 255 / 0.16),
         0 1px 0 rgb(255 255 255 / 0.08) inset,
@@ -1279,88 +1231,13 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     transition-delay: 0.25s;
   }
 
-  /* Object cards */
+  /* Object cards (base shell/body styles live in src/styles/mock.css) */
   .m-world :global(.m-card) {
     position: absolute;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--shell);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   }
 
   .m-world :global(.m-card.fade:not(.is-on)) {
     scale: 0.94;
-  }
-
-  .m-world :global(.m-card-head) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-    padding: 8px 8px 8px 12px;
-  }
-
-  .m-world :global(.m-card-icon) {
-    display: flex;
-    color: var(--muted-fg);
-  }
-
-  .m-world :global(.m-card-icon .icon) {
-    width: 15px;
-    height: 15px;
-  }
-
-  .m-world :global(.m-card-names) {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .m-world :global(.m-card-kind) {
-    flex: none;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted-fg);
-  }
-
-  .m-world :global(.m-card-title) {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-weight: 600;
-  }
-
-  .m-world :global(.m-card-controls) {
-    display: flex;
-    gap: 2px;
-    color: var(--muted-fg);
-  }
-
-  .m-world :global(.m-card-controls .icon) {
-    width: 12px;
-    height: 12px;
-  }
-
-  .m-world :global(.m-open) {
-    rotate: 90deg;
-  }
-
-  .m-world :global(.m-card-body) {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    margin: 0 4px 4px;
-    overflow: hidden;
-    border-radius: 8px;
-    background: var(--card);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 0 2px rgb(0 0 0 / 0.04);
   }
 
   .m-world :global(.m-dir) {

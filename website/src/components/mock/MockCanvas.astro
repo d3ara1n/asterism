@@ -1,0 +1,47 @@
+---
+// Reusable dot-grid workbench canvas with a fixed virtual coordinate space scaled smoothly to any container width.
+import "../../styles/mock.css";
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"div"> {
+  width?: number;
+  height?: number;
+  label?: string;
+}
+
+const { width = 740, height = 410, label, class: className, ...rest } = Astro.props;
+---
+
+<div
+  class:list={["m-canvas-frame m-surface", className]}
+  style={`aspect-ratio:${width} / ${height}`}
+  data-mock-canvas
+  data-width={width}
+  role={label ? "img" : undefined}
+  aria-label={label}
+  {...rest}
+>
+  <div class="m-canvas-world" style={`width:${width}px;height:${height}px`} aria-hidden="true">
+    <slot />
+  </div>
+</div>
+
+<script>
+  const canvases = [...document.querySelectorAll<HTMLElement>("[data-mock-canvas]")];
+  if (canvases.length > 0) {
+    const sync = (el: HTMLElement) => {
+      const base = Number(el.dataset.width || 740);
+      const world = el.firstElementChild as HTMLElement | null;
+      if (world && el.clientWidth > 0) {
+        world.style.setProperty("--ms", String(el.clientWidth / base));
+      }
+    };
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) sync(entry.target as HTMLElement);
+    });
+    for (const el of canvases) {
+      observer.observe(el);
+      sync(el);
+    }
+  }
+</script>

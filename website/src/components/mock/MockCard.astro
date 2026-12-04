@@ -1,0 +1,91 @@
+---
+// Reusable Asterism workbench object card: shell, title row, optional status/badge, and inset surface.
+import "../../styles/mock.css";
+import type { HTMLAttributes } from "astro/types";
+import Icon from "../Icon.astro";
+import type { IconName } from "../icons";
+
+interface Props extends HTMLAttributes<"div"> {
+  icon: IconName;
+  kind: string;
+  title: string;
+  badge?: string;
+  status?: "working" | "ok" | "error";
+  compact?: boolean;
+  chrome?: boolean;
+  standalone?: boolean;
+  nodeId?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+}
+
+const {
+  icon,
+  kind,
+  title,
+  badge,
+  status,
+  compact = false,
+  chrome = true,
+  standalone = false,
+  nodeId,
+  x,
+  y,
+  w,
+  h,
+  class: className,
+  style,
+  ...rest
+} = Astro.props;
+
+const positioned = x !== undefined || y !== undefined || w !== undefined || h !== undefined;
+const posStyle = positioned
+  ? [
+      x !== undefined ? `left:${x}px` : "",
+      y !== undefined ? `top:${y}px` : "",
+      w !== undefined ? `width:${w}px` : "",
+      h !== undefined ? `height:${h}px` : "",
+    ]
+      .filter(Boolean)
+      .join(";")
+  : undefined;
+
+const mergedStyle = [posStyle, typeof style === "string" ? style : ""].filter(Boolean).join(";") || undefined;
+---
+
+<div
+  class:list={[
+    "m-card",
+    {
+      "m-surface": standalone,
+      "m-card-standalone": standalone,
+      "m-card-compact": compact,
+      "m-card-abs": positioned,
+    },
+    className,
+  ]}
+  style={mergedStyle}
+  data-node={nodeId}
+  {...rest}
+>
+  <header class="m-card-head">
+    <span class="m-card-icon"><Icon name={icon} /></span>
+    <span class="m-card-names">
+      <span class="m-card-kind">{kind}</span>
+      <span class="m-card-title">{title}</span>
+    </span>
+    {status && <i class:list={["m-card-dot", `is-${status}`]} />}
+    {badge && <span class="m-card-badge">{badge}</span>}
+    {
+      chrome && (
+        <span class="m-card-controls">
+          <span class="m-ib"><Icon name="panel-right-open" /></span>
+          <span class="m-ib"><Icon name="chevron-right" class="m-open" /></span>
+        </span>
+      )
+    }
+  </header>
+  <div class="m-card-body"><slot /></div>
+</div>

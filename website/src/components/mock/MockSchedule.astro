@@ -1,0 +1,26 @@
+---
+// Static Timer or Alarm preview inside a mock schedule card.
+import Icon from "../Icon.astro";
+
+interface Props {
+  time: string;
+  badge: string;
+  message: string;
+  meta: string;
+  active?: boolean;
+}
+
+const { time, badge, message, meta, active = true } = Astro.props;
+---
+
+<div class="m-schedule">
+  <div class="m-schedule-top">
+    <span class="m-schedule-time">{time}</span>
+    <span class:list={["m-badge", active ? "m-badge-ok" : undefined]}>{badge}</span>
+  </div>
+  <p class="m-schedule-msg">{message}</p>
+  <span class="m-schedule-meta">
+    <Icon name="bell" />
+    {meta}
+  </span>
+</div>

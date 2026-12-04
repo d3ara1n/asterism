@@ -1,0 +1,93 @@
+---
+// Lightweight static conversation timeline inside a mock Agent card.
+import Icon from "../Icon.astro";
+import type { IconName } from "../icons";
+
+export type MockConversationItem =
+  | { type: "user"; text: string }
+  | { type: "incoming"; from: string; icon?: IconName; text: string }
+  | {
+      type: "tool";
+      icon?: IconName;
+      label: string;
+      badge?: string;
+      summary?: string;
+      meta?: string;
+      status?: "done" | "pending" | "ok" | "error";
+    }
+  | { type: "reply"; text: string };
+
+interface Props {
+  items: MockConversationItem[];
+  dense?: boolean;
+}
+
+const { items, dense = false } = Astro.props;
+---
+
+<div class="m-agent">
+  <div class:list={["m-timeline", { "m-timeline-dense": dense }]}>
+    {
+      items.map(item => {
+        if (item.type === "user") {
+          return <div class="m-msg-user">{item.text}</div>;
+        }
+        if (item.type === "incoming") {
+          return (
+            <div class="m-msg-agent">
+              <span class="m-sender">
+                <Icon name={item.icon ?? "bot"} />
+                {item.from}
+              </span>
+              <p>{item.text}</p>
+            </div>
+          );
+        }
+        if (item.type === "tool") {
+          const iconName: IconName =
+            item.icon ??
+            (item.status === "ok"
+              ? "circle-check"
+              : item.status === "error"
+                ? "circle-x"
+                : item.status === "pending"
+                  ? "loader-circle"
+                  : "file-text");
+          return (
+            <div
+              class:list={[
+                "m-tool",
+                {
+                  pending: item.status === "pending",
+                  "is-ok": item.status === "ok",
+                  "is-error": item.status === "error",
+                },
+              ]}
+            >
+              <span class="m-tool-icon">
+                <Icon name={iconName} />
+              </span>
+              <b>{item.label}</b>
+              {item.badge && (
+                <span
+                  class:list={[
+                    "m-badge",
+                    {
+                      "m-badge-ok": item.status === "ok",
+                      "m-badge-err": item.status === "error",
+                    },
+                  ]}
+                >
+                  {item.badge}
+                </span>
+              )}
+              {item.summary && <span class="m-tool-sum">{item.summary}</span>}
+              {item.meta && <span class="m-tool-meta">{item.meta}</span>}
+            </div>
+          );
+        }
+        return <p class="m-reply">{item.text}</p>;
+      })
+    }
+  </div>
+</div>

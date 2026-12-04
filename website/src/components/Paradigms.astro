@@ -1,21 +1,19 @@
 ---
-// Use cases as full-width slides on a horizontal, snap-aligned track: the need, who sees what, a short explanation,
-// and a main canvas crop with up to two detail shots. Shots without a source render as labelled placeholders.
+// Multi-paradigm compositions on a horizontal, snap-aligned track: each slide pairs a recognizable agent paradigm
+// with a concrete user need, interactive visibility topology, and a live reusable mock workbench scene.
 import Icon from "./Icon.astro";
-import { content, type Locale, type UseCaseShot } from "../i18n/content";
+import ParadigmScene from "./ParadigmScene.astro";
+import { content, type Locale } from "../i18n/content";
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const t = content[locale].useCases;
-const base = import.meta.env.BASE_URL;
-const asset = (path: string) => `${base}${path.replace(/^\//, "")}`;
-const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(1, 3) });
+const t = content[locale].paradigms;
 ---
 
-<section id="use-cases" class="use-cases" aria-label={t.label} data-use-cases>
+<section id="paradigms" class="paradigms" aria-label={t.label} data-paradigms>
   <div class="wrap">
     <div class="head">
       <h2>{t.title}</h2>
@@ -31,7 +29,7 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
                 type="button"
                 class:list={["tab", { "is-active": index === 0 }]}
                 data-go={index}
-                aria-controls={`use-case-${item.id}`}
+                aria-controls={`paradigm-${item.id}`}
                 aria-current={index === 0 ? "true" : undefined}
               >
                 <span class="tab-bar" />
@@ -53,67 +51,66 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
 
     <div class="track" data-track tabindex="0">
       {
-        t.items.map(item => {
-          const { main, details } = split(item.shots);
-          return (
-            <article class="slide" id={`use-case-${item.id}`} aria-labelledby={`use-case-${item.id}-need`} data-slide>
-              <div class="text">
-                <h3 id={`use-case-${item.id}-need`}>{item.need}</h3>
-
-                <div class="sees">
-                  <span class="sees-title">{t.seesTitle}</span>
-                  <dl>
-                    {item.sees.map(row => (
-                      <div class="sees-row">
-                        <dt>{row.who}</dt>
-                        <dd>
-                          <ul role="list">
-                            {row.what.map(what => <li>{what}</li>)}
-                          </ul>
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-
-                <p class="body">{item.body}</p>
-
+        t.items.map(item => (
+          <article class="slide" id={`paradigm-${item.id}`} aria-labelledby={`paradigm-${item.id}-title`} data-slide>
+            <div class="text">
+              <div class="kicker">
+                <span class="eyebrow">{item.eyebrow}</span>
                 {item.origin && (
-                  <p class="origin">
-                    {item.origin.prefix} <a href={item.origin.url}>{item.origin.label}</a>
-                  </p>
+                  <span class="origin">
+                    {item.origin.prefix}{" "}
+                    {item.origin.url ? (
+                      <a href={item.origin.url}>{item.origin.label}</a>
+                    ) : (
+                      <span>{item.origin.label}</span>
+                    )}
+                  </span>
                 )}
               </div>
 
-              <div class="media">
-                {[main, ...details].map((shot, index) => (
-                  <figure class:list={["shot", index === 0 ? "shot-main" : "shot-detail"]}>
-                    <div class="frame">
-                      {shot.src ? (
-                        <picture>
-                          <source media="(prefers-color-scheme: dark)" srcset={asset(shot.src.dark)} />
-                          <img src={asset(shot.src.light)} alt={shot.alt} loading="lazy" decoding="async" />
-                        </picture>
-                      ) : (
-                        <span class="placeholder" role="img" aria-label={shot.alt}>
-                          {shot.alt}
-                        </span>
-                      )}
+              <h3 id={`paradigm-${item.id}-title`}>{item.headline}</h3>
+
+              <blockquote class="need">{item.need}</blockquote>
+
+              <div class="topology">
+                <div class="topology-head">
+                  <span class="topology-title">{t.topologyTitle}</span>
+                  <span class="topology-hint">{t.topologyHint}</span>
+                </div>
+                <dl>
+                  {item.topology.map(row => (
+                    <div
+                      class:list={["topology-row", { "is-trigger": row.trigger }]}
+                      tabindex="0"
+                      data-focus-nodes={row.focusNodes.join(",")}
+                      data-focus-links={row.focusLinks.join(",")}
+                    >
+                      <dt>{row.who}</dt>
+                      <dd>
+                        <ul role="list">
+                          {row.what.map(what => (
+                            <li>{what}</li>
+                          ))}
+                        </ul>
+                      </dd>
                     </div>
-                    {shot.caption && <figcaption>{shot.caption}</figcaption>}
-                  </figure>
-                ))}
+                  ))}
+                </dl>
               </div>
-            </article>
-          );
-        })
+
+              <p class="body">{item.body}</p>
+            </div>
+
+            <ParadigmScene item={item} scenes={t.scenes} />
+          </article>
+        ))
       }
     </div>
   </div>
 </section>
 
 <script>
-  const root = document.querySelector<HTMLElement>("[data-use-cases]");
+  const root = document.querySelector<HTMLElement>("[data-paradigms]");
   const track = root?.querySelector<HTMLElement>("[data-track]");
   if (root && track) {
     const slides = [...track.querySelectorAll<HTMLElement>("[data-slide]")];
@@ -149,19 +146,56 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
     };
 
     let frame = 0;
-    track.addEventListener("scroll", () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => mark(current()));
-    }, { passive: true });
+    track.addEventListener(
+      "scroll",
+      () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => mark(current()));
+      },
+      { passive: true },
+    );
 
     tabs.forEach((tab, index) => tab.addEventListener("click", () => go(index)));
     prev.addEventListener("click", () => go(active - 1));
     next.addEventListener("click", () => go(active + 1));
+
+    // Interactive topology highlight: hovering or focusing a row lights up its visible nodes and links on the canvas.
+    for (const slide of slides) {
+      const canvas = slide.querySelector<HTMLElement>("[data-scene-canvas]");
+      const rows = [...slide.querySelectorAll<HTMLElement>("[data-focus-nodes]")];
+      if (!canvas || rows.length === 0) continue;
+
+      const nodes = [...canvas.querySelectorAll<HTMLElement>("[data-node]")];
+      const links = [...canvas.querySelectorAll<SVGElement>("[data-link]")];
+
+      const clear = () => {
+        canvas.classList.remove("has-focus");
+        nodes.forEach(node => node.classList.remove("is-lit"));
+        links.forEach(link => link.classList.remove("is-lit"));
+        rows.forEach(row => row.classList.remove("is-active"));
+      };
+
+      const focus = (row: HTMLElement) => {
+        const nodeSet = new Set((row.dataset.focusNodes ?? "").split(",").filter(Boolean));
+        const linkSet = new Set((row.dataset.focusLinks ?? "").split(",").filter(Boolean));
+        canvas.classList.add("has-focus");
+        nodes.forEach(node => node.classList.toggle("is-lit", nodeSet.has(node.dataset.node ?? "")));
+        links.forEach(link => link.classList.toggle("is-lit", linkSet.has(link.dataset.link ?? "")));
+        rows.forEach(item => item.classList.toggle("is-active", item === row));
+      };
+
+      for (const row of rows) {
+        row.addEventListener("pointerenter", () => focus(row));
+        row.addEventListener("pointerleave", clear);
+        row.addEventListener("focus", () => focus(row));
+        row.addEventListener("blur", clear);
+      }
+    }
   }
 </script>
 
 <style>
-  .use-cases {
+  .paradigms {
     padding-block: clamp(5rem, 10vw, 8rem);
     background: linear-gradient(var(--line), var(--line)) top center / calc(100% - var(--gutter) * 2) 1px no-repeat;
   }
@@ -188,7 +222,7 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
   }
 
   .head p {
-    max-width: 26em;
+    max-width: 28em;
     color: var(--ink-2);
     text-wrap: pretty;
   }
@@ -295,7 +329,7 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
     position: relative;
     display: flex;
     gap: clamp(1.5rem, 4vw, 3rem);
-    /* Room for the shot shadows, which the scroll container would otherwise clip. */
+    /* Room for card shadows, which the scroll container would otherwise clip. */
     margin-bottom: -1.5rem;
     padding-bottom: 1.5rem;
     overflow-x: auto;
@@ -316,20 +350,49 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
     flex: 0 0 calc(100% - var(--peek));
     display: grid;
     grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-    gap: clamp(1.75rem, 4vw, 3.5rem);
+    gap: clamp(1.75rem, 4vw, 3.25rem);
     align-items: start;
     scroll-snap-align: start;
   }
 
   .text {
     display: grid;
-    gap: 1.5rem;
-    padding-top: 0.25rem;
+    gap: 1.25rem;
+    padding-top: 0.15rem;
+  }
+
+  .kicker {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 560;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+
+  .origin {
+    font-size: 0.78125rem;
+    color: var(--ink-3);
+  }
+
+  .origin a {
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .origin a:hover {
+    color: var(--ink);
+    border-color: var(--ink);
   }
 
   h3 {
     font-size: clamp(1.35rem, 2vw, 1.75rem);
-    line-height: 1.22;
+    line-height: 1.2;
     font-weight: 420;
     font-stretch: 106%;
     letter-spacing: -0.015em;
@@ -338,15 +401,31 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
 
   :global(html:lang(zh)) h3 {
     letter-spacing: 0;
-    line-height: 1.45;
+    line-height: 1.42;
   }
 
-  .sees {
+  .need {
+    margin: 0;
+    padding-left: 0.9rem;
+    border-left: 2px solid var(--line);
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  .topology {
     display: grid;
-    gap: 0.6rem;
+    gap: 0.5rem;
   }
 
-  .sees-title {
+  .topology-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .topology-title {
     font-family: var(--mono);
     font-size: 0.6875rem;
     letter-spacing: 0.04em;
@@ -354,23 +433,47 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
     color: var(--ink-3);
   }
 
+  .topology-hint {
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+
   dl {
     display: grid;
-    gap: 0.45rem;
+    gap: 0.25rem;
     margin: 0;
   }
 
-  .sees-row {
+  .topology-row {
     display: grid;
     grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr);
-    gap: 1rem;
-    padding-bottom: 0.45rem;
+    gap: 0.85rem;
+    margin-inline: -0.5rem;
+    padding: 0.45rem 0.5rem;
     border-bottom: 1px solid var(--line);
+    border-radius: 6px;
     font-size: 0.875rem;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+  }
+
+  .topology-row:hover,
+  .topology-row:focus-visible,
+  .topology-row.is-active {
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+    outline: none;
+  }
+
+  .topology-row:focus-visible {
+    box-shadow: 0 0 0 1.5px var(--ink);
   }
 
   dt {
     font-weight: 560;
+  }
+
+  .topology-row.is-trigger dt {
+    color: var(--ink-2);
   }
 
   dd {
@@ -399,80 +502,6 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
     text-wrap: pretty;
   }
 
-  .origin {
-    font-size: 0.8125rem;
-    color: var(--ink-3);
-  }
-
-  .origin a {
-    border-bottom: 1px solid var(--line);
-    color: var(--ink-2);
-    transition: color 0.2s, border-color 0.2s;
-  }
-
-  .origin a:hover {
-    color: var(--ink);
-    border-color: var(--ink);
-  }
-
-  /* Media: one main canvas crop, up to two detail shots beneath it. */
-  .media {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem 0.75rem;
-  }
-
-  .shot-main {
-    grid-column: 1 / -1;
-  }
-
-  .shot {
-    display: grid;
-    gap: 0.55rem;
-  }
-
-  .frame {
-    aspect-ratio: 16 / 10;
-    overflow: hidden;
-    border-radius: 10px;
-    background: var(--surface);
-    box-shadow: var(--shadow);
-  }
-
-  .frame picture,
-  .frame img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .placeholder {
-    display: grid;
-    place-items: center;
-    height: 100%;
-    padding: 1rem 1.25rem;
-    border: 1px dashed var(--ink-3);
-    border-radius: inherit;
-    background:
-      radial-gradient(circle, var(--grid) 1px, transparent 1.2px) 0 0 / 18px 18px,
-      var(--bg);
-    font-size: 0.8125rem;
-    line-height: 1.5;
-    text-align: center;
-    text-wrap: balance;
-    color: var(--ink-3);
-  }
-
-  .shot-detail .placeholder {
-    font-size: 0.75rem;
-  }
-
-  figcaption {
-    font-size: 0.8125rem;
-    color: var(--ink-2);
-  }
-
   @media (max-width: 60rem) {
     .head {
       grid-template-columns: 1fr;
@@ -492,7 +521,11 @@ const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(
       display: none;
     }
 
-    .sees-row {
+    .topology-hint {
+      display: none;
+    }
+
+    .topology-row {
       grid-template-columns: 1fr;
       gap: 0.15rem;
     }

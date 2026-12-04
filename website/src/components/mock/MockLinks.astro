@@ -1,0 +1,55 @@
+---
+// Declarative SVG directed links for MockCanvas: source dot, curve, and solid destination arrowhead(s).
+import "../../styles/mock.css";
+
+export interface MockLink {
+  id: string;
+  /** SVG path `d` attribute; stops slightly short of target dot(s) so the arrowhead touches the dot edge. */
+  d: string;
+  from: [number, number];
+  to: [number, number];
+  bidirectional?: boolean;
+  /** Visual marker for reverse-exposure delivery links (e.g. Agent -> Timer / Alarm / Todo / Mesh). */
+  trigger?: boolean;
+}
+
+interface Props {
+  width?: number;
+  height?: number;
+  prefix: string;
+  links: MockLink[];
+}
+
+const { width = 740, height = 410, prefix, links } = Astro.props;
+const markerId = `${prefix}-head`;
+---
+
+<svg class="m-links" viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true">
+  <defs>
+    <marker
+      id={markerId}
+      viewBox="-10 -6 11 12"
+      refX="0"
+      refY="0"
+      markerWidth="11"
+      markerHeight="12"
+      markerUnits="userSpaceOnUse"
+      orient="auto-start-reverse"
+    >
+      <path d="M0 0 L-9 -4.95 Q-6.48 0 -9 4.95 Z" />
+    </marker>
+  </defs>
+  {
+    links.map(link => (
+      <g class:list={["m-link", { "is-trigger": link.trigger }]} data-link={link.id}>
+        <path
+          d={link.d}
+          marker-start={link.bidirectional ? `url(#${markerId})` : undefined}
+          marker-end={`url(#${markerId})`}
+        />
+        <circle cx={link.from[0]} cy={link.from[1]} r="3.5" />
+        <circle cx={link.to[0]} cy={link.to[1]} r="3.5" />
+      </g>
+    ))
+  }
+</svg>

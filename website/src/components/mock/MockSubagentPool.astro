@@ -1,0 +1,35 @@
+---
+// Static Subagent Pool task list preview inside a mock Subagent Pool card.
+import Icon from "../Icon.astro";
+
+export interface MockPoolTask {
+  title: string;
+  status: "done" | "running";
+  badge: string;
+  detail?: string;
+}
+
+interface Props {
+  tasks: MockPoolTask[];
+}
+
+const { tasks } = Astro.props;
+---
+
+<div class="m-pool">
+  {
+    tasks.map(task => (
+      <div class="m-pool-task">
+        <div class="m-pool-row">
+          <Icon
+            name={task.status === "done" ? "circle-check" : "loader-circle"}
+            class:list={task.status === "done" ? "m-dim" : undefined}
+          />
+          <b>{task.title}</b>
+          <span class:list={["m-badge", task.status === "done" ? "m-badge-ok" : "m-badge-warn"]}>{task.badge}</span>
+        </div>
+        {task.detail && <p class="m-pool-detail">{task.detail}</p>}
+      </div>
+    ))
+  }
+</div>

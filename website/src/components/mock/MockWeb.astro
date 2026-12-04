@@ -1,0 +1,26 @@
+---
+// Static Web search/fetch preview inside a mock Web card.
+import Icon from "../Icon.astro";
+
+interface Props {
+  query: string;
+  sources: { title: string; domain: string }[];
+}
+
+const { query, sources } = Astro.props;
+---
+
+<div class="m-web">
+  <div class="m-web-query">
+    <Icon name="search" class="m-dim" />
+    <span>{query}</span>
+  </div>
+  {
+    sources.map(source => (
+      <div class="m-web-source">
+        <b>{source.title}</b>
+        <span>{source.domain}</span>
+      </div>
+    ))
+  }
+</div>

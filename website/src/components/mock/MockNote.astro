@@ -1,0 +1,32 @@
+---
+// Static Note document preview inside a mock Note card.
+import Icon from "../Icon.astro";
+
+interface Props {
+  heading?: string;
+  lines: string[];
+  checklist?: boolean;
+  checked?: number[];
+  dense?: boolean;
+}
+
+const { heading, lines, checklist = false, checked = [], dense = false } = Astro.props;
+const checkedSet = new Set(checked);
+---
+
+<div class:list={["m-doc", { "m-doc-dense": dense }]}>
+  {heading && <b>{heading}</b>}
+  <ul class:list={{ "m-doc-checklist": checklist }}>
+    {
+      lines.map((line, index) => {
+        const done = checkedSet.has(index);
+        return (
+          <li class:list={{ "is-checked": done }}>
+            {checklist && <Icon name={done ? "square-check" : "circle-dot"} />}
+            <span>{line}</span>
+          </li>
+        );
+      })
+    }
+  </ul>
+</div>

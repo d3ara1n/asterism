@@ -1,0 +1,33 @@
+---
+// Static external Chat preview (e.g. Telegram, Slack, Discord, QQ) inside a mock Chat card.
+interface Props {
+  provider: string;
+  account: string;
+  sender: string;
+  time: string;
+  heading?: string;
+  lines: string[];
+  dense?: boolean;
+}
+
+const { provider, account, sender, time, heading, lines, dense = false } = Astro.props;
+---
+
+<div class:list={["m-chat", { "m-chat-dense": dense }]}>
+  <div class="m-chat-bar">
+    <b>{provider}</b>
+    <span>{account}</span>
+  </div>
+  <div class="m-chat-msg">
+    <div class="m-chat-meta">
+      <b>{sender}</b>
+      <span>{time}</span>
+    </div>
+    <div class="m-chat-bubble">
+      {heading && <p>{heading}</p>}
+      <ul>
+        {lines.map(line => <li>{line}</li>)}
+      </ul>
+    </div>
+  </div>
+</div>
