@@ -100,7 +100,7 @@ const diffViewOptions = {
 /** Only a single file with hunks can use the structured view. Keep header-only patches readable in the text view. */
 function parseFileDiff(patch: string): FileDiffMetadata | null {
   try {
-    const files = parsePatchFiles(patch, undefined, true).flatMap(entry => entry.files);
+    const files = parsePatchFiles(patch, { throwOnError: true }).flatMap(entry => entry.files);
     return files.length === 1 && files[0]?.hunks.length ? files[0] : null;
   } catch {
     return null;
