@@ -1,8 +1,8 @@
 # Asterism: a desktop agent environment
 
-Updated 2026-12-01
+Updated 2026-12-04
 
-Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource available to a particular agent, so two agents can share a note without having the same conversation or access to all the same tools. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
+Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource visible to a particular agent, and what an agent sees it can use. Two agents can share a note while each keeps its own conversation and sees only the tools its own task needs. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
 Current builds run on macOS (Apple Silicon), Windows (x64), and Linux (x86_64). Asterism is free and open source under the MIT license. It doesn't require an Asterism account, stores session data locally, and connects directly to the model providers you configure. English and Chinese are available today, and plugins can ship their own translations.
 
@@ -28,17 +28,17 @@ A session is a piece of ongoing work: its inputs, objects, relationships, and hi
 
 Switching to another session does not stop the work in the first one. Background agents, timers, and terminals keep running until the session sleeps, is archived, or the application exits. A sidebar indicator shows which sessions have running work, and separate notices show results, errors, and requests for attention.
 
-### Resources, links, and access
+### Resources, links, and visibility
 
-Everything an agent can use is a resource with an identity and a type, for example a directory, a note, a terminal, a web search provider, an MCP host, a todo list, or another agent. A link makes a resource available to a receiver, usually an agent. Links are directed: linking a folder to an agent gives that agent the folder's tools, and the reverse direction is a separate decision.
+Everything an agent can use is a resource with an identity and a type, for example a directory, a note, a terminal, a web search provider, an MCP host, a todo list, or another agent. A link makes a resource visible to a receiver, usually an agent, and a visible resource is a usable one. Links are directed: linking a folder to an agent gives that agent the folder's tools, and the reverse direction is a separate decision.
 
 The reverse direction has its own meaning. Exposing an agent to a resource lets that resource deliver events to the agent or publish it somewhere. For example, exposing an agent to a timer makes the timer's message arrive as input to that agent, and exposing an agent to a Mesh channel makes it a discoverable member of that channel.
 
-A path or URL mentioned in a message is information, not access. A visible card is not access either. Only links determine which objects are supplied to a model and which operations the runtime accepts. Each model request captures its links and configuration when it starts, so changes made mid-response apply from the next request. An Access panel lists, per receiver or per resource, exactly what is linked.
+A path or URL mentioned in a message is information, and a card on the canvas is a view for the user; neither puts an object in an agent's context. Only links determine which objects are supplied to a model. The runtime accepts operations on exactly those objects, so what an agent is shown always matches what works when it acts. Choosing what each agent sees keeps it focused on its task and is how arrangements of several agents are put together. It is not a security mechanism (see the boundaries below). Each model request captures its links and configuration when it starts, so changes made mid-response apply from the next request. An Access panel lists, per receiver or per resource, exactly what is linked.
 
 ### Agents, roles, and models
 
-An agent on the canvas is a continuing conversation with its own model context. Several agents can share a session without sharing context or access.
+An agent on the canvas is a continuing conversation with its own model context. Several agents can share a session without sharing context or links.
 
 What the user picks for an agent is its agent role: a predefined identity for a kind of work. An agent role carries optional role instructions, the model role it uses by default, its resource and delegation policies, and whether other agents may create it or delegate to it. Asterism ships agent roles for common responsibilities such as code review and research, alongside a plain default with no role prompt, and users can edit these and add their own. Delegated tasks also name an agent role, so a delegating agent asks for a kind of help rather than a particular model.
 
@@ -67,7 +67,7 @@ Asterism does not require multiple agents, and a single agent is a complete expe
 - **Mesh channels.** A Mesh connects Asterism agents through a named channel, including agents in different sessions. Members can discover each other, read task descriptions, and message each other. Agents running in other programs are not Mesh members by themselves; bridging them in is a job for a plugin.
 - **Shared material.** Notes, directories, and Todo Lists can serve as a shared surface where agents leave findings and claim tasks. A Todo List is shared across sessions, records who claimed and who completed a task, and notifies exposed agents when tasks are created, completed, or reopened.
 
-In every arrangement, agents keep separate contexts and only reach what is linked to them. A report from another agent is treated as that agent's account, not as access to the underlying files. Messages carry their source, so an agent can tell a user request from another agent's message or a resource event.
+In every arrangement, agents keep separate contexts and see only what is linked to them. A report from another agent is that agent's account; checking the underlying files takes a link to them. Messages carry their source, so an agent can tell a user request from another agent's message or a resource event.
 
 Workflows themselves come from the user. Asterism provides the primitives (agents, roles, skills, resources, links); the user decides who does what, how results are handed over, and what counts as done, through role instructions, skills, and task instructions.
 
@@ -99,7 +99,7 @@ Other parts of the application include:
 - **Peek.** Ask questions about any agent's conversation without adding them to that conversation.
 - **Sharing.** Export a selected part of a conversation as a long image or as Markdown, with optional details such as model and timing.
 - **Usage statistics.** A local record of every model request with tokens, timings, outcomes, and estimated cost, broken down by folder, session, model, provider, and purpose. It never stores conversation content. Provider account balances and quotas are shown where the provider exposes them.
-- **Scripted tool calls.** Agents can compose many tool calls in one JavaScript script that runs in an isolated QuickJS runtime, with loops, conditions, and concurrency. The script uses the same access checks as ordinary calls.
+- **Scripted tool calls.** Agents can compose many tool calls in one JavaScript script that runs in an isolated QuickJS runtime, with loops, conditions, and concurrency. The script reaches the same linked resources as ordinary calls.
 - **Attachments.** Files dropped into the composer go to the model natively when the model supports that media type; otherwise the agent receives a local path it can open through a linked directory.
 - **Command palette.** `Command+K` on macOS or `Alt+K` on Windows and Linux opens application and plugin commands from anywhere.
 
@@ -127,7 +127,7 @@ API keys are stored in an owner-only local configuration file and OAuth tokens i
 
 These limits are worth knowing before choosing it. Some are design choices that define the product; others describe the current release.
 
-- **Links are not a sandbox.** Links control what is supplied to a model and which operations Asterism's runtime accepts. Shells, terminals, plugins, and MCP servers still run as the current operating-system user. An agent with a terminal or a directory's shell can do whatever that user can do from a shell.
+- **Links are not a sandbox.** Links decide what an agent sees, to keep its context on the task; they are not a permission system. Shells, terminals, plugins, and MCP servers still run as the current operating-system user. An agent with a terminal or a directory's shell can do whatever that user can do from a shell.
 - **Branching does not roll back the world.** Continuing from an earlier point restores the session's arrangement, not files, note text, or external services. Isolated alternatives need separate folders or Git worktrees.
 - **Single user, local only.** There is no multiplayer collaboration, cloud sync, or hosted web version. Mesh connects agents inside Asterism; connecting other agent programs or other machines would require a plugin.
 - **No built-in workflow engine.** Roles and links organize responsibility; they do not enforce execution order or dependencies. Runtime-enforced graphs or state machines would be plugin territory.
@@ -141,7 +141,7 @@ These limits are worth knowing before choosing it. Some are design choices that 
 
 Asterism fits people who already work with AI agents and want more control over how that work is arranged:
 
-- People who want to decide exactly which files, notes, and tools each agent can reach, and to see that arrangement at a glance.
+- People who want each agent to see exactly the files, notes, and tools its task needs, and to see that arrangement at a glance.
 - People running more than one agent at once, such as an implementer and a reviewer, a coordinator with parallel researchers, or agents that keep working in the background across several sessions.
 - People who want history they can inspect and branch, kept locally in a format that does not depend on a provider.
 - People who use several model providers or relays and want to switch freely, assign different models to different responsibilities, and see where tokens and money go.
@@ -161,8 +161,8 @@ It suits less well:
 
 ## How it differs from familiar kinds of tools
 
-- **Compared with chat assistants**, Asterism replaces the single thread with a workspace. Several agents with separate contexts sit next to real files, terminals, and services, and the user decides access per agent instead of per app.
-- **Compared with coding agents in an editor or terminal**, Asterism is not tied to one repository or to code. A session can combine several folders, notes, chats, and agents. Access is drawn as links rather than configured as global permissions, and history is a branching tree owned by the application.
+- **Compared with chat assistants**, Asterism replaces the single thread with a workspace. Several agents with separate contexts sit next to real files, terminals, and services, and the user decides what each agent sees instead of configuring one app-wide set.
+- **Compared with coding agents in an editor or terminal**, Asterism is not tied to one repository or to code. A session can combine several folders, notes, chats, and agents. Each agent's context is drawn as links rather than set by the folder it was launched in, and history is a branching tree owned by the application.
 - **Compared with agent frameworks and libraries**, Asterism is an application, not code to write. Multi-agent arrangements are built by placing agents and drawing links, while the plugin SDK remains available for capabilities that need code.
 - **Compared with workflow automation tools**, Asterism organizes collaboration rather than enforcing pipelines. Timers, alarms, chat bridges, and todo notifications can trigger agents, but there is no node graph that guarantees execution order.
 

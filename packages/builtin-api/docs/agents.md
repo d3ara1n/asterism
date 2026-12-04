@@ -66,7 +66,7 @@ Keep the evidence snapshot separate from the caller's follow-up conversation. Ea
 
 ## Prepare context without claiming authority
 
-Request preparation changes the skills and instruction blocks presented to an Agent. Use it for integration-specific context, not as a replacement for authorization. Omitting information from a prompt is not an access restriction.
+Request preparation changes the skills and instruction blocks presented to an Agent. Use it for integration-specific context. Links still decide which resources an Agent sees; omitting information from a prompt does not remove a linked resource.
 
 Keep preparation deterministic within the captured request environment. Changes to configuration or catalogs belong to later requests rather than altering the meaning of a request already being assembled.
 

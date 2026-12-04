@@ -6,7 +6,7 @@ A session keeps the participants, resources, relationships, and history for a pi
 
 Keep work together when it shares a goal, decisions, and material. Start a separate session when the assumptions or responsibilities need a clean boundary. Several Agents can share a session without sharing the same conversation or resource access.
 
-Folders help you find related sessions and reusable setups. They are organizational labels, not shared context or access grants. Choose names that explain why you would return to the work rather than trying to encode every resource it uses.
+Folders help you find related sessions and reusable setups. They are organizational labels, not shared context or links. Choose names that explain why you would return to the work rather than trying to encode every resource it uses.
 
 Separate sessions do not isolate external effects. Two contexts can still refer to the same files or service. If their work overlaps, agree on ownership and handoffs rather than assuming that separate conversations prevent interference.
 

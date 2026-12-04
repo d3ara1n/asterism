@@ -12,7 +12,7 @@ A **workflow** is the user-defined arrangement of responsibilities, methods, han
 
 A **session** contains the inputs, objects, relationships, and history for a piece of work. It can exist independently of an Agent conversation. In builtin, several Agents can share a session, each with its own conversation derived from that session’s current history.
 
-In builtin, an **agent configuration** describes reusable responsibility and behavior. A workbench **Agent** carries out work in its own conversation. Reusing a configuration does not mean sharing that conversation or its resource access.
+In builtin, an **agent configuration** describes reusable responsibility and behavior. A workbench **Agent** carries out work in its own conversation. Reusing a configuration does not mean sharing that conversation or its links.
 
 A message can be a user request, another Agent’s report, or an event from a resource. Its source matters when deciding how to interpret it: a report or event supplies information, not the user’s approval for a new scope of work.
 
@@ -20,13 +20,13 @@ A message can be a user request, another Agent’s report, or an event from a re
 
 A **resource** is an object with an identity and a type. A directory, note, terminal, or another agent can be a resource. A path or URL in a message is information; the corresponding capability comes from a resource.
 
-A **link** makes a resource available to a receiver, such as an agent. The relationship is directed: access in the opposite direction requires its own link. Sharing a session or working toward the same goal does not imply mutual access.
+A **link** makes a resource visible to a receiver, such as an agent, and a visible resource is usable. The relationship is directed: the opposite direction requires its own link. Sharing a session or working toward the same goal does not make participants visible to each other.
 
-A **tool** performs an operation. Available resource tools depend on the resource type, its link to the agent, and the execution environment. Tool visibility and card visibility do not establish access.
+A **tool** performs an operation. Available resource tools depend on the resource type, its link to the agent, and the execution environment. A card on the canvas is a view for the user; it does not put its object in an agent's context.
 
-Links control the objects supplied to a model and checked by resource operations. Shells, terminals, plugins, and MCP servers run with the current operating system user’s capabilities. Links are not an operating system sandbox.
+Links decide the objects supplied to a model, and resource operations accept exactly those objects, so the environment matches what the model was shown. Use them to keep each agent's context on its task. Links are not a permission system or an operating system sandbox: shells, terminals, plugins, and MCP servers run with the current operating system user’s capabilities.
 
-Each model request captures its configuration and resource access for that response and its tool calls. Changes made during a response take effect in the next request.
+Each model request captures its configuration and links for that response and its tool calls. Changes made during a response take effect in the next request.
 
 ## Cards and object lifetime
 

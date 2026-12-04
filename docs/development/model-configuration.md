@@ -46,7 +46,7 @@ The builtin Agent uses the active model's configured input modalities, the Agent
 
 For media sent natively, the service still determines what the endpoint accepts. Client configuration is not a capability probe. Reasoning and tool declarations also depend on the current model configuration.
 
-Client validation protects request structure, resource authorization, and application-owned identity and history invariants. Configured generation values reach the service unchanged by provider-range assumptions or SDK model-name heuristics. A caller’s explicit output cap still combines with the configured cap under the public request contract; service acceptance and errors remain upstream responsibilities.
+Client validation protects request structure, resource visibility, and application-owned identity and history invariants. Configured generation values reach the service unchanged by provider-range assumptions or SDK model-name heuristics. A caller’s explicit output cap still combines with the configured cap under the public request contract; service acceptance and errors remain upstream responsibilities.
 
 ## Model targets and inheritance
 

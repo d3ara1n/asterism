@@ -8,11 +8,11 @@ Start with the material a task actually depends on. A resource boundary should m
 
 Keep separate resources when their ownership or purpose differs. Share one resource when participants should work with the same current material. Two resources pointing at the same directory still reach the same files; duplicating their cards does not create isolated working copies.
 
-Asterism's links delimit the resources supplied to an Agent and checked by resource operations. They are not an operating-system sandbox. Local programs and external integrations retain their own capabilities, so choose those environments according to the consequences of the work.
+Asterism's links delimit the resources supplied to an Agent, and resource operations accept the same set, so what an Agent is shown matches what it can do. They are not a permission system or an operating-system sandbox. Local programs and external integrations retain their own capabilities, so choose those environments according to the consequences of the work.
 
-## Separate access from presentation
+## Separate visibility from presentation
 
-Card placement helps a person follow the work; links determine resource relationships. Hiding a card is a presentation choice, not a way to revoke access or stop its background activity. Removing a resource is a different decision because other work may still depend on it.
+Card placement helps a person follow the work; links determine resource relationships. Hiding a card is a presentation choice, not a way to unlink a resource or stop its background activity. Removing a resource is a different decision because other work may still depend on it.
 
 Relationships are directional. Giving one Agent access to another does not automatically give the second Agent a return route or the first Agent's resources. When planning collaboration, consider access to material, the route for assigning work, and the route for returning findings separately.
 

@@ -59,6 +59,6 @@ export const accessMessages = pluginNamespace("asterism.host").messages("en", de
   },
   accessRules: {
     id: "access.rules",
-    defaultMessage: "Links are directional. Resource tools must also be supported and allowed by the receiver’s tool policy. Hiding a card does not revoke access.",
+    defaultMessage: "Links are directional. Resource tools must also be supported and allowed by the receiver’s tool policy. Hiding a card does not remove its links.",
   },
 }));

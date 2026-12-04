@@ -20,9 +20,9 @@ The shared foundation lets participants use explicit resources without requiring
 
 The builtin plugin provides conversational Agents that can also participate as resources. Their independence and ability to communicate support more than the main one-to-one interaction model.
 
-A session can contain several Agents alongside directories, notes, terminals, and other resources. Each built-in Agent has its own conversation derived from the session's current history. Sharing a session does not imply sharing model context or resource access.
+A session can contain several Agents alongside directories, notes, terminals, and other resources. Each built-in Agent has its own conversation derived from the session's current history. Sharing a session does not imply sharing model context or links.
 
-Directed links determine available resources and communication routes. Card placement supports navigation and observation. Spatial proximity, names, and reporting relationships do not create authority. Resource access is a context and operation boundary, not an operating-system sandbox.
+Directed links determine available resources and communication routes. Card placement supports navigation and observation. Spatial proximity, names, and reporting relationships do not change what a participant sees. Links shape context; they are not a permission system or an operating-system sandbox.
 
 ## The main paradigm: one-to-one assistance
 
@@ -64,7 +64,7 @@ Plugins extend the available primitives when a desired arrangement needs capabil
 
 Work becomes eligible according to explicit dependencies or state transitions. A node or state can invoke a model, perform an operation, collect user input, or wait for a result. A plugin could provide dependency evaluation, transition state, and a graph or state-oriented interface.
 
-The user supplies the task graph, branching conditions, and acceptance rules. Conversational Agents can also follow user-defined plans and handoffs with existing resources; runtime-enforced graph execution is an additional capability. Workbench resource links establish access, not execution dependencies.
+The user supplies the task graph, branching conditions, and acceptance rules. Conversational Agents can also follow user-defined plans and handoffs with existing resources; runtime-enforced graph execution is an additional capability. Workbench resource links establish visibility, not execution dependencies.
 
 ### Actor-style systems
 

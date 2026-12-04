@@ -19,7 +19,7 @@ export const cues: [number, string][] = [
   [3400, "-menu -hover-term +term"],
   [3800, "+term-focus"],
   [4900, "+term-out"],
-  // Links: access is granted per resource; the terminal stays unlinked.
+  // Links: each link makes one resource visible and usable; the terminal stays unlinked.
   [7000, "-term-focus +access"],
   [7700, "+link-dir"],
   [8300, "+link-note"],

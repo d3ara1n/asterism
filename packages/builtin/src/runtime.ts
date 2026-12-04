@@ -96,9 +96,9 @@ export default definePlugin({ namespace: builtin,
           description: "Create an Agent with a selected agent configuration, optional model/thinking overrides, and initial resource links.",
           inputSchema: agentCreateSchema.extend({
             resources: z.array(z.string().min(1)).optional()
-              .describe("IDs of resources to authorize for the new Agent, drawn from your current request's linked resources. Defaults to an empty list."),
+              .describe("IDs of resources to link to the new Agent, drawn from your current request's linked resources. Defaults to an empty list."),
             expose_self: z.boolean().optional()
-              .describe("Authorize the new Agent to access you as a resource. Your identity is supplied by the host. Defaults to false."),
+              .describe("Link yourself to the new Agent as a resource it can use. Your identity is supplied by the host. Defaults to false."),
           }).describe("Agent configuration selection, optional title, and initial resource links."),
           toInput: ({ resources: _resources, expose_self: _exposeSelf, ...input }) => {
             assertModelSelectableAgent(builtinConfiguration(plugin).agents, input.selection.agent);

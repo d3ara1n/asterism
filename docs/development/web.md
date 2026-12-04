@@ -20,7 +20,7 @@ Successful results identify the provider that handled the request and include hi
 
 ## Invocation and resources
 
-All Web objects share the same provider service. Each object stores identity and title. Linking it grants access through the ordinary captured resource scope.
+All Web objects share the same provider service. Each object stores identity and title. Linking it makes it visible through the ordinary captured request links.
 
 Candidate instances, settings, and secrets are resolved at the request boundary, before sequential requests begin. Configuration edits affect subsequent requests. A saved choice the current type no longer offers, or a missing required secret, fails that provider's resolution and advances to the next candidate. Provider resolution, secret reading, and requests use the provider/caller cancellation scope. Explicit resolved handles bind one instance and lifecycle; they do not perform provider fallback.
 

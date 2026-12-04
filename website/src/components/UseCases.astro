@@ -1,0 +1,500 @@
+---
+// Use cases as full-width slides on a horizontal, snap-aligned track: the need, who sees what, a short explanation,
+// and a main canvas crop with up to two detail shots. Shots without a source render as labelled placeholders.
+import Icon from "./Icon.astro";
+import { content, type Locale, type UseCaseShot } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].useCases;
+const base = import.meta.env.BASE_URL;
+const asset = (path: string) => `${base}${path.replace(/^\//, "")}`;
+const split = (shots: UseCaseShot[]) => ({ main: shots[0], details: shots.slice(1, 3) });
+---
+
+<section id="use-cases" class="use-cases" aria-label={t.label} data-use-cases>
+  <div class="wrap">
+    <div class="head">
+      <h2>{t.title}</h2>
+      <p>{t.body}</p>
+    </div>
+
+    <div class="controls">
+      <ol class="tabs" role="list">
+        {
+          t.items.map((item, index) => (
+            <li>
+              <button
+                type="button"
+                class:list={["tab", { "is-active": index === 0 }]}
+                data-go={index}
+                aria-controls={`use-case-${item.id}`}
+                aria-current={index === 0 ? "true" : undefined}
+              >
+                <span class="tab-bar" />
+                <span class="tab-label">{item.nav}</span>
+              </button>
+            </li>
+          ))
+        }
+      </ol>
+      <div class="arrows">
+        <button type="button" class="arrow" data-step="-1" aria-label={t.previous} disabled>
+          <Icon name="chevron-right" class="flip" />
+        </button>
+        <button type="button" class="arrow" data-step="1" aria-label={t.next}>
+          <Icon name="chevron-right" />
+        </button>
+      </div>
+    </div>
+
+    <div class="track" data-track tabindex="0">
+      {
+        t.items.map(item => {
+          const { main, details } = split(item.shots);
+          return (
+            <article class="slide" id={`use-case-${item.id}`} aria-labelledby={`use-case-${item.id}-need`} data-slide>
+              <div class="text">
+                <h3 id={`use-case-${item.id}-need`}>{item.need}</h3>
+
+                <div class="sees">
+                  <span class="sees-title">{t.seesTitle}</span>
+                  <dl>
+                    {item.sees.map(row => (
+                      <div class="sees-row">
+                        <dt>{row.who}</dt>
+                        <dd>
+                          <ul role="list">
+                            {row.what.map(what => <li>{what}</li>)}
+                          </ul>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+
+                <p class="body">{item.body}</p>
+
+                {item.origin && (
+                  <p class="origin">
+                    {item.origin.prefix} <a href={item.origin.url}>{item.origin.label}</a>
+                  </p>
+                )}
+              </div>
+
+              <div class="media">
+                {[main, ...details].map((shot, index) => (
+                  <figure class:list={["shot", index === 0 ? "shot-main" : "shot-detail"]}>
+                    <div class="frame">
+                      {shot.src ? (
+                        <picture>
+                          <source media="(prefers-color-scheme: dark)" srcset={asset(shot.src.dark)} />
+                          <img src={asset(shot.src.light)} alt={shot.alt} loading="lazy" decoding="async" />
+                        </picture>
+                      ) : (
+                        <span class="placeholder" role="img" aria-label={shot.alt}>
+                          {shot.alt}
+                        </span>
+                      )}
+                    </div>
+                    {shot.caption && <figcaption>{shot.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </article>
+          );
+        })
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-use-cases]");
+  const track = root?.querySelector<HTMLElement>("[data-track]");
+  if (root && track) {
+    const slides = [...track.querySelectorAll<HTMLElement>("[data-slide]")];
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-go]")];
+    const [prev, next] = [...root.querySelectorAll<HTMLButtonElement>("[data-step]")];
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let active = 0;
+
+    // The slide whose start is nearest the track's scroll position; the final position counts as the last slide.
+    const current = () => {
+      if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 2) return slides.length - 1;
+      let best = 0;
+      slides.forEach((slide, index) => {
+        if (Math.abs(slide.offsetLeft - track.scrollLeft) < Math.abs(slides[best].offsetLeft - track.scrollLeft)) best = index;
+      });
+      return best;
+    };
+
+    const mark = (index: number) => {
+      active = index;
+      tabs.forEach((tab, i) => {
+        tab.classList.toggle("is-active", i === index);
+        if (i === index) tab.setAttribute("aria-current", "true");
+        else tab.removeAttribute("aria-current");
+      });
+      prev.disabled = index === 0;
+      next.disabled = index === slides.length - 1;
+    };
+
+    const go = (index: number) => {
+      const target = slides[Math.max(0, Math.min(slides.length - 1, index))];
+      track.scrollTo({ left: target.offsetLeft, behavior: reduced.matches ? "auto" : "smooth" });
+    };
+
+    let frame = 0;
+    track.addEventListener("scroll", () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => mark(current()));
+    }, { passive: true });
+
+    tabs.forEach((tab, index) => tab.addEventListener("click", () => go(index)));
+    prev.addEventListener("click", () => go(active - 1));
+    next.addEventListener("click", () => go(active + 1));
+  }
+</script>
+
+<style>
+  .use-cases {
+    padding-block: clamp(5rem, 10vw, 8rem);
+    background: linear-gradient(var(--line), var(--line)) top center / calc(100% - var(--gutter) * 2) 1px no-repeat;
+  }
+
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(1.25rem, 6vw, 6rem);
+    align-items: end;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 3.8vw, 3.25rem);
+    line-height: 1.05;
+    font-weight: 340;
+    font-stretch: 110%;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  :global(html:lang(zh)) h2 {
+    letter-spacing: 0;
+    line-height: 1.24;
+  }
+
+  .head p {
+    max-width: 26em;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  /* Navigation row, styled like the demo's chapter controls. */
+  .controls {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    margin: clamp(2.5rem, 5vw, 3.75rem) 0 clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  .tabs {
+    flex: 1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(7.5rem, 1fr);
+    gap: clamp(0.75rem, 2vw, 1.75rem);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab {
+    display: grid;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    color: var(--ink-3);
+    cursor: pointer;
+    transition: color 0.3s;
+  }
+
+  .tab:hover,
+  .tab.is-active {
+    color: var(--ink);
+  }
+
+  .tab-bar {
+    height: 2px;
+    margin-bottom: 0.75rem;
+    border-radius: 2px;
+    background: var(--line);
+    transition: background-color 0.3s;
+  }
+
+  .tab.is-active .tab-bar {
+    background: var(--ink);
+  }
+
+  .tab-label {
+    font-size: 0.9375rem;
+    font-weight: 520;
+    font-stretch: 106%;
+  }
+
+  .arrows {
+    display: flex;
+    flex: none;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+  }
+
+  .arrow {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, opacity 0.2s;
+  }
+
+  .arrow:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: var(--ink-3);
+  }
+
+  .arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .arrow :global(.flip) {
+    rotate: 180deg;
+  }
+
+  /* Track: each slide fills most of the row so the next one shows at the edge. */
+  .track {
+    --peek: clamp(2.5rem, 7vw, 6rem);
+    position: relative;
+    display: flex;
+    gap: clamp(1.5rem, 4vw, 3rem);
+    /* Room for the shot shadows, which the scroll container would otherwise clip. */
+    margin-bottom: -1.5rem;
+    padding-bottom: 1.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .track:focus-visible {
+    outline-offset: 6px;
+  }
+
+  .slide {
+    flex: 0 0 calc(100% - var(--peek));
+    display: grid;
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+    gap: clamp(1.75rem, 4vw, 3.5rem);
+    align-items: start;
+    scroll-snap-align: start;
+  }
+
+  .text {
+    display: grid;
+    gap: 1.5rem;
+    padding-top: 0.25rem;
+  }
+
+  h3 {
+    font-size: clamp(1.35rem, 2vw, 1.75rem);
+    line-height: 1.22;
+    font-weight: 420;
+    font-stretch: 106%;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  :global(html:lang(zh)) h3 {
+    letter-spacing: 0;
+    line-height: 1.45;
+  }
+
+  .sees {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .sees-title {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  dl {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+  }
+
+  .sees-row {
+    display: grid;
+    grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr);
+    gap: 1rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.875rem;
+  }
+
+  dt {
+    font-weight: 560;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ink-2);
+  }
+
+  dd ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  dd li + li::before {
+    content: "/";
+    margin-inline: 0.55em;
+    color: var(--ink-3);
+  }
+
+  .body {
+    max-width: 30em;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  .origin {
+    font-size: 0.8125rem;
+    color: var(--ink-3);
+  }
+
+  .origin a {
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .origin a:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+
+  /* Media: one main canvas crop, up to two detail shots beneath it. */
+  .media {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.75rem;
+  }
+
+  .shot-main {
+    grid-column: 1 / -1;
+  }
+
+  .shot {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .frame {
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .frame picture,
+  .frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .placeholder {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 1rem 1.25rem;
+    border: 1px dashed var(--ink-3);
+    border-radius: inherit;
+    background:
+      radial-gradient(circle, var(--grid) 1px, transparent 1.2px) 0 0 / 18px 18px,
+      var(--bg);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--ink-3);
+  }
+
+  .shot-detail .placeholder {
+    font-size: 0.75rem;
+  }
+
+  figcaption {
+    font-size: 0.8125rem;
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 60rem) {
+    .head {
+      grid-template-columns: 1fr;
+    }
+
+    .slide {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 42rem) {
+    .track {
+      --peek: 1.5rem;
+    }
+
+    .arrows {
+      display: none;
+    }
+
+    .sees-row {
+      grid-template-columns: 1fr;
+      gap: 0.15rem;
+    }
+  }
+</style>

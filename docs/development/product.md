@@ -22,7 +22,7 @@ Directory resources validate interaction with external mutable data. Resources t
 
 ## Keep the product boundary explicit
 
-The application starts as single-user local software. Resource access is a context boundary enforced by the runtime; links and UI visibility are not an operating system security boundary.
+The application starts as single-user local software. Links define what each agent sees, and the runtime accepts operations only on visible objects so the environment matches the model's view. This boundary focuses context; it is not a permission system or an operating system security boundary.
 
 Multiplayer collaboration, a plugin marketplace service, cloud synchronization, a general shell sandbox, and automatic rollback of arbitrary system effects are outside the initial product scope.
 

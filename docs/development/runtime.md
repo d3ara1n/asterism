@@ -192,7 +192,7 @@ Model input parts are ordered text or stored-file parts backed by immutable Cont
 
 Language model protocols are a closed, host-owned registry: OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages, each implemented over AI SDK. Plugins use `languageModels` and cannot register or alter protocols. The protocol names identify wire contracts, not the SDK used to implement them. The language model layer owns the request lifecycle, history projection, tool-call pairing, cancellation, error classification, and metering. Each protocol owns SDK model creation, request options and thinking encoding, protocol-specific stream events and usage, model discovery headers, and the shape of its native continuation data. Compatibility packs adjust a protocol's encoding within that boundary. Tool definitions omit SDK execution handlers, and retries are explicit rather than implicit. Responses requests disable provider storage.
 
-Credential-bearing requests require HTTPS and reject redirects. Unauthenticated connections omit credential headers. Caller identity headers remain separate from model content and resource authorization.
+Credential-bearing requests require HTTPS and reject redirects. Unauthenticated connections omit credential headers. Caller identity headers remain separate from model content and resource visibility.
 
 Each request projects public history toward its target model. Native continuation data is a flat record whose shape belongs to the producing protocol, recorded with that protocol's continuation format. It is reusable only when the target has the same provider, protocol, endpoint, and model scope and the same continuation format. Crossing that boundary drops inapplicable native data without rewriting history.
 

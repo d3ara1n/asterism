@@ -10,6 +10,6 @@ Keep that adaptation explainable. It should translate intent into the same domai
 
 ## Choose relationships explicitly
 
-Creation and access are separate responsibilities. A new resource does not inherit every link or capability of its creator. Decide which initial relationships make it useful within the invoking request's authorized scope.
+Creation and linking are separate decisions. A new resource does not inherit every link or capability of its creator. Choose the initial links that make it useful from the resources visible to the invoking request.
 
-The Agent's access to the new object and the object's access to the Agent are independent. A document may need only to be readable; a communication resource may also need a route back to its creator. Choose the reverse relationship for that purpose rather than treating mutual visibility as an automatic consequence of creation.
+A link from the new object to the Agent and a link from the Agent to the new object are independent. A document may need only to be readable; a communication resource may also need a route back to its creator. Choose the reverse relationship for that purpose rather than treating mutual visibility as an automatic consequence of creation.

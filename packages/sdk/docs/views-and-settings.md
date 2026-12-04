@@ -32,7 +32,7 @@ Cancellation should mean something specific to the task. An editor can abandon a
 
 A resource owns the meaning of its locations and the surfaces used to display them. Prefer a location that supplies enough domain context to reopen the same content without depending on a previous component's memory. The empty location is reserved for the resource itself; opening it locates the resource's card in the workbench instead of calling the resource's opener.
 
-A reference names something; it is not an access grant or proof of current availability. Resolve it when followed and report the actual result. Keep navigation initiated by a user distinct from a model request's captured authorization scope.
+A reference names something; it does not make the target visible or prove that it is currently available. Resolve it when followed and report the actual result. Keep navigation initiated by a user distinct from a model request's captured links.
 
 A source's location actions express what users can do with the original material independently of its preview format. Declare those actions with the resource rather than teaching shared chips and viewers to recognize particular resource kinds. Resolve the actual target when an action runs: an earlier preview is not proof of current availability. An internal preview, a system application, and a file-manager reveal can reach the same source without exporting a copy or treating an unsaved editor draft as saved content.
 

@@ -38,7 +38,7 @@ The Changes view compares current files with HEAD. It is useful for reviewing th
 
 ## Note: keep shared session material
 
-A Note suits an agreed brief, working checklist, or short piece of shared reasoning that belongs with the session rather than in a project directory. Give each participant that needs the note its own access. Mentioning a note in an assignment does not grant access, and editing it is not an automatic notification to every reader.
+A Note suits an agreed brief, working checklist, or short piece of shared reasoning that belongs with the session rather than in a project directory. Link the note to each participant that needs it. Mentioning a note in an assignment does not make it visible, and editing it is not an automatic notification to every reader.
 
 A Note has one current body. Its earlier tool results can remain in conversation history, but revisiting that history does not restore earlier note text. A note used as the authoritative brief therefore needs an editing convention: who can change the agreement, and when others should reread it. Preserve a separate version when an acceptance decision depends on an earlier wording.
 

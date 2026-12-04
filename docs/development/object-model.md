@@ -68,7 +68,7 @@ Notes store current text. External files remain external. A URL is input to a ca
 
 Domain owners define the information and operations needed to understand and use an object. Resource implementations project model-facing state, and tool implementations define supported operations and their contracts. Cohesion follows ownership rather than physical co-location: shared tools can serve multiple resource types without moving tool catalogs or policy into resource definitions.
 
-The host composes these contributions through generic interfaces. It handles identity, links, authorization, and dispatch while leaving the meaning of resource-specific state fields to the resource implementation. Model-facing information is an intentional projection, not a dump of saved state or a reconstruction from unrelated outputs.
+The host composes these contributions through generic interfaces. It handles identity, links, visibility checks, and dispatch while leaving the meaning of resource-specific state fields to the resource implementation. Model-facing information is an intentional projection, not a dump of saved state or a reconstruction from unrelated outputs.
 
 Notifications and discovery have distinct purposes. A link notification identifies the resource and the relationship change. A resource listing supplies identity and resource-provided state without tool definitions. Individual inspection supplies resource state and expands the capabilities available in the request's captured scope. Listing and inspection use the same state provider rather than maintaining separate descriptions.
 

@@ -6,7 +6,7 @@ Templates capture the selected channel ID, not task descriptions, connection-man
 
 ## Direction and access
 
-Exposing a Mesh to an agent grants access to its supported tools. Exposing an agent to a connected Mesh adds that agent to the channel's reachable members. The two directions remain independent. Receiving a message neither creates a link nor grants a return route.
+Exposing a Mesh to an agent makes its supported tools available to that agent. Exposing an agent to a connected Mesh adds that agent to the channel's reachable members. The two directions remain independent. Receiving a message neither creates a link nor provides a return route.
 
 Channel discovery shows names and IDs even before joining. Reading members requires the channel selected at the request boundary. Inspection shows the current connection, not the captured access of an in-progress request. Allowing agents to change the connection is a separate, per-Mesh setting, disabled by default: a change affects all agents using or exposed through that Mesh.
 

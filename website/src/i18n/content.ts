@@ -85,6 +85,30 @@ interface DemoUi {
   branchesHere: string;
 }
 
+export interface UseCaseShot {
+  /** Describes what the screenshot shows; also rendered inside the placeholder until `src` is supplied. */
+  alt: string;
+  caption?: string;
+  /** Paths under `public/`, one per color scheme. */
+  src?: { light: string; dark: string };
+}
+
+export interface UseCase {
+  id: string;
+  /** Short label for the navigation row. */
+  nav: string;
+  need: string;
+  /**
+   * Each receiver and the objects linked to it, which is everything it sees and can use. A resource row, such as a
+   * timer seeing an agent, means the resource can deliver to that agent.
+   */
+  sees: { who: string; what: string[] }[];
+  body: string;
+  /** The first shot is the main image; at most two detail shots follow. */
+  shots: UseCaseShot[];
+  origin?: { prefix: string; label: string; url: string };
+}
+
 interface Content {
   htmlLang: string;
   title: string;
@@ -115,6 +139,15 @@ interface Content {
     source: string;
     /** `{url}` in a prompt is replaced with the absolute URL of the article. */
     tabs: { id: string; label: string; prompt: string; hint: string }[];
+  };
+  useCases: {
+    title: string;
+    body: string;
+    seesTitle: string;
+    label: string;
+    previous: string;
+    next: string;
+    items: UseCase[];
   };
   resources: {
     title: string;
@@ -183,7 +216,7 @@ export const content: Record<Locale, Content> = {
     htmlLang: "en",
     title: "Asterism — The Desktop Agent Environment",
     description:
-      "Asterism brings agents, files, terminals, and tools onto one desktop canvas. Choose what each agent can access, share materials, and hand off work.",
+      "Asterism brings agents, files, terminals, and tools onto one desktop canvas. Link each agent to what its task needs, share materials, and hand off work.",
     skipToContent: "Skip to content",
     nav: {
       source: "GitHub",
@@ -201,7 +234,7 @@ export const content: Record<Locale, Content> = {
       label: "Animated preview of an Asterism session",
       chapters: [
         { title: "Workbench", body: "Agents, files, and tools share one canvas." },
-        { title: "Links", body: "A link grants access. Unlinked stays out of reach." },
+        { title: "Links", body: "Linked means visible and usable. Nothing else enters the context." },
         { title: "Handoffs", body: "Separate contexts. Work moves along links." },
         { title: "History", body: "Branch from any turn. The old path stays." },
       ],
@@ -238,7 +271,7 @@ export const content: Record<Locale, Content> = {
         role: "General",
         noteTitle: "Release brief",
         noteHeading: "v0.2 brief",
-        noteLines: ["Lead with link-based access", "One line per change", "Flag breaking changes"],
+        noteLines: ["Lead with visible-is-usable links", "One line per change", "Flag breaking changes"],
         placeholder: "Use @ to add references, or press Ctrl+K for commands.",
         saveDraft: "Save draft",
         workingHint: "The agent is working…",
@@ -290,7 +323,7 @@ export const content: Record<Locale, Content> = {
         {
           id: "compare",
           label: "Compare",
-          prompt: "Read {url}. Compare Asterism with the AI tools I use for agent work today (if you don't know which, ask me first) across: how work is organized, how agents get access to files and tools, working with several agents, history, model setup and compatibility with providers and relays, where data lives, and limitations. Use only what the article says about Asterism, and say so when it doesn't cover something.",
+          prompt: "Read {url}. Compare Asterism with the AI tools I use for agent work today (if you don't know which, ask me first) across: how work is organized, how agents see and use files and tools, working with several agents, history, model setup and compatibility with providers and relays, where data lives, and limitations. Use only what the article says about Asterism, and say so when it doesn't cover something.",
           hint: "Paste into any AI agent, or a coding agent that already knows your setup.",
         },
         {
@@ -301,9 +334,109 @@ export const content: Record<Locale, Content> = {
         },
       ],
     },
+    useCases: {
+      title: "Arranged for the job.",
+      body: "Each arrangement links every agent to what its task needs. What an agent sees, it can use, and nothing else takes up its context.",
+      seesTitle: "Who sees what",
+      label: "Use cases",
+      previous: "Previous use case",
+      next: "Next use case",
+      items: [
+        {
+          id: "terminal",
+          nav: "Shared terminal",
+          need: "I already started the dev server. Watch it and fix whatever breaks.",
+          sees: [{ who: "Agent", what: ["Terminal · zsh", "Directory · ~/app"] }],
+          body: "The agent reads the same terminal screen you do and can type into it, so there is no second server to keep in step. The directory gives it the code. With only those two links, its context is the running app and its source.",
+          shots: [
+            { alt: "Canvas crop: the zsh Terminal and the ~/app Directory, both linked to one Agent.", caption: "One agent, two links." },
+            { alt: "Terminal island showing the stack trace the agent read.", caption: "It reads the error from your terminal." },
+            { alt: "Agent conversation: the file edit, then the restarted server's output.", caption: "It edits the file, then checks the screen again." },
+          ],
+        },
+        {
+          id: "brief",
+          nav: "Morning brief",
+          need: "Every weekday at nine, give me a short brief on what changed in the projects I follow.",
+          sees: [
+            { who: "Agent", what: ["Web", "Note · Morning brief"] },
+            { who: "Alarm · weekdays 9:00", what: ["Agent"] },
+          ],
+          body: "At nine the alarm delivers its saved message to the agent, which searches and rewrites the note. You read the note, not the search trail. Reminders run while Asterism is open and the session is awake, so turn on Keep awake for the session.",
+          shots: [
+            { alt: "Canvas crop: Alarm linked to the Agent; Web and the Morning brief Note linked to the same Agent.", caption: "The alarm starts the agent. The note holds the result." },
+            { alt: "Alarm card set to weekdays at 9:00.", caption: "Weekdays at 9:00." },
+            { alt: "The Morning brief Note after this morning's run.", caption: "This morning's brief." },
+          ],
+        },
+        {
+          id: "research",
+          nav: "Parallel research",
+          need: "Answer one question from several sources without filling my main conversation with search results.",
+          sees: [
+            { who: "Lead agent", what: ["Subagent Pool"] },
+            { who: "Subagent Pool", what: ["Web", "Directory · ~/papers"] },
+          ],
+          body: "The lead sees only the pool, so it splits the question and combines the answers. Each task researches one part in its own context, using the Web and Directory linked to the pool, and sends back a report. The lead's conversation keeps the reports, not every page that was read.",
+          shots: [
+            { alt: "Canvas crop: Lead Agent linked to a Subagent Pool; Web and the ~/papers Directory linked to the pool.", caption: "The pool has the sources. The lead has the pool." },
+            { alt: "Subagent Pool island with three tasks running side by side.", caption: "Three questions, three contexts." },
+            { alt: "The lead's answer, built from the three reports.", caption: "The lead combines the reports." },
+          ],
+          origin: {
+            prefix: "Based on",
+            label: "Anthropic's multi-agent research system",
+            url: "https://www.anthropic.com/engineering/multi-agent-research-system",
+          },
+        },
+        {
+          id: "supervisor",
+          nav: "Goal supervisor",
+          need: "Keep a long migration moving, and call it done only when the tests pass.",
+          sees: [
+            { who: "Worker", what: ["Directory · ~/app", "Supervisor"] },
+            { who: "Supervisor", what: ["Worker", "Note · Goal", "Directory · ~/app"] },
+            { who: "Timer · every 30 min", what: ["Supervisor"] },
+          ],
+          body: "The worker does the migration. The supervisor has the goal note and the same directory, so it runs the tests itself instead of taking a \"done\" report at its word. Every half hour the timer wakes it: it asks for the next step, sends a failure back, or brings a blocker to you.",
+          shots: [
+            { alt: "Canvas crop: Timer linked to the Supervisor; Supervisor and Worker linked both ways; the Goal Note and the ~/app Directory.", caption: "Two agents, one goal, the same files." },
+            { alt: "Supervisor conversation rejecting a \"done\" report because two tests still fail.", caption: "\"Done\" is checked, not trusted." },
+            { alt: "Supervisor accepting the result after a passing test run.", caption: "Accepted on a passing run." },
+          ],
+          origin: {
+            prefix: "Stop condition from",
+            label: "Codex /goal",
+            url: "https://developers.openai.com/codex/use-cases/follow-goals",
+          },
+        },
+        {
+          id: "intake",
+          nav: "One list, many projects",
+          need: "Drop tasks into one list and have each picked up by the agent working on the right project.",
+          sees: [
+            { who: "Router", what: ["Todo List · Inbox", "Mesh · team"] },
+            { who: "Each project's worker", what: ["Its own Directory", "Mesh · team"] },
+            { who: "Todo List · Inbox", what: ["Router"] },
+            { who: "Mesh · team", what: ["Router", "Workers"] },
+          ],
+          body: "The router sees only the list and the Mesh channel, so its whole job is matching tasks to workers. Each worker, in its own session, sees its own project. A new task notifies the router, which passes it over the channel to the right worker, and the result comes back the same way. A worker is reachable while its session is awake.",
+          shots: [
+            { alt: "Canvas crop of the router session: the Inbox Todo List and the team Mesh linked to the Router.", caption: "The router sees the list and the channel." },
+            { alt: "Mesh card listing members from three sessions.", caption: "Workers in three sessions." },
+            { alt: "A worker session receiving a task from the router.", caption: "The task arrives where the work is." },
+          ],
+          origin: {
+            prefix: "Router and Worker split from",
+            label: "DeepSeek Harness, Exploring Super-agent Design",
+            url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
+          },
+        },
+      ],
+    },
     resources: {
       title: "Every capability is an object.",
-      body: "Place it on the canvas and link it to the agents that should use it.",
+      body: "Place it on the canvas and link it to the agents that need it.",
       items: [
         { icon: "bot", kind: "Agent", title: "Writer", meta: "Own context and role" },
         { icon: "folder", kind: "Directory", title: "~/asterism", meta: "Real files on disk" },
@@ -326,13 +459,13 @@ export const content: Record<Locale, Content> = {
       diagram: {
         builtinTitle: "builtin",
         builtinTag: "Bundled plugin",
-        builtinItems: ["Agents, Roles & Mesh", "Directory, Note, Terminal & Manual", "Subagents, Todo, Web & MCP"],
+        builtinItems: ["Agents, Roles & Mesh", "Directory, Note, Terminal & Manual", "Subagent Pool, Todo List, Web & MCP"],
         yoursTitle: "Your plugin",
         yoursTag: "Same boundary",
         yoursItems: ["Custom resources & tools", "Workbench cards & islands", "New execution paradigms"],
         sdkLayer: "@asterism-app/sdk  ·  @asterism-app/builtin-api",
         hostTitle: "Asterism Host",
-        hostItems: ["Sessions", "Link authorization", "History tree", "Native islands"],
+        hostItems: ["Sessions", "Link visibility", "History tree", "Native islands"],
       },
     },
     principles: [
@@ -375,7 +508,7 @@ export const content: Record<Locale, Content> = {
     htmlLang: "zh-CN",
     title: "Asterism — 智能体桌面工作环境",
     description:
-      "Asterism 把智能体、文件、终端和工具放在同一张桌面画布上。你可以决定每个智能体能访问哪些资源，让它们共用材料、分工协作。",
+      "Asterism 把智能体、文件、终端和工具放在同一张桌面画布上。把每个智能体连到任务需要的资源上，让它们共用材料、分工协作。",
     skipToContent: "跳至正文",
     nav: {
       source: "GitHub",
@@ -392,7 +525,7 @@ export const content: Record<Locale, Content> = {
       label: "Asterism 会话的动画演示",
       chapters: [
         { title: "工作台", body: "智能体、文件与工具同在一张画布。" },
-        { title: "链接", body: "连上才能访问，未链接的够不着。" },
+        { title: "链接", body: "连上的看得见、用得上，其余不进上下文。" },
         { title: "交接", body: "上下文各自独立，工作沿链接传递。" },
         { title: "历史", body: "从任意一轮分支，原路径完整保留。" },
       ],
@@ -429,7 +562,7 @@ export const content: Record<Locale, Content> = {
         role: "通用",
         noteTitle: "发布简报",
         noteHeading: "v0.2 简报",
-        noteLines: ["先讲基于链接的访问", "每项改动一行", "标出破坏性变更"],
+        noteLines: ["先讲连线即可见可用", "每项改动一行", "标出破坏性变更"],
         placeholder: "使用 @ 添加引用，Ctrl+K 打开命令面板。",
         saveDraft: "存入草稿",
         workingHint: "助手正在执行…",
@@ -481,7 +614,7 @@ export const content: Record<Locale, Content> = {
         {
           id: "compare",
           label: "对比",
-          prompt: "阅读 {url}。把 Asterism 和我目前用来与 AI 智能体协作的工具做对比（不清楚我用什么就先问我），维度包括：工作的组织方式、智能体如何获得文件与工具的访问、多智能体协作、历史记录、模型接入以及与各类服务商和中转的兼容性、数据存放位置，以及局限。关于 Asterism 只依据文章内容，文章没有涉及的就直说。请用中文回答。",
+          prompt: "阅读 {url}。把 Asterism 和我目前用来与 AI 智能体协作的工具做对比（不清楚我用什么就先问我），维度包括：工作的组织方式、智能体如何看到和使用文件与工具、多智能体协作、历史记录、模型接入以及与各类服务商和中转的兼容性、数据存放位置，以及局限。关于 Asterism 只依据文章内容，文章没有涉及的就直说。请用中文回答。",
           hint: "粘贴到任何 AI 助手，或已经了解你工作环境的编码智能体。",
         },
         {
@@ -489,6 +622,106 @@ export const content: Record<Locale, Content> = {
           label: "适合我吗",
           prompt: "阅读 {url}。先问我最多三个简短的问题，了解我用 AI 智能体做什么、怎么用，然后告诉我 Asterism 是否适合我、我的第一个会话会是什么样子，以及它的哪些局限可能和我有关。关于 Asterism 的一切都依据文章内容，文章没有涉及的就直说。请用中文回答。",
           hint: "粘贴到任何能读取网页的 AI 助手。",
+        },
+      ],
+    },
+    useCases: {
+      title: "按任务搭配。",
+      body: "每种搭配只把任务需要的东西连给智能体。看得见的就能用，其余的不占它的上下文。",
+      seesTitle: "谁看得见什么",
+      label: "用例",
+      previous: "上一个用例",
+      next: "下一个用例",
+      items: [
+        {
+          id: "terminal",
+          nav: "共用终端",
+          need: "开发服务器我已经跑起来了，帮我盯着，哪里报错就修哪里。",
+          sees: [{ who: "智能体", what: ["终端 · zsh", "目录 · ~/app"] }],
+          body: "智能体和你看的是同一个终端画面，也能直接输入，不用再另起一个服务器去对齐状态。目录给它代码。只连了这两样，它的上下文就是正在运行的程序和它的源码。",
+          shots: [
+            { alt: "画布局部：zsh 终端和 ~/app 目录都连到同一个智能体。", caption: "一个智能体，两条连线。" },
+            { alt: "终端分栏，显示智能体读到的报错堆栈。", caption: "从你的终端里读到报错。" },
+            { alt: "智能体对话：修改文件，随后是重启后的服务器输出。", caption: "改完文件，再看一眼终端。" },
+          ],
+        },
+        {
+          id: "brief",
+          nav: "每日简报",
+          need: "每个工作日早上九点，把我关注的项目有什么变化整理成一份简报。",
+          sees: [
+            { who: "智能体", what: ["网络检索", "笔记 · 晨间简报"] },
+            { who: "闹钟 · 工作日 9:00", what: ["智能体"] },
+          ],
+          body: "九点一到，闹钟把保存好的消息发给智能体，它去检索，然后重写笔记。你读的是笔记，不用翻检索过程。提醒要在 Asterism 开着、会话没有休眠时才会触发，所以给这个会话打开“保持唤醒”。",
+          shots: [
+            { alt: "画布局部：闹钟连到智能体，网络检索和“晨间简报”笔记也连到这个智能体。", caption: "闹钟叫醒智能体，结果写进笔记。" },
+            { alt: "闹钟卡片，设为工作日 9:00。", caption: "工作日 9:00。" },
+            { alt: "今天早上运行后的“晨间简报”笔记。", caption: "今天早上的简报。" },
+          ],
+        },
+        {
+          id: "research",
+          nav: "并行调研",
+          need: "从几个来源回答同一个问题，但别让检索结果塞满我的主对话。",
+          sees: [
+            { who: "主智能体", what: ["子代理池"] },
+            { who: "子代理池", what: ["网络检索", "目录 · ~/papers"] },
+          ],
+          body: "主智能体只看得见子代理池，所以它负责拆问题、合答案。每个子任务在自己的上下文里查一部分，用的是连给池子的网络检索和目录，最后交回一份报告。主对话里留下的是报告，不是读过的每一页。",
+          shots: [
+            { alt: "画布局部：主智能体连着子代理池，网络检索和 ~/papers 目录连到池子。", caption: "资料连给池子，池子连给主智能体。" },
+            { alt: "子代理池分栏，三个任务同时运行。", caption: "三个问题，三份上下文。" },
+            { alt: "主智能体根据三份报告给出的回答。", caption: "主智能体汇总报告。" },
+          ],
+          origin: {
+            prefix: "思路来自",
+            label: "Anthropic 的多智能体研究系统",
+            url: "https://www.anthropic.com/engineering/multi-agent-research-system",
+          },
+        },
+        {
+          id: "supervisor",
+          nav: "目标监督",
+          need: "让一次耗时很长的迁移持续推进，测试全过了才算完成。",
+          sees: [
+            { who: "执行者", what: ["目录 · ~/app", "监督者"] },
+            { who: "监督者", what: ["执行者", "笔记 · 目标", "目录 · ~/app"] },
+            { who: "定时器 · 每 30 分钟", what: ["监督者"] },
+          ],
+          body: "执行者做迁移。监督者看得见目标笔记和同一个目录，所以它自己跑测试，不只听一句“做完了”。定时器每半小时叫醒它一次：要么让执行者继续下一步，要么把失败退回去，遇到卡住的地方就交给你决定。",
+          shots: [
+            { alt: "画布局部：定时器连到监督者，监督者和执行者双向相连，还有“目标”笔记和 ~/app 目录。", caption: "两个智能体，一个目标，同一份文件。" },
+            { alt: "监督者对话：因为还有两个测试失败，退回了“已完成”的汇报。", caption: "“完成”要核实，不靠汇报。" },
+            { alt: "测试全部通过后，监督者接受结果。", caption: "测试通过才接受。" },
+          ],
+          origin: {
+            prefix: "停止条件参考",
+            label: "Codex /goal",
+            url: "https://developers.openai.com/codex/use-cases/follow-goals",
+          },
+        },
+        {
+          id: "intake",
+          nav: "一个清单，多个项目",
+          need: "任务都丢进一个清单，由负责对应项目的智能体各自接手。",
+          sees: [
+            { who: "路由", what: ["待办清单 · 收件箱", "助手网络 · team"] },
+            { who: "各项目的执行者", what: ["各自的目录", "助手网络 · team"] },
+            { who: "待办清单 · 收件箱", what: ["路由"] },
+            { who: "助手网络 · team", what: ["路由", "执行者们"] },
+          ],
+          body: "路由只看得见清单和助手网络频道，所以它只做一件事：把任务交给合适的执行者。每个执行者在自己的会话里，只看得见自己的项目。新任务会通知路由，路由通过频道转给对应的执行者，结果也从这条路回来。执行者所在的会话醒着，才能被找到。",
+          shots: [
+            { alt: "路由会话的画布局部：“收件箱”待办清单和 team 助手网络连到路由。", caption: "路由看得见清单和频道。" },
+            { alt: "助手网络卡片，列出来自三个会话的成员。", caption: "三个会话里的执行者。" },
+            { alt: "某个执行者的会话收到路由转来的任务。", caption: "任务送到干活的地方。" },
+          ],
+          origin: {
+            prefix: "路由与执行者的分工参考",
+            label: "DeepSeek Harness《Exploring Super-agent Design》",
+            url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
+          },
         },
       ],
     },
@@ -517,13 +750,13 @@ export const content: Record<Locale, Content> = {
       diagram: {
         builtinTitle: "builtin",
         builtinTag: "官方内置插件",
-        builtinItems: ["智能体、角色与 Mesh", "目录、笔记、终端与内置手册", "子智能体池、待办、Web 与 MCP"],
+        builtinItems: ["助手、角色与助手网络", "目录、笔记、终端与手册", "子代理池、待办清单、网络检索与 MCP"],
         yoursTitle: "你的插件",
         yoursTag: "对等扩展边界",
         yoursItems: ["自定义资源与操作工具", "工作台卡片与分栏视图", "新的执行与组织范式"],
         sdkLayer: "@asterism-app/sdk  ·  @asterism-app/builtin-api",
         hostTitle: "Asterism 宿主",
-        hostItems: ["会话管理", "链接授权边界", "历史树存储", "原生多栏视口"],
+        hostItems: ["会话管理", "链接可见性", "历史树存储", "原生多栏视口"],
       },
     },
     principles: [

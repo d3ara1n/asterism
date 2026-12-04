@@ -35,7 +35,7 @@ Start with one agent. When it helps to split the work, add another to the same s
 ## How it works
 
 - **Objects on one canvas** — A session keeps a piece of ongoing work together. Agents, files, notes, terminals, and external services live side by side as cards with focused island views for editing, inspection, and conversation.
-- **Explicit link authorization** — Directed links decide which resources an agent can see and operate on, and which agents can communicate. Unlinked objects stay out of that agent's context. Each request captures its links and configuration at request start.
+- **Visible means usable** — Directed links decide which resources each agent sees and which agents can talk to each other. What an agent sees, it can use, and nothing else enters its context. Linking only what a task needs keeps an agent focused and lets several agents be composed into one arrangement. Each request captures its links and configuration at request start.
 - **Branching history tree** — Asterism records session history in SQLite independently of any provider or agent framework. Browse past turns or continue from an earlier point to create a branch while preserving the original path.
 - **Paradigms are plugins** — The bundled `asterism.builtin` plugin holds no private host privileges. Resources, tools, workbench views, model presets, and new agent paradigms all load through the same public SDK.
 
@@ -76,7 +76,7 @@ After launching, configure a model provider in **Settings** (Anthropic, OpenAI, 
 - **Updates** — Checking for updates in **Settings** queries GitHub Releases and downloads installers on request.
 - **Error reporting** — On a fresh installation, basic reporting is on by default and can be declined at first launch or turned off in **Settings → About**. Reports sent to Sentry include the app version, generic error types, filtered app stack frames, and known crash reasons, not conversation or workspace contents, credentials, or memory dumps. Sentry can see the connection's IP address. **Native crash dumps** are a separate opt-in in **Settings → About**. They help diagnose crashes that stacks cannot explain and may contain sensitive data from memory, such as conversations or API keys. Turning off error reporting stops new uploads of both kinds.
 - **Feedback** — In **Settings → About**, choose **Write feedback** to report a bug or suggest an improvement. Only your message and any contact email you choose to provide for follow-up are sent to Sentry. No screenshots, logs, or conversation content are attached. Sending feedback does not require or enable crash reporting.
-- **Execution boundaries** — Resource links enforce model context and resource-tool authorization; they are not an operating-system sandbox. Shells, terminals, plugins, and MCP servers run with the current OS user's permissions. Branching history switches active session state without rolling back external files on disk.
+- **Execution boundaries** — Links shape what a model sees, and the runtime keeps tool calls consistent with that view. They are not a permission system or an operating-system sandbox. Shells, terminals, plugins, and MCP servers run with the current OS user's permissions. Branching history switches active session state without rolling back external files on disk.
 
 ## Plugins & packages
 
