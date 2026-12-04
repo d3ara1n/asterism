@@ -1,6 +1,7 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useState } from "react";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
+import { formatCount } from "@asterism-app/ui/format-count";
 import { Check, Download } from "lucide-react";
 import type { ModelParameterField, ModelParameters, ModelParameterUpdate } from "../../../shared/configuration";
 import { modelCatalogMessages as messages } from "../../../shared/model-catalog-messages";
@@ -28,10 +29,9 @@ const modalityLabels = {
 /** The applied catalog model: identity, notable facts, and fields left unchanged because the catalog lacks them. */
 function CatalogModelCard({ report: { model, parameters, unfilled } }: { report: ModelParameterUpdate }) {
   const i18n = useI18n();
-  const tokens = (count: number) => i18n.formatNumber(count, { notation: "compact", maximumFractionDigits: 1 });
   const facts = [
-    parameters.contextWindow && i18n.formatMessage(messages.context, { count: tokens(parameters.contextWindow) }),
-    parameters.generation.maxOutputTokens && i18n.formatMessage(messages.output, { count: tokens(parameters.generation.maxOutputTokens) }),
+    parameters.contextWindow && i18n.formatMessage(messages.context, { count: formatCount(parameters.contextWindow) }),
+    parameters.generation.maxOutputTokens && i18n.formatMessage(messages.output, { count: formatCount(parameters.generation.maxOutputTokens) }),
     parameters.capabilities.reasoning && i18n.text(providersMessages.reasoning),
     parameters.capabilities.tools && i18n.text(providersMessages.toolCalls),
     model.inputModalities.length > 1 && model.inputModalities.map(modality => i18n.text(modalityLabels[modality])).join(" · "),

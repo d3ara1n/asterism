@@ -6,11 +6,11 @@ it("counts code points across detail blocks without adding characters for their 
   expect(characterCount(["中😀a", "", "\nb"])).toBe(5);
 });
 
-// Read-only token/character counts use decimal k/M/G/T, with symbols independent of the UI language.
-describe("Engineering abbreviations for read-only counts", () => {
-  it("leaves values below one thousand unabbreviated and uses fixed engineering symbols for larger values", () => {
+// Read-only token/character counts use English compact K/M/B/T, with symbols independent of the UI language.
+describe("Compact abbreviations for read-only counts", () => {
+  it("leaves values below one thousand unabbreviated and uses fixed English compact symbols for larger values", () => {
     expect([0, 999, 1_000, 128_000, 1_000_000, 1_000_000_000, 1_000_000_000_000].map(value => formatCount(value)))
-      .toEqual(["0", "999", "1k", "128k", "1M", "1G", "1T"]);
+      .toEqual(["0", "999", "1K", "128K", "1M", "1B", "1T"]);
   });
 
   it("retains at most one decimal place and lets the formatter advance the magnitude when rounding carries", () => {
@@ -19,8 +19,8 @@ describe("Engineering abbreviations for read-only counts", () => {
   });
 
   it("preserves the direction of diagnostic deltas and omits the plus sign for zero", () => {
-    expect(formatCount(1_200, "exceptZero")).toBe("+1.2k");
-    expect(formatCount(-1_200, "exceptZero")).toBe("-1.2k");
+    expect(formatCount(1_200, "exceptZero")).toBe("+1.2K");
+    expect(formatCount(-1_200, "exceptZero")).toBe("-1.2K");
     expect(formatCount(0, "exceptZero")).toBe("0");
   });
 });

@@ -11,7 +11,7 @@ export function formatMoney(i18n: I18n, amount: number): string {
   const options = { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 8 } as const;
   return amount > 0 && amount < 0.00000001 ? `< ${i18n.formatNumber(0.00000001, options)}` : i18n.formatNumber(amount, options);
 }
-/** Token bases use consistent engineering abbreviations; other billing units retain their original numeric scale. */
+/** Token bases use the shared compact count abbreviations; other billing units retain their original numeric scale. */
 export function formatQuantity(i18n: I18n, value: number, unit: UnitPrice["unit"]): string {
   return unit === "token" ? formatCount(value) : i18n.formatNumber(value);
 }
