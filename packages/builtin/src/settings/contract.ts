@@ -13,8 +13,10 @@ export type SavedText = z.infer<typeof savedTextSchema>;
 
 export const settingsMessages = builtin.messages("en", defineMessages({
   streaming: { id: "settings.streaming", defaultMessage: "Streaming previews" },
-  streamingSummary: { id: "settings.streamingSummary", defaultMessage: "Control how streaming tool content expands and collapses" },
-  reset: { id: "settings.reset", defaultMessage: "Restore defaults" },
+  toolCallView: { id: "settings.toolCallView", defaultMessage: "Tool call view" },
+  toolCallViewSummary: { id: "settings.toolCallViewSummary", defaultMessage: "Choose which details appear in tool calls and how streaming previews behave" },
+  visibleContent: { id: "settings.visibleContent", defaultMessage: "Visible content" },
+  callDetails: { id: "settings.callDetails", defaultMessage: "Call details" },
   loading: { id: "settings.loading", defaultMessage: "Loading settings…" },
   invalid: { id: "settings.invalid", defaultMessage: "Saved settings could not be read. Default values are shown." },
   saveFailed: { id: "settings.saveFailed", defaultMessage: "Settings could not be saved. Try again." },
@@ -30,7 +32,8 @@ export const settingsMessages = builtin.messages("en", defineMessages({
 
 /** Managed configuration for the built-in plugin; page layout is independent of the storage contract. */
 export const BuiltinSettings = builtin.config(z.object({
+  showCallDetails: z.boolean().default(true),
   autoExpand: z.boolean().default(true), autoCollapse: z.boolean().default(true),
   paradigm: paradigmConfigurationSchema.default(defaultParadigmConfiguration),
   savedText: z.array(savedTextSchema).default([]),
-}), { autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });
+}), { showCallDetails: true, autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });

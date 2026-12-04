@@ -5,7 +5,7 @@ import { TextCursorInput, Wrench } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
 import { JsonView } from "@asterism-app/ui/json-view";
-import { DefaultToolHeader, DefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject } from "@asterism-app/ui/tool-content";
+import { DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { StatusIcon, StatusLabel } from "@asterism-app/ui/ui/status";
 import { isToolError, toolOutcomeLabels, toolOutcomeTone } from "@asterism-app/ui/tool-outcome";
@@ -28,11 +28,10 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
   const state = toolCallState(node);
   const preferences = useRendererConfig(BuiltinSettings);
   const filling = state.phase === "input";
-  const view = tools.resolve(state.props);
+  const view = tools.resolve({ ...state.props, showCallDetails: preferences.showCallDetails });
   const freeform = view.props.kind === "freeform" ? view.props.text : null;
   const subject = useToolResourceSubject(view.props.invocation.resource);
-  const fallbackPreview = filling && freeform !== null && freeform.length > 0 && view.body == null;
-  const hasInputBody = filling && (view.body != null || fallbackPreview);
+  const fallbackPreview = filling && freeform !== null && freeform.length > 0 && view.body === undefined;
   const stage = filling ? "input" : state.phase === "executing" ? "output" : null;
   const disclosure = useStreamingDisclosure(viewStateKeys.disclosure, stage,
     (view.streaming === true && view.body != null) || fallbackPreview, preferences, view.attention === true && view.body != null);
@@ -59,15 +58,17 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     {status && settled && <StatusLabel tone={toolOutcomeTone(settled)} className="shrink-0 type-caption">{status}</StatusLabel>}
     {state.phase === "settled" && settled === "succeeded" && <span className="sr-only">{i18n.text(toolOutcomeLabels.succeeded)}</span>}
   </>;
+  const showDetails = preferences.showCallDetails && view.details !== false && (state.phase === "settled" || state.phase === "incomplete");
+  const body = view.body !== undefined ? view.body : fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>
+    <JsonView value={toolTextTail(freeform)} scrollable={false} />
+  </StreamingScrollArea> : !filling && state.phase !== "incomplete" && hasDefaultToolBody(result) ? <DefaultToolBody {...view.props} /> : null;
+  const hasNotice = settled !== null && settled !== "succeeded";
   return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={toolError ? "failed" : undefined}
-    expandable={!filling || hasInputBody} noticeAt={noticeAt} attention={attention}>
-    <div className="flex flex-col gap-3 [--code-font-size:var(--text-xs)]">
-      <ToolOutcomeNotice result={result} />
-      {view.body ?? (fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>
-        <JsonView value={toolTextTail(freeform)} scrollable={false} />
-      </StreamingScrollArea> : !filling && state.phase !== "incomplete" && <DefaultToolBody {...view.props} />)}
-      {view.details !== false && (state.phase === "settled" || state.phase === "incomplete") && <ToolCallDetails node={node} />}
-    </div>
+    expandable={body != null || hasNotice || showDetails} noticeAt={noticeAt} attention={attention}
+    contentClassName="flex flex-col gap-3 empty:p-0 [--code-font-size:var(--text-xs)]">
+    {hasNotice && <ToolOutcomeNotice result={result} />}
+    {body}
+    {showDetails && <ToolCallDetails node={node} />}
   </Disclosure>;
 }
 

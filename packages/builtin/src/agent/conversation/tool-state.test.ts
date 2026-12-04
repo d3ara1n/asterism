@@ -18,6 +18,22 @@ const live: Extract<ModelLiveBlock, { kind: "toolcall" }> = {
 const data = { path: "src", entries: [{ name: "main.ts", type: "file" as const }], truncated: false };
 
 describe("Tool call display projection", () => {
+  it("hides script-only details without suppressing child calls or live input previews", () => {
+    const registry = new ViewRegistry([]);
+    const props = { name: "resource_script", invocation: {}, target: null, args: { code: "return 0" }, showCallDetails: false };
+    const data = { calls: [], logs: ["progress"], value: 0 };
+    const result = { kind: "succeeded" as const, data };
+    expect(resolveToolView({ ...props, phase: "settled", result }, registry)).toMatchObject({ body: null, details: false });
+    const visible = resolveToolView({ ...props, showCallDetails: true, phase: "settled", result }, registry);
+    expect(visible.details).toBe(false);
+    expect(visible.body).toBeTruthy();
+    const running = { kind: "running" as const, data };
+    expect(resolveToolView({ ...props, phase: "executing", result: running }, registry).streaming).toBe(false);
+    expect(resolveToolView({ ...props, phase: "executing", result: { ...running, data: { ...data,
+      calls: [{ id: "s/1", name: "read", kind: "running" }] } } }, registry).streaming).toBe(true);
+    expect(resolveToolView({ ...props, phase: "input", result: null }, registry).streaming).toBe(true);
+  });
+
   it.each(["__proto__", "toString"])("Unknown top-level entry %s uses the default view during both input filling and finalization", name => {
     const props: ToolRenderProps = { phase: "settled", name, args: {}, target: null, invocation: {},
       result: { kind: "rejected", data: null, error: { code: "operation_unavailable", message: "Unavailable." } } };

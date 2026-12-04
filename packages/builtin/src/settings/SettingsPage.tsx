@@ -1,4 +1,4 @@
-import { Bot, Cpu, TextSelect, MessageSquare } from "lucide-react";
+import { Bot, Cpu, PanelsTopLeft, MessageSquare } from "lucide-react";
 import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
 import { Item, ItemContent, ItemTitle, ItemActions, ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
@@ -16,31 +16,34 @@ import { savedTextMessages } from "../messages/saved-text";
 import { SavedTextSettings } from "../saved-text/SavedTextSettings";
 
 /** Each page changes only its own configuration; services remain independent of the mounted page. */
-function StreamingSettingsPage() {
+function ToolCallSettingsPage() {
   const i18n = useI18n();
   const config = useRendererConfiguration(BuiltinSettings);
   const { run: save, busy, error } = useSettingsAction(messages.saveFailed);
-  const reset = () => config.save({ ...config.value, autoExpand: true, autoCollapse: true });
-  const row = (key: "autoExpand" | "autoCollapse", label: UiText) => <Item key={key}>
+  const row = (key: "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText) => <Item key={key}>
     <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle></ItemContent>
     <ItemActions><Switch checked={config.value[key]} disabled={busy || !config.ready} aria-label={i18n.text(label)}
       onCheckedChange={checked => { void save(() => config.save({ ...config.value, [key]: checked })); }} /></ItemActions>
   </Item>;
   return <div className="flex flex-col gap-6">
-    <div className="flex justify-end">
-      <Button variant="outline" size="sm" disabled={busy || !config.ready} onClick={() => { void save(reset); }}>{busy && <Spinner />}{i18n.text(messages.reset)}</Button>
-    </div>
+    <section className="space-y-2">
+      <h3 className="type-section">{i18n.text(messages.visibleContent)}</h3>
+      <ItemGroup className="surface-group">{row("showCallDetails", messages.callDetails)}</ItemGroup>
+    </section>
+    <section className="space-y-2">
+      <h3 className="type-section">{i18n.text(messages.streaming)}</h3>
+      <ItemGroup className="surface-group">{row("autoExpand", messages.autoExpand)}<ItemSeparator />{row("autoCollapse", messages.autoCollapse)}</ItemGroup>
+    </section>
     {(error || config.error) && <Alert variant="destructive"><AlertDescription>{i18n.text(error ?? config.error!)}
       <Button variant="outline" size="sm" disabled={busy} onClick={() => { void save(config.refresh); }}>{i18n.text(messages.retry)}</Button>
     </AlertDescription></Alert>}
     {config.status === "invalid" && <Alert><AlertDescription>{i18n.text(messages.invalid)}</AlertDescription></Alert>}
     {!config.ready && !config.error && <p className="type-caption flex items-center gap-2"><Spinner />{i18n.text(messages.loading)}</p>}
-    <ItemGroup className="surface-group">{row("autoExpand", messages.autoExpand)}<ItemSeparator />{row("autoCollapse", messages.autoCollapse)}</ItemGroup>
   </div>;
 }
 export const builtinSettingsPages: readonly PluginSettingsPage[] = [
   { id: "roles", title: rolesMessages.title, summary: rolesMessages.overviewSummary, icon: Cpu, Body: RolesSettings },
   { id: "agents", title: agentsMessages.agents, summary: agentsMessages.overviewSummary, icon: Bot, Body: AgentsSettings },
-  { id: "streaming", title: messages.streaming, summary: messages.streamingSummary, icon: TextSelect, Body: StreamingSettingsPage },
+  { id: "streaming", title: messages.toolCallView, summary: messages.toolCallViewSummary, icon: PanelsTopLeft, Body: ToolCallSettingsPage },
   { id: "saved-text", title: savedTextMessages.title, summary: savedTextMessages.summary, icon: MessageSquare, Body: SavedTextSettings },
 ];

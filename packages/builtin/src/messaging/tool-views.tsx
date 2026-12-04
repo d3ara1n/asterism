@@ -25,7 +25,6 @@ import { chatFiles, chatTexts, kindIcon, relativeTime, statusLabel, statusTone }
 import { groupTimeline } from "./timeline";
 
 /** Passed as a component so a bodiless phase does not fall back to the default JSON body. */
-const noBody = () => null;
 
 function Note({ children }: { children: string }) {
   return <p className="type-caption">{children}</p>;
@@ -221,25 +220,25 @@ export const messagingToolRenderers = [
   toolRenderer(ConversationsList, {
     label: messages.conversations, icon: <List className="size-3.5" />,
     input: { headerRenderer: ListHeader },
-    execution: { headerRenderer: ListHeader, bodyRenderer: noBody },
+    execution: { headerRenderer: ListHeader, bodyRenderer: null },
     result: { headerRenderer: ListHeader, bodyRenderer: ListBody },
   }),
   toolRenderer(ConversationsSubscribe, {
     label: messages.notification, icon: <Bell className="size-3.5" />,
     input: { headerRenderer: SubscribeHeader },
-    execution: { headerRenderer: SubscribeHeader, bodyRenderer: noBody },
-    result: { headerRenderer: SubscribeHeader, bodyRenderer: noBody },
+    execution: { headerRenderer: SubscribeHeader, bodyRenderer: null },
+    result: { headerRenderer: SubscribeHeader, bodyRenderer: null },
   }),
   toolRenderer(ChatRead, {
     label: messages.read, icon: <MessageSquare className="size-3.5" />,
     input: { headerRenderer: ReadHeader },
-    execution: { headerRenderer: ReadHeader, bodyRenderer: noBody },
+    execution: { headerRenderer: ReadHeader, bodyRenderer: null },
     result: { headerRenderer: ReadHeader, bodyRenderer: ReadBody },
   }),
   toolRenderer(ChatSee, {
     label: mediaMessages.preview, icon: <Eye className="size-3.5" />,
     input: { headerRenderer: SeeHeader },
-    execution: { headerRenderer: SeeHeader, bodyRenderer: noBody },
+    execution: { headerRenderer: SeeHeader, bodyRenderer: null },
     result: { headerRenderer: SeeHeader, bodyRenderer: SeeBody },
   }),
   toolRenderer(ChatSend, {

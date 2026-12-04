@@ -7,6 +7,8 @@ import { reference, type ContractReference, type DataContract } from "./presenta
 import type { ToolCompletion, ToolInvocationInfo, ToolResult } from "./tool-result.ts";
 
 interface ToolIdentityProps {
+  /** Conversation presentation preference, also used by renderers that replace the raw details. Defaults to true. */
+  showCallDetails?: boolean;
   name: string;
   invocation: ToolInvocationInfo;
 }
@@ -49,7 +51,10 @@ export type AnyToolRenderProps = ToolRenderProps | FreeformToolRenderProps;
 /** All three states use the same two independently optional entry points; the same declaration can be reused across phases. */
 export interface ToolPhaseView<P> {
   headerRenderer?: ComponentType<P>;
-  bodyRenderer?: ComponentType<P>;
+  /** Omitted uses the default body; null explicitly renders no body. */
+  bodyRenderer?: ComponentType<P> | null;
+  /** Pure presence check for conditional bodies. An absent body leaves no disclosure or fallback of its own. */
+  hasBody?: (props: P) => boolean;
 }
 /** Input and execution views declare previewable content; bodyRenderer still owns the body layout. */
 export interface ToolStreamingPhaseView<P> extends ToolPhaseView<P> {
@@ -82,6 +87,7 @@ export interface ToolView {
   icon?: ReactNode;
   details?: boolean;
   header?: ReactNode;
+  /** Undefined allows the default body; null suppresses it. */
   body?: ReactNode;
   /** Bodies in input or execution phases may participate in streaming preview expansion and collapse; false means no match this time, and phase completion is determined by the call lifecycle. */
   streaming?: boolean;
@@ -89,6 +95,8 @@ export interface ToolView {
   attention?: boolean;
 }
 export interface ToolRenderer {
+  /** Raw-detail policy also applies when the renderer cannot decode a historical result. */
+  details?: boolean;
   contract: ContractReference;
   /** Display name of the tool, readable without rendering a call. */
   label?: UiText;
@@ -100,13 +108,15 @@ export interface ToolRenderer {
 function render<P extends { phase: ToolRenderProps["phase"] }>(
   definition: Pick<ToolView, "label" | "icon" | "details">, view: ToolExecutionPhaseView<P> | undefined, props: P,
 ): ToolView {
+  const Body = view?.bodyRenderer;
+  const body = Body ? (view?.hasBody?.(props) !== false ? createElement(Body, props) : null) : Body;
   return {
     label: definition.label, icon: definition.icon, details: definition.details,
     header: view?.headerRenderer ? createElement(view.headerRenderer, props) : undefined,
-    body: view?.bodyRenderer ? createElement(view.bodyRenderer, props) : undefined,
+    body,
     streaming: (props.phase === "input" || props.phase === "executing")
-      && !!view?.bodyRenderer && (view.streaming?.(props) ?? false),
-    attention: props.phase === "executing" && !!view?.bodyRenderer && (view.attention?.(props) ?? false),
+      && body != null && (view?.streaming?.(props) ?? false),
+    attention: props.phase === "executing" && body != null && (view?.attention?.(props) ?? false),
   };
 }
 
@@ -130,7 +140,7 @@ export function toolRenderer<D extends Json, T extends Json, A extends Json>(
   if (isFreeform(contract)) {
     const view = definition as FreeformToolRendererDefinition<D>;
     const schema = "resultSchema" in contract ? contract.resultSchema : contract.schema;
-    return { contract: reference(contract), label: view.label, icon: view.icon, resolve(props) {
+    return { contract: reference(contract), label: view.label, icon: view.icon, details: view.details, resolve(props) {
       if (props.kind !== "freeform") return null;
       if (props.phase === "input") return view.input ? render(view, view.input, props) : null;
       const data = decodeData(schema, props.result?.data);
@@ -140,7 +150,7 @@ export function toolRenderer<D extends Json, T extends Json, A extends Json>(
     } };
   }
   const view = definition as ToolRendererDefinition<D, T, A>;
-  return { contract: reference(contract), label: view.label, icon: view.icon, resolve(props) {
+  return { contract: reference(contract), label: view.label, icon: view.icon, details: view.details, resolve(props) {
     if (props.kind === "freeform") return null;
     if (props.phase === "input") return view.input ? render(view, view.input, props) : null;
     const data = decodeData(contract.schema, props.result?.data);

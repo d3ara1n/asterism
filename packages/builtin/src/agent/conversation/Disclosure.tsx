@@ -18,12 +18,13 @@ export function BlockStateLine({ state, outset }: { state: BlockLine | "incident
  * The caller owns state, and outer padding does not shrink the clickable title area. Attention draws the ring-tone line while the
  * block waits for the user; it replaces no other line, since a block that waits is executing and carries none.
  */
-export function Disclosure({ header, children, open, onOpenChange, expandable = true, line, tone, noticeAt, attention = false }: {
+export function Disclosure({ header, children, open, onOpenChange, expandable = true, contentClassName = "space-y-3", line, tone, noticeAt, attention = false }: {
   header: ReactNode;
   children: ReactNode;
   open: boolean;
   onOpenChange(open: boolean): void;
   expandable?: boolean;
+  contentClassName?: string;
   line?: BlockLine;
   tone?: "failed";
   noticeAt?: number;
@@ -42,7 +43,7 @@ export function Disclosure({ header, children, open, onOpenChange, expandable = 
           <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")} />
         </Button>
       </CollapsibleTrigger> : <div className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium">{header}</div>}
-      <CollapsibleContent className="space-y-3 px-3 pt-1 pb-3">{children}</CollapsibleContent>
+      {expandable && <CollapsibleContent className={cn("px-3 pt-1 pb-3", contentClassName)}>{children}</CollapsibleContent>}
     </div>
   </Collapsible>;
 }

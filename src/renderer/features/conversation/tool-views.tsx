@@ -187,7 +187,7 @@ const fixedTools = new Map<string, { preparation: UiText; renderer: ToolRenderer
 function fixed(renderer: ToolRenderer, props: ToolRenderProps): ResolvedToolView {
   const identity = props.invocation.implementation;
   const view = !identity || identity.id === renderer.contract.id ? renderer.resolve(props) : null;
-  return { label: renderer.label, icon: renderer.icon, ...view, props };
+  return { label: renderer.label, icon: renderer.icon, details: renderer.details, ...view, props };
 }
 /** An implementation still owns the call's label and icon if its renderer declines invalid arguments. */
 function registeredTool(props: AnyToolRenderProps, registry: ViewRegistry): ResolvedToolView {

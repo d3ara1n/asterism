@@ -127,30 +127,41 @@ function ScriptLogs({ logs }: { logs: readonly string[] }) {
   </ol>;
 }
 
-function Body(props: Props) {
+function hasScriptDetails(props: Props): boolean {
+  return props.showCallDetails !== false && (scriptCode(props.args).length > 0 || (props.result?.data?.logs.length ?? 0) > 0
+    || (props.phase === "settled" && props.result.data?.value !== undefined));
+}
+
+function ScriptDetails(props: Props) {
   const i18n = useI18n();
   const code = scriptCode(props.args);
   const logs = props.result?.data?.logs;
   const logText = useMemo(() => logs?.map(entry => jsonViewText(entry)) ?? [], [logs]);
-  if (props.phase === "input") return code ? <StreamingPreview><CodeText contents={code} language={language} lineNumbers overflow="wrap" /></StreamingPreview> : null;
   const value = props.phase === "settled" ? props.result.data?.value : undefined;
-  return <div className="flex flex-col gap-3">
-    <CallList calls={scriptCalls(props)} settled={props.phase === "settled"} />
-    {(code || logText.length > 0 || value !== undefined) && <ToolDetailsSwitcher stateKey="asterism/resource-script-details" items={[
-      ...(code ? [{ value: "code", label: i18n.text(messages.toolScriptCode), text: code,
-        render: () => props.phase === "settled" ? <ResultScriptCode code={code} />
-          : <CodeText contents={code} language={language} lineNumbers overflow="wrap" /> }] : []),
-      ...(logText.length > 0 ? [{ value: "logs", label: i18n.text(messages.toolScriptLogs), text: logText,
-        render: () => <ScriptLogs logs={logText} /> }] : []),
-      ...(value !== undefined ? [{ value: "result", label: i18n.text(messages.toolScriptValue), text: jsonViewText(value) }] : []),
-    ]} />}
-  </div>;
+  return <ToolDetailsSwitcher stateKey="asterism/resource-script-details" items={[
+    ...(code ? [{ value: "code", label: i18n.text(messages.toolScriptCode), text: code,
+      render: () => props.phase === "settled" ? <ResultScriptCode code={code} />
+        : <CodeText contents={code} language={language} lineNumbers overflow="wrap" /> }] : []),
+    ...(logText.length > 0 ? [{ value: "logs", label: i18n.text(messages.toolScriptLogs), text: logText,
+      render: () => <ScriptLogs logs={logText} /> }] : []),
+    ...(value !== undefined ? [{ value: "result", label: i18n.text(messages.toolScriptValue), text: jsonViewText(value) }] : []),
+  ]} />;
 }
 
+function Body(props: Props) {
+  return <>
+    <CallList calls={scriptCalls(props)} settled={props.phase === "settled"} />
+    {hasScriptDetails(props) && <ScriptDetails {...props} />}
+  </>;
+}
+const scriptBody = { headerRenderer: Header, bodyRenderer: Body,
+  hasBody: (props: Props) => scriptCalls(props).length > 0 || hasScriptDetails(props) };
+const hasPreview = (props: Props) => scriptCode(props.args).length > 0;
 /** Calls, logs, return value, and source replace the shell's raw argument and result details. */
 export const scriptToolRenderer = toolRenderer(ResourceScriptResult, {
   label: messages.toolResourceScript, icon: <Waypoints className="size-3.5" />, details: false,
-  input: { headerRenderer: Header, bodyRenderer: Body, streaming: props => scriptCode(props.args).length > 0 },
-  execution: { headerRenderer: Header, bodyRenderer: Body, streaming: props => scriptCalls(props).length > 0 || (props.result?.data?.logs.length ?? 0) > 0 },
-  result: { headerRenderer: Header, bodyRenderer: Body },
+  input: { headerRenderer: Header, hasBody: hasPreview, streaming: hasPreview,
+    bodyRenderer: props => <StreamingPreview><CodeText contents={scriptCode(props.args)} language={language} lineNumbers overflow="wrap" /></StreamingPreview> },
+  execution: { ...scriptBody, streaming: props => scriptCalls(props).length > 0 || (props.showCallDetails !== false && (props.result?.data?.logs.length ?? 0) > 0) },
+  result: scriptBody,
 });
