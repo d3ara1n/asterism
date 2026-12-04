@@ -6,9 +6,10 @@ import { diagnosticMessages } from "../../messages/diagnostics";
 import { performanceMessages } from "../../messages/performance";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import { conversationMessages } from "../../messages/conversation";
-import { percent, Stat, Stats } from "../panel-kit";
+import { percent, Stat, Stats, Swatch } from "../panel-kit";
 import { rateKeys, tokensPerSecond } from "../diagnostics/performance";
 import { formatDuration } from "../diagnostics/format";
+import { CacheMeter, cacheFills } from "./CacheMeter";
 import { MetricCard } from "./MetricCard";
 import { usageFields, type TurnMetricsData } from "./turn-metrics";
 
@@ -22,7 +23,11 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
   const title = i18n.text(messages.turn);
   const coverage = (reported: number) => reported < metrics.count
     ? i18n.formatMessage(messages.coverage, { count: reported, total: metrics.count }) : undefined;
-  const hit = metrics.cache ? percent(i18n, metrics.cache.read, metrics.cache.input, 1) : "—";
+  const cache = metrics.cache;
+  const hit = cache ? percent(i18n, cache.read, cache.input, 1) : "—";
+  // Usage labels double as the meter legend for the segments it draws.
+  const swatch = (field: typeof usageFields[number]) => cache && (field === "cacheRead" || field === "cacheWrite" && cache.write !== null)
+    ? <Swatch className={cacheFills[field]} /> : null;
   const output = metrics.performance.rates.output;
   const speed = throughput(i18n, tokensPerSecond(output));
   const header = <div className="flex items-baseline justify-between gap-3">
@@ -34,15 +39,14 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
     <MetricCard label={`${title} · ${i18n.text(messages.cache)}`} icon={<DatabaseZap />} value={hit}>
       {header}
       <Stats>
-        <Stat label={i18n.text(diagnosticMessages.cacheHit)} value={hit} caption={coverage(metrics.cache?.count ?? 0)} />
+        <Stat label={i18n.text(diagnosticMessages.cacheHit)} value={hit} caption={coverage(cache?.count ?? 0)} />
         <Stat label={i18n.text(diagnosticMessages.requests)} value={i18n.formatNumber(metrics.count)} />
       </Stats>
+      {cache && <CacheMeter read={cache.read} write={cache.write} input={cache.input} />}
       <Separator />
-      <Stats>{usageFields.map(field => <Stat key={field} label={i18n.text(diagnosticMessages[field])}
+      <Stats>{usageFields.map(field => <Stat key={field}
+        label={<span className="flex items-center gap-1.5">{swatch(field)}{i18n.text(diagnosticMessages[field])}</span>}
         value={count(metrics.usage[field].value)} caption={coverage(metrics.usage[field].count)} />)}</Stats>
-      {metrics.cache && <p className="type-caption tabular-nums">{i18n.formatMessage(messages.cacheBasis, {
-        read: formatCount(metrics.cache.read), input: formatCount(metrics.cache.input),
-      })}</p>}
     </MetricCard>
     <MetricCard label={`${title} · ${i18n.text(messages.throughput)}`} icon={<Gauge />} value={speed}>
       {header}

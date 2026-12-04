@@ -50,10 +50,21 @@ describe("Per-turn conversation measurements", () => {
     expect(turns.map(turn => turn.inputId)).toEqual(["old-user", "u"]);
     const metrics = turns[1]!.metrics;
     expect(metrics.count).toBe(2);
-    expect(metrics.cache).toEqual({ read: 320, input: 400, count: 2 });
+    expect(metrics.cache).toEqual({ read: 320, input: 400, write: 0, count: 2 });
     expect(metrics.usage.input).toEqual({ value: 400, count: 2 });
     expect(metrics.usage.output).toEqual({ value: 100, count: 2 });
     expect(tokensPerSecond(metrics.performance.rates.output)).toBeCloseTo(100 / 3);
+  });
+
+  // Cache writes are drawn as a share of the same input total; summing writes from only some requests would understate that share.
+  it("Reports cache writes only when every request counted for the hit rate reports them", () => {
+    const withWrite = (write: number | null) => { const value = completion(100, 10, 40, 1000); return { ...value, usage: { ...value.usage, cacheWrite: write } }; };
+    const turn = (writes: (number | null)[]) => turnMetrics(records([
+      node("u", null, message("a", "Work")),
+      ...writes.map((write, index) => node(`r${index}`, index ? `r${index - 1}` : "u", text("a", `r${index}`, 0, "Step", { completion: withWrite(write) }))),
+    ]), "a")[0]!.metrics.cache;
+    expect(turn([30, 20])).toEqual({ read: 80, input: 200, write: 50, count: 2 });
+    expect(turn([30, null])).toEqual({ read: 80, input: 200, write: null, count: 2 });
   });
 
   // Incomplete requests may lack usage; the known portion must indicate how many requests it covers, without treating missing values as zero.

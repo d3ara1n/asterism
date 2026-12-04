@@ -124,7 +124,7 @@ describe("Shared model names", () => {
 });
 
 const rate = (tokens: number, durationMs: number, count = 1) => ({ tokens, durationMs, count });
-const reply = (metrics: { cache?: { read: number; input: number; count: number } | null; durationMs?: number; timed?: number; output?: ReturnType<typeof rate> }): ShareMessage => ({
+const reply = (metrics: { cache?: { read: number; input: number; write: number | null; count: number } | null; durationMs?: number; timed?: number; output?: ReturnType<typeof rate> }): ShareMessage => ({
   ...item("r"), createdAt: "2026-10-10T10:00:00Z", reply: {
     model: { model: "p/m", modelScope: null },
     metrics: {
@@ -139,7 +139,7 @@ const all = new Set(shareDetailKinds);
 
 describe("Shared message details", () => {
   it("lists reply details in order and omits values that were not measured", () => {
-    const measured = reply({ cache: { read: 90, input: 100, count: 1 }, durationMs: 2000, timed: 1, output: rate(100, 2000) });
+    const measured = reply({ cache: { read: 90, input: 100, write: null, count: 1 }, durationMs: 2000, timed: 1, output: rate(100, 2000) });
     expect(shareDetails(measured, all, [configured("p", "m", "Model")])).toEqual([
       { kind: "time", at: "2026-10-10T10:00:00Z" }, { kind: "model", name: "Model" },
       { kind: "cache", read: 90, input: 100 }, { kind: "speed", tokensPerSecond: 50 }, { kind: "duration", ms: 2000 },
@@ -148,7 +148,7 @@ describe("Shared message details", () => {
   });
 
   it("omits hidden kinds, and gives inputs only their time", () => {
-    const measured = reply({ cache: { read: 90, input: 100, count: 1 }, durationMs: 2000, timed: 1, output: rate(100, 2000) });
+    const measured = reply({ cache: { read: 90, input: 100, write: null, count: 1 }, durationMs: 2000, timed: 1, output: rate(100, 2000) });
     expect(shareDetails(measured, new Set(["model", "duration"] as const), []).map(detail => detail.kind)).toEqual(["model", "duration"]);
     const input = { ...item("u"), sender: { kind: "user" as const }, createdAt: "2026-10-10T10:00:00Z" };
     expect(shareDetails(input, all, []).map(detail => detail.kind)).toEqual(["time"]);

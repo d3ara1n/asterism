@@ -1,12 +1,18 @@
 import type { DiagnosticRequest } from "./history.ts";
 
-/** Hit-rate numerator and denominator use the same conversation requests with complete reports, excluding compression material. */
+/** Hit-rate numerator and denominator use the same conversation requests with complete reports, excluding compression material.
+ * Cache writes share that basis and are known only when every counted request reports them. */
 export function cacheUsage(requests: readonly DiagnosticRequest[]) {
-  const reported = requests.filter(request => request.kind === "response"
-    && request.completion?.usage?.input != null && request.completion.usage.cacheRead != null);
+  const reported = requests.flatMap(request => {
+    const usage = request.kind === "response" ? request.completion?.usage : null;
+    return usage?.input != null && usage.cacheRead != null ? [{ input: usage.input, read: usage.cacheRead, write: usage.cacheWrite }] : [];
+  });
+  const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+  const writes = reported.flatMap(usage => usage.write == null ? [] : [usage.write]);
   return reported.length ? {
-    read: reported.reduce((sum, request) => sum + request.completion!.usage!.cacheRead!, 0),
-    input: reported.reduce((sum, request) => sum + request.completion!.usage!.input!, 0),
+    read: sum(reported.map(usage => usage.read)),
+    input: sum(reported.map(usage => usage.input)),
+    write: writes.length === reported.length ? sum(writes) : null,
     count: reported.length,
   } : null;
 }

@@ -9,7 +9,6 @@ export const turnMetricMessages = pluginNamespace("asterism.builtin").messages("
   copyFailed: { id: "turnMetrics.copyFailed", defaultMessage: "Could not copy the reply. Please try again." },
   requests: { id: "turnMetrics.requests", defaultMessage: "{count, plural, one {# model request} other {# model requests}}" },
   coverage: { id: "turnMetrics.coverage", defaultMessage: "{count} of {total} requests reported" },
-  cacheBasis: { id: "turnMetrics.cacheBasis", defaultMessage: "{read} cached / {input} input toks" },
   tps: { id: "turnMetrics.tps", defaultMessage: "{value} t/s" },
   changes: { id: "turnChanges.title", defaultMessage: "Changes this turn" },
   changeFiles: { id: "turnChanges.files", defaultMessage: "{count, plural, one {# changed item} other {# changed items}}" },
