@@ -56,7 +56,5 @@ function ThinkingHeader({ streaming, startedAt, endedAt }: {
 }
 
 const ThinkingBody = memo(function ThinkingBody({ streaming, text }: { streaming: boolean; text: string }) {
-  return streaming
-    ? <StreamingPreview><Markdown streaming>{text}</Markdown></StreamingPreview>
-    : <Markdown>{text}</Markdown>;
+  return <StreamingPreview active={streaming}><Markdown streaming={streaming}>{text}</Markdown></StreamingPreview>;
 });

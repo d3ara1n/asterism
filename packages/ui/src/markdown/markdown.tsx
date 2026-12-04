@@ -1,7 +1,7 @@
 import { CachedMarkdown, Streamdown, type StreamdownProps } from "@lobehub/streamdown";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
-import { memo, useEffect, useId, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
@@ -35,37 +35,31 @@ const components: NonNullable<StreamdownProps["components"]> = {
   table: ({ children }) => <div className="surface-tint my-4 overflow-x-auto rounded-lg p-1"><table>{children}</table></div>,
 };
 
-/** Drain window for smoothed output after streaming ends (the balanced preset has an upper bound of about 880ms), after which rendering returns to static mode. */
-const streamSettleMs = 1000;
+const streamRemend = { htmlTags: false } as const;
 
 /**
  * Shared Markdown for every plugin; typography and KaTeX styles come from the host stylesheet (`.markdown-content`).
- * The library handles parsing, completion, and fade-in; historical content is displayed statically.
+ * History and remounted items render statically with `CachedMarkdown`; live output mounts `Streamdown` and stays on it
+ * after generation ends so the subtree does not remount and flash while `Streamdown` stops its frame loop and refolds
+ * completed tail spans back into plain text.
  * Document presentation keeps the same parser and components, with wrapped code and non-navigating internal references.
- * Streamdown has no end signal and retains word-by-word animation while the trailing block is mounted, so mount it only during generation and the drain window.
  */
 export const Markdown = memo(function Markdown({ children, streaming = false, document = false }: { children: string; streaming?: boolean; document?: boolean }) {
   const id = useId();
   const i18n = useI18n();
+  const footnoteLabel = i18n.text(markdownMessages.markdownFootnotes);
+  const footnoteBackLabel = i18n.text(markdownMessages.markdownFootnoteBack);
   const options = useMemo(() => ({ ...markdownOptions,
-    remarkRehypeOptions: { footnoteLabel: i18n.text(markdownMessages.markdownFootnotes),
-      footnoteBackLabel: i18n.text(markdownMessages.markdownFootnoteBack) },
+    remarkRehypeOptions: { footnoteLabel, footnoteBackLabel },
     rehypePlugins: [...markdownOptions.rehypePlugins, [rehypeScopedAnchors, { prefix: `markdown-${id}-` }]],
-  } satisfies Omit<StreamdownProps, "content">), [id, i18n]);
-  // After the live block is persisted, the same renderer finishes draining smoothed output so switching to static rendering does not abruptly reveal the undisplayed tail.
-  const [settling, setSettling] = useState(streaming);
-  useEffect(() => {
-    if (streaming) { setSettling(true); return; }
-    if (!settling) return;
-    const timer = window.setTimeout(() => setSettling(false), streamSettleMs);
-    return () => window.clearTimeout(timer);
-  }, [streaming, settling]);
-  const live = streaming || settling;
+  } satisfies Omit<StreamdownProps, "content">), [id, footnoteLabel, footnoteBackLabel]);
+  const [streamed, setStreamed] = useState(streaming);
+  if (streaming && !streamed) setStreamed(true);
   const reducedMotion = useReducedMotion();
   return <MarkdownDocumentContext value={document}><MarkdownStreamingContext value={streaming}>
     <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
-      {live && !reducedMotion
-        ? <Streamdown {...options} components={components} content={children} smoothing="balanced" granularity="word" remend={{ htmlTags: false }} />
+      {!document && streamed && !reducedMotion
+        ? <Streamdown {...options} components={components} content={children} smoothing="balanced" granularity="word" remend={streamRemend} />
         : <CachedMarkdown {...options} components={components}>{children}</CachedMarkdown>}
     </div>
   </MarkdownStreamingContext></MarkdownDocumentContext>;

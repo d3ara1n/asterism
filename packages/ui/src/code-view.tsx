@@ -55,7 +55,7 @@ export function CodeRows({ rows, filename, dimmed, overflow }: {
   return rows.length ? <File file={file} options={options} className="pierre-code" disableWorkerPool /> : null;
 }
 
-/** Resolved languages; remounting (such as switching back to static rendering after streaming) highlights immediately without first falling back to plain text. */
+/** Resolved languages; remounting (such as scrolling back in a virtualized list) highlights immediately without first falling back to plain text. */
 const resolvedLanguages = new Map<string, string>();
 
 /** Whole text in an explicit language, such as fenced Markdown code or script source; Pierre resolves aliases and loads grammars itself. */

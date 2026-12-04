@@ -1,6 +1,6 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Copy, WrapText } from "lucide-react";
-import { useContext, useState } from "react";
+import { memo, useContext, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { IconButton } from "../ui/icon-button";
@@ -10,10 +10,15 @@ import { markdownMessages } from "../messages/markdown";
 import { MermaidDiagram } from "./mermaid";
 import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
 
-/** The fenced code body and language come directly from the Markdown AST; highlighting is handled by the shared Pierre view. */
-export function MarkdownCode({ code, language }: { code: string; language: string }) {
-  const i18n = useI18n();
+/** Subscribes to streaming state only for Mermaid blocks so regular code blocks do not rerender when generation ends. */
+function StreamingMermaidDiagram({ code, children }: { code: string; children: ReactNode }) {
   const streaming = useContext(MarkdownStreamingContext);
+  return <MermaidDiagram code={code} streaming={streaming}>{children}</MermaidDiagram>;
+}
+
+/** The fenced code body and language come directly from the Markdown AST; highlighting is handled by the shared Pierre view. */
+export const MarkdownCode = memo(function MarkdownCode({ code, language }: { code: string; language: string }) {
+  const i18n = useI18n();
   const documentMode = useContext(MarkdownDocumentContext);
   const [copying, setCopying] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(false);
@@ -40,8 +45,8 @@ export function MarkdownCode({ code, language }: { code: string; language: strin
     </div>
     <div className="overflow-hidden rounded-sm bg-card shadow-(--shadow-sheet)">
       {language.toLowerCase() === "mermaid"
-        ? <MermaidDiagram code={code} streaming={streaming}>{source}</MermaidDiagram>
+        ? <StreamingMermaidDiagram code={code}>{source}</StreamingMermaidDiagram>
         : source}
     </div>
   </div>;
-}
+});

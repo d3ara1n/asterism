@@ -43,7 +43,7 @@
     "@formatjs/intl": "6.1.4",
     "@formatjs/intl-localematcher": "0.9.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@lobehub/streamdown": "1.4.4",
+    "@lobehub/streamdown": "1.4.7",
     "@modelcontextprotocol/client": "2.4.0",
     "@opencode-ai/models": "0.0.119",
     "@pierre/diffs": "1.6.2",

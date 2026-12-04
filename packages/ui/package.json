@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "@asterism-app/sdk": "*",
-    "@lobehub/streamdown": "1.4.4",
+    "@lobehub/streamdown": "1.4.7",
     "@pierre/diffs": "1.6.2",
     "@shadcn/react": "0.3.1",
     "class-variance-authority": "0.7.1",
