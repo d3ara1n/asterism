@@ -1,5 +1,6 @@
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { useI18n } from "../shared/i18n";
+import { describeRendererFailure, formatRendererFailure } from "../../shared/renderer-failure-details";
 import { FailureScreen } from "./FailureScreen";
 import { reportRendererFailure } from "../shared/failure";
 
@@ -17,7 +18,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   render() {
     const { error, stack } = this.state;
     if (!error) return this.props.children;
-    const details = `${error.name}: ${error.message}\n\n${error.stack ?? ""}${stack ? `\n\nComponent stack:${stack}` : ""}`;
+    const details = formatRendererFailure(describeRendererFailure("render", error, stack));
     return <RenderFailure details={details} />;
   }
 }

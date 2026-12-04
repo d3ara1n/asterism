@@ -8,6 +8,7 @@ import type { UtilityProcess } from "electron";
 import winston from "winston";
 import DailyRotateFile from "winston-daily-rotate-file";
 import { applicationStorage } from "../shared/application.ts";
+import { formatRendererFailure } from "../shared/renderer-failure-details.ts";
 import type { RendererFailure } from "../shared/renderer-failure.ts";
 
 let logger: winston.Logger | undefined;
@@ -92,12 +93,7 @@ export async function closeApplicationLog(): Promise<void> {
 }
 
 export function recordRendererFailure(failure: RendererFailure, pid: number): void {
-  const detail = [
-    `Interface failure. stage=${failure.stage} ${failure.message}`,
-    failure.stack,
-    failure.componentStack && `Component stack:\n${failure.componentStack}`,
-  ].filter(Boolean).join("\n");
-  record("renderer", "error", detail, pid);
+  record("renderer", "error", formatRendererFailure(failure), pid);
 }
 
 /** Collect child output and fatal reports; readline delivers the final fragment when the stream ends. */
