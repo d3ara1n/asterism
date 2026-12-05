@@ -51,4 +51,50 @@ describe("Perplexity search contract", () => {
     await expect(provider.search!({ query: "test", maxResults: 1 }, { signal: controller.signal })).rejects.toBeInstanceOf(APIUserAbortError);
     expect(transportAborted).toBe(true);
   });
+
+  it("retrieves page markdown, focused highlights, metadata, and USD cost via Perplexity Context API", async () => {
+    const requests: { path: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input, init) => {
+      requests.push({ path: new URL(String(input)).pathname, body: JSON.parse(String(init?.body)) });
+      return reply({
+        request_id: "ctx-1",
+        results: [{
+          url: "https://page.test/article",
+          markdown: "# Article\n\nBody text",
+          highlights: "Focused excerpt",
+          metadata: { title: "Article", author: "Author", published_date: "2026-01-01", last_modified: "2026-02-01", source_url: "https://page.test/article" },
+          status: { type: "ok", status_code: 200 },
+        }],
+        usage: { fetched_urls: 1, cost: { currency: "usd", total_cost: 0.005 } },
+      });
+    }));
+    const provider = perplexityWebProvider.create({ settings: { apiKey: "test", searchType: "fast" } });
+    const result = await provider.fetch!({ url: "https://page.test/article", query: "Focus" }, { signal: new AbortController().signal });
+    expect(requests).toEqual([{
+      path: "/v1/context",
+      body: { urls: ["https://page.test/article"], formats: ["markdown", "highlights"], highlights: { query: "Focus" } },
+    }]);
+    expect(result).toMatchObject({
+      requestId: "ctx-1",
+      usage: [{ name: "total", amount: 0.005, unit: "currency", currency: "USD" }],
+      documents: [{
+        url: "https://page.test/article", title: "Article", author: "Author",
+        dates: [{ kind: "published", value: "2026-01-01" }, { kind: "modified", value: "2026-02-01" }],
+        content: [
+          { kind: "body", format: "markdown", text: "# Article\n\nBody text" },
+          { kind: "excerpt", format: "markdown", text: "Focused excerpt" },
+        ],
+      }],
+    });
+  });
+
+  it("maps failed Perplexity Context document statuses to WebError with source status codes", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(reply({ request_id: "ctx-2", results: [{ url: "https://page.test/missing", status: { type: "crawl_failed", status_code: 404, message: "Not found" } }], usage: { fetched_urls: 0, cost: { currency: "USD", total_cost: 0 } } }))
+      .mockResolvedValueOnce(reply({ request_id: "ctx-3", results: [{ url: "https://page.test/bad", status: { type: "invalid_url", message: "Bad URL" } }], usage: { fetched_urls: 0, cost: { currency: "USD", total_cost: 0 } } })));
+    const provider = perplexityWebProvider.create({ settings: { apiKey: "test" } });
+    const signal = new AbortController().signal;
+    await expect(provider.fetch!({ url: "https://page.test/missing" }, { signal })).rejects.toMatchObject({ code: "request_failed", sourceStatus: 404 });
+    await expect(provider.fetch!({ url: "https://page.test/bad" }, { signal })).rejects.toMatchObject({ code: "invalid_request", sourceStatus: undefined });
+  });
 });

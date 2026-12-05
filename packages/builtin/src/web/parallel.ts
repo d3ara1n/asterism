@@ -57,8 +57,6 @@ export function parallelSearchOptions(request: WebSearchRequest, mode: ParallelM
   if (request.language) hints.push({ code: "unsupported_parameter", parameter: "language", message: "Parallel did not apply the requested language filter." });
   if (request.publishedBefore) hints.push({ code: "unsupported_parameter", parameter: "publishedBefore", message: "Parallel did not apply the requested publication date upper bound." });
   if (request.maxResults > 20) hints.push({ code: "parameter_adjusted", parameter: "maxResults", message: "Parallel accepts at most 20 results; the requested maximum was reduced to 20." });
-  const hasIncludes = !!request.includeDomains?.length;
-  if (hasIncludes && request.excludeDomains?.length) hints.push({ code: "unsupported_parameter", parameter: "excludeDomains", message: "Parallel ignores excluded domains when included domains are specified." });
   // The API accepts dates only; report the broader UTC date boundary for timestamps.
   const afterDate = request.publishedAfter?.includes("T") ? new Date(request.publishedAfter).toISOString().slice(0, 10) : request.publishedAfter;
   if (afterDate !== request.publishedAfter) hints.push({ code: "parameter_adjusted", parameter: "publishedAfter", message: `Parallel applies publication dates at day precision; the lower bound was reduced to ${afterDate} (UTC).` });
@@ -67,7 +65,7 @@ export function parallelSearchOptions(request: WebSearchRequest, mode: ParallelM
     search_queries: [request.query],
     advanced_settings: {
       max_results: Math.min(request.maxResults, 20), location: request.region?.toLowerCase(),
-      source_policy: { include_domains: request.includeDomains, exclude_domains: hasIncludes ? undefined : request.excludeDomains, after_date: afterDate },
+      source_policy: { include_domains: request.includeDomains, exclude_domains: request.excludeDomains, after_date: afterDate },
     },
   };
   return { options, hints };

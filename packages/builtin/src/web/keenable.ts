@@ -13,7 +13,7 @@ const usageSchema = z.object({
 }).nullish();
 const searchEnvelope = z.object({
   results: z.array(z.object({ url: webUrlSchema, title: z.string(), snippet: z.string() }).catchall(jsonSchema)),
-  warnings: z.array(z.object({ message: z.string() }).catchall(jsonSchema)).optional(),
+  warnings: z.array(z.object({ code: z.string().optional(), message: z.string() }).catchall(jsonSchema)).optional(),
 }).catchall(jsonSchema);
 const fetchEnvelope = z.object({ results: z.array(z.record(z.string(), jsonSchema)).max(1) }).catchall(jsonSchema);
 const pageErrorSchema = z.object({
@@ -23,7 +23,7 @@ const pageErrorSchema = z.object({
 const KeenableDocumentDetails = builtin.data("web.keenable.document", z.object({}).catchall(jsonSchema));
 const KeenableResponseDetails = builtin.data("web.keenable.response", z.object({}).catchall(jsonSchema));
 
-function searchOptions(request: WebSearchRequest) {
+function searchOptions(request: WebSearchRequest, mode?: SearchOptions["mode"]) {
   const hints: WebHint[] = [];
   for (const parameter of ["language", "region"] as const) if (request[parameter]) {
     hints.push({ code: "unsupported_parameter", parameter, message: `Keenable did not apply the requested ${parameter} preference.` });
@@ -35,6 +35,7 @@ function searchOptions(request: WebSearchRequest) {
   }
   const query = domains.length > 1 ? `${request.query} (${domains.map(domain => `site:${domain}`).join(" OR ")})` : request.query;
   const options: SearchOptions = {
+    ...(mode && { mode }),
     site: domains.length === 1 ? domains[0] : undefined,
     excludeDomains: request.excludeDomains?.length ? request.excludeDomains : undefined,
     publishedAfter: request.publishedAfter, publishedBefore: request.publishedBefore,
@@ -68,24 +69,34 @@ async function sdkRequest<T>(call: Promise<T>, signal: AbortSignal): Promise<T> 
 
 export const keenableWebProvider: WebProviderDefinition = {
   id: "keenable", label: "Keenable", search: true, fetch: true, urlPatterns: ["*"],
-  settings: [{
-    kind: "secret", key: "apiKey", label: messages.apiKey, required: false, description: messages.keenableApiKeyHint,
-    helpUrl: "https://docs.keenable.ai/api-keys",
-  }],
+  settings: [
+    {
+      kind: "secret", key: "apiKey", label: messages.apiKey, required: false, description: messages.keenableApiKeyHint,
+      helpUrl: "https://docs.keenable.ai/api-keys",
+    },
+    {
+      kind: "choice", key: "mode", label: messages.keenableMode, description: messages.keenableModeHint, default: "default", options: [
+        { value: "default", label: messages.keenableDefault, description: messages.keenableDefaultHint },
+        { value: "pro", label: messages.keenablePro, description: messages.keenableProHint },
+        { value: "realtime", label: messages.keenableRealtime, description: messages.keenableRealtimeHint },
+      ],
+    },
+  ],
   create({ settings }) {
     // Use only the saved key, not SDK environment defaults. Let the host handle fallback without SDK retries.
     const client = new Keenable({
       apiKey: settings.apiKey ?? "", baseUrl: "https://api.keenable.ai", clientSource: "Asterism", maxRetries: 0,
     });
+    const mode: SearchOptions["mode"] = settings.mode === "pro" || settings.mode === "realtime" ? settings.mode : undefined;
     return {
       async search(request, { signal }) {
-        const { query, options, hints } = searchOptions(request);
+        const { query, options, hints } = searchOptions(request, mode);
         const response = await sdkRequest(client.search(query, { ...options, signal }), signal);
         const { results, warnings, ...details } = parseWebResponse("Keenable", searchEnvelope, response.raw);
         const usage = reportedUsage(details.usage);
         return {
           ...(response.requestId && { requestId: response.requestId }), ...(usage && { usage }),
-          hints: [...hints, ...(warnings ?? []).map(({ message }) => ({ code: "provider_warning", message }))],
+          hints: [...hints, ...(warnings ?? []).map(({ code, message }) => ({ code: code || "provider_warning", message }))],
           details: [present(KeenableResponseDetails, { ...details, ...(warnings && { warnings }) })],
           documents: results.map(({ url, title, snippet, published_at: _published, ...extra }, index) => {
             const publishedAt = response.results[index]?.publishedAt;

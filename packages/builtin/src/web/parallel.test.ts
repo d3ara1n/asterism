@@ -18,16 +18,16 @@ describe("Parallel search filters and response normalization", () => {
     expect((cause as ZodError).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: ["results", 0, "url"] })]));
   });
 
-  // The API supports a date lower bound and at most 20 results; inclusion overrides exclusion.
+  // The API supports a date lower bound, at most 20 results, and combined include/exclude domain policies.
   it("reports unsupported filters and converts timestamp bounds to UTC dates", () => {
     const { options, hints } = parallelSearchOptions({ query: "test", maxResults: 30, region: "GB", language: "en",
       includeDomains: ["example.com"], excludeDomains: ["blocked.example.com"],
       publishedAfter: "2026-01-02T01:00:00+08:00", publishedBefore: "2026-02-01" });
     expect(options.advanced_settings).toEqual({ max_results: 20, location: "gb",
-      source_policy: { include_domains: ["example.com"], exclude_domains: undefined, after_date: "2026-01-01" } });
+      source_policy: { include_domains: ["example.com"], exclude_domains: ["blocked.example.com"], after_date: "2026-01-01" } });
     expect(hints.map(hint => [hint.code, hint.parameter])).toEqual([
       ["unsupported_parameter", "language"], ["unsupported_parameter", "publishedBefore"],
-      ["parameter_adjusted", "maxResults"], ["unsupported_parameter", "excludeDomains"], ["parameter_adjusted", "publishedAfter"],
+      ["parameter_adjusted", "maxResults"], ["parameter_adjusted", "publishedAfter"],
     ]);
     const exclusions = parallelSearchOptions({ query: "test", maxResults: 2, includeDomains: [], excludeDomains: ["example.com"], publishedAfter: "2026-01-02" });
     expect(exclusions.options.advanced_settings?.source_policy).toMatchObject({ exclude_domains: ["example.com"], after_date: "2026-01-02" });

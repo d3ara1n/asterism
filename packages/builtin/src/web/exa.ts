@@ -126,6 +126,7 @@ export const exaWebProvider: WebProviderDefinition = {
     { kind: "secret", key: "apiKey", label: messages.apiKey, required: true, helpUrl: "https://dashboard.exa.ai/api-keys" },
     { kind: "choice", key: "searchType", label: messages.exaSearchType, description: messages.exaSearchTypeHint, default: "auto", options: [
       { value: "auto", label: messages.exaAuto, description: messages.exaAutoHint },
+      { value: "lite", label: messages.exaLite, description: messages.exaLiteHint },
       { value: "deep", label: messages.exaDeep, description: messages.exaDeepHint },
     ] },
   ],

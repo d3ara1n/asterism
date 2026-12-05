@@ -94,4 +94,17 @@ describe("Keenable Web adapter", () => {
     await expect(provider.search!(request, options())).resolves.toMatchObject({ documents: [] });
     await expect(provider.search!(request, options())).rejects.toMatchObject({ code: "protocol" });
   });
+
+  it("forwards the configured search mode and preserves structured warning codes", async () => {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      results: [{ url, title: "Article", snippet: "Fast match" }],
+      warnings: [{ code: "deprecated_parameter", path: "/safety_mode", message: "Use moderation instead." }],
+    }));
+    vi.stubGlobal("fetch", transport);
+    const provider = keenableWebProvider.create({ settings: { apiKey: "saved-key", mode: "realtime" } });
+    const result = await provider.search!({ query: "news", maxResults: 5 }, options());
+    const [, init] = transport.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toMatchObject({ query: "news", mode: "realtime", max_results: 5 });
+    expect(result.hints).toEqual([{ code: "deprecated_parameter", message: "Use moderation instead." }]);
+  });
 });
