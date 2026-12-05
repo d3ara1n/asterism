@@ -1,0 +1,27 @@
+# Swarm and multi-Agent goal workflow skill
+
+Filed on 2026-12-05. Status: deferred until the `Board` resource and supporting workflow primitives are in place.
+
+## Goal
+
+Express long-running, multi-Agent collaboration patterns (such as Antigravity Swarm–style teamwork or multi-Agent `/goal` execution) as reusable **Skills** rather than hard-coding an organizational mode into a single resource: **skill as workflow + canvas as tools**.
+
+The user converses primarily with one orchestrating Agent. Guided by the Skill, that Agent constructs and maintains the workbench arrangement itself—creating worker Agents and collaboration resources, wiring directed links, inspecting visible topology, assigning responsibilities, and coordinating progress through completion.
+
+## Architecture principles
+
+- **Composition forms paradigms:** Multi-Agent modes (Swarm, Supervisor, Router–Worker, peer review) are composed from orthogonal built-in primitives (`Agent`, `Room`, `Board`, `Directory`, `Subagent Pool`, `Mesh`) plus role/skill instructions, rather than dedicated resources that own a Coordinator.
+- **Single-point user interaction:** The user does not manually arrange cards and draw links for every worker; the orchestrating Agent operates the workbench within its captured visibility boundary using top-level resource tools.
+- **Topic-scoped communication with selective wakeups:** Agents communicate in one or more session `Room` resources (optionally split by topic) using `[Name](agent:<resourceId>)` links to wake only the relevant members, while all linked members can read full history incrementally with `read(since)`.
+
+## Prerequisites
+
+- [x] **Canvas orchestration tools:** `resource_link` for delegated linking/unlinking within captured scope and `resource_inspect` filtered one-hop links (`774c5c60`).
+- [x] **Session discussion primitive:** `Room` resource backed by session timeline records, timeline-reconstructed `topic`, and selective `agent:` mention notifications with YAML frontmatter (`35ebd10d`).
+- [ ] **Project-state synchronization primitive:** `Board` resource ([todo-2026-12-05-project-board.md](todo-2026-12-05-project-board.md)) for structured phases, tasks, dependencies, and deliverables.
+
+## Topics to design when revisiting
+
+- **Skill structure and protocols:** Define clear conventions for orchestrator setup (which resources to create, how to wire access vs. exposure, when to open separate Rooms by topic), worker handoff/reporting rules, blocker escalation, and user-reserved approval gates.
+- **Concurrency and workspace isolation (optional):** Evaluate whether parallel code-editing workers need a git worktree / isolated directory convention or helper resource, or whether task partitioning via `Board` suffices initially.
+- **Lifecycle and cleanup:** Define how the orchestrating Agent retires finished workers, summarizes final outcomes for the user, and preserves an inspectable session history.
