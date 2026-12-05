@@ -6,7 +6,7 @@ import { pluginNamespace, type MessagingMessage } from "@asterism-app/sdk/contra
 import { definePlugin, type PluginContext } from "@asterism-app/sdk/runtime";
 import { BuiltinApplicationService } from "../testing.ts";
 import { Chat, CreateChat, ReadChat, chatMessageListSchema, type ChatFilePart } from "./contract.ts";
-import { chatMessage, chatMessageParts, chatMessagesToModel, messageInputParts } from "./content.ts";
+import { chatMessage, chatMessageParts, chatMessagesToModel, chatSendToModel, messageInputParts } from "./content.ts";
 import { projectInputMessage } from "../agent/input-message.ts";
 
 const roots: string[] = [], apps: BuiltinApplicationService[] = [];
@@ -94,6 +94,21 @@ describe("Chat attachment content", () => {
     });
     expect(chatMessageParts(message, "**Ada**")).toEqual([{ kind: "text",
       text: "**Ada**\n\nMy answer\n\n> **Earlier message**\n>\n> > Nested quote\n>\n> ```\n> sample\n> ```" }]);
+  });
+  it("projects send receipts with delivery metadata and attachment references without echoing submitted text", () => {
+    const sent = chatMessage({ sessionId: "s", id: "chat", kind: Chat.kind }, {
+      id: "m-42", sentAt: "2026-01-01T00:00:00Z", replyTo: "m-1", groupId: "g-7",
+      sender: { id: "bot", name: "Bot", role: "self" },
+      parts: [
+        { kind: "text", text: "Long submitted message body that should not be echoed back." },
+        { kind: "file", id: "f-9", filename: "report.pdf", mediaType: "application/pdf", size: 120 },
+      ],
+      quote: { parts: [{ kind: "text", text: "Quoted message text" }] },
+    });
+    const parts = chatSendToModel(sent);
+    expect(parts[0]).toEqual({ kind: "text", text: "Sent message m-42 · 2026-01-01T00:00:00Z · reply to m-1 · group g-7 · 1 attachment" });
+    expect(parts.some(part => part.kind === "text" && part.text.includes('"fileId":"f-9"'))).toBe(true);
+    expect(JSON.stringify(parts)).not.toMatch(/Long submitted message body|Quoted message text/);
   });
   it("keeps the reference and states the failure when retrieval fails or the bytes are not a supported image", async () => {
     const f = await setup();

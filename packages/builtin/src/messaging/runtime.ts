@@ -9,7 +9,7 @@ import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema,
   ConversationsList, ConversationsSubscribe, ConfigureSubscription, SubscriptionChanged, ChatRead, ChatSend,
   BrowseConversations, listResultSchema, ReadChat, SendChat, ChatMessageSent, chatReadDefaultLimit,
   ChatSee, type ChatMessage, type SubscriptionTarget, type ViewConnection } from "./contract.ts";
-import { captureImage, chatFileRef, chatMessage, chatMessageParts, chatMessagesToModel, messageInputParts, openChatFile } from "./content.ts";
+import { captureImage, chatFileRef, chatMessage, chatMessageParts, chatMessagesToModel, chatSendToModel, messageInputParts, openChatFile } from "./content.ts";
 import { inputPartsToModel } from "../shared/file-parts.ts";
 import { coversAddress, foldSubscriptions, matchesSubscription } from "./subscriptions.ts";
 import { telegramProvider } from "./telegram.ts";
@@ -252,7 +252,7 @@ export default defineModule(plugin => {
             return messagingFailure(error, "write", signal.aborted);
           }
         },
-        toModel: data => chatMessagesToModel([data]),
+        toModel: chatSendToModel,
       })),
     ],
   };

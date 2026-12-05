@@ -39,3 +39,10 @@ Directory listing, chat send, MCP, and Peek remain outside this change. Assess p
 ## Runtime follow-up
 
 `edit` and `replace` now store line/hash anchors without body text and project receipts without diffs. The single-line edit fixture produces a 58-character model receipt (124 after the earlier model-only change) and a 2,505-character result JSON (previously 3,299). The bulk replace fixture produces a 296-character receipt. The 50-mismatch fixture now emits 3,006 characters while still identifying each stale operation and the current anchor. Web tools project source content and known result conditions separately from provider diagnostics; host provider routing and SDK responses are unchanged.
+
+**Disposition (2026-12-05):** Remaining projection items resolved:
+- `DirectoryList` (and `ManualList`, sharing `listToModel` in `packages/builtin/src/filesystem/list-entries.ts`) now emits the shared `FileRef` `source` once in the header with distinct `dir`/`file`/`other` lines and explicit truncation status while preserving structured `data` for UI and `resource_script`.
+- `ChatSend` (`chatSendToModel` in `packages/builtin/src/messaging/content.ts`) now returns a concise delivery receipt with message ID, timestamp, reply/group metadata, and attachment references without echoing the submitted text body; persisted `data` stays complete for sent-message rendering.
+- `MCP` (`packages/builtin/src/mcp/content.ts`) now checks structural JSON equality independently of object key order when deduplicating `structuredContent` against text parts.
+- `Peek` (`packages/builtin/src/agent/peek/snapshot.ts` and `retrieval.ts`) now defaults tool record reads to call context plus the model-facing view, exposes distinct raw `outcome.data` separately via `detailLength` and `read_records({ section: "detail" })`, and still searches both views.
+- Open product caveat preserved: `write` retained diff sizing and the `textChange` diff-computation budget (`diff_limit`) remain unchanged pending a separate decision on user-facing diff presentation for whole-file writes.

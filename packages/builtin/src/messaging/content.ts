@@ -97,8 +97,21 @@ export async function messageInputParts(messageParts: readonly ChatMessage["part
 
 const messageHeader = (message: ChatMessage) =>
   `Message ${message.id} · ${markdownLabel(message.sender.name)} (${message.sender.role}) · ${message.sentAt}${message.replyTo && !message.quote?.parts.length ? ` · reply to ${message.replyTo}` : ""}${message.groupId ? ` · group ${message.groupId}` : ""}`;
-/** Read and send results present attachments as references; `see` supplies image content on request. */
+/** Read results present attachments as references; `see` supplies image content on request. */
 export function chatMessagesToModel(messages: readonly ChatMessage[]): ModelInputPart[] {
   return messages.flatMap(message =>
     inputPartsToModel(chatMessageParts(message, messageHeader(message)).map(part => part.kind === "text" ? part : reference(part))));
+}
+
+/** Send receipts return delivery metadata and attachment references without echoing submitted text. */
+export function chatSendToModel(message: ChatMessage): ModelInputPart[] {
+  const files = message.parts.filter((part): part is ChatFilePart => part.kind === "file");
+  const receipt = [
+    `Sent message ${message.id}`,
+    message.sentAt,
+    ...(message.replyTo ? [`reply to ${message.replyTo}`] : []),
+    ...(message.groupId ? [`group ${message.groupId}`] : []),
+    ...(files.length ? [`${files.length} ${files.length === 1 ? "attachment" : "attachments"}`] : []),
+  ].join(" · ");
+  return [{ kind: "text", text: receipt }, ...inputPartsToModel(files.map(reference))];
 }

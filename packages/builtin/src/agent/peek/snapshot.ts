@@ -8,6 +8,8 @@ export interface PeekRecord {
   at: string;
   status: string;
   text: string;
+  /** Raw structured tool outcome data when distinct from the model-facing projection. */
+  detail?: string;
 }
 const partsText = (parts: readonly ModelInputPart[]) => parts.map(part => part.kind === "text" ? part.text
   : `[Saved file: ${part.filename ?? "attachment"}; ${part.mediaType}]`).join("\n");
@@ -16,8 +18,8 @@ const partsText = (parts: readonly ModelInputPart[]) => parts.map(part => part.k
 export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, agentId: string, includeThinking: boolean): PeekRecord[] {
   const result: PeekRecord[] = [];
   for (const record of snapshot.records.all({ scope: "timeline" })) {
-    const add = (kind: PeekRecord["kind"], text: string, status = "saved") =>
-      result.push({ id: record.id, at: record.createdAt, kind, status, text });
+    const add = (kind: PeekRecord["kind"], text: string, status = "saved", detail?: string) =>
+      result.push({ id: record.id, at: record.createdAt, kind, status, text, ...(detail !== undefined ? { detail } : {}) });
     if (record.source?.resource?.id === agentId) {
       const message = AgentInputMessage.decode(record);
       const execution = decodeExecution(record);
@@ -35,16 +37,24 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
         else if (block.kind === "thinking") {
           if (includeThinking && (block.text || block.summary))
             add("thinking", [block.text, block.summary && `Saved thinking summary:\n${block.summary}`].filter(Boolean).join("\n\n"), status);
-        } else add("tool", JSON.stringify({
-          name: block.name, callId: block.callId,
-          input: block.input, draft: block.draft,
-          outcome: block.outcome ? {
-            kind: block.outcome.kind, resource: block.outcome.resource,
-            data: block.outcome.data, text: partsText(block.outcome.model),
-            ...("error" in block.outcome ? { error: block.outcome.error } : {}),
-            ...("message" in block.outcome ? { message: block.outcome.message } : {}),
-          } : null,
-        }), block.outcome?.kind ?? status);
+        } else {
+          const modelText = block.outcome ? partsText(block.outcome.model) : "";
+          const serializedData = block.outcome && block.outcome.data !== undefined && block.outcome.data !== null
+            ? JSON.stringify(block.outcome.data) : undefined;
+          const detail = serializedData !== undefined && serializedData !== modelText ? serializedData : undefined;
+          add("tool", JSON.stringify({
+            name: block.name, callId: block.callId,
+            input: block.input,
+            ...(block.draft !== null ? { draft: block.draft } : {}),
+            outcome: block.outcome ? {
+              kind: block.outcome.kind,
+              ...(block.outcome.resource ? { resource: block.outcome.resource } : {}),
+              text: modelText,
+              ...("error" in block.outcome ? { error: block.outcome.error } : {}),
+              ...("message" in block.outcome ? { message: block.outcome.message } : {}),
+            } : null,
+          }), block.outcome?.kind ?? status, detail);
+        }
       }
     }
     if (record.context && (record.context.recipient === null || record.context.recipient === agentId))
@@ -57,7 +67,10 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
 export function peekOutline(records: readonly PeekRecord[]): string {
   const rows = records.map(record => {
     const inline = record.kind === "user" || record.kind === "agent" || record.kind === "event" || record.kind === "assistant" || record.kind === "summary";
-    const label = JSON.stringify({ id: record.id, kind: record.kind, at: record.at, status: record.status, length: record.text.length });
+    const label = JSON.stringify({
+      id: record.id, kind: record.kind, at: record.at, status: record.status, length: record.text.length,
+      ...(record.detail !== undefined ? { detailLength: record.detail.length } : {}),
+    });
     return inline ? `${label}\n${record.text}` : label;
   });
   return `Saved records: ${records.length}. Dialogue and summaries are included in full; other blocks are represented by retrieval labels. Full saved text is available through search_records and read_records.\n\n${rows.join("\n\n")}`;

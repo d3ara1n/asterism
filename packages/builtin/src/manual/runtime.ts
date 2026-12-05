@@ -5,6 +5,7 @@ import type { ManualSource } from "@asterism-app/sdk/runtime";
 import { listManual, readManual, findManual, grepManual } from "./files.ts";
 import { searchReferencePaths } from "../filesystem/reference-search.ts";
 import { findToModel, grepToModel } from "../filesystem/search-presentation.ts";
+import { listToModel } from "../filesystem/list-entries.ts";
 import { readToModel } from "../shared/text.ts";
 import { readManualChildren, readManualFile } from "./browser.ts";
 import { fileFailure } from "../filesystem/file-io.ts";
@@ -43,7 +44,9 @@ export function createManualModule(sources: () => readonly ManualSource[], appli
       }),
     ],
     tools: [
-      implementTool(ManualList, { call: (_data, target, _args, { signal }) => listManual(sources(), target, signal) }),
+      implementTool(ManualList, {
+        call: (_data, target, _args, { signal }) => listManual(sources(), target, signal), toModel: listToModel,
+      }),
       implementTool(ManualRead, {
         call: (_data, target, _args, { signal }) => readManual(sources(), target, signal),
         toModel: data => `${data.path}\n${readToModel(data)}`,

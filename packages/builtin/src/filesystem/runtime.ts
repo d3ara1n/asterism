@@ -22,6 +22,7 @@ import { searchReferencePaths } from "./reference-search.ts";
 import { SearchDirectoryReferences } from "./search-contract.ts";
 import { searchTools } from "./search.ts";
 import { listFiles, readMetadata, readFileContent, readChildren } from "./read.ts";
+import { listToModel } from "./list-entries.ts";
 import { watchDirectory } from "./watch.ts";
 import { fileFailure } from "./file-io.ts";
 import { editorCalls } from "./editor-runtime.ts";
@@ -99,6 +100,7 @@ export function createFilesystemModule(shell: ShellServices) {
           ? { ...entry, ref: { source: { ...object.ref }, locator: { path: join(result.data.path, entry.name) } } }
           : entry) } };
       },
+      toModel: listToModel,
     }),
     implementTool(DirectoryMetadata, {
       call: (directory, target, _args, { signal }) => readMetadata(directory.path, target, signal),

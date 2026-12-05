@@ -30,9 +30,34 @@ describe("peek record projection and retrieval", () => {
       ["0", "user"], ["2", "tool"], ["3", "context"], ["4", "assistant"], ["5", "summary"],
     ]);
     expect(records[0]!.text).toBe("Original decision");
-    expect(records[1]).toMatchObject({ status: "failed", text: expect.stringContaining("Evidence") });
+    expect(records[1]).toMatchObject({ status: "failed", text: expect.stringContaining("Saved result"), detail: '{"diff":"Evidence"}' });
+    expect(records[1]!.text).not.toContain("Evidence");
     expect(records[3]).toMatchObject({ status: "incomplete", text: "Partial answer" });
     expect(JSON.stringify(records)).not.toMatch(/Other agent|other attached|Private event/);
+  });
+
+  it("keeps tool model views separate from raw outcome detail, searches both, and omits identical raw detail", () => {
+    const records = projectPeekRecords(snapshot(
+      call("a", "r", 0, "edit", { arguments: { path: "app.ts" }, outcome: { kind: "succeeded", data: { diff: "@@ -1 +1 @@\n-old\n+new" },
+        model: [{ kind: "text", text: "Content saved (+1 -1)." }] } }),
+      call("a", "r", 1, "json", { arguments: {}, outcome: { kind: "succeeded", data: { count: 3 },
+        model: [{ kind: "text", text: '{"count":3}' }] } }),
+    ), "a", false);
+    const outline = peekOutline(records);
+    expect(outline).toContain('"detailLength":34');
+    expect(records[1]!.detail).toBeUndefined();
+
+    const defaultRead = retrieve(records, { name: "read_records", callId: "r1", input: { kind: "structured", value: { id: "0" } } });
+    expect(defaultRead.result.outcome.data).toMatchObject({ detailLength: 34, text: expect.stringContaining("Content saved (+1 -1).") });
+    expect((defaultRead.result.outcome.data as { text: string }).text).not.toContain("-old");
+
+    const foundInDetail = retrieve(records, { name: "search_records", callId: "s1", input: { kind: "structured", value: { query: "+new" } } });
+    expect(foundInDetail.result.outcome.data).toMatchObject({ matches: [{ id: "0", section: "detail", detailLength: 34, excerpt: expect.stringContaining("+new") }] });
+
+    const detailRead = retrieve(records, { name: "read_records", callId: "r2", input: { kind: "structured", value: { id: "0", section: "detail", limit: 12 } } });
+    expect(detailRead.result.outcome.data).toMatchObject({ section: "detail", text: '{"diff":"@@ ', nextOffset: 12 });
+
+    expect(retrieve(records, { name: "read_records", callId: "r3", input: { kind: "structured", value: { id: "1", section: "detail" } } }).result.outcome.kind).toBe("rejected");
   });
 
   it("Includes long dialogue in full while leaving tool and thinking text for retrieval", () => {

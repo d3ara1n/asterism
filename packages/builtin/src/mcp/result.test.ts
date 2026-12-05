@@ -21,8 +21,12 @@ describe("MCP result adaptation", () => {
       { kind: "text", text: '{"type":"resource_link","uri":"example://report","name":"Report"}' }]);
   });
   // MCP can deliver both a structured value and its JSON text duplicate; the model should receive only one copy.
-  it("removes duplicate expansion of structured results while preserving independent explanations and original values", () => {
+  it("removes duplicate expansion of structured results regardless of key order while preserving array order and independent text", () => {
     expect(mcpResultToModel({ ...identity, parts: [{ kind: "text", text: '{ "count": 2 }' }], structuredContent: { count: 2 } })).toEqual([{ kind: "text", text: '{ "count": 2 }' }]);
+    expect(mcpResultToModel({ ...identity, parts: [{ kind: "text", text: '{"b":{"y":2,"x":1},"a":[1,2]}' }], structuredContent: { a: [1, 2], b: { x: 1, y: 2 } } }))
+      .toEqual([{ kind: "text", text: '{"b":{"y":2,"x":1},"a":[1,2]}' }]);
+    expect(mcpResultToModel({ ...identity, parts: [{ kind: "text", text: '{"a":[2,1]}' }], structuredContent: { a: [1, 2] } }))
+      .toEqual([{ kind: "text", text: '{"a":[2,1]}' }, { kind: "text", text: '{"a":[1,2]}' }]);
     expect(mcpResultToModel({ ...identity, parts: [{ kind: "text", text: "Found two items" }], structuredContent: { count: 2 } })).toEqual([{ kind: "text", text: "Found two items" }, { kind: "text", text: '{"count":2}' }]);
     expect(mcpResultToModel({ ...identity, parts: [], structuredContent: false })).toEqual([{ kind: "text", text: "false" }]);
   });

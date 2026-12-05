@@ -66,7 +66,7 @@ describe("Directory text tools", () => {
     const result = await call("list", { path: "reports" });
     const ref = DirectoryList.schema.parse(result.data).entries[0]!.ref!;
     expect(ref.locator).toEqual({ path: join("reports", "report.bin") });
-    expect(result.model).toEqual([{ kind: "text", text: expect.stringContaining('"ref":') }]);
+    expect(result.model).toEqual([{ kind: "text", text: expect.stringContaining(`FileRef for each file entry: source=${JSON.stringify(ref.source)}`) }]);
     writeFileSync(file, "updated");
     const chunks: Uint8Array[] = [];
     for await (const chunk of consumer.files.open(ref)) chunks.push(chunk);

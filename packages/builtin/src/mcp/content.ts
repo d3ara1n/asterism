@@ -1,10 +1,23 @@
 import type { Json, ModelInputPart } from "@asterism-app/sdk/contracts";
 import type { McpCallData } from "./contract.ts";
 
+function jsonEqual(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((item, index) => jsonEqual(item, right[index]));
+  }
+  const leftObj = left as Record<string, unknown>, rightObj = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftObj), rightKeys = Object.keys(rightObj);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every(key => Object.hasOwn(rightObj, key) && jsonEqual(leftObj[key], rightObj[key]));
+}
+
 function containsStructured(parts: ModelInputPart[], value: Json): boolean {
   return parts.some(part => {
     if (part.kind !== "text") return false;
-    try { return JSON.stringify(JSON.parse(part.text)) === JSON.stringify(value); } catch { return false; }
+    try { return jsonEqual(JSON.parse(part.text), value); } catch { return false; }
   });
 }
 /** Keeps only one copy of structured output and its JSON text duplicate; shared by model projection and result views. */
