@@ -9,6 +9,7 @@ import * as zod from "zod";
 import { savePluginBuild, readPluginBuild } from "../../src/plugins/artifacts.ts";
 import { currentStorage, importStorageEntries } from "../../src/storage/migrations/plugin-entries.ts";
 import { createNpmProcess, pnpmLauncher } from "../../src/plugins/npm-process.ts";
+import { npmBinaryCandidates } from "../../src/plugins/npm-launcher.ts";
 
 assert.ok(process.versions.electron, "The harness must execute inside the actual Electron Node runtime.");
 assert.equal(process.env.ELECTRON_RUN_AS_NODE, "1");
@@ -75,7 +76,8 @@ if (mode === "fixtures") {
   assert.deepEqual(consumer.runtimeDependencies, ["asterism.builtin"]);
 } else if (mode === "pnpm") {
   const launcher = pnpmLauncher();
-  assert.equal(launcher, join(root, "app.asar.unpacked/node_modules/pnpm/bin/pnpm.cjs"));
+  const expected = npmBinaryCandidates().map(candidate => join(root, "app.asar.unpacked/node_modules", candidate.package, candidate.entry));
+  assert.ok(expected.includes(launcher), `Unexpected unpacked pnpm binary: ${launcher}`);
   const project = join(root, "project");
   const resultFile = join(project, "result.json");
   writeFileSync(join(project, "probe.cjs"), `require('node:fs').writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({electron:process.versions.electron, executable:process.execPath, cwd:process.cwd()}));`);

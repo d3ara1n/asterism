@@ -14,7 +14,7 @@ test("cancelling an owned installer settles its process before returning", async
     writeFileSync(entry, "require('node:net').createServer().listen(0, '127.0.0.1', () => process.stdout.write('READY ' + process.pid + '\\n'));\n");
     let ready!: (pid: number) => void;
     const started = new Promise<number>(resolve => { ready = resolve; });
-    result = createNpmProcess(() => entry).run([], directory, controller.signal, (_stream, output) => {
+    result = createNpmProcess(() => ({ command: process.execPath, args: [entry] })).run([], directory, controller.signal, (_stream, output) => {
       const match = /READY (\d+)/u.exec(output); if (match) ready(Number(match[1]));
     });
     const pid = await Promise.race([started, result.then(() => { throw new Error("Installer exited before readiness."); })]);

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { buildPlugin } from "@asterism-app/plugin-build";
+import { npmBinaryCandidates } from "../src/plugins/npm-launcher.ts";
 import { buildHost, fixtureManifest, type FixtureConfig } from "../src/plugins/artifact-fixtures.integration.ts";
 import { afterEach, expect, test } from "vitest";
 
@@ -114,14 +115,19 @@ test("starts pnpm from a real ASAR while leaving regular dependencies in the arc
   const staging = join(root, "staging");
   await host(root, "staging");
   const asar = createRequire(require.resolve("app-builder-lib/package.json"))("@electron/asar") as typeof import("@electron/asar");
-  cpSync(dirname(require.resolve("pnpm")), join(staging, "node_modules/pnpm"), { recursive: true });
+  const binary = npmBinaryCandidates().find(candidate => {
+    try { return Boolean(require.resolve(`${candidate.package}/package.json`)); }
+    catch { return false; }
+  });
+  if (!binary) throw new Error(`Missing bundled pnpm binary for ${process.platform}-${process.arch}.`);
+  cpSync(dirname(require.resolve(`${binary.package}/package.json`)), join(staging, "node_modules", binary.package), { recursive: true });
   put(staging, "node_modules/fixture-archived/package.json", JSON.stringify({ name: "fixture-archived", exports: "./index.mjs" }));
   put(staging, "node_modules/fixture-archived/index.mjs", "export default 'packed';");
   put(staging, "dist/main/probe.mjs", `import assert from 'node:assert/strict';
     import dependency from 'fixture-archived';
     assert.equal(dependency, 'packed');
     await import('./plugin-runtime-host.mjs');`);
-  await asar.createPackageWithOptions(staging, join(root, "app.asar"), { unpackDir: "node_modules/pnpm" });
+  await asar.createPackageWithOptions(staging, join(root, "app.asar"), { unpackDir: `node_modules/${binary.package}` });
   put(root, "project/package.json", JSON.stringify({ name: "isolated-script-probe", private: true }));
   await run(root, "pnpm", [], { PATH: "" }, join(root, "app.asar/dist/main/probe.mjs"));
 }, 60_000);

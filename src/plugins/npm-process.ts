@@ -1,21 +1,26 @@
 import { findPackageJSON } from "node:module";
 import { dirname, join, delimiter } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { npmLauncher } from "./npm-launcher.ts";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { npmBinaryCandidates } from "./npm-launcher.ts";
 import { unpackedArchivePath } from "./package-modules.ts";
 import { startShellProcess } from "../shell/process.ts";
 
 export interface NpmProcessResult { code: number | null; stdout: string; stderr: string }
+export interface NpmCommand { readonly command: string; readonly args?: readonly string[] }
 export interface NpmProcess {
   run(args: string[], cwd: string, signal: AbortSignal, output: (stream: "stdout" | "stderr", text: string) => void): Promise<NpmProcessResult>;
 }
 
-/** Package resolution works in development and in the packaged application's unpacked dependencies. */
+/** Native binary resolution works in development and in the packaged application's unpacked dependencies. */
 export function pnpmLauncher(): string {
-  const manifest = findPackageJSON(npmLauncher.package, import.meta.url);
-  if (!manifest) throw new Error("The bundled pnpm package is missing.");
-  const file = join(dirname(manifest), npmLauncher.entry);
-  return unpackedArchivePath(file) ?? file;
+  for (const candidate of npmBinaryCandidates()) {
+    const manifest = findPackageJSON(candidate.package, import.meta.url);
+    if (!manifest) continue;
+    const file = join(dirname(manifest), candidate.entry);
+    const resolved = unpackedArchivePath(file) ?? file;
+    if (existsSync(resolved)) return resolved;
+  }
+  throw new Error("The bundled pnpm binary is missing.");
 }
 
 /** Diagnostics retain package-manager context without echoing registry credentials. */
@@ -28,7 +33,10 @@ export function redactNpmOutput(value: string): string {
 }
 
 /** Owns the installer process tree; cancellation settles output before installation cleanup. */
-export function createNpmProcess(launcher: () => string = pnpmLauncher, options: { executable?: string; env?: NodeJS.ProcessEnv } = {}): NpmProcess {
+export function createNpmProcess(
+  launcher: () => NpmCommand = () => ({ command: pnpmLauncher() }),
+  options: { executable?: string; env?: NodeJS.ProcessEnv } = {},
+): NpmProcess {
   return {
     async run(args, cwd, signal, output) {
       signal.throwIfAborted();
@@ -40,14 +48,23 @@ export function createNpmProcess(launcher: () => string = pnpmLauncher, options:
       if (process.platform === "win32") writeFileSync(join(commandDirectory, "node.cmd"), `@echo off\r\n"${executable.replaceAll("%", "%%")}" %*\r\n`);
       else writeFileSync(join(commandDirectory, "node"), `#!/bin/sh\nexec '${executable.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
       const environment = options.env ?? process.env;
+      const pathKey = process.platform === "win32"
+        ? Object.keys(environment).find(key => key.toLowerCase() === "path") ?? "PATH"
+        : "PATH";
+      const pathEntries = [commandDirectory, ...(environment[pathKey] ? [environment[pathKey]!] : [])];
+      const resolved = launcher();
       const decoder = { stdout: new TextDecoder(), stderr: new TextDecoder() };
       let stdout = "", stderr = "";
       const lines = { stdout: "", stderr: "" };
       // Process output is a bounded diagnostic tail, not a credential/configuration log.
       const limit = 64 * 1024;
-      const child = startShellProcess(executable, [launcher(), ...args], {
+      const child = startShellProcess(resolved.command, [...(resolved.args ?? []), ...args], {
         cwd,
-        env: { ...environment, PATH: `${commandDirectory}${delimiter}${environment.PATH ?? ""}`, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
+        env: {
+          ...environment,
+          [pathKey]: pathEntries.join(delimiter),
+          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+        },
         async onData(stream, bytes) {
           const chunk = decoder[stream].decode(bytes, { stream: true });
           if (stream === "stdout") { stdout += chunk; if (stdout.length > limit) { stdout = stdout.slice(-limit); } }

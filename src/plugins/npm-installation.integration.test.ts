@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NpmInstallations } from "./npm-installation.ts";
 import { createNpmProcess } from "./npm-process.ts";
+import { applicationStorage } from "../shared/application.ts";
 
 /** Opt-in smoke test of the shipped process boundary, not the installer state machine. */
 test("bundled pnpm runs a dependency script only after approval, without system Node or npm", async () => {
@@ -25,6 +26,7 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     else response.end(JSON.stringify({ name, "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": manifest }, time: { "1.0.0": "2020-01-01T00:00:00.000Z" } }));
   });
   const manifests = new Map<string, Record<string, unknown>>();
+  const integrities = new Map<string, string>();
   let manager: NpmInstallations | undefined;
   try {
     server.listen(0, "127.0.0.1"); await once(server, "listening");
@@ -38,7 +40,9 @@ test("bundled pnpm runs a dependency script only after approval, without system 
       const archive = join(work, "package.tgz");
       execFileSync("tar", ["-czf", archive, "-C", work, "package"]);
       const bytes = readFileSync(archive); const route = `/files/${name}.tgz`; archives.set(route, bytes);
-      manifests.set(name, { ...manifest, dist: { tarball: registry + route, integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}` } });
+      const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+      integrities.set(name, integrity);
+      manifests.set(name, { ...manifest, dist: { tarball: registry + route, integrity } });
     }
     pack("fixture-native", { scripts: { install: `node -e "require('node:fs').writeFileSync('script-built.txt', 'approved')"` } }, {});
     pack("fixture-plugin", {
@@ -64,8 +68,9 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     const executable = createRequire(import.meta.url)("electron") as string;
     const owned = createNpmProcess(undefined, { executable, env });
     let installation: string | undefined;
-    const flags = [`--registry=${registry}`, `--store-dir=${join(root, "store")}`, "--fetch-retries=0", "--config.update-notifier=false"];
-    manager = new NpmInstallations({ npmRoot: join(root, "managed"),
+    const flags = [`--registry=${registry}`, `--store-dir=${join(root, "store")}`, "--config.fetch-retries=0", "--config.update-notifier=false"];
+    const npmRoot = join(root, "managed");
+    manager = new NpmInstallations({ npmRoot,
       process: { run(args, cwd, ...rest) {
         if (args[0] === "install") installation = cwd;
         return owned.run([...args, ...flags], cwd, ...rest);
@@ -82,6 +87,50 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     manager.approve(id, ["fixture-native@1.0.0"]); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "succeeded" });
     expect(readFileSync(scriptMarker, "utf8")).toBe("approved");
+
+    // Reinstalling against a saved pnpm 10 record (lockfileVersion 9.0 + workspace approvals) succeeds with --frozen-lockfile.
+    const legacyId = "11111111-1111-4111-8111-111111111111";
+    const legacyRecord = join(npmRoot, applicationStorage.pluginInstallationRecordsDirectory, legacyId);
+    mkdirSync(legacyRecord, { recursive: true });
+    writeFileSync(join(legacyRecord, "asterism-installation.json"), JSON.stringify({
+      installation: legacyId, pluginId: "fixture.plugin",
+      package: { name: "fixture-plugin", version: "1.0.0", description: null, integrity: integrities.get("fixture-plugin") },
+    }));
+    writeFileSync(join(legacyRecord, "package.json"), JSON.stringify({ private: true, dependencies: { "fixture-plugin": "1.0.0" } }));
+    writeFileSync(join(legacyRecord, "pnpm-workspace.yaml"), "allowBuilds:\n  fixture-native@1.0.0: true\nstrictDepBuilds: true\ndangerouslyAllowAllBuilds: false\n");
+    writeFileSync(join(legacyRecord, "pnpm-lock.yaml"), [
+      "lockfileVersion: '9.0'",
+      "settings:",
+      "  autoInstallPeers: true",
+      "  excludeLinksFromLockfile: false",
+      "importers:",
+      "  .:",
+      "    dependencies:",
+      "      fixture-plugin:",
+      "        specifier: 1.0.0",
+      "        version: 1.0.0",
+      "packages:",
+      "  fixture-native@1.0.0:",
+      `    resolution: {integrity: ${integrities.get("fixture-native")}}`,
+      "  fixture-plugin@1.0.0:",
+      `    resolution: {integrity: ${integrities.get("fixture-plugin")}}`,
+      "snapshots:",
+      "  fixture-native@1.0.0: {}",
+      "  fixture-plugin@1.0.0:",
+      "    dependencies:",
+      "      fixture-native: 1.0.0",
+      "",
+    ].join("\n"));
+    installation = undefined;
+    manager.preview("fixture-plugin@1.0.0", {
+      source: "fixture-plugin@1.0.0", name: "fixture-plugin", id: "fixture.plugin", installation: legacyId, version: "1.0.0",
+    });
+    await manager.settled();
+    expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "fixture-plugin", version: "1.0.0" } });
+    manager.install(manager.snapshot()!.id); await manager.settled();
+    expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "succeeded" });
+    if (!installation) throw new Error("Missing restored installation directory.");
+    expect(readFileSync(join(installation, "node_modules/.pnpm/fixture-native@1.0.0/node_modules/fixture-native/script-built.txt"), "utf8")).toBe("approved");
   } finally {
     await manager?.close();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

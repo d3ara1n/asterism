@@ -1,7 +1,7 @@
 import { join, relative, resolve } from "node:path";
 import { artifactDirectory, artifactFile, artifactSchema } from "@asterism-app/plugin-build/artifact";
 import { applicationManualLayout } from "../src/plugins/distribution-layout.ts";
-import { npmLauncher } from "../src/plugins/npm-launcher.ts";
+import { npmBinaryCandidates } from "../src/plugins/npm-launcher.ts";
 import { runtimeImportsFile } from "./bundle-runtime-imports.ts";
 import { dependencyExclusions, dependencyManifest, packageName, readJson, runtimeDependencyNames, type DistributionManifest } from "./release-dependencies.ts";
 
@@ -10,6 +10,8 @@ export const builtinDirectory = "packages/builtin";
 export function releaseLayout() {
   const artifact = artifactSchema.parse(readJson(join(builtinDirectory, artifactDirectory, artifactFile)));
   const builtin = readJson<DistributionManifest>(join(builtinDirectory, "package.json"));
+  const binary = npmBinaryCandidates().find(candidate => dependencyManifest("", candidate.package));
+  if (!binary) throw new Error(`Missing bundled pnpm binary package for ${process.platform}-${process.arch}.`);
   const publicPackages = [...new Set([...Object.keys(artifact.public.runtime), ...Object.keys(artifact.public.renderer)].map(packageName))]
     .filter(name => name !== builtin.name);
   const manuals = (builtin.asterism?.manual ?? []).map(path => `${builtinDirectory}/${path}`);
@@ -21,7 +23,7 @@ export function releaseLayout() {
   });
   const imports = (directory: string) => readJson<string[]>(join(directory, runtimeImportsFile));
   const roots = [
-    { directory: "", imports: [...imports("dist/main"), npmLauncher.package, ...applicationManualLayout
+    { directory: "", imports: [...imports("dist/main"), binary.package, ...applicationManualLayout
       .flatMap(({ to }) => to.startsWith("node_modules/") ? [packageName(to.slice("node_modules/".length))] : [])] },
     { directory: builtinDirectory, imports: [...imports(join(builtinDirectory, artifactDirectory)), ...publicPackages] },
   ];
@@ -30,9 +32,13 @@ export function releaseLayout() {
   return {
     exclusions: dependencyExclusions("package-lock.json", used),
     // electron-builder can match a FileSet by its source path rather than by its final archive path.
-    unpack: [...new Set([...manuals, ...manualFiles.flatMap(({ from, to }) => [from, to]), `node_modules/${npmLauncher.package}`])]
+    unpack: [...new Set([...manuals, ...manualFiles.flatMap(({ from, to }) => [from, to]), `node_modules/${binary.package}`])]
       .map(path => `${path}/**`),
-    physicalInputs: [...manuals, ...manualFiles.map(file => file.to), `node_modules/${npmLauncher.package}/${npmLauncher.entry}`],
+    physicalInputs: [
+      ...manuals,
+      ...manualFiles.map(file => file.to),
+      `node_modules/${binary.package}/${binary.entry}`,
+    ],
     manualFiles,
     roots,
   };

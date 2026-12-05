@@ -158,7 +158,7 @@ export class NpmInstallations {
     }));
   }
   private async acquire(signal: AbortSignal, frozen: boolean): Promise<void> {
-    const result = await this.process.run(["install", "--prod", "--ignore-scripts=false", "--config.strict-dep-builds=true", "--reporter=append-only", ...(frozen ? ["--frozen-lockfile"] : ["--no-frozen-lockfile"])],
+    const result = await this.process.run(["install", "--prod", "--no-ignore-scripts", "--config.strict-dep-builds=true", "--reporter=append-only", ...(frozen ? ["--frozen-lockfile"] : ["--no-frozen-lockfile"])],
       this.directory!, signal, (_stream, text) => this.output(text));
     signal.throwIfAborted();
     const modules = join(this.directory!, "node_modules/.modules.yaml");
