@@ -1,18 +1,20 @@
-import { FileTree } from "@pierre/trees";
+import { FileTree, type FileTreeLabelsOption } from "@pierre/trees";
 import { buildChanges, type ChangeEntry } from "./changes-model.ts";
 import { diffPaths } from "./tree-model.ts";
 
 /** Directory-only projection of Git entries; summary directories remain terminal model leaves. */
 export class ChangesTree {
   readonly model = new FileTree({
-    paths: [], initialExpansion: "closed", flattenEmptyDirectories: false, itemHeight: 28,
+    paths: [], initialExpansion: "closed", flattenEmptyDirectories: false, itemHeight: 28, stickyFolders: true,
     icons: { set: "complete", colored: false }, fileTreeSearchMode: "hide-non-matches",
+    dragAndDrop: { canDrop: () => false },
     renderRowDecoration: ({ item }) => this.entries.get(item.path)?.path.endsWith("/") ? { text: "/" } : null,
   });
   private entries = new Map<string, ChangeEntry>();
   private paths: string[] = [];
 
   entry(path: string) { return this.entries.get(path); }
+  setLabels(labels: FileTreeLabelsOption) { this.model.setLabels(labels); }
 
   update(files: readonly ChangeEntry[]) {
     const tree = buildChanges(files);

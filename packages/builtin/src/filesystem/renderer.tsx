@@ -21,7 +21,7 @@ import { Directory, CreateDirectory, DirectoryView, DirectoryChildren, Directory
 import { FilePreview } from "../shared/attachments";
 import { mediaMessages } from "../messages/media";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { ResolveDirectoryLocation } from "./editor-contract";
+import { RenameDirectoryEntry, ResolveDirectoryLocation } from "./editor-contract";
 import { DirectoryInput } from "./creation";
 import { execToolRenderer } from "./exec-view";
 import { useTreeStore } from "./tree-store";
@@ -55,6 +55,7 @@ const seeView = { headerRenderer: SeeHeader, bodyRenderer: SeeBody };
 const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (calls, ref, object) => ({
   children: (path, signal) => calls.invoke(DirectoryChildren, { path }, { object: ref, signal }),
   watch: receive => openDirectoryWatch(() => object.openChannel(DirectoryWatch), receive),
+  rename: (path, name, signal) => calls.invoke(RenameDirectoryEntry, { path, name }, { object: ref, signal }),
 }));
 
 function DirectoryTreeHeader({ data }: { data: { path: string } }) {

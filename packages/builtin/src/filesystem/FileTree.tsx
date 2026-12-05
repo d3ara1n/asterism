@@ -1,7 +1,8 @@
-import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
-import { useI18n, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
+import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
+import { setReferenceDrag, useI18n, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, GitCompare, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -10,6 +11,7 @@ import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { cn } from "@asterism-app/ui/utils";
 import { filesystemMessages } from "../messages/filesystem";
 import { FileTreeMenu } from "./FileTreeMenu";
+import { referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
 
 const DirectoryDiff = lazy(() => import("./DirectoryDiff"));
@@ -75,6 +77,26 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const changes = state.mode === "changes" ? store.changeTree : undefined;
   const changing = changes !== undefined;
   const model = changes?.model ?? store.model;
+  useEffect(() => {
+    store.setLabels({
+      searchPlaceholder: i18n.text(filesystemMessages.directorySearch),
+      contextMenuTrigger: i18n.text(filesystemMessages.treeMenuTrigger),
+      renameItem: name => i18n.formatMessage(filesystemMessages.treeRenameItem, { name }),
+      gitStatusTitles: {
+        added: i18n.text(filesystemMessages.treeGitAdded),
+        deleted: i18n.text(filesystemMessages.treeGitDeleted),
+        ignored: i18n.text(filesystemMessages.treeGitIgnored),
+        modified: i18n.text(filesystemMessages.treeGitModified),
+        renamed: i18n.text(filesystemMessages.treeGitRenamed),
+        untracked: i18n.text(filesystemMessages.treeGitUntracked),
+      },
+      containsGitStatusTitle: i18n.text(filesystemMessages.treeGitContains),
+    });
+  }, [store, i18n]);
+  useEffect(() => {
+    store.setRenameErrorHandler(error => { toast.error(i18n.text(error)); });
+    return () => store.setRenameErrorHandler(undefined);
+  }, [store, i18n]);
   const openDiff = (path: string, origin?: HTMLElement) => {
     void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: path, size: "content", origin,
       render: () => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
@@ -126,20 +148,43 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
           // Git directory summaries are leaves in the Changes tree, but not files on disk.
           const directory = item.kind === "directory" || entry?.path.endsWith("/") === true;
           return <FileTreeMenu key={item.path} item={item} context={context} directory={directory} deleted={entry?.status === "deleted"}
-            openDiff={!directory && entry ? origin => openDiff(entry.path, origin) : undefined} />;
+            openDiff={!directory && entry ? origin => openDiff(entry.path, origin) : undefined}
+            onRename={!changing && store.canRename ? () => { store.model.startRenaming(item.path); } : undefined} />;
         } : undefined}
+        onDragStart={event => {
+          if (!event.dataTransfer) return;
+          const row = event.nativeEvent.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
+          if (!row) return;
+          const dragged = row.dataset.itemPath!;
+          const selected = model.getSelectedPaths();
+          const rawPaths = selected.includes(dragged) ? selected : [dragged];
+          const paths = changes
+            ? rawPaths.flatMap(path => {
+                const entry = changes.entry(path);
+                return entry && entry.status !== "deleted" ? [entry.path] : [];
+              })
+            : rawPaths;
+          const payload = referenceDragPayload(object.ref.id, paths);
+          if (!payload) { event.preventDefault(); return; }
+          // Clear tree-internal plain-text data so workbench canvas drops ignore cross-resource reference drags.
+          event.dataTransfer.clearData();
+          setReferenceDrag(event.dataTransfer, payload);
+        }}
         onClick={event => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          const row = event.nativeEvent.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
+          const path = event.nativeEvent.composedPath();
+          if (path[0] instanceof HTMLInputElement) return;
+          const row = path.find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
           if (row) openFile(row.dataset.itemPath!, row);
         }}
         onKeyDownCapture={event => {
-          // React also bubbles keys from the portaled row menu through this tree.
-          if (event.key !== "Enter" || event.nativeEvent.isComposing || !event.nativeEvent.composedPath().includes(event.currentTarget)) return;
+          const path = event.nativeEvent.composedPath();
+          // Let inline rename/search inputs handle Enter natively, and ignore keys bubbled from portaled menus.
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || path[0] instanceof HTMLInputElement || !path.includes(event.currentTarget)) return;
           const item = model.getFocusedItem();
           if (!item || item.isDirectory()) return;
           event.preventDefault(); event.stopPropagation();
-          const row = event.nativeEvent.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
+          const row = path.find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
           openFile(item.getPath(), row ?? event.currentTarget);
         }} /></div>
       {blank && <EmptyState className="pointer-events-none absolute inset-0 p-6" icon={blank.icon} label={blank.label} />}

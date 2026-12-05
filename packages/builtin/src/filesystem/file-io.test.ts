@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { readViewerFile } from "./file-io.ts";
+import { readViewerFile, renameDirectoryEntry } from "./file-io.ts";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -42,4 +42,30 @@ it("preserves text and image preview routing regardless of the filename extensio
   expect((await readViewerFile(text.file, text.signal)).kind).toBe("text");
   const image = fixture(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZkAAAAASUVORK5CYII=", "base64"));
   expect((await readViewerFile(image.file, image.signal)).kind).toBe("image");
+});
+
+it("renames files, directories, and symlinks in place while refusing to overwrite an existing sibling or invalid names", async () => {
+  const f = fixture("hello");
+  mkdirSync(join(f.root, "sub"));
+  writeFileSync(join(f.root, "sub/a.txt"), "A");
+  writeFileSync(join(f.root, "sub/b.txt"), "B");
+  symlinkSync("a.txt", join(f.root, "sub/link.txt"));
+
+  await expect(renameDirectoryEntry(f.root, "sub/a.txt", "b.txt", f.signal)).rejects.toMatchObject({ code: "conflict", reason: "entry_exists" });
+  expect(readFileSync(join(f.root, "sub/b.txt"), "utf8")).toBe("B");
+
+  for (const invalid of ["", ".", "..", "nested/name", "a\\b", "a\0b"]) {
+    await expect(renameDirectoryEntry(f.root, "sub/a.txt", invalid, f.signal)).rejects.toMatchObject({ code: "invalid_argument", reason: "invalid_entry_name" });
+  }
+  await expect(renameDirectoryEntry(f.root, ".", "renamed", f.signal)).rejects.toMatchObject({ code: "invalid_argument", reason: "cannot_rename_root" });
+
+  expect(await renameDirectoryEntry(f.root, "sub/link.txt", "alias.txt", f.signal)).toEqual({ path: "sub/alias.txt" });
+  expect(lstatSync(join(f.root, "sub/alias.txt")).isSymbolicLink()).toBe(true);
+  expect(existsSync(join(f.root, "sub/a.txt"))).toBe(true);
+
+  expect(await renameDirectoryEntry(f.root, "sub/a.txt", "A.txt", f.signal)).toEqual({ path: "sub/A.txt" });
+  expect(readFileSync(join(f.root, "sub/A.txt"), "utf8")).toBe("A");
+
+  expect(await renameDirectoryEntry(f.root, "sub", "renamed-sub", f.signal)).toEqual({ path: "renamed-sub" });
+  expect(readFileSync(join(f.root, "renamed-sub/A.txt"), "utf8")).toBe("A");
 });

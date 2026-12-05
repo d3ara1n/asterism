@@ -31,6 +31,11 @@ export const SaveDirectoryText = defineCall(builtin.name("directory.editor.save"
   input: z.strictObject({ path: z.string().min(1), text: z.string() }),
   output: z.null(),
 });
+export const RenameDirectoryEntry = defineCall(builtin.name("directory.entry.rename"), {
+  scope: "object",
+  input: z.strictObject({ path: z.string().min(1), name: z.string().min(1) }),
+  output: z.strictObject({ path: z.string().min(1) }),
+});
 
 /** Resolve a user-selected resource location for a native application or file manager. */
 export const ResolveDirectoryLocation = defineCall(builtin.name("directory.location.resolve"), {

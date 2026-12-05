@@ -1,3 +1,5 @@
+import { referenceMarkdown, resourceUrl } from "@asterism-app/sdk/contracts";
+
 export interface TreeEntry { name: string; directory: boolean }
 
 /**
@@ -77,4 +79,42 @@ export function diffPaths(previous: readonly string[], next: readonly string[]):
   }
   for (const path of next) if (!known.has(path)) operations.push({ type: "add", path });
   return operations;
+}
+
+/** Remap a canonical tree path when `from` (file or trailing-slash directory) is renamed to `to`. */
+export function remapTreePath(path: string, from: string, to: string): string {
+  if (path === from) return to;
+  if (from.endsWith("/") && path.startsWith(from)) return `${to}${path.slice(from.length)}`;
+  return path;
+}
+
+/** Rekey loaded directory listings after an optimistic or reverted rename of a file or directory. */
+export function renameTreeChildren(children: ReadonlyMap<string, readonly TreeEntry[]>, from: string, to: string): Map<string, readonly TreeEntry[]> {
+  const parent = parentOf(from);
+  const nextBare = to.endsWith("/") ? to.slice(0, -1) : to;
+  const slash = nextBare.lastIndexOf("/");
+  const nextName = slash < 0 ? nextBare : nextBare.slice(slash + 1);
+  const next = new Map<string, readonly TreeEntry[]>();
+  for (const [key, entries] of children) {
+    const mappedKey = remapTreePath(key, from, to);
+    if (key === parent) {
+      next.set(mappedKey, entries.map(entry => childPath(parent, entry) === from ? { ...entry, name: nextName } : entry));
+    } else {
+      next.set(mappedKey, entries);
+    }
+  }
+  return next;
+}
+
+/** Encode selected tree paths as space-separated Markdown reference links for cross-resource drag transfer. */
+export function referenceDragPayload(resourceId: string, paths: readonly string[]): string {
+  return paths
+    .map(path => path.endsWith("/") ? path.slice(0, -1) : path)
+    .filter(Boolean)
+    .map(location => {
+      const slash = location.lastIndexOf("/");
+      const label = slash < 0 ? location : location.slice(slash + 1);
+      return referenceMarkdown(label, resourceUrl(resourceId, location));
+    })
+    .join(" ");
 }

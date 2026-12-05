@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useIsPresent } from "motion/react";
-import { FileTree, type FileTreeDirectoryHandle } from "@pierre/trees";
+import { FileTree, type FileTreeDirectoryHandle, type FileTreeLabelsOption, type FileTreeRenameEvent } from "@pierre/trees";
 import { useRendererCalls, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -8,15 +8,16 @@ import type { DirectoryWatchEvent, GitSummary } from "./contract.ts";
 import { sameChanges } from "./changes-model.ts";
 import { ChangesTree } from "./changes-tree.ts";
 import { filesystemMessages as messages } from "../messages/filesystem.ts";
-import { childPath, diffPaths, filterPaths, isKnownMissing, loadedPaths, parentOf, type TreeEntry } from "./tree-model.ts";
+import { childPath, diffPaths, filterPaths, isKnownMissing, loadedPaths, parentOf, remapTreePath, renameTreeChildren, type TreeEntry } from "./tree-model.ts";
 
 type Calls = ReturnType<typeof useRendererCalls>;
 type TreeWatch = { refresh(): void; close(): void };
 
-/** Resource implementations supply one-level reads and, optionally, git state. Paths use '.' for the root. */
+/** Resource implementations supply one-level reads and, optionally, git state and inline entry renaming. Paths use '.' for the root. */
 export interface TreeSource {
   children(path: string, signal: AbortSignal): Promise<{ entries: TreeEntry[] }>;
   watch?(receive: (event: DirectoryWatchEvent) => void): TreeWatch;
+  rename?(path: string, name: string, signal: AbortSignal): Promise<{ path: string }>;
 }
 
 export interface TreeState {
@@ -53,11 +54,14 @@ const depth = (path: string) => path.split("/").length;
  * scroll position survive refreshes. Expansion intent is kept here because filtered paths leave the model.
  */
 export class TreeStore {
-  readonly model = new FileTree({ paths: [], initialExpansion: "closed", itemHeight: 28, icons: { set: "complete", colored: false } });
+  readonly model: FileTree;
   readonly changeTree: ChangesTree | undefined;
+  readonly canRename: boolean;
   private readonly gitRefreshListeners = new Set<() => void>();
   private users = 0;
   private disposed = false;
+  private renaming = false;
+  private renameErrorHandler: ((error: UiText) => void) | undefined;
   private watch: TreeWatch | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private invalidated = new Set<string>();
@@ -70,10 +74,10 @@ export class TreeStore {
   };
   private children = new Map<string, readonly TreeEntry[]>();
   /** Directories the user left expanded, including ones currently hidden by the filter or a collapsed ancestor. */
-  private readonly expanded = new Set<string>();
+  private expanded = new Set<string>();
   /** Directories whose ancestors are all expanded in the model, as of the last observation. */
-  private readonly rendered = new Set<string>();
-  private readonly pending = new Set<string>();
+  private rendered = new Set<string>();
+  private pending = new Set<string>();
   private failed = new Set<string>();
   private visible: string[] = [];
   private applying = false;
@@ -84,8 +88,66 @@ export class TreeStore {
 
   constructor(source: TreeSource) {
     this.source = source;
+    this.canRename = typeof source.rename === "function";
+    this.model = new FileTree({
+      paths: [], initialExpansion: "closed", itemHeight: 28, stickyFolders: true,
+      icons: { set: "complete", colored: false },
+      dragAndDrop: { canDrop: () => false },
+      renaming: this.canRename ? {
+        canRename: () => !this.renaming && this.state.mode === "files",
+        onRename: event => { void this.commitRename(event); },
+        onError: message => { this.renameErrorHandler?.(message); },
+      } : false,
+    });
     this.changeTree = source.watch ? new ChangesTree() : undefined;
     this.unsubscribe = this.model.subscribe(() => this.observe());
+  }
+
+  setLabels(labels: FileTreeLabelsOption) {
+    this.model.setLabels(labels);
+    this.changeTree?.setLabels(labels);
+  }
+  setRenameErrorHandler(handler: ((error: UiText) => void) | undefined) {
+    this.renameErrorHandler = handler;
+  }
+
+  private remapCachedPaths(from: string, to: string) {
+    this.children = renameTreeChildren(this.children, from, to);
+    this.expanded = new Set([...this.expanded].map(path => remapTreePath(path, from, to)));
+    this.rendered = new Set([...this.rendered].map(path => remapTreePath(path, from, to)));
+    this.pending = new Set([...this.pending].map(path => remapTreePath(path, from, to)));
+    this.failed = new Set([...this.failed].map(path => remapTreePath(path, from, to)));
+    this.visible = this.visible.map(path => remapTreePath(path, from, to));
+  }
+
+  private async commitRename({ sourcePath, destinationPath, isFolder }: FileTreeRenameEvent) {
+    const source = this.source;
+    if (!source?.rename || !this.controller) return;
+    const from = isFolder ? `${sourcePath}/` : sourcePath;
+    const to = isFolder ? `${destinationPath}/` : destinationPath;
+    const slash = destinationPath.lastIndexOf("/");
+    const nextName = slash < 0 ? destinationPath : destinationPath.slice(slash + 1);
+    const parent = parentOf(from);
+    // FileTreeController calls onRename right before its own optimistic model.move(from, to); mirror the move in cached state now.
+    this.remapCachedPaths(from, to);
+    this.renaming = true;
+    const { signal } = this.controller;
+    try {
+      await source.rename(sourcePath, nextName, signal);
+      if (signal.aborted) return;
+      this.watch?.refresh();
+      void this.refreshFiles(new Set([parent]));
+    } catch (error) {
+      if (signal.aborted) return;
+      this.applying = true;
+      try { this.model.move(to, from); } catch { /* refreshFiles below reconciles authoritative disk listings */ }
+      finally { this.applying = false; }
+      this.remapCachedPaths(to, from);
+      void this.refreshFiles(new Set([parent]));
+      this.renameErrorHandler?.(failureDisplay(error, messages.renameFailed));
+    } finally {
+      this.renaming = false;
+    }
   }
 
   subscribe = (listener: () => void) => {

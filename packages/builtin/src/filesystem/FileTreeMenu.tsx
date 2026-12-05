@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { GitCompare } from "lucide-react";
+import { GitCompare, Pencil } from "lucide-react";
 import type { ContextMenuItem, ContextMenuOpenContext } from "@pierre/trees";
 import { useI18n, useRendererObject, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -9,21 +9,24 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { filesystemMessages } from "../messages/filesystem";
 
 /** The tree owns triggering, dismissal on scroll, and focus restoration across virtualized rows. */
-export function FileTreeMenu({ item, context, directory, deleted, openDiff }: {
+export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRename }: {
   item: ContextMenuItem;
   context: ContextMenuOpenContext;
   directory: boolean;
   deleted: boolean;
   openDiff?: (origin?: HTMLElement) => void;
+  onRename?: () => void;
 }) {
   const i18n = useI18n();
   const { ref } = useRendererObject();
   const { actions, loading, error, run } = useResourceLocationActions(ref, item.path, !deleted);
   // Directory locations have one native action: both native commands would open the same folder.
   const locationActions = deleted ? [] : actions.filter(action => !directory || (action.id !== "open" && action.id !== "open-system"));
-  const menuActions: readonly RendererResourceLocationAction[] = openDiff
-    ? [{ id: "open-diff", label: filesystemMessages.diffOpen, icon: <GitCompare />, run: options => openDiff(options?.origin ?? undefined) }, ...locationActions]
-    : locationActions;
+  const menuActions: readonly RendererResourceLocationAction[] = [
+    ...(openDiff ? [{ id: "open-diff", label: filesystemMessages.diffOpen, icon: <GitCompare />, run: (options?: { origin?: HTMLElement | null }) => openDiff(options?.origin ?? undefined) }] : []),
+    ...locationActions,
+    ...(onRename && !deleted ? [{ id: "rename", label: filesystemMessages.rename, icon: <Pencil />, run: () => { requestAnimationFrame(onRename); } }] : []),
+  ];
   const { anchorElement, anchorRect } = context;
 
   return <DropdownMenu open modal={false} onOpenChange={open => { if (!open) context.close(); }}>

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { diffPaths, filterPaths, isKnownMissing, loadedPaths } from "./tree-model.ts";
+import { diffPaths, filterPaths, isKnownMissing, loadedPaths, referenceDragPayload, remapTreePath, renameTreeChildren } from "./tree-model.ts";
 
 it("lists only loaded directories, parents before descendants", () => {
   const children = new Map([
@@ -65,4 +65,24 @@ it("prunes nested intent when the root removes its ancestor even without a loade
 it("prunes directory intent when an ancestor is replaced by a file with the same name", () => {
   const children = new Map([["", [{ name: "a", directory: false }]]]);
   expect(isKnownMissing(children, "a/b/")).toBe(true);
+});
+
+it("remaps renamed directory subtrees without altering sibling paths that share a prefix", () => {
+  const children = new Map([
+    ["", [{ name: "src", directory: true }, { name: "src-gen", directory: true }]],
+    ["src/", [{ name: "app", directory: true }, { name: "index.ts", directory: false }]],
+    ["src/app/", [{ name: "main.ts", directory: false }]],
+    ["src-gen/", [{ name: "out.ts", directory: false }]],
+  ]);
+  const renamed = renameTreeChildren(children, "src/", "lib/");
+  expect([...renamed.keys()]).toEqual(["", "lib/", "lib/app/", "src-gen/"]);
+  expect(renamed.get("")).toEqual([{ name: "lib", directory: true }, { name: "src-gen", directory: true }]);
+  expect(remapTreePath("src/app/main.ts", "src/", "lib/")).toBe("lib/app/main.ts");
+  expect(remapTreePath("src-gen/out.ts", "src/", "lib/")).toBe("src-gen/out.ts");
+});
+
+it("encodes selected tree files and directories into cross-resource Markdown reference links", () => {
+  expect(referenceDragPayload("Dir-A", ["docs/design (v2).md", "src/api/"])).toBe(
+    "[design (v2).md](resource:Dir-A/docs/design%20%28v2%29.md) [api](resource:Dir-A/src/api)",
+  );
 });
