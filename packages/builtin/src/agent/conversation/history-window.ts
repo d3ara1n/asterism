@@ -1,5 +1,6 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, ContextSummary, executionRecordIds } from "@asterism-app/builtin-api/contracts";
+import type { StepsPrefixCache } from "../steps/projection.ts";
 
 export interface HistoryBoundary { summaryId: string; keptFrom: string }
 export interface HistoryRange { boundary: HistoryBoundary | null; from?: string; earlier: boolean }
@@ -12,6 +13,7 @@ export class ConversationHistoryWindow {
   private tip: string | null = null;
   private boundary: HistoryBoundary | null = null;
   private from: string | undefined;
+  readonly stepsPrefix: StepsPrefixCache = { entry: null };
 
   constructor(readonly agentId: string) {}
 

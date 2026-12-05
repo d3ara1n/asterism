@@ -4,6 +4,7 @@ import { Bot } from "lucide-react";
 import type { z } from "zod";
 
 import { agentStateToolRenderer } from "./self-state/view";
+import { updateStepsToolRenderer } from "./steps/view";
 import { commonMessages } from "../messages/common";
 import { Agent, builtin, CreateAgent } from "@asterism-app/builtin-api/contracts";
 import { agentUI } from "@asterism-app/builtin-api/renderer";
@@ -29,7 +30,7 @@ export default {
     Header: ConversationHeader,
     panels: agentPanels,
   })],
-  tools: [peekToolRenderer, sendToolRenderer, waitToolRenderer, agentStateToolRenderer],
+  tools: [peekToolRenderer, sendToolRenderer, waitToolRenderer, agentStateToolRenderer, updateStepsToolRenderer],
   records: agentRecordViews,
   creations: [creationEntry(CreateAgent, { id: "asterism.builtin/agent.configured", label: commonMessages.kindAgent, icon: <Bot className="size-4" />, group: "agents", InputView: AgentInput, triggers: { menu: {} } })],
   async prepare({ signal }) {

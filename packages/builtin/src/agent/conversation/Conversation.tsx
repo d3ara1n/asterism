@@ -26,6 +26,7 @@ import { TimelineViewState } from "./view-state";
 import { useConversationInteraction } from "./interaction";
 import { AgentComposerPanels, AgentToolbar, AgentUIRegion, useComposerHidden } from "../ui/AgentUI";
 import { AgentDraftsPanel } from "./drafts/Drafts";
+import { AgentStepsHud } from "../steps/StepsHud";
 import type { AgentExecutionState } from "../state";
 import type { AgentActivity, CompressionActivity, InlineFeedback } from "../feedback";
 import { useConversationProcesses } from "./use-conversation-processes";
@@ -61,7 +62,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
     viewState: new TimelineViewState(), historyWindow: new ConversationHistoryWindow(agentId),
   }));
   const running = executionState === "running";
-  const { read, items, loadEarlier } = useConversationHistory(snapshot, historyWindow, models.blocks, running, feedback,
+  const { read, items, steps, loadEarlier } = useConversationHistory(snapshot, historyWindow, models.blocks, running, feedback,
     compressions);
   const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, running);
   const reducedMotion = useReducedMotion() === true;
@@ -153,6 +154,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
       // An overlay that hides the composer keeps the edge light where the tray would stand.
       ? <div className="relative mx-2 mb-2 h-px shrink-0">{edge}</div>
       : <footer className="shrink-0 px-2 pt-1 pb-2">
+        <AgentStepsHud steps={steps?.steps ?? null} running={running} />
         <ComposerTray>
           {edge}
           <AgentComposerPanels />

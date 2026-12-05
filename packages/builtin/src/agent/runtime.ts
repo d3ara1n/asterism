@@ -14,6 +14,7 @@ import { generateAgentName } from "./name.ts";
 import { agentAttachmentProjection } from "./attachments.ts";
 import { createAgentController } from "./controller.ts";
 import { createAgentStateTool } from "./self-state/runtime.ts";
+import { createUpdateStepsTool } from "./steps/runtime.ts";
 import { CompactAgentConversation } from "./compression-contract.ts";
 import { commandMessages } from "../messages/command.ts";
 import { createAdmission } from "./admission.ts";
@@ -123,7 +124,10 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
       }), createShareImageCall(application.userAgent)],
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
-      topLevelTools: [createAgentStateTool({ selection, currentRequest: controller.currentRequest, models: plugin.languageModels, usage })],
+      topLevelTools: [
+        createAgentStateTool({ selection, currentRequest: controller.currentRequest, models: plugin.languageModels, usage }),
+        createUpdateStepsTool(),
+      ],
       tools: [createPeekTool(peekAgent), createSendTool(), createWaitTool(controller)],
       channels: [createPeekChannel(peekAgent)],
       resources: [implementResource(Agent, AgentView, {

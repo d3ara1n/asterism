@@ -21,10 +21,11 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, output.visible)) : [], [saved, output.visible]);
+  const steps = read.data?.steps ?? null;
   const loadEarlier = () => {
     if (!read.data?.earlier) return;
     window.expand(read.data.index);
     read.retry();
   };
-  return { read, items, loadEarlier };
+  return { read, items, steps, loadEarlier };
 }
