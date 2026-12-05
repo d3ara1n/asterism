@@ -32,8 +32,8 @@ function ListBody({ result }: ListProps) {
     {data.topic && <p className="type-caption text-muted-foreground">{data.topic}</p>}
     {data.members.length
       ? <div className="flex flex-wrap gap-1.5">
-        {data.members.map(member => (
-          <ReferenceChip key={member.resource_id} href={agentUrl(member.resource_id)} sessionId={object.ref.sessionId} openable>
+        {data.members.map((member, index) => (
+          <ReferenceChip key={`${member.title}:${member.type}:${index}`} href={agentUrl(member.title)} sessionId={object.ref.sessionId} openable>
             {member.title}
           </ReferenceChip>
         ))}
@@ -65,7 +65,7 @@ function ReadBody({ result }: ReadProps) {
             <span className="font-medium">
               {entry.sender.kind === "user"
                 ? i18n.text(messages.you)
-                : <ReferenceChip href={agentUrl(entry.sender.resourceId)} sessionId={object.ref.sessionId} appearance="link" openable>{entry.sender.title}</ReferenceChip>}
+                : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>{entry.sender.title}</ReferenceChip>}
             </span>
             <time dateTime={entry.sentAt} className="type-caption tabular-nums text-muted-foreground">
               {i18n.formatDate(Date.parse(entry.sentAt), { hour: "2-digit", minute: "2-digit" })}
@@ -104,8 +104,8 @@ function SendBody({ args, result }: SendProps) {
       <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
         <AtSign className="size-3" aria-hidden />{i18n.text(messages.notifiedLabel)}
       </Badge>
-      {notified.map(agent => (
-        <ReferenceChip key={agent.resource_id} href={agentUrl(agent.resource_id)} sessionId={object.ref.sessionId} openable>
+      {notified.map((agent, index) => (
+        <ReferenceChip key={`${agent.title}:${agent.type}:${index}`} href={agentUrl(agent.title)} sessionId={object.ref.sessionId} openable>
           {agent.title}
         </ReferenceChip>
       ))}

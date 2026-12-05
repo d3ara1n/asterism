@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { extractAgentMentions } from "./mentions.ts";
+import { extractAgentReferences } from "./mentions.ts";
 
-describe("Room agent mention extraction", () => {
-  it("extracts unique agent: targets in order while ignoring other schemes and plain @ text", () => {
-    const mentions = extractAgentMentions([{
+describe("Room agent reference extraction", () => {
+  it("extracts unique decoded agent: titles in order while ignoring other schemes and plain @ text", () => {
+    const names = extractAgentReferences([{
       kind: "text",
       text: [
-        "Hi [Reviewer](agent:agent-2), please check [Builder](resource:agent-1/)'s diff in [app.ts](resource:dir-1/app.ts).",
-        "Also cc [Tester](agent:agent-3) and [Reviewer again](agent:agent-2), email ops@example.com, @asterism-app/sdk.",
+        "Hi [Code Reviewer](agent:Code%20Reviewer), please check [Builder](resource:agent-1/)'s diff in [app.ts](resource:dir-1/app.ts).",
+        "Also cc [QA Lead](agent:QA%20Lead) and [Code Reviewer again](agent:Code%20Reviewer), email ops@example.com, @asterism-app/sdk.",
         "See [guide](skill:review) and [model](model:openai/gpt-5).",
       ].join("\n"),
     }]);
-    expect(mentions).toEqual(["agent-2", "agent-3"]);
+    expect(names).toEqual(["Code Reviewer", "QA Lead"]);
   });
 
   it("ignores agent: links inside fenced code blocks and inline code spans", () => {
-    const mentions = extractAgentMentions([{
+    const names = extractAgentReferences([{
       kind: "text",
       text: [
-        "Inline `[Ghost1](agent:ghost-1)` and ``[Ghost2](agent:ghost-2)`` should not trigger.",
+        "Inline `[Ghost1](agent:Ghost%201)` and ``[Ghost2](agent:Ghost%202)`` should not trigger.",
         "```md",
-        "[Ghost3](agent:ghost-3)",
+        "[Ghost3](agent:Ghost%203)",
         "```",
         "~~~text",
-        "[Ghost4](agent:ghost-4)",
+        "[Ghost4](agent:Ghost%204)",
         "~~~",
-        "Real mention: [Active](agent:real-1) and unclosed `backtick [AlsoActive](agent:real-2).",
+        "Real ref: [Active](agent:Active) and unclosed `backtick [AlsoActive](agent:Also%20Active).",
       ].join("\n"),
     }]);
-    expect(mentions).toEqual(["real-1", "real-2"]);
+    expect(names).toEqual(["Active", "Also Active"]);
   });
 });

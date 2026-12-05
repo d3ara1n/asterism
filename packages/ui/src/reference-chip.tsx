@@ -120,9 +120,13 @@ export interface ReferenceSkills {
 const Skills = createContext<ReferenceSkills | null>(null);
 export const ReferenceSkillsProvider = Skills.Provider;
 
-/** Agent calling-card hover presentation supplied by the Agent paradigm; without a provider, agent references fall back to the generic resource card. */
+/**
+ * Agent names resolve through the Agent paradigm against the current session's Agents.
+ * The paradigm supplies the hover card and opener; without a provider, agent chips stay static.
+ */
 export interface ReferenceAgents {
-  Card: ComponentType<{ sessionId: string; id: string }>;
+  Card: ComponentType<{ sessionId: string; name: string }>;
+  open(sessionId: string, name: string, origin: HTMLElement): Promise<unknown>;
 }
 const Agents = createContext<ReferenceAgents | null>(null);
 export const ReferenceAgentsProvider = Agents.Provider;
@@ -147,12 +151,12 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
   const model = parseModelUrl(href);
   const card = skill ? skills && <skills.Card name={skill.name} path={skill.path} />
     : resource && sessionId ? <ResourceCard sessionId={sessionId} id={resource.resourceId} location={resource.fragment === undefined ? resource.location : `${resource.location}#${resource.fragment}`} />
-    : agent && sessionId ? (agents ? <agents.Card sessionId={sessionId} id={agent.resourceId} /> : <ResourceCard sessionId={sessionId} id={agent.resourceId} location="" />)
+    : agent && sessionId ? agents && <agents.Card sessionId={sessionId} name={agent.name} />
     : model ? <ModelCard model={model} /> : null;
   const activate = !openable ? null
     : skill ? skills && ((origin: HTMLElement) => skills.open(skill.name, skill.path, origin))
     : resource && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment })
-    : agent && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: agent.resourceId }, "", { origin }) : null;
+    : agent && sessionId ? agents && ((origin: HTMLElement) => agents.open(sessionId, agent.name, origin)) : null;
   const faceProps = { href, selected, hint: card ? undefined : href, tabIndex: model ? 0 : undefined,
     className: model ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : undefined };
   const face = appearance === "link" ? <ReferenceLinkFace {...faceProps}>{children}</ReferenceLinkFace>

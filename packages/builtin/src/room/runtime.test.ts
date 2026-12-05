@@ -89,7 +89,7 @@ async function setup() {
   return { app, sessionId, createAgent, createRoom, link, tool, modules: () => modules };
 }
 
-describe("Room timeline records and selective mentions", () => {
+describe("Room timeline records and name-based notifications", () => {
   it("stores messages and topic changes on the session timeline and reconstructs them across branch switches", async () => {
     const f = await setup();
     const alice = await f.createAgent("Alice");
@@ -98,11 +98,12 @@ describe("Room timeline records and selective mentions", () => {
     await f.link(alice.ref.id, room.ref.id);
 
     const caller = { ref: alice.ref, title: "Alice" };
-    expect(await f.tool(room, caller, "list")).toMatchObject({
+    const listed = await f.tool(room, caller, "list");
+    expect(listed).toEqual({
       kind: "succeeded",
       data: {
         topic: "Initial topic",
-        members: [{ resource_id: alice.ref.id, title: "Alice", mention: agentUrl(alice.ref.id) }],
+        members: [{ title: "Alice", type: "worker" }],
       },
     });
 
@@ -116,11 +117,11 @@ describe("Room timeline records and selective mentions", () => {
     if (second.kind !== "succeeded") throw new Error("Expected second message send to succeed.");
     const secondId = RoomSend.schema.parse(second.data).id;
 
-    // Incremental read returns only messages after `since`.
+    // Incremental read returns only messages after `since`, without exposing internal resource IDs.
     expect(await f.tool(room, caller, "read", { since: firstId })).toMatchObject({
       kind: "succeeded",
       data: {
-        messages: [{ id: secondId, parts: [{ kind: "text", text: "Second on A" }] }],
+        messages: [{ id: secondId, sender: { kind: "agent", title: "Alice" }, parts: [{ kind: "text", text: "Second on A" }] }],
         cursor: secondId,
         truncated: false,
       },
@@ -155,15 +156,16 @@ describe("Room timeline records and selective mentions", () => {
     expect(page.messages[1]).toMatchObject({ sender: { kind: "user" }, replyTo: firstId });
   });
 
-  it("notifies only exposed member Agents mentioned outside code blocks, excluding the sender", async () => {
+  it("notifies all exposed members matching referenced agent: titles outside code blocks, excluding the sender and unexposed agents", async () => {
     const f = await setup();
     const alice = await f.createAgent("Alice");
-    const bob = await f.createAgent("Bob");
+    const reviewerA = await f.createAgent("Code Reviewer");
+    const reviewerB = await f.createAgent("Code Reviewer");
     const carol = await f.createAgent("Carol");
-    const outsider = await f.createAgent("Outsider");
+    const outsider = await f.createAgent("Code Reviewer");
     const room = await f.createRoom({ title: "Review" });
 
-    for (const member of [alice, bob, carol]) {
+    for (const member of [alice, reviewerA, reviewerB, carol]) {
       await f.link(room.ref.id, member.ref.id);
       await f.link(member.ref.id, room.ref.id);
     }
@@ -173,29 +175,38 @@ describe("Room timeline records and selective mentions", () => {
       parts: [{
         kind: "text",
         text: [
-          `Hey [Bob](${agentUrl(bob.ref.id)}) and [Bob again](${agentUrl(bob.ref.id)}),`,
-          `self [Alice](${agentUrl(alice.ref.id)}) and [Outsider](${agentUrl(outsider.ref.id)}) should not wake.`,
-          `Code mention \`[Carol](${agentUrl(carol.ref.id)})\` should also not wake Carol.`,
+          `Hey [Code Reviewer](${agentUrl("Code Reviewer")}) and [again](${agentUrl("Code Reviewer")}),`,
+          `self [Alice](${agentUrl("Alice")}) should not wake.`,
+          `Code mention \`[Carol](${agentUrl("Carol")})\` should also not wake Carol.`,
         ].join("\n"),
       }],
     });
     expect(result).toMatchObject({
       kind: "succeeded",
-      data: { notified: [{ resource_id: bob.ref.id, title: "Bob" }] },
+      data: {
+        notified: [
+          { title: "Code Reviewer", type: "worker" },
+          { title: "Code Reviewer", type: "worker" },
+        ],
+      },
     });
 
     await vi.waitFor(() => {
       const inputs = f.app.sessions.tree.timeline(f.sessionId)
         .filter(node => node.contract === AgentInputMessage.id);
-      expect(inputs).toHaveLength(1);
+      expect(inputs).toHaveLength(2);
     });
     const delivered = f.app.sessions.tree.timeline(f.sessionId)
       .filter(node => node.contract === AgentInputMessage.id);
-    expect(delivered[0]?.source?.resource?.id).toBe(bob.ref.id);
+    const recipientIds = delivered.map(node => node.source?.resource?.id).sort();
+    expect(recipientIds).toEqual([reviewerA.ref.id, reviewerB.ref.id].sort());
+    expect(recipientIds).not.toContain(outsider.ref.id);
+
     const text = (delivered[0]?.data as { parts: { text: string }[] }).parts[0]!.text;
     expect(text).toContain("event: room.mention\n");
     expect(text).toContain(`room: ${room.ref.id}\n`);
-    expect(text).toContain("mentioned you in **Review**");
+    expect(text).toContain("[Alice](agent:Alice) mentioned you in **Review**");
+    expect(text).not.toContain(alice.ref.id);
     expect(text).not.toContain("Use read");
   });
 });

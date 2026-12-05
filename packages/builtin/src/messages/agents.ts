@@ -180,4 +180,6 @@ export const agentsMessages = pluginNamespace("asterism.builtin").messages("en",
   cardModel: { id: "agents.card.model", defaultMessage: "Model" },
   cardLinks: { id: "agents.card.links", defaultMessage: "Linked resources" },
   cardLinkedCount: { id: "agents.card.linkedCount", defaultMessage: "{count, plural, one {# linked resource} other {# linked resources}}" },
+  cardOpen: { id: "agents.card.open", defaultMessage: "Open" },
+  cardMatches: { id: "agents.card.matches", defaultMessage: "{count, plural, one {# matching agent} other {# matching agents}}" },
 }));

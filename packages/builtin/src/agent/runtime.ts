@@ -2,7 +2,7 @@ import { agentCard } from "../shared/card-appearance.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
-import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfile, type AgentProfile } from "./data.ts";
+import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -89,12 +89,17 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
       };
     };
     return {
-      calls: [implementCall(ReadAgentProfile, async ({ sessionId, agentId }) => {
+      calls: [implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
         try {
-          const object = plugin.object(sessionId, Agent, agentId);
-          return object.snapshot() ? profileOf(object) : null;
+          const snapshot = plugin.session(sessionId).snapshot();
+          const matches: AgentProfile[] = [];
+          for (const resource of snapshot.resources.all()) {
+            if (resource.ref.kind !== Agent.kind || resource.title !== name) continue;
+            matches.push(profileOf(plugin.object(sessionId, Agent, resource.ref.id)));
+          }
+          return matches;
         } catch {
-          return null;
+          return [];
         }
       }), implementCall(StartAgentSession, async (input, context) => {
         let accepted: { ref: ResourceRef; input: SubmitAgentInputData } | undefined;

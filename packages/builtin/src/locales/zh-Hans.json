@@ -1077,6 +1077,8 @@
   "agents.card.model": "模型",
   "agents.card.links": "已链接资源",
   "agents.card.linkedCount": "{count} 个已链接资源",
+  "agents.card.open": "打开",
+  "agents.card.matches": "{count} 个同名 Agent",
   "room.title": "讨论室",
   "room.field.title": "标题",
   "room.field.topic": "主题",

@@ -1,8 +1,8 @@
-import { agentUrl, type Decoded, type Json, type SessionSnapshot } from "@asterism-app/sdk/contracts";
+import { agentUrl, referenceMarkdown, type Decoded, type Json, type SessionSnapshot } from "@asterism-app/sdk/contracts";
 import { resourceEventText } from "@asterism-app/builtin-api/contracts";
 import {
   RoomMessage, RoomTopicChanged, roomReadDefaultLimit,
-  type RoomEntry, type RoomPart, type RoomReadTarget, type RoomSender,
+  type RoomEntry, type RoomPart, type RoomReadTarget, type RoomRecordEntry, type RoomSender,
 } from "./contract.ts";
 
 export function normalizeTopic(topic: string | null | undefined): string | null {
@@ -16,7 +16,7 @@ export function foldRoomTopic(snapshot: SessionSnapshot, roomId: string): string
   return latest?.status === "known" ? latest.data.topic : null;
 }
 
-function toRoomEntry(decoded: Decoded<typeof RoomMessage.schema._output>): RoomEntry | null {
+function toRecordEntry(decoded: Decoded<typeof RoomMessage.schema._output>): RoomRecordEntry | null {
   if (decoded.status !== "known") return null;
   return {
     id: decoded.record.id,
@@ -24,7 +24,16 @@ function toRoomEntry(decoded: Decoded<typeof RoomMessage.schema._output>): RoomE
     sender: decoded.data.sender,
     parts: decoded.data.parts,
     ...(decoded.data.replyTo ? { replyTo: decoded.data.replyTo } : {}),
-    mentions: decoded.data.mentions,
+  };
+}
+
+export function toModelRoomEntry(entry: RoomRecordEntry): RoomEntry {
+  return {
+    id: entry.id,
+    sentAt: entry.sentAt,
+    sender: entry.sender.kind === "user" ? { kind: "user" } : { kind: "agent", title: entry.sender.title },
+    parts: entry.parts,
+    ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
   };
 }
 
@@ -33,14 +42,14 @@ export function hasRoomMessage(snapshot: SessionSnapshot, roomId: string, messag
 }
 
 export type RoomPageOutcome =
-  | { kind: "ok"; messages: RoomEntry[]; cursor: string | null; truncated: boolean }
+  | { kind: "ok"; messages: RoomRecordEntry[]; cursor: string | null; truncated: boolean }
   | { kind: "invalid_cursor" };
 
 export function readRoomPage(snapshot: SessionSnapshot, roomId: string, target: RoomReadTarget | null): RoomPageOutcome {
   if (target?.messageIds) {
     const entries = snapshot.records.query(RoomMessage, {
       scope: "timeline", source: roomId, ids: target.messageIds,
-    }).map(toRoomEntry).filter((entry): entry is RoomEntry => entry !== null);
+    }).map(toRecordEntry).filter((entry): entry is RoomRecordEntry => entry !== null);
     return { kind: "ok", messages: entries, cursor: entries.at(-1)?.id ?? null, truncated: false };
   }
 
@@ -54,7 +63,7 @@ export function readRoomPage(snapshot: SessionSnapshot, roomId: string, target: 
     });
     const after = rows.filter(row => row.record.id !== target.since);
     const truncated = after.length > limit;
-    const messages = after.slice(0, limit).map(toRoomEntry).filter((entry): entry is RoomEntry => entry !== null);
+    const messages = after.slice(0, limit).map(toRecordEntry).filter((entry): entry is RoomRecordEntry => entry !== null);
     return { kind: "ok", messages, cursor: messages.at(-1)?.id ?? target.since, truncated };
   }
 
@@ -63,7 +72,7 @@ export function readRoomPage(snapshot: SessionSnapshot, roomId: string, target: 
   });
   const truncated = rows.length > limit;
   const slice = truncated ? rows.slice(rows.length - limit) : rows;
-  const messages = slice.map(toRoomEntry).filter((entry): entry is RoomEntry => entry !== null);
+  const messages = slice.map(toRecordEntry).filter((entry): entry is RoomRecordEntry => entry !== null);
   return { kind: "ok", messages, cursor: messages.at(-1)?.id ?? null, truncated };
 }
 
@@ -81,12 +90,12 @@ export function formatRoomMentionNotification(input: {
 }): string {
   const from = input.sender.kind === "user"
     ? "User"
-    : `[${input.sender.title}](${agentUrl(input.sender.resourceId)})`;
+    : referenceMarkdown(input.sender.title, agentUrl(input.sender.title));
   const body = [`${from} mentioned you in **${input.roomTitle}**`];
   if (input.text) body.push("", input.text);
   const sender: Json = input.sender.kind === "user"
     ? "user"
-    : { kind: "agent", resourceId: input.sender.resourceId, title: input.sender.title };
+    : { kind: "agent", title: input.sender.title };
   return resourceEventText({
     event: "room.mention",
     room: input.roomId,

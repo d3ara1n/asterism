@@ -65,8 +65,8 @@ function stripInlineCode(line: string): string {
   return out;
 }
 
-/** Extract deduplicated `agent:<resourceId>` targets from non-code Markdown text parts in appearance order. */
-export function extractAgentMentions(parts: readonly RoomPart[]): string[] {
+/** Extract deduplicated `agent:<name>` targets from non-code Markdown text parts in appearance order. */
+export function extractAgentReferences(parts: readonly RoomPart[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const part of parts) {
@@ -74,9 +74,9 @@ export function extractAgentMentions(parts: readonly RoomPart[]): string[] {
     const prose = stripMarkdownCode(part.text);
     for (const link of referenceLinks(prose)) {
       const agent = parseAgentUrl(link.url);
-      if (!agent || seen.has(agent.resourceId)) continue;
-      seen.add(agent.resourceId);
-      result.push(agent.resourceId);
+      if (!agent || seen.has(agent.name)) continue;
+      seen.add(agent.name);
+      result.push(agent.name);
     }
   }
   return result;

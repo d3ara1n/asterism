@@ -20,10 +20,10 @@ export const agentProfileSchema = z.strictObject({
   linkedCount: z.number().int().nonnegative(),
 });
 export type AgentProfile = z.infer<typeof agentProfileSchema>;
-export const ReadAgentProfile = defineCall(builtin.name("agent.profile"), {
+export const ReadAgentProfiles = defineCall(builtin.name("agent.profiles"), {
   scope: "plugin",
-  input: z.strictObject({ sessionId: z.string().min(1), agentId: z.string().min(1) }),
-  output: agentProfileSchema.nullable(),
+  input: z.strictObject({ sessionId: z.string().min(1), name: z.string().min(1) }),
+  output: z.array(agentProfileSchema),
 });
 export const AgentView = builtin.data("agent.card", z.strictObject({
   agentId: z.string(),

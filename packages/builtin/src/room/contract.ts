@@ -5,9 +5,15 @@ import { builtin, List, Read, Send } from "@asterism-app/builtin-api/contracts";
 export const Room = builtin.resource("room", z.strictObject({}));
 
 export const roomTopicSchema = z.string().trim().max(500);
-export const roomSenderSchema = z.discriminatedUnion("kind", [
+export const roomRecordSenderSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("user") }),
   z.strictObject({ kind: z.literal("agent"), resourceId: z.string().min(1), title: z.string().min(1) }),
+]);
+export type RoomRecordSender = z.infer<typeof roomRecordSenderSchema>;
+
+export const roomSenderSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("user") }),
+  z.strictObject({ kind: z.literal("agent"), title: z.string().min(1) }),
 ]);
 export type RoomSender = z.infer<typeof roomSenderSchema>;
 
@@ -23,12 +29,20 @@ export const RoomTopicChanged = defineRecord(builtin.name("room.topic-changed"),
 
 export const RoomMessage = defineRecord(builtin.name("room.message"), {
   schema: z.strictObject({
-    sender: roomSenderSchema,
+    sender: roomRecordSenderSchema,
     parts: z.array(roomPartSchema).min(1),
     replyTo: z.string().min(1).optional(),
-    mentions: z.array(z.string().min(1)).default([]),
   }),
 });
+
+export const roomRecordEntrySchema = z.strictObject({
+  id: z.string().min(1),
+  sentAt: z.string(),
+  sender: roomRecordSenderSchema,
+  parts: z.array(roomPartSchema),
+  replyTo: z.string().min(1).optional(),
+});
+export type RoomRecordEntry = z.infer<typeof roomRecordEntrySchema>;
 
 export const roomEntrySchema = z.strictObject({
   id: z.string().min(1),
@@ -36,17 +50,21 @@ export const roomEntrySchema = z.strictObject({
   sender: roomSenderSchema,
   parts: z.array(roomPartSchema),
   replyTo: z.string().min(1).optional(),
-  mentions: z.array(z.string().min(1)),
 });
 export type RoomEntry = z.infer<typeof roomEntrySchema>;
 
 export const roomMemberSchema = z.strictObject({
-  resource_id: z.string().min(1),
   title: z.string(),
   type: z.string(),
-  mention: z.string().min(1).describe("Reference URL for mentioning this Agent in a Room message: [Title](agent:<resource_id>)."),
 });
 export type RoomMember = z.infer<typeof roomMemberSchema>;
+
+export const roomViewMemberSchema = z.strictObject({
+  resourceId: z.string().min(1),
+  title: z.string(),
+  type: z.string(),
+});
+export type RoomViewMember = z.infer<typeof roomViewMemberSchema>;
 
 export const roomCreateSchema = z.strictObject({
   title: resourceTitleSchema.optional().describe("Optional display title for the Room."),
@@ -60,7 +78,7 @@ export const CreateRoom = defineCreation(Room, {
 
 export const RoomView = builtin.data("room.card", z.strictObject({
   topic: z.string().nullable(),
-  members: z.array(roomMemberSchema),
+  members: z.array(roomViewMemberSchema),
   messageCount: z.number().int().nonnegative(),
   latestId: z.string().nullable(),
 }));
@@ -85,14 +103,14 @@ export const ReadRoomMessages = defineCall(builtin.name("room.messages"), {
     limit: z.number().int().positive().max(500).optional(),
   }),
   output: z.strictObject({
-    messages: z.array(roomEntrySchema),
+    messages: z.array(roomRecordEntrySchema),
     truncated: z.boolean(),
   }),
 });
 
 export const roomReadDefaultLimit = 50;
 export const roomReadTargetSchema = z.strictObject({
-  since: z.string().min(1).optional().describe("Message ID cursor returned by an earlier read, send, or mention notification. Returns only messages posted after that position on the current timeline path."),
+  since: z.string().min(1).optional().describe("Message ID cursor returned by an earlier read, send, or room notification. Returns only messages posted after that position on the current timeline path."),
   limit: z.number().int().positive().max(200).optional().describe(`Maximum messages to return (default ${roomReadDefaultLimit}, max 200).`),
   messageIds: z.array(z.string().min(1)).min(1).max(50).optional().describe("Specific message IDs on the current timeline path to retrieve. Cannot be combined with since or limit."),
 }).refine(value => !value.messageIds || (value.since === undefined && value.limit === undefined), "messageIds cannot be combined with since or limit.");
@@ -102,7 +120,7 @@ export const RoomList = defineImplementation({
   ...builtin.data("room.list", z.strictObject({
     topic: z.string().nullable(),
     members: z.array(roomMemberSchema),
-  }).describe("Current Room topic and Agents exposed to this Room, with their agent: URLs for mentions.")),
+  }).describe("Current Room topic and exposed member Agents.")),
   resource: Room,
   tool: List,
   targetSchema: z.null().describe("Null lists the current topic and Agents exposed to this Room."),
@@ -128,14 +146,14 @@ export const RoomSend = defineImplementation({
   ...builtin.data("room.send", z.strictObject({
     id: z.string().min(1),
     sentAt: z.string(),
-    notified: z.array(z.strictObject({ resource_id: z.string().min(1), title: z.string() }))
-      .describe("Exposed member Agents woken by agent: mentions in this message."),
-  }).describe("Committed message ID, timestamp, and Agents notified through agent: mentions.")),
+    notified: z.array(roomMemberSchema)
+      .describe("Exposed member Agents notified by agent: references in this message."),
+  }).describe("Committed message ID, timestamp, and notified members.")),
   resource: Room,
   tool: Send,
   targetSchema: z.strictObject({
     replyTo: z.string().min(1).optional().describe("Optional message ID on the current timeline path to reply to."),
-  }).nullable().describe("Null posts a top-level message in this Room. Include [Name](agent:<resource_id>) links in text parts to notify exposed member Agents; unmentioned members can still read the message without being interrupted."),
+  }).nullable().describe("Null posts a top-level message. Exposed members referenced via [Name](agent:<name>) in text parts are notified; other members can read the message without being interrupted."),
   effect: "write",
   execution: "sequential",
 });

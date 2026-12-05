@@ -30,7 +30,7 @@ import { SkillReferences } from "../skills/references";
 import { roomMessages as messages } from "../messages/room";
 import {
   CreateRoom, ReadRoomMessages, Room, RoomMessage, RoomTopicChanged, RoomView, SendRoomMessage, SetRoomTopic,
-  roomCreateSchema, type RoomCardData, type RoomEntry, type RoomMember, type RoomSender,
+  roomCreateSchema, type RoomCardData, type RoomRecordEntry, type RoomRecordSender, type RoomViewMember,
 } from "./contract";
 import { roomMessageText } from "./timeline";
 import { roomToolRenderers } from "./tool-views";
@@ -40,7 +40,7 @@ const entrance = { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] } as const;
 
 type TimelineRow =
   | { kind: "day"; key: string; sentAt: string }
-  | { kind: "message"; key: string; entry: RoomEntry; first: boolean };
+  | { kind: "message"; key: string; entry: RoomRecordEntry; first: boolean };
 
 function dayKey(sentAt: string): string {
   const date = new Date(sentAt);
@@ -48,11 +48,11 @@ function dayKey(sentAt: string): string {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
-function senderKey(sender: RoomSender): string {
+function senderKey(sender: RoomRecordSender): string {
   return sender.kind === "user" ? "user" : `agent:${sender.resourceId}`;
 }
 
-function buildRows(items: readonly RoomEntry[]): TimelineRow[] {
+function buildRows(items: readonly RoomRecordEntry[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let lastDay = "";
   let lastSender = "";
@@ -81,7 +81,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const i18n = useI18n();
   const object = useRendererObject();
   const calls = useRendererCalls();
-  const [items, setItems] = useState<readonly RoomEntry[]>([]);
+  const [items, setItems] = useState<readonly RoomRecordEntry[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +93,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [replyTo, setReplyTo] = useState<RoomEntry | null>(null);
+  const [replyTo, setReplyTo] = useState<RoomRecordEntry | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
 
@@ -120,7 +120,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
     return () => controller.abort();
   }, [calls, object.ref, data.latestId, data.messageCount, i18n]);
 
-  const nameOf = (sender: RoomSender) => sender.kind === "user" ? i18n.text(messages.you) : sender.title;
+  const nameOf = (sender: RoomRecordSender) => sender.kind === "user" ? i18n.text(messages.you) : sender.title;
 
   const saveTopic = async () => {
     if (savingTopic) return;
@@ -138,8 +138,8 @@ function RoomCard({ data }: { data: RoomCardData }) {
     }
   };
 
-  const insertMention = (member: RoomMember) => {
-    const token = `${referenceMarkdown(member.title, member.mention)} `;
+  const insertMention = (member: RoomViewMember) => {
+    const token = `${referenceMarkdown(member.title, agentUrl(member.title))} `;
     const element = composer.current;
     if (element) {
       const start = element.selectionStart ?? text.length;
@@ -220,9 +220,9 @@ function RoomCard({ data }: { data: RoomCardData }) {
             {data.members.length ? (
               <ul className="space-y-1">
                 {data.members.map(member => (
-                  <li key={member.resource_id} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 hover:bg-muted/60">
+                  <li key={member.resourceId} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 hover:bg-muted/60">
                     <div className="min-w-0 flex-1">
-                      <ReferenceChip href={agentUrl(member.resource_id)} sessionId={object.ref.sessionId} appearance="link" openable>
+                      <ReferenceChip href={agentUrl(member.title)} sessionId={object.ref.sessionId} appearance="link" openable>
                         {member.title}
                       </ReferenceChip>
                     </div>
@@ -284,7 +284,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
               <PopoverContent side="top" align="start" className="w-56 p-1.5">
                 <ul className="space-y-0.5">
                   {data.members.map(member => (
-                    <li key={member.resource_id}>
+                    <li key={member.resourceId}>
                       <button type="button" onClick={() => insertMention(member)}
                         className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground">
                         <AtSign className="size-3.5 shrink-0 text-folder-amber" aria-hidden />
@@ -320,7 +320,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
 }
 
 function RoomTimeline({ items, follow, nameOf, onReply }: {
-  items: readonly RoomEntry[]; follow: number; nameOf(sender: RoomSender): string; onReply(entry: RoomEntry): void;
+  items: readonly RoomRecordEntry[]; follow: number; nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void;
 }) {
   const i18n = useI18n();
   const { scrollToEnd, scrollToMessage } = useMessageScroller();
@@ -421,8 +421,8 @@ function RoomTimeline({ items, follow, nameOf, onReply }: {
 }
 
 function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
-  entry: RoomEntry; first: boolean; fresh: boolean; quoted: RoomEntry | undefined;
-  nameOf(sender: RoomSender): string; onReply(entry: RoomEntry): void; onJump(id: string): void;
+  entry: RoomRecordEntry; first: boolean; fresh: boolean; quoted: RoomRecordEntry | undefined;
+  nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void; onJump(id: string): void;
 }) {
   const i18n = useI18n();
   const object = useRendererObject();
@@ -443,7 +443,7 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
           <MessageHeader className="px-1">
             {entry.sender.kind === "user"
               ? <span className="truncate">{i18n.text(messages.you)}</span>
-              : <ReferenceChip href={agentUrl(entry.sender.resourceId)} sessionId={object.ref.sessionId} appearance="link" openable>
+              : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>
                 {entry.sender.title}
               </ReferenceChip>}
           </MessageHeader>
@@ -492,7 +492,7 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
 }
 
 function RoomQuote({ id, quoted, self, nameOf, onJump }: {
-  id: string; quoted: RoomEntry | undefined; self: boolean; nameOf(sender: RoomSender): string; onJump(id: string): void;
+  id: string; quoted: RoomRecordEntry | undefined; self: boolean; nameOf(sender: RoomRecordSender): string; onJump(id: string): void;
 }) {
   const i18n = useI18n();
   const name = quoted ? nameOf(quoted.sender) : id;
