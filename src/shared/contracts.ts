@@ -55,6 +55,7 @@ export const pickDirectoryChannel = coreChannel("pick-directory");
 export const openLocalFileChannel = coreChannel("open-local-file");
 export const showLocalFileChannel = coreChannel("show-local-file");
 export const openLogsChannel = coreChannel("open-logs");
+export const openRecoveryPointsChannel = coreChannel("open-recovery-points");
 export const localFilePathSchema = z.string().min(1).refine(value => !value.includes("\0"), "A local file path is required.");
 export const showLocalFileSchema = z.strictObject({ path: localFilePathSchema, directory: z.boolean() });
 const id = z.string().uuid();
@@ -139,6 +140,8 @@ export interface DesktopBridge {
   saveFile(command: import("./file-save.ts").FileSaveCommand): Promise<import("./file-save.ts").FileSaveReply>;
   /** Open the application log directory in the system file manager; return error text on failure. */
   openLogs(): Promise<string>;
+  /** Open the data recovery points directory in the system file manager; return error text on failure. */
+  openRecoveryPoints(): Promise<string>;
   /** Persist fatal interface diagnostics in the application log. */
   reportFailure(failure: RendererFailure): void;
   /** Local paths for dropped files, resolved by Electron webUtils; renderers cannot fabricate File.path. */

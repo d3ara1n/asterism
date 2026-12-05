@@ -49,6 +49,18 @@ export const settingsMessages = pluginNamespace("asterism.host").messages("en", 
     id: "settings.about.logs.open",
     defaultMessage: "Open folder",
   },
+  aboutRecoveryPoints: {
+    id: "settings.about.recoveryPoints.label",
+    defaultMessage: "Recovery points",
+  },
+  aboutRecoveryPointsHint: {
+    id: "settings.about.recoveryPoints.hint",
+    defaultMessage: "Saved automatically before data upgrades.",
+  },
+  aboutOpenRecoveryPoints: {
+    id: "settings.about.recoveryPoints.open",
+    defaultMessage: "Open folder",
+  },
   feedbackTitle: { id: "settings.about.feedback.title", defaultMessage: "Feedback" },
   feedbackOpen: { id: "settings.about.feedback.open", defaultMessage: "Write feedback" },
   feedbackPrompt: { id: "settings.about.feedback.prompt", defaultMessage: "Describe a bug or share a suggestion" },

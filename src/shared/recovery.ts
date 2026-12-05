@@ -9,8 +9,6 @@ export const recoveryPointSchema = z.object({
   createdAt: z.string(),
   applicationVersion: z.string(),
   changes: z.array(storageChangeSchema),
-  /** Pending prompt after successful migration; cleared on user acknowledgment. */
-  notice: z.boolean(),
 });
 export type RecoveryPoint = z.infer<typeof recoveryPointSchema>;
 

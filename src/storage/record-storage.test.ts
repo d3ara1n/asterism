@@ -58,7 +58,6 @@ it("migrates only owned, declared timeline records, keeps session positions, and
 
   expect(await prepare(root)).toEqual({ ok: true, plugins: [] });
   const [point] = listRecoveryPoints(root);
-  expect(point?.notice).toBe(true);
   expect(point?.changes).toEqual([{ id: "workspace", from: 35, to: workspaceDatabaseVersion }, { id: `records:${owner}/history`, from: 1, to: 2 }]);
   const snapshotPath = join(recoveryPointDirectory(root, point!.id), "files");
   const snapshot = new DatabaseSync(join(snapshotPath, "db", "workspace.sqlite"), { readOnly: true });

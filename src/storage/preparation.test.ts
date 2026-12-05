@@ -61,7 +61,7 @@ describe("Data preparation", () => {
     expect(result).toEqual({ ok: true, plugins: [] });
     expect(readJson(join(directory, "configuration.json"))).toEqual({ version: 3, entries: ["kept"], pinned: false });
     const [point] = listRecoveryPoints(directory);
-    expect(point).toMatchObject({ kind: "migration", notice: true, changes: [{ id: "configuration", from: 1, to: 3 }] });
+    expect(point).toMatchObject({ kind: "migration", changes: [{ id: "configuration", from: 1, to: 3 }] });
     expect(readJson(pointFile(directory, point!.id, "configuration.json"))).toEqual({ version: 1, text: "kept" });
     // Sealed content is written once; recovery points and working directories share the same bytes.
     const saved = pointFile(directory, point!.id, "content", "sealed", "attachment");
@@ -208,7 +208,6 @@ describe("Data preparation", () => {
     expect(result).toEqual({ ok: true, plugins: [{ id: "acme.notes", error: "Plugin conversion failed." }, { id: "acme.broken", error: "Build failed." }] });
     expect(readJson(join(directory, "configuration.json"))).toEqual({ version: 2, entries: ["host"] });
     expect(readJson(plugin)).toEqual({ version: 1, data: { text: "plugin" } });
-    expect(listRecoveryPoints(directory)[0]!.notice).toBe(false);
   });
 
   // Current host data must not clear restoration pause before a later plugin requires migration.
@@ -309,7 +308,7 @@ describe("Data preparation", () => {
     }
   });
 
-  // New installations and unchanged restarts read versions only without recovery points or prompts.
+  // New installations and unchanged restarts read versions only without recovery points.
   it("no migration creates no recovery points", async () => {
     const directory = root();
     const stores = [document(directory, 2, {})];
@@ -317,5 +316,19 @@ describe("Data preparation", () => {
     writeJson(join(directory, "configuration.json"), { version: 2, entries: [] });
     expect(await prepare(directory, stores)).toEqual({ ok: true, plugins: [] });
     expect(existsSync(join(directory, "recovery"))).toBe(false);
+  });
+
+  // Existing recovery points written by earlier releases may still carry the removed `notice` field and must remain readable.
+  it("reads legacy recovery point metadata containing the obsolete notice field", () => {
+    const directory = root();
+    const id = "2026-01-01T00-00-00-000Z-legacy01";
+    writeJson(join(recoveryPointDirectory(directory, id), "point.json"), {
+      version: 1, id, kind: "migration", createdAt: "2026-01-01T00:00:00.000Z",
+      applicationVersion: "0.1.0", changes: [{ id: "configuration", from: 1, to: 2 }], notice: true,
+    });
+    expect(listRecoveryPoints(directory)).toEqual([{
+      version: 1, id, kind: "migration", createdAt: "2026-01-01T00:00:00.000Z",
+      applicationVersion: "0.1.0", changes: [{ id: "configuration", from: 1, to: 2 }],
+    }]);
   });
 });

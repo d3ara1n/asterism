@@ -10,7 +10,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
+import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
 import { connectionRequestChannel } from "../shared/connection.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
@@ -31,12 +31,12 @@ import { closeApplicationLog, initializeApplicationLog, recordRendererFailure } 
 import { rendererFailureChannel, rendererFailureSchema } from "../shared/renderer-failure.ts";
 import { ApplicationUpdates } from "./updates.ts";
 import { ApplicationNetwork } from "./network.ts";
-import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupAcknowledgeMigrationChannel, type StartupNotifications } from "../shared/startup.ts";
+import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "../shared/startup.ts";
 import { recoveryActionSchema } from "../shared/recovery.ts";
 import { appearanceChangedChannel } from "../shared/theme.ts";
 import { languageChangedChannel } from "../shared/language.ts";
 import { enableSettings } from "./settings-state.ts";
-import { acknowledgeNotice, listRecoveryPoints, pendingNotice, recoveryPointDirectory } from "../storage/preparation.ts";
+import { listRecoveryPoints, recoveryPointDirectory, recoveryPointsDirectory } from "../storage/preparation.ts";
 import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesSchema } from "../shared/desktop.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -231,6 +231,7 @@ function createWindow(): void {
   ipcMain.removeHandler(openLocalFileChannel);
   ipcMain.removeHandler(showLocalFileChannel);
   ipcMain.removeHandler(openLogsChannel);
+  ipcMain.removeHandler(openRecoveryPointsChannel);
   const trusted = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => event.sender === current.webContents &&
     event.senderFrame === current.webContents.mainFrame && event.senderFrame?.url === allowedURL;
   const updateUnsaved = (event: Electron.IpcMainEvent, raw: unknown) => {
@@ -293,17 +294,10 @@ function createWindow(): void {
     finally { recoveryPending = false; }
   });
   ipcMain.handle(startupInitializedChannel, (event): StartupNotifications => {
-    if (!trusted(event) || startup.state.status !== "ready") return { migrationPointId: null, failures: [] };
-    let migrationPointId: string | null = null;
-    try { migrationPointId = pendingNotice(dataRoot)?.id ?? null; }
-    catch (error) { console.error("Recovery points could not be read.", error); }
+    if (!trusted(event) || startup.state.status !== "ready") return { failures: [] };
     const failures = notificationsDelivered ? [] : startup.storageFailures;
     notificationsDelivered = true;
-    return { migrationPointId, failures };
-  });
-  ipcMain.handle(startupAcknowledgeMigrationChannel, event => {
-    if (!trusted(event) || startup.state.status !== "ready") throw new Error("Migration acknowledgment is unavailable.");
-    acknowledgeNotice(dataRoot);
+    return { failures };
   });
   // Renderer and task process connect directly: validate the source only at port handoff, and close old connections on reload, navigation, or crash.
   let connection: string | null = null;
@@ -391,11 +385,17 @@ function createWindow(): void {
     shell.showItemInFolder(parsed.data.path);
     return "";
   });
-  // The main process resolves the log directory from the data root; the renderer only requests opening it.
+  // The main process resolves the log and recovery-point directories from the data root; the renderer only requests opening them.
   ipcMain.handle(openLogsChannel, event => {
     if (!trusted(event)) return "Untrusted application frame.";
     const directory = join(dataRoot, applicationStorage.logsDirectory);
     mkdirSync(directory, { recursive: true });
+    return shell.openPath(directory);
+  });
+  ipcMain.handle(openRecoveryPointsChannel, event => {
+    if (!trusted(event)) return "Untrusted application frame.";
+    const directory = recoveryPointsDirectory(dataRoot);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
     return shell.openPath(directory);
   });
   current.on("closed", () => {
@@ -408,10 +408,10 @@ function createWindow(): void {
     publishDesktopWindow = null;
     ipcMain.removeListener(rendererFailureChannel, reportFailure);
     ipcMain.removeListener(connectionRequestChannel, requestConnection);
-    for (const channel of [startupGetChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel, startupAcknowledgeMigrationChannel]) ipcMain.removeHandler(channel);
+    for (const channel of [startupGetChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
     connectSettings = null;
     closeConnection();
-    window = null; ipcMain.removeHandler(pickDirectoryChannel); ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel);
+    window = null; ipcMain.removeHandler(pickDirectoryChannel); ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
     stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopCrashReports();
     stopUserFeedback();
   });

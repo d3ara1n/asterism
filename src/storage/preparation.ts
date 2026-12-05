@@ -13,9 +13,9 @@ export interface DataPath { path: string; link?: boolean }
 export const pointRetention = 7;
 
 const recoveryRoot = (root: string) => join(root, applicationStorage.recoveryDirectory);
-const pointsRoot = (root: string) => join(recoveryRoot(root), "points");
+export const recoveryPointsDirectory = (root: string) => join(recoveryRoot(root), "points");
 const stateFile = (root: string) => join(recoveryRoot(root), "state.json");
-export const recoveryPointDirectory = (root: string, id: string) => join(pointsRoot(root), id);
+export const recoveryPointDirectory = (root: string, id: string) => join(recoveryPointsDirectory(root), id);
 const pointFile = (root: string, id: string) => join(recoveryPointDirectory(root, id), "point.json");
 const pointFiles = (root: string, id: string) => join(recoveryPointDirectory(root, id), "files");
 
@@ -48,8 +48,8 @@ function readPoint(root: string, id: string): RecoveryPoint | null {
 }
 function writePoint(root: string, point: RecoveryPoint): void { writeJson(pointFile(root, point.id), point); }
 export function listRecoveryPoints(root: string): RecoveryPoint[] {
-  if (!existsSync(pointsRoot(root))) return [];
-  return readdirSync(pointsRoot(root)).sort().reverse().flatMap(id => readPoint(root, id) ?? []);
+  if (!existsSync(recoveryPointsDirectory(root))) return [];
+  return readdirSync(recoveryPointsDirectory(root)).sort().reverse().flatMap(id => readPoint(root, id) ?? []);
 }
 
 /** Copy-on-write clones blocks on APFS, Btrfs, and ReFS; other filesystems fall back to ordinary copies. */
@@ -78,9 +78,9 @@ function place(item: DataPath, source: string, destination: string): void {
 
 /** Retain recent complete recovery points; directly remove directories without completed `point.json`. */
 function prune(root: string, keep: readonly string[]): void {
-  if (!existsSync(pointsRoot(root))) return;
+  if (!existsSync(recoveryPointsDirectory(root))) return;
   let complete = 0;
-  for (const id of readdirSync(pointsRoot(root)).sort().reverse()) {
+  for (const id of readdirSync(recoveryPointsDirectory(root)).sort().reverse()) {
     const valid = readPoint(root, id) !== null;
     if (valid) complete++;
     if (keep.includes(id) || (valid && complete <= pointRetention)) continue;
@@ -96,7 +96,7 @@ function snapshot(root: string, paths: readonly DataPath[], version: string, cha
     const source = join(root, item.path);
     if (existsSync(source)) place(item, source, join(pointFiles(root, id), item.path));
   }
-  writePoint(root, { version: 1, id, kind: "migration", createdAt: new Date().toISOString(), applicationVersion: version, changes, notice: false });
+  writePoint(root, { version: 1, id, kind: "migration", createdAt: new Date().toISOString(), applicationVersion: version, changes });
   prune(root, [id]);
   return id;
 }
@@ -126,7 +126,7 @@ function continueRecovery(root: string, paths: readonly DataPath[], version: str
       renameSync(source, destination);
     }
     writePoint(root, { version: 1, id: state.displaced, kind: state.phase === "restoring" ? "before-restore" : "before-fresh",
-      createdAt: new Date().toISOString(), applicationVersion: version, changes: [], notice: false });
+      createdAt: new Date().toISOString(), applicationVersion: version, changes: [] });
     prune(root, state.phase === "restoring" ? [state.target, state.displaced] : [state.displaced]);
   }
   if (state.phase === "resetting") { saveState(root, null); return; }
@@ -141,13 +141,6 @@ function continueRecovery(root: string, paths: readonly DataPath[], version: str
 /** Clear post-restoration pause after explicit user retry. */
 export function clearPause(root: string): void {
   if (readState(root)?.phase === "restored") saveState(root, null);
-}
-
-export function pendingNotice(root: string): RecoveryPoint | null {
-  return listRecoveryPoints(root).find(point => point.notice) ?? null;
-}
-export function acknowledgeNotice(root: string): void {
-  for (const point of listRecoveryPoints(root)) if (point.notice) writePoint(root, { ...point, notice: false });
 }
 
 export interface PluginStorageGroup { id: string; stores: readonly StorageDefinition[]; error?: string }
@@ -220,7 +213,6 @@ export async function prepareData(root: string, options: PreparationOptions): Pr
     }
     if (paused) saveState(root, null);
     const finished = point as RecoveryPoint | null;
-    if (finished && !plugins.length) writePoint(root, { ...finished, notice: true });
     if (finished) console.info(`Data migration recorded in recovery point ${finished.id}.`);
     return { ok: true, plugins };
   } catch (error) {

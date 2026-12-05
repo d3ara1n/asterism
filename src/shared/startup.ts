@@ -9,7 +9,6 @@ export const startupDataDirectoryChannel = coreChannel("startup-data-directory")
 export const startupRecoveryChannel = coreChannel("startup-recovery");
 export const startupRecoveryPointChannel = coreChannel("startup-recovery-point");
 export const startupInitializedChannel = coreChannel("startup-initialized");
-export const startupAcknowledgeMigrationChannel = coreChannel("startup-acknowledge-migration");
 /** Data preparation stages are independent of host settings readability; environment stages begin with actual login-environment reads. */
 export const startupStageSchema = z.enum([...preparationStageSchema.options, "dataFinalizing", "environment", "plugins", "workspace"]);
 export type StartupStage = z.infer<typeof startupStageSchema>;
@@ -22,9 +21,8 @@ export const startupStateSchema = z.discriminatedUnion("status", [
     recovery: startupRecoverySchema.optional() }),
 ]);
 export type StartupState = z.infer<typeof startupStateSchema>;
-/** Notices obtained after home mounts; migration acknowledgment is independent of delivery. */
+/** Notices obtained after home mounts. */
 export const startupNotificationsSchema = z.strictObject({
-  migrationPointId: z.string().nullable(),
   failures: z.array(pluginStorageFailureSchema),
 });
 export type StartupNotifications = z.infer<typeof startupNotificationsSchema>;
@@ -39,5 +37,4 @@ export interface StartupBridge {
   recover(action: RecoveryAction): Promise<string | void>;
   openRecoveryPoint(id: string): Promise<string>;
   initialized(): Promise<StartupNotifications>;
-  acknowledgeMigration(): Promise<void>;
 }

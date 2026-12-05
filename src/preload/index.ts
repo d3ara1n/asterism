@@ -3,12 +3,12 @@ import { hookupIpc } from "@sentry/electron/preload-namespaced";
 import { languageGetChannel, languageSetChannel, languageChangedChannel, languagePreferenceSchema, languageStateSchema } from "../shared/language.ts";
 import { desktopBridgeKey } from "../shared/core.ts";
 import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "../shared/desktop.ts";
-import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
+import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
 import { connectionPortMessage, connectionRequestChannel } from "../shared/connection.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "../shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
 import { preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state.ts";
-import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema, startupAcknowledgeMigrationChannel } from "../shared/startup.ts";
+import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema } from "../shared/startup.ts";
 import { recoveryActionSchema } from "../shared/recovery.ts";
 import { rendererFailureChannel } from "../shared/renderer-failure.ts";
 import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "../shared/updates.ts";
@@ -61,7 +61,6 @@ const bridge: DesktopBridge = {
     async initialized() {
       return startupNotificationsSchema.parse(await ipcRenderer.invoke(startupInitializedChannel));
     },
-    async acknowledgeMigration() { await ipcRenderer.invoke(startupAcknowledgeMigrationChannel); },
     async recover(action) {
       const result: unknown = await ipcRenderer.invoke(startupRecoveryChannel, recoveryActionSchema.parse(action));
       return typeof result === "string" ? result : undefined;
@@ -135,6 +134,10 @@ const bridge: DesktopBridge = {
   async openLogs() {
     const result: unknown = await ipcRenderer.invoke(openLogsChannel);
     return typeof result === "string" ? result : "The log folder could not be opened.";
+  },
+  async openRecoveryPoints() {
+    const result: unknown = await ipcRenderer.invoke(openRecoveryPointsChannel);
+    return typeof result === "string" ? result : "The recovery points folder could not be opened.";
   },
   reportFailure: failure => ipcRenderer.send(rendererFailureChannel, failure),
   pathForFile: file => webUtils.getPathForFile(file),

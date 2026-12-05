@@ -46,6 +46,14 @@ export function AboutSettings() {
         <Button size="sm" variant="outline" onClick={() => void window.host.openLogs().then(error => { if (error) console.error(`Log folder could not be opened: ${error}`); })}>
           {i18n.text(settingsMessages.aboutOpenLogs)}</Button>
       </Row>
+      <ItemSeparator />
+      <Row label={i18n.text(settingsMessages.aboutRecoveryPoints)} hint={i18n.text(settingsMessages.aboutRecoveryPointsHint)}>
+        <Button size="sm" variant="outline" onClick={() => void window.host.openRecoveryPoints().then(
+          error => { if (error) { console.error(`Recovery points folder could not be opened: ${error}`); toast.error(error); } },
+          error => { console.error("Recovery points folder could not be opened.", error); toast.error(error instanceof Error ? error.message : String(error)); },
+        )}>
+          {i18n.text(settingsMessages.aboutOpenRecoveryPoints)}</Button>
+      </Row>
     </ItemGroup>
     <ItemGroup className="surface-group mt-6" aria-label={i18n.text(settingsMessages.aboutDeveloper)}>
       <DeveloperRow />
