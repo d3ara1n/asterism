@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 export default defineConfig({
   plugins: [sharedUiModules(resolve("packages/ui")), runtimeHostModules()],
   // Shares automatic JSX runtime with renderer builds; tests check view dispatch only without mounting GUI.
-  esbuild: { jsx: "automatic" },
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
     include: ["src", "packages", "scripts"].map(directory => `${directory}/${testSourceGlob}`),
