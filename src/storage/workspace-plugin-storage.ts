@@ -9,6 +9,7 @@ export function pluginVersionSchemaSql(kind: Kind): string {
     plugin_id TEXT NOT NULL,
     storage_id TEXT NOT NULL,
     version INTEGER NOT NULL CHECK (version > 0),
+    contracts_json TEXT,
     PRIMARY KEY (plugin_id, storage_id)
   ) STRICT;`;
 }
@@ -16,6 +17,33 @@ export function pluginVersionSchemaSql(kind: Kind): string {
 export interface WorkspacePluginStorage<K extends Kind = Kind> {
   kind: K;
   hasRows(db: DatabaseSync, pluginId: string, contracts: string): boolean;
+}
+
+export interface RegisteredWorkspaceGroup {
+  id: string;
+  version: number;
+  /** Canonical sorted contract set, or null for pre-v40 rows awaiting one-time baseline. */
+  contracts: readonly string[] | null;
+}
+
+export function canonicalContracts(contracts: readonly string[]): string[] {
+  return [...contracts].sort();
+}
+
+export function serializeContracts(contracts: readonly string[]): string {
+  return JSON.stringify(canonicalContracts(contracts));
+}
+
+export function sameContracts(left: readonly string[], right: readonly string[]): boolean {
+  return serializeContracts(left) === serializeContracts(right);
+}
+
+function parseStoredContracts(raw: string | null): string[] | null {
+  if (raw === null) return null;
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some(item => typeof item !== "string"))
+    throw new Error("Invalid persisted storage contract membership.");
+  return canonicalContracts(parsed);
 }
 
 /** Within a storage kind, each owned contract belongs to at most one migration group. */
@@ -38,17 +66,28 @@ export function workspacePluginDeclarations<T extends CurrentPluginStorage, K ex
   });
 }
 
-export function registeredGroups(db: DatabaseSync, kind: Kind, pluginId: string): string[] {
-  return (db.prepare(`SELECT storage_id FROM ${versionTables[kind]} WHERE plugin_id = ?`).all(pluginId) as { storage_id: string }[])
-    .map(row => row.storage_id);
+export function registeredGroups(db: DatabaseSync, kind: Kind, pluginId: string): RegisteredWorkspaceGroup[] {
+  return (db.prepare(`SELECT storage_id, version, contracts_json FROM ${versionTables[kind]} WHERE plugin_id = ?`)
+    .all(pluginId) as { storage_id: string; version: number; contracts_json: string | null }[])
+    .map(row => ({ id: row.storage_id, version: row.version, contracts: parseStoredContracts(row.contracts_json) }));
 }
-export function groupVersion(db: DatabaseSync, kind: Kind, pluginId: string, storageId: string): number | undefined {
-  return (db.prepare(`SELECT version FROM ${versionTables[kind]} WHERE plugin_id = ? AND storage_id = ?`)
-    .get(pluginId, storageId) as { version: number } | undefined)?.version;
+export function registeredContractOwners(groups: readonly RegisteredWorkspaceGroup[]): Map<string, string> {
+  const owners = new Map<string, string>();
+  for (const group of groups) {
+    if (!group.contracts) continue;
+    for (const contract of group.contracts) owners.set(contract, group.id);
+  }
+  return owners;
 }
-export function writeGroupVersion(db: DatabaseSync, kind: Kind, pluginId: string, storageId: string, version: number): void {
-  db.prepare(`INSERT INTO ${versionTables[kind]} VALUES (?, ?, ?)
-    ON CONFLICT(plugin_id, storage_id) DO UPDATE SET version = excluded.version`).run(pluginId, storageId, version);
+export function groupState(db: DatabaseSync, kind: Kind, pluginId: string, storageId: string): RegisteredWorkspaceGroup | undefined {
+  const row = db.prepare(`SELECT storage_id, version, contracts_json FROM ${versionTables[kind]} WHERE plugin_id = ? AND storage_id = ?`)
+    .get(pluginId, storageId) as { storage_id: string; version: number; contracts_json: string | null } | undefined;
+  return row ? { id: row.storage_id, version: row.version, contracts: parseStoredContracts(row.contracts_json) } : undefined;
+}
+export function writeGroupState(db: DatabaseSync, kind: Kind, pluginId: string, storageId: string, version: number, contracts: readonly string[]): void {
+  db.prepare(`INSERT INTO ${versionTables[kind]} (plugin_id, storage_id, version, contracts_json) VALUES (?, ?, ?, ?)
+    ON CONFLICT(plugin_id, storage_id) DO UPDATE SET version = excluded.version, contracts_json = excluded.contracts_json`)
+    .run(pluginId, storageId, version, serializeContracts(contracts));
 }
 export function transaction<T>(db: DatabaseSync, run: () => T): T {
   db.exec("BEGIN IMMEDIATE;");
@@ -62,27 +101,46 @@ export function transaction<T>(db: DatabaseSync, run: () => T): T {
   }
 }
 
-/** Register empty groups before the first write. Business startup never converts existing payloads. */
+/** Register empty groups and baseline legacy rows before the first write. Business startup never converts existing payloads. */
 export function initializeWorkspacePluginStorage(db: DatabaseSync, adapters: readonly WorkspacePluginStorage[], prepared: {
   declarations: ReadonlyMap<string, readonly CurrentPluginStorage[]>;
   failures: ReadonlyMap<string, string>;
 }): void {
-  const missing: { pluginId: string; declaration: CurrentWorkspaceStorage; adapter: WorkspacePluginStorage }[] = [];
+  const writes: { pluginId: string; declaration: CurrentWorkspaceStorage; adapter: WorkspacePluginStorage; checkEmpty: boolean }[] = [];
   for (const [pluginId, declarations] of prepared.declarations) {
     if (prepared.failures.has(pluginId)) continue;
-    for (const adapter of adapters) for (const declaration of workspacePluginDeclarations(pluginId, declarations, adapter.kind)) {
-      const found = groupVersion(db, adapter.kind, pluginId, declaration.id);
-      if (found === undefined) missing.push({ pluginId, declaration, adapter });
-      else if (found !== declaration.version)
-        throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
+    for (const adapter of adapters) {
+      const matching = workspacePluginDeclarations(pluginId, declarations, adapter.kind);
+      const declaredIds = new Set(matching.map(item => item.id));
+      const registered = registeredGroups(db, adapter.kind, pluginId);
+      const registeredById = new Map(registered.map(group => [group.id, group]));
+      const owners = registeredContractOwners(registered);
+      for (const group of registered) {
+        if (!declaredIds.has(group.id))
+          throw new Error(`Storage ${adapter.kind}:${pluginId}/${group.id} was not prepared.`);
+      }
+      for (const declaration of matching) {
+        for (const contract of declaration.contracts) {
+          const owner = owners.get(contract);
+          if (owner !== undefined && owner !== declaration.id)
+            throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
+        }
+        const found = registeredById.get(declaration.id);
+        if (found === undefined) writes.push({ pluginId, declaration, adapter, checkEmpty: true });
+        else if (found.version !== declaration.version)
+          throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
+        else if (found.contracts === null) writes.push({ pluginId, declaration, adapter, checkEmpty: false });
+        else if (!sameContracts(found.contracts, declaration.contracts))
+          throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
+      }
     }
   }
-  if (!missing.length) return;
+  if (!writes.length) return;
   const register = () => {
-    for (const { pluginId, declaration, adapter } of missing) {
-      if (declaration.version !== 1 && adapter.hasRows(db, pluginId, JSON.stringify(declaration.contracts)))
+    for (const { pluginId, declaration, adapter, checkEmpty } of writes) {
+      if (checkEmpty && declaration.version !== 1 && adapter.hasRows(db, pluginId, JSON.stringify(declaration.contracts)))
         throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
-      writeGroupVersion(db, adapter.kind, pluginId, declaration.id, declaration.version);
+      writeGroupState(db, adapter.kind, pluginId, declaration.id, declaration.version, declaration.contracts);
     }
   };
   if (db.isTransaction) register();

@@ -298,7 +298,10 @@ it.each([true, false])("starts legacy templates at the canvas after migration (s
   await close(first.app);
   const db = openDatabase(first.root);
   try {
-    db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId'); PRAGMA user_version = 38;");
+    db.exec(`UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');
+      ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
+      ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+      PRAGMA user_version = 38;`);
     if (!hasIslands) db.prepare("UPDATE templates SET data_json = json_remove(data_json, '$.islands') WHERE id = ?").run(templateId);
   } finally { db.close(); }
   workspaceStorage(first.root).inspect()!.apply();

@@ -2,7 +2,10 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { CurrentWorkspaceStorage } from "../../plugins/storage-declaration.ts";
 import { workspaceDatabasePath } from "../formats.ts";
-import { groupVersion, registeredGroups, transaction, writeGroupVersion, type WorkspacePluginStorage } from "../workspace-plugin-storage.ts";
+import {
+  groupState, registeredContractOwners, registeredGroups, serializeContracts, transaction, writeGroupState,
+  type WorkspacePluginStorage,
+} from "../workspace-plugin-storage.ts";
 import { migrationPath, type StorageDefinition } from "./engine.ts";
 
 function inspectWorkspace<T>(file: string, read: (db: DatabaseSync) => T): T | undefined {
@@ -15,13 +18,37 @@ function inspectWorkspace<T>(file: string, read: (db: DatabaseSync) => T): T | u
   } finally { db.close(); }
 }
 
-/** Older packages must declare their registered groups even if they have no migration to run. */
-export function requireRegisteredWorkspaceGroups(root: string, pluginId: string, kind: CurrentWorkspaceStorage["kind"],
+/** Validate that registered groups remain declared and their contract membership has not changed unexpectedly. */
+export function requireRegisteredWorkspaceGroups(root: string, pluginId: string, adapter: WorkspacePluginStorage,
   declarations: readonly CurrentWorkspaceStorage[]): void {
+  const { kind } = adapter, label = kind === "records" ? "record" : kind;
   inspectWorkspace(workspaceDatabasePath(root), db => {
-    const declared = new Set(declarations.map(item => item.id));
-    const missing = registeredGroups(db, kind, pluginId).find(id => !declared.has(id));
-    if (missing) throw new Error(`Plugin ${pluginId} does not declare ${kind === "records" ? "record" : kind} storage ${missing}. Install a compatible version.`);
+    const registered = registeredGroups(db, kind, pluginId);
+    const registeredById = new Map(registered.map(group => [group.id, group]));
+    const declaredIds = new Set(declarations.map(item => item.id));
+    const missing = registered.find(group => !declaredIds.has(group.id));
+    if (missing) throw new Error(`Plugin ${pluginId} does not declare ${label} storage ${missing.id}. Install a compatible version.`);
+    const owners = registeredContractOwners(registered);
+    for (const declaration of declarations) {
+      const id = `${kind}:${pluginId}/${declaration.id}`;
+      for (const contract of declaration.contracts) {
+        const owner = owners.get(contract);
+        if (owner !== undefined && owner !== declaration.id)
+          throw new Error(`Storage ${id} cannot claim contract ${contract}, which is already registered to ${owner}.`);
+      }
+      const existing = registeredById.get(declaration.id);
+      if (!existing || existing.contracts === null) continue;
+      const storedSet = new Set(existing.contracts), declaredSet = new Set(declaration.contracts);
+      const removed = existing.contracts.filter(contract => !declaredSet.has(contract));
+      if (removed.length)
+        throw new Error(`Storage ${id} removed registered contracts: ${removed.join(", ")}.`);
+      const added = declaration.contracts.filter(contract => !storedSet.has(contract));
+      if (!added.length) continue;
+      if (existing.version === declaration.version)
+        throw new Error(`Storage ${id} changed contracts at version ${existing.version}: added ${added.join(", ")}.`);
+      if (existing.version < declaration.version && adapter.hasRows(db, pluginId, serializeContracts(added)))
+        throw new Error(`Storage ${id} cannot add contracts with existing data at version ${existing.version}: ${added.join(", ")}.`);
+    }
   });
 }
 
@@ -31,9 +58,9 @@ export function workspacePluginMigration<T>(root: string, pluginId: string, adap
   migrate: (db: DatabaseSync, scope: string, id: string, step: T) => void): StorageDefinition {
   const file = workspaceDatabasePath(root);
   const { id: storageId, version } = declaration, { kind } = adapter;
-  const id = `${kind}:${pluginId}/${storageId}`, scope = JSON.stringify(declaration.contracts);
+  const id = `${kind}:${pluginId}/${storageId}`, scope = serializeContracts(declaration.contracts);
   return { id, file, inspect() {
-    const from = inspectWorkspace(file, db => groupVersion(db, kind, pluginId, storageId) ?? (adapter.hasRows(db, pluginId, scope) ? 1 : undefined));
+    const from = inspectWorkspace(file, db => groupState(db, kind, pluginId, storageId)?.version ?? (adapter.hasRows(db, pluginId, scope) ? 1 : undefined));
     if (from === undefined || from === version) return null;
     const steps = migrationPath(id, from, version, declaration.migrations);
     if (!steps.every(valid)) throw new Error(`Invalid migration step for ${id}.`);
@@ -43,7 +70,7 @@ export function workspacePluginMigration<T>(root: string, pluginId: string, adap
         db.exec("PRAGMA foreign_keys = ON;");
         transaction(db, () => {
           for (const step of steps) migrate(db, scope, id, step);
-          writeGroupVersion(db, kind, pluginId, storageId, version);
+          writeGroupState(db, kind, pluginId, storageId, version, declaration.contracts);
         });
       } finally { db.close(); }
     } };

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
 import type { Json } from "@asterism-app/sdk/contracts";
-import type { PluginRecordStorageDeclaration } from "@asterism-app/sdk/runtime";
+import type { PluginCurrentDataStorageDeclaration, PluginRecordStorageDeclaration, PluginStorageDeclaration } from "@asterism-app/sdk/runtime";
 import { messagingHistoryStorage } from "../../packages/builtin/src/storage/messaging.ts";
 import { ChatMessageSent } from "../../packages/builtin/src/messaging/contract.ts";
 import { agentToolHistoryStorage } from "../../packages/builtin/src/storage/agent-tool-history.ts";
@@ -29,11 +29,12 @@ const declaration: PluginRecordStorageDeclaration = {
   kind: "records", id: "history", contracts: [contract], version: 2,
   migrations: { 1: (_contract, data) => ({ input: data }) },
 };
-function prepare(root: string, storage: PluginRecordStorageDeclaration | null = declaration, pluginId = owner) {
+function prepare(root: string, storage: PluginStorageDeclaration | readonly PluginStorageDeclaration[] | null = declaration, pluginId = owner) {
+  const list = storage === null ? [] : Array.isArray(storage) ? storage : [storage];
   return prepareData(root, {
     version: "test", stores: [workspaceStorage(root)], paths: [{ path: "db" }],
     discover: async () => {
-      try { return [{ id: pluginId, stores: pluginStorages(root, pluginId, storage ? [storage] : []) }]; }
+      try { return [{ id: pluginId, stores: pluginStorages(root, pluginId, list) }]; }
       catch (error) { return [{ id: pluginId, stores: [], error: (error as Error).message }]; }
     },
   });
@@ -172,4 +173,124 @@ it("rejects declarations for another plugin's records and overlapping version sc
   const root = setup();
   expect(() => pluginStorages(root, owner, [{ ...declaration, contracts: ["test.other/entry"] }])).toThrow("owned contract");
   expect(() => pluginStorages(root, owner, [declaration, { ...declaration, id: "other" }])).toThrow("unique owned contract");
+});
+
+it("enforces persisted contract membership across expansion, removal, cross-group moves, and order normalization", async () => {
+  const root = setup();
+  const secondary = `${owner}/secondary`, legacy = `${owner}/legacy`, fresh = `${owner}/fresh`;
+  const initial: PluginRecordStorageDeclaration = {
+    kind: "records", id: "history", contracts: [secondary, contract], version: 2,
+    migrations: { 1: (_contract, data) => ({ v2: data }) },
+  };
+  const before = openDatabase(root);
+  const tree = new SessionTree(before), sessionId = tree.create("Membership");
+  add(tree, sessionId, { body: "first" }, contract);
+  add(tree, sessionId, { body: "second" }, secondary);
+  const untouchedLegacy = add(tree, sessionId, { body: "unmigrated" }, legacy);
+  before.close();
+
+  expect(await prepare(root, initial)).toEqual({ ok: true, plugins: [] });
+  // Reordering declared contracts does not trigger a mismatch or rerun.
+  expect(await prepare(root, { ...initial, contracts: [contract, secondary] })).toEqual({ ok: true, plugins: [] });
+
+  // Same-version expansion is rejected and leaves unmigrated legacy rows untouched.
+  expect(await prepare(root, { ...initial, contracts: [contract, secondary, legacy] }))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("changed contracts at version 2") }] });
+
+  // Same-version removal is rejected.
+  expect(await prepare(root, { ...initial, contracts: [contract] }))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("removed registered contracts") }] });
+
+  // Moving a registered contract to another group is rejected before running the new group's migration.
+  const moved: PluginRecordStorageDeclaration = {
+    kind: "records", id: "moved", contracts: [secondary], version: 2,
+    migrations: { 1: (_contract, data) => ({ doubleMigrated: data }) },
+  };
+  expect(await prepare(root, [moved, { ...initial, contracts: [contract] }]))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("already registered to history") }] });
+
+  // Runtime startup also rejects altered membership if preparation was bypassed.
+  expect(() => openDatabase(root, {
+    declarations: new Map([[owner, [{ kind: "records", id: "history", version: 2, contracts: [contract] }]]]),
+    failures: new Map(),
+  })).toThrow("was not prepared");
+
+  // Version-bump expansion rejects contracts that already have unmigrated rows.
+  const v3WithLegacy: PluginRecordStorageDeclaration = {
+    ...initial, version: 3, contracts: [contract, secondary, legacy],
+    migrations: { ...initial.migrations, 2: (_contract, data) => ({ v3: data }) },
+  };
+  expect(await prepare(root, v3WithLegacy))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("cannot add contracts with existing data") }] });
+
+  // Version-bump expansion accepts brand-new contracts with no existing rows and records the expanded membership.
+  const v3WithFresh: PluginRecordStorageDeclaration = {
+    ...initial, version: 3, contracts: [contract, secondary, fresh],
+    migrations: { ...initial.migrations, 2: (_contract, data) => ({ v3: data }) },
+  };
+  expect(await prepare(root, v3WithFresh)).toEqual({ ok: true, plugins: [] });
+  expect(await prepare(root, { ...v3WithFresh, contracts: [contract, secondary] }))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("removed registered contracts") }] });
+
+  const after = openDatabase(root);
+  try {
+    expect(new SessionTree(after).node(sessionId, untouchedLegacy.id)).toEqual(untouchedLegacy);
+  } finally { after.close(); }
+});
+
+it("enforces current-data membership against existing session data and templates while allowing brand-new contracts on upgrade", async () => {
+  const root = setup();
+  const state = `${owner}/state`, existing = `${owner}/existing`, added = `${owner}/added`;
+  const v2: PluginCurrentDataStorageDeclaration = {
+    kind: "current-data", id: "state", contracts: [state], version: 2,
+    migrations: { 1: entries => entries },
+  };
+  const db = openDatabase(root);
+  const tree = new SessionTree(db), sessionId = tree.create("Current");
+  db.prepare("INSERT INTO session_data VALUES (?, ?, ?, ?)").run(sessionId, "", state, JSON.stringify({ step: 1 }));
+  db.prepare("INSERT INTO templates (id, title, created_at, data_json, folder_id) VALUES (?, ?, ?, ?, NULL)").run(
+    "tpl-1", "Saved", "2026-01-01T00:00:00Z",
+    JSON.stringify({ objects: [{ id: "o1", kind: "Item", title: "Item", current: [{ contract: existing, data: { old: true } }] }], links: [], views: [] }),
+  );
+  db.close();
+
+  expect(await prepare(root, v2)).toEqual({ ok: true, plugins: [] });
+  // Cannot adopt a contract that already exists in a saved template when bumping versions.
+  const v3WithExisting: PluginCurrentDataStorageDeclaration = {
+    ...v2, version: 3, contracts: [state, existing], migrations: { ...v2.migrations, 2: entries => entries },
+  };
+  expect(await prepare(root, v3WithExisting))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("cannot add contracts with existing data") }] });
+  // Can introduce a brand-new contract with no session or template data on upgrade.
+  const v3: PluginCurrentDataStorageDeclaration = {
+    ...v2, version: 3, contracts: [state, added],
+    migrations: { ...v2.migrations, 2: entries => [...entries, { contract: added, data: { enabled: true } }] },
+  };
+  expect(await prepare(root, v3)).toEqual({ ok: true, plugins: [] });
+  expect(await prepare(root, { ...v3, contracts: [state] }))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("removed registered contracts") }] });
+});
+
+it("upgrades format 39 version tables and baselines legacy null membership on first startup", async () => {
+  const root = setup();
+  const db = openDatabase(root);
+  db.exec(`ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
+    ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+    INSERT INTO plugin_record_versions (plugin_id, storage_id, version) VALUES ('${owner}', 'history', 2);
+    PRAGMA user_version = 39;`);
+  db.close();
+
+  expect(await prepare(root, declaration)).toEqual({ ok: true, plugins: [] });
+  const reopened = openDatabase(root, {
+    declarations: new Map([[owner, [{ kind: "records", id: "history", version: 2, contracts: [contract] }]]]),
+    failures: new Map(),
+  });
+  try {
+    expect(reopened.prepare("SELECT version, contracts_json FROM plugin_record_versions WHERE plugin_id = ? AND storage_id = ?")
+      .get(owner, "history")).toEqual({ version: 2, contracts_json: JSON.stringify([contract]) });
+  } finally { reopened.close(); }
+
+  // Once baselined, subsequent same-version expansion is rejected.
+  expect(await prepare(root, { ...declaration, contracts: [contract, `${owner}/extra`] }))
+    .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("changed contracts at version 2") }] });
 });

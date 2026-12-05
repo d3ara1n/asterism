@@ -294,7 +294,10 @@ it("migrates format 37 island layouts without inventing a focus", () => {
   const sessionId = tree.create("Existing");
   tree.appendToTimeline(sessionId, created("a1", "Agent"));
   const islands = [{ id: "object:a1", owner: "main-view", size: 900, view: { kind: "object", objectId: "a1" } }];
-  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id; PRAGMA user_version = 37;");
+  db.exec(`ALTER TABLE workbench_islands DROP COLUMN focused_island_id;
+    ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
+    ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+    PRAGMA user_version = 37;`);
   db.prepare("INSERT INTO workbench_islands (session_id, islands_json) VALUES (?, ?)").run(sessionId, JSON.stringify(islands));
   db.close(); databases.splice(databases.indexOf(db), 1);
 

@@ -12,6 +12,8 @@ import { savePluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
 import { workspacePluginDeclarations } from "./workspace-plugin-storage.ts";
+import { recordsStorage } from "./record-storage.ts";
+import { currentDataStorage } from "./current-data-storage.ts";
 import { pluginRecordStorage } from "./migrations/records.ts";
 import { pluginCurrentDataStorage } from "./migrations/current-data.ts";
 import { requireRegisteredWorkspaceGroups } from "./migrations/workspace-plugin.ts";
@@ -56,8 +58,8 @@ export function pluginStorages(root: string, id: string, declarations: readonly 
   const directory = resolve(root, applicationStorage.pluginDataDirectory, id);
   const records = workspacePluginDeclarations(id, declarations, "records");
   const currentData = workspacePluginDeclarations(id, declarations, "current-data");
-  requireRegisteredWorkspaceGroups(root, id, "records", records);
-  requireRegisteredWorkspaceGroups(root, id, "current-data", currentData);
+  requireRegisteredWorkspaceGroups(root, id, recordsStorage, records);
+  requireRegisteredWorkspaceGroups(root, id, currentDataStorage, currentData);
   return [...records.map(declaration => pluginRecordStorage(root, id, declaration)),
     ...currentData.map(declaration => pluginCurrentDataStorage(root, id, declaration)), ...declarations.flatMap(declaration => {
     if ("id" in declaration) return [];

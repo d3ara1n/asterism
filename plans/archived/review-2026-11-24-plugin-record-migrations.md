@@ -4,7 +4,7 @@ Reviewed the behavior introduced by `a09bd735`. The separation is sound: the wor
 
 ## High: the version registry does not bind the contract set
 
-[Record storage](../src/storage/record-storage.ts) persists the group identity and version, but not the contracts covered by that version. Declaration validation only checks overlaps within the package currently being loaded. The version lookup short-circuits migration when versions match, even when the declaration includes different contracts.
+[Record storage](../../src/storage/record-storage.ts) persists the group identity and version, but not the contracts covered by that version. Declaration validation only checks overlaps within the package currently being loaded. The version lookup short-circuits migration when versions match, even when the declaration includes different contracts.
 
 Reproduced with local SQLite fixtures: prepare a group at version 2 while a second contract has version-1 rows outside that group. Add the second contract to the same version-2 declaration. Preparation reports success and leaves the newly included old rows untouched. Removing a member at the same version also succeeds, bypassing the safeguard that catches a completely missing group. Moving a contract to a new group can instead run its old rows through the wrong migration chain.
 
@@ -16,4 +16,6 @@ Atomicity belongs to each storage unit, not a plugin release spanning private fi
 
 ## Evidence and disposition
 
-The existing record-storage and built-in tool-history suites passed. Temporary probes confirmed expansion and removal at the same version. A separate probe confirmed the intended responsibility boundary: preparation enforces storage invariants, not the consuming contract’s content rules. The probes were removed after the run. No migration code or persisted format was changed.
+The existing record-storage and built-in tool-history suites passed. Temporary probes confirmed expansion and removal at the same version. A separate probe confirmed the intended responsibility boundary: preparation enforces storage invariants, not the consuming contract’s content rules. The probes were removed after the run. No migration code or persisted format was changed at review time.
+
+**Disposition (2026-12-05):** Resolved in workspace format 40 for both `plugin_record_versions` and `plugin_current_data_versions` (`src/storage/workspace-plugin-storage.ts` and `src/storage/migrations/workspace-plugin.ts`). Each registered group now persists its canonical sorted `contracts_json` alongside `version`. Preparation and runtime startup reject removed contracts, cross-group contract moves, same-version membership changes, and version upgrades that add a contract with existing saved data; introducing a brand-new contract with no saved rows is permitted only when advancing the group version. Legacy pre-v40 rows (`contracts_json IS NULL`) receive a one-time baseline on the next startup before strict enforcement applies. Transaction boundaries remain per storage unit as recommended.

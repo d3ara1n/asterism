@@ -39,5 +39,10 @@ export function workspaceStorage(root: string) {
     37: db => { db.exec("ALTER TABLE workbench_islands ADD COLUMN focused_island_id TEXT;"); },
     // Existing templates did not record focus and continue to start at the canvas.
     38: db => { db.exec("UPDATE templates SET data_json = json_set(data_json, '$.focusedObjectId', NULL);"); },
+    // Existing version rows predate persisted contract membership; startup baselines them once before enforcing strict membership.
+    39: db => {
+      db.exec(`ALTER TABLE plugin_record_versions ADD COLUMN contracts_json TEXT;
+        ALTER TABLE plugin_current_data_versions ADD COLUMN contracts_json TEXT;`);
+    },
   } });
 }

@@ -3,7 +3,7 @@ import { applicationStorage } from "../shared/application.ts";
 
 /** Current format identities shared by preparation and runtime. History belongs to the migration steps. */
 export const configurationVersion = 21;
-export const workspaceDatabaseVersion = 39;
+export const workspaceDatabaseVersion = 40;
 export const telemetryDatabaseVersion = 3;
 export const packageListVersion = 2;
 
