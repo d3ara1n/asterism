@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, skillUrl } from "./reference-urls.ts";
+import { agentUrl, modelUrl, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, skillUrl } from "./reference-urls.ts";
 
 describe("Resource URLs", () => {
   it("encodes each location segment and keeps `/` as the separator", () => {
@@ -63,6 +63,21 @@ describe("Model URLs", () => {
     for (const value of ["model:", "model:relay", "model:/m", "model:relay/", "model://relay/m", "model:relay/m%XX",
       "model:relay/m#section", "model:relay/m?q=1", "model:relay/a b", "skill:relay/m"]) {
       expect(parseModelUrl(value)).toBeNull();
+    }
+  });
+});
+
+describe("Agent URLs", () => {
+  it("encodes spaces, parentheses, and reserved characters and round-trips titles", () => {
+    expect(agentUrl("Code Reviewer (v2)")).toBe("agent:Code%20Reviewer%20%28v2%29");
+    expect(parseAgentUrl("agent:Code%20Reviewer%20%28v2%29")).toEqual({ name: "Code Reviewer (v2)" });
+    expect(agentUrl("代码审查 / QA#1%20")).toBe("agent:%E4%BB%A3%E7%A0%81%E5%AE%A1%E6%9F%A5%20%2F%20QA%231%2520");
+    expect(parseAgentUrl(agentUrl("代码审查 / QA#1%20"))).toEqual({ name: "代码审查 / QA#1%20" });
+  });
+
+  it("rejects empty names, unencoded delimiters, spaces, and malformed escapes", () => {
+    for (const value of ["agent:", "agent:a/b", "agent:a#b", "agent:a?b", "agent:Code Reviewer", "agent:%XX", "skill:Alice"]) {
+      expect(parseAgentUrl(value)).toBeNull();
     }
   });
 });

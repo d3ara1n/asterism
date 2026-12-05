@@ -2,15 +2,15 @@ import { parseModelExpression, type ModelExpression } from "./model-selection.ts
 
 /**
  * Reference URLs are plain strings that name something the model or the user can look up: `resource:` addresses a
- * location inside a session resource, `agent:` addresses an Agent in the current session, `skill:` addresses a skill
- * package through the skill catalog, and `model:` addresses a configured model by its provider/model expression.
+ * location inside a session resource, `agent:` addresses an Agent in the current session by title, `skill:` addresses a
+ * skill package through the skill catalog, and `model:` addresses a configured model by its provider/model expression.
  * A reference may name something that does not exist; parsing checks only the format.
  */
 
 /** `resource:<resourceId>/<location>[#<fragment>]`: the resource interprets the location and optional navigation fragment. */
 export interface ResourceUrl { readonly resourceId: string; readonly location: string; readonly fragment?: string }
-/** `agent:<resourceId>`: an Agent resource in the current session. */
-export interface AgentUrl { readonly resourceId: string }
+/** `agent:<name>`: an Agent in the current session, addressed by its percent-encoded title. */
+export interface AgentUrl { readonly name: string }
 /** `skill:<name>[/<path>]`: the skill name and an optional package-relative file; undefined means SKILL.md. */
 export interface SkillUrl { readonly name: string; readonly path: string | undefined }
 
@@ -39,16 +39,16 @@ export function parseResourceUrl(value: string): ResourceUrl | null {
   } catch { return null; }
 }
 
-export function agentUrl(resourceId: string): string {
-  return `agent:${encodeURIComponent(resourceId)}`.replaceAll("(", "%28").replaceAll(")", "%29");
+export function agentUrl(name: string): string {
+  return `agent:${encodeURIComponent(name)}`.replaceAll("(", "%28").replaceAll(")", "%29");
 }
 
 export function parseAgentUrl(value: string): AgentUrl | null {
   const match = /^agent:([^/?#\s]+)$/u.exec(value);
   if (!match) return null;
   try {
-    const resourceId = decodeURIComponent(match[1]!);
-    return resourceId ? { resourceId } : null;
+    const name = decodeURIComponent(match[1]!);
+    return name ? { name } : null;
   } catch { return null; }
 }
 
