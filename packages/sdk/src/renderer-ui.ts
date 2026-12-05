@@ -54,6 +54,8 @@ export interface DiffProps {
   syntax?: "auto" | "plain";
   /** Show old and new line numbers; defaults to true. Turn them off when the hunk positions are not real file positions. */
   lineNumbers?: boolean;
+  /** Optional lazy loader for complete before/after text, enabling interactive expansion of unchanged context lines. */
+  loadContext?: () => Promise<{ before: string | null; after: string } | null>;
 }
 
 interface RendererUi {

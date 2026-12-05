@@ -1,4 +1,5 @@
 import { I18nProvider, useI18n, type I18n } from "@asterism-app/sdk/renderer";
+import { syncCodeViewLocale } from "@asterism-app/ui/code-view";
 import { createElement, useSyncExternalStore, type ReactNode } from "react";
 import { createIntl, createIntlCache, RawIntlProvider } from "react-intl";
 
@@ -44,6 +45,7 @@ function publish(): void {
   revision++;
   current = environment();
   if (typeof document !== "undefined") document.documentElement.lang = language.locale;
+  syncCodeViewLocale(language.locale);
   listeners.forEach(listener => listener());
 }
 

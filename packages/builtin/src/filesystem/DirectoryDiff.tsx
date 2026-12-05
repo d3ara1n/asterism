@@ -1,5 +1,5 @@
 import { useIsPresent } from "motion/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Diff, IslandPanel, useI18n, useRendererCalls, useRendererEvents, useRendererIsland } from "@asterism-app/sdk/renderer";
 import { ResourcePresenceChanged, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
@@ -11,7 +11,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { RefreshCw, WrapText } from "lucide-react";
 import { failureDisplay } from "@asterism-app/ui/error-display";
-import { ReadDirectoryDiff } from "./editor-contract";
+import { ReadDirectoryDiff, ReadDirectoryFile, ReadDirectoryGitBase } from "./editor-contract";
 import { filesystemMessages as messages } from "../messages/filesystem";
 import type { TreeStore } from "./tree-store";
 
@@ -57,6 +57,13 @@ export default function DirectoryDiff({ resource, path, store }: { resource: Res
     const unsubscribe = store.onGitRefresh(() => read(true));
     return () => { unsubscribe(); controller.abort(); };
   }, [present, calls, resource, path, store, attempt]);
+  const loadContext = useCallback(async () => {
+    const [base, current] = await Promise.all([
+      calls.invoke(ReadDirectoryGitBase, { path }, { object: resource }),
+      calls.invoke(ReadDirectoryFile, { path }, { object: resource }),
+    ]);
+    return current.kind === "text" ? { before: base.text, after: current.text } : null;
+  }, [calls, path, resource]);
   return <IslandPanel title={path} source={<ResourceSourceChip resource={resource} />} description={i18n.text(messages.diffBase)} action={<>
     <IconButton label={i18n.text(commonMessages.wordWrap)} aria-pressed={lineWrapping} disabled={data?.kind !== "patch"}
       variant={lineWrapping ? "selected" : "ghost"} onClick={() => setLineWrapping(value => !value)}><WrapText /></IconButton>
@@ -66,7 +73,7 @@ export default function DirectoryDiff({ resource, path, store }: { resource: Res
     <ResourceLocationActions resource={resource} location={path} />
   </>}>
     {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
-    {data?.kind === "patch" ? <Diff diff={data.patch} wrap={lineWrapping} highlightChanges="word" />
+    {data?.kind === "patch" ? <Diff diff={data.patch} wrap={lineWrapping} highlightChanges="word" loadContext={loadContext} />
       : data ? <p className="type-caption text-muted-foreground">{i18n.text(data.kind === "binary" ? messages.diffBinary : messages.diffEmpty)}</p>
       : loading ? <Spinner /> : null}
   </IslandPanel>;

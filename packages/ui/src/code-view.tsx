@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { DiffProps } from "@asterism-app/sdk/renderer";
-import { File, FileDiff, type FileDiffOptions, type FileOptions } from "@pierre/diffs/react";
-import { parsePatchFiles, preloadHighlighter, type BaseCodeOptions, type FileDiffMetadata, type SupportedLanguages } from "@pierre/diffs";
+import {
+  File, FileDiff, WorkerPoolContextProvider,
+  type FileDiffOptions, type FileOptions, type WorkerInitializationRenderOptions, type WorkerPoolOptions,
+} from "@pierre/diffs/react";
+import {
+  i18n as pierreI18n, parsePatchFiles, preloadHighlighter,
+  type BaseCodeOptions, type DiffsMessages, type FileDiffMetadata, type SupportedLanguages,
+} from "@pierre/diffs";
 import { codeViewThemeOptions } from "./code-theme";
 
 /** Shared Pierre presentation; the host stylesheet supplies `.pierre-code` fonts, sizes, and compact spacing. */
@@ -15,6 +21,59 @@ const preloadedLanguages: SupportedLanguages[] = [
   "text", "diff", "typescript", "tsx", "javascript", "jsx", "json", "markdown", "css", "html",
   "python", "shellscript", "yaml", "toml", "rust", "go", "java", "c", "cpp", "sql", "xml",
 ];
+
+const zhCodeViewMessages: Partial<DiffsMessages> = {
+  unmodifiedLines: "{count, plural, other {# 行未修改}}",
+  unknownUnmodifiedLines: "可能还有更多未修改的上下文",
+  expandAll: "全部展开",
+  expandLine: "显示完整行",
+  noNewlineAtEndOfFile: "文件末尾无换行符",
+  acceptCurrentChange: "接受当前更改",
+  acceptIncomingChange: "接受传入更改",
+  acceptBoth: "保留双方更改",
+  searchPlaceholder: "搜索",
+  replacePlaceholder: "替换",
+  noSearchResults: "0/0",
+  searching: "搜索中…",
+  searchResultCount: "{count, plural, other {# 个结果}}",
+  searchResultPosition: "{index}/{count}",
+  matchCase: "区分大小写",
+  wholeWord: "全字匹配",
+  regularExpression: "正则表达式",
+  replaceMatch: "替换",
+  replaceAllMatches: "全部替换",
+  previousMatch: "上一个",
+  nextMatch: "下一个",
+  closeSearch: "关闭",
+  toggleReplace: "切换替换",
+};
+
+/** Synchronize `@pierre/diffs` UI strings (hunk separators, EOF markers, controls) with the host display locale. */
+export function syncCodeViewLocale(locale: string): void {
+  pierreI18n.set(locale.toLowerCase().startsWith("zh")
+    ? { locale, messages: zhCodeViewMessages }
+    : { locale });
+}
+
+const workerPoolOptions: WorkerPoolOptions = {
+  workerFactory: () => new Worker(new URL("@pierre/diffs/worker/worker.js", import.meta.url), { type: "module" }),
+  // Keep small blocks synchronous on the main thread (no plain-text flash) while offloading large files/diffs to workers.
+  mainThreadMaxCharacters: 20_000,
+};
+
+const workerHighlighterOptions: WorkerInitializationRenderOptions = {
+  theme: codeViewOptions.theme,
+  langs: preloadedLanguages,
+  preferredHighlighter: codeViewOptions.preferredHighlighter,
+  lineDiffType: "word-alt",
+};
+
+/** Host-level worker pool shared by all code and word-diff views. */
+export function CodeViewWorkerProvider({ children }: { children: ReactNode }) {
+  return <WorkerPoolContextProvider poolOptions={workerPoolOptions} highlighterOptions={workerHighlighterOptions}>
+    {children}
+  </WorkerPoolContextProvider>;
+}
 
 let preparing: Promise<void> | null = null;
 /**
@@ -52,7 +111,7 @@ export function CodeRows({ rows, filename, dimmed, overflow }: {
       }
     },
   }), [firstLine, dimmedKey, overflow]);
-  return rows.length ? <File file={file} options={options} className="pierre-code" disableWorkerPool /> : null;
+  return rows.length ? <File file={file} options={options} className="pierre-code" /> : null;
 }
 
 /** Resolved languages; remounting (such as scrolling back in a virtualized list) highlights immediately without first falling back to plain text. */
@@ -88,13 +147,13 @@ export function CodeText({ contents, language, lineNumbers = false, overflow = "
     onPostRender(_node, _instance, phase) { if (phase !== "unmount") setRendered(file); },
   }), [file, lineNumbers, overflow, themeType]);
   return <div data-render-pending={rendered !== file || (requested && requested !== "text" && !resolvedLanguages.has(requested)) ? "" : undefined}>
-    <File file={file} options={options} className="pierre-code" disableWorkerPool />
+    <File file={file} options={options} className="pierre-code" />
   </div>;
 }
 
 const diffViewOptions = {
   ...codeViewOptions, diffStyle: "unified", diffIndicators: "bars",
-  hunkSeparators: "simple", expandUnchanged: false,
+  expandUnchanged: false,
 } as const satisfies FileDiffOptions<undefined, undefined>;
 
 /** Only a single file with hunks can use the structured view. Keep header-only patches readable in the text view. */
@@ -107,13 +166,26 @@ function parseFileDiff(patch: string): FileDiffMetadata | null {
   }
 }
 
-export function Diff({ diff, wrap = true, highlightChanges = "none", syntax = "auto", lineNumbers = true }: DiffProps) {
+export function Diff({ diff, wrap = true, highlightChanges = "none", syntax = "auto", lineNumbers = true, loadContext }: DiffProps) {
   const parsed = useMemo(() => parseFileDiff(diff), [diff]);
   const fileDiff = useMemo(() => parsed && syntax === "plain" ? { ...parsed, lang: "text" } : parsed, [parsed, syntax]);
   const overflow = wrap ? "wrap" : "scroll";
   const options = useMemo<FileDiffOptions<undefined, undefined>>(() => ({
-    ...diffViewOptions, overflow, lineDiffType: highlightChanges === "word" ? "word-alt" : "none", disableLineNumbers: !lineNumbers,
-  }), [overflow, highlightChanges, lineNumbers]);
+    ...diffViewOptions, overflow,
+    hunkSeparators: loadContext ? "line-info" : "simple",
+    lineDiffType: highlightChanges === "word" ? "word-alt" : "none",
+    disableLineNumbers: !lineNumbers,
+    ...(loadContext ? {
+      async loadDiffFiles(metadata) {
+        const files = await loadContext();
+        if (!files) throw new Error("Full file context is unavailable.");
+        const newFile = { name: metadata.name, contents: files.after };
+        if (metadata.type === "rename-pure" || files.before === null) return { oldFile: null, newFile };
+        return { oldFile: { name: metadata.prevName ?? metadata.name, contents: files.before }, newFile };
+      },
+    } : {}),
+  }), [overflow, highlightChanges, lineNumbers, loadContext]);
   if (!fileDiff) return <CodeText contents={diff} language="diff" overflow={overflow} />;
-  return <FileDiff fileDiff={fileDiff} options={options} className="pierre-code" disableWorkerPool />;
+  // The shared pool runs with lineDiffType: "word-alt"; disable it when inline word diffs are turned off.
+  return <FileDiff fileDiff={fileDiff} options={options} className="pierre-code" disableWorkerPool={highlightChanges === "none"} />;
 }

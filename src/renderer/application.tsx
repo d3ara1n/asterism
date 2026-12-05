@@ -8,6 +8,7 @@ import { HostI18nProvider, setLanguageCatalogs } from "./shared/i18n";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { MotionConfig, preloadFeatures } from "motion/react";
 import { TooltipProvider } from "@asterism-app/ui/ui/tooltip";
+import { CodeViewWorkerProvider } from "@asterism-app/ui/code-view";
 import { rendererUi } from "./shared/renderer-ui";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ModuleViewsProvider } from "./modules/views";
@@ -142,6 +143,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
         <ErrorBoundary>
           <MotionConfig reducedMotion="user">
             <TooltipProvider>
+              <CodeViewWorkerProvider>
               <RendererUiProvider value={rendererUi}><RendererCardHeaderProvider value={CardHeaderContribution}>
                 <RendererEventsProvider value={events}>
                   <RendererCallsProvider value={calls}>
@@ -158,6 +160,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                   </RendererCallsProvider>
                 </RendererEventsProvider>
               </RendererCardHeaderProvider></RendererUiProvider>
+              </CodeViewWorkerProvider>
             </TooltipProvider>
           </MotionConfig>
         </ErrorBoundary>
