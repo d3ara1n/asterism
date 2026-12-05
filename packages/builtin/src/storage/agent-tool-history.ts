@@ -55,7 +55,95 @@ const migrateV2ToV3 = {
   },
 } satisfies PluginRecordMigration;
 
+const exposeImplementation = "asterism.builtin/resource.expose";
+const linkImplementation = "asterism.builtin/resource.link";
+
+function convertExposePayload(value: Json | undefined): { receiver_id: string; resource_id: "self"; linked: boolean } | null {
+  const payload = object(value);
+  if (!payload || typeof payload.resource_id !== "string" || typeof payload.exposed !== "boolean"
+    || Object.hasOwn(payload, "receiver_id") || Object.hasOwn(payload, "linked")) return null;
+  return { receiver_id: payload.resource_id, resource_id: "self", linked: payload.exposed };
+}
+
+function convertImplementation(value: Json | undefined): { [key: string]: Json } | null {
+  const impl = object(value);
+  return impl?.id === exposeImplementation ? { ...impl, id: linkImplementation } : null;
+}
+
+function convertScriptCalls(calls: Json | undefined): Json[] | null {
+  if (!Array.isArray(calls)) return null;
+  let changed = false;
+  const next = calls.map(entry => {
+    const item = object(entry);
+    if (!item) return entry;
+    const nextImpl = convertImplementation(item.implementation);
+    const rename = item.name === "resource_expose";
+    if (!nextImpl && !rename) return entry;
+    changed = true;
+    return { ...item, ...(rename ? { name: "resource_link" } : {}), ...(nextImpl ? { implementation: nextImpl } : {}) };
+  });
+  return changed ? next : null;
+}
+
+function convertOutcome(value: Json | undefined): { [key: string]: Json } | null {
+  const outcome = object(value);
+  if (!outcome) return null;
+  const nextImpl = convertImplementation(outcome.implementation);
+  if (nextImpl) {
+    const nextData = convertExposePayload(outcome.data);
+    let nextModel = outcome.model;
+    if (nextData && Array.isArray(outcome.model) && outcome.model.length === 1) {
+      const part = object(outcome.model[0]);
+      if (part?.kind === "text" && part.text === JSON.stringify(outcome.data)) {
+        nextModel = [{ ...part, text: JSON.stringify(nextData) }];
+      }
+    }
+    return { ...outcome, implementation: nextImpl, ...(nextData ? { data: nextData, model: nextModel } : {}) };
+  }
+  const data = object(outcome.data);
+  const nextCalls = convertScriptCalls(data?.calls);
+  if (!nextCalls || !data) return null;
+  return { ...outcome, data: { ...data, calls: nextCalls } };
+}
+
+function convertToolCallBlock(value: Json | undefined): { [key: string]: Json } | null {
+  const block = object(value);
+  if (!block || block.kind !== "toolcall") return null;
+  const invocation = object(block.invocation);
+  const nextInvocationImpl = convertImplementation(invocation?.implementation);
+  const nextOutcome = convertOutcome(block.outcome);
+  const isExpose = block.name === "resource_expose" || nextInvocationImpl !== null;
+  const input = object(block.input);
+  const nextInputValue = isExpose && input?.kind === "structured" ? convertExposePayload(input.value) : null;
+  if (!isExpose && !nextOutcome) return null;
+  return {
+    ...block,
+    ...(block.name === "resource_expose" ? { name: "resource_link" } : {}),
+    ...(nextInvocationImpl && invocation ? { invocation: { ...invocation, implementation: nextInvocationImpl } } : {}),
+    ...(nextInputValue && input ? { input: { ...input, value: nextInputValue } } : {}),
+    ...(nextOutcome ? { outcome: nextOutcome } : {}),
+  };
+}
+
+/** Version 3 saved self-exposure calls as resource_expose; version 4 represents them uniformly as resource_link with resource_id "self". */
+function migrateV3ToV4(contract: string, data: Json): Json {
+  const payload = object(data);
+  if (!payload) return data;
+  if (contract === execution) {
+    const nextBlock = convertToolCallBlock(payload.block);
+    return nextBlock ? { ...payload, block: nextBlock } : data;
+  }
+  if (contract === toolExecution) {
+    const nextInput = convertToolCallBlock(payload.input);
+    const nextOutput = convertOutcome(payload.output);
+    return nextInput || nextOutput
+      ? { ...payload, ...(nextInput ? { input: nextInput } : {}), ...(nextOutput ? { output: nextOutput } : {}) }
+      : data;
+  }
+  return data;
+}
+
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 3,
-  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3 },
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 4,
+  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4 },
 } satisfies PluginStorageDeclaration;

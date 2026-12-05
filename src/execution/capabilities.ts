@@ -21,7 +21,8 @@ export class AgentCapabilities {
   private readonly caller?: ToolCaller;
   constructor(private readonly resources: ResourceRegistry, tools: ToolRegistry,
     linked: readonly FoldedObject[], policy: ToolPolicy, caller?: ToolCaller, private readonly interactive = true,
-    private readonly resourcePolicy: (kind: string) => boolean = () => true) {
+    private readonly resourcePolicy: (kind: string) => boolean = () => true,
+    private readonly readLinks?: () => readonly { receiverId: string; resourceId: string }[]) {
     this.caller = caller && Object.freeze({ ...caller, ref: Object.freeze({ ...caller.ref }) });
     for (const source of linked) {
       const resource = structuredClone(source);
@@ -90,9 +91,31 @@ export class AgentCapabilities {
     if (unknown.length) return { kind: "rejected", error: { code: "invalid_arguments",
       message: `Unknown tools: ${unknown.join(", ")}. Available tools: ${names.join(", ") || "none"}.` } };
     const notice = this.resourceToolRestriction(target.resource.kind);
-    const value = { resource_id: id, state: await this.resources.inspect(target.resource), tools: this.project(available, selection),
+    const links = this.visibleLinks(id);
+    const value = { resource_id: id, state: await this.resources.inspect(target.resource),
+      ...(links ? { links } : {}), tools: this.project(available, selection),
       ...(notice ? { notice } : {}) };
     return { kind: "succeeded", data: value };
+  }
+
+  private visibleLinks(id: string): { incoming: string[]; outgoing: string[] } | undefined {
+    if (!this.readLinks) return undefined;
+    const selfId = this.caller?.ref.id;
+    const endpoint = (otherId: string): string | null =>
+      otherId === selfId ? "self" : this.linked.has(otherId) ? otherId : null;
+    const incoming: string[] = [];
+    const outgoing: string[] = [];
+    for (const link of this.readLinks()) {
+      if (link.receiverId === id) {
+        const source = endpoint(link.resourceId);
+        if (source !== null && !incoming.includes(source)) incoming.push(source);
+      }
+      if (link.resourceId === id) {
+        const receiver = endpoint(link.receiverId);
+        if (receiver !== null && !outgoing.includes(receiver)) outgoing.push(receiver);
+      }
+    }
+    return { incoming, outgoing };
   }
 
   resourceToolRestriction(kind: string): string | null {

@@ -58,3 +58,70 @@ describe("Agent tool history migration from version 1 to 2", () => {
     expect(migrate(execution, text)).toBe(text);
   });
 });
+
+describe("Agent tool history migration from version 3 to 4", () => {
+  const migrateV4 = agentToolHistoryStorage.migrations[3];
+  const exposeImpl = { id: "asterism.builtin/resource.expose" };
+  const linkImpl = { id: "asterism.builtin/resource.link" };
+  const exposeInvocation = { implementation: exposeImpl, startedAt: 123 };
+  const exposeArgs = { resource_id: "room-1", exposed: true };
+  const linkArgs = { receiver_id: "room-1", resource_id: "self", linked: true };
+  const exposeCall = {
+    ...call, name: "resource_expose", phantom: false, invocation: exposeInvocation,
+    input: { kind: "structured", value: exposeArgs }, draft: null,
+  };
+  const exposeOutcome = {
+    ...exposeInvocation, finishedAt: 456, kind: "succeeded", data: exposeArgs,
+    model: [{ kind: "text", text: JSON.stringify(exposeArgs) }],
+  };
+
+  it("converts finalized resource_expose blocks and tool operations to resource_link with self as resource_id", () => {
+    expect(migrateV4(execution, block({ ...exposeCall, complete: true, outcome: exposeOutcome }))).toEqual(
+      block({
+        ...exposeCall, name: "resource_link", complete: true,
+        invocation: { implementation: linkImpl, startedAt: 123 },
+        input: { kind: "structured", value: linkArgs },
+        outcome: { ...exposeOutcome, implementation: linkImpl, data: linkArgs, model: [{ kind: "text", text: JSON.stringify(linkArgs) }] },
+      }),
+    );
+    expect(migrateV4(toolExecution, { input: exposeCall, output: exposeOutcome })).toEqual({
+      input: {
+        ...exposeCall, name: "resource_link",
+        invocation: { implementation: linkImpl, startedAt: 123 },
+        input: { kind: "structured", value: linkArgs },
+      },
+      output: { ...exposeOutcome, implementation: linkImpl, data: linkArgs, model: [{ kind: "text", text: JSON.stringify(linkArgs) }] },
+    });
+  });
+
+  it("converts nested resource_expose summaries inside resource_script outcomes", () => {
+    const scriptCall = {
+      ...call, name: "resource_script", phantom: false,
+      invocation: { implementation: { id: "core.resource-script" }, startedAt: 10 },
+      input: { kind: "structured", value: { code: "return await tools.resource_expose({ resource_id: 'r', exposed: true });" } },
+      draft: null,
+    };
+    const scriptOutcome = {
+      implementation: { id: "core.resource-script" }, startedAt: 10, finishedAt: 20, kind: "succeeded",
+      data: { calls: [{ id: "1", name: "resource_expose", kind: "succeeded", implementation: exposeImpl }], logs: [] },
+      model: [{ kind: "text", text: "{}" }],
+    };
+    expect(migrateV4(toolExecution, { input: scriptCall, output: scriptOutcome })).toEqual({
+      input: scriptCall,
+      output: {
+        ...scriptOutcome,
+        data: { calls: [{ id: "1", name: "resource_link", kind: "succeeded", implementation: linkImpl }], logs: [] },
+      },
+    });
+  });
+
+  it("leaves already-migrated resource_link and unrelated records untouched", () => {
+    const current = {
+      input: { ...exposeCall, name: "resource_link", invocation: { implementation: linkImpl, startedAt: 123 }, input: { kind: "structured", value: linkArgs } },
+      output: { ...exposeOutcome, implementation: linkImpl, data: linkArgs, model: [{ kind: "text", text: JSON.stringify(linkArgs) }] },
+    };
+    expect(migrateV4(toolExecution, current)).toBe(current);
+    const other = block({ ...call, phantom: false, input: { kind: "structured", value: args }, draft: null });
+    expect(migrateV4(execution, other)).toBe(other);
+  });
+});

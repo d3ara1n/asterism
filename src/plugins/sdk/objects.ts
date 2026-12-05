@@ -320,13 +320,13 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
           if (options.exposeSelf === true) resources.push(ref);
           return source.create(contract, input, { signal, linkTo: ref, resources });
         }) as ToolSession["create"],
-        link(receiverId: string) {
+        link(receiverId: string, resourceId?: string) {
           check();
-          source.link(authorized(receiverId), ref);
+          source.link(authorized(receiverId), resourceId === undefined ? ref : authorized(resourceId));
         },
-        unlink(receiverId: string) {
+        unlink(receiverId: string, resourceId?: string) {
           check();
-          source.unlink(authorized(receiverId), ref);
+          source.unlink(authorized(receiverId), resourceId === undefined ? ref : authorized(resourceId));
         },
         remove(resourceId: string) {
           check();

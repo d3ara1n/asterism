@@ -153,16 +153,43 @@ function ToolChips({ tools }: { tools: readonly InspectedTool[] }) {
   </ul></ToolScrollArea>;
 }
 
+function LinkEndpoints({ ids }: { ids: readonly string[] }) {
+  const i18n = useI18n();
+  const selfLabel = i18n.formatMessage(toolsMessages.toolResourceSelf);
+  return <span className="flex flex-wrap gap-1">
+    {ids.map(id => {
+      const label = id === "self" ? selfLabel : id;
+      return <Badge key={id} variant="secondary" className="max-w-full font-normal">
+        <TooltipHint content={id}><span className={cn("truncate", id !== "self" && "font-mono")}>{label}</span></TooltipHint>
+      </Badge>;
+    })}
+  </span>;
+}
+
 function ResourceInspectBody({ invocation, args, result }: InspectProps) {
   const i18n = useI18n();
   if (!result?.data) return null;
-  const { state, notice, tools } = result.data;
+  const { state, links, notice, tools } = result.data;
   const fields = resourceStateFields(state, invocation.resource);
+  const showLinks = !!links && (links.incoming.length > 0 || links.outgoing.length > 0);
   const showTools = !stateOnly(args);
   return <div className="space-y-4 select-text">
     {fields.length > 0 && <section className="space-y-2">
       <p className="type-label">{i18n.formatMessage(toolsMessages.toolResourceState)}</p>
       <ToolScrollArea><StateFields fields={fields} path="" /></ToolScrollArea>
+    </section>}
+    {showLinks && <section className="space-y-2">
+      <p className="type-label">{i18n.formatMessage(toolsMessages.toolResourceLinks)}</p>
+      <dl className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 type-caption">
+        {links.incoming.length > 0 && <div className="contents">
+          <dt className="truncate text-muted-foreground">{i18n.formatMessage(toolsMessages.toolResourceLinksIncoming)}</dt>
+          <dd className="min-w-0"><LinkEndpoints ids={links.incoming} /></dd>
+        </div>}
+        {links.outgoing.length > 0 && <div className="contents">
+          <dt className="truncate text-muted-foreground">{i18n.formatMessage(toolsMessages.toolResourceLinksOutgoing)}</dt>
+          <dd className="min-w-0"><LinkEndpoints ids={links.outgoing} /></dd>
+        </div>}
+      </dl>
     </section>}
     {notice && <p className="type-caption">{notice}</p>}
     {showTools && <section className="space-y-2">

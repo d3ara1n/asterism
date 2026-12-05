@@ -153,7 +153,10 @@ export class SessionService {
         const ids = new Set(folded.links.filter(link => link.receiverId === objectId).map(link => link.resourceId));
         return folded.objects.filter(object => ids.has(object.id));
       },
-      capabilities: (linked, policy, caller, interactive, resourcePolicy) => new AgentCapabilities(this.resources, this.tools, linked, policy, caller, interactive, resourcePolicy),
+      capabilities: (linked, policy, caller, interactive, resourcePolicy) => new AgentCapabilities(
+        this.resources, this.tools, linked, policy, caller, interactive, resourcePolicy,
+        caller ? () => this.tree.workbench(caller.ref.sessionId).links : undefined,
+      ),
       context: linked => this.resources.context(linked),
     };
     const refOf = (objectId: string, sessionId?: string): ResourceRef | null => this.tree.resourceRef(objectId, sessionId);

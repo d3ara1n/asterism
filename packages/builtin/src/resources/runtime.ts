@@ -4,7 +4,7 @@ import { defineModule, defineTopLevelTool, implementCall, PluginApiError, type C
 import { agentCreationInputSchema, agentCreations } from "@asterism-app/builtin-api/runtime";
 import { ReadAgentCreations } from "@asterism-app/builtin-api/contracts";
 import { builtinConfiguration } from "../configuration/runtime.ts";
-import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceExposeResult } from "./contract.ts";
+import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceLinkResult } from "./contract.ts";
 
 /** Known rejection is not represented as an unknown write; resource initialization exceptions still use the tool executor's unknown outcome. */
 async function attempt<T extends Json>(signal: AbortSignal, work: () => T | Promise<T>): Promise<CallResult<T>> {
@@ -85,23 +85,26 @@ export default defineModule(plugin => ({
       }); },
     }),
     defineTopLevelTool({
-      id: ResourceExposeResult.id, name: "resource_expose",
-      description: "Expose yourself to a linked resource, or withdraw your exposure.",
+      id: ResourceLinkResult.id, name: "resource_link",
+      description: "Link or unlink a resource in your request scope to a linked recipient.",
       guidelines: [
-        "The resource receives a directed link to you. The host supplies your identity, and the recipient must support receiving links.",
-        "Your access to the recipient remains independent. Exposure changes are recorded in session history; requests already in progress retain their captured access.",
+        "A link points from resource_id (or yourself when resource_id is omitted or \"self\") to receiver_id, making that resource available to receiver_id.",
+        "Both endpoints must be distinct and within your request's captured link scope, and receiver_id must support receiving links.",
+        "Opposite link directions remain independent. Link changes are recorded in session history; requests already in progress retain their captured access.",
       ],
       argsSchema: z.strictObject({
-        resource_id: z.string().min(1).describe("Recipient resource ID linked to you at the start of this request."),
-        exposed: z.boolean().describe("True exposes you to the recipient; false withdraws that exposure."),
-      }).describe("The recipient and your desired exposure state."),
-      resultSchema: ResourceExposeResult.schema,
+        receiver_id: z.string().min(1).describe("Recipient resource ID linked to you at the start of this request. The recipient must support receiving links."),
+        resource_id: z.string().min(1).optional().describe("Resource ID linked to you at the start of this request to share with receiver_id. Omit or pass \"self\" to expose or withdraw yourself."),
+        linked: z.boolean().describe("True creates the directed link to receiver_id; false removes that link while preserving the reverse direction."),
+      }).describe("The recipient, optional shared resource (defaults to yourself), and desired link state."),
+      resultSchema: ResourceLinkResult.schema,
       effect: "write", execution: "sequential",
       execute(args, { session, signal }) {
         return attempt(signal, () => {
-          if (args.exposed) session.link(args.resource_id);
-          else session.unlink(args.resource_id);
-          return args;
+          const shared = args.resource_id === undefined || args.resource_id === "self" ? undefined : args.resource_id;
+          if (args.linked) session.link(args.receiver_id, shared);
+          else session.unlink(args.receiver_id, shared);
+          return { receiver_id: args.receiver_id, resource_id: shared ?? "self", linked: args.linked };
         });
       },
     }),

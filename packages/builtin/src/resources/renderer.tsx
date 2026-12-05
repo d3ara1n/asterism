@@ -13,7 +13,7 @@ import { resourceMessages as messages } from "../messages/resources";
 import { agentsMessages } from "../messages/agents";
 import { inputField, inputText } from "../shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
-import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceExposeResult } from "./contract";
+import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceLinkResult } from "./contract";
 import { useCreationDirectory, prepareCreationDirectory } from "./directory";
 
 function ResourceType({ kind }: { kind: string }) {
@@ -185,14 +185,19 @@ function RenameHeader({ args, result }: ToolRenderProps<z.infer<typeof ResourceR
     summary={result?.data?.title ?? inputText(args, "title")} />;
 }
 const renameView = { headerRenderer: RenameHeader };
-function ExposureHeader({ args, result }: ToolRenderProps<z.infer<typeof ResourceExposeResult.schema>>) {
-  const exposed = result?.data?.exposed ?? inputField(args, "exposed");
-  const id = result?.data?.resource_id ?? inputText(args, "resource_id");
-  const label = exposed === true ? messages.expose : exposed === false ? messages.unexpose : messages.exposure;
+function LinkHeader({ args, result }: ToolRenderProps<z.infer<typeof ResourceLinkResult.schema>>) {
+  const linked = result?.data?.linked ?? inputField(args, "linked");
+  const receiverId = result?.data?.receiver_id ?? inputText(args, "receiver_id");
+  const resourceId = result?.data?.resource_id ?? inputText(args, "resource_id") ?? "self";
+  const isSelf = resourceId === "self";
+  const label = isSelf
+    ? (linked === true ? messages.expose : linked === false ? messages.unexpose : messages.link)
+    : (linked === true ? messages.linkResource : linked === false ? messages.unlinkResource : messages.link);
+  const subjectText = isSelf ? receiverId : receiverId ? `${resourceId} → ${receiverId}` : resourceId;
   return <ToolHeader label={useI18n().text(label)}
-    subject={id && <TooltipHint content={id}><span className="font-mono">{id}</span></TooltipHint>} />;
+    subject={subjectText && <TooltipHint content={subjectText}><span className="font-mono">{subjectText}</span></TooltipHint>} />;
 }
-const exposureView = { headerRenderer: ExposureHeader };
+const linkView = { headerRenderer: LinkHeader };
 const listView = { headerRenderer: ListHeader, bodyRenderer: ListBody };
 const agentListView = { headerRenderer: AgentListHeader, bodyRenderer: AgentListBody };
 const inspectView = { headerRenderer: InspectHeader, bodyRenderer: InspectBody };
@@ -227,9 +232,9 @@ export default {
       label: messages.rename, icon: <PenLine className="size-3.5" />,
       input: renameView, execution: renameView, result: renameView,
     }),
-    toolRenderer(ResourceExposeResult, {
-      label: messages.exposure, icon: <Link className="size-3.5" />,
-      input: exposureView, execution: exposureView, result: exposureView,
+    toolRenderer(ResourceLinkResult, {
+      label: messages.link, icon: <Link className="size-3.5" />,
+      input: linkView, execution: linkView, result: linkView,
     }),
   ],
 } satisfies RendererModule;

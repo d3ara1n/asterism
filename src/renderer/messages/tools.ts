@@ -85,6 +85,22 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.resources.state",
     defaultMessage: "Resource state",
   },
+  toolResourceLinks: {
+    id: "tools.resources.links",
+    defaultMessage: "Links",
+  },
+  toolResourceLinksIncoming: {
+    id: "tools.resources.linksIncoming",
+    defaultMessage: "Incoming",
+  },
+  toolResourceLinksOutgoing: {
+    id: "tools.resources.linksOutgoing",
+    defaultMessage: "Outgoing",
+  },
+  toolResourceSelf: {
+    id: "tools.resources.self",
+    defaultMessage: "Self",
+  },
   toolAvailableTools: {
     id: "tools.resources.availableTools",
     defaultMessage: "Available tools",

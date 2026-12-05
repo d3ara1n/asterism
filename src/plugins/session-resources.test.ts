@@ -787,37 +787,63 @@ describe("Agent schedule controls", () => {
 });
 
 describe("Agent resource operation entries", () => {
-  // Self-exposure changes only the caller-to-recipient direction and can be withdrawn and restored after creation.
-  it("resource_expose toggles the bound caller's exposure while preserving its own access", async () => {
+  // Self-linking via omitted resource_id or "self" changes only the caller-to-recipient direction while preserving reverse access.
+  it("resource_link toggles the bound caller's exposure while preserving its own access", async () => {
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
     const actor = await f.session.create(Create, 0), recipient = await f.session.create(Create, 1);
     f.session.link(actor, recipient);
     const run = runner(f, actor, target), receive = runner(f, recipient, target);
-    for (const exposed of [true, false, true]) {
-      calls = [{ name: "resource_expose", args: { resource_id: recipient.id, exposed } }];
-      expect((await run()).tools[0]).toMatchObject({ kind: "succeeded", data: { resource_id: recipient.id, exposed } });
+    for (const [linked, resource_id] of [[true, undefined], [false, "self"], [true, "self"]] as const) {
+      calls = [{ name: "resource_link", args: { receiver_id: recipient.id, ...(resource_id ? { resource_id } : {}), linked } }];
+      expect((await run()).tools[0]).toMatchObject({ kind: "succeeded", data: { receiver_id: recipient.id, resource_id: "self", linked } });
       expect(f.app.sessions.current(f.sessionId).workbench.links).toEqual([
         { receiverId: actor.id, resourceId: recipient.id },
-        ...(exposed ? [{ receiverId: recipient.id, resourceId: actor.id }] : []),
+        ...(linked ? [{ receiverId: recipient.id, resourceId: actor.id }] : []),
       ]);
       calls = [{ name: "resource_list", args: {} }];
       expect((await receive()).tools[0]?.data).toMatchObject({
-        resources: exposed ? [{ resource_id: actor.id }] : [],
+        resources: linked ? [{ resource_id: actor.id }] : [],
       });
     }
   });
 
-  // Both exposure operations must resolve the recipient from captured access, even when a link is added or removed mid-request.
-  it.each([true, false])("self-exposure %s uses the request's captured recipient authorization", async exposed => {
+  // Delegated linking lets a caller connect and disconnect two visible resources within its captured scope without touching unrelated links.
+  it("resource_link connects and disconnects visible resources for another recipient and rejects self-loops or unlinked sources", async () => {
+    let calls: { name: string; args: Json }[] = [];
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
+    const actor = await f.session.create(Create, 0), worker = await f.session.create(Create, 1);
+    const shared = await f.session.create(CreateNote, { title: "Shared", content: "hi" }, { linkTo: actor });
+    const hidden = await f.session.create(CreateNote, { title: "Hidden", content: "secret" });
+    f.session.link(actor, worker);
+    const run = runner(f, actor, target), workerRun = runner(f, worker, target);
+
+    calls = [{ name: "resource_link", args: { receiver_id: worker.id, resource_id: hidden.id, linked: true } }];
+    expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
+
+    calls = [{ name: "resource_link", args: { receiver_id: worker.id, resource_id: worker.id, linked: true } }];
+    expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "invalid_argument" } });
+
+    for (const linked of [true, false]) {
+      calls = [{ name: "resource_link", args: { receiver_id: worker.id, resource_id: shared.id, linked } }];
+      expect((await run()).tools[0]).toMatchObject({ kind: "succeeded", data: { receiver_id: worker.id, resource_id: shared.id, linked } });
+      calls = [{ name: "resource_list", args: {} }];
+      expect((await workerRun()).tools[0]?.data).toMatchObject({
+        resources: linked ? [{ resource_id: shared.id }] : [],
+      });
+    }
+  });
+
+  // Both link operations must resolve endpoints from captured access, even when a link is added or removed mid-request.
+  it.each([true, false])("resource_link (%s) uses the request's captured recipient authorization", async linked => {
     let recipientId = "", mutate: (() => void) | undefined;
     const f = open({ adapter: adapter(() => {
       mutate?.();
-      return [{ name: "resource_expose", args: { resource_id: recipientId, exposed } }];
+      return [{ name: "resource_link", args: { receiver_id: recipientId, linked } }];
     }) });
     const target = await model(f.app), actor = await f.session.create(Create, 0), recipient = await f.session.create(Create, 1);
     recipientId = recipient.id;
-    if (!exposed) f.session.link(recipient, actor);
+    if (!linked) f.session.link(recipient, actor);
     const run = runner(f, actor, target), before = f.session.snapshot().position.nodeId;
     expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
     expect(f.session.snapshot().position.nodeId).toBe(before);
@@ -827,16 +853,16 @@ describe("Agent resource operation entries", () => {
     mutate = () => f.session.unlink(actor, recipient);
     expect((await run()).tools[0]).toMatchObject({ kind: "succeeded" });
     expect(f.app.sessions.current(f.sessionId).workbench.links).toEqual(
-      exposed ? [{ receiverId: recipient.id, resourceId: actor.id }] : [],
+      linked ? [{ receiverId: recipient.id, resourceId: actor.id }] : [],
     );
     mutate = undefined;
     expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
   });
 
   // A visible resource is not necessarily a valid recipient; rejection must preserve its existing access link and history.
-  it("self-exposure rejects resources without link reception", async () => {
+  it("resource_link rejects resources without link reception", async () => {
     let recipientId = "";
-    const f = open({ adapter: adapter(() => [{ name: "resource_expose", args: { resource_id: recipientId, exposed: true } }]) });
+    const f = open({ adapter: adapter(() => [{ name: "resource_link", args: { receiver_id: recipientId, linked: true } }]) });
     const target = await model(f.app), actor = await f.session.create(Create, 0);
     const note = await f.session.create(CreateNote, { title: "Note", content: "" }, { linkTo: actor });
     recipientId = note.id;
@@ -845,6 +871,46 @@ describe("Agent resource operation entries", () => {
     const after = f.app.sessions.current(f.sessionId);
     expect(after.nodes).toEqual(before.nodes);
     expect(after.workbench).toEqual(before.workbench);
+  });
+
+  // Inspection reports one-hop incoming and outgoing links filtered strictly to the caller's request scope plus "self".
+  it("resource_inspect reports visible one-hop links without exposing resources outside the caller's scope", async () => {
+    let calls: { name: string; args: Json }[] = [];
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
+    const actor = await f.session.create(Create, 0), worker = await f.session.create(Create, 1);
+    const peer = await f.session.create(Create, 2), hidden = await f.session.create(Create, 3);
+    const shared = await f.session.create(CreateNote, { title: "Shared", content: "" }, { linkTo: actor });
+    const privateNote = await f.session.create(CreateNote, { title: "Private", content: "" });
+    f.session.link(actor, worker);
+    f.session.link(actor, peer);
+    f.session.link(worker, actor);
+    f.session.link(worker, privateNote);
+    f.session.link(peer, worker);
+    f.session.link(hidden, worker);
+
+    const run = runner(f, actor, target);
+    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, tools: [] } }];
+    const before = await run();
+    expect(before.tools[0]).toMatchObject({
+      kind: "succeeded",
+      data: { resource_id: worker.id, links: { incoming: ["self"], outgoing: ["self", peer.id] } },
+    });
+    const beforeJson = JSON.stringify(before.tools[0]?.data);
+    expect(beforeJson).not.toContain(privateNote.id);
+    expect(beforeJson).not.toContain(hidden.id);
+
+    calls = [{ name: "resource_link", args: { receiver_id: worker.id, resource_id: shared.id, linked: true } }];
+    expect((await run()).tools[0]).toMatchObject({ kind: "succeeded" });
+
+    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, tools: [] } }];
+    const after = await run();
+    expect(after.tools[0]).toMatchObject({
+      kind: "succeeded",
+      data: { resource_id: worker.id, links: { incoming: ["self", shared.id], outgoing: ["self", peer.id] } },
+    });
+    const afterJson = JSON.stringify(after.tools[0]?.data);
+    expect(afterJson).not.toContain(privateNote.id);
+    expect(afterJson).not.toContain(hidden.id);
   });
 
   // Top-level renaming uses request-captured links; new links within the batch do not authorize access, and later requests read new names.
