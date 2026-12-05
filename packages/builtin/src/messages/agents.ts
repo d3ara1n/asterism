@@ -176,4 +176,8 @@ export const agentsMessages = pluginNamespace("asterism.builtin").messages("en",
   chooseDelegates: { id: "agents.chooseDelegates", defaultMessage: "Select agent roles" },
   searchDelegates: { id: "agents.searchDelegates", defaultMessage: "Search agent roles…" },
   removeDelegate: { id: "agents.removeDelegate", defaultMessage: "Remove {name}" },
+  cardState: { id: "agents.card.state", defaultMessage: "{state, select, running {Running} completed {Idle} incomplete {Incomplete} empty {Ready} other {Idle}}" },
+  cardModel: { id: "agents.card.model", defaultMessage: "Model" },
+  cardLinks: { id: "agents.card.links", defaultMessage: "Linked resources" },
+  cardLinkedCount: { id: "agents.card.linkedCount", defaultMessage: "{count, plural, one {# linked resource} other {# linked resources}}" },
 }));

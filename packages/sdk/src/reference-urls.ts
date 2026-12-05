@@ -2,13 +2,15 @@ import { parseModelExpression, type ModelExpression } from "./model-selection.ts
 
 /**
  * Reference URLs are plain strings that name something the model or the user can look up: `resource:` addresses a
- * location inside a session resource, `skill:` addresses a skill package through the skill catalog, and `model:`
- * addresses a configured model by its provider/model expression. A reference may
- * name something that does not exist; parsing checks only the format.
+ * location inside a session resource, `agent:` addresses an Agent in the current session, `skill:` addresses a skill
+ * package through the skill catalog, and `model:` addresses a configured model by its provider/model expression.
+ * A reference may name something that does not exist; parsing checks only the format.
  */
 
 /** `resource:<resourceId>/<location>[#<fragment>]`: the resource interprets the location and optional navigation fragment. */
 export interface ResourceUrl { readonly resourceId: string; readonly location: string; readonly fragment?: string }
+/** `agent:<resourceId>`: an Agent resource in the current session. */
+export interface AgentUrl { readonly resourceId: string }
 /** `skill:<name>[/<path>]`: the skill name and an optional package-relative file; undefined means SKILL.md. */
 export interface SkillUrl { readonly name: string; readonly path: string | undefined }
 
@@ -34,6 +36,19 @@ export function parseResourceUrl(value: string): ResourceUrl | null {
     // A malformed navigation hint does not invalidate the resource location.
     try { return { resourceId, location, fragment: decodeURIComponent(address.slice(hash + 1)) }; }
     catch { return { resourceId, location }; }
+  } catch { return null; }
+}
+
+export function agentUrl(resourceId: string): string {
+  return `agent:${encodeURIComponent(resourceId)}`.replaceAll("(", "%28").replaceAll(")", "%29");
+}
+
+export function parseAgentUrl(value: string): AgentUrl | null {
+  const match = /^agent:([^/?#\s]+)$/u.exec(value);
+  if (!match) return null;
+  try {
+    const resourceId = decodeURIComponent(match[1]!);
+    return resourceId ? { resourceId } : null;
   } catch { return null; }
 }
 
@@ -69,6 +84,6 @@ export function referenceMarkdown(label: string, url: string): string {
 
 /** Markdown links whose destination uses a reference scheme; the label is unescaped. Destinations are not parsed further. */
 export function* referenceLinks(text: string): Generator<{ index: number; length: number; label: string; url: string }> {
-  for (const match of text.matchAll(/\[((?:\\[^\r\n]|[^\\\]\r\n])*)\]\(((?:resource|skill|model):[^()\s]+)\)/gu))
+  for (const match of text.matchAll(/\[((?:\\[^\r\n]|[^\\\]\r\n])*)\]\(((?:resource|agent|skill|model):[^()\s]+)\)/gu))
     yield { index: match.index, length: match[0].length, label: match[1]!.replace(/\\([\\[\]])/gu, "$1"), url: match[2]! };
 }

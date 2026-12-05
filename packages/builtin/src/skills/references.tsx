@@ -9,6 +9,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { ReadSkillFile, SkillList, type SkillEntry } from "./contract";
 import { editorMessages } from "../messages/editor";
+import { AgentReferences } from "../agent/references";
 
 const TextViewer = lazy(() => import("../editor/TextViewer"));
 const skillIcon = <BookOpen className="text-folder-violet" />;
@@ -46,7 +47,7 @@ export function SkillReferences({ children }: { children: ReactNode }) {
     Card: SkillCard,
     open: (name, path, origin) => openSkillFile(island, name, path, origin),
   }), [island]);
-  return <ReferenceSkillsProvider value={value}>{children}</ReferenceSkillsProvider>;
+  return <ReferenceSkillsProvider value={value}><AgentReferences>{children}</AgentReferences></ReferenceSkillsProvider>;
 }
 
 function SkillFile({ name, path }: { name: string; path: string }) {

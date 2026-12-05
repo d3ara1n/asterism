@@ -1,11 +1,12 @@
-import { parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
+import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
 
 /** The scheme a reference destination uses; null for other destinations. */
-export type ReferenceKind = "skill" | "resource" | "model";
+export type ReferenceKind = "skill" | "resource" | "model" | "agent";
 
 export function referenceKind(href: string): ReferenceKind | null {
   if (parseSkillUrl(href)) return "skill";
   if (parseModelUrl(href)) return "model";
+  if (parseAgentUrl(href)) return "agent";
   return parseResourceUrl(href) ? "resource" : null;
 }
 

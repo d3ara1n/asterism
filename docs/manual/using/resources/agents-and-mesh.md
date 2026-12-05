@@ -1,6 +1,6 @@
 # Connect Agents directly or through Mesh
 
-A workbench Agent is a continuing conversation with its own instructions and resource access. It can also be made available as a resource to another Agent. Mesh connects Agents through a shared channel, including across sessions. Choose a direct relationship when the participants are already known; choose Mesh when participants need to discover one another within a channel.
+A workbench Agent is a continuing conversation with its own instructions and resource access. It can also be made available as a resource to another Agent. Mesh connects Agents point-to-point through a shared channel, including across sessions. Room provides a shared discussion timeline within one session. Choose a direct relationship when participants are already known, Mesh for cross-session discovery and direct messaging, and Room when several Agents in one session need a shared message stream with selective mention wakeups.
 
 ## Agent: a conversation, not a copy of the caller
 
@@ -65,3 +65,11 @@ Names and numeric disambiguators identify current members, not permanent identit
 ### A task description is not an Agent configuration
 
 Descriptions saved through a Mesh describe an Agent's work on that Mesh resource. They do not replace its role instructions or grant additional capabilities. One Agent can be exposed through several Mesh resources, and channel listings can combine its descriptions. Use those descriptions to help participants find relevant collaborators, while keeping responsibilities and completion criteria in the actual task agreement.
+
+## Room: shared session discussion with selective wakeups
+
+A Room belongs to one session and stores both its messages and topic changes as session timeline records. It does not bridge across sessions. Rewinding history or switching branches restores the Room's messages and topic to that branch's timeline; a read cursor captured on another branch becomes invalid and requires a fresh read.
+
+Access to a Room and membership in it are independent link directions. Making a Room available to an Agent lets it read the full conversation, list members, post messages, and update the topic. Exposing an Agent to a Room registers it as a member that can be discovered and woken by mention.
+
+Posting to a Room never broadcasts to every member. All Agents with access can read every message incrementally, while notifications are delivered only to exposed member Agents explicitly mentioned with `[Name](agent:<resource_id>)` outside Markdown code blocks or inline code spans. Mentioning yourself or an Agent that is not exposed to the Room leaves the message posted without sending a wakeup notification. Templates copy the Room resource and its links without copying its conversation history.

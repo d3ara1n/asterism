@@ -9,6 +9,8 @@ describe("Reference kinds", () => {
     expect(referenceKind("resource:Dir-1/src/a.ts")).toBe("resource");
     expect(referenceKind("model:relay/vendor/model-v1")).toBe("model");
     expect(referenceKind("model:relay")).toBeNull();
+    expect(referenceKind("agent:agent-1")).toBe("agent");
+    expect(referenceKind("agent:")).toBeNull();
     expect(referenceKind("https://example.com")).toBeNull();
   });
 });

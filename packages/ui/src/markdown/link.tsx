@@ -2,7 +2,7 @@ import { useContext, useState, type ComponentProps } from "react";
 import { Globe } from "lucide-react";
 import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
-import { parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
+import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
 import { externalWebUrl } from "../links";
 import { TooltipHint } from "../tooltip-hint";
@@ -14,7 +14,7 @@ type AnchorProps = ComponentProps<"a">;
 export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   const documentMode = useContext(MarkdownDocumentContext);
   const streaming = useContext(MarkdownStreamingContext);
-  if (documentMode && href && (parseModelUrl(href) || parseSkillUrl(href) || parseResourceUrl(href))) return <span>{children}</span>;
+  if (documentMode && href && (parseModelUrl(href) || parseSkillUrl(href) || parseResourceUrl(href) || parseAgentUrl(href))) return <span>{children}</span>;
   if (href?.startsWith("#")) return <TooltipHint content={title}><a {...props} href={href} onAuxClick={event => event.preventDefault()} onClick={event => {
     event.preventDefault();
     const root = event.currentTarget.closest("[data-markdown-root]");
@@ -26,7 +26,7 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   }}>{children}</a></TooltipHint>;
   if (href && parseModelUrl(href)) return <ReferenceChip appearance="link" href={href}>{children}</ReferenceChip>;
   if (href && parseSkillUrl(href)) return <ReferenceChip appearance="link" href={href} openable>{children}</ReferenceChip>;
-  if (href && parseResourceUrl(href)) return <ResourceReference href={href}>{children}</ResourceReference>;
+  if (href && (parseResourceUrl(href) || parseAgentUrl(href))) return <ResourceReference href={href}>{children}</ResourceReference>;
   const url = href ? externalWebUrl(href) : null;
   if (!url) return <span>{children}</span>;
   const hint = <>{title && title !== url && <>{title}{"\n"}</>}<bdi dir="ltr" translate="no">{url}</bdi></>;

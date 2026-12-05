@@ -14,7 +14,7 @@ Sender attribution explains where input came from independently of the Agent tha
 
 Keep the body useful as ordinary readable text. For example, a pull-request notification can state the repository, change, author, and URL. The integration understands those facts and should explain them; the receiving Agent's instructions supply its responsibilities. A domain event does not need a private machine payload disguised as a message.
 
-Separate machine-useful event metadata from the explanation shown to people. Put useful tool identifiers where the receiving Agent can use them; keep the visible message readable without them. If the received content already explains the event, avoid repeating it.
+Separate machine-useful event metadata from the explanation shown to people. Put useful tool identifiers in YAML frontmatter (such as through `resourceEventText`) where the receiving Agent can read them; keep the visible Markdown body readable without raw identifiers or usage instructions. If the received content already explains the event, avoid repeating it.
 
 Use retained attachments when the message must preserve submitted bytes. Use file references when the message should carry an address for later consumption. Forwarding an address does not mean its content has been read or captured.
 

@@ -2,8 +2,8 @@ import { agentCard } from "../shared/card-appearance.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
-import { AgentView, AgentSelection, AgentDrafts } from "./data.ts";
-import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ResourceRef } from "@asterism-app/sdk/runtime";
+import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfile, type AgentProfile } from "./data.ts";
+import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, StartAgentSession, inputSummary,
@@ -59,8 +59,44 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
     });
     // Draft and configuration updates reuse the current path's turn state; rederive it only when the history position changes.
     const turns = new Map<string, { nodeId: string | null; state: AgentTurnState }>();
+    const executionStateOf = (object: ObjectReader): AgentProfile["state"] => {
+      if (controller.running(object)) return "running";
+      const history = object.session.snapshot();
+      let turn = turns.get(object.ref.id);
+      if (!turn || turn.nodeId !== history.position.nodeId) {
+        turn = { nodeId: history.position.nodeId, state: projectAgentTurnState(history, object.ref.id) };
+        turns.set(object.ref.id, turn);
+      }
+      return turn.state;
+    };
+    const profileOf = (object: ObjectReader): AgentProfile => {
+      const history = object.session.snapshot();
+      const snapshot = object.snapshot();
+      const configured = object.get(AgentSelection)?.selection ?? null;
+      const agentConfig = configured ? builtinConfiguration(plugin).agents.find(entry => entry.id === configured.agent) ?? null : null;
+      let resolved: { model: string; thinking?: string } | null = null;
+      if (configured) {
+        try { resolved = selection.target(configured); } catch { resolved = null; }
+      }
+      return {
+        id: object.ref.id,
+        title: snapshot?.title ?? "Agent",
+        role: configured ? { id: configured.agent, description: agentConfig?.description ?? "" } : null,
+        model: resolved?.model ?? configured?.model ?? null,
+        thinking: resolved?.thinking ?? configured?.thinking ?? null,
+        state: executionStateOf(object),
+        linkedCount: history.resources.linkedTo(object.ref).length,
+      };
+    };
     return {
-      calls: [implementCall(StartAgentSession, async (input, context) => {
+      calls: [implementCall(ReadAgentProfile, async ({ sessionId, agentId }) => {
+        try {
+          const object = plugin.object(sessionId, Agent, agentId);
+          return object.snapshot() ? profileOf(object) : null;
+        } catch {
+          return null;
+        }
+      }), implementCall(StartAgentSession, async (input, context) => {
         let accepted: { ref: ResourceRef; input: SubmitAgentInputData } | undefined;
         const submission = { submissionId: input.submissionId, parts: input.parts, mode: "follow" as const, sender: { kind: "user" as const } };
         const sessionId = await plugin.createSession(`home:${input.submissionId}`, async preparation => {
@@ -119,7 +155,15 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             feedback: [...transient.inline], compressions: [...transient.compressions], activity: null };
         },
         async inspect(_data, object) {
-          return { type: Agent.kind, title: object.snapshot()?.title ?? "Agent" };
+          const profile = profileOf(object);
+          return {
+            type: Agent.kind,
+            title: profile.title,
+            ...(profile.role ? { role: profile.role.id, ...(profile.role.description ? { description: profile.role.description } : {}) } : {}),
+            ...(profile.model ? { model: profile.model } : {}),
+            ...(profile.thinking ? { thinking: profile.thinking } : {}),
+            state: profile.state,
+          };
         },
         actions: [
           implementAction(SaveAgentDraft, { async execute(input, object) { saveDraft(object, input); } }),

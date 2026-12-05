@@ -1,9 +1,9 @@
 import { TooltipHint } from "./tooltip-hint";
 import { InlineLinkLabel } from "./inline-link-label";
 import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
-import { LanguageModelCatalog, formatModelExpression, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, type ModelExpression, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
+import { LanguageModelCatalog, formatModelExpression, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, type ModelExpression, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCatalogs, useRendererResourceNavigation, useRendererResources, type RendererResourceIdentity } from "@asterism-app/sdk/renderer";
-import { BookOpen, Box, Cpu, Link2, X, type LucideIcon } from "lucide-react";
+import { AtSign, BookOpen, Box, Cpu, Link2, X, type LucideIcon } from "lucide-react";
 import { cn } from "./utils";
 import { commonMessages } from "./messages/common";
 import { failureDisplay } from "./error-display";
@@ -28,6 +28,8 @@ const kindStyles: Record<ReferenceKind, KindStyle> = {
     link: "decoration-folder-blue/40 hover:decoration-folder-blue" },
   model: { icon: Cpu, iconTone: "text-folder-teal", chip: "border-folder-teal/30 bg-folder-teal/10",
     link: "decoration-folder-teal/40 hover:decoration-folder-teal" },
+  agent: { icon: AtSign, iconTone: "text-folder-amber", chip: "border-folder-amber/30 bg-folder-amber/10",
+    link: "decoration-folder-amber/40 hover:decoration-folder-amber" },
 };
 const unknownStyle: KindStyle = { icon: Link2, iconTone: "text-muted-foreground", chip: "border-border bg-muted",
   link: "decoration-muted-foreground/40 hover:decoration-muted-foreground" };
@@ -118,6 +120,13 @@ export interface ReferenceSkills {
 const Skills = createContext<ReferenceSkills | null>(null);
 export const ReferenceSkillsProvider = Skills.Provider;
 
+/** Agent calling-card hover presentation supplied by the Agent paradigm; without a provider, agent references fall back to the generic resource card. */
+export interface ReferenceAgents {
+  Card: ComponentType<{ sessionId: string; id: string }>;
+}
+const Agents = createContext<ReferenceAgents | null>(null);
+export const ReferenceAgentsProvider = Agents.Provider;
+
 /**
  * A reference with a hover card of the target's current state.
  * Resource references need the session that the resource ID belongs to. openable activates the target on click;
@@ -129,17 +138,21 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
   appearance?: ReferenceAppearance;
 }) {
   const skills = useContext(Skills);
+  const agents = useContext(Agents);
   const navigation = useRendererResourceNavigation();
   const [pending, setPending] = useState(false);
   const skill = parseSkillUrl(href);
   const resource = skill ? null : parseResourceUrl(href);
+  const agent = skill || resource ? null : parseAgentUrl(href);
   const model = parseModelUrl(href);
   const card = skill ? skills && <skills.Card name={skill.name} path={skill.path} />
     : resource && sessionId ? <ResourceCard sessionId={sessionId} id={resource.resourceId} location={resource.fragment === undefined ? resource.location : `${resource.location}#${resource.fragment}`} />
+    : agent && sessionId ? (agents ? <agents.Card sessionId={sessionId} id={agent.resourceId} /> : <ResourceCard sessionId={sessionId} id={agent.resourceId} location="" />)
     : model ? <ModelCard model={model} /> : null;
   const activate = !openable ? null
     : skill ? skills && ((origin: HTMLElement) => skills.open(skill.name, skill.path, origin))
-    : resource && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment }) : null;
+    : resource && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment })
+    : agent && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: agent.resourceId }, "", { origin }) : null;
   const faceProps = { href, selected, hint: card ? undefined : href, tabIndex: model ? 0 : undefined,
     className: model ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : undefined };
   const face = appearance === "link" ? <ReferenceLinkFace {...faceProps}>{children}</ReferenceLinkFace>
@@ -159,9 +172,9 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
   if (!card) return menuTrigger;
   return <HoverCard openDelay={400} closeDelay={100}>
     {menuTrigger}
-    <HoverCardContent side="top" align="start" className={cn("w-72 max-w-[var(--radix-hover-card-content-available-width)] overflow-hidden p-0", model && "w-80")}>
+    <HoverCardContent side="top" align="start" className={cn("w-72 max-w-[var(--radix-hover-card-content-available-width)] overflow-hidden p-0", model && "w-80", agent && "w-64")}>
       <ScrollArea className="max-h-[calc(var(--radix-hover-card-content-available-height)-2px)] rounded-[inherit]"
-        viewportClassName="h-auto" contentClassName="p-3">
+        viewportClassName="h-auto" contentClassName={agent && agents ? "p-0" : "p-3"}>
         {card}
       </ScrollArea>
     </HoverCardContent>
