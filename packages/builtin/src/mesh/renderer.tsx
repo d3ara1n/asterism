@@ -56,10 +56,15 @@ export default {
   records: [recordRenderer(MeshChannelChanged, {
     icon: <Network className="size-4" />,
     preview: "detail",
-    label: ({ from, to }): UiText => {
-      if (to === null) return { ...messages.channelLeft, values: { from: from.title } };
-      if (from) return { ...messages.channelSwitched, values: { from: from.title, to: to.title } };
-      return { ...messages.channelJoined, values: { to: to.title } };
+    title: ({ from, to }): UiText => {
+      if (to === null) return messages.channelLeft;
+      if (from) return messages.channelSwitched;
+      return messages.channelJoined;
+    },
+    detail: ({ from, to }) => {
+      if (to === null) return from.title;
+      if (from) return `${from.title} → ${to.title}`;
+      return to.title;
     },
   })],
   tools: [

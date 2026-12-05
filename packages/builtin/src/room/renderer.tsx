@@ -6,7 +6,7 @@ import { AtSign, Check, CornerUpLeft, MessagesSquare, Paperclip, PenLine, Send, 
 import { agentUrl, referenceMarkdown, type FileRef } from "@asterism-app/sdk/contracts";
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererCalls, useRendererObject,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
-import { inputFileName } from "@asterism-app/builtin-api/contracts";
+import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
 import { Markdown } from "@asterism-app/ui/markdown";
 import { ReferenceChip } from "@asterism-app/ui/reference-chip";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
@@ -536,20 +536,16 @@ export default {
     recordRenderer(RoomMessage, {
       icon: <MessagesSquare className="size-4" />,
       preview: "primary",
-      label: data => ({
-        ...messages.messageRecord,
-        values: {
-          sender: data.sender.kind === "user" ? "User" : data.sender.title,
-          text: roomMessageText(data.parts).slice(0, 120),
-        },
-      }),
+      title: () => messages.messageRecord,
+      detail: data => inputSummary(data.parts),
+      copyText: data => roomMessageText(data.parts) || undefined,
     }),
     recordRenderer(RoomTopicChanged, {
       icon: <PenLine className="size-4" />,
       preview: "detail",
-      label: data => data.topic
-        ? { ...messages.topicSetRecord, values: { topic: data.topic } }
-        : messages.topicClearedRecord,
+      title: data => data.topic ? messages.topicSetRecord : messages.topicClearedRecord,
+      detail: data => data.topic ?? undefined,
+      copyText: data => data.topic ?? undefined,
     }),
   ],
   tools: roomToolRenderers,

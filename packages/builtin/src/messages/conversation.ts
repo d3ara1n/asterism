@@ -57,6 +57,13 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   outlinePosition: { id: "conversation.outline.position", defaultMessage: "Input {current} of {total}" },
   outlineSearch: { id: "conversation.outline.search", defaultMessage: "Search inputs" },
   inputNumber: { id: "conversation.input.indexedLabel", defaultMessage: "Input {number}" },
+  recordUserMessage: { id: "conversation.record.userMessage", defaultMessage: "User message" },
+  recordAgentMessage: { id: "conversation.record.agentMessage", defaultMessage: "Agent message" },
+  recordResourceEvent: { id: "conversation.record.resourceEvent", defaultMessage: "Resource event" },
+  recordModelReply: { id: "conversation.record.modelReply", defaultMessage: "Model reply" },
+  recordThinking: { id: "conversation.record.thinking", defaultMessage: "Thinking" },
+  recordToolCall: { id: "conversation.record.toolCall", defaultMessage: "Tool call" },
+  recordContextSummary: { id: "conversation.record.contextSummary", defaultMessage: "Compressed context" },
   contextSummary: {
     id: "conversation.compression.completed",
     defaultMessage: "Context compressed",

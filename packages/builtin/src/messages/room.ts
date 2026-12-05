@@ -33,7 +33,7 @@ export const roomMessages = pluginNamespace("asterism.builtin").messages("en", d
   notifiedCount: { id: "room.tool.notifiedCount", defaultMessage: "{count, plural, one {Notified # agent} other {Notified # agents}}" },
   noNotified: { id: "room.tool.noNotified", defaultMessage: "No agents notified" },
   notifiedLabel: { id: "room.tool.notified", defaultMessage: "Notified" },
-  messageRecord: { id: "room.record.message", defaultMessage: "{sender}: {text}" },
-  topicSetRecord: { id: "room.record.topicSet", defaultMessage: "Topic set to “{topic}”" },
-  topicClearedRecord: { id: "room.record.topicCleared", defaultMessage: "Topic cleared" },
+  messageRecord: { id: "room.record.message", defaultMessage: "Room message" },
+  topicSetRecord: { id: "room.record.topicSet", defaultMessage: "Updated topic" },
+  topicClearedRecord: { id: "room.record.topicCleared", defaultMessage: "Cleared topic" },
 }));

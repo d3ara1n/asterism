@@ -1,31 +1,49 @@
-import { recordRenderer, useI18n, type RecordRenderer } from "@asterism-app/sdk/renderer";
+import type { ToolOutcome } from "@asterism-app/sdk/contracts";
+import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
-import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextSummary } from "@asterism-app/builtin-api/contracts";
-import { Badge } from "@asterism-app/ui/ui/badge";
+import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextSummary, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import { conversationMessages } from "../messages/conversation";
-import { messageAppearance, messageSenderLabel } from "./message-presentation";
+import { messageAppearance } from "./message-presentation";
 
-/** History rows distinguish message sources, thinking, and output through structured record data. */
-const RowText = ({ label, className }: { label: string; className?: string }) => <span className={`block truncate leading-5 ${className ?? ""}`}>{label}</span>;
-const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+type ToolCallBlock = Extract<AgentResponseBlock, { kind: "toolcall" }>;
 
+function unwrapToolName(block: Pick<ToolCallBlock, "name" | "input" | "draft">): string {
+  if (block.name === "resource_call") {
+    const value = block.input?.kind === "structured" ? block.input.value : null;
+    if (value && typeof value === "object" && !Array.isArray(value) && typeof value.tool === "string") return value.tool;
+  } else if (block.name === "resource_call_text") {
+    const text = block.input?.kind === "freeform" ? block.input.text : block.draft?.kind === "freeform" ? block.draft.text : null;
+    const match = text ? /^([^\s]+) ([^\s]+)\r?\n/.exec(text) : null;
+    if (match?.[2]) return match[2];
+  }
+  return block.name;
+}
+
+function toolCallDetail(block: Pick<ToolCallBlock, "name" | "input" | "draft" | "invocation">, outcome: ToolOutcome | null, context: RecordRenderContext): string {
+  const implementation = outcome?.implementation?.id ?? block.invocation?.implementation?.id ?? null;
+  return context.toolLabel(block.name, implementation) ?? unwrapToolName(block);
+}
+
+function inputCopyText(parts: readonly AgentInputPart[]): string | undefined {
+  return parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n").trim() || undefined;
+}
+
+/** History rows identify event types uniformly while carrying concise landmarks and copyable bodies. */
 export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(ToolExecution, {
     icon: <Wrench className="size-4" />,
     preview: "detail",
-    label: data => {
-      const block = data.input;
-      if (block.kind !== "toolcall") return "";
-      const args = record(block.input?.kind === "structured" ? block.input.value : null), target = record(args.target);
-      const tool = block.name === "resource_call" && typeof args.tool === "string" ? args.tool : block.name;
-      return typeof target.path === "string" ? `${tool} · ${target.path}` : tool;
-    },
+    title: () => conversationMessages.recordToolCall,
+    detail: (data, context) => toolCallDetail(data.input, data.output, context),
+    status: data => data.output === null ? "incomplete" : undefined,
   }),
   recordRenderer(ContextSummary, {
     icon: <Info className="size-4" />,
     preview: "primary",
-    label: (data, context) => `${context.text(conversationMessages.contextSummary)} · ${data.summary}`,
+    title: () => conversationMessages.recordContextSummary,
+    detail: data => data.summary,
+    copyText: data => data.summary,
   }),
   recordRenderer(AgentInputMessage, {
     icon: data => {
@@ -33,27 +51,28 @@ export const agentRecordViews: RecordRenderer[] = [
       return <Icon className={data.sender.kind === "user" ? "size-4 text-primary-text" : "size-4"} />;
     },
     preview: "primary",
-    label: (data, context) => data.sender.kind === "user" ? inputSummary(data.parts)
-      : `${context.text(messageSenderLabel(data.sender))} · ${inputSummary(displayInputParts(data))}`,
-    Row: ({ label }) => <RowText label={label} className="font-medium" />,
+    title: data => data.sender.kind === "user" ? conversationMessages.recordUserMessage
+      : data.sender.kind === "agent" ? conversationMessages.recordAgentMessage
+        : conversationMessages.recordResourceEvent,
+    detail: data => inputSummary(displayInputParts(data)),
+    copyText: data => inputCopyText(displayInputParts(data)),
   }),
   recordRenderer(Execution, {
     icon: data => data.block.kind === "thinking" ? <Brain className="size-4" />
       : data.block.kind === "toolcall" ? <Wrench className="size-4" /> : <MessageSquareText className="size-4" />,
     preview: data => data.block.kind === "text" ? "primary" : data.block.kind === "thinking" ? "omit" : "detail",
-    label: data => {
-      const block = data.block;
-      if (block.kind !== "toolcall") return block.kind === "thinking" ? block.text || block.summary : block.text;
-      const args = record(block.input?.kind === "structured" ? block.input.value : null), target = record(args.target);
-      const tool = block.name === "resource_call" && typeof args.tool === "string" ? args.tool : block.name;
-      return typeof target.path === "string" ? `${tool} · ${target.path}` : tool;
+    title: data => data.block.kind === "thinking" ? conversationMessages.recordThinking
+      : data.block.kind === "toolcall" ? conversationMessages.recordToolCall : conversationMessages.recordModelReply,
+    detail: (data, context) => {
+      const { block } = data;
+      if (block.kind === "toolcall") return toolCallDetail(block, block.outcome, context);
+      return block.kind === "thinking" ? block.text || block.summary : block.text;
     },
-    Row: ({ data, label }) => {
-      const i18n = useI18n();
-      return <span className="flex min-w-0 items-center gap-2">
-        <RowText label={label} className={data.block.kind === "thinking" ? "italic text-muted-foreground" : undefined} />
-        {!data.block.complete && <Badge variant="outline">{i18n.formatMessage(conversationMessages.incomplete)}</Badge>}
-      </span>;
+    copyText: data => {
+      const { block } = data;
+      if (block.kind === "toolcall") return undefined;
+      return block.kind === "thinking" ? block.text || block.summary : block.text;
     },
+    status: data => !data.block.complete ? "incomplete" : undefined,
   }),
 ];

@@ -14,10 +14,10 @@ const DefaultPriority = defineRecord("test.preview/default", { schema: z.object(
 const views = new ViewRegistry([{
   resources: [], cards: [], tools: [],
   records: [
-    recordRenderer(Primary, { preview: "primary", label: data => data.text }),
-    recordRenderer(Detail, { preview: "detail", label: data => data.step }),
-    recordRenderer(Omitted, { preview: "omit", label: data => data.note }),
-    recordRenderer(DefaultPriority, { label: data => data.text }),
+    recordRenderer(Primary, { preview: "primary", title: () => "Message", detail: data => data.text }),
+    recordRenderer(Detail, { preview: "detail", title: () => "Tool call", detail: data => data.step }),
+    recordRenderer(Omitted, { preview: "omit", title: () => "Thinking", detail: data => data.note }),
+    recordRenderer(DefaultPriority, { title: data => data.text }),
   ],
 }]);
 
@@ -72,12 +72,12 @@ describe("selectPreviewHistory", () => {
         node(Omitted.id, { note: "ignored" }),
         node(DefaultPriority.id, { text: "   " }),
         node(DefaultPriority.id, { text: "Plugin event" }),
-        node(Detail.id, { step: "Tool call" }),
+        node(Detail.id, { step: "Read file" }),
       ],
     });
 
     const items = selectPreviewHistory(preview, views, formatter, 3);
-    expect(items.map(item => item.text)).toEqual(["Plugin event", "Tool call"]);
+    expect(items.map(item => item.text)).toEqual(["Plugin event", "Tool call · Read file"]);
   });
 
   it("includes source resource titles when multiple sources or sibling resources of the same kind exist", () => {

@@ -3,6 +3,7 @@ import type { UiText } from "@asterism-app/sdk/contracts";
 import type { RecordPreviewPriority, RecordRenderContext } from "@asterism-app/sdk/renderer";
 import type { SessionPreview, SessionPreviewObject } from "../../shared/session";
 import type { ViewRegistry } from "../modules/registry";
+import { resolveToolLabel } from "../modules/tool-label";
 import { toRecord } from "../../plugins/records";
 import { historyMessages } from "../messages/history";
 
@@ -40,7 +41,7 @@ export function summarizePreviewObjects(objects: readonly SessionPreviewObject[]
  */
 export function selectPreviewHistory(
   preview: SessionPreview,
-  views: Pick<ViewRegistry, "record" | "resource">,
+  views: Pick<ViewRegistry, "record" | "resource" | "toolLabel">,
   formatter: PreviewTextFormatter,
   limit = 3,
 ): PreviewHistoryItem[] {
@@ -48,6 +49,10 @@ export function selectPreviewHistory(
   const context: RecordRenderContext = {
     resourceTitle: id => preview.resourceTitles[id] ?? formatter.formatMessage(historyMessages.unknownResource),
     resourceLabel: kind => views.resource(kind).label,
+    toolLabel: (name, implementation) => {
+      const label = resolveToolLabel(name, implementation, views);
+      return label ? formatter.text(label) : null;
+    },
     text: value => formatter.text(value),
     describe: item => views.record(item, context),
   };
@@ -60,7 +65,11 @@ export function selectPreviewHistory(
     if (!view) continue;
     const priority: RecordPreviewPriority = view.preview ?? "detail";
     if (priority === "omit") continue;
-    const text = collapseWhitespace(formatter.text(view.label));
+    const titleText = collapseWhitespace(formatter.text(view.title));
+    const detailText = view.detail !== undefined ? collapseWhitespace(formatter.text(view.detail)) : "";
+    const text = priority === "primary"
+      ? (detailText || titleText)
+      : (titleText && detailText ? `${titleText} · ${detailText}` : (titleText || detailText));
     if (!text) continue;
     const sourceResource = node.source?.resource ?? null;
     const candidate: Candidate = {

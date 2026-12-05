@@ -8,6 +8,7 @@ export const subagentMessages = builtin.messages("en", defineMessages({
   active: { id: "subagent.active", defaultMessage: "{running} running · {queued} queued" },
   runningWarning: { id: "subagent.runningWarning", defaultMessage: "This pool has unfinished tasks. Closing it cancels them and saves their available results." },
   delegate: { id: "subagent.delegate", defaultMessage: "Delegate task" },
+  delegationRecord: { id: "subagent.record.delegation", defaultMessage: "Delegated task" },
   wait: { id: "subagent.wait", defaultMessage: "Wait for tasks" },
   check: { id: "subagent.check", defaultMessage: "Read task" },
   list: { id: "subagent.list", defaultMessage: "List tasks" },

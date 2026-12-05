@@ -130,7 +130,7 @@ The object panel offers a flat searchable object list, locating and visibility. 
 
 The history panel lists individual records in actual append order. Source filters use record provenance. Branch tabs organize continuations and shared positions.
 
-The complete metadata tree remains navigable while visible history rows read their bodies on demand. Plugin record renderers own labels and row content. Search reads every candidate in the selected branch and source scope in batches, reports progress and failure, and retains matching identities rather than the scanned bodies. An unloaded or failed row is distinct from an unreadable stored record.
+The complete metadata tree remains navigable while visible history rows read their bodies on demand. Plugin record renderers declare structured titles, optional landmark details, copyable text, event icons, and statuses, while the host owns row layout, truncation, tooltips, and row actions. Search reads every candidate in the selected branch and source scope in batches, reports progress and failure, and retains matching identities rather than the scanned bodies. An unloaded or failed row is distinct from an unreadable stored record.
 
 Selecting a history item or tab changes only a candidate. Explicit continuation, confirmation, and settled-state checks precede a cursor change. The workbench has no separate historical preview cursor.
 

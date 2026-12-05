@@ -528,12 +528,16 @@ export default {
       group: "resources", triggers: { menu: {} }, InputView: ChatInput }),
   ],
   records: [recordRenderer(ChatMessageSent, {
-    icon: <Send className="size-4" />, preview: "primary", label: data => ({ ...messages.sentRecord, values: { text: messagingText(data) } }),
+    icon: <Send className="size-4" />,
+    preview: "primary",
+    title: () => messages.sentRecord,
+    detail: data => messagingText(data),
+    copyText: data => data.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n").trim() || undefined,
   }), recordRenderer(SubscriptionChanged, {
     icon: data => data.enabled ? <Bell className="size-4" /> : <BellOff className="size-4" />,
     preview: "detail",
-    label: data => ({ ...(data.enabled ? messages.notificationOn : messages.notificationOff),
-      values: { target: data.title ?? data.target.conversationId ?? data.target.connectionId } }),
+    title: data => data.enabled ? messages.notificationOn : messages.notificationOff,
+    detail: data => data.title ?? data.target.conversationId ?? data.target.connectionId,
   })],
   tools: messagingToolRenderers,
 } satisfies RendererModule;

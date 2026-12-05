@@ -3,7 +3,7 @@ import { ResourceCreated, ResourceRenamed } from "@asterism-app/sdk/contracts";
 import { useI18n, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import type { SessionNodeInfo } from "../../../shared/session";
 import type { ViewRegistry } from "../../modules/registry";
-import { historyDirectory, historyEntry, type HistoryDirectory } from "./history-navigation";
+import { historyDirectory, historyEntry, historyEntryText, type HistoryDirectory } from "./history-navigation";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 const emptyMatches: ReadonlySet<string> = new Set();
 
@@ -46,7 +46,7 @@ export function useHistorySearch(snapshot: RendererSessionSnapshot | null, candi
         const byId = new Map(records.map(record => [record.id, record]));
         for (const info of page) {
           const entry = historyEntry(info, byId.get(info.id) ?? null, directory, registry);
-          const text = `${entry.label} ${entry.resource?.title ?? i18n.text(commonMessages.workbench)} ${entry.resource ? i18n.text(registry.resource(entry.resource.kind).label) : ""}`;
+          const text = `${historyEntryText(entry)} ${entry.resource?.title ?? i18n.text(commonMessages.workbench)} ${entry.resource ? i18n.text(registry.resource(entry.resource.kind).label) : ""}`;
           if (text.toLocaleLowerCase(i18n.locale).includes(query)) ids.add(info.id);
         }
         publish("loading");

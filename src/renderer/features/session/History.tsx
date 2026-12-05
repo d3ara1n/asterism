@@ -1,19 +1,20 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { CircleDot, History, PanelsTopLeft, MoreHorizontal, ArrowUpLeft, GitBranch, ChevronDown, Layers, Check } from "lucide-react";
+import { CircleDot, Copy, History, PanelsTopLeft, MoreHorizontal, ArrowUpLeft, GitBranch, ChevronDown, Layers, Check } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { historyMessages } from "../../messages/history";
 import { useModuleViews } from "../../modules/views";
 import { getI18n, useI18n } from "../../shared/i18n";
-import { operationSucceeded } from "../../shared/toast";
+import { operationSucceeded, toast } from "../../shared/toast";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@asterism-app/ui/ui/alert-dialog";
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, CommandSeparator } from "@asterism-app/ui/ui/command";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@asterism-app/ui/ui/dropdown-menu";
-import { ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, ActionMenuItem } from "@asterism-app/ui/ui/action-menu";
+import { ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, ActionMenuItem, ActionMenuSeparator } from "@asterism-app/ui/ui/action-menu";
 import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
@@ -22,7 +23,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@asterism-app/ui/ui/ta
 import { Panel } from "../../shared/weave/Panel";
 import type { SessionController } from "./controller";
 import { branchContains, historyBranches, branchForNode, type HistoryBranch } from "./history-branches";
-import { historyResourceViews, matchesHistoryView, historyEntry, type HistoryDirectory, type HistoryView, type HistoryEntry } from "./history-navigation";
+import { historyResourceViews, matchesHistoryView, historyEntry, historyEntryText, type HistoryDirectory, type HistoryView, type HistoryEntry } from "./history-navigation";
 import { useSession, useSessionActivity } from "./state";
 import { useDisposalWarnings } from "./disposal";
 import { DisposalWarningsNotice } from "./DisposalWarnings";
@@ -127,7 +128,7 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
   }, [branch.id]);
   if (!snapshot) return <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)}><p className="type-caption">{i18n.text(state.readError ?? historyMessages.historyLoadingBody)}</p></Panel>;
   const selected = selectedRead.data;
-  const selectedLabel = selected?.label ?? i18n.text(selectedId === null ? historyMessages.historyStart
+  const selectedLabel = selected ? historyEntryText(selected) : i18n.text(selectedId === null ? historyMessages.historyStart
     : selectedRead.error ? historyMessages.readFailed : commonMessages.loading);
   const selectedVisible = selectedId === null ? showStart : visible.some(node => node.id === selectedId);
   const junction = (nodeId: string | null) => <BranchNavigationRow
@@ -189,17 +190,34 @@ function HistoryRecordRow({ info, snapshot, directory, selected, current, select
   const source = info.source?.resource
     ? `${i18n.text(descriptor.label)} · ${entry?.resource?.title ?? directory?.resources.get(info.source.resource.id)?.title ?? i18n.text(historyMessages.unknownResource)}`
     : i18n.text(historyMessages.sessionEvents);
-  const label = entry?.label ?? i18n.text(read.error ? historyMessages.readFailed : commonMessages.loading);
+  const title = entry?.title ?? i18n.text(read.error ? historyMessages.readFailed : commonMessages.loading);
+  const detail = entry?.detail;
+  const summary = entry ? historyEntryText(entry) : title;
+  const copyContent = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(i18n.text(historyMessages.contentCopied));
+    } catch (error) {
+      console.error("History content could not be copied.", error);
+      toast.error(i18n.text(historyMessages.contentCopyFailed));
+    }
+  };
   return <div data-selected={selected}>
     <ActionMenu>
       <ActionMenuTarget asChild disabled={!!read.error}>
         <div><ListRow variant="navigation" selected={selected} className="h-auto font-normal [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]" onOpen={() => select(info.id)}
           buttonProps={{ "aria-pressed": selected, "aria-current": undefined }}
-          tooltip={`${label}\n${source}\n${i18n.formatDate(Date.parse(info.createdAt), { dateStyle: "medium", timeStyle: "short" })}`}
+          tooltip={`${summary}\n${source}\n${i18n.formatDate(Date.parse(info.createdAt), { dateStyle: "medium", timeStyle: "short" })}`}
           media={<span className="text-muted-foreground" aria-hidden="true">{entry?.icon ?? (info.source?.resource ? descriptor.icon : <PanelsTopLeft />)}</span>}
-          title={<span className="flex min-w-0 items-center gap-3">
-            <span className="min-w-0 flex-1">{entry?.row?.(label) ?? <span className="block truncate leading-5">{label}</span>}
-              <span className="type-caption block truncate leading-4">{source}</span></span>
+          title={<span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 items-baseline gap-2 leading-5">
+                <span className="max-w-full shrink-0 truncate">{title}</span>
+                {detail && <span className="min-w-0 flex-1 truncate text-muted-foreground">{detail}</span>}
+              </span>
+              <span className="type-caption block truncate leading-4">{source}</span>
+            </span>
+            {entry?.status === "incomplete" && <Badge variant="outline" className="shrink-0">{i18n.text(historyMessages.statusIncomplete)}</Badge>}
             {current && <CircleDot className="size-3 shrink-0" aria-label={i18n.text(historyMessages.historyExecutionPosition)} />}
           </span>}
           actions={read.error ? <Button variant="ghost" size="xs" onClick={read.retry}>{i18n.text(commonMessages.retry)}</Button>
@@ -208,6 +226,12 @@ function HistoryRecordRow({ info, snapshot, directory, selected, current, select
       {!read.error && <ActionMenuContent align="end">
         <ActionMenuItem onSelect={() => select(info.parentId)}>{i18n.text(historyMessages.historyBefore)}</ActionMenuItem>
         <ActionMenuItem onSelect={() => select(info.id)}>{i18n.text(historyMessages.historyAfter)}</ActionMenuItem>
+        {entry?.copyText && <>
+          <ActionMenuSeparator />
+          <ActionMenuItem onSelect={() => { void copyContent(entry.copyText!); }}>
+            <Copy />{i18n.text(historyMessages.copyContent)}
+          </ActionMenuItem>
+        </>}
       </ActionMenuContent>}
     </ActionMenu>
     {junction}

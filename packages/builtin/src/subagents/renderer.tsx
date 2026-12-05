@@ -12,8 +12,13 @@ export default {
   cards: [cardRenderer(PoolView, { ...appearance, Body: ({ data }) => <SkillReferences><PoolCard data={data} /></SkillReferences>, Header: PoolHeader })],
   creations: [creationEntry(CreateSubagentPool, { id: CreateSubagentPool.id, label: messages.title, icon: <Boxes className="size-4" />,
     group: "resources", triggers: { menu: { initialInput: {} } } })],
-  records: [recordRenderer(Delegation, { icon: <Boxes className="size-4" />, preview: "primary",
-    label: data => `${data.input.id} · ${data.input.role} · ${data.input.task}` })],
+  records: [recordRenderer(Delegation, {
+    icon: <Boxes className="size-4" />,
+    preview: "primary",
+    title: () => messages.delegationRecord,
+    detail: data => data.input.task,
+    copyText: data => data.input.task,
+  })],
   tools: [
     toolRenderer(Delegate, { ...delegateViews, icon: <GitFork className="size-3.5" /> }),
     toolRenderer(Check, { ...checkViews, icon: <Search className="size-3.5" /> }),

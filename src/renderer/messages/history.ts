@@ -3,7 +3,8 @@ import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 export const historyMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
   searching: { id: "history.searching", defaultMessage: "Searching history…" },
   readFailed: { id: "history.readFailed", defaultMessage: "History could not be loaded." },
-  eventRenamed: { id: "history.events.renamed", defaultMessage: "Renamed resource: {title}" },
+  eventSessionRenamed: { id: "history.events.sessionRenamed", defaultMessage: "Renamed session" },
+  eventRenamed: { id: "history.events.renamed", defaultMessage: "Renamed resource" },
   history: {
     id: "history.title",
     defaultMessage: "History",
@@ -96,6 +97,22 @@ export const historyMessages = pluginNamespace("asterism.host").messages("en", d
     id: "history.entry.actions",
     defaultMessage: "History entry actions",
   },
+  statusIncomplete: {
+    id: "history.status.incomplete",
+    defaultMessage: "Incomplete",
+  },
+  copyContent: {
+    id: "history.entry.copyContent",
+    defaultMessage: "Copy content",
+  },
+  contentCopied: {
+    id: "history.entry.contentCopied",
+    defaultMessage: "Content copied",
+  },
+  contentCopyFailed: {
+    id: "history.entry.contentCopyFailed",
+    defaultMessage: "Content could not be copied.",
+  },
   continueFromHere: {
     id: "history.continue.action",
     defaultMessage: "Continue from here",
@@ -122,26 +139,26 @@ export const historyMessages = pluginNamespace("asterism.host").messages("en", d
   },
   eventCreated: {
     id: "history.events.created",
-    defaultMessage: "Created {kind}: {title}",
+    defaultMessage: "Created {kind}",
   },
   eventAdded: {
     id: "history.events.added",
-    defaultMessage: "Added to workbench: {title}",
+    defaultMessage: "Added resource",
   },
   eventRemoved: {
     id: "history.events.removed",
-    defaultMessage: "Removed from workbench: {title}",
+    defaultMessage: "Removed resource",
   },
   eventLinked: {
     id: "history.events.linked",
-    defaultMessage: "Linked {resource} to {receiver}",
+    defaultMessage: "Linked resource",
   },
   eventDetached: {
     id: "history.events.detached",
-    defaultMessage: "Disconnected {resource} from {receiver}",
+    defaultMessage: "Unlinked resource",
   },
   unknownRecord: {
     id: "history.unknownRecord",
-    defaultMessage: "Unknown record · {id}",
+    defaultMessage: "Unknown record",
   },
 }));
