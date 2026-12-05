@@ -31,16 +31,18 @@ function qqParts(content?: string, attachments: readonly InboundAttachment[] = [
 
 export function qqMessage(input: InboundMessage, selfId: string): ObservedMessage | undefined {
   if (input.kind !== "c2c" && input.kind !== "group") return;
-  const targetId = input.kind === "c2c" ? input.senderId : input.groupOpenid!;
+  const senderId = input.author.id;
+  const senderName = input.author.name;
+  const targetId = input.kind === "c2c" ? senderId : input.groupOpenid!;
   // QQ supplies the quoted fragment in the first element of a type-103 message.
   const element = input.msgType === 103 ? input.msgElements?.[0] : undefined;
   const quotedParts = element ? qqParts(element.content, element.attachments) : [];
   return {
     ...(input.msgIdx ? { aliases: [input.msgIdx] } : {}),
-    conversation: { conversationId: `${input.kind}:${targetId}`, title: input.kind === "c2c" ? input.senderName ?? targetId : targetId,
+    conversation: { conversationId: `${input.kind}:${targetId}`, title: input.kind === "c2c" ? senderName ?? targetId : targetId,
       kind: input.kind === "c2c" ? "private" : "group", activity: input.timestamp },
-    message: { id: input.messageId, sender: { id: input.senderId, name: input.senderName ?? input.senderId,
-      role: input.senderId === selfId ? "self" : "participant" }, sentAt: input.timestamp,
+    message: { id: input.messageId, sender: { id: senderId, name: senderName ?? senderId,
+      role: senderId === selfId ? "self" : "participant" }, sentAt: input.timestamp,
       ...(input.refMsgIdx ? { replyTo: input.refMsgIdx } : {}),
       parts: qqParts(input.content, input.attachments),
       ...(quotedParts.length ? { quote: { parts: quotedParts } } : {}) },

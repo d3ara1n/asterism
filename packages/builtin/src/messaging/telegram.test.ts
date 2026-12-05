@@ -34,6 +34,16 @@ describe("Telegram message normalization", () => {
       { kind: "file", id: "large", mediaType: "image/jpeg" }], threadId: "12", replyTo: "0", sender: { role: "participant" } });
     expect(normalized.conversation).toMatchObject({ conversationId: "-5", threadId: "12" });
   });
+  it("normalizes Telegram live photos as video attachments instead of service messages", () => {
+    const normalized = telegramMessage(base({
+      from: { id: 7, is_bot: false, first_name: "Ada" },
+      live_photo: { file_id: "live-1", file_unique_id: "lu1", width: 720, height: 1280, duration: 2, file_size: 1024 },
+    }), botId);
+    expect(normalized.message.sender.role).toBe("participant");
+    expect(normalized.message.parts).toEqual([{
+      kind: "file", id: "live-1", mediaType: "video/mp4", filename: "live-photo.mp4", size: 1024,
+    }]);
+  });
 });
 
 describe("Telegram quoted content", () => {

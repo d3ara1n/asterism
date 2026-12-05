@@ -31,21 +31,22 @@ const longPollSeconds = 30;
 const albumWaitSeconds = 1;
 
 const mediaLabels: readonly (readonly [keyof Message, string])[] = [
-  ["photo", "[Photo]"], ["video", "[Video]"], ["animation", "[Animation]"], ["video_note", "[Video message]"],
+  ["photo", "[Photo]"], ["live_photo", "[Live photo]"], ["video", "[Video]"], ["animation", "[Animation]"], ["video_note", "[Video message]"],
   ["voice", "[Voice message]"], ["audio", "[Audio]"], ["sticker", "[Sticker]"], ["location", "[Location]"],
   ["venue", "[Venue]"], ["contact", "[Contact]"], ["poll", "[Poll]"], ["dice", "[Dice]"],
 ];
-type TelegramMedia = Pick<Message, "photo" | "document" | "animation" | "video" | "audio" | "voice" | "video_note" | "sticker">;
+type TelegramMedia = Pick<Message, "photo" | "live_photo" | "document" | "animation" | "video" | "audio" | "voice" | "video_note" | "sticker">;
 function telegramAttachment(message: TelegramMedia): MessagingFilePart | undefined {
   const photo = message.photo?.reduce((best, item) => item.width * item.height > best.width * best.height ? item : best);
-  const value = photo ?? message.document ?? message.animation ?? message.video ?? message.audio ?? message.voice ?? message.video_note ?? message.sticker;
+  const value = photo ?? message.live_photo ?? message.document ?? message.animation ?? message.video ?? message.audio ?? message.voice ?? message.video_note ?? message.sticker;
   if (!value) return;
   const mediaType = photo ? "image/jpeg" : "mime_type" in value && value.mime_type ? value.mime_type
+    : message.live_photo ? "video/mp4"
     : message.voice ? "audio/ogg" : message.video_note ? "video/mp4"
     : message.sticker ? message.sticker.is_video ? "video/webm" : message.sticker.is_animated ? "application/x-tgsticker" : "image/webp"
     : "application/octet-stream";
   return { kind: "file", id: value.file_id, mediaType,
-    filename: "file_name" in value && value.file_name ? value.file_name : photo ? "photo.jpg" : `attachment.${mediaType.split("/")[1]}`,
+    filename: "file_name" in value && value.file_name ? value.file_name : photo ? "photo.jpg" : message.live_photo ? "live-photo.mp4" : `attachment.${mediaType.split("/")[1]}`,
     ...(value.file_size === undefined ? {} : { size: value.file_size }) };
 }
 

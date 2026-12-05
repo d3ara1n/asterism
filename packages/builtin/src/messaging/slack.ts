@@ -80,6 +80,7 @@ export function slackProvider(plugin: PluginContext): MessagingProviderDefinitio
         identity: `${auth.team ?? auth.team_id} / ${auth.user ?? self.user}`,
         async receive({ signal, ready }) {
           await receiveConnection(signal, scope => {
+            // Keep host-owned reconnects: SocketModeClient's internal reconnect listeners are unguarded async EventEmitter handlers.
             const client = new SocketModeClient({ appToken: settings.appToken!, autoReconnectEnabled: false,
               logLevel: LogLevel.ERROR, clientOptions: { ...options, fetch: scopedFetch(scope.signal) } });
             client.on("connected", ready);
