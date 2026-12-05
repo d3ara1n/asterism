@@ -1,16 +1,10 @@
-import { Agent, ProxyAgent, Socks5ProxyAgent, buildConnector, type Dispatcher } from "undici";
+import { Agent, ProxyAgent, Socks5ProxyAgent, type Dispatcher } from "undici";
 import { resolvedProxyAddress } from "../shared/network.ts";
 
 export function createProxyAgent(address: string): Dispatcher {
-  if (!address.startsWith("socks5:")) return new ProxyAgent({ uri: address, proxyTunnel: false });
-  const connect = buildConnector({});
-  return new Socks5ProxyAgent(address, {
-    connect(options, callback) {
-      // URI hostnames retain IPv6 brackets; socket hostnames use the bare address.
-      const hostname = options.hostname.startsWith("[") ? options.hostname.slice(1, -1) : options.hostname;
-      connect({ ...options, hostname, host: hostname }, callback);
-    },
-  });
+  return address.startsWith("socks5:")
+    ? new Socks5ProxyAgent(address)
+    : new ProxyAgent({ uri: address, proxyTunnel: false });
 }
 
 /** Keep Node fetch semantics while routing each URL, including redirects, through Chromium's proxy decision. */

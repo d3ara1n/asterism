@@ -15,7 +15,6 @@ import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, Command
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@asterism-app/ui/ui/dropdown-menu";
 import { ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, ActionMenuItem } from "@asterism-app/ui/ui/action-menu";
 import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
-import { nearestHistoryAlignment } from "./history-scroll";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -118,11 +117,9 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     if (!scrollRequested.current || readStartMargin() !== startMargin) return;
     const index = visible.findIndex(node => node.id === selectedId);
     if (index < 0) return;
-    const handle = virtual.current, viewport = list.current;
-    if (!handle || !viewport) return;
-    // virtua 0.54's nearest visibility check omits startMargin; explicit alignment keeps both edges viewport-relative.
-    const align = nearestHistoryAlignment(startMargin + handle.getItemOffset(index), handle.getItemSize(index), viewport.scrollTop, viewport.clientHeight);
-    if (align) handle.scrollToIndex(index, { align });
+    const handle = virtual.current;
+    if (!handle) return;
+    handle.scrollToIndex(index, { align: "nearest" });
     scrollRequested.current = false;
   }, [visible, selectedId, startMargin, readStartMargin]);
   useLayoutEffect(() => {

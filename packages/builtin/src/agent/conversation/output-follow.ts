@@ -102,7 +102,7 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
           if (virtualizer) {
             // The outer React scroll listener may run before the virtual list updates; read the current DOM position directly.
             const offset = event.currentTarget.scrollTop;
-            // virtua 0.54 subtracts startMargin in findItemIndex, but getItemOffset remains list-local.
+            // virtua subtracts startMargin in findItemIndex, while getItemOffset remains list-local.
             const index = virtualizer.findItemIndex(offset);
             const item = content[index];
             if (item) anchor.current = { key: timelineKey(item), offset: startMargin + virtualizer.getItemOffset(index) - offset };

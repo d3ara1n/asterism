@@ -6,7 +6,7 @@ import { EventClient } from "../shared/event-client";
 import { CallClient } from "../shared/call-client";
 import { HostI18nProvider, setLanguageCatalogs } from "./shared/i18n";
 import { ErrorBoundary } from "./app/ErrorBoundary";
-import { MotionConfig } from "motion/react";
+import { MotionConfig, preloadFeatures } from "motion/react";
 import { TooltipProvider } from "@asterism-app/ui/ui/tooltip";
 import { rendererUi } from "./shared/renderer-ui";
 import { Button } from "@asterism-app/ui/ui/button";
@@ -106,18 +106,21 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       try { await close(); } catch (error) { console.error("Renderer plugin cleanup failed.", error); }
     }
   })(); }, { once: true });
-  const rendererPlugins = await loadPluginRenderers(plugins, { signal, importMap: initial.snapshot.rendererImportMap,
-    progress: id => splash.stage(startupMessages.plugins, id), async accept(plugin, id) {
-      new ViewRegistry([...accepted, ...plugin.modules ?? []]);
-      const prepared = await preparePlugin(plugin, events, signal, undefined, close => cleanup.push(close), calls);
-      accepted.push(...plugin.modules ?? []);
-      const name = names.get(id) ?? id;
-      for (const page of plugin.settings ?? []) pages.set(settingsPageKey(id, page.id), { ...page, pluginId: id, pluginName: name });
-      for (const entry of plugin.sessionEntries ?? []) sessionEntries.push({ ...entry, pluginId: id, pluginName: name });
-      for (const view of plugin.mainViews ?? []) mainViews.push({ ...view, pluginId: id, key: `plugin-main-view:${JSON.stringify([id, view.id])}` });
-      for (const group of plugin.commands ?? []) commandGroups.push({ ...group, pluginId: id, pluginName: name });
-      return prepared.diagnostics;
-    } });
+  const [rendererPlugins] = await Promise.all([
+    loadPluginRenderers(plugins, { signal, importMap: initial.snapshot.rendererImportMap,
+      progress: id => splash.stage(startupMessages.plugins, id), async accept(plugin, id) {
+        new ViewRegistry([...accepted, ...plugin.modules ?? []]);
+        const prepared = await preparePlugin(plugin, events, signal, undefined, close => cleanup.push(close), calls);
+        accepted.push(...plugin.modules ?? []);
+        const name = names.get(id) ?? id;
+        for (const page of plugin.settings ?? []) pages.set(settingsPageKey(id, page.id), { ...page, pluginId: id, pluginName: name });
+        for (const entry of plugin.sessionEntries ?? []) sessionEntries.push({ ...entry, pluginId: id, pluginName: name });
+        for (const view of plugin.mainViews ?? []) mainViews.push({ ...view, pluginId: id, key: `plugin-main-view:${JSON.stringify([id, view.id])}` });
+        for (const group of plugin.commands ?? []) commandGroups.push({ ...group, pluginId: id, pluginName: name });
+        return prepared.diagnostics;
+      } }),
+    preloadFeatures(),
+  ]);
   const moduleViews = new ViewRegistry(accepted);
   const applicationServices = { platform: window.host.platform, preferences: pluginPreferences, files: rendererFiles,
     pickDirectory: (initialPath?: string) => window.host.pickDirectory(initialPath),

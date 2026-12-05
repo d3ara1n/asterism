@@ -63,7 +63,8 @@ export function createNpmProcess(
         env: {
           ...environment,
           [pathKey]: pathEntries.join(delimiter),
-          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+          ASTERISM_NODE_ABI: process.versions.modules,
+          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1", ASTERISM_ELECTRON_VERSION: process.versions.electron } : {}),
         },
         async onData(stream, bytes) {
           const chunk = decoder[stream].decode(bytes, { stream: true });

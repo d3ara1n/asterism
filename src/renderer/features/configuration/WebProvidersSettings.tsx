@@ -53,6 +53,7 @@ export function WebProvidersSettings() {
   const states = snapshot?.webProviders ?? [];
   const [draftOrder, setDraftOrder] = useState<string[] | null>(null);
   const latestOrder = useRef<string[] | null>(null);
+  const pointerDragging = useRef(false);
   const [dragging, setDragging] = useState(false);
   const ordered = draftOrder ? draftOrder.flatMap(id => states.filter(state => state.id === id)) : states;
   const busy = action.busy || dragging;
@@ -81,6 +82,7 @@ export function WebProvidersSettings() {
       <Plus />{i18n.text(messages.add)}</Button>}>
     {snapshot && !states.length ? <EmptyState className="surface-group" icon={<Globe />} label={i18n.text(messages.empty)} />
       : snapshot && <Reorder.Group as="div" axis="y" values={ordered.map(state => state.id)} onReorder={ids => {
+      if (!pointerDragging.current) return;
       latestOrder.current = ids;
       setDraftOrder(ids);
     }}>
@@ -91,7 +93,8 @@ export function WebProvidersSettings() {
         const moveUpLabel = i18n.formatMessage(messages.moveUp, { provider: label });
         const moveDownLabel = i18n.formatMessage(messages.moveDown, { provider: label });
         return <SortableProvider key={state.id} id={state.id} label={label} rank={index + 1} reorderable={states.length > 1} disabled={action.busy}
-          onDragStart={() => setDragging(true)} onDragEnd={() => {
+          onDragStart={() => { pointerDragging.current = true; setDragging(true); }} onDragEnd={() => {
+            pointerDragging.current = false;
             setDragging(false);
             void saveOrder(latestOrder.current ?? states.map(item => item.id));
           }}>
@@ -130,7 +133,8 @@ function SortableProvider({ id, label, rank, reorderable, disabled, onDragStart,
   const controls = useDragControls(), i18n = useI18n();
   const dragLabel = i18n.formatMessage(messages.reorder, { provider: label });
   const number = <span aria-hidden="true" className={cn("text-xs font-medium tabular-nums", reorderable && "group-hover/list-row:hidden")}>{rank}</span>;
-  return <Reorder.Item as="div" role="listitem" value={id} className="relative bg-card-shell" dragListener={false} dragControls={controls}
+  // Keyboard reordering uses the explicit arrow actions below, so omit Reorder.Item's roving tab stop on the row wrapper.
+  return <Reorder.Item as="div" role="listitem" value={id} tabIndex={undefined} className="relative bg-card-shell" dragListener={false} dragControls={controls}
     onDragStart={onDragStart} onDragEnd={onDragEnd}>
     {children(reorderable
       ? <IconButton variant="ghost" size="icon-xs" tabIndex={-1} label={dragLabel} disabled={disabled}

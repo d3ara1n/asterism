@@ -12,7 +12,7 @@ export type ConnectionProbe = (input: ProbeInput) => Promise<void>;
 export async function runConnectionProbe(input: ProbeInput, transport: typeof fetch = fetch): Promise<void> {
   const { provider, model, credential, signal } = input;
   const languageModel = createProviderModel(provider, model, credential, transport, { userAgent: applicationUserAgent });
-  const options = { model: languageModel, prompt: "Reply with OK.", abortSignal: signal,
+  const options = { model: languageModel, prompt: "Reply with OK.", abortSignal: signal, onWarning: () => {},
     ...requestOptions(provider, model, { purpose: "probe" }),
   };
   if (credential.kind !== "oauth" || provider.protocol !== "openai-responses") { await generateText(options); return; }

@@ -219,6 +219,7 @@ export class AiSdkAdapter implements ModelAdapter {
       include: { rawChunks: true },
       // The SDK does not execute tools; return single-step results to the Asterism loop without execute in tool registrations.
       onError: () => {},
+      onWarning: () => {},
     });
     // Use the SDK's consuming branch to receive continuously so waiting for caller progress handling does not slow sampling.
     void result.consumeStream();

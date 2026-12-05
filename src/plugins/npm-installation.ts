@@ -83,7 +83,7 @@ export class NpmInstallations {
       mkdirSync(this.directory, { recursive: true });
       writeFileSync(join(this.directory, installationFile), JSON.stringify({ installation: this.installation, package: null }));
       writeFileSync(join(this.directory, "package.json"), JSON.stringify({ private: true }));
-      const result = await this.process.run(["add", spec, "--lockfile-only", "--ignore-scripts", "--save-exact", "--prod", "--reporter=append-only"], this.directory, signal, (_stream, text) => this.output(text));
+      const result = await this.process.run(["add", spec, "--lockfile-only", "--ignore-scripts", "--ignore-workspace", "--ignore-pnpmfile", "--save-exact", "--prod", "--reporter=append-only"], this.directory, signal, (_stream, text) => this.output(text));
       signal.throwIfAborted();
       if (result.code !== 0) throw new Error(redactNpmOutput(result.stderr || result.stdout || `pnpm exited with code ${result.code}.`));
       const preview = resolvedPreview(readFileSync(join(this.directory, "package.json"), "utf8"), readFileSync(join(this.directory, "pnpm-lock.yaml"), "utf8"), name);
@@ -155,10 +155,11 @@ export class NpmInstallations {
   private writeApprovals(): void {
     writeFileSync(join(this.directory!, "pnpm-workspace.yaml"), stringify({
       allowBuilds: this.approvals, strictDepBuilds: true, dangerouslyAllowAllBuilds: false,
+      sideEffectsCache: { key: { env: ["ASTERISM_NODE_ABI", "ASTERISM_ELECTRON_VERSION"] } },
     }));
   }
   private async acquire(signal: AbortSignal, frozen: boolean): Promise<void> {
-    const result = await this.process.run(["install", "--prod", "--no-ignore-scripts", "--config.strict-dep-builds=true", "--reporter=append-only", ...(frozen ? ["--frozen-lockfile"] : ["--no-frozen-lockfile"])],
+    const result = await this.process.run(["install", "--prod", "--no-ignore-scripts", "--ignore-pnpmfile", "--config.strict-dep-builds=true", "--reporter=append-only", ...(frozen ? ["--frozen-lockfile"] : ["--no-frozen-lockfile"])],
       this.directory!, signal, (_stream, text) => this.output(text));
     signal.throwIfAborted();
     const modules = join(this.directory!, "node_modules/.modules.yaml");
