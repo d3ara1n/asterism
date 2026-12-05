@@ -60,4 +60,23 @@ export const webMessages = builtin.messages("en", defineMessages({
   parallelBasicHint: { id: "web.settings.parallel.basicHint", defaultMessage: "Low latency; works best with focused queries." },
   parallelAdvanced: { id: "web.settings.parallel.advanced", defaultMessage: "Advanced" },
   parallelAdvancedHint: { id: "web.settings.parallel.advancedHint", defaultMessage: "Higher quality with more advanced retrieval." },
+  contextDevApiKeyHint: {
+    id: "web.settings.contextDev.apiKeyHint",
+    defaultMessage: "Leave blank to use keyless access with lower limits and basic search and page retrieval only.",
+  },
+  contextDevSearchContent: { id: "web.settings.contextDev.searchContent", defaultMessage: "Search content" },
+  contextDevSearchContentHint: {
+    id: "web.settings.contextDev.searchContentHint",
+    defaultMessage: "Applies to web search. URL retrieval is unaffected.",
+  },
+  contextDevHighlights: { id: "web.settings.contextDev.highlights", defaultMessage: "Highlights" },
+  contextDevHighlightsHint: {
+    id: "web.settings.contextDev.highlightsHint",
+    defaultMessage: "Returns query-relevant excerpts from main page content alongside snippets. Requires an API key and uses 1 extra credit per 10 results.",
+  },
+  contextDevSnippets: { id: "web.settings.contextDev.snippets", defaultMessage: "Snippets only" },
+  contextDevSnippetsHint: {
+    id: "web.settings.contextDev.snippetsHint",
+    defaultMessage: "Returns search result snippets only. Faster, lower cost, and available without an API key.",
+  },
 }));

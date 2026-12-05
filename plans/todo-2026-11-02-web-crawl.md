@@ -7,11 +7,11 @@ Status: Deferred until a second concrete consumer needs crawl semantics.
 
 Web providers declare search and URL-fetch capabilities. The shared service filters the configured priority list by capability and, for URL retrieval, by URL patterns. Single-page scraping belongs to fetch: it retrieves readable content for a supplied URL.
 
-Firecrawl's upstream crawl API alone does not justify a new shared operation. The current integration uses search and single-page scrape only.
+Firecrawl and Context.dev both expose upstream crawl APIs, but upstream support alone does not justify a new shared operation. Their current integrations use search and single-page scrape only.
 
 ## Revisit trigger
 
-Revisit when a second concrete consumer needs multi-page traversal beyond the initial Firecrawl use case. Identify the actual consumers and their requirements before designing a shared contract.
+Revisit when a concrete consumer needs multi-page traversal beyond single-page retrieval. Identify the actual consumers and their requirements before designing a shared contract.
 
 ## Questions to resolve then
 
