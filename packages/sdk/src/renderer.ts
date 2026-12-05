@@ -116,7 +116,7 @@ export interface RendererModule {
   resources: ResourceDescription[];
   cards: CardRenderer[];
   tools: ToolRenderer[];
-  /** History record views: declare summaries, icons, and optional row content by record contract. */
+  /** History record views: declare structured titles, landmark details, copyable text, and icons by record contract. */
   records?: RecordRenderer[];
   /** Creation entry points: the host arbitrates menus and drag-and-drop uniformly, with all paths ultimately using the bound creation contract. */
   creations?: CreationEntry[];
