@@ -14,6 +14,7 @@ import { ItemGroup, ItemSeparator, Item, ItemContent, ItemTitle, ItemDescription
 import { SwatchGroup, ColorSwatch, TileSwatch } from "@asterism-app/ui/ui/swatch";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Section } from "@asterism-app/ui/settings-layout";
+import { smoothStepRadius } from "../workbench/LinkEdge";
 import { ReadStatus } from "../configuration/forms";
 import { refreshAppearance, useAppearanceReadState, useAppearanceAction, useAppearance, useScheme } from "./state";
 
@@ -85,15 +86,25 @@ function Texture({ kind, gap }: { kind: Appearance["canvas"]; gap?: number }) {
   return <span aria-hidden="true" className="absolute inset-0" style={texture(kind, gap)} />;
 }
 
-/** Illustrations reuse the workbench's native path algorithms; staggered endpoints make all three styles recognizable. */
-function ConnectionPreview({ kind }: { kind: Appearance["edgeStyle"] }) {
-  const endpoints = { sourceX: 4, sourceY: 12, sourcePosition: Position.Right, targetX: 96, targetY: 44, targetPosition: Position.Left };
-  const [path] = kind === "default" ? getBezierPath(endpoints) : getSmoothStepPath({ ...endpoints, borderRadius: kind === "step" ? 0 : 5 });
-  return <svg aria-hidden="true" viewBox="0 0 100 56" preserveAspectRatio="none" className="h-14 w-full text-primary">
-    <path d={path} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-    <circle cx={4} cy={12} r={2} fill="currentColor" />
-    <circle cx={96} cy={44} r={2} fill="currentColor" />
-  </svg>;
+/** Illustrations reuse the workbench's native path algorithms; fixed-aspect endpoints keep the origin ring and open chevron undistorted at any width. */
+function ConnectionPreview({ kind, surface = "card", tone = "accent" }: {
+  kind: Appearance["edgeStyle"]; surface?: "card" | "canvas"; tone?: "accent" | "resting";
+}) {
+  const endpoints = { sourceX: 0, sourceY: 12, sourcePosition: Position.Right, targetX: 100, targetY: 44, targetPosition: Position.Left };
+  const [path] = kind === "default" ? getBezierPath(endpoints) : getSmoothStepPath({ ...endpoints, borderRadius: kind === "step" ? 0 : smoothStepRadius });
+  const color = tone === "resting" ? "color-mix(in oklab, var(--muted-foreground) 58%, var(--canvas))" : "var(--primary)";
+  const fill = surface === "canvas" ? "var(--canvas)" : "var(--card)";
+  return <div aria-hidden="true" className="relative h-14 w-full" style={{ color }}>
+    <svg viewBox="0 0 100 56" preserveAspectRatio="none" className="absolute inset-y-0 left-1 h-14 w-[calc(100%-7px)] overflow-visible">
+      <path d={path} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+    <svg width={8} height={8} viewBox="-4 -4 8 8" className="absolute left-0 top-[8px] overflow-visible">
+      <circle r={2.5} fill={fill} stroke="currentColor" strokeWidth={1.5} />
+    </svg>
+    <svg width={9} height={10} viewBox="-7.5 -5 9 10" className="absolute right-[1.5px] top-[39px] overflow-visible">
+      <path d="M-6 -3.75 L0 0 L-6 3.75" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  </div>;
 }
 
 /** Appearance settings: changes save and apply immediately; the top preview updates live with every option. */
@@ -231,9 +242,9 @@ function LivePreview({ appearance }: { appearance: Appearance }) {
           <span className="block h-1.5 w-3/5 rounded-full bg-muted" />
         </div>
       </div>
-      {/* Connection: from resource to agent, with connection points at both ends and an authorization label. */}
+      {/* Connection: from resource to agent, matching the workbench's resting link tone, hollow origin ring, and open chevron. */}
       <div className="relative flex min-w-16 flex-1 items-center">
-        <ConnectionPreview kind={appearance.edgeStyle} />
+        <ConnectionPreview kind={appearance.edgeStyle} surface="canvas" tone="resting" />
         <span className="absolute left-1/2 -translate-x-1/2 -translate-y-8 rounded-sm bg-canvas px-1 text-[10px] text-muted-foreground">{i18n.formatMessage(appearanceMessages.previewRead)}</span>
       </div>
       <div className="w-52 shrink-0 translate-y-4 overflow-hidden rounded-xl border bg-card-shell">

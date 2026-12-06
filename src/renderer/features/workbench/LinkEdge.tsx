@@ -1,14 +1,30 @@
-import { getBezierPath, getSmoothStepPath, Position, type Edge, type EdgeProps } from "@xyflow/react";
+import {
+  ConnectionLineType,
+  getBezierPath,
+  getSmoothStepPath,
+  Position,
+  useStore,
+  type ConnectionLineComponentProps,
+  type Edge,
+  type EdgeProps,
+} from "@xyflow/react";
 import { useSmartEdgePath } from "@tisoap/react-flow-smart-edge";
-import { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 
 import type { Appearance } from "../../../shared/theme";
 import type { ConnectionEdge } from "./connections";
+import { isNativePathBlocked, type ObstacleRect } from "./edge-geometry";
 import { useI18n } from "../../shared/i18n";
 import { objectsMessages } from "../../messages/objects";
 
 type LinkEdgeType = Edge<ConnectionEdge["data"]>;
-export const linkRoutingOptions = { nodePadding: 16, borderRadius: 5 };
+
+export const smoothStepRadius = 12;
+export const linkRoutingOptions = { nodePadding: 16, borderRadius: smoothStepRadius };
+const obstaclePadding = 12;
+
+/** Visible card rectangles supplied by the workbench so edges prefer native curves whenever unobstructed. */
+export const EdgeObstaclesContext = createContext<readonly ObstacleRect[]>([]);
 
 /** Unit normal pointing outward from the card. */
 const outward: Record<Position, readonly [number, number]> = {
@@ -16,90 +32,155 @@ const outward: Record<Position, readonly [number, number]> = {
 };
 /**
  * Sole source of endpoint dimensions, read by the stylesheet through CSS variables. xyflow anchors to the outer edge of the positioning box, which straddles the card edge,
- * placing the edge half a box width inside the anchor; the arrow tip stops at the outer edge of the visible dot (including its stroke).
+ * placing the card boundary half a box width inside the anchor.
  */
 const handleBox = 7;
 const handleDot = 7;
 export const handleSizeVariables = { "--handle-box": `${handleBox}px`, "--handle-dot": `${handleDot}px` } as CSSProperties;
 const anchorInset = handleBox / 2;
-const dotRadius = handleDot / 2;
-/** Arrow length; the line ends inside the arrow's base. */
-const headLength = 9;
-/** Omit the middle arrow for paths shorter than this to avoid crowding the endpoint markers. */
-const midArrowMinLength = 72;
-
-/** Rounded solid arrow, with its tip at the origin and pointing toward +x. */
-const headPath = `M0 0 L${-headLength} ${-headLength * 0.55} Q${-headLength * 0.72} 0 ${-headLength} ${headLength * 0.55} Z`;
-/** Open middle arrow, centered at the origin and pointing toward +x. */
-const chevronPath = "M-2.5 -4 L2 0 L-2.5 4";
+/** Hollow origin ring radius and center offset outside the card edge so the ring stays unclipped and kisses the border. */
+const originRadius = 2.5;
+const originOffset = 3.5;
+/** Open chevron tip offset outside the card edge, leaving breathing room for the card border and selection ring. */
+const arrowOffset = 3;
+/** Slender open V chevron, with its tip at the origin and pointing toward +x. */
+const headPath = "M-6 -3.75 L0 0 L-6 3.75";
 
 function offset(x: number, y: number, side: Position, distance: number) {
   const [nx, ny] = outward[side];
   return { x: x + nx * distance, y: y + ny * distance };
 }
 
-/** Arrow: the tip points toward and touches that endpoint's dot, facing into the card. */
-function Head({ x, y, side }: { x: number; y: number; side: Position }) {
+function inwardAngle(side: Position) {
   const [nx, ny] = outward[side];
-  const angle = Math.atan2(-ny, -nx) * 180 / Math.PI;
-  return <path className="link-edge-head" d={headPath} transform={`translate(${x} ${y}) rotate(${angle})`} />;
+  return Math.atan2(-ny, -nx) * 180 / Math.PI;
+}
+
+function endpointAngle(element: SVGPathElement, at: "start" | "end", fallback: number) {
+  const length = element.getTotalLength();
+  if (length < 1) return fallback;
+  const sample = Math.min(4, length * 0.25);
+  const from = element.getPointAtLength(at === "end" ? length - sample : sample);
+  const to = element.getPointAtLength(at === "end" ? length : 0);
+  if (Math.hypot(to.x - from.x, to.y - from.y) < 0.01) return fallback;
+  return Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+}
+
+function formatTransform(x: number, y: number, angle: number) {
+  return `translate(${x} ${y}) rotate(${angle})`;
 }
 
 /**
- * Workbench connection: the source endpoint dot, solid destination arrow pointing to its dot, and middle direction arrow together express link direction;
- * flows along that direction when selected. Both ends sit on card-edge endpoints, and all connection styles route around visible cards.
+ * Workbench connection: a restrained hollow origin ring on the source edge and an open chevron pointing into the recipient express link direction.
+ * Unobstructed links use native smooth curves; blocked links detour around visible cards with tangent-aligned arrowheads.
  */
 function LinkEdge({ id, source, target, kind, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data, interactionWidth }:
   EdgeProps<LinkEdgeType> & { kind: Appearance["edgeStyle"] }) {
   const i18n = useI18n();
+  const obstacles = useContext(EdgeObstaclesContext);
+  const related = useStore(useCallback(
+    state => Boolean(state.nodeLookup.get(source)?.selected || state.nodeLookup.get(target)?.selected),
+    [source, target],
+  ));
   const holds = data?.links.reduce((total, link) => total + (link.holds ?? 0), 0) ?? 0;
   const mutual = (data?.links.length ?? 0) === 2;
   const sourceEdge = offset(sourceX, sourceY, sourcePosition, -anchorInset);
-  const sourceTip = offset(sourceX, sourceY, sourcePosition, dotRadius - anchorInset);
-  const targetTip = offset(targetX, targetY, targetPosition, dotRadius - anchorInset);
-  // A one-way source starts at the card edge beneath the endpoint dot; the arrow end stops inside the arrow's base.
-  const inset = headLength * 0.8;
-  const start = mutual ? offset(sourceTip.x, sourceTip.y, sourcePosition, inset) : sourceEdge;
-  const end = offset(targetTip.x, targetTip.y, targetPosition, inset);
+  const targetEdge = offset(targetX, targetY, targetPosition, -anchorInset);
+  const start = offset(sourceEdge.x, sourceEdge.y, sourcePosition, mutual ? arrowOffset : originOffset);
+  const end = offset(targetEdge.x, targetEdge.y, targetPosition, arrowOffset);
   const endpoints = { sourceX: start.x, sourceY: start.y, sourcePosition, targetX: end.x, targetY: end.y, targetPosition };
+  const [nativePath, nativeX, nativeY] = kind === "default"
+    ? getBezierPath(endpoints)
+    : getSmoothStepPath({ ...endpoints, borderRadius: kind === "step" ? 0 : smoothStepRadius });
   const { route } = useSmartEdgePath({
     id, source, target, ...endpoints, preset: kind === "default" ? "bezier" : kind, options: linkRoutingOptions,
   });
-  // Native paths keep endpoints connected while the worker computes a route, or when overlapping cards leave no route.
-  const [path, labelX, labelY] = route?.kind === "routed"
+  const blocked = useMemo(
+    () => isNativePathBlocked(nativePath, obstacles, source, target, obstaclePadding),
+    [nativePath, obstacles, source, target],
+  );
+  const [path, labelX, labelY] = blocked && route?.kind === "routed"
     ? [route.svgPathString, route.edgeCenterX, route.edgeCenterY]
-    : kind === "default" ? getBezierPath(endpoints) : getSmoothStepPath({ ...endpoints, borderRadius: kind === "step" ? 0 : 5 });
+    : [nativePath, nativeX, nativeY];
+
+  const defaultSourceAngle = inwardAngle(sourcePosition);
+  const defaultTargetAngle = inwardAngle(targetPosition);
+  const initialSourceTransform = formatTransform(start.x, start.y, defaultSourceAngle);
+  const initialTargetTransform = formatTransform(end.x, end.y, defaultTargetAngle);
+
   const line = useRef<SVGPathElement>(null);
-  const chevron = useRef<SVGPathElement>(null);
+  const sourceHeadHalo = useRef<SVGPathElement>(null);
+  const sourceHead = useRef<SVGPathElement>(null);
+  const targetHeadHalo = useRef<SVGPathElement>(null);
+  const targetHead = useRef<SVGPathElement>(null);
   const label = useRef<SVGGElement>(null);
-  // Direction and hold markers share the rendered path's arc-length midpoint, including curved detours.
+
+  // Align arrowheads to the rendered path's true terminal tangent and place hold badges at arc-length midpoint.
   useLayoutEffect(() => {
-    const element = line.current, mark = chevron.current;
+    const element = line.current;
     if (!element) return;
-    const length = element.getTotalLength();
-    const middle = length / 2;
-    const at = element.getPointAtLength(middle);
-    label.current?.setAttribute("transform", `translate(${at.x} ${at.y})`);
-    if (!mark) return;
-    if (length < midArrowMinLength) { mark.style.visibility = "hidden"; return; }
-    const before = element.getPointAtLength(middle - 0.5);
-    const after = element.getPointAtLength(middle + 0.5);
-    const angle = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
-    mark.setAttribute("transform", `translate(${at.x} ${at.y}) rotate(${angle})`);
-    mark.style.visibility = "";
-  }, [path, mutual, holds]);
-  return <g className="link-edge" data-selected={selected ? "" : undefined}>
+    const targetTransform = formatTransform(end.x, end.y, endpointAngle(element, "end", defaultTargetAngle));
+    targetHeadHalo.current?.setAttribute("transform", targetTransform);
+    targetHead.current?.setAttribute("transform", targetTransform);
+    if (mutual) {
+      const sourceTransform = formatTransform(start.x, start.y, endpointAngle(element, "start", defaultSourceAngle));
+      sourceHeadHalo.current?.setAttribute("transform", sourceTransform);
+      sourceHead.current?.setAttribute("transform", sourceTransform);
+    }
+    if (label.current) {
+      const at = element.getPointAtLength(element.getTotalLength() / 2);
+      label.current.setAttribute("transform", `translate(${at.x} ${at.y})`);
+    }
+  }, [path, mutual, holds, start.x, start.y, end.x, end.y, defaultSourceAngle, defaultTargetAngle]);
+
+  const badgeWidth = String(holds).length * 7 + 12;
+  return <g className="link-edge" data-selected={selected ? "" : undefined} data-related={related && !selected ? "" : undefined}>
     <path className="link-edge-halo" d={path} />
-    <path ref={line} className="link-edge-line" d={path} strokeDasharray={holds ? "5 4" : undefined} />
+    {mutual && <path ref={sourceHeadHalo} className="link-edge-head-halo" d={headPath} transform={initialSourceTransform} />}
+    <path ref={targetHeadHalo} className="link-edge-head-halo" d={headPath} transform={initialTargetTransform} />
+    {selected && <path className="link-edge-glow" d={path} />}
+    <path ref={line} className="link-edge-line" d={path} strokeDasharray={holds ? "4 4" : undefined} />
     {selected && !mutual && <path className="link-edge-flow" d={path} />}
-    {!mutual && !holds && <path ref={chevron} className="link-edge-chevron" d={chevronPath} />}
-    {mutual && <Head x={sourceTip.x} y={sourceTip.y} side={sourcePosition} />}
-    <Head x={targetTip.x} y={targetTip.y} side={targetPosition} />
+    {mutual && <path ref={sourceHead} className="link-edge-head" d={headPath} transform={initialSourceTransform} />}
+    <path ref={targetHead} className="link-edge-head" d={headPath} transform={initialTargetTransform} />
+    {!mutual && <circle className="link-edge-origin" cx={start.x} cy={start.y} r={originRadius} />}
     {!!holds && <g ref={label} transform={`translate(${labelX} ${labelY})`} role="img" aria-label={i18n.formatMessage(objectsMessages.linkHolds, { count: holds })}>
-      <rect className="fill-background stroke-border" x={-(String(holds).length * 8 + 12) / 2} y={-10} width={String(holds).length * 8 + 12} height={20} rx={5} />
+      <rect className="fill-background stroke-border" x={-badgeWidth / 2} y={-9.5} width={badgeWidth} height={19} rx={9.5} />
       <text className="fill-foreground type-caption" textAnchor="middle" dominantBaseline="central">{holds}</text>
     </g>}
     <path className="react-flow__edge-interaction" d={path} fill="none" strokeOpacity={0} strokeWidth={interactionWidth} />
+  </g>;
+}
+
+/** Drag-to-connect preview matching the workbench's hollow origin ring and open chevron language. */
+export function LinkConnectionLine({
+  fromX, fromY, fromPosition, toX, toY, toPosition, connectionLineType, connectionStatus,
+}: ConnectionLineComponentProps) {
+  const sourceEdge = offset(fromX, fromY, fromPosition, -anchorInset);
+  const start = offset(sourceEdge.x, sourceEdge.y, fromPosition, originOffset);
+  const endpoints = {
+    sourceX: start.x, sourceY: start.y, sourcePosition: fromPosition,
+    targetX: toX, targetY: toY, targetPosition: toPosition,
+  };
+  const [path] = connectionLineType === ConnectionLineType.Bezier
+    ? getBezierPath(endpoints)
+    : getSmoothStepPath({ ...endpoints, borderRadius: connectionLineType === ConnectionLineType.Step ? 0 : smoothStepRadius });
+  const fallbackAngle = Math.atan2(toY - start.y, toX - start.x) * 180 / Math.PI;
+  const line = useRef<SVGPathElement>(null);
+  const head = useRef<SVGPathElement>(null);
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (!element || !head.current) return;
+    const angle = endpointAngle(element, "end", fallbackAngle);
+    head.current.setAttribute("transform", formatTransform(toX, toY, angle));
+  }, [path, toX, toY, fallbackAngle]);
+
+  return <g className="link-connection" data-status={connectionStatus ?? undefined}>
+    <path className="link-edge-halo" d={path} />
+    {connectionStatus === "valid" && <path className="link-edge-glow" d={path} />}
+    <path ref={line} className="link-connection-line" d={path} />
+    <path ref={head} className="link-connection-head" d={headPath} transform={formatTransform(toX, toY, fallbackAngle)} />
+    <circle className="link-connection-origin" cx={start.x} cy={start.y} r={originRadius} />
   </g>;
 }
 

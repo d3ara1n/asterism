@@ -558,33 +558,69 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .react-flow { --xy-background-color: var(--canvas); }
 /*
  * Endpoint boxes straddle card edges: xyflow anchors lines to their outer edges so lines meet card boundaries. LinkEdge.tsx injects dimensions through variables.
- * Pseudo-elements enlarge visible dots and hit areas; normally below isolated cards with only outer semicircles showing, they rise above cards on hover or connection dragging.
+ * Handles stay quiet at rest (preserving a wide transparent hit area) and reveal on card hover, handle hover, or while dragging a new connection.
  */
 .react-flow__handle { width: var(--handle-box); height: var(--handle-box); background: transparent; border: 0; }
-.react-flow__handle:hover, .react-flow__handle.connectingfrom, .react-flow__handle.connectingto { z-index: 1; }
+.react-flow__node:hover .react-flow__handle,
+[data-connecting] .react-flow__handle.connectionindicator,
+.react-flow__handle:hover,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto { z-index: 1; }
 .react-flow__handle::before, .react-flow__handle::after { content: ""; position: absolute; top: 50%; left: 50%; border-radius: 9999px; translate: -50% -50%; }
 .react-flow__handle::before {
-  width: var(--handle-dot); height: var(--handle-dot); background: var(--primary); border: 2px solid var(--card);
-  box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 25%, transparent);
-  transition: scale var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+  width: var(--handle-dot); height: var(--handle-dot);
+  background: var(--card); border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 65%, var(--border));
+  opacity: 0; scale: 0.65;
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 22%, transparent);
+  transition: opacity var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 /* Transparent hit area, wider than visible dots outside the card. */
 .react-flow__handle::after { width: 20px; height: 20px; }
-.react-flow__handle:hover::before, .react-flow__handle.connectingto::before { scale: 1.3; box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 25%, transparent); }
-/* Links: translucent accent normally, solid and thicker on hover/selection; canvas-colored halos separate lines from textures and crossings. */
-.link-edge { --link-opacity: 0.6; --link-width: 1.5px; }
-.react-flow__edge:hover .link-edge { --link-opacity: 0.9; }
-.link-edge[data-selected] { --link-opacity: 1; --link-width: 2.25px; }
-.link-edge :where(.link-edge-halo, .link-edge-line, .link-edge-flow, .link-edge-chevron) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.link-edge-halo { stroke: var(--canvas); stroke-width: calc(var(--link-width) + 4px); }
-.link-edge-line, .link-edge-chevron {
-  stroke: var(--primary); stroke-opacity: var(--link-opacity); stroke-width: var(--link-width);
-  transition: stroke-opacity var(--motion-fast) var(--ease-out), stroke-width var(--motion-fast) var(--ease-out);
+.react-flow__node:hover .react-flow__handle::before { opacity: 1; scale: 1; }
+[data-connecting] .react-flow__handle.connectionindicator::before {
+  opacity: 1; scale: 1;
+  border-color: color-mix(in oklab, var(--primary) 70%, var(--muted-foreground));
 }
-.link-edge-head { fill: var(--primary); fill-opacity: var(--link-opacity); stroke: var(--primary); stroke-opacity: var(--link-opacity); stroke-width: 1px; stroke-linejoin: round; transition: fill-opacity var(--motion-fast) var(--ease-out); }
-/* Selected links animate canvas-colored gaps from source toward destination. */
-.link-edge-flow { stroke: var(--canvas); stroke-linecap: butt; stroke-width: calc(var(--link-width) + 0.5px); stroke-dasharray: 3 11; animation: link-edge-flow 0.9s linear infinite; }
-@keyframes link-edge-flow { to { stroke-dashoffset: -14; } }
+.react-flow__handle:hover::before,
+.react-flow__handle.connectingfrom::before,
+.react-flow__handle.connectingto.valid::before {
+  opacity: 1; scale: 1.25;
+  background: var(--primary); border-color: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.react-flow__handle.connectingto:not(.valid)::before { opacity: 0.45; scale: 0.9; }
+/* Links: quiet opaque neutral tone at rest (preventing alpha-doubling at joins), accented when related, hovered, or selected; canvas halos separate crossings. */
+.link-edge { --link-color: color-mix(in oklab, var(--muted-foreground) 58%, var(--canvas)); --link-width: 1.5px; }
+.link-edge[data-related] { --link-color: color-mix(in oklab, var(--primary) 72%, var(--muted-foreground)); --link-width: 1.75px; }
+.react-flow__edge:hover .link-edge { --link-color: var(--primary); --link-width: 1.75px; }
+.link-edge[data-selected] { --link-color: var(--primary); --link-width: 2px; }
+.link-edge :where(.link-edge-halo, .link-edge-head-halo, .link-edge-glow, .link-edge-line, .link-edge-flow, .link-edge-head),
+.link-connection :where(.link-edge-halo, .link-edge-glow, .link-connection-line, .link-connection-head) {
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.link-edge-halo, .link-edge-head-halo { stroke: var(--canvas); stroke-width: calc(var(--link-width) + 4px); }
+.link-edge-glow { stroke: color-mix(in oklab, var(--primary) 18%, transparent); stroke-width: calc(var(--link-width) + 5px); }
+.link-edge-line, .link-edge-head {
+  stroke: var(--link-color); stroke-width: var(--link-width);
+  transition: stroke var(--motion-fast) var(--ease-out), stroke-width var(--motion-fast) var(--ease-out);
+}
+.link-edge-origin {
+  fill: var(--canvas); stroke: var(--link-color); stroke-width: var(--link-width);
+  transition: stroke var(--motion-fast) var(--ease-out), stroke-width var(--motion-fast) var(--ease-out);
+}
+/* Selected one-way links glide a subtle highlight pulse from source toward recipient without cutting gaps in the line. */
+.link-edge-flow {
+  stroke: color-mix(in oklab, var(--primary-foreground) 60%, var(--primary));
+  stroke-width: 1.5px; stroke-dasharray: 10 38;
+  animation: link-edge-flow 1.3s linear infinite;
+}
+@keyframes link-edge-flow { to { stroke-dashoffset: -48; } }
+.link-connection { --link-color: color-mix(in oklab, var(--primary) 75%, var(--muted-foreground)); --link-width: 1.5px; }
+.link-connection[data-status="valid"] { --link-color: var(--primary); --link-width: 1.75px; }
+.link-connection[data-status="invalid"] { --link-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--canvas)); }
+.link-connection-line, .link-connection-head { stroke: var(--link-color); stroke-width: var(--link-width); }
+.link-connection:not([data-status="valid"]) .link-connection-line { stroke-dasharray: 4 4; }
+.link-connection-origin { fill: var(--canvas); stroke: var(--link-color); stroke-width: var(--link-width); }
 /* Reuse canvas zoom controls; the independent bottom-right hit area stays separate from edge endpoints. Small round badges straddle card corners, matching endpoint dots. */
 .react-flow__resize-control.object-resize-handle {
   display: flex; align-items: center; justify-content: center;
@@ -601,4 +637,5 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+  .link-edge-flow { display: none; }
 }

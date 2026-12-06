@@ -21,7 +21,9 @@ import { dragKinds, snapshotDrop } from "../creation/snapshot";
 import type { WorkbenchOperation } from "../session/controller";
 import { useWorkbenchCanvas, type WorkbenchCanvas } from "./canvas";
 import { layoutConnections, samePorts, type ConnectionEdge } from "./connections";
-import { handleSizeVariables, linkEdgeTypes, linkRoutingOptions } from "./LinkEdge";
+import { EdgeObstaclesContext, handleSizeVariables, LinkConnectionLine, linkEdgeTypes, linkRoutingOptions } from "./LinkEdge";
+import type { ObstacleRect } from "./edge-geometry";
+import { fallbackCardHeight, fallbackCardWidth } from "./layout";
 import { WorkbenchContext, useWorkbench, type WorkbenchEnvironment, type WorkbenchIslands, type WorkbenchStore, type WorkbenchView } from "./context";
 import { objectIslandSpec } from "./ObjectIsland";
 import { useSessionIslands } from "./session-islands";
@@ -110,6 +112,7 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
   const { controller } = useWorkbench();
   const viewportElement = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   useEffect(() => {
     if (!dropping) return;
     const clear = () => setDropping(false);
@@ -181,6 +184,13 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     return result;
   }, [nodes, connections]);
   const routingNodes = useMemo(() => canvasNodes.filter(node => !node.hidden), [canvasNodes]);
+  const obstacles = useMemo<ObstacleRect[]>(() => routingNodes.map(node => ({
+    id: node.id,
+    x: node.position.x,
+    y: node.position.y,
+    width: node.measured?.width ?? fallbackCardWidth,
+    height: node.measured?.height ?? fallbackCardHeight,
+  })), [routingNodes]);
   // Snapshots determine connections, while selection stays local; otherwise controlled connections can never be selected and Delete cannot work.
   const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set());
   const edges: WorkbenchEdge[] = useMemo(() => connections.edges.map(edge => ({
@@ -242,7 +252,7 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
       }
     }
   }, [run, toNodes, onView]);
-  return <div ref={viewportElement} className="relative h-full outline-none" onDragOver={onDragOver}
+  return <div ref={viewportElement} className="relative h-full outline-none" data-connecting={connecting ? "" : undefined} onDragOver={onDragOver}
     tabIndex={-1}
     onPaste={event => {
       if (!writable || event.defaultPrevented || isEditable(event.target)) return;
@@ -258,11 +268,12 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     }} onDrop={onDrop}>
   {dropping && <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5">
     <p className="type-body">{i18n.formatMessage(workbenchMessages.dropHint)}</p></div>}
-  <SmartEdgeProvider nodes={routingNodes} options={routingOptions}><ReactFlow<ObjectNodeType, WorkbenchEdge>
+  <SmartEdgeProvider nodes={routingNodes} options={routingOptions}><EdgeObstaclesContext.Provider value={obstacles}><ReactFlow<ObjectNodeType, WorkbenchEdge>
     proOptions={{ hideAttribution: true }} colorMode={scheme} style={handleSizeVariables} nodes={canvasNodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={linkEdgeTypes} onNodesChange={onNodesChange}
     defaultViewport={session.viewport} minZoom={minZoom} maxZoom={maximumViewportZoom}
     nodesDraggable nodesConnectable={writable} connectionMode={ConnectionMode.Loose} edgesReconnectable={false} isValidConnection={isValidConnection}
-    connectionLineType={connectionLineTypes[edgeStyle]}
+    connectionLineType={connectionLineTypes[edgeStyle]} connectionLineComponent={LinkConnectionLine}
+    onConnectStart={() => setConnecting(true)} onConnectEnd={() => setConnecting(false)}
     onConnect={onConnect} onEdgesChange={onEdgesChange} onEdgesDelete={onEdgesDelete}
     onBeforeDelete={async ({ edges }) => ({ nodes: [], edges: edges.filter(edge => edge.selected) })}
     deleteKeyCode={writable ? ["Backspace", "Delete"] : null} panOnScroll selectionOnDrag panOnDrag={[1]} zoomOnDoubleClick={false}
@@ -270,7 +281,7 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
   >
     <WorkbenchBackground />
     <WorkbenchFooter><ViewControls session={session} run={run} canvas={canvas} objects={nodes.map(node => node.id)} selected={nodes.filter(node => node.selected).map(node => node.id)} /></WorkbenchFooter>
-  </ReactFlow></SmartEdgeProvider></div>;
+  </ReactFlow></EdgeObstaclesContext.Provider></SmartEdgeProvider></div>;
 }
 
 function ViewControls({ session, run, canvas, objects, selected }: { session: WorkbenchSnapshot; run: Run; canvas: WorkbenchCanvas; objects: string[]; selected: string[] }) {
