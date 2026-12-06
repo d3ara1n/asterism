@@ -23,7 +23,7 @@ import { ConversationProcess } from "./ConversationProcess";
 import { CompressionMarker } from "./CompressionMarker";
 import { CompressionSummary } from "./CompressionSummary";
 import type { useTimelinePresence } from "./timeline-presence";
-import { conversationTransition, immediateTransition } from "./motion";
+import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
 
 /** Item view state survives remounts when supplied by the caller; otherwise it lives with this component. */
@@ -63,7 +63,7 @@ export function VirtualConversationTimeline({ items, target, presence, reducedMo
   return <Virtualizer ref={ref} data={items} scrollRef={scrollRef} startMargin={startMargin} shift={current.shift} keepMounted={keepMounted} onResize={onResize} onScrollEnd={onScrollEnd}>
     {node => {
       const key = timelineKey(node);
-      return <TimelinePresenceItem key={key} itemKey={key} present={present.has(key)} enter={presence.entering.has(key)}
+      return <TimelinePresenceItem key={key} itemKey={key} variant={presenceVariant(node)} present={present.has(key)} enter={presence.entering.has(key)}
         reducedMotion={reducedMotion} onMount={presence.onMount} onExitComplete={presence.onExitComplete}>{node.kind === "conversation-process"
         ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} onMount={onProcessMount} />
         : <NodeView node={node} entry={viewState.entry(key)} />}</TimelinePresenceItem>;
@@ -71,18 +71,25 @@ export function VirtualConversationTimeline({ items, target, presence, reducedMo
   </Virtualizer>;
 }
 
-function TimelinePresenceItem({ itemKey, present, enter, reducedMotion, onMount, onExitComplete, children }: {
-  itemKey: string; present: boolean; enter: boolean; reducedMotion: boolean; children: ReactNode;
+function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
+  if (node.kind !== "message") return "default";
+  return node.sender.kind === "user" ? "userMessage" : "incomingMessage";
+}
+
+function TimelinePresenceItem({ itemKey, variant, present, enter, reducedMotion, onMount, onExitComplete, children }: {
+  itemKey: string; variant: TimelinePresenceVariant; present: boolean; enter: boolean; reducedMotion: boolean; children: ReactNode;
   onMount(key: string): () => void; onExitComplete(key: string): void;
 }) {
   const [animateEntrance] = useState(enter);
+  const preset = timelinePresenceMotion[variant];
   useLayoutEffect(() => onMount(itemKey), [itemKey, onMount]);
   return <div className="relative" inert={!present} aria-hidden={!present || undefined}>
     <AnimatePresence initial={animateEntrance} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
       {present && <motion.div key={itemKey} className="px-4 pt-2"
-        initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 6 }}
+        style={!reducedMotion && "origin" in preset ? { transformOrigin: preset.origin } : undefined}
+        initial={reducedMotion ? false : preset.initial}
+        animate={preset.animate}
+        exit={reducedMotion ? preset.animate : preset.exit}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
         {children}
       </motion.div>}

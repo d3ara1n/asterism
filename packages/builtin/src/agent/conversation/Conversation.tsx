@@ -66,7 +66,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
     compressions);
   const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, running);
   const reducedMotion = useReducedMotion() === true;
-  const presence = useTimelinePresence(target, processOwners, reducedMotion);
+  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data !== null);
   const timeline = presence.items;
   const header = useRef<HTMLDivElement>(null);
   const [startMargin, setStartMargin] = useState(0);
@@ -144,7 +144,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
             transition={reducedMotion ? immediateTransition : conversationTransition}>
-            <Button variant="ghost" size="sm" onClick={latest}><ArrowDown />{i18n.formatMessage(conversationMessages.latestOutput)}</Button>
+            <Button variant="ghost" size="sm" onClick={() => { presence.skipEntrances(); latest(); }}><ArrowDown />{i18n.formatMessage(conversationMessages.latestOutput)}</Button>
           </motion.div>}
         </AnimatePresence>
       </div>

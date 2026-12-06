@@ -1,5 +1,55 @@
 import { useCallback, useRef, useState } from "react";
-import { timelineKey, type TimelineItem } from "./timeline";
+import { isModelBlock, timelineKey, type TimelineItem } from "./timeline";
+
+function isSavedAnchor(item: TimelineItem): boolean {
+  return item.kind === "message"
+    || item.kind === "conversation-process"
+    || (item.kind === "compression" && item.status === "completed")
+    || item.kind === "compression-summary"
+    || item.kind === "summary"
+    || (isModelBlock(item) && "createdAt" in item);
+}
+
+/**
+ * Selects newly appearing timeline keys that should play an entrance animation.
+ * Process and compression transitions animate whenever added; messages animate only when appended at the live tail of a monotonic timeline.
+ */
+export function enteringTimelineKeys(
+  previous: readonly TimelineItem[],
+  target: readonly TimelineItem[],
+  owners: ReadonlyMap<string, string>,
+  pending: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const previousKeys = new Set(previous.map(timelineKey));
+  const targetKeys = new Set(target.map(timelineKey));
+  const entrances = new Set([...pending].filter(key => targetKeys.has(key)));
+  const monotonic = previous.every(item => {
+    if (!isSavedAnchor(item)) return true;
+    const key = timelineKey(item);
+    if (targetKeys.has(key)) return true;
+    const owner = owners.get(key);
+    return owner !== undefined && targetKeys.has(owner);
+  });
+  let tailStart = -1;
+  if (monotonic) {
+    for (let index = 0; index < target.length; index++) {
+      const item = target[index]!;
+      if (!isSavedAnchor(item)) continue;
+      if (item.kind !== "message" || previousKeys.has(timelineKey(item))) tailStart = index;
+    }
+  }
+  for (let index = 0; index < target.length; index++) {
+    const item = target[index]!;
+    const key = timelineKey(item);
+    if (previousKeys.has(key)) continue;
+    if (owners.has(key) || item.kind === "conversation-process" || item.kind === "compression") {
+      entrances.add(key);
+    } else if (item.kind === "message" && monotonic && index > tailStart) {
+      entrances.add(key);
+    }
+  }
+  return entrances;
+}
 
 /** Exiting items retain valid virtual-list positions until Motion finishes; offscreen items are removed directly. */
 export function retainExitingItems(
@@ -27,23 +77,16 @@ export function retainExitingItems(
 }
 
 /** Coordinates only item presence in the virtual list; AnimatePresence handles animation timing and mid-animation reversal. */
-export function useTimelinePresence(target: readonly TimelineItem[], owners: ReadonlyMap<string, string>, reducedMotion: boolean) {
+export function useTimelinePresence(target: readonly TimelineItem[], owners: ReadonlyMap<string, string>, reducedMotion: boolean, loaded = true) {
   const mounted = useRef(new Set<string>());
   const entering = useRef(new Set<string>());
-  const [state, setState] = useState(() => ({ target, items: target }));
+  const [state, setState] = useState(() => ({ target, items: target, hydrated: loaded }));
   let items = state.items;
-  if (state.target !== target || (reducedMotion && state.items !== target)) {
-    const previousKeys = new Set(state.target.map(timelineKey));
-    const targetKeys = new Set(target.map(timelineKey));
-    const entrances = new Set([...entering.current].filter(key => targetKeys.has(key)));
-    for (const item of target) {
-      const key = timelineKey(item);
-      if (!previousKeys.has(key) && (owners.has(key) || item.kind === "conversation-process" || item.kind === "compression"))
-        entrances.add(key);
-    }
-    entering.current = reducedMotion ? new Set() : entrances;
-    items = reducedMotion ? target : retainExitingItems(state.items, target, mounted.current, owners);
-    setState({ target, items });
+  if (state.target !== target || state.hydrated !== loaded || (reducedMotion && state.items !== target)) {
+    const ready = loaded && state.hydrated;
+    entering.current = !ready || reducedMotion ? new Set() : enteringTimelineKeys(state.target, target, owners, entering.current);
+    items = !ready || reducedMotion ? target : retainExitingItems(state.items, target, mounted.current, owners);
+    setState({ target, items, hydrated: loaded });
   }
   const onMount = useCallback((key: string) => {
     mounted.current.add(key);
