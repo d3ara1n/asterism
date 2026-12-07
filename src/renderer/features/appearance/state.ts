@@ -5,14 +5,19 @@ import { getI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
 import { useSyncExternalStore } from "react";
 import { defaultAppearance, densityRootPx, fontStack, monoStack, sansStack, themeTokens, type Appearance, type AppearancePatch, type Scheme } from "../../../shared/theme";
+import { host } from "../../host";
+
+function resolveScheme(mode: Appearance["mode"], systemDark: boolean): Scheme {
+  return mode === "system" ? (systemDark ? "dark" : "light") : mode;
+}
 
 /**
  * The sole renderer entry for appearance: reads, writes, and applies tokens to :root.
- * Light/dark mode is determined by nativeTheme.themeSource in the main process; this only reads prefers-color-scheme, sharing the native material's source.
+ * Desktop mode delegates themeSource to nativeTheme while Web resolves system/light/dark directly against the browser media query.
  */
-let current: Appearance = defaultAppearance(window.host.platform);
+let current: Appearance = defaultAppearance(host.platform);
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-let scheme: Scheme = darkQuery.matches ? "dark" : "light";
+let scheme: Scheme = resolveScheme(current.mode, darkQuery.matches);
 const listeners = new Set<() => void>();
 let readState: { ready: boolean; error: UiText | null } = { ready: false, error: null };
 
@@ -33,19 +38,20 @@ function render() {
 
 function apply(appearance: Appearance) {
   current = appearance;
+  scheme = resolveScheme(appearance.mode, darkQuery.matches);
   readState = { ready: true, error: null };
   render();
 }
 
 export function startAppearance(): void {
   render();
-  darkQuery.addEventListener("change", event => { scheme = event.matches ? "dark" : "light"; render(); });
-  window.host.appearance.onChanged(apply);
+  darkQuery.addEventListener("change", event => { scheme = resolveScheme(current.mode, event.matches); render(); });
+  host.appearance.onChanged(apply);
   void refreshAppearance();
 }
 
 export async function updateAppearance(patch: AppearancePatch): Promise<void> {
-  apply(await window.host.appearance.set(patch));
+  apply(await host.appearance.set(patch));
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
@@ -61,7 +67,7 @@ export function useScheme(): Scheme {
 
 /** Default tokens remain usable during startup; settings expose read failures and retry explicitly. */
 export async function refreshAppearance(): Promise<void> {
-  try { apply(await window.host.appearance.get()); }
+  try { apply(await host.appearance.get()); }
   catch {
     readState = { ...readState, error: appearanceMessages.loadFailed };
     listeners.forEach(listener => listener());

@@ -25,7 +25,8 @@ import { phaseTone, useMcpStatus } from "@asterism-app/ui/mcp-status";
 import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { OAuthBrowserActions, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { hostCapabilities } from "../../host";
 
 const blank = (taken: string[]): McpServerConfig => ({ id: slugifyServerId("", taken), name: "", enabled: true, mode: "lazy",
   idleSeconds: 300, transport: "stdio", command: "", args: [], cwd: "", url: "", auth: "none", env: {}, headers: {} });
@@ -86,7 +87,7 @@ function McpSettingsBody() {
       () => { void run(server.id, signal => calls.invoke(contract, { serverId: server.id }, { signal })); };
     switch (state.connection) {
       case "awaiting_auth": return <>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => { void run(server.id, async signal => {
+        <Button variant="outline" size="sm" disabled={busy || !hostCapabilities.oauth} onClick={() => { void run(server.id, async signal => {
           const { url } = await calls.invoke(AuthorizeMcpServer, { serverId: server.id }, { signal });
           if (!signal.aborted) openAuthorizationBrowser(url);
         }); }}>{busy && <Spinner data-icon="inline-start" />}{i18n.text(messages.authorize)}</Button>
@@ -119,6 +120,8 @@ function McpSettingsBody() {
                 {state?.indexed ? i18n.formatMessage(messages.tools, { count: state.toolCount }) : i18n.text(messages.unindexed)}</span>
               {phase === "authorizing" && state?.authorizationExpiresAt != null
                 && <AuthorizationRemaining key={state.authorizationExpiresAt} expiresAt={state.authorizationExpiresAt} />}
+              {oauth && !hostCapabilities.oauth && (phase === "awaiting_auth" || phase === "authorizing")
+                && <span className="block">{i18n.text(oauthMessages.desktopOnly)}</span>}
             </>}
             actions={<>
               {connection(server, state, busy)}

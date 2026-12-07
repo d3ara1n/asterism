@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { host } from "../../host";
 
 const drafts = new Map<symbol, string>();
 function beforeUnload(event: BeforeUnloadEvent) {
@@ -12,11 +13,11 @@ export function useUnsavedChanges(title: string, dirty: boolean) {
     if (!dirty) return;
     const id = Symbol();
     drafts.set(id, title);
-    window.host.window.setUnsavedChanges([...drafts.values()]);
+    host.window.setUnsavedChanges([...drafts.values()]);
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       drafts.delete(id);
-      window.host.window.setUnsavedChanges([...drafts.values()]);
+      host.window.setUnsavedChanges([...drafts.values()]);
       if (drafts.size === 0) window.removeEventListener("beforeunload", beforeUnload);
     };
   }, [title, dirty]);

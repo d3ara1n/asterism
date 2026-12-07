@@ -8,6 +8,7 @@ import { pluginName } from "../../../shared/plugin-name";
 import type { RendererOutcome } from "../../modules/plugin-outcome";
 import { pluginsMessages as messages } from "../../messages/plugins";
 import { useI18n } from "../../shared/i18n";
+import { host } from "../../host";
 import type { PluginChange, PluginCondition, PluginView } from "./model";
 
 export const conditions: Record<PluginCondition, { tone: StatusTone; label: UiMessage }> = {
@@ -68,7 +69,7 @@ export function useRestart() {
   const [restarting, setRestarting] = useState(false);
   const restart = () => {
     setRestarting(true);
-    void window.host.startup.restart().finally(() => setRestarting(false));
+    void host.startup.restart().finally(() => setRestarting(false));
   };
   return { restart, restarting };
 }

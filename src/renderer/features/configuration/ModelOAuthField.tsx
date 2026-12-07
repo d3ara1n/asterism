@@ -10,7 +10,8 @@ import { errorDisplay } from "../../../shared/error-display";
 import { providersMessages as messages } from "../../messages/providers";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
-import { OAuthBrowserActions, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { hostCapabilities } from "../../host";
 
 /** The draft change to the saved grant: keep it, replace it with a completed authorization, or remove it. */
 export type AuthorizationChange = { kind: "keep" } | { kind: "grant"; id: string } | { kind: "remove" };
@@ -94,12 +95,13 @@ export function ModelOAuthField({ providerName: name, state, draft, error, onCon
   onConnect(): void; onRetry(): void; onStopWaiting(): void; onChange(change: AuthorizationChange): void;
 }) {
   const i18n = useI18n();
-  const connect = (label: string) => <Button type="button" variant="outline" size="sm" onClick={onConnect}>{label}</Button>;
+  const oauthAvailable = hostCapabilities.oauth;
+  const connect = (label: string) => <Button type="button" variant="outline" size="sm" disabled={!oauthAvailable} onClick={onConnect}>{label}</Button>;
   const undo = <Button type="button" variant="ghost" size="sm" onClick={() => onChange(keep)}>{i18n.text(messages.oauthUndo)}</Button>;
   const cancel = <Button type="button" variant="ghost" size="sm" onClick={onStopWaiting}>{i18n.text(commonMessages.cancel)}</Button>;
   const [tone, status, actions]: [StatusTone, UiText, ReactNode] = draft.waiting?.kind === "retry"
     ? ["warning", messages.oauthRetryNeeded, <>
-      <Button type="button" variant="outline" size="sm" onClick={onRetry}>{i18n.text(messages.oauthRetry)}</Button>
+      <Button type="button" variant="outline" size="sm" disabled={!oauthAvailable} onClick={onRetry}>{i18n.text(messages.oauthRetry)}</Button>
       {cancel}
     </>]
     : draft.waiting?.kind === "browser"
@@ -114,6 +116,7 @@ export function ModelOAuthField({ providerName: name, state, draft, error, onCon
     <FieldContent className="min-w-0 gap-1">
       <FieldTitle>{i18n.formatMessage(messages.oauthAccount, { provider: name })}</FieldTitle>
       <span role="status"><StatusText tone={tone}>{i18n.text(status)}</StatusText></span>
+      {!oauthAvailable && <p className="type-caption">{i18n.text(oauthMessages.desktopOnly)}</p>}
       {error && <StatusText tone="error">{i18n.text(error)}</StatusText>}
     </FieldContent>
     <div className="flex shrink-0 items-center gap-2">{actions}</div>

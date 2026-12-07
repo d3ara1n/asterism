@@ -9,6 +9,7 @@ import { feedbackEmailLimit, feedbackTextLimit } from "../../../shared/user-feed
 import { settingsMessages as messages } from "../../messages/settings";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
+import { host } from "../../host";
 
 export function UserFeedbackRow() {
   const i18n = useI18n();
@@ -22,7 +23,7 @@ export function UserFeedbackRow() {
     setSending(true);
     setFailed(false);
     try {
-      await window.host.sendUserFeedback(message, contactEmail.trim() || undefined);
+      await host.sendUserFeedback(message, contactEmail.trim() || undefined);
       setOpen(false);
       setMessage("");
       setContactEmail("");

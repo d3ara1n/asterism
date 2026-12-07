@@ -310,6 +310,70 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   * { box-sizing: border-box; }
   html, body, #root { height: 100%; background: transparent; }
   body { @apply m-0 overflow-hidden font-sans text-foreground antialiased; }
+  /* Web host backdrop: browser equivalent of macOS vibrancy and Windows acrylic, derived from current theme tokens. */
+  :root[data-host="web"] body {
+    position: relative;
+    isolation: isolate;
+    background: color-mix(in oklab, var(--canvas) 78%, var(--background));
+  }
+  :root[data-host="web"][data-mode="dark"] body {
+    background: color-mix(in oklab, var(--canvas) 88%, var(--background));
+  }
+  :root[data-host="web"] body::before,
+  :root[data-host="web"] body::after {
+    content: "";
+    position: fixed;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    will-change: transform;
+  }
+  :root[data-host="web"] body::before {
+    background:
+      radial-gradient(62% 58% at 16% 18%, color-mix(in oklab, var(--primary) 13%, transparent) 0%, transparent 72%),
+      radial-gradient(56% 54% at 84% 82%, color-mix(in oklab, var(--selected) 56%, transparent) 0%, transparent 74%),
+      radial-gradient(48% 46% at 78% 16%, color-mix(in oklab, var(--background) 62%, transparent) 0%, transparent 70%);
+    animation: web-mica-drift-a 32s ease-in-out infinite alternate;
+  }
+  :root[data-host="web"] body::after {
+    background:
+      radial-gradient(54% 52% at 24% 84%, color-mix(in oklab, var(--accent) 42%, transparent) 0%, transparent 72%),
+      radial-gradient(50% 48% at 62% 46%, color-mix(in oklab, var(--primary) 7%, transparent) 0%, transparent 76%);
+    animation: web-mica-drift-b 44s ease-in-out infinite alternate;
+  }
+  :root[data-host="web"][data-mode="dark"] body::before {
+    background:
+      radial-gradient(62% 58% at 16% 18%, color-mix(in oklab, var(--primary) 16%, transparent) 0%, transparent 72%),
+      radial-gradient(56% 54% at 84% 82%, color-mix(in oklab, var(--selected) 44%, transparent) 0%, transparent 74%),
+      radial-gradient(48% 46% at 78% 16%, color-mix(in oklab, var(--accent) 26%, transparent) 0%, transparent 70%);
+  }
+  :root[data-host="web"][data-mode="dark"] body::after {
+    background:
+      radial-gradient(54% 52% at 24% 84%, color-mix(in oklab, var(--accent) 32%, transparent) 0%, transparent 72%),
+      radial-gradient(50% 48% at 62% 46%, color-mix(in oklab, var(--primary) 9%, transparent) 0%, transparent 76%);
+  }
+  @keyframes web-mica-drift-a {
+    0% { transform: translate3d(-2%, -1.5%, 0) scale(1); }
+    50% { transform: translate3d(2.5%, 1%, 0) scale(1.04); }
+    100% { transform: translate3d(-1%, 2.5%, 0) scale(1.02); }
+  }
+  @keyframes web-mica-drift-b {
+    0% { transform: translate3d(2%, 2%, 0) scale(1.02); }
+    50% { transform: translate3d(-2%, -1%, 0) scale(0.98); }
+    100% { transform: translate3d(1.5%, -2%, 0) scale(1.03); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-host="web"] body::before,
+    :root[data-host="web"] body::after {
+      animation: none;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root[data-host="web"] body { background: var(--background); }
+    :root[data-host="web"] body::before,
+    :root[data-host="web"] body::after { display: none; }
+  }
   button, input, textarea, select { font: inherit; }
   button { cursor: pointer; }
   button:disabled { cursor: default; }

@@ -1,7 +1,9 @@
-import { connectionPortMessage, type RuntimeFrame } from "../shared/connection";
+import { connectionPortMessage, type RendererFrame, type RuntimeFrame } from "../shared/connection";
 import { RuntimeClient } from "../shared/runtime-client";
 import { ChannelClient } from "../shared/channel-client";
 import { applicationBrand } from "../shared/application";
+import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame";
+import { host, isDesktopHost, publishWebRuntimeStatus } from "./host";
 
 /** The page's sole direct connection to the task process; established at module load, with requests queued in order until the port arrives. */
 export const runtime = new RuntimeClient();
@@ -9,19 +11,55 @@ export const runtime = new RuntimeClient();
 export const channels = new ChannelClient(runtime.channels);
 
 const fail = (message: string) => { runtime.fail(message); channels.disconnect(); };
-window.addEventListener("message", event => {
-  if (event.source !== window || event.data?.type !== connectionPortMessage) return;
-  const port = event.ports[0];
-  if (!port) { fail(`The workspace is unavailable. Restart ${applicationBrand.en} to reopen it.`); return; }
-  runtime.attach({
-    post: message => port.postMessage(message),
-    onMessage: listener => { port.onmessage = message => listener(message.data as RuntimeFrame); },
-    close: () => port.close(),
+
+if (isDesktopHost) {
+  window.addEventListener("message", event => {
+    if (event.source !== window || event.data?.type !== connectionPortMessage) return;
+    const port = event.ports[0];
+    if (!port) { fail(`The workspace is unavailable. Restart ${applicationBrand.en} to reopen it.`); return; }
+    runtime.attach({
+      post: message => port.postMessage(message),
+      onMessage: listener => { port.onmessage = message => listener(message.data as RuntimeFrame); },
+      close: () => port.close(),
+    });
+    port.start();
   });
-  port.start();
-});
-window.host.onStatus(status => {
-  if (status === "unavailable" || status === "stopping") fail(`The task runtime has stopped. Restart ${applicationBrand.en} to reopen the workspace.`);
-});
-// Register listeners before sending the request so the port cannot arrive before its receiver is ready.
-window.host.connectRuntime();
+  host.onStatus(status => {
+    if (status === "unavailable" || status === "stopping") fail(`The task runtime has stopped. Restart ${applicationBrand.en} to reopen the workspace.`);
+  });
+  // Register listeners before sending the request so the port cannot arrive before its receiver is ready.
+  host.connectRuntime();
+} else if (typeof window !== "undefined") {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${protocol}//${window.location.host}/_asterism/ws`);
+  socket.binaryType = "arraybuffer";
+  let failed = false;
+  const disconnect = (message: string) => {
+    if (failed) return;
+    failed = true;
+    publishWebRuntimeStatus("unavailable");
+    fail(message);
+  };
+  socket.addEventListener("open", () => {
+    publishWebRuntimeStatus("ready");
+    runtime.attach({
+      post: (message: RendererFrame) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(encodeWireFrame(message));
+      },
+      onMessage: listener => {
+        socket.addEventListener("message", event => {
+          if (failed || !(event.data instanceof ArrayBuffer)) return;
+          try { listener(decodeWireFrame(event.data) as RuntimeFrame); }
+          catch (error) { console.error("Invalid runtime wire frame received.", error); }
+        });
+      },
+      close: () => { if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close(); },
+    });
+  }, { once: true });
+  socket.addEventListener("close", () => {
+    disconnect(`The connection to ${applicationBrand.en} was closed. Reload the page to reconnect.`);
+  }, { once: true });
+  socket.addEventListener("error", () => {
+    disconnect(`Could not connect to ${applicationBrand.en}. Verify that the desktop app and its web server are running.`);
+  }, { once: true });
+}

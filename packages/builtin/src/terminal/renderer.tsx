@@ -40,10 +40,10 @@ function TerminalCreation({ initialInput, busy, resolve, cancel }: CreationInput
       <Input id="terminal-title" value={title} autoFocus maxLength={160} placeholder={i18n.formatMessage(terminalMessages.terminal)} onChange={event => setTitle(event.target.value)} /></Field>
     <Field><FieldLabel htmlFor="terminal-cwd">{i18n.formatMessage(terminalMessages.cwd)}</FieldLabel><div className="flex gap-2">
       <Input id="terminal-cwd" value={cwd} spellCheck={false} placeholder={i18n.formatMessage(terminalMessages.cwdHint)} onChange={event => setCwd(event.target.value)} />
-      <Button variant="secondary" type="button" disabled={browsing} onClick={() => {
+      {application.capabilities?.pickDirectory !== false && <Button variant="secondary" type="button" disabled={browsing} onClick={() => {
         setBrowsing(true); setError(null);
         void application.pickDirectory().then(path => { if (path) setCwd(path); }).catch(failure => setError(String(failure))).finally(() => setBrowsing(false));
-      }}>{i18n.formatMessage(filesystemMessages.browse)}</Button></div></Field>
+      }}>{i18n.formatMessage(filesystemMessages.browse)}</Button>}</div></Field>
     <Field><FieldLabel>{i18n.formatMessage(terminalMessages.profile)}</FieldLabel>
       <Select value={profile === undefined ? DEFAULT_PROFILE : profileValue(profile)} onValueChange={value => setProfile(value === DEFAULT_PROFILE ? undefined : value.slice("profile:".length))}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>
         <SelectItem value={DEFAULT_PROFILE}>{i18n.formatMessage(terminalMessages.defaultProfile)}</SelectItem>

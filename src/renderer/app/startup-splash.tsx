@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { startupMessages } from "../../shared/error-display";
 import { getI18n } from "../shared/i18n";
+import { host } from "../host";
 
 /** During cold start the window stays hidden until this point in page time unless the interface is ready earlier, so quick starts present the finished interface directly. */
 const REVEAL_DELAY_MS = 500;
@@ -45,7 +46,7 @@ export function startupSplash(element: HTMLElement): StartupSplash {
   const stageLabel = heldLabel(element.querySelector<HTMLElement>(".startup-stage-text")!);
   const detailLabel = heldLabel(element.querySelector<HTMLElement>(".startup-stage-detail")!);
   let shownAt: number | null = null, finished = false, minimum = MINIMUM_VISIBLE_MS;
-  const show = () => { shownAt = performance.now(); window.host.window.show(); };
+  const show = () => { shownAt = performance.now(); host.window.show(); };
   const revealTimer = setTimeout(show, Math.max(0, REVEAL_DELAY_MS - performance.now()));
   const leave = () => {
     element.addEventListener("transitionend", event => {

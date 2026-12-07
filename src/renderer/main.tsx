@@ -10,6 +10,7 @@ import { StartupError, awaitStartup, waitForRuntime } from "./app/boot";
 import { startupMessages } from "../shared/error-display";
 import { reportRendererFailure } from "./shared/failure";
 import { startCrashReports } from "./shared/crash-reports";
+import { host } from "./host";
 import "./styles.css";
 
 startCrashReports();
@@ -20,7 +21,7 @@ window.addEventListener("pagehide", () => lifetime.abort(), { once: true });
 splash.stage(startupMessages.dataCheck);
 // A window reopened after startup completed appears at once: a brief splash is preferable to a delayed window.
 // A failed read is reported by the startup wait below, which reads the same state.
-void window.host.startup.get().then(state => { if (state.status === "ready") splash.reveal(); }, () => {});
+void host.startup.get().then(state => { if (state.status === "ready") splash.reveal(); }, () => {});
 
 async function boot(): Promise<void> {
   startAppearance();
@@ -33,10 +34,10 @@ async function boot(): Promise<void> {
     awaitStartup(Promise.all([
       startLanguage([]).then(keep).catch(error => console.error("Language settings could not be loaded. English is used.", error)),
       loadPreferences(),
-      startDesktopWindow(window.host.window).then(keep),
+      startDesktopWindow(host.window).then(keep),
     ]), desktopSignal),
     // The initial desktop bridge read has a deadline; backend phases remain subscribed, and the main process manages deadlines for actual work.
-    waitForRuntime(window.host.startup, lifetime.signal, state => splash.stage(startupMessages[state.stage], state.detail), desktopSignal),
+    waitForRuntime(host.startup, lifetime.signal, state => splash.stage(startupMessages[state.stage], state.detail), desktopSignal),
   ]);
   splash.stage(startupMessages.interface);
   // Page loading and frontend plugin preparation share an overall wait deadline; individual plugins have shorter preparation deadlines.

@@ -33,13 +33,14 @@ import { startupMessages } from "../shared/error-display";
 import { AfterCommit, type StartupSplash } from "./app/startup-splash";
 
 import { runtime } from "./runtime";
+import { host, hostCapabilities } from "./host";
 import { contentInput, contentScopeId } from "./features/creation/content";
 
 /** Present plugin storage failures after the home page mounts. */
 function StartupNotification() {
   const i18n = useI18n();
   useEffect(() => {
-    void window.host.startup.initialized().then(({ failures }) => {
+    void host.startup.initialized().then(({ failures }) => {
       for (const failure of failures) toast.error(i18n.text({ ...startupMessages.pluginStorageFailed, values: failure }),
         { id: `plugin-storage:${failure.id}`, duration: Infinity, closeButton: true });
     }).catch(error => console.error("Startup notifications could not be read.", error));
@@ -57,8 +58,8 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     input: contract => contentInput({ kind: "call", contractId: contract.id }),
     scope: (input, contract) => contentScopeId(input, { kind: "call", contractId: contract.id }),
   });
-  const controller = new ApplicationController({ execute: runtime.execute, session: runtime.session, onStatus: window.host.onStatus }, events, calls);
-  const stopEventStatus = window.host.onStatus(status => { if (status !== "ready") { events.disconnect(); calls.disconnect(); } });
+  const controller = new ApplicationController({ execute: runtime.execute, session: runtime.session, onStatus: host.onStatus }, events, calls);
+  const stopEventStatus = host.onStatus(status => { if (status !== "ready") { events.disconnect(); calls.disconnect(); } });
   signal.addEventListener("abort", () => { events.close(); calls.close(); stopEventStatus(); }, { once: true });
   const stopController = controller.connect({ read: false });
   signal.addEventListener("abort", stopController, { once: true });
@@ -98,19 +99,29 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     preloadFeatures(),
   ]);
   const moduleViews = new ViewRegistry(accepted);
-  const applicationServices = { platform: window.host.platform, preferences: pluginPreferences, files: rendererFiles,
-    pickDirectory: (initialPath?: string) => window.host.pickDirectory(initialPath),
+  const applicationServices = {
+    platform: host.platform,
+    capabilities: {
+      pickDirectory: hostCapabilities.pickDirectory,
+      openLocalFile: hostCapabilities.openLocalFile,
+      showLocalFile: hostCapabilities.showLocalFile,
+    },
+    preferences: pluginPreferences,
+    files: rendererFiles,
+    pickDirectory: (initialPath?: string) => host.pickDirectory(initialPath),
     pathForFile(file: File) {
-      try { return window.host.pathForFile(file) || null; }
+      try { return host.pathForFile(file) || null; }
       catch { return null; }
     },
     async openLocalFile(path: string) {
-    const error = await window.host.openLocalFile(path);
-    if (error) throw new Error(error);
-  }, async showLocalFile(path: string, directory: boolean) {
-    const error = await window.host.showLocalFile(path, directory);
-    if (error) throw new Error(error);
-  } };
+      const error = await host.openLocalFile(path);
+      if (error) throw new Error(error);
+    },
+    async showLocalFile(path: string, directory: boolean) {
+      const error = await host.showLocalFile(path, directory);
+      if (error) throw new Error(error);
+    },
+  };
   signal.throwIfAborted();
   root.render(
     <StrictMode>

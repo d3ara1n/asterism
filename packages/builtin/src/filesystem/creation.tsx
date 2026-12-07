@@ -57,7 +57,7 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
         <Input id="directory-path" maxLength={4096} spellCheck={false} autoComplete="off" disabled={loading}
           aria-invalid={!!pathError} aria-describedby={pathError ? "directory-path-error" : undefined}
           value={path} onChange={e => { setPath(e.target.value); setPathError(null); }} placeholder={pathPlaceholder(application.platform)} />
-        <Button type="button" variant="secondary" disabled={loading || browsing} onClick={() => { void browse(); }}>{i18n.formatMessage(filesystemMessages.browse)}</Button>
+        {application.capabilities?.pickDirectory !== false && <Button type="button" variant="secondary" disabled={loading || browsing} onClick={() => { void browse(); }}>{i18n.formatMessage(filesystemMessages.browse)}</Button>}
       </div>
       {pathError && <FieldError id="directory-path-error">{i18n.text(pathError)}</FieldError>}
     </Field>

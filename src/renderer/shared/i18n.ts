@@ -6,6 +6,7 @@ import { createIntl, createIntlCache, RawIntlProvider } from "react-intl";
 import { hostCatalog } from "../../shared/host-catalog";
 import { MessageFormatter, type TranslationCatalog } from "../../shared/i18n";
 import type { LanguageState, LanguageBridge } from "../../shared/language";
+import { host } from "../host";
 
 export { useI18n };
 
@@ -51,7 +52,7 @@ function publish(): void {
 
 export async function startLanguage(
   entries: readonly TranslationCatalog[],
-  bridge: LanguageBridge = window.host.language,
+  bridge: LanguageBridge = host.language,
 ): Promise<() => void> {
   catalogs = [...entries];
   // Subscribe before reading, and directly adopt the current value received.

@@ -23,6 +23,7 @@ import { PluginCallScope, SettingsBoundary } from "../plugins/scope";
 import { pluginPreferences } from "../creation/preferences";
 import { resolveCommandPage } from "./model";
 import { settingsCommands } from "./settings";
+import { host } from "../../host";
 
 interface SessionNavigation {
   sessions: AppSnapshot["sessions"];
@@ -185,7 +186,7 @@ function CommandContent({ session, ready, sessions, close }: {
 
 /** The modifier beside Space: Command on macOS, Alt elsewhere, where the system reserves the Windows/Super key.
  *  Ctrl+K stays with the focused Agent view on every platform. */
-const mac = window.host.platform === "darwin";
+const mac = host.platform === "darwin";
 export const applicationCommandsShortcut = mac ? "⌘K" : "Alt+K";
 function isApplicationChord(event: KeyboardEvent) {
   return (mac ? event.metaKey && !event.altKey : event.altKey && !event.metaKey)

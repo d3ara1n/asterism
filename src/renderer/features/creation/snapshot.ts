@@ -1,5 +1,6 @@
 import type { DropItem } from "@asterism-app/sdk/renderer";
 import type { DragKind } from "./routing";
+import { host } from "../../host";
 
 /** Only the type list can be read during hover; files take priority, followed by URLs, then plain text. */
 export function dragKinds(transfer: DataTransfer): DragKind[] {
@@ -16,7 +17,7 @@ export function snapshotDrop(transfer: DataTransfer): DropItem[] {
     for (const item of entries) {
       const file = item.getAsFile();
       if (!file) continue;
-      const path = window.host.pathForFile(file) || undefined;
+      const path = host.pathForFile(file) || undefined;
       const directory = !!path && item.webkitGetAsEntry()?.isDirectory === true;
       items.push({ kind: "file", file, name: file.name, mime: directory ? "" : file.type, directory, ...(path ? { path } : {}) });
     }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { UpdateState } from "../../../shared/updates";
+import { host } from "../../host";
 
 type Operation = "check" | "set" | "install";
 type Failure = { kind: "load" | "action"; detail: string };
@@ -17,8 +18,8 @@ function useUpdateService() {
       setState(value);
       setFailure(current => current?.kind === "load" ? null : current);
     };
-    const stop = window.host.updates.onChanged(accept);
-    void window.host.updates.get().then(accept).catch(error => {
+    const stop = host.updates.onChanged(accept);
+    void host.updates.get().then(accept).catch(error => {
       if (active) setFailure({ kind: "load", detail: String(error) });
     });
     return () => { active = false; stop(); };
@@ -45,9 +46,9 @@ function useUpdateService() {
     checking: pending.has("check") || state?.status === "checking" || state?.status === "downloading",
     saving: pending.has("set"),
     installing: pending.has("install") || state?.status === "restarting",
-    check: () => perform("check", () => window.host.updates.check()),
-    set: (value: boolean) => perform("set", () => window.host.updates.set(value)),
-    install: () => perform("install", () => window.host.updates.install()),
+    check: () => perform("check", () => host.updates.check()),
+    set: (value: boolean) => perform("set", () => host.updates.set(value)),
+    install: () => perform("install", () => host.updates.install()),
   };
 }
 

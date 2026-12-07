@@ -2,6 +2,7 @@ import type { RendererModule, RendererPlugin } from "@asterism-app/sdk/renderer"
 import { awaitStartup } from "../app/boot.ts";
 import { loadPluginStylesheet } from "./plugin-styles.ts";
 import { installPluginImportMap } from "./shared-modules.ts";
+import { pluginAssetUrl } from "./plugin-url.ts";
 import type { RendererDiagnostic, RendererOutcome } from "./plugin-outcome";
 import { pluginErrorMessage } from "../../shared/plugin-startup";
 
@@ -76,13 +77,13 @@ export async function loadPluginRenderers(entries: readonly RendererEntry[], opt
   loadStylesheet?(path: string, signal: AbortSignal): Promise<() => void>;
 } = {}):
   Promise<{ modules: RendererModule[]; outcomes: ReadonlyMap<string, RendererOutcome> }> {
-  if (!options.load) installPluginImportMap(options.importMap ?? {});
+  if (!options.load) await installPluginImportMap(options.importMap ?? {});
   const modules: RendererModule[] = [];
   const outcomes = new Map<string, RendererOutcome>();
   const available = new Set(options.available);
   const visiting: string[] = [];
   const failed = new Set<string>();
-  const load = options.load ?? (path => import(/* @vite-ignore */ `asterism-plugin://${path}`));
+  const load = options.load ?? (path => import(/* @vite-ignore */ pluginAssetUrl(path)));
   const loadStylesheet = options.loadStylesheet ?? loadPluginStylesheet;
   const visit = async (id: string): Promise<void> => {
     options.signal?.throwIfAborted();

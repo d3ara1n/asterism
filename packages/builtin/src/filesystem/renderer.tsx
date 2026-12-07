@@ -65,10 +65,10 @@ function DirectoryTreeHeader({ data }: { data: { path: string } }) {
   const { run, busy } = useSettingsAction(filesystemMessages.directoryOpenFailed, message => { toast.error(i18n.text(message)); });
   return <CardHeader summary={state.changes ? <FileTreeChanges state={state} /> : undefined} actions={<>
     <FileTreeActions store={store} state={state} />
-    <IconButton size="icon-xs" label={i18n.text(filesystemMessages.directoryOpen)} disabled={busy} aria-busy={busy}
+    {application.capabilities?.openLocalFile !== false && <IconButton size="icon-xs" label={i18n.text(filesystemMessages.directoryOpen)} disabled={busy} aria-busy={busy}
       onClick={() => { void run(() => application.openLocalFile(data.path)); }}>
       {busy ? <Spinner aria-hidden /> : <FolderOpen />}
-    </IconButton>
+    </IconButton>}
   </>} />;
 }
 
@@ -82,14 +82,14 @@ export default {
   resources: [{ kind: Directory.kind, label: filesystemMessages.directory, icon: <Folder className="size-4" />, card: appearance, referenceTargets: fileReferenceProvider(SearchDirectoryReferences),
     open: (location, context) => openDirectoryFile(directoryFileLocation(location), context),
     actions: (location, { resource, calls, application }) => [
-      { id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, async run() {
+      ...(application.capabilities?.openLocalFile !== false ? [{ id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, async run() {
         const file = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
         await application.openLocalFile(file.path);
-      } },
-      { id: "show-in-folder", label: commonMessages.showInFileManager, icon: <FolderOpen />, async run() {
+      } }] : []),
+      ...(application.capabilities?.showLocalFile !== false ? [{ id: "show-in-folder", label: commonMessages.showInFileManager, icon: <FolderOpen />, async run() {
         const file = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
         await application.showLocalFile(file.path, file.directory);
-      } },
+      } }] : []),
     ],
   }],
   cards: [cardRenderer(DirectoryView, {

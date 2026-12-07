@@ -110,7 +110,7 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
     <ItemActions>
       {group.issues.length > 0 && <Badge variant="warning"><TriangleAlert />{i18n.formatMessage(messages.issueCount, { count: group.issues.length })}</Badge>}
       <span className="type-caption tabular-nums">{i18n.formatMessage(messages.count, { count: group.skills.length })}</span>
-      {user && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(); }}><FolderOpen /></IconButton>}
+      {user && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(); }}><FolderOpen /></IconButton>}
     </ItemActions>
   </Item>;
 }
@@ -184,7 +184,7 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
     : !catalog ? <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(messages.loading)}</p>
     : !skill ? <p className="type-caption" role="status">{i18n.text(messages.skillRemoved)}</p> : null;
   return <IslandPanel title={name} description={owner}
-    action={skill && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(skill.directory); }}><FolderOpen /></IconButton>}>
+    action={skill && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(skill.directory); }}><FolderOpen /></IconButton>}>
     {status ?? (skill && <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
         <p className="type-body text-pretty select-text">{skill.description}</p>

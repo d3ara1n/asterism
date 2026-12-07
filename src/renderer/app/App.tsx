@@ -23,6 +23,7 @@ import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
 import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
 import { Window, Titlebar } from "./Window";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { WebServerIndicator } from "./WebServerIndicator";
 import { UpdatesProvider } from "../features/updates/state";
 import { ApplicationCommands, applicationCommandsShortcut } from "../features/commands/ApplicationCommands";
 import { commandsMessages } from "../messages/commands";
@@ -269,6 +270,10 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <UpdateIndicator onSettings={() => {
       go("settings");
       setSettingsTarget({ category: "about", sequence: ++navigation.current });
+    }} />
+    <WebServerIndicator onSettings={() => {
+      go("settings");
+      setSettingsTarget({ category: "general", sequence: ++navigation.current });
     }} />
     <span className="h-4 w-px shrink-0 bg-border" />
     <span className="window-session-title">{inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle}</span>

@@ -18,6 +18,7 @@ import { useUpdates } from "../updates/state";
 import { UpdateAction, UpdateStatus, UpdateVersions } from "../updates/controls";
 import { Row } from "@asterism-app/ui/settings-layout";
 import { UserFeedbackRow } from "./UserFeedbackRow";
+import { host, hostCapabilities } from "../../host";
 
 /** About page: the application identity card (icon, name, version) presents update state, with secondary information in compact rows afterward. */
 export function AboutSettings() {
@@ -29,31 +30,41 @@ export function AboutSettings() {
       <p className="type-page mt-3">{i18n.formatMessage(appMessages.appName)}</p>
       <p className="type-caption mt-1">{i18n.text(settingsMessages.aboutSummary)}</p>
     </header>
-    <UpdatePanel />
+    {hostCapabilities.updates && <UpdatePanel />}
     <ItemGroup className="surface-group mt-6">
-      <ChannelRow />
-      <ItemSeparator />
+      {hostCapabilities.updates && <>
+        <ChannelRow />
+        <ItemSeparator />
+      </>}
       <Row label={i18n.text(settingsMessages.aboutIdentity)}>
         <code className="type-code select-all text-xs text-muted-foreground">{applicationId}</code>
         <CopyIdentity />
       </Row>
-      <ItemSeparator />
-      <CrashReportsRows />
-      <ItemSeparator />
-      <UserFeedbackRow />
-      <ItemSeparator />
-      <Row label={i18n.text(settingsMessages.aboutLogs)}>
-        <Button size="sm" variant="outline" onClick={() => void window.host.openLogs().then(error => { if (error) console.error(`Log folder could not be opened: ${error}`); })}>
-          {i18n.text(settingsMessages.aboutOpenLogs)}</Button>
-      </Row>
-      <ItemSeparator />
-      <Row label={i18n.text(settingsMessages.aboutRecoveryPoints)} hint={i18n.text(settingsMessages.aboutRecoveryPointsHint)}>
-        <Button size="sm" variant="outline" onClick={() => void window.host.openRecoveryPoints().then(
-          error => { if (error) { console.error(`Recovery points folder could not be opened: ${error}`); toast.error(error); } },
-          error => { console.error("Recovery points folder could not be opened.", error); toast.error(error instanceof Error ? error.message : String(error)); },
-        )}>
-          {i18n.text(settingsMessages.aboutOpenRecoveryPoints)}</Button>
-      </Row>
+      {hostCapabilities.crashReports && <>
+        <ItemSeparator />
+        <CrashReportsRows />
+      </>}
+      {hostCapabilities.userFeedback && <>
+        <ItemSeparator />
+        <UserFeedbackRow />
+      </>}
+      {hostCapabilities.openLogs && <>
+        <ItemSeparator />
+        <Row label={i18n.text(settingsMessages.aboutLogs)}>
+          <Button size="sm" variant="outline" onClick={() => void host.openLogs().then(error => { if (error) console.error(`Log folder could not be opened: ${error}`); })}>
+            {i18n.text(settingsMessages.aboutOpenLogs)}</Button>
+        </Row>
+      </>}
+      {hostCapabilities.openRecoveryPoints && <>
+        <ItemSeparator />
+        <Row label={i18n.text(settingsMessages.aboutRecoveryPoints)} hint={i18n.text(settingsMessages.aboutRecoveryPointsHint)}>
+          <Button size="sm" variant="outline" onClick={() => void host.openRecoveryPoints().then(
+            error => { if (error) { console.error(`Recovery points folder could not be opened: ${error}`); toast.error(error); } },
+            error => { console.error("Recovery points folder could not be opened.", error); toast.error(error instanceof Error ? error.message : String(error)); },
+          )}>
+            {i18n.text(settingsMessages.aboutOpenRecoveryPoints)}</Button>
+        </Row>
+      </>}
     </ItemGroup>
     <ItemGroup className="surface-group mt-6" aria-label={i18n.text(settingsMessages.aboutDeveloper)}>
       <DeveloperRow />
@@ -117,12 +128,12 @@ function CrashReportsRows() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     let mounted = true;
-    void window.host.crashReports.get().then(value => { if (mounted) setState(value); }, error => console.error("Crash reporting preference could not be loaded.", error));
+    void host.crashReports.get().then(value => { if (mounted) setState(value); }, error => console.error("Crash reporting preference could not be loaded.", error));
     return () => { mounted = false; };
   }, []);
   const change = async (change: CrashReportsChange) => {
     setSaving(true);
-    try { setState(await window.host.crashReports.set(change)); }
+    try { setState(await host.crashReports.set(change)); }
     catch (error) {
       console.error("Crash reporting preference could not be saved.", error);
       toast.error(i18n.text(settingsMessages.crashReportsSaveFailed));

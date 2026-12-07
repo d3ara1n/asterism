@@ -10,6 +10,7 @@ import type { PluginConfigurationResult } from "../shared/plugin-configuration.t
 import type { SessionResult } from "../shared/session.ts";
 import type { TelemetryResult } from "../shared/telemetry.ts";
 import { TelemetryError } from "../telemetry/service.ts";
+import type { ContentTransferService } from "./content-transfer.ts";
 import { sessionPluginError } from "./plugin-errors.ts";
 import type { SessionWatchOwner } from "./sessions.ts";
 import { ApplicationError, type ApplicationService } from "./service.ts";
@@ -59,8 +60,8 @@ export function servePluginConfiguration(service: ApplicationService, command: u
   }
 }
 
-export async function serveContent(service: ApplicationService, command: unknown): Promise<ContentResult> {
-  try { return { ok: true, reply: await service.content.execute(command) }; }
+export async function serveContent(service: ApplicationService, command: unknown, content: ContentTransferService = service.content): Promise<ContentResult> {
+  try { return { ok: true, reply: await content.execute(command) }; }
   catch (error) {
     const known = error instanceof PluginApiError || error instanceof SessionError;
     if (!known) console.error("Content transfer failed.", error);
@@ -78,13 +79,13 @@ export function serveTelemetry(service: ApplicationService, command: unknown): T
 }
 
 /** Dispatch direct requests by service name; unknown services are invalid requests. */
-export async function serve(service: ApplicationService, name: ConnectionService, command: unknown, watchOwner?: SessionWatchOwner): Promise<ConnectionServices[ConnectionService]["result"]> {
+export async function serve(service: ApplicationService, name: ConnectionService, command: unknown, watchOwner?: SessionWatchOwner, content?: ContentTransferService): Promise<ConnectionServices[ConnectionService]["result"]> {
   switch (name) {
     case "workspace": return serveWorkspace(service, command);
     case "session": return serveSession(service, command, watchOwner);
     case "configuration": return serveConfiguration(service, command);
     case "plugin-configuration": return servePluginConfiguration(service, command);
-    case "content": return serveContent(service, command);
+    case "content": return serveContent(service, command, content);
     case "telemetry": return serveTelemetry(service, command);
     default: return { ok: false, error: { code: "invalid_request", message: "Unknown runtime service." } };
   }

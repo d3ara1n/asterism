@@ -7,6 +7,7 @@ import type { SessionChanged } from "../shared/session.ts";
 import type { ChannelRegistry, OpenedChannel } from "../plugins/channels.ts";
 import { EventPeer } from "./event-peer.ts";
 import { CallPeer } from "./call-peer.ts";
+import { ContentTransferService } from "./content-transfer.ts";
 import { serve } from "./dispatch.ts";
 import type { ApplicationService } from "./service.ts";
 
@@ -58,6 +59,7 @@ export class RendererConnection {
   private readonly events: EventPeer;
   private readonly calls: CallPeer;
   private readonly channels: ChannelPeer;
+  private readonly content: ContentTransferService;
   private closed = false;
   private readonly watchOwner = { active: true };
   constructor(private readonly service: ApplicationService, private readonly port: ConnectionPort<RendererFrame, RuntimeFrame>,
@@ -65,6 +67,7 @@ export class RendererConnection {
     this.events = new EventPeer(service.sessions.events, frame => this.send({ kind: "events", frame }));
     this.calls = new CallPeer(service.sessions.calls, frame => this.send({ kind: "calls", frame }));
     this.channels = new ChannelPeer(service.sessions.channels, frame => this.send(frame));
+    this.content = new ContentTransferService(service.sessions);
     port.onMessage(frame => this.receive(frame));
   }
   send(frame: RuntimeFrame) {
@@ -79,7 +82,7 @@ export class RendererConnection {
     if (frame.kind === "request") {
       const { id, service } = frame;
       if (typeof id !== "number" || !connectionServices.includes(service as never)) return;
-      void serve(this.service, service as never, frame.command, this.watchOwner).then(result => this.send({ kind: "response", id, result }));
+      void serve(this.service, service as never, frame.command, this.watchOwner, this.content).then(result => this.send({ kind: "response", id, result }));
       return;
     }
     if (frame.kind === "events") { const parsed = eventControlSchema.safeParse(frame.control); if (parsed.success) this.events.receive(parsed.data); return; }
@@ -92,7 +95,7 @@ export class RendererConnection {
     this.watchOwner.active = false;
     this.service.sessions.releaseWatches(this.watchOwner);
     this.events.close(); this.calls.close(); this.channels.close();
-    void this.service.content.execute({ type: "reset" }).catch(() => {});
+    void this.content.close().catch(() => {});
     try { this.port.close(); } catch { /* The port is closed. */ }
     this.onClosed();
   }

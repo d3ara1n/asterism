@@ -84,6 +84,12 @@ export function useRendererSettings(): RendererSettingsNavigation { return requi
 /** Application-wide frontend capabilities shared by plugin interfaces. */
 export interface RendererApplicationServices {
   readonly platform: "darwin" | "win32" | "linux";
+  /** Optional host shell capability flags; omitted fields default to available for backward compatibility. */
+  readonly capabilities?: {
+    readonly pickDirectory?: boolean;
+    readonly openLocalFile?: boolean;
+    readonly showLocalFile?: boolean;
+  };
   preferences(pluginId: string): import("./renderer-creation.ts").RendererPreferences;
   pickDirectory(initialPath?: string): Promise<string | null>;
   /** Resolve a native File from a drop or picker without reading its contents. Null when a local path is unavailable. */

@@ -1,3 +1,5 @@
+import { pluginAssetUrl } from "./plugin-url.ts";
+
 interface Stylesheet {
   link: HTMLLinkElement;
   ready: Promise<void>;
@@ -17,7 +19,7 @@ export function loadPluginStylesheet(path: string, signal: AbortSignal): Promise
     stylesheet = { link, ready, references: 0 };
     stylesheets.set(path, stylesheet);
     link.rel = "stylesheet";
-    link.href = `asterism-plugin://${path}`;
+    link.href = pluginAssetUrl(path);
     document.head.append(link);
   }
   const record = stylesheet;

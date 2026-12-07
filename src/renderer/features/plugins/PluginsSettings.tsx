@@ -32,6 +32,7 @@ import { usePluginSettingsRegistry } from "../../modules/settings";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
+import { host, hostCapabilities } from "../../host";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, useIslandCancel } from "../../shared/weave/Screen";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
@@ -92,7 +93,7 @@ export function usePlugins(active: boolean) {
   useEffect(() => { if (active) void read(); }, [active, read]);
   const add = async (): Promise<UiText | null> => {
     try {
-      const path = await window.host.pickDirectory();
+      const path = await host.pickDirectory();
       return path ? await run({ type: "plugin.add", path }) : null;
     } catch { return messages.operationFailed; }
   };
@@ -202,7 +203,7 @@ function RestartBanner({ count }: { count: number }) {
   return <div role="status" className="surface-group flex items-center gap-3 py-2.5 pr-2.5 pl-4">
     <RotateCw className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
     <p className="type-body min-w-0 flex-1">{count ? i18n.formatMessage(messages.pendingChanges, { count }) : i18n.text(messages.restartHint)}</p>
-    <Button size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>{restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}</Button>
+    {hostCapabilities.restart && <Button size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>{restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}</Button>}
   </div>;
 }
 
@@ -220,7 +221,7 @@ function AddPluginMenu({ onNpm, onError }: { onNpm(origin: HTMLElement | null): 
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-64">
       <DropdownMenuItem disabled={npmPending} onSelect={() => onNpm(trigger.current)}><Package />{option(messages.addNpm, messages.addNpmHint)}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>
+      {hostCapabilities.pickDirectory && <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
@@ -285,7 +286,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
     void islands.installer({ source: entry.source, name: entry.origin.name }, origin);
     void act({ type: "plugin.npm.preview", spec: `${entry.origin.name}@latest`, targetSource: entry.source });
   };
-  const reveal = (path: string) => window.host.showLocalFile(path, true)
+  const reveal = (path: string) => host.showLocalFile(path, true)
     .then(failure => { if (failure) toast.error(failure); }, () => { toast.error(i18n.text(messages.operationFailed)); });
   const openOwnPage = async (key: string) => { if (await islands.island.close()) openPage(key); };
   const removeHint = entry.origin.kind === "bundled" ? messages.removeBundledHint : entry.origin.kind === "npm" ? messages.removeNpmHint : messages.removeHint;
@@ -316,9 +317,9 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
       {view.change && <div className="flex items-center gap-3 rounded-lg bg-muted/60 py-2 pr-2 pl-3">
         <p className="type-caption min-w-0 flex-1">{i18n.text(messages.restartHint)}</p>
-        <Button variant="outline" size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>
+        {hostCapabilities.restart && <Button variant="outline" size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>
           {restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}
-        </Button>
+        </Button>}
       </div>}
 
       {diagnostics.length > 0 && <Alert variant={view.condition === "interfacePartial" ? "default" : "destructive"}>
@@ -348,7 +349,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
             {entry.origin.kind === "bundled" ? i18n.text(messages.includedWithApp)
               : entry.origin.kind === "npm" ? <><span className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{entry.origin.name}</span><Badge variant="outline" className="font-normal">npm</Badge></>
               : <><span className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{entry.origin.path}</span>
-                <IconButton size="icon-xs" label={i18n.text(commonMessages.showInFileManager)} onClick={() => { if (entry.origin.kind === "path") void reveal(entry.origin.path); }}><FolderOpen /></IconButton></>}
+                {hostCapabilities.showLocalFile && <IconButton size="icon-xs" label={i18n.text(commonMessages.showInFileManager)} onClick={() => { if (entry.origin.kind === "path") void reveal(entry.origin.path); }}><FolderOpen /></IconButton>}</>}
           </dd>
           {version && <><dt className="type-label">{i18n.text(messages.version)}</dt><dd className="text-sm tabular-nums select-text">{version}</dd></>}
           {running && <><dt className="type-label">{i18n.text(messages.runningVersion)}</dt><dd className="text-sm tabular-nums select-text">{running}</dd></>}

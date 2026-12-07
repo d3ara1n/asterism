@@ -3,6 +3,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { startupMessages } from "../../shared/error-display";
 import type { RecoveryPoint } from "../../shared/recovery";
 import { useI18n } from "../shared/i18n";
+import { host } from "../host";
 import { FailureScreen, type FailureAction } from "./FailureScreen";
 import type { StartupFailure } from "./StartupScreen";
 
@@ -18,15 +19,15 @@ export function DataRecoveryScreen({ failure }: { failure: StartupFailure }) {
   const [current, setCurrent] = useState(failure);
   const [busy, setBusy] = useState(false);
   const [pointError, setPointError] = useState<string | null>(null);
-  useEffect(() => window.host.startup.onChanged(state => {
+  useEffect(() => host.startup.onChanged(state => {
     if (state.status === "failed" && state.reason === "data") setCurrent(state);
   }), []);
   const recovery = current.recovery;
   const actions: FailureAction[] = [
-    { label: i18n.text(startupMessages.retryMigration), run: () => window.host.startup.recover({ kind: "retry" }) },
-    { label: i18n.text(startupMessages.startFresh), run: () => window.host.startup.recover({ kind: "fresh" }) },
-    { label: i18n.text(startupMessages.openData), run: () => window.host.startup.openDataDirectory() },
-    { label: i18n.text(startupMessages.openLogs), run: () => window.host.openLogs() },
+    { label: i18n.text(startupMessages.retryMigration), run: () => host.startup.recover({ kind: "retry" }) },
+    { label: i18n.text(startupMessages.startFresh), run: () => host.startup.recover({ kind: "fresh" }) },
+    { label: i18n.text(startupMessages.openData), run: () => host.startup.openDataDirectory() },
+    { label: i18n.text(startupMessages.openLogs), run: () => host.openLogs() },
   ];
   const run = async (work: () => Promise<string | void>) => {
     if (busy) return;
@@ -54,11 +55,11 @@ export function DataRecoveryScreen({ failure }: { failure: StartupFailure }) {
           </div>
           <div className="flex shrink-0 gap-2">
             <Button size="sm" variant="outline" disabled={busy}
-              onClick={() => { void run(() => window.host.startup.openRecoveryPoint(point.id)); }}>
+              onClick={() => { void run(() => host.startup.openRecoveryPoint(point.id)); }}>
               {i18n.text(startupMessages.openRecoveryPoint)}
             </Button>
             <Button size="sm" variant="outline" disabled={busy}
-              onClick={() => { void run(() => window.host.startup.recover({ kind: "restore", point: point.id })); }}>
+              onClick={() => { void run(() => host.startup.recover({ kind: "restore", point: point.id })); }}>
               {i18n.text(startupMessages.restorePoint)}
             </Button>
           </div>

@@ -11,6 +11,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { cn } from "@asterism-app/ui/utils";
 import type { CardSize } from "../../../shared/workbench";
 import { ObjectSurface } from "./ObjectSurface";
+import { host } from "../../host";
 
 /** Card drag handle selector; the canvas recognizes only this, and card content is unaware of dragging. */
 export const cardDragHandle = ".card-drag-handle";
@@ -35,7 +36,7 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
     // React Flow handles wheel during native bubbling; React onWheel runs after the canvas. Intercept wheel events only in the content area.
     const onWheel = (event: WheelEvent) => {
       if (!(event.target instanceof Element) || !event.target.closest("[data-object-content]")) return;
-      const zoom = event.ctrlKey || (window.host.platform === "darwin" && event.metaKey);
+      const zoom = event.ctrlKey || (host.platform === "darwin" && event.metaKey);
       // Preserve the browser's default behavior for ordinary scrolling; events already consumed by internal components are not passed to the canvas.
       if (!zoom || event.defaultPrevented) event.stopPropagation();
     };

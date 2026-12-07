@@ -13,6 +13,7 @@ import { useI18n } from "../../shared/i18n";
 import { useConfigurationAction, useSettingsConfiguration } from "../configuration/state";
 import { ConfigurationActionError, ReadStatus } from "../configuration/forms";
 import { resolveSessionEntry, sessionEntryKey } from "../home/entries";
+import { host } from "../../host";
 
 /** Language preference owned by main; it reads and saves independently of the shared configuration. */
 function useLanguagePreference() {
@@ -23,13 +24,13 @@ function useLanguagePreference() {
   useEffect(() => {
     let active = true;
     const accept = (value: LanguageState) => { if (active) { setState(value); setReadError(null); } };
-    const stop = window.host.language.onChanged(accept);
-    void window.host.language.get().then(accept).catch(() => { if (active) setReadError(settingsMessages.languageLoadFailed); });
+    const stop = host.language.onChanged(accept);
+    void host.language.get().then(accept).catch(() => { if (active) setReadError(settingsMessages.languageLoadFailed); });
     return () => { active = false; stop(); };
   }, [attempt]);
   return {
     state, readError, busy, error,
-    set: (preference: string) => void run(async () => { setState(await window.host.language.set(preference)); setReadError(null); }),
+    set: (preference: string) => void run(async () => { setState(await host.language.set(preference)); setReadError(null); }),
     retry: () => { setReadError(null); setAttempt(value => value + 1); },
   };
 }

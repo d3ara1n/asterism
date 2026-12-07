@@ -10,6 +10,7 @@ import { startupStageSchema, type StartupBridge } from "./startup.ts";
 import type { UpdatesBridge } from "./updates.ts";
 import type { CrashReportsBridge } from "./crash-reports.ts";
 import type { NetworkBridge } from "./network.ts";
+import type { WebServerBridge } from "./web-server.ts";
 import type { RendererFailure } from "./renderer-failure.ts";
 import { pluginDiagnosticSchema } from "./plugin-startup.ts";
 
@@ -126,6 +127,7 @@ export interface DesktopBridge {
   crashReports: CrashReportsBridge;
   sendUserFeedback(message: string, contactEmail?: string): Promise<void>;
   network: NetworkBridge;
+  webServer: WebServerBridge;
   language: LanguageBridge;
   appearance: AppearanceBridge;
   /** Controlled preference container: only keys with host-defined prefixes within preferences can be read or written. */

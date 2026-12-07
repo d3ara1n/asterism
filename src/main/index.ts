@@ -31,6 +31,7 @@ import { closeApplicationLog, initializeApplicationLog, recordRendererFailure } 
 import { rendererFailureChannel, rendererFailureSchema } from "../shared/renderer-failure.ts";
 import { ApplicationUpdates } from "./updates.ts";
 import { ApplicationNetwork } from "./network.ts";
+import { ApplicationWebServer } from "./web-server.ts";
 import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "../shared/startup.ts";
 import { recoveryActionSchema } from "../shared/recovery.ts";
 import { appearanceChangedChannel } from "../shared/theme.ts";
@@ -50,6 +51,7 @@ let publishDesktopWindow: (() => void) | null = null;
 let unsavedTitles: string[] = [];
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
+let webServer: ApplicationWebServer | null = null;
 let notificationsDelivered = false;
 let recoveryPending = false;
 /** Reconnect appearance, language, and update settings if host storage becomes ready after the window appears. */
@@ -59,6 +61,7 @@ let trustedURL: string | null = null;
 const crashReports = new CrashReports();
 const runtime = new RuntimeHost(status => {
   if (window && !window.isDestroyed()) window.webContents.send(statusChannel, status);
+  webServer?.onRuntimeStatus(status);
   if (status === "ready") startup.publish({ status: "ready" });
   else if (status === "unavailable" && startup.state.status === "ready")
     startup.publish({ status: "failed", reason: "runtime", detail: "The task runtime has stopped." });
@@ -102,7 +105,7 @@ function requestQuit(restart = false, installUpdate = false): Promise<boolean> {
       })) return false;
     }
     quitting = true;
-    await Promise.all([startup.stop(), runtime.stop()]);
+    await Promise.all([startup.stop(), webServer?.stop(), runtime.stop()]);
     console.info(`Application exit cleanup completed. elapsedMs=${Math.round(performance.now() - started)}`);
     quitAllowed = true;
     if (installUpdate && updates) {
@@ -325,6 +328,7 @@ function createWindow(): void {
   const stopLanguage = serveLanguage(current, trusted, refreshTrayMenu);
   let stopUpdates = () => {};
   let stopNetwork = () => {};
+  let stopWebServer = () => {};
   // Reapply settings and notify loaded pages if host storage becomes ready after the window appears.
   connectSettings = () => {
     if (current.isDestroyed()) return;
@@ -332,6 +336,8 @@ function createWindow(): void {
     stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
     stopNetwork();
     stopNetwork = network?.serve(current, trusted) ?? (() => {});
+    stopWebServer();
+    stopWebServer = webServer?.serve(current, trusted) ?? (() => {});
     applyThemeSource();
     refreshAppearance();
     current.webContents.send(appearanceChangedChannel, readAppearance());
@@ -339,6 +345,7 @@ function createWindow(): void {
   };
   stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
   stopNetwork = network?.serve(current, trusted) ?? (() => {});
+  stopWebServer = webServer?.serve(current, trusted) ?? (() => {});
   current.webContents.on("render-process-gone", (_event, details) => {
     unsavedTitles = [];
     closeConnection();
@@ -412,7 +419,7 @@ function createWindow(): void {
     connectSettings = null;
     closeConnection();
     window = null; ipcMain.removeHandler(pickDirectoryChannel); ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
-    stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopCrashReports();
+    stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopWebServer(); stopCrashReports();
     stopUserFeedback();
   });
   const loading = current.loadURL(developmentURL ?? applicationRendererUrl);
@@ -462,6 +469,12 @@ const startup = new StartupCoordinator({
     enableSettings();
     refreshTrayMenu();
     network = new ApplicationNetwork();
+    webServer = new ApplicationWebServer({
+      rendererRoot: resolve(here, "../renderer"),
+      developmentUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined,
+      runtime,
+    });
+    if (runtime.ready) webServer.onRuntimeStatus("ready");
     try { updates = new ApplicationUpdates(); } catch (error) { console.error("Update settings could not be opened.", error); }
     connectSettings?.();
   },

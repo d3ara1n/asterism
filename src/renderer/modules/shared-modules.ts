@@ -11,6 +11,7 @@ import * as sdkContracts from "@asterism-app/sdk/contracts";
 import * as sdkRenderer from "@asterism-app/sdk/renderer";
 import uiModules from "virtual:asterism/shared-ui";
 import { hostModules } from "../../shared/host-modules.ts";
+import { pluginAssetUrl, webPluginBasePath } from "./plugin-url.ts";
 
 const fixed: Record<string, Record<string, unknown>> = {
   react: React, "react/jsx-runtime": ReactJsx, "react-dom": ReactDom, "react-dom/client": ReactDomClient,
@@ -24,13 +25,28 @@ export const hostRendererModules: Record<string, Record<string, unknown>> = { ..
 
 let installed = false;
 /** Install one complete map before plugin linking. The nonce authorizes this map, not arbitrary inline application scripts. */
-export function installPluginImportMap(publicModules: Readonly<Record<string, string>>): void {
+export async function installPluginImportMap(publicModules: Readonly<Record<string, string>>): Promise<void> {
   if (installed) throw new Error("The plugin import map is already installed for this page.");
   (globalThis as Record<string, unknown>).__asterismRendererModules = hostRendererModules;
-  const imports: Record<string, string> = { ...publicModules };
+  // In Web mode the HTTP server pre-injects the import map before module scripts execute (required by Firefox/Safari).
+  if (document.querySelector('script[type="importmap"][data-asterism-importmap]')) {
+    const exportsBySpecifier = Object.fromEntries(
+      Object.entries(hostRendererModules).map(([specifier, exports]) => [specifier, Object.keys(exports)]),
+    );
+    const response = await fetch(`${webPluginBasePath}host-exports`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(exportsBySpecifier),
+    });
+    if (!response.ok) throw new Error(`Host module exports could not be registered (${response.status}).`);
+    installed = true;
+    return;
+  }
+  const imports: Record<string, string> = {};
+  for (const [specifier, target] of Object.entries(publicModules)) imports[specifier] = pluginAssetUrl(target);
   for (const [specifier, exports] of Object.entries(hostRendererModules)) {
     const query = new URLSearchParams({ exports: JSON.stringify(Object.keys(exports)) });
-    imports[specifier] = `asterism-plugin://host/${encodeURIComponent(specifier)}?${query}`;
+    imports[specifier] = pluginAssetUrl(`host/${encodeURIComponent(specifier)}?${query}`);
   }
   const map = document.createElement("script");
   map.type = "importmap";

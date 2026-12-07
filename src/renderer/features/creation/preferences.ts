@@ -1,5 +1,6 @@
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { RendererPreferences } from "@asterism-app/sdk/renderer";
+import { host } from "../../host";
 
 /**
  * Renderer cache of the controlled preferences container: read once at startup; writes update the cache before saving through the bridge.
@@ -9,7 +10,7 @@ let cache: Record<string, Json> = {};
 let loaded: Promise<void> | null = null;
 
 export function loadPreferences(): Promise<void> {
-  loaded ??= window.host.preferences.read().then(value => { cache = { ...value }; }).catch(() => {});
+  loaded ??= host.preferences.read().then(value => { cache = { ...value }; }).catch(() => {});
   return loaded;
 }
 export function readPreference(key: string): Json | null {
@@ -17,7 +18,7 @@ export function readPreference(key: string): Json | null {
 }
 export function writePreference(key: string, value: Json | null): void {
   if (value === null) delete cache[key]; else cache[key] = value;
-  void window.host.preferences.write(key, value);
+  void host.preferences.write(key, value);
 }
 
 /** Plugin preferences facade: keys are restricted to `plugin/<pluginId>/`; reads validate against the caller's schema, treating invalid values as unset. */
