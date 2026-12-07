@@ -18,7 +18,7 @@ export function snapshotDrop(transfer: DataTransfer): DropItem[] {
       const file = item.getAsFile();
       if (!file) continue;
       const path = host.pathForFile(file) || undefined;
-      const directory = !!path && item.webkitGetAsEntry()?.isDirectory === true;
+      const directory = item.webkitGetAsEntry()?.isDirectory === true;
       items.push({ kind: "file", file, name: file.name, mime: directory ? "" : file.type, directory, ...(path ? { path } : {}) });
     }
     return items;

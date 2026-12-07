@@ -1,3 +1,4 @@
+import { clientUuid } from "./client-uuid.ts";
 import { type EventContract, type EventEnvelope, type EventHandler, type EventSubscriber,
   type EventSubscribeOptions, type EventSubscription, type Json, type SubscriptionEnd } from "@asterism-app/sdk/contracts";
 import { deepFreeze } from "./immutable.ts";
@@ -21,7 +22,7 @@ export class EventClient implements EventSubscriber {
     });
   }
   subscribe<I, D extends Json>(contract: EventContract<I, D>, options: EventSubscribeOptions, handler: EventHandler<NoInfer<D>>): EventSubscription {
-    const id = crypto.randomUUID();
+    const id = clientUuid();
     let notifyClose = true;
     const queue = new EventQueue<EventEnvelope>({ latest: options.delivery === "latest",
       consume: (event, signal) => handler(event as EventEnvelope<D>, { signal }),

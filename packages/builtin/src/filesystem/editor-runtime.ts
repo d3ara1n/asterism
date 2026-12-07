@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { stat } from "node:fs/promises";
 import { implementCall, PluginApiError } from "@asterism-app/sdk/runtime";
 import type { z } from "zod";
@@ -16,7 +17,8 @@ export const editorCalls = [
     try {
       const selected = await withinDirectory(Directory.stateSchema.parse(snapshot.data).path, path || ".");
       signal.throwIfAborted();
-      return { path: selected, directory: (await stat(selected)).isDirectory() };
+      const info = await stat(selected);
+      return { path: selected, directory: info.isDirectory(), ...(info.isFile() ? { filename: basename(path) } : {}) };
     } catch (error) { signal.throwIfAborted(); return fileFailure(error); }
   }),
   implementCall(ReadDirectoryFile, async ({ path }, { object, signal }): Promise<z.infer<typeof ReadDirectoryFile.output>> => {

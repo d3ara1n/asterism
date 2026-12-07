@@ -3,6 +3,7 @@ import { builtin } from "@asterism-app/builtin-api/contracts";
 
 export const mediaMessages = builtin.messages("en", defineMessages({
   save: { id: "media.file.save", defaultMessage: "Save file" },
+  folderDrop: { id: "media.file.folderDrop", defaultMessage: "Choose files inside the folder to attach them." },
   saveAs: { id: "media.file.saveAs", defaultMessage: "Save as…" },
   saved: { id: "media.file.saved", defaultMessage: "Saved {name}" },
   preview: { id: "media.image.preview", defaultMessage: "Preview image" },

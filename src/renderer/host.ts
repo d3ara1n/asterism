@@ -1,3 +1,4 @@
+import { clientUuid } from "../shared/client-uuid.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { applicationVersion } from "../shared/application";
 import type { DesktopBridge, RuntimeStatus } from "../shared/contracts";
@@ -17,10 +18,8 @@ if (typeof document !== "undefined") {
 /** Feature capabilities exposed by the active host shell; Web sessions keep desktop-only OS actions hidden or degraded. */
 export const hostCapabilities = {
   desktop: isDesktopHost,
-  pickDirectory: isDesktopHost,
   openLocalFile: isDesktopHost,
   showLocalFile: isDesktopHost,
-  pathForFile: isDesktopHost,
   oauth: isDesktopHost,
   network: isDesktopHost,
   webServer: isDesktopHost,
@@ -193,12 +192,11 @@ function createWebHostBridge(): DesktopBridge {
         return () => { windowListeners.delete(listener); };
       },
     },
-    async pickDirectory() { return null; },
     async openLocalFile() { return "Opening local files is only available in the desktop application."; },
     async showLocalFile() { return "Showing local files is only available in the desktop application."; },
     async saveFile(command) {
       if (command.type === "begin") {
-        const id = crypto.randomUUID();
+        const id = clientUuid();
         fileSaves.set(id, { filename: command.filename, chunks: [] });
         return { kind: "opened", id };
       }

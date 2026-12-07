@@ -1,4 +1,12 @@
 {
+  "common.actions.saveFileAs": "另存为…",
+  "creation.directory.chooseDirectory": "选择文件夹",
+  "creation.directory.hostDirectoryHint": "浏览运行 Asterism 的计算机上的文件夹。",
+  "creation.directory.parentDirectory": "上级文件夹",
+  "creation.directory.directoryPath": "文件夹路径",
+  "creation.directory.goToDirectory": "前往",
+  "creation.directory.noSubdirectories": "没有子文件夹",
+  "creation.directory.selectDirectory": "使用此文件夹",
   "objects.disposal.loading": "正在检查资源警告…",
   "objects.disposal.failed": "无法获取资源警告",
   "objects.disposal.continue": "仍要继续",

@@ -1,4 +1,5 @@
 import { PluginApiError } from "@asterism-app/sdk/runtime";
+import { listHostDirectories } from "./directory-browser.ts";
 
 import { ConfigurationError } from "../configuration/errors.ts";
 import { SessionError } from "../session/tree.ts";
@@ -81,6 +82,7 @@ export function serveTelemetry(service: ApplicationService, command: unknown): T
 /** Dispatch direct requests by service name; unknown services are invalid requests. */
 export async function serve(service: ApplicationService, name: ConnectionService, command: unknown, watchOwner?: SessionWatchOwner, content?: ContentTransferService): Promise<ConnectionServices[ConnectionService]["result"]> {
   switch (name) {
+    case "directories": return listHostDirectories(command);
     case "workspace": return serveWorkspace(service, command);
     case "session": return serveSession(service, command, watchOwner);
     case "configuration": return serveConfiguration(service, command);

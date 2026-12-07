@@ -4,7 +4,7 @@ import {
   type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
-import { AppWindow, LocateFixed } from "lucide-react";
+import { AppWindow, ExternalLink, FileDown, FolderOpen, LocateFixed } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -139,6 +139,15 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
       const { ref: resource } = read.resource;
       const descriptor = registry.resource(resource.kind);
       const actions = [...(descriptor.actions?.(location, { resource, calls, application }) ?? [])];
+      if (descriptor.locationFiles) {
+        const { file, hostPath } = await descriptor.locationFiles(location, { resource, calls });
+        if (file) actions.push({ id: "save-file", label: commonMessages.saveFileAs, icon: <FileDown />,
+          run: () => application.files.save(file.filename, application.files.open(file.ref)) });
+        if (hostPath && !hostPath.directory && application.capabilities?.openLocalFile !== false)
+          actions.push({ id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, run: () => application.openLocalFile(hostPath.path) });
+        if (hostPath && application.capabilities?.showLocalFile !== false)
+          actions.push({ id: "show-in-folder", label: commonMessages.showInFileManager, icon: <FolderOpen />, run: () => application.showLocalFile(hostPath.path, hostPath.directory) });
+      }
       if (location === "") actions.unshift({ id: "open", label: objectsMessages.locateResource, icon: <LocateFixed />, run: () => navigation.locate(target) });
       else if (descriptor.open) actions.unshift({ id: "open", label: commonMessages.openInApp, icon: <AppWindow />,
         run: activation => navigation.open(target, location, { ...options, ...activation }) });

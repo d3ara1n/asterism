@@ -34,6 +34,7 @@ export const commonMessages = pluginNamespace("asterism.host").messages("en", de
     defaultMessage: "Send message",
   },
   openInApp: { id: "common.actions.openInApp", defaultMessage: "Open in Asterism" },
+  saveFileAs: { id: "common.actions.saveFileAs", defaultMessage: "Save as…" },
   openWithSystem: { id: "common.actions.openWithSystem", defaultMessage: "Open with system app" },
   showInFileManager: { id: "common.actions.showInFileManager", defaultMessage: "Show in file manager" },
   noLocationActions: { id: "common.actions.noLocationActions", defaultMessage: "No actions available" },

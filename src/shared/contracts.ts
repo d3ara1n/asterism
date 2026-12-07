@@ -52,7 +52,6 @@ export type PluginEntry = z.infer<typeof pluginEntrySchema>;
 
 export const systemResumeMessage = "system.resume";
 export const statusChannel = coreChannel("runtime-status");
-export const pickDirectoryChannel = coreChannel("pick-directory");
 export const openLocalFileChannel = coreChannel("open-local-file");
 export const showLocalFileChannel = coreChannel("show-local-file");
 export const openLogsChannel = coreChannel("open-logs");
@@ -134,8 +133,6 @@ export interface DesktopBridge {
   preferences: { read(): Promise<Record<string, Json>>; write(key: string, value: Json | null): Promise<boolean> };
   window: DesktopWindowBridge;
   readonly platform: DesktopPlatform;
-  /** System directory picker; starts at an existing absolute directory or the user's home. Returns null on cancellation. */
-  pickDirectory(initialPath?: string): Promise<string | null>;
   /** Open user-clicked local files with system-associated apps; return error text on failure. */
   openLocalFile(path: string): Promise<string>;
   showLocalFile(path: string, directory: boolean): Promise<string>;

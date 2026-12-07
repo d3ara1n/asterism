@@ -101,6 +101,12 @@ export interface ResourceDescription {
   referenceTargets?: ReferenceTargetProvider;
   /** Additional user actions for a location, independent of its in-app preview format. The ID "open" is reserved for the host. */
   actions?: RendererResourceLocationActions;
+  /** Describe file actions for a location. The host offers delivery to the current device for a file reference
+   * and OS actions when the client shell can open runtime paths. Omit either field when inapplicable. */
+  locationFiles?(location: string, context: { resource: ResourceRef; calls: RendererCalls }): Promise<{
+    file?: { ref: import("./files.ts").FileRef; filename: string };
+    hostPath?: { path: string; directory: boolean };
+  }>;
 }
 export interface CardView extends CardAppearance {
   body: ReactNode;

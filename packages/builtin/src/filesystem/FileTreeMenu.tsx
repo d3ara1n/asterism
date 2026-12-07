@@ -20,8 +20,7 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
   const i18n = useI18n();
   const { ref } = useRendererObject();
   const { actions, loading, error, run } = useResourceLocationActions(ref, item.path, !deleted);
-  // Directory locations have one native action: both native commands would open the same folder.
-  const locationActions = deleted ? [] : actions.filter(action => !directory || (action.id !== "open" && action.id !== "open-system"));
+  const locationActions = deleted ? [] : actions.filter(action => !directory || action.id !== "open");
   const menuActions: readonly RendererResourceLocationAction[] = [
     ...(openDiff ? [{ id: "open-diff", label: filesystemMessages.diffOpen, icon: <GitCompare />, run: (options?: { origin?: HTMLElement | null }) => openDiff(options?.origin ?? undefined) }] : []),
     ...locationActions,

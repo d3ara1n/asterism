@@ -1,6 +1,7 @@
 import { StrictMode, useEffect } from "react";
+import { ApplicationFilesProvider } from "./features/files/ApplicationFilesProvider";
 import { rendererFiles } from "./files";
-import { RendererEventsProvider, RendererCallsProvider, RendererApplicationProvider, RendererUiProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
+import { RendererEventsProvider, RendererCallsProvider, RendererUiProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
 import { CardHeaderContribution } from "./features/workbench/card-header";
 import { EventClient } from "../shared/event-client";
 import { CallClient } from "../shared/call-client";
@@ -102,13 +103,12 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
   const applicationServices = {
     platform: host.platform,
     capabilities: {
-      pickDirectory: hostCapabilities.pickDirectory,
+      pickDirectory: true,
       openLocalFile: hostCapabilities.openLocalFile,
       showLocalFile: hostCapabilities.showLocalFile,
     },
     preferences: pluginPreferences,
     files: rendererFiles,
-    pickDirectory: (initialPath?: string) => host.pickDirectory(initialPath),
     pathForFile(file: File) {
       try { return host.pathForFile(file) || null; }
       catch { return null; }
@@ -135,12 +135,12 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                   <RendererCallsProvider value={calls}>
                     <HostConfigsProvider>
                       <ModuleViewsProvider registry={moduleViews}>
-                        <RendererApplicationProvider value={applicationServices}>
+                        <ApplicationFilesProvider services={applicationServices}>
                           <PluginSettingsProvider value={{ pages, sessionEntries, renderers: rendererPlugins.outcomes }}>
                             <PluginCommandsProvider groups={commandGroups}><App controller={controller} mainViews={mainViews} /></PluginCommandsProvider>
                             <StartupNotification />
                           </PluginSettingsProvider>
-                        </RendererApplicationProvider>
+                        </ApplicationFilesProvider>
                       </ModuleViewsProvider>
                     </HostConfigsProvider>
                   </RendererCallsProvider>

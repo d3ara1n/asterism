@@ -1,3 +1,4 @@
+import { clientUuid } from "./client-uuid.ts";
 import { jsonSchema, type CallContract, type CallOptions, type CallScope, type Json } from "@asterism-app/sdk/contracts";
 import type { RendererCalls, RendererContentInput } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
@@ -31,7 +32,7 @@ export class CallClient implements RendererCalls {
     if (options.content && !this.content) throw new Error("Content inputs are unavailable on this connection.");
     const contentScopeId = options.content ? await this.content!.scope(options.content, contract) : undefined;
     options.signal?.throwIfAborted();
-    const id = crypto.randomUUID();
+    const id = clientUuid();
     const wire = jsonSchema.parse(input);
     return new Promise<Json>((resolve, reject) => {
       const finish = (work: () => void) => {

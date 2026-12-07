@@ -37,9 +37,9 @@ export const RenameDirectoryEntry = defineCall(builtin.name("directory.entry.ren
   output: z.strictObject({ path: z.string().min(1) }),
 });
 
-/** Resolve a user-selected resource location for a native application or file manager. */
+/** Describe a selected host path and identify regular files available for delivery. */
 export const ResolveDirectoryLocation = defineCall(builtin.name("directory.location.resolve"), {
   scope: "object",
   input: z.strictObject({ path: z.string() }),
-  output: z.strictObject({ path: z.string(), directory: z.boolean() }),
+  output: z.strictObject({ path: z.string(), directory: z.boolean(), filename: z.string().optional() }),
 });

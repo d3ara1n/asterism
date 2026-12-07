@@ -104,6 +104,10 @@ The arrangement of restorable islands, including which island was focused, is se
 
 Templates capture only the object islands of selected objects, in their current left-to-right order and with their chosen widths. If the saved session focus belongs to one of those islands, the template records its object identity. A new session maps that focus and the island layout to its new object identities and uses normal session layout restoration. Without a saved focus, it starts at the canvas. Resource-location islands and temporary panels remain outside template state.
 
+## Files across clients
+
+Directories, terminal working directories, and installed plugin source paths belong to the runtime machine. The runtime resolves directory navigation and returns native paths for every destination. The renderer treats those paths as addresses supplied by the runtime. Device file pickers and external drops supply file contents for staging. Resource locations and file references identify existing project content. The shared interface opens resource locations and delivers files to the current device. A shell with access to the runtime filesystem can also offer system application and file manager actions.
+
 ## Content expansion
 
 Resource views can open content in an island from a canvas card or an object island. Expansion leaves the source in place. The new island belongs to the island containing its source and opens at the right end of the screen.

@@ -1,3 +1,4 @@
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
@@ -256,7 +257,7 @@ export function Screen({ label, root, strip: external, className, ref }: {
     if (!known(owner)) return null;
     const current = strip.getSnapshot();
     const { key, ...content } = spec;
-    const next = openIsland(current.islands, { id: crypto.randomUUID(), key, owner, size: null, spec: content });
+    const next = openIsland(current.islands, { id: clientUuid(), key, owner, size: null, spec: content });
     const target = options?.navigation;
     const islands = target === undefined ? next.islands : next.islands.map(island => island === next.island
       ? { ...island, navigation: { target } } : island);

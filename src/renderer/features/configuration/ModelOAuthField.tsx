@@ -1,3 +1,4 @@
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { OAuthProviderId, UiText } from "@asterism-app/sdk/contracts";
 import { errorMessages } from "@asterism-app/ui/error-display";
@@ -80,7 +81,7 @@ export function useModelOAuth() {
   const start = (provider: OAuthProviderId, connectionId: string | null) => {
     if (draft.waiting) return;
     release();
-    return authorize({ type: "languageModelProvider.oauth.start", provider, connectionId, id: crypto.randomUUID() });
+    return authorize({ type: "languageModelProvider.oauth.start", provider, connectionId, id: clientUuid() });
   };
   const retry = () => {
     const id = attempt.current;

@@ -1,3 +1,4 @@
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { runtime } from "../../runtime";
 import { pluginOf, reference, type Json, type UiText } from "@asterism-app/sdk/contracts";
 import { RendererPreferencesProvider, type CreationEntry, type CreationSource, type DropItem, type RendererContentInput } from "@asterism-app/sdk/renderer";
@@ -74,7 +75,7 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
     const targetCanvas = canvas();
     const placement = position ?? targetCanvas?.findPlacement({ kind })?.position ?? null;
     if (!placement) { setError(creationMessages.workbenchNotReady); return false; }
-    const requestId = crypto.randomUUID();
+    const requestId = clientUuid();
     setError(null); setBusy(true);
     setRunning({ label: entry.label, requestId, sessionId: active.sessionId });
     submitting.current.add(content);
@@ -109,7 +110,7 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
   const start = useCallback(async (entry: CreationEntry, source: CreationSource, position: Point | null) => {
     const active = latest.current.controller;
     if (!active) return false;
-    const requestId = crypto.randomUUID();
+    const requestId = clientUuid();
     const content = contentInput({ kind: "resource", sessionId: active.sessionId, resourceKind: entry.contract.resource.kind, contractId: entry.contract.id });
     drafts.current.add(content);
     try {

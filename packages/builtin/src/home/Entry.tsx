@@ -55,7 +55,7 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
     finally { pending.current = false; setBusy(false); draft.lock(false); }
   };
   return <>
-    <form {...fileInputEvents(draft, busy || !ready)} onSubmit={event => { event.preventDefault(); void submit(); }}
+    <form {...fileInputEvents(draft, busy || !ready, setError)} onSubmit={event => { event.preventDefault(); void submit(); }}
       aria-label={i18n.text(commonMessages.newConversation)}
       className="rounded-xl border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200 has-[textarea:focus]:border-ring">
       {/* The editor sheet nests one inset and the tray border inside the tray corner, like the conversation composer. */}

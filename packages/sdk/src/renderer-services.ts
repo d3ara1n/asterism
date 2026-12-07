@@ -91,15 +91,16 @@ export interface RendererApplicationServices {
     readonly showLocalFile?: boolean;
   };
   preferences(pluginId: string): import("./renderer-creation.ts").RendererPreferences;
+  /** Choose an existing directory on the runtime machine. Cancellation returns null. */
   pickDirectory(initialPath?: string): Promise<string | null>;
-  /** Resolve a native File from a drop or picker without reading its contents. Null when a local path is unavailable. */
+  /** Compatibility for same-machine path operations. Stage a device File as content or use pickDirectory for a runtime path. */
   pathForFile(file: File): string | null;
   openLocalFile(path: string): Promise<void>;
   /** Select a local file in the system file manager; directory targets open in that manager. */
   showLocalFile(path: string, directory: boolean): Promise<void>;
   readonly files: {
     open(ref: import("./files.ts").FileRef): AsyncIterable<Uint8Array>;
-    /** Show the system Save As dialog, then consume the stream. Returns false when the user cancels. */
+    /** Deliver the stream to the current device with the suggested filename. Returns false on observed cancellation. */
     save(filename: string, source: AsyncIterable<Uint8Array>): Promise<boolean>;
   };
 }

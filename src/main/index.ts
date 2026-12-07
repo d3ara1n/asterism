@@ -6,11 +6,9 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeIm
 import { randomUUID } from "node:crypto";
 import { externalWebUrl } from "@asterism-app/ui/links";
 import { mkdirSync } from "node:fs";
-import { stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
+import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
 import { connectionRequestChannel } from "../shared/connection.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
@@ -230,7 +228,6 @@ function createWindow(): void {
   });
   current.webContents.on("will-navigate", event => event.preventDefault());
   current.webContents.on("will-attach-webview", event => event.preventDefault());
-  ipcMain.removeHandler(pickDirectoryChannel);
   ipcMain.removeHandler(openLocalFileChannel);
   ipcMain.removeHandler(showLocalFileChannel);
   ipcMain.removeHandler(openLogsChannel);
@@ -367,17 +364,6 @@ function createWindow(): void {
     current.setDocumentEdited(false);
   });
   const stopFileSaves = serveFileSaves(current, trusted);
-  // Return only paths selected in the system dialog; the renderer cannot use this to read files.
-  ipcMain.handle(pickDirectoryChannel, async (event, raw: unknown) => {
-    if (!trusted(event)) return null;
-    const candidate = typeof raw === "string" ? raw.trim() : "";
-    const isDirectory = isAbsolute(candidate) && await stat(candidate).then(info => info.isDirectory()).catch(() => false);
-    const result = await dialog.showOpenDialog(current, {
-      properties: ["openDirectory"],
-      defaultPath: isDirectory ? candidate : homedir(),
-    });
-    return result.canceled ? null : result.filePaths[0] ?? null;
-  });
   ipcMain.handle(openLocalFileChannel, async (event, raw: unknown) => {
     if (!trusted(event)) return "Untrusted application frame.";
     const parsed = localFilePathSchema.safeParse(raw);
@@ -418,7 +404,7 @@ function createWindow(): void {
     for (const channel of [startupGetChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
     connectSettings = null;
     closeConnection();
-    window = null; ipcMain.removeHandler(pickDirectoryChannel); ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
+    window = null; ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
     stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopWebServer(); stopCrashReports();
     stopUserFeedback();
   });

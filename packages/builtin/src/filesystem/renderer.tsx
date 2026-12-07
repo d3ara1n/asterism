@@ -1,15 +1,12 @@
+import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
 import { fileReferenceProvider } from "./reference-provider";
 import { SearchDirectoryReferences } from "./search-contract";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { lazy } from "react";
-import { useI18n, useRendererApplication, useRendererObject, creationEntry, cardRenderer, toolRenderer, CardHeader, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererObject, creationEntry, cardRenderer, toolRenderer, CardHeader, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
-import { ExternalLink, Eye, Folder, FolderOpen, FileText, FileDown, FilePenLine, FilePlus2, Info, ListTree, Replace } from "lucide-react";
+import { Eye, Folder, FileText, FileDown, FilePenLine, FilePlus2, Info, ListTree, Replace } from "lucide-react";
 
-import { toast } from "sonner";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { filesystemMessages } from "../messages/filesystem";
@@ -20,7 +17,6 @@ import { inputText } from "../shared/tool-preview";
 import { Directory, CreateDirectory, DirectoryView, DirectoryChildren, DirectoryWatch, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectorySee } from "./contract";
 import { FilePreview } from "../shared/attachments";
 import { mediaMessages } from "../messages/media";
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import { RenameDirectoryEntry, ResolveDirectoryLocation } from "./editor-contract";
 import { DirectoryInput } from "./creation";
 import { execToolRenderer } from "./exec-view";
@@ -58,17 +54,12 @@ const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (
   rename: (path, name, signal) => calls.invoke(RenameDirectoryEntry, { path, name }, { object: ref, signal }),
 }));
 
-function DirectoryTreeHeader({ data }: { data: { path: string } }) {
+function DirectoryTreeHeader() {
   const { store, state } = useDirectoryTree();
-  const i18n = useI18n();
-  const application = useRendererApplication();
-  const { run, busy } = useSettingsAction(filesystemMessages.directoryOpenFailed, message => { toast.error(i18n.text(message)); });
+  const { ref } = useRendererObject();
   return <CardHeader summary={state.changes ? <FileTreeChanges state={state} /> : undefined} actions={<>
     <FileTreeActions store={store} state={state} />
-    {application.capabilities?.openLocalFile !== false && <IconButton size="icon-xs" label={i18n.text(filesystemMessages.directoryOpen)} disabled={busy} aria-busy={busy}
-      onClick={() => { void run(() => application.openLocalFile(data.path)); }}>
-      {busy ? <Spinner aria-hidden /> : <FolderOpen />}
-    </IconButton>}
+    <ResourceLocationActions resource={ref} location="" />
   </>} />;
 }
 
@@ -81,16 +72,10 @@ export default {
   prepare: prepareCodeView,
   resources: [{ kind: Directory.kind, label: filesystemMessages.directory, icon: <Folder className="size-4" />, card: appearance, referenceTargets: fileReferenceProvider(SearchDirectoryReferences),
     open: (location, context) => openDirectoryFile(directoryFileLocation(location), context),
-    actions: (location, { resource, calls, application }) => [
-      ...(application.capabilities?.openLocalFile !== false ? [{ id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, async run() {
-        const file = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
-        await application.openLocalFile(file.path);
-      } }] : []),
-      ...(application.capabilities?.showLocalFile !== false ? [{ id: "show-in-folder", label: commonMessages.showInFileManager, icon: <FolderOpen />, async run() {
-        const file = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
-        await application.showLocalFile(file.path, file.directory);
-      } }] : []),
-    ],
+    async locationFiles(location, { resource, calls }) {
+      const { path, directory, filename } = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
+      return { hostPath: { path, directory }, ...(filename ? { file: { filename, ref: { source: resource, locator: { path: location } } } } : {}) };
+    },
   }],
   cards: [cardRenderer(DirectoryView, {
     ...appearance,

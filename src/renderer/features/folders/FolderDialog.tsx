@@ -1,3 +1,4 @@
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { useId, useRef, useState } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { folderColors, type Folder, type FolderColor } from "../../../shared/folders";
@@ -33,7 +34,7 @@ export function FolderDialog({ folder, onSaved, onClose, onRestoreFocus }: {
   const save = async () => {
     if (pending.current || !ready || !name.trim()) return;
     pending.current = true; setSaving(true); setError(null);
-    const folderId = folder?.id ?? crypto.randomUUID();
+    const folderId = folder?.id ?? clientUuid();
     try {
       const failure = await run({ type: folder ? "folder.update" : "folder.create", id: folderId, name, color });
       if (failure) { setError(failure); return; }

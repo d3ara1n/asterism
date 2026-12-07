@@ -3,7 +3,7 @@ import { hookupIpc } from "@sentry/electron/preload-namespaced";
 import { languageGetChannel, languageSetChannel, languageChangedChannel, languagePreferenceSchema, languageStateSchema } from "../shared/language.ts";
 import { desktopBridgeKey } from "../shared/core.ts";
 import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "../shared/desktop.ts";
-import { pickDirectoryChannel, openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
+import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
 import { connectionPortMessage, connectionRequestChannel } from "../shared/connection.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "../shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
@@ -128,10 +128,6 @@ const bridge: DesktopBridge = {
       if (!parsed.success) return false;
       return (await ipcRenderer.invoke(preferencesSetChannel, parsed.data).catch(() => false)) === true;
     },
-  },
-  async pickDirectory(initialPath) {
-    const path = await ipcRenderer.invoke(pickDirectoryChannel, initialPath);
-    return typeof path === "string" ? path : null;
   },
   async openLocalFile(path) {
     const result: unknown = await ipcRenderer.invoke(openLocalFileChannel, localFilePathSchema.parse(path));

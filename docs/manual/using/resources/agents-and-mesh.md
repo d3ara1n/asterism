@@ -14,7 +14,7 @@ Input acceptance, execution ending, and acceptance of the deliverable are separa
 
 ### Attachments and local paths carry different information
 
-Drop a local file as an attachment to include its contents in a model request, or insert its path to name the file in the draft without attaching it. A local path is ordinary message text; it does not give the Agent access to the file. If the Agent needs to open the file itself, it needs an appropriate linked resource or tool.
+Drop a file from your device onto the composer to attach its contents. To point the Agent to a file in a project on the computer running Asterism, insert a reference to the linked Directory and its file instead.
 
 Moving a conversation to a different model can change how earlier attachments are used. Supported media within the inline limit goes directly to the model; other message attachments appear as local file paths the Agent can open through a Directory resource. A path by itself does not mean the model has read the file. Changing models does not change the original attachments in history.
 

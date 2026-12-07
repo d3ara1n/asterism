@@ -1,3 +1,4 @@
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { useRendererCalls } from "@asterism-app/sdk/renderer";
 import { useEffect, useRef } from "react";
 
@@ -68,7 +69,7 @@ export function useSessionIslands({ session, run, store, onHome }: {
         }
         if (!spec) continue;
         const { key, ...content } = spec;
-        const id = crypto.randomUUID();
+        const id = clientUuid();
         renamed.set(entry.id, id);
         restored.push({ id, key, owner: entry.owner, size: entry.size, spec: { ...content, origin: null } });
       }

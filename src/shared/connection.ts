@@ -5,6 +5,7 @@ import type { SessionBridge, SessionChanged, SessionCommand, SessionResult } fro
 import type { ConfigurationBridge, ConfigurationCommand, ConfigurationResult } from "./configuration.ts";
 import type { PluginConfigurationBridge, PluginConfigurationCommand, PluginConfigurationResult } from "./plugin-configuration.ts";
 import type { ContentBridge, ContentCommand, ContentResult } from "./content.ts";
+import type { DirectoryQuery, DirectoryResult } from "./directory-browser.ts";
 import type { EventControl, EventFrame } from "./plugin-events.ts";
 export type { ChannelEnd, ChannelValue };
 import type { CallControl, CallFrame } from "./plugin-calls.ts";
@@ -19,6 +20,7 @@ export const connectionRequestChannel = coreChannel("runtime-connection");
 export const connectionPortMessage = "asterism:runtime-port";
 
 export interface ConnectionServices {
+  directories: { command: DirectoryQuery; result: DirectoryResult };
   workspace: { command: Command; result: CommandResult };
   session: { command: SessionCommand; result: SessionResult };
   configuration: { command: ConfigurationCommand; result: ConfigurationResult };
@@ -27,7 +29,7 @@ export interface ConnectionServices {
   telemetry: { command: TelemetryCommand; result: TelemetryResult };
 }
 export type ConnectionService = keyof ConnectionServices;
-export const connectionServices: readonly ConnectionService[] = ["workspace", "session", "configuration", "plugin-configuration", "content", "telemetry"];
+export const connectionServices: readonly ConnectionService[] = ["workspace", "session", "configuration", "plugin-configuration", "content", "telemetry", "directories"];
 
 export type ChannelControl =
   | { type: "open"; id: number; contract: string; object: { sessionId: string; id: string; kind: string } }
@@ -67,6 +69,7 @@ export interface ChannelBridge { send(control: ChannelControl): void; onFrame(li
 
 /** Renderer-accessible task-process capabilities, separate from main-process window, appearance, language, and other capabilities. */
 export interface RuntimeBridge {
+  listDirectories(query: DirectoryQuery): Promise<DirectoryResult>;
   execute(command: Command): Promise<CommandResult>;
   session: SessionBridge;
   configuration: ConfigurationBridge;

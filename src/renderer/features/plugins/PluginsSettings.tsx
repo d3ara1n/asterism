@@ -1,6 +1,6 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Check, FolderOpen, FolderPlus, Package, Plus, Puzzle, RefreshCw, RotateCw, Search, ShieldAlert, Trash2, Undo2, X } from "lucide-react";
-import type { PluginSettingsPage } from "@asterism-app/sdk/renderer";
+import { useRendererApplication, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import type { UiMessage, UiText } from "@asterism-app/sdk/contracts";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
@@ -54,6 +54,7 @@ const phaseTones: Record<NpmOperation["phase"], StatusTone> = {
 
 /** Package management state shared by the overview and the islands it opens. Each entry presents the failures of the operations it starts. */
 export function usePlugins(active: boolean) {
+  const application = useRendererApplication();
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [readError, setReadError] = useState<UiText | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,7 +94,7 @@ export function usePlugins(active: boolean) {
   useEffect(() => { if (active) void read(); }, [active, read]);
   const add = async (): Promise<UiText | null> => {
     try {
-      const path = await host.pickDirectory();
+      const path = await application.pickDirectory();
       return path ? await run({ type: "plugin.add", path }) : null;
     } catch { return messages.operationFailed; }
   };
@@ -221,7 +222,7 @@ function AddPluginMenu({ onNpm, onError }: { onNpm(origin: HTMLElement | null): 
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-64">
       <DropdownMenuItem disabled={npmPending} onSelect={() => onNpm(trigger.current)}><Package />{option(messages.addNpm, messages.addNpmHint)}</DropdownMenuItem>
-      {hostCapabilities.pickDirectory && <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>}
+      <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }

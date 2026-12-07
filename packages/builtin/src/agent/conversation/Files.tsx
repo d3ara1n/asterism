@@ -1,3 +1,4 @@
+import { isFileDrag } from "./file-drop";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
@@ -140,7 +141,7 @@ export function AttachFiles({ draft, disabled, onError }: {
 }
 /** Files are accepted by the conversation entry point, preventing propagation to workbench creation routing; plain-text paste retains input behavior. */
 export function fileInputEvents(draft: MessageDraft, disabled: boolean, onError?: FileErrorHandler) {
-  const blocked = () => disabled || draft.getSnapshot().uploading;
+  const blocked = () => disabled || draft.getSnapshot().locked || draft.getSnapshot().uploading;
   return {
     onPaste(event: ClipboardEvent) {
       const files = Array.from(event.clipboardData.files);
@@ -149,13 +150,17 @@ export function fileInputEvents(draft: MessageDraft, disabled: boolean, onError?
       if (!blocked()) void draft.add(files, onError);
     },
     onDragOver(event: DragEvent) {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (!isFileDrag(event.dataTransfer.types)) return;
       event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = blocked() ? "none" : "copy";
     },
     onDrop(event: DragEvent) {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (!isFileDrag(event.dataTransfer.types)) return;
       event.preventDefault(); event.stopPropagation();
-      if (!blocked()) void draft.add(Array.from(event.dataTransfer.files), onError);
+      if (blocked()) return;
+      if (Array.from(event.dataTransfer.items).some(item => item.webkitGetAsEntry()?.isDirectory)) {
+        onError?.(mediaMessages.folderDrop); return;
+      }
+      void draft.add(Array.from(event.dataTransfer.files), onError);
     },
   };
 }

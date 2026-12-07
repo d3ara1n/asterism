@@ -10,11 +10,6 @@ import { useI18n, useRendererCalls, useRendererApplication, type CreationInputPr
 import { useEffect, useState } from "react";
 import { ReadDirectoryDefaults } from "./contract";
 
-/** Path examples are platform-specific hints only and do not participate in validation. */
-const pathPlaceholder = (platform: string) => platform === "win32" ? "C:\\Users\\me\\project"
-  : platform === "darwin" ? "/Users/me/project" : "/home/me/project";
-
-/** Directory creation: enter a path manually or choose it through the system dialog; the runtime handles name fallback and path validation. */
 export function DirectoryInput({ initialInput, busy, resolve, cancel }: CreationInputProps<{ path: string; title?: string }>) {
   const i18n = useI18n(), application = useRendererApplication();
   const calls = useRendererCalls();
@@ -56,8 +51,8 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
       <div className="flex gap-2">
         <Input id="directory-path" maxLength={4096} spellCheck={false} autoComplete="off" disabled={loading}
           aria-invalid={!!pathError} aria-describedby={pathError ? "directory-path-error" : undefined}
-          value={path} onChange={e => { setPath(e.target.value); setPathError(null); }} placeholder={pathPlaceholder(application.platform)} />
-        {application.capabilities?.pickDirectory !== false && <Button type="button" variant="secondary" disabled={loading || browsing} onClick={() => { void browse(); }}>{i18n.formatMessage(filesystemMessages.browse)}</Button>}
+          value={path} onChange={e => { setPath(e.target.value); setPathError(null); }} />
+        <Button type="button" variant="secondary" disabled={loading || browsing} onClick={() => { void browse(); }}>{i18n.formatMessage(filesystemMessages.browse)}</Button>
       </div>
       {pathError && <FieldError id="directory-path-error">{i18n.text(pathError)}</FieldError>}
     </Field>
