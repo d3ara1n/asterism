@@ -14,13 +14,15 @@ import type { TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
 
 /** The island owns the buffer; its caller supplies persistence and optional source metadata. */
-export function EditorIsland({ title, source, actions, filename, text, onSave, gitBase = null, status, format, navigation }: {
+export function EditorIsland({ title, source, actions, filename, text, onSave, isDirty, gitBase = null, status, format, navigation }: {
   title: string;
   source?: ReactNode;
   actions?: ReactNode;
   filename: string;
   text: string | Text;
   onSave(text: string): Promise<void>;
+  /** Optional dirty override when the persisted baseline can change outside this editor (e.g., timeline rewind). */
+  isDirty?(content: string): boolean;
   gitBase?: string | null;
   status?: ReactNode;
   format?: ReactNode;
@@ -36,7 +38,7 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, g
   const [error, setError] = useState<UiText | null>(null);
   const [position, setPosition] = useState({ line: 1, column: 1 });
   const editor = useRef<TextEditorHandle>(null);
-  const dirty = content !== saved;
+  const dirty = isDirty ? isDirty(content) : content !== saved;
   useRendererCloseGuard(() => !pending.current);
   const save = async () => {
     if (pending.current || !dirty) return;

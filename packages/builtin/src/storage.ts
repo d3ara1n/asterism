@@ -4,6 +4,7 @@ import { z } from "zod";
 import { messagingDatabaseStorage, messagingHistoryStorage } from "./storage/messaging.ts";
 import { agentToolHistoryStorage } from "./storage/agent-tool-history.ts";
 import { meshStorage } from "./storage/mesh.ts";
+import { noteStorage } from "./storage/note.ts";
 
 const settingsV2 = z.object({
   paradigm: z.object({
@@ -36,4 +37,5 @@ export default defineStorage([
   messagingHistoryStorage,
   agentToolHistoryStorage,
   meshStorage,
+  noteStorage,
 ]);

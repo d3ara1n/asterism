@@ -1,34 +1,44 @@
 import { textChangeResult } from "../shared/text-report.ts";
 import { noteCard } from "../shared/card-appearance.ts";
-import { defineModule, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
-import { Note, CreateNote, NoteContent, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, MAX_NOTE_LENGTH } from "./contract.ts";
+import { defineModule, implementAction, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
+import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, MAX_NOTE_LENGTH, type NoteState } from "./contract.ts";
+import { buildNoteChange } from "./delta.ts";
+import { foldNoteState, type FoldedNote } from "./timeline.ts";
 import { grepText, textGrepToModel } from "../shared/text-search.ts";
 import { FilesystemError } from "../filesystem/errors.ts";
 import { replaceText, replaceToModel } from "../shared/replace.ts";
 import { TextError, readText, readToModel, editText, textChange, writeToModel, editToModel } from "../shared/text.ts";
 
-function currentContent(object: ObjectReader) {
-  try { return object.get(NoteContent); }
-  catch (error) {
-    if (error instanceof PluginApiError && error.code === "unavailable") return null;
-    throw error;
-  }
+function baseStateOf(object: ObjectReader): NoteState | null {
+  const resource = object.snapshot();
+  if (!resource) throw new PluginApiError("unavailable", "The note is not available on this session path.");
+  const parsed = Note.stateSchema.safeParse(resource.data);
+  return parsed.success ? parsed.data : null;
 }
-function requireText(object: ObjectReader): string {
-  const content = currentContent(object);
-  if (content === null) throw new TextError("note_unavailable", "This note's current content is unavailable.");
-  return content.text;
+function currentState(data: NoteState, object: ObjectReader): FoldedNote | null {
+  return foldNoteState(data.text, object.session.snapshot(), object.ref.id);
+}
+function requireState(data: NoteState, object: ObjectReader): FoldedNote {
+  const state = currentState(data, object);
+  if (state === null) throw new TextError("note_unavailable", "This note's current content is unavailable.");
+  return state;
 }
 function titleOf(object: ObjectReader): string {
   const resource = object.snapshot();
   if (!resource) throw new PluginApiError("unavailable", "The note is not available on this session path.");
   return resource.title;
 }
-function save(object: ObjectExecutor, text: string): void {
-  object.commit(writer => { writer.set(NoteContent, { text }); });
-}
 function validateNoteText(text: string): void {
   if (text.length > MAX_NOTE_LENGTH) throw new TextError("note_too_large", `Note content exceeds ${MAX_NOTE_LENGTH} UTF-16 code units.`);
+}
+/** Single write entry for all note mutations: diffs against the current timeline state and appends a delta or snapshot. */
+function saveNote(data: NoteState, object: ObjectExecutor, nextText: string): boolean {
+  validateNoteText(nextText);
+  const current = requireState(data, object);
+  if (current.text === nextText) return false;
+  const change = buildNoteChange(current.text, nextText, current.deltaChain);
+  object.commit(writer => { writer.append(NoteChanged, change); });
+  return true;
 }
 function mutationFailure(error: unknown, signal: AbortSignal, operation: string): CallResult<never> {
   if (error instanceof TextError) return error.outcome();
@@ -36,41 +46,57 @@ function mutationFailure(error: unknown, signal: AbortSignal, operation: string)
   throw error;
 }
 
-/** Notes save only the current mutable body; cursor rewind does not restore the body. */
+/** Notes store their creation text in ResourceCreated and append progressive delta/snapshot records along the timeline. */
 export default defineModule(plugin => ({
   resources: [implementResource(Note, NoteView, {
     card: noteCard,
-    template: { current: [NoteContent] },
+    records: [NoteChanged],
+    template: {
+      current: [],
+      capture: (data, object) => ({ text: requireState(data, object).text }),
+    },
     creation: implementCreation(CreateNote, {
-      create({ title, content }, object) {
-        save(object, content);
-        return { title, data: {} };
+      create({ title, content }) {
+        return { title, data: { text: content } };
       },
     }),
-    project: (_data, object) => ({ text: currentContent(object)?.text ?? null }),
-    async inspect(_data, object) {
-      const content = currentContent(object);
-      return { type: Note.kind, title: titleOf(object), available: content !== null,
-        length: content?.text.length ?? null, maxLength: MAX_NOTE_LENGTH };
+    project: (data, object) => ({ text: currentState(data, object)?.text ?? null }),
+    async inspect(data, object) {
+      const state = currentState(data, object);
+      return { type: Note.kind, title: titleOf(object), available: state !== null,
+        length: state?.text.length ?? null, maxLength: MAX_NOTE_LENGTH };
     },
+    actions: [
+      implementAction(SaveNoteText, {
+        async execute({ text }, object, signal) {
+          signal.throwIfAborted();
+          const base = baseStateOf(object);
+          if (!base) throw new PluginApiError("unavailable", "This note's current content is unavailable.");
+          try { saveNote(base, object, text); }
+          catch (error) {
+            if (error instanceof TextError) throw new PluginApiError("rejected", error.message, error.code);
+            throw error;
+          }
+        },
+      }),
+    ],
   })],
   calls: [
     implementCall(ReadNoteText, async (_input, { object }) => {
       const note = plugin.object(object.ref.sessionId, Note, object.ref.id);
-      return { title: titleOf(note), text: requireText(note) };
-    }),
-    implementCall(SaveNoteText, async ({ text }, { object, signal }) => {
-      signal.throwIfAborted();
-      save(plugin.object(object.ref.sessionId, Note, object.ref.id), text);
-      return null;
+      const base = baseStateOf(note);
+      if (!base) throw new PluginApiError("unavailable", "This note's current content is unavailable.");
+      const state = currentState(base, note);
+      if (state === null) throw new PluginApiError("unavailable", "This note's current content is unavailable.");
+      return { title: titleOf(note), text: state.text };
     }),
   ],
   tools: [
     implementTool(NoteRead, {
-      async call(_data, target, _args, { object, signal }) {
+      async call(data, target, _args, { object, signal }) {
         try {
           signal.throwIfAborted();
-          return { kind: "succeeded", data: readText(requireText(object), target?.anchored !== false, {
+          return { kind: "succeeded", data: readText(requireState(data, object).text, target?.anchored !== false, {
             offset: target?.offset, limit: target?.limit ?? 1000, maxBytes: 64 * 1024,
           }) };
         } catch (error) { if (error instanceof TextError) return error.outcome(); throw error; }
@@ -78,10 +104,10 @@ export default defineModule(plugin => ({
       toModel: readToModel,
     }),
     implementTool(NoteGrep, {
-      async call(_data, target, args, { object, signal }) {
+      async call(data, target, args, { object, signal }) {
         try {
           signal.throwIfAborted();
-          return { kind: "succeeded", data: await grepText(requireText(object), args, target?.anchored !== false, signal) };
+          return { kind: "succeeded", data: await grepText(requireState(data, object).text, args, target?.anchored !== false, signal) };
         } catch (error) {
           if (signal.aborted) return { kind: "cancelled", message: "Note search was cancelled." };
           if (error instanceof TextError) return error.outcome();
@@ -92,45 +118,45 @@ export default defineModule(plugin => ({
       toModel: textGrepToModel,
     }),
     implementTool(NoteEdit, {
-      async call(_data, _target, args, { object, signal }) {
+      async call(data, _target, args, { object, signal }) {
         try {
           signal.throwIfAborted();
-          const before = requireText(object);
+          const before = requireState(data, object).text;
           const edited = editText(before, args.edits);
           validateNoteText(edited.text);
           const result = textChangeResult(textChange(before, edited.text, titleOf(object), edited.touchedLines), "", before, edited.text);
           signal.throwIfAborted();
-          save(object, edited.text);
+          saveNote(data, object, edited.text);
           return result;
         } catch (error) { return mutationFailure(error, signal, "Note editing"); }
       },
       toModel: editToModel,
     }),
     implementTool(NoteReplace, {
-      async call(_data, _target, args, { object, signal }) {
+      async call(data, _target, args, { object, signal }) {
         try {
           signal.throwIfAborted();
-          const before = requireText(object);
+          const before = requireState(data, object).text;
           const replaced = replaceText(before, args);
           validateNoteText(replaced.text);
           const result = textChangeResult({ matches: replaced.matches, ...textChange(before, replaced.text, titleOf(object), "diff") },
             "", before, replaced.text);
           signal.throwIfAborted();
-          if (result.data.changed) save(object, replaced.text);
+          if (result.data.changed) saveNote(data, object, replaced.text);
           return result;
         } catch (error) { return mutationFailure(error, signal, "Note replacement"); }
       },
       toModel: replaceToModel,
     }),
     implementTool(NoteWrite, {
-      async call(_data, _target, args, { object, signal }) {
+      async call(data, _target, args, { object, signal }) {
         try {
           signal.throwIfAborted();
           validateNoteText(args.content);
-          const before = requireText(object);
+          const before = requireState(data, object).text;
           const result = textChangeResult(textChange(before, args.content, titleOf(object)), "", before, args.content);
           signal.throwIfAborted();
-          if (result.data.changed) save(object, args.content);
+          if (result.data.changed) saveNote(data, object, args.content);
           return result;
         } catch (error) { return mutationFailure(error, signal, "Note writing"); }
       },

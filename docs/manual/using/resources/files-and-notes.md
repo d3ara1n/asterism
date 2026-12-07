@@ -40,7 +40,7 @@ The Changes view compares current files with HEAD. It is useful for reviewing th
 
 A Note suits an agreed brief, working checklist, or short piece of shared reasoning that belongs with the session rather than in a project directory. Link the note to each participant that needs it. Mentioning a note in an assignment does not make it visible, and editing it is not an automatic notification to every reader.
 
-A Note has one current body. Its earlier tool results can remain in conversation history, but revisiting that history does not restore earlier note text. A note used as the authoritative brief therefore needs an editing convention: who can change the agreement, and when others should reread it. Preserve a separate version when an acceptance decision depends on an earlier wording.
+A Note's text follows the session timeline. Its initial text belongs to creation, and each saved edit or write records an incremental change on the active path. Rewinding or switching branches reconstructs the note's text for that point in history without losing edits on other branches. Saving a Note editor whose draft differs from the active branch—including after rewinding—records the difference onto the current branch.
 
 ## Distinguish the editor draft from saved material
 

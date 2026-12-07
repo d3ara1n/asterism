@@ -44,6 +44,12 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
     kind: resource.kind,
     card: contribution.card,
     template: contribution.template,
+    ...(contribution.template?.capture ? {
+      captureTemplate: (object: FoldedObject) => {
+        const captured = snapshot(host, object);
+        return synchronous(() => contribution.template!.capture!(captured, sdk.reader(captured.ref, undefined, captured)));
+      },
+    } : {}),
     validateState(data) {
       if (!resource.stateSchema.safeParse(data).success)
         throw new SessionError("invalid_request", "Saved resource state does not match its schema.");

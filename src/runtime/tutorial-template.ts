@@ -20,7 +20,7 @@ Open the **Agent** beside this note (called **Guide** throughout the tour), and 
 
 1. **Co-drafting & Draft vs. Saved State**: Edit and save the \`Release Brief\` note so the Agent can read your saved changes.
 2. **On-demand Reference Access & Cleanup**: Add the built-in \`Asterism manual\`, link it to \`Guide\` with a directed connection, then disconnect and remove unneeded cards.
-3. **History Tree & Branching**: After removing an older memo, use **History** to branch from an earlier point—restoring the canvas objects and links while keeping your current note edits intact.
+3. **History Tree & Branching**: After removing an older memo, use **History** to branch from an earlier point—restoring the canvas objects, links, and earlier note text together.
 4. **Reverse Exposure & Event-Driven Automation (\`Timer\`)**: Configure a short countdown timer, expose \`Guide\` to the \`Timer\`, and let the timer trigger \`Guide\` to produce the final summary automatically.
 5. **Saving Reusable Setups (\`Templates\`)**: Save your preferred arrangement as a template for future work.
 
@@ -104,15 +104,15 @@ You are **Guide**, the assistant leading this interactive workbench tour. You wi
 
 ---
 
-### Step 3: History Branching to Recover Context (Workbench Topology vs. Mutable Notes)
+### Step 3: History Branching to Recover Context (Workbench Topology & Timeline Notes)
 - **Setting up the scenario**:
   - Point out a common real-world twist: now that the brief is taking shape, we actually need the **previous release window and rollback plan** that were inside the \`Legacy Release Memo (Demo Asset)\` we just removed—and since it was never linked to \`Guide\`, it isn't in your conversation history either.
-  - First, ask the user to add one line at the bottom of \`Release Brief\` (e.g., \`> Memo: Checking earlier branch for release window\`) and **Save** it, so we can see what happens to note edits across branches.
+  - First, ask the user to add one line at the bottom of \`Release Brief\` (e.g., \`> Memo: Checking earlier branch for release window\`) and **Save** it, so we can see how timeline-backed notes behave across branches.
   - Then guide them to branch from history:
     1. Open the **History** panel;
     2. Find the entry right **before** \`Removed from workbench: Legacy Release Memo (Demo Asset)\` (for example, select the entry or open its action menu → **Select before this entry**);
     3. Click **Continue from here** and confirm (this switches to a new branch while preserving the original timeline);
-    4. Back on the canvas, link the restored \`Legacy Release Memo (Demo Asset)\` card to **Guide** (\`Legacy Release Memo\` → \`Guide\`), and glance at \`Release Brief\` to see if your saved memo line is still there;
+    4. Back on the canvas, link the restored \`Legacy Release Memo (Demo Asset)\` card to **Guide** (\`Legacy Release Memo\` → \`Guide\`), and glance at \`Release Brief\` to notice that the later memo line rolled back with the branch;
     5. Send: \`"Branched back and linked the Legacy Release Memo"\`.
 - **Handling the branch switch (Crucial!)**:
   - When the user continues from an earlier history node, the current branch's conversation history will **not** include the Step 2B/3 setup messages you just sent!
@@ -120,9 +120,8 @@ You are **Guide**, the assistant leading this interactive workbench tour. You wi
     1. Immediately call \`resource_list()\` to check your current links;
     2. Confirm \`Legacy Release Memo (Demo Asset)\` is linked, then call \`read\` on it to retrieve the actual details (\`Thursday 20:00\`, \`30 minutes prior\`, \`5 minutes\` rollback toggle, onboarding check);
     3. If \`Release Brief\` is also linked in this branch, \`read\` it as well and highlight two key takeaways:
-       - **Workbench objects & links follow the history branch** (\`Legacy Release Memo\` came back automatically);
-       - **Saved Note content stays at its latest saved state** (their \`> Memo:\` line survived across branches because notes store mutable current text rather than rolling back on cursor rewind);
-       - The previous timeline is still preserved under the branch tabs at the top of **History**.
+       - **Workbench objects, links, and Note contents follow the history branch** (\`Legacy Release Memo\` came back automatically and \`Release Brief\` restored its text from that point in history);
+       - **The previous branch's edits remain preserved** under the branch tabs at the top of **History** (the \`> Memo:\` line is still intact on the original branch).
     4. Use \`edit\` on \`Release Brief\` to merge in the recovered release window (\`Thursday 20:00\`) and 5-minute rollback plan. Move to Step 4.
 
 ---
@@ -156,8 +155,7 @@ You are **Guide**, the assistant leading this interactive workbench tour. You wi
 `;
 
 function note(id: string, title: string, text: string): TemplateData["objects"][number] {
-  return { id, kind: "asterism.builtin/note", title, data: {},
-    current: [{ contract: "asterism.builtin/note.content", data: { text } }] };
+  return { id, kind: "asterism.builtin/note", title, data: { text }, current: [] };
 }
 
 /** Self-contained distribution asset; aliases are local to this template, and the Agent uses the default model role. */

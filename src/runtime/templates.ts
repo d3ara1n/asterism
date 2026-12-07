@@ -75,8 +75,9 @@ export class TemplateStore {
         const template = this.resources.template(object.kind);
         const contracts = new Set(template?.current.map(contract => contract.id));
         const current = this.data.entries(sessionId, object.id).filter(entry => contracts.has(entry.contract));
-        this.resources.validateTemplate(object.kind, object.data, current);
-        return { id: object.id, kind: object.kind, ...(!template?.createTitle ? { title: object.title } : {}), data: object.data, current };
+        const data = this.resources.captureTemplate(object);
+        this.resources.validateTemplate(object.kind, data, current);
+        return { id: object.id, kind: object.kind, ...(!template?.createTitle ? { title: object.title } : {}), data, current };
       }),
       links: state.links.filter(link => selected.has(link.receiverId) && selected.has(link.resourceId)),
       views: layout.views.filter(view => selected.has(view.objectId)),

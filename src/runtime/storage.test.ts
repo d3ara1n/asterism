@@ -60,7 +60,7 @@ it("migrates format 34 templates without a use time and keeps their catalog fiel
   revertTemplateUse(db);
   db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');");
   db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
-  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 34;");
+  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 34;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
   const reopened = openDatabase(root); databases.push(reopened);
@@ -79,7 +79,7 @@ it("migrates format 33 with a fresh inactivity baseline and preserves saved hist
   db.prepare("UPDATE sessions SET created_at = ?").run("2019-01-01T00:00:00.000Z");
   revertSleeping(db);
   db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
-  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 33;");
+  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 33;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
   const reopened = openDatabase(root); databases.push(reopened);
@@ -97,7 +97,7 @@ it("migrates existing sessions to uncompleted without changing history", () => {
   const { root, db, tree } = setup(), sessionId = tree.create("Existing");
   const original = tree.appendToTimeline(sessionId, event("example/final", { text: "Saved response" }));
   revertSleeping(db); revertIslands(db);
-  db.exec("ALTER TABLE sessions DROP COLUMN completed; DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 31;");
+  db.exec("ALTER TABLE sessions DROP COLUMN completed; DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 31;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
   const reopened = openDatabase(root); databases.push(reopened);
@@ -133,7 +133,7 @@ it("upgrades the preceding workspace format without rewriting existing history",
   // Represent an existing workspace created before the bundled template was introduced.
   db.exec("DELETE FROM templates;");
   revertSleeping(db); revertIslands(db); revertFolders(db);
-  db.exec("DROP INDEX session_nodes_pending; DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 29;");
+  db.exec("DROP INDEX session_nodes_pending; DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 29;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
   const reopened = openDatabase(root); databases.push(reopened);
@@ -155,7 +155,7 @@ it("adds folder membership without assigning existing rows, and deleting a folde
   db.prepare("INSERT INTO templates (id, title, created_at, data_json) VALUES (?, ?, ?, ?)")
     .run(templateId, "Template", new Date().toISOString(), JSON.stringify({ objects: [], links: [], views: [] }));
   revertSleeping(db); revertIslands(db); revertFolders(db);
-  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; PRAGMA user_version = 30;");
+  db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 30;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
   const reopened = openDatabase(root); databases.push(reopened);
@@ -297,6 +297,7 @@ it("migrates format 37 island layouts without inventing a focus", () => {
   db.exec(`ALTER TABLE workbench_islands DROP COLUMN focused_island_id;
     ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
     ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+    DROP TABLE plugin_resource_state_versions;
     PRAGMA user_version = 37;`);
   db.prepare("INSERT INTO workbench_islands (session_id, islands_json) VALUES (?, ?)").run(sessionId, JSON.stringify(islands));
   db.close(); databases.splice(databases.indexOf(db), 1);

@@ -11,11 +11,13 @@ import { currentStorage, importStorageEntries } from "./migrations/plugin-entrie
 import { savePluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
-import { workspacePluginDeclarations } from "./workspace-plugin-storage.ts";
+import { assertDisjointDataContracts, workspacePluginDeclarations } from "./workspace-plugin-storage.ts";
 import { recordsStorage } from "./record-storage.ts";
 import { currentDataStorage } from "./current-data-storage.ts";
+import { resourceStateStorage } from "./resource-state-storage.ts";
 import { pluginRecordStorage } from "./migrations/records.ts";
 import { pluginCurrentDataStorage } from "./migrations/current-data.ts";
+import { pluginResourceStateStorage } from "./migrations/resource-state.ts";
 import { requireRegisteredWorkspaceGroups } from "./migrations/workspace-plugin.ts";
 import { packageListVersion } from "./formats.ts";
 import { jsonStorage, sqliteStorage, type StorageDefinition } from "./migrations/engine.ts";
@@ -58,10 +60,14 @@ export function pluginStorages(root: string, id: string, declarations: readonly 
   const directory = resolve(root, applicationStorage.pluginDataDirectory, id);
   const records = workspacePluginDeclarations(id, declarations, "records");
   const currentData = workspacePluginDeclarations(id, declarations, "current-data");
+  const resourceStates = workspacePluginDeclarations(id, declarations, "resource-state");
+  assertDisjointDataContracts(id, currentData, resourceStates);
   requireRegisteredWorkspaceGroups(root, id, recordsStorage, records);
   requireRegisteredWorkspaceGroups(root, id, currentDataStorage, currentData);
+  requireRegisteredWorkspaceGroups(root, id, resourceStateStorage, resourceStates);
   return [...records.map(declaration => pluginRecordStorage(root, id, declaration)),
-    ...currentData.map(declaration => pluginCurrentDataStorage(root, id, declaration)), ...declarations.flatMap(declaration => {
+    ...currentData.map(declaration => pluginCurrentDataStorage(root, id, declaration)),
+    ...resourceStates.map(declaration => pluginResourceStateStorage(root, id, declaration)), ...declarations.flatMap(declaration => {
     if ("id" in declaration) return [];
     const file = resolve(directory, declaration.path);
     if (!pathWithin(directory, file))

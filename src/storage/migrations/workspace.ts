@@ -1,4 +1,5 @@
 import { workspaceDatabasePath, workspaceDatabaseVersion } from "../formats.ts";
+import { pluginVersionSchemaSql } from "../workspace-plugin-storage.ts";
 import { sqliteStorage } from "./engine.ts";
 
 export function workspaceStorage(root: string) {
@@ -43,6 +44,9 @@ export function workspaceStorage(root: string) {
     39: db => {
       db.exec(`ALTER TABLE plugin_record_versions ADD COLUMN contracts_json TEXT;
         ALTER TABLE plugin_current_data_versions ADD COLUMN contracts_json TEXT;`);
+    },
+    40: db => {
+      db.exec(pluginVersionSchemaSql("resource-state"));
     },
   } });
 }

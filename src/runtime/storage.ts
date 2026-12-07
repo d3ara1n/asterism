@@ -9,6 +9,7 @@ import { templateSchemaSql } from "./templates.ts";
 import { initializeWorkspacePluginStorage, pluginVersionSchemaSql } from "../storage/workspace-plugin-storage.ts";
 import { recordsStorage } from "../storage/record-storage.ts";
 import { currentDataStorage } from "../storage/current-data-storage.ts";
+import { resourceStateStorage } from "../storage/resource-state-storage.ts";
 import type { PreparedPluginStorage } from "../plugins/loader.ts";
 import { workspaceDatabaseVersion, workspaceDatabasePath } from "../storage/formats.ts";
 import { mcpSchemaSql } from "../mcp/storage.ts";
@@ -21,7 +22,7 @@ export class DatabaseVersionError extends Error {
   }
 }
 
-const workspacePluginStores = [recordsStorage, currentDataStorage];
+const workspacePluginStores = [recordsStorage, currentDataStorage, resourceStateStorage];
 
 export function openDatabase(root: string, prepared?: PreparedPluginStorage): DatabaseSync {
   mkdirSync(join(root, applicationStorage.databaseDirectory), { recursive: true });
@@ -77,7 +78,8 @@ function initializeWorkspace(db: DatabaseSync): void {
       ${templateSchemaSql}
       ${contentSchemaSql}
       ${pluginVersionSchemaSql("records")}
-      ${pluginVersionSchemaSql("current-data")}`);
+      ${pluginVersionSchemaSql("current-data")}
+      ${pluginVersionSchemaSql("resource-state")}`);
 }
 
 function seedWorkspace(db: DatabaseSync): void {

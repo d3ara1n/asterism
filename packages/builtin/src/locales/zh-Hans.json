@@ -159,6 +159,7 @@
   "note.copyMarkdown": "复制 Markdown",
   "note.copied": "已复制笔记",
   "note.copyFailed": "无法复制笔记",
+  "note.record.updated": "更新笔记",
   "skills.refresh": "刷新技能",
   "skills.count": "{count} 项技能",
   "skills.read": "读取技能",

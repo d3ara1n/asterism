@@ -28,7 +28,7 @@ The entry that creates a session may name its folder; the folder must exist when
 
 A template is workspace-owned static data: selected resource types, reusable titles, creation data, explicitly selected object-scoped current data, links, card arrangement, and an [initial object-island layout and focus](workbench.md#islands). Resources opt into this copying behavior and declare their reusable current-data contracts. A resource may also declare title generation for template instances: saving then omits its title, and each instance receives a generated title. Resources without this declaration retain their saved titles. A template contains no conversation history, session-scoped current data, private files, canvas viewport, local panel state, or running external instance.
 
-Saving captures current values independently of later source changes. Instantiation creates a session and fresh resource identities in one transaction, independently of the selected Home entry or an initial conversation. Internal object references in the template’s relationship structure and initial object-island layout map to new identities; arbitrary domain JSON retains its values.
+Saving captures current values independently of later source changes. A resource may declare a template capture callback to derive its saved creation state from the current timeline path instead of copying its original creation record verbatim. Instantiation creates a session and fresh resource identities in one transaction, independently of the selected Home entry or an initial conversation. Internal object references in the template’s relationship structure and initial object-island layout map to new identities; arbitrary domain JSON retains its values.
 
 The host validates resource availability, template support, creation data, declared current data, and link eligibility. Saved data that the installed resource no longer accepts fails explicitly. The host initializes objects from saved data without rerunning creation forms or handlers. Failure rolls back the transaction. New history records object creation and links.
 
@@ -62,7 +62,7 @@ Resource categories differ in what Asterism owns:
 
 Current session and object data is scoped by typed data contracts. Saving it does not append a historical event. Cursor changes and branches do not copy or restore these values.
 
-Notes store current text. External files remain external. A URL is input to a capable resource, such as the built-in Web resource, rather than an implicit new object.
+Notes store their creation text and timeline-recorded changes, so branching and rewinding reconstruct their text along the selected path. External files remain external. A URL is input to a capable resource, such as the built-in Web resource, rather than an implicit new object.
 
 ## Cohesive state and behavior
 

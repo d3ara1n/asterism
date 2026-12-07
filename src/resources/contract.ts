@@ -36,6 +36,7 @@ export interface ResourceController {
 export interface ResourceBackend {
   kind: string;
   template?: import("@asterism-app/sdk/runtime").ResourceContribution["template"];
+  captureTemplate?(resource: FoldedObject): Json;
   card?: import("@asterism-app/sdk/contracts").CardAppearance;
   receivesLinks?: boolean;
   validateState?(data: Json): void;

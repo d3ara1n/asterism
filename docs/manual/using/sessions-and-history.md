@@ -12,7 +12,7 @@ Separate sessions do not isolate external effects. Two contexts can still refer 
 
 ## Distinguish history, context, and current reality
 
-History preserves what happened. The Agent's model context is the material selected for its next request. Current resource state is what files, notes, and services contain now. These can differ without any of them being wrong.
+History preserves what happened. The Agent's model context is the material selected for its next request. Current resource state is what files, shared lists, and services contain now. These can differ without any of them being wrong.
 
 Long conversations can use summaries of earlier material. Compaction helps make a continuing conversation manageable; it does not replace the recorded history or undo changes. Keep important agreements explicit and revisit original evidence when a summary is not enough for the decision at hand.
 
@@ -22,7 +22,7 @@ When resuming older work, ask what may have changed since the last observation. 
 
 Browsing an earlier point lets you inspect it without changing the current work. Explicitly continuing from that point and adding work creates another continuation while preserving the previous one.
 
-Use branching to explore a different approach or return to an earlier decision. It changes the history path used for continuing work and reconstructs the session arrangement recorded there. It is not a general rollback mechanism for resource contents. Files, current note text, and external services retain their current values unless a resource supports restoration.
+Use branching to explore a different approach or return to an earlier decision. It changes the history path used for continuing work and reconstructs the session arrangement recorded there. Timeline-backed resources such as Notes and Rooms reconstruct their contents along the selected branch, while external files, shared Todo lists, and external services retain their current values.
 
 Before continuing an old approach, reconcile its assumptions with the present material. If comparing alternatives requires isolated files or reversible external actions, arrange that explicitly; a history branch alone does not provide it.
 

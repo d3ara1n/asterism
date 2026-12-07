@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { CurrentWorkspaceStorage } from "../../plugins/storage-declaration.ts";
 import { workspaceDatabasePath } from "../formats.ts";
 import {
-  groupState, registeredContractOwners, registeredGroups, serializeContracts, transaction, writeGroupState,
+  groupState, registeredContractOwners, registeredGroups, serializeContracts, storageMembership, transaction, writeGroupState,
   type WorkspacePluginStorage,
 } from "../workspace-plugin-storage.ts";
 import { migrationPath, type StorageDefinition } from "./engine.ts";
@@ -31,18 +31,19 @@ export function requireRegisteredWorkspaceGroups(root: string, pluginId: string,
     const owners = registeredContractOwners(registered);
     for (const declaration of declarations) {
       const id = `${kind}:${pluginId}/${declaration.id}`;
-      for (const contract of declaration.contracts) {
+      const membership = storageMembership(declaration);
+      for (const contract of membership) {
         const owner = owners.get(contract);
         if (owner !== undefined && owner !== declaration.id)
           throw new Error(`Storage ${id} cannot claim contract ${contract}, which is already registered to ${owner}.`);
       }
       const existing = registeredById.get(declaration.id);
       if (!existing || existing.contracts === null) continue;
-      const storedSet = new Set(existing.contracts), declaredSet = new Set(declaration.contracts);
+      const storedSet = new Set(existing.contracts), declaredSet = new Set(membership);
       const removed = existing.contracts.filter(contract => !declaredSet.has(contract));
       if (removed.length)
         throw new Error(`Storage ${id} removed registered contracts: ${removed.join(", ")}.`);
-      const added = declaration.contracts.filter(contract => !storedSet.has(contract));
+      const added = membership.filter(contract => !storedSet.has(contract));
       if (!added.length) continue;
       if (existing.version === declaration.version)
         throw new Error(`Storage ${id} changed contracts at version ${existing.version}: added ${added.join(", ")}.`);
@@ -58,7 +59,8 @@ export function workspacePluginMigration<T>(root: string, pluginId: string, adap
   migrate: (db: DatabaseSync, scope: string, id: string, step: T) => void): StorageDefinition {
   const file = workspaceDatabasePath(root);
   const { id: storageId, version } = declaration, { kind } = adapter;
-  const id = `${kind}:${pluginId}/${storageId}`, scope = serializeContracts(declaration.contracts);
+  const membership = storageMembership(declaration);
+  const id = `${kind}:${pluginId}/${storageId}`, scope = serializeContracts(membership);
   return { id, file, inspect() {
     const from = inspectWorkspace(file, db => groupState(db, kind, pluginId, storageId)?.version ?? (adapter.hasRows(db, pluginId, scope) ? 1 : undefined));
     if (from === undefined || from === version) return null;
@@ -70,7 +72,7 @@ export function workspacePluginMigration<T>(root: string, pluginId: string, adap
         db.exec("PRAGMA foreign_keys = ON;");
         transaction(db, () => {
           for (const step of steps) migrate(db, scope, id, step);
-          writeGroupState(db, kind, pluginId, storageId, version, declaration.contracts);
+          writeGroupState(db, kind, pluginId, storageId, version, membership);
         });
       } finally { db.close(); }
     } };

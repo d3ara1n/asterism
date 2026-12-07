@@ -3,7 +3,11 @@ import { belongsTo } from "@asterism-app/sdk/contracts";
 import type { CurrentPluginStorage, CurrentWorkspaceStorage } from "../plugins/storage-declaration.ts";
 
 type Kind = CurrentWorkspaceStorage["kind"];
-const versionTables = { records: "plugin_record_versions", "current-data": "plugin_current_data_versions" } satisfies Record<Kind, string>;
+const versionTables = {
+  records: "plugin_record_versions",
+  "current-data": "plugin_current_data_versions",
+  "resource-state": "plugin_resource_state_versions",
+} satisfies Record<Kind, string>;
 export function pluginVersionSchemaSql(kind: Kind): string {
   return `CREATE TABLE ${versionTables[kind]} (
     plugin_id TEXT NOT NULL,
@@ -46,24 +50,53 @@ function parseStoredContracts(raw: string | null): string[] | null {
   return canonicalContracts(parsed);
 }
 
+export function storageMembership(declaration: CurrentWorkspaceStorage): string[] {
+  if (declaration.kind !== "resource-state") return [...declaration.contracts];
+  return [`resource:${declaration.resource}`, ...declaration.contracts.map(contract => `data:${contract}`)];
+}
+
 /** Within a storage kind, each owned contract belongs to at most one migration group. */
 export function workspacePluginDeclarations<T extends CurrentPluginStorage, K extends Kind>(
   pluginId: string, declarations: readonly T[], kind: K,
 ): Extract<T, { kind: K }>[] {
-  const ids = new Set<string>(), contracts = new Set<string>();
+  const ids = new Set<string>(), members = new Set<string>();
   return declarations.filter((declaration): declaration is Extract<T, { kind: K }> => {
     if (!("id" in declaration) || declaration.kind !== kind) return false;
     const { id, version } = declaration;
-    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || ids.has(id) || !Number.isSafeInteger(version) || version < 1 || !declaration.contracts.length)
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || ids.has(id) || !Number.isSafeInteger(version) || version < 1)
       throw new Error(`Invalid ${kind} storage declaration for ${pluginId}: ${id}.`);
+    if (declaration.kind === "resource-state") {
+      if (!belongsTo(pluginId, declaration.resource))
+        throw new Error(`Storage ${kind}:${pluginId}/${id} requires an owned resource kind: ${declaration.resource}.`);
+    } else if (!declaration.contracts.length) {
+      throw new Error(`Invalid ${kind} storage declaration for ${pluginId}: ${id}.`);
+    }
     ids.add(id);
     for (const contract of declaration.contracts) {
-      if (!belongsTo(pluginId, contract) || contracts.has(contract))
+      if (!belongsTo(pluginId, contract))
         throw new Error(`Storage ${kind}:${pluginId}/${id} requires a unique owned contract: ${contract}.`);
-      contracts.add(contract);
+    }
+    for (const member of storageMembership(declaration)) {
+      if (members.has(member))
+        throw new Error(`Storage ${kind}:${pluginId}/${id} requires a unique owned contract: ${member}.`);
+      members.add(member);
     }
     return true;
   });
+}
+
+/** Current-data contracts cannot belong to both a current-data group and a resource-state group in the same plugin. */
+export function assertDisjointDataContracts(pluginId: string, currentData: readonly { id: string; contracts: readonly string[] }[],
+  resourceStates: readonly { id: string; contracts: readonly string[] }[]): void {
+  const claimed = new Map<string, string>();
+  for (const group of currentData) for (const contract of group.contracts) claimed.set(contract, `current-data:${pluginId}/${group.id}`);
+  for (const group of resourceStates) {
+    for (const contract of group.contracts) {
+      const other = claimed.get(contract);
+      if (other)
+        throw new Error(`Storage resource-state:${pluginId}/${group.id} cannot claim contract ${contract}, which is already declared by ${other}.`);
+    }
+  }
 }
 
 export function registeredGroups(db: DatabaseSync, kind: Kind, pluginId: string): RegisteredWorkspaceGroup[] {
@@ -109,6 +142,9 @@ export function initializeWorkspacePluginStorage(db: DatabaseSync, adapters: rea
   const writes: { pluginId: string; declaration: CurrentWorkspaceStorage; adapter: WorkspacePluginStorage; checkEmpty: boolean }[] = [];
   for (const [pluginId, declarations] of prepared.declarations) {
     if (prepared.failures.has(pluginId)) continue;
+    assertDisjointDataContracts(pluginId,
+      workspacePluginDeclarations(pluginId, declarations, "current-data"),
+      workspacePluginDeclarations(pluginId, declarations, "resource-state"));
     for (const adapter of adapters) {
       const matching = workspacePluginDeclarations(pluginId, declarations, adapter.kind);
       const declaredIds = new Set(matching.map(item => item.id));
@@ -120,7 +156,8 @@ export function initializeWorkspacePluginStorage(db: DatabaseSync, adapters: rea
           throw new Error(`Storage ${adapter.kind}:${pluginId}/${group.id} was not prepared.`);
       }
       for (const declaration of matching) {
-        for (const contract of declaration.contracts) {
+        const membership = storageMembership(declaration);
+        for (const contract of membership) {
           const owner = owners.get(contract);
           if (owner !== undefined && owner !== declaration.id)
             throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
@@ -130,7 +167,7 @@ export function initializeWorkspacePluginStorage(db: DatabaseSync, adapters: rea
         else if (found.version !== declaration.version)
           throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
         else if (found.contracts === null) writes.push({ pluginId, declaration, adapter, checkEmpty: false });
-        else if (!sameContracts(found.contracts, declaration.contracts))
+        else if (!sameContracts(found.contracts, membership))
           throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
       }
     }
@@ -138,9 +175,10 @@ export function initializeWorkspacePluginStorage(db: DatabaseSync, adapters: rea
   if (!writes.length) return;
   const register = () => {
     for (const { pluginId, declaration, adapter, checkEmpty } of writes) {
-      if (checkEmpty && declaration.version !== 1 && adapter.hasRows(db, pluginId, JSON.stringify(declaration.contracts)))
+      const membership = storageMembership(declaration);
+      if (checkEmpty && declaration.version !== 1 && adapter.hasRows(db, pluginId, serializeContracts(membership)))
         throw new Error(`Storage ${adapter.kind}:${pluginId}/${declaration.id} was not prepared.`);
-      writeGroupState(db, adapter.kind, pluginId, declaration.id, declaration.version, declaration.contracts);
+      writeGroupState(db, adapter.kind, pluginId, declaration.id, declaration.version, membership);
     }
   };
   if (db.isTransaction) register();

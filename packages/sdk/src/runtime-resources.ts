@@ -40,7 +40,12 @@ export function implementResource<S extends Json, V extends Json>(
   resource: ResourceContract<S>, view: DataContract<V>, definition: {
     card?: ResourceContribution["card"];
     records?: readonly RecordContract[];
-    template?: ResourceContribution["template"];
+    template?: {
+      readonly current: readonly DataContract[];
+      createTitle?(): string;
+      /** Export the creation state saved into a template from the current timeline path. */
+      capture?(data: NoInfer<S>, object: ObjectReader): NoInfer<S>;
+    };
     links?: ResourceContribution["links"];
     creation?: CreationContribution;
     actions?: readonly ActionContribution[];
@@ -53,9 +58,17 @@ export function implementResource<S extends Json, V extends Json>(
     attach?(data: NoInfer<S>, object: ObjectReader, lifetime: Lifetime): void;
   },
 ): ResourceContribution {
-  const { attach, openFile } = definition;
+  const { attach, openFile, template } = definition;
   return {
-    resource, card: definition.card, records: [...definition.records ?? []], links: definition.links, template: definition.template,
+    resource, card: definition.card, records: [...definition.records ?? []], links: definition.links,
+    template: template ? {
+      current: template.current,
+      ...(template.createTitle ? { createTitle: template.createTitle } : {}),
+      ...(template.capture ? {
+        capture: (snapshot: ResourceSnapshot, object: ObjectReader) =>
+          encodeJson(resource.stateSchema, template.capture!(parse(resource.stateSchema, snapshot.data, "resource"), object), resource.kind),
+      } : {}),
+    } : undefined,
     creation: definition.creation, actions: definition.actions,
     project: (snapshot, object) => present(view, definition.project(parse(resource.stateSchema, snapshot.data, "resource"), object)),
     inspect: async (snapshot, object) => jsonSchema.parse(await definition.inspect(parse(resource.stateSchema, snapshot.data, "resource"), object)),

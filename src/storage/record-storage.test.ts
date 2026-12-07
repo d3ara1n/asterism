@@ -53,7 +53,7 @@ it("migrates only owned, declared timeline records, keeps session positions, and
   tree.select(sessionId, old.id);
   const branch = add(tree, sessionId, { body: "another branch" });
   // Reconstruct the prior physical format with no record-version registry.
-  before.exec(`DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions;
+  before.exec(`DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions;
     ALTER TABLE workbench_islands DROP COLUMN focused_island_id; PRAGMA user_version = 35;`);
   before.close();
 
@@ -276,6 +276,7 @@ it("upgrades format 39 version tables and baselines legacy null membership on fi
   const db = openDatabase(root);
   db.exec(`ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
     ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+    DROP TABLE plugin_resource_state_versions;
     INSERT INTO plugin_record_versions (plugin_id, storage_id, version) VALUES ('${owner}', 'history', 2);
     PRAGMA user_version = 39;`);
   db.close();

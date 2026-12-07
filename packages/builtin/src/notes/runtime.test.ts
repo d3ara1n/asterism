@@ -7,8 +7,9 @@ import * as runtimeModules from "../../../../src/plugins/loader.ts";
 import { foldWorkbench } from "../../../../src/session/fold.ts";
 import { flat } from "../../../../src/session/test-nodes.ts";
 import type { SessionDataStore } from "../../../../src/session/data.ts";
-import type { Json } from "@asterism-app/sdk/contracts";
-import { Note, NoteContent } from "./contract.ts";
+import { resourceCall, type Json } from "@asterism-app/sdk/contracts";
+import { Note, NoteChanged, SaveNoteText } from "./contract.ts";
+import { NOTE_SNAPSHOT_INTERVAL } from "./delta.ts";
 
 const roots: string[] = [], services: ApplicationService[] = [];
 afterEach(async () => {
@@ -18,43 +19,134 @@ afterEach(async () => {
 });
 function open() {
   const root = mkdtempSync(join(tmpdir(), "resource-contract-")); roots.push(root);
+  let modules!: ReturnType<typeof runtimeModules.loadPlugins>;
+  let data!: SessionDataStore;
+  const createModules = runtimeModules.loadPlugins;
+  vi.spyOn(runtimeModules, "loadPlugins").mockImplementation((...args) => {
+    data = args[1].data; modules = createModules(...args); return modules;
+  });
   const service = new ApplicationService(root); services.push(service);
-  return { root, service, sessionId: service.sessions.tree.create("Resource") };
+  return { root, service, sessionId: service.sessions.tree.create("Resource"), modules, data };
 }
 
-// Expectations come from the note current-value contract; host tests cover generic SDK data validation and transactions.
-describe("current note body", () => {
-  it("typed note state supports an empty body; missing or corrupt state makes the card fall back and prevents tool overwrites", async () => {
-    let modules!: ReturnType<typeof runtimeModules.loadPlugins>;
-    let data!: SessionDataStore;
-    const createModules = runtimeModules.loadPlugins;
-    vi.spyOn(runtimeModules, "loadPlugins").mockImplementation((...args) => {
-      data = args[1].data; modules = createModules(...args); return modules;
+describe("timeline-backed note", () => {
+  it("stores creation text in ResourceCreated, rewinds and branches across timeline edits, and captures folded state in templates", async () => {
+    const { service, sessionId, modules, data } = open();
+    const initialText = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: initial text`).join("\n");
+    await service.sessions.execute({
+      type: "resource.create", sessionId, kind: Note.kind,
+      creation: { id: "asterism.builtin/note.create" },
+      input: { title: "Spec", content: initialText }, position: { x: 0, y: 0 },
     });
-    const { service, sessionId } = open();
-    await service.sessions.execute({ type: "resource.create", sessionId, kind: Note.kind, creation: { id: "asterism.builtin/note.create" }, input: {}, position: { x: 0, y: 0 } });
-    const note = foldWorkbench(service.sessions.tree.timeline(sessionId).map(flat)).objects.find(object => object.kind === Note.kind)!;
-    expect(data.get(sessionId, note.id, NoteContent.id)).toEqual({ text: "" });
-    expect(modules.resources.project(note).data).toEqual({ text: "" });
+    const note = () => foldWorkbench(service.sessions.tree.timeline(sessionId).map(flat)).objects.find(object => object.kind === Note.kind)!;
+    const ref = note();
+    expect(ref.data).toEqual({ text: initialText });
+    expect(data.entries(sessionId, ref.id)).toEqual([]);
+    expect(modules.resources.project(ref).data).toEqual({ text: initialText });
+
     const call = async (name: string, args: Json) => {
-      const invocation = modules.tools.match(note).find(tool => tool.tool.name === name)!.prepare(note, null, args, { ref: { sessionId, id: "caller", kind: "test/agent" }, title: "Caller" });
+      const current = note();
+      const invocation = modules.tools.match(current).find(tool => tool.tool.name === name)!
+        .prepare(current, null, args, { ref: { sessionId, id: "caller", kind: "test/agent" }, title: "Caller" });
       if (!("execute" in invocation)) throw new Error("Expected a tool invocation.");
       return invocation.execute(new AbortController().signal);
     };
-    for (const value of [null, { text: 42 }]) {
-      data.set(sessionId, note.id, NoteContent.id, value);
-      expect(modules.resources.project(note).data).toEqual({ text: null });
-      expect(await modules.resources.inspect(note)).toMatchObject({ available: false, length: null });
-      expect(await call("read", {})).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
-      expect(await call("write", { content: "replacement" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
-      expect(await call("replace", { find: "old", replace: "new" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
-      expect(data.get(sessionId, note.id, NoteContent.id)).toEqual(value);
-    }
-    data.set(sessionId, note.id, NoteContent.id, { text: "old old" });
-    expect(await call("replace", { find: "old", replace: "x".repeat(60_000) })).toMatchObject({ kind: "rejected", error: { code: "note_too_large" } });
-    expect(data.get(sessionId, note.id, NoteContent.id)).toEqual({ text: "old old" });
-    expect(await call("replace", { find: "old", replace: "new" })).toMatchObject({ kind: "succeeded", data: { matches: 2 } });
-    expect(data.get(sessionId, note.id, NoteContent.id)).toEqual({ text: "new new" });
+
+    // Small replace records a compact delta on the timeline.
+    const replaced = await call("replace", { find: "Line 6: initial", replace: "Line 6: revised" });
+    expect(replaced).toMatchObject({ kind: "succeeded", data: { matches: 1 } });
+    const afterReplace = initialText.replace("Line 6: initial", "Line 6: revised");
+    const afterReplaceNode = service.sessions.tree.cursor(sessionId)!;
+    expect(modules.resources.project(note()).data).toEqual({ text: afterReplace });
+    expect(service.sessions.tree.node(sessionId, afterReplaceNode).data).toMatchObject({ kind: "delta" });
+
+    // Full rewrite via write tool automatically chooses snapshot when delta would be larger.
+    expect(await call("write", { content: "Short rewrite" })).toMatchObject({ kind: "succeeded", data: { changed: true } });
+    const afterRewriteNode = service.sessions.tree.cursor(sessionId)!;
+    expect(modules.resources.project(note()).data).toEqual({ text: "Short rewrite" });
+    expect(service.sessions.tree.node(sessionId, afterRewriteNode).data).toEqual({ kind: "snapshot", text: "Short rewrite" });
+
+    // Rewinding cursor restores the note to the earlier branch point without losing the rewrite branch.
+    await service.sessions.execute({ type: "select", sessionId, nodeId: afterReplaceNode });
+    expect(modules.resources.project(note()).data).toEqual({ text: afterReplace });
+
+    // Unified editor save action computes delta relative to the rewound timeline state and branches cleanly.
+    const branchedText = afterReplace.replace("Line 12: initial", "Line 12: branched");
+    await service.sessions.execute({
+      type: "resource.command", sessionId, objectId: ref.id,
+      command: resourceCall(SaveNoteText, { text: branchedText }),
+    });
+    expect(modules.resources.project(note()).data).toEqual({ text: branchedText });
+    const branchedNode = service.sessions.tree.cursor(sessionId)!;
+    expect(service.sessions.tree.node(sessionId, branchedNode).data).toMatchObject({ kind: "delta" });
+
+    // Template save captures the folded timeline text into template creation data, not the stale initial text.
+    const saved = await service.sessions.execute({
+      type: "template.save", sessionId, title: "Folded Note Template", objectIds: [ref.id], folderId: null,
+    });
+    if (saved.kind !== "template.saved") throw new Error("Expected saved template.");
+    const started = await service.sessions.execute({ type: "template.start", templateId: saved.templateId });
+    if (started.kind !== "accepted") throw new Error("Expected started session.");
+    const templatedNote = foldWorkbench(service.sessions.tree.timeline(started.sessionId).map(flat)).objects.find(object => object.kind === Note.kind)!;
+    expect(templatedNote.data).toEqual({ text: branchedText });
+    expect(modules.resources.project(templatedNote).data).toEqual({ text: branchedText });
+
+    // Switching back to the rewrite leaf restores "Short rewrite".
+    await service.sessions.execute({ type: "select", sessionId, nodeId: afterRewriteNode });
+    expect(modules.resources.project(note()).data).toEqual({ text: "Short rewrite" });
   });
 
+  it("emits a snapshot checkpoint after reaching the delta chain limit and rejects oversized or corrupt states", async () => {
+    const { service, sessionId, modules } = open();
+    const base = "x".repeat(400);
+    await service.sessions.execute({
+      type: "resource.create", sessionId, kind: Note.kind,
+      creation: { id: "asterism.builtin/note.create" },
+      input: { title: "Checkpointed", content: base }, position: { x: 0, y: 0 },
+    });
+    const note = () => foldWorkbench(service.sessions.tree.timeline(sessionId).map(flat)).objects.find(object => object.kind === Note.kind)!;
+    const ref = note();
+
+    for (let i = 1; i <= NOTE_SNAPSHOT_INTERVAL; i++) {
+      await service.sessions.execute({
+        type: "resource.command", sessionId, objectId: ref.id,
+        command: resourceCall(SaveNoteText, { text: `${base}\n#${i}` }),
+      });
+      expect(service.sessions.tree.node(sessionId, service.sessions.tree.cursor(sessionId)!).data).toMatchObject({ kind: "delta" });
+    }
+    // The next edit hits the checkpoint interval and stores a snapshot.
+    const checkpointText = `${base}\n#checkpoint`;
+    await service.sessions.execute({
+      type: "resource.command", sessionId, objectId: ref.id,
+      command: resourceCall(SaveNoteText, { text: checkpointText }),
+    });
+    expect(service.sessions.tree.node(sessionId, service.sessions.tree.cursor(sessionId)!).data).toEqual({ kind: "snapshot", text: checkpointText });
+    expect(modules.resources.project(note()).data).toEqual({ text: checkpointText });
+
+    const call = async (name: string, args: Json) => {
+      const current = note();
+      const invocation = modules.tools.match(current).find(tool => tool.tool.name === name)!
+        .prepare(current, null, args, { ref: { sessionId, id: "caller", kind: "test/agent" }, title: "Caller" });
+      if (!("execute" in invocation)) throw new Error("Expected a tool invocation.");
+      return invocation.execute(new AbortController().signal);
+    };
+
+    // Oversized replacement is rejected without appending a record.
+    const beforeOversize = service.sessions.tree.cursor(sessionId);
+    expect(await call("replace", { find: "x", replace: "y".repeat(300) })).toMatchObject({ kind: "rejected", error: { code: "note_too_large" } });
+    expect(service.sessions.tree.cursor(sessionId)).toBe(beforeOversize);
+
+    // Corrupt NoteChanged record makes the note unavailable and prevents tool overwrites.
+    service.sessions.tree.appendToTimeline(sessionId, {
+      contract: NoteChanged.id,
+      data: { kind: "delta", ops: [[999_999, 1, "bad"]] },
+      source: { plugin: "asterism.builtin", resource: { sessionId, id: ref.id, kind: Note.kind } },
+      model: null, recipient: null,
+    });
+    expect(modules.resources.project(note()).data).toEqual({ text: null });
+    expect(await modules.resources.inspect(note())).toMatchObject({ available: false, length: null });
+    expect(await call("read", {})).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
+    expect(await call("write", { content: "replacement" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
+    expect(await call("replace", { find: "x", replace: "y" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
+  });
 });

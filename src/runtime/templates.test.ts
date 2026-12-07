@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { contentRefSchema, defineAction, defineCreation, defineRecord, jsonSchema, pluginNamespace, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { definePlugin, implementAction, implementCreation, implementResource, type CurrentDataMigrationEntry, type PluginContext, type PluginCurrentDataStorageDeclaration, type ResourceContribution } from "@asterism-app/sdk/runtime";
+import { definePlugin, implementAction, implementCreation, implementResource, type CurrentDataMigrationEntry, type PluginContext, type PluginCurrentDataStorageDeclaration } from "@asterism-app/sdk/runtime";
 import { CreateAgent, defaultAgentPreset } from "@asterism-app/builtin-api/contracts";
 import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
+import builtinStorage from "../../packages/builtin/src/storage.ts";
 import { BuiltinApplicationService as ApplicationService } from "../../packages/builtin/src/testing.ts";
 import { openDatabase } from "./storage.ts";
 import { pluginStorages } from "../storage/application.ts";
@@ -41,7 +42,7 @@ afterEach(async () => {
   apps.clear();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-function open(root?: string, receive = true, template: ResourceContribution["template"] | null = { current: [State] }) {
+function open(root?: string, receive = true, template: Parameters<typeof implementResource<z.infer<typeof Item.stateSchema>, z.infer<typeof View.schema>>>[2]["template"] | null = { current: [State] }) {
   if (!root) { root = mkdtempSync(join(tmpdir(), "asterism-templates-")); roots.push(root); }
   let plugin!: PluginContext;
   const definition = definePlugin({ namespace: ns, setup(context) {
@@ -301,10 +302,12 @@ it.each([true, false])("starts legacy templates at the canvas after migration (s
     db.exec(`UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');
       ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
       ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
+      DROP TABLE plugin_resource_state_versions;
       PRAGMA user_version = 38;`);
     if (!hasIslands) db.prepare("UPDATE templates SET data_json = json_remove(data_json, '$.islands') WHERE id = ?").run(templateId);
   } finally { db.close(); }
   workspaceStorage(first.root).inspect()!.apply();
+  for (const store of pluginStorages(first.root, "asterism.builtin", builtinStorage)) store.inspect()?.apply();
   const second = open(first.root);
   const created = await start(second.app, templateId);
   const workbench = second.app.sessions.current(created).workbench;
@@ -676,4 +679,26 @@ it("rejects saving selected objects that have left the current path", async () =
   session.remove(object);
   await expect(save(app, sessionId, [object])).rejects.toThrow("no longer present");
   expect(app.execute({ type: "workspace.read" }).templates).toEqual(initial);
+});
+
+it("captures template creation state from the active timeline path and encodes it through the resource schema", async () => {
+  const { app, plugin } = open(undefined, true, {
+    current: [],
+    capture(data, object) {
+      const latest = object.session.snapshot().records.last(Record, { scope: "timeline", source: object.ref.id });
+      return { ...data, seed: latest?.status === "known" ? latest.data : data.seed };
+    },
+  });
+  const sessionId = app.sessions.tree.create("Timeline Source");
+  const item = await plugin.session(sessionId).create(Create, { title: "Derived", seed: "v1" });
+  const object = plugin.object(sessionId, Item, item.id);
+  object.commit(writer => { writer.append(Record, "v2"); });
+  const atV2 = app.sessions.tree.cursor(sessionId)!;
+  object.commit(writer => { writer.append(Record, "v3"); });
+  await app.sessions.execute({ type: "select", sessionId, nodeId: atV2 });
+
+  const templateId = await save(app, sessionId, [item]);
+  const startedId = await start(app, templateId);
+  const created = plugin.session(startedId).snapshot().resources.all().find(resource => resource.ref.kind === Item.kind)!;
+  expect(Item.stateSchema.parse(created.data)).toEqual({ seed: "v2", file: null });
 });

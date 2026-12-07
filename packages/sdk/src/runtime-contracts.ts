@@ -139,6 +139,8 @@ export interface ResourceContribution {
     readonly current: readonly DataContract[];
     /** Omit the source title when saving; generate a title for each template instance, overriding any previously saved title. */
     createTitle?(): string;
+    /** Export the creation state saved into a template from the current timeline path instead of copying the original creation record verbatim. */
+    capture?(resource: ResourceSnapshot, object: ObjectReader): Json;
   };
   /** Declare that this resource can receive links; independent of Agent domain types. */
   readonly links?: { receive: boolean };
@@ -220,7 +222,7 @@ export type PluginStorageDeclaration = {
 } | {
   kind: "sqlite"; path: string; version: number;
   migrations: Readonly<Record<number, (db: DatabaseSync) => void>>;
-} | PluginRecordStorageDeclaration | PluginCurrentDataStorageDeclaration;
+} | PluginRecordStorageDeclaration | PluginCurrentDataStorageDeclaration | PluginResourceStateStorageDeclaration;
 /** Encoded input to a grouped record migration. The host retains record identity and provenance. */
 export interface RecordMigrationEntry {
   readonly contract: string;
@@ -264,6 +266,29 @@ export interface PluginCurrentDataStorageDeclaration {
   version: number;
   /** Synchronous replacement of the group's encoded entries at each nonempty scope. */
   migrations: Readonly<Record<number, PluginCurrentDataMigration>>;
+}
+export type ResourceStateMigrationScope = "object" | "template";
+export interface ResourceStateMigrationInput {
+  readonly data: Json;
+  readonly current: readonly CurrentDataMigrationEntry[];
+}
+export type PluginResourceStateMigration = (
+  input: ResourceStateMigrationInput,
+  scope: ResourceStateMigrationScope,
+) => ResourceStateMigrationInput;
+
+/** A versioned resource creation state together with owned current-data contracts that migrate across sessions and templates. */
+export interface PluginResourceStateStorageDeclaration {
+  kind: "resource-state";
+  /** Stable identifier within the plugin, independent of display names and file paths. */
+  id: string;
+  /** Owned resource kind whose creation records and template objects are migrated. */
+  resource: string;
+  /** Disjoint qualified current-data contracts owned by this plugin that migrate with this resource, including retired names. */
+  contracts: readonly string[];
+  version: number;
+  /** Synchronous replacement of creation state and declared current-data entries for each matching resource or template object. */
+  migrations: Readonly<Record<number, PluginResourceStateMigration>>;
 }
 /** Default export of the storage entry point (manifest `asterism.storage`); the host imports it separately before the plugin runtime. */
 export function defineStorage(declarations: readonly PluginStorageDeclaration[]): readonly PluginStorageDeclaration[] {

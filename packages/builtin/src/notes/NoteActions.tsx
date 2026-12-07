@@ -6,13 +6,14 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { textMessages } from "../messages/text";
-import { ReadNoteText } from "./contract";
+import { ReadNoteText, SaveNoteText } from "./contract";
 
 const NoteEditor = lazy(() => import("./NoteEditor"));
 
 export function NoteActions({ data }: { data: { text: string | null } }) {
   const i18n = useI18n();
-  const { ref: resource } = useRendererObject();
+  const object = useRendererObject();
+  const { ref: resource } = object;
   const calls = useRendererCalls();
   const island = useRendererIsland();
   const [copying, setCopying] = useState(false);
@@ -29,7 +30,9 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
       await island.open({
         key: `note:${resource.sessionId}:${resource.id}`, label: title, size: "content", origin,
         render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
-          <NoteEditor key={editorKey} resource={resource} title={title} text={text} />
+          <NoteEditor key={editorKey} resource={resource} title={title} text={text}
+            save={next => object.invoke(SaveNoteText, { text: next })}
+            subscribe={object.session.subscribe} />
         </Suspense>,
       });
     } catch (error) {

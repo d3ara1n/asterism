@@ -21,6 +21,10 @@ export const textMessages = pluginNamespace("asterism.builtin").messages("en", d
     id: "note.copyFailed",
     defaultMessage: "Could not copy note",
   },
+  noteUpdatedRecord: {
+    id: "note.record.updated",
+    defaultMessage: "Updated note",
+  },
   toolTextCharacters: {
     id: "tools.text.characters",
     defaultMessage: "{count} chars",
