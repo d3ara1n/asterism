@@ -4,7 +4,7 @@ import Store from "electron-store";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
 import type { RuntimeStatus } from "../shared/contracts.ts";
 import {
-  defaultWebServerPreference, webServerChangedChannel, webServerGetChannel, webServerPreferenceSchema,
+  defaultWebServerPreference, webServerChangedChannel, webServerDisconnectChannel, webServerGetChannel, webServerPreferenceSchema,
   webServerSetChannel, type WebServerPreference, type WebServerState, type WebServerStatus,
 } from "../shared/web-server.ts";
 import { pluginArtifactRoot, pluginRendererImportMap } from "../plugins/protocol-roots.ts";
@@ -30,6 +30,7 @@ export class ApplicationWebServer {
       developmentUrl: options.developmentUrl,
       pluginRoot: key => pluginArtifactRoot(key) ?? null,
       publicImports: () => pluginRendererImportMap(),
+      onClientsChanged: () => this.publish(),
       connectClient: () => {
         if (!options.runtime.ready) return null;
         const { port1, port2 } = new MessageChannelMain();
@@ -69,7 +70,8 @@ export class ApplicationWebServer {
     return {
       preference: this.readPreference(),
       status: this.status,
-      urls: this.server.urls,
+      endpoints: this.server.endpoints,
+      clientCount: this.server.clientCount,
       error: this.error,
     };
   }
@@ -118,6 +120,11 @@ export class ApplicationWebServer {
     return this.get();
   }
 
+  disconnectClients(): WebServerState {
+    this.server.disconnectClients(1000, "Disconnected from desktop settings.");
+    return this.get();
+  }
+
   onRuntimeStatus(status: RuntimeStatus): void {
     const ready = status === "ready";
     if (ready === this.runtimeReady) return;
@@ -137,7 +144,7 @@ export class ApplicationWebServer {
   }
 
   serve(window: BrowserWindow, trusted: (event: Electron.IpcMainInvokeEvent) => boolean): () => void {
-    for (const channel of [webServerGetChannel, webServerSetChannel]) ipcMain.removeHandler(channel);
+    for (const channel of [webServerGetChannel, webServerSetChannel, webServerDisconnectChannel]) ipcMain.removeHandler(channel);
     const send = (state: WebServerState) => {
       if (!window.isDestroyed()) window.webContents.send(webServerChangedChannel, state);
     };
@@ -150,10 +157,15 @@ export class ApplicationWebServer {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
       return this.set(raw);
     });
+    ipcMain.handle(webServerDisconnectChannel, event => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.disconnectClients();
+    });
     return () => {
       this.listeners.delete(send);
       ipcMain.removeHandler(webServerGetChannel);
       ipcMain.removeHandler(webServerSetChannel);
+      ipcMain.removeHandler(webServerDisconnectChannel);
     };
   }
 }

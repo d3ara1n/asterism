@@ -310,57 +310,85 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   * { box-sizing: border-box; }
   html, body, #root { height: 100%; background: transparent; }
   body { @apply m-0 overflow-hidden font-sans text-foreground antialiased; }
-  /* Web host backdrop: browser equivalent of macOS vibrancy and Windows acrylic, derived from current theme tokens. */
+  /* Web host backdrop: theme-derived flowing aurora and silk shimmer, adapting to chromatic and graphite themes in both schemes. */
   :root[data-host="web"] body {
     position: relative;
     isolation: isolate;
-    background: color-mix(in oklab, var(--canvas) 78%, var(--background));
+    background-color: color-mix(in oklab, var(--canvas) 74%, var(--background));
+    --web-glow-a: var(--primary);
+    --web-glow-b: color-mix(in oklab, var(--selected) 78%, var(--primary));
+    --web-glow-c: color-mix(in oklab, var(--accent) 82%, var(--primary));
+  }
+  @supports (color: oklch(from red l c h)) {
+    :root[data-host="web"] body {
+      --web-glow-a: oklch(from var(--primary) clamp(0.58, l, 0.78) c h);
+      --web-glow-b: oklch(from var(--primary) clamp(0.62, calc(l + 0.05), 0.82) c calc(h + 42));
+      --web-glow-c: oklch(from var(--primary) clamp(0.56, calc(l - 0.04), 0.76) c calc(h - 36));
+    }
   }
   :root[data-host="web"][data-mode="dark"] body {
-    background: color-mix(in oklab, var(--canvas) 88%, var(--background));
+    background-color: color-mix(in oklab, var(--canvas) 88%, var(--background));
   }
   :root[data-host="web"] body::before,
   :root[data-host="web"] body::after {
     content: "";
     position: fixed;
-    inset: -20%;
+    inset: -38%;
     z-index: -1;
     pointer-events: none;
     will-change: transform;
   }
+  /* Ambient flowing color lobes derived from the active theme accent and analogous hues. */
   :root[data-host="web"] body::before {
     background:
-      radial-gradient(62% 58% at 16% 18%, color-mix(in oklab, var(--primary) 13%, transparent) 0%, transparent 72%),
-      radial-gradient(56% 54% at 84% 82%, color-mix(in oklab, var(--selected) 56%, transparent) 0%, transparent 74%),
-      radial-gradient(48% 46% at 78% 16%, color-mix(in oklab, var(--background) 62%, transparent) 0%, transparent 70%);
-    animation: web-mica-drift-a 32s ease-in-out infinite alternate;
+      radial-gradient(46% 40% at 22% 24%, color-mix(in oklab, var(--web-glow-a) 22%, transparent) 0%, transparent 72%),
+      radial-gradient(50% 42% at 78% 28%, color-mix(in oklab, var(--web-glow-b) 24%, transparent) 0%, transparent 74%),
+      radial-gradient(48% 44% at 62% 78%, color-mix(in oklab, var(--web-glow-c) 20%, transparent) 0%, transparent 74%),
+      radial-gradient(42% 38% at 24% 76%, color-mix(in oklab, var(--selected) 48%, transparent) 0%, transparent 72%);
+    animation: web-aurora-flow 18s ease-in-out infinite alternate;
   }
+  /* Diagonal luminous silk sheen sweeping softly across the viewport in counter-phase. */
   :root[data-host="web"] body::after {
     background:
-      radial-gradient(54% 52% at 24% 84%, color-mix(in oklab, var(--accent) 42%, transparent) 0%, transparent 72%),
-      radial-gradient(50% 48% at 62% 46%, color-mix(in oklab, var(--primary) 7%, transparent) 0%, transparent 76%);
-    animation: web-mica-drift-b 44s ease-in-out infinite alternate;
+      linear-gradient(
+        118deg,
+        transparent 18%,
+        color-mix(in oklab, var(--web-glow-b) 16%, transparent) 36%,
+        color-mix(in oklab, white 34%, var(--web-glow-a) 18%) 49%,
+        color-mix(in oklab, var(--web-glow-c) 15%, transparent) 62%,
+        transparent 80%
+      ),
+      radial-gradient(40% 34% at 48% 46%, color-mix(in oklab, white 22%, transparent) 0%, transparent 70%);
+    animation: web-shimmer-sweep 14s ease-in-out infinite alternate;
   }
   :root[data-host="web"][data-mode="dark"] body::before {
     background:
-      radial-gradient(62% 58% at 16% 18%, color-mix(in oklab, var(--primary) 16%, transparent) 0%, transparent 72%),
-      radial-gradient(56% 54% at 84% 82%, color-mix(in oklab, var(--selected) 44%, transparent) 0%, transparent 74%),
-      radial-gradient(48% 46% at 78% 16%, color-mix(in oklab, var(--accent) 26%, transparent) 0%, transparent 70%);
+      radial-gradient(48% 42% at 22% 24%, color-mix(in oklab, var(--web-glow-a) 28%, transparent) 0%, transparent 72%),
+      radial-gradient(52% 44% at 78% 28%, color-mix(in oklab, var(--web-glow-b) 26%, transparent) 0%, transparent 74%),
+      radial-gradient(50% 44% at 62% 78%, color-mix(in oklab, var(--web-glow-c) 24%, transparent) 0%, transparent 74%),
+      radial-gradient(42% 38% at 24% 76%, color-mix(in oklab, var(--selected) 36%, transparent) 0%, transparent 72%);
   }
   :root[data-host="web"][data-mode="dark"] body::after {
     background:
-      radial-gradient(54% 52% at 24% 84%, color-mix(in oklab, var(--accent) 32%, transparent) 0%, transparent 72%),
-      radial-gradient(50% 48% at 62% 46%, color-mix(in oklab, var(--primary) 9%, transparent) 0%, transparent 76%);
+      linear-gradient(
+        118deg,
+        transparent 20%,
+        color-mix(in oklab, var(--web-glow-b) 18%, transparent) 38%,
+        color-mix(in oklab, white 10%, var(--web-glow-a) 22%) 50%,
+        color-mix(in oklab, var(--web-glow-c) 16%, transparent) 62%,
+        transparent 80%
+      ),
+      radial-gradient(42% 36% at 50% 46%, color-mix(in oklab, var(--web-glow-a) 12%, transparent) 0%, transparent 70%);
   }
-  @keyframes web-mica-drift-a {
-    0% { transform: translate3d(-2%, -1.5%, 0) scale(1); }
-    50% { transform: translate3d(2.5%, 1%, 0) scale(1.04); }
-    100% { transform: translate3d(-1%, 2.5%, 0) scale(1.02); }
+  @keyframes web-aurora-flow {
+    0% { transform: translate3d(-6%, -4%, 0) rotate(-4deg) scale(1); }
+    50% { transform: translate3d(5%, 3%, 0) rotate(5deg) scale(1.08); }
+    100% { transform: translate3d(-2%, 6%, 0) rotate(-2deg) scale(1.03); }
   }
-  @keyframes web-mica-drift-b {
-    0% { transform: translate3d(2%, 2%, 0) scale(1.02); }
-    50% { transform: translate3d(-2%, -1%, 0) scale(0.98); }
-    100% { transform: translate3d(1.5%, -2%, 0) scale(1.03); }
+  @keyframes web-shimmer-sweep {
+    0% { transform: translate3d(-12%, -6%, 0) rotate(-3deg) scale(1.02); opacity: 0.72; }
+    50% { transform: translate3d(4%, 2%, 0) rotate(2deg) scale(1.06); opacity: 0.96; }
+    100% { transform: translate3d(12%, 7%, 0) rotate(4deg) scale(1); opacity: 0.78; }
   }
   @media (prefers-reduced-motion: reduce) {
     :root[data-host="web"] body::before,
@@ -370,7 +398,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
     }
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    :root[data-host="web"] body { background: var(--background); }
+    :root[data-host="web"] body { background-color: var(--background); }
     :root[data-host="web"] body::before,
     :root[data-host="web"] body::after { display: none; }
   }

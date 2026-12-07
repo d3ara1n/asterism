@@ -23,8 +23,9 @@ import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
 import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
 import { Window, Titlebar } from "./Window";
 import { UpdateIndicator } from "./UpdateIndicator";
-import { WebServerIndicator } from "./WebServerIndicator";
+import { WebAccessIndicator } from "./WebAccessIndicator";
 import { UpdatesProvider } from "../features/updates/state";
+import { WebAccessProvider } from "../features/web-access/state";
 import { ApplicationCommands, applicationCommandsShortcut } from "../features/commands/ApplicationCommands";
 import { commandsMessages } from "../messages/commands";
 
@@ -271,9 +272,9 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       go("settings");
       setSettingsTarget({ category: "about", sequence: ++navigation.current });
     }} />
-    <WebServerIndicator onSettings={() => {
+    <WebAccessIndicator onSettings={() => {
       go("settings");
-      setSettingsTarget({ category: "general", sequence: ++navigation.current });
+      setSettingsTarget({ category: "web-access", sequence: ++navigation.current });
     }} />
     <span className="h-4 w-px shrink-0 bg-border" />
     <span className="window-session-title">{inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle}</span>
@@ -371,7 +372,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     onDismiss: controller.clearError,
   });
 
-  return <WorkbenchStoreContext.Provider value={workbenchStore}><RendererCatalogProvider ready={ready}><UpdatesProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={{ open(pluginId, pageId, location) {
+  return <WorkbenchStoreContext.Provider value={workbenchStore}><RendererCatalogProvider ready={ready}><UpdatesProvider><WebAccessProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={{ open(pluginId, pageId, location) {
     const settings = pluginSettings.pages.get(settingsPageKey(pluginId, pageId));
     if (!settings) throw new Error(`Plugin ${pluginId} has no available settings page ${pageId}.`);
     if (location !== undefined && !settings.locations?.includes(location)) throw new Error(`Unknown settings location: ${location}`);
@@ -403,5 +404,5 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <PluginIssuesNotice entries={snapshot?.plugins} />
     <ApplicationCommands open={commandsOpen} onOpenChange={setCommandsOpen} session={commandSession} ready={commandSession !== null && writable} returnFocus={commandFocus}
       sessions={{ sessions: snapshot?.sessions ?? [], selectedId: view.kind === "conversation" ? view.sessionId : null, ready, open: openSession }} />
-  </RendererSettingsNavigationProvider></FolderServicesProvider></UpdatesProvider></RendererCatalogProvider></WorkbenchStoreContext.Provider>;
+  </RendererSettingsNavigationProvider></FolderServicesProvider></WebAccessProvider></UpdatesProvider></RendererCatalogProvider></WorkbenchStoreContext.Provider>;
 }

@@ -13,7 +13,7 @@ import { recoveryActionSchema } from "../shared/recovery.ts";
 import { rendererFailureChannel } from "../shared/renderer-failure.ts";
 import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "../shared/updates.ts";
 import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "../shared/network.ts";
-import { webServerGetChannel, webServerSetChannel, webServerChangedChannel, webServerPreferenceSchema, webServerStateSchema } from "../shared/web-server.ts";
+import { webServerGetChannel, webServerSetChannel, webServerDisconnectChannel, webServerChangedChannel, webServerPreferenceSchema, webServerStateSchema } from "../shared/web-server.ts";
 import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "../shared/crash-reports.ts";
 import { userFeedbackChannel } from "../shared/user-feedback.ts";
 
@@ -47,6 +47,7 @@ const bridge: DesktopBridge = {
   webServer: {
     async get() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerGetChannel)); },
     async set(value) { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerSetChannel, webServerPreferenceSchema.parse(value))); },
+    async disconnectClients() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerDisconnectChannel)); },
     onChanged(listener) {
       const handler = (_event: Electron.IpcRendererEvent, raw: unknown) => {
         const parsed = webServerStateSchema.safeParse(raw);

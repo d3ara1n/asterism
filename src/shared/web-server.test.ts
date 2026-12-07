@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatServerUrl, normalizeBindHost, webServerPreferenceSchema } from "./web-server.ts";
+import { bindHostScope, formatServerUrl, isLoopbackHost, normalizeBindHost, webServerPreferenceSchema } from "./web-server.ts";
 
 describe("web-server address validation and formatting", () => {
   it("accepts IPv4, IPv6, and plain hostnames while stripping IPv6 brackets", () => {
@@ -22,6 +22,22 @@ describe("web-server address validation and formatting", () => {
   it("formats IPv4 and IPv6 listening URLs cleanly", () => {
     expect(formatServerUrl("127.0.0.1", 3920)).toBe("http://127.0.0.1:3920");
     expect(formatServerUrl("::1", 3920)).toBe("http://[::1]:3920");
+  });
+
+  it("classifies loopback vs network hosts and maps bind host scopes", () => {
+    expect(isLoopbackHost("127.0.0.1")).toBe(true);
+    expect(isLoopbackHost("127.0.1.1")).toBe(true);
+    expect(isLoopbackHost("localhost")).toBe(true);
+    expect(isLoopbackHost("::1")).toBe(true);
+    expect(isLoopbackHost("[::1]")).toBe(true);
+    expect(isLoopbackHost("0.0.0.0")).toBe(false);
+    expect(isLoopbackHost("::")).toBe(false);
+    expect(isLoopbackHost("192.168.1.10")).toBe(false);
+    expect(isLoopbackHost("100.64.12.3")).toBe(false);
+    expect(bindHostScope("127.0.0.1")).toBe("local");
+    expect(bindHostScope("0.0.0.0")).toBe("network");
+    expect(bindHostScope("::1")).toBe("custom");
+    expect(bindHostScope("100.64.12.3")).toBe("custom");
   });
 
   it("validates port bounds in webServerPreferenceSchema", () => {

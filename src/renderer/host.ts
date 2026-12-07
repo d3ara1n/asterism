@@ -139,8 +139,17 @@ function createWebHostBridge(): DesktopBridge {
       onChanged() { return () => {}; },
     },
     webServer: {
-      async get() { return { preference: defaultWebServerPreference, status: "running", urls: typeof location !== "undefined" ? [location.origin] : [], error: null }; },
-      async set() { throw new Error("Web server settings are only available in the desktop application."); },
+      async get() {
+        return {
+          preference: defaultWebServerPreference,
+          status: "running",
+          endpoints: typeof location !== "undefined" ? [{ url: location.origin, scope: "network" }] : [],
+          clientCount: 1,
+          error: null,
+        };
+      },
+      async set() { throw new Error("Web access settings are only available in the desktop application."); },
+      async disconnectClients() { throw new Error("Web access settings are only available in the desktop application."); },
       onChanged() { return () => {}; },
     },
     language: {

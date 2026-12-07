@@ -1,4 +1,4 @@
-import { Check, CircleArrowUp, Monitor, Moon, RefreshCw, Sun, SunMoon } from "lucide-react";
+import { Check, CircleArrowUp, Copy, Monitor, Moon, Radio, RefreshCw, Sun, SunMoon } from "lucide-react";
 import type { RendererCommand, RendererCommandContext, RendererCommandGroup } from "@asterism-app/sdk/renderer";
 import { Progress } from "@asterism-app/ui/ui/progress";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -6,10 +6,14 @@ import { commandsMessages } from "../../messages/commands";
 import { appearanceMessages } from "../../messages/appearance";
 import { settingsMessages } from "../../messages/settings";
 import { updatesMessages } from "../../messages/updates";
+import { webAccessMessages } from "../../messages/web-access";
 import { useI18n } from "../../shared/i18n";
+import { hostCapabilities } from "../../host";
 import { useAppearance, useAppearanceAction, useAppearanceReadState } from "../appearance/state";
 import { useUpdates } from "../updates/state";
 import { useUpdateSummary } from "../updates/controls";
+import { useWebAccess } from "../web-access/state";
+import { copyWebAccessUrl, formatWebAccessSummary } from "../web-access/controls";
 
 const themeOptions = [
   { mode: "system", label: appearanceMessages.system, Icon: Monitor },
@@ -63,9 +67,53 @@ function useUpdateCommand(): RendererCommand {
   };
 }
 
+function useWebAccessCommands(context: RendererCommandContext): RendererCommand[] {
+  const i18n = useI18n();
+  const { state, actionError, busy, toggle } = useWebAccess();
+  if (!hostCapabilities.webServer) return [];
+  const enabled = state?.preference.enabled ?? false;
+  const primaryUrl = state?.status === "running" ? state.endpoints[0]?.url : undefined;
+  const summary = state ? formatWebAccessSummary(state, i18n) : null;
+  const detailText = actionError
+    ? i18n.text(actionError)
+    : state?.status === "error" && state.error
+      ? state.error
+      : state?.status === "running"
+        ? [
+          state.clientCount > 0 ? i18n.formatMessage(webAccessMessages.connectionsShort, { count: state.clientCount }) : null,
+          primaryUrl ?? null,
+        ].filter(Boolean).join(" · ") || summary?.statusLabel
+        : summary?.statusLabel;
+  const isError = !!actionError || state?.status === "error";
+  return [
+    {
+      id: "web-access-toggle",
+      label: enabled ? webAccessMessages.commandTurnOff : webAccessMessages.commandTurnOn,
+      keywords: [i18n.text(webAccessMessages.title), "web", "browser", "server"],
+      icon: busy ? <Spinner /> : <Radio />,
+      disabled: !state || busy,
+      detail: detailText ? <span className={isError ? "text-destructive" : undefined}>{detailText}</span> : undefined,
+      onAction: () => { void toggle(!enabled); },
+    },
+    {
+      id: "web-access-copy",
+      when: !!primaryUrl,
+      label: webAccessMessages.commandCopyUrl,
+      keywords: [i18n.text(webAccessMessages.title), i18n.text(webAccessMessages.copyUrl), "url", "web"],
+      icon: <Copy />,
+      detail: primaryUrl,
+      onAction: () => {
+        if (!primaryUrl) return;
+        context.close();
+        void copyWebAccessUrl(primaryUrl, i18n);
+      },
+    },
+  ];
+}
+
 export const settingsCommands: RendererCommandGroup = {
   id: "settings", label: settingsMessages.settings,
-  useCommands(_context: RendererCommandContext) {
-    return [useThemeCommand(), useUpdateCommand()];
+  useCommands(context: RendererCommandContext) {
+    return [useThemeCommand(), useUpdateCommand(), ...useWebAccessCommands(context)];
   },
 };

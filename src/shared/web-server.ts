@@ -3,6 +3,7 @@ import { coreChannel } from "./core.ts";
 
 export const webServerGetChannel = coreChannel("web-server.get");
 export const webServerSetChannel = coreChannel("web-server.set");
+export const webServerDisconnectChannel = coreChannel("web-server.disconnect");
 export const webServerChangedChannel = coreChannel("web-server.changed");
 
 const ipv4Segment = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
@@ -37,6 +38,31 @@ export function formatServerUrl(host: string, port: number): string {
   return `http://${authority}:${port}`;
 }
 
+/** Whether a normalized bind host only accepts connections from the local device. */
+export function isLoopbackHost(host: string): boolean {
+  const normalized = normalizeBindHost(host)?.toLowerCase();
+  if (!normalized) return false;
+  if (normalized === "localhost") return true;
+  if (normalized.startsWith("127.")) return true;
+  if (normalized.includes(":")) {
+    try {
+      const canonical = new URL(`http://[${normalized}]/`).hostname;
+      return canonical === "[::1]" || canonical === "[::ffff:7f00:1]";
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export type WebAccessBindScope = "local" | "network" | "custom";
+
+export function bindHostScope(host: string): WebAccessBindScope {
+  if (host === "127.0.0.1") return "local";
+  if (host === "0.0.0.0") return "network";
+  return "custom";
+}
+
 export const defaultWebServerPreference = { enabled: false, host: "127.0.0.1", port: 3920 } as const;
 
 export const webServerPreferenceSchema = z.strictObject({
@@ -56,10 +82,21 @@ export type WebServerPreference = z.infer<typeof webServerPreferenceSchema>;
 export const webServerStatusSchema = z.enum(["stopped", "starting", "running", "error"]);
 export type WebServerStatus = z.infer<typeof webServerStatusSchema>;
 
+export const webServerEndpointScopeSchema = z.enum(["loopback", "network"]);
+export type WebServerEndpointScope = z.infer<typeof webServerEndpointScopeSchema>;
+
+export const webServerEndpointSchema = z.strictObject({
+  url: z.string(),
+  scope: webServerEndpointScopeSchema,
+  interfaceName: z.string().optional(),
+});
+export type WebServerEndpoint = z.infer<typeof webServerEndpointSchema>;
+
 export const webServerStateSchema = z.strictObject({
   preference: webServerPreferenceSchema,
   status: webServerStatusSchema,
-  urls: z.array(z.string()),
+  endpoints: z.array(webServerEndpointSchema),
+  clientCount: z.number().int().min(0),
   error: z.string().nullable(),
 });
 export type WebServerState = z.infer<typeof webServerStateSchema>;
@@ -67,5 +104,6 @@ export type WebServerState = z.infer<typeof webServerStateSchema>;
 export interface WebServerBridge {
   get(): Promise<WebServerState>;
   set(value: WebServerPreference): Promise<WebServerState>;
+  disconnectClients(): Promise<WebServerState>;
   onChanged(listener: (state: WebServerState) => void): () => void;
 }

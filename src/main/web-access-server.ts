@@ -9,7 +9,7 @@ import type { ConnectionPort } from "../shared/connection.ts";
 import { hostModules, sharedUiPackage } from "../shared/host-modules.ts";
 import { hostModuleSource } from "../shared/public-modules.ts";
 import { rendererDocument, webDevDocument } from "../shared/renderer-document.ts";
-import { formatServerUrl } from "../shared/web-server.ts";
+import { formatServerUrl, isLoopbackHost, type WebServerEndpoint } from "../shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame.ts";
 import { pathWithin } from "../storage/paths.ts";
 
@@ -50,20 +50,29 @@ function toUint8Array(data: RawData): Uint8Array {
   return new Uint8Array(data);
 }
 
-export function resolveListeningUrls(host: string, port: number): string[] {
-  if (host !== "0.0.0.0" && host !== "::") return [formatServerUrl(host, port)];
-  const urls = new Set<string>([formatServerUrl("127.0.0.1", port)]);
+export function resolveListeningEndpoints(host: string, port: number): WebServerEndpoint[] {
+  if (host !== "0.0.0.0" && host !== "::") {
+    return [{ url: formatServerUrl(host, port), scope: isLoopbackHost(host) ? "loopback" : "network" }];
+  }
+  const endpoints: WebServerEndpoint[] = [{ url: formatServerUrl("127.0.0.1", port), scope: "loopback" }];
+  const seen = new Set<string>([endpoints[0]!.url]);
   const interfaces = networkInterfaces();
-  for (const entries of Object.values(interfaces)) {
+  for (const [interfaceName, entries] of Object.entries(interfaces)) {
     for (const entry of entries ?? []) {
       if (entry.internal) continue;
-      if (entry.family === "IPv4") urls.add(formatServerUrl(entry.address, port));
-      else if (host === "::" && entry.family === "IPv6" && !entry.address.toLowerCase().startsWith("fe80:")) {
-        urls.add(formatServerUrl(entry.address, port));
+      if (entry.family === "IPv4" || (host === "::" && entry.family === "IPv6" && !entry.address.toLowerCase().startsWith("fe80:"))) {
+        const url = formatServerUrl(entry.address, port);
+        if (seen.has(url)) continue;
+        seen.add(url);
+        endpoints.push({ url, scope: "network", interfaceName });
       }
     }
   }
-  return [...urls];
+  return endpoints;
+}
+
+export function resolveListeningUrls(host: string, port: number): string[] {
+  return resolveListeningEndpoints(host, port).map(entry => entry.url);
 }
 
 export interface WebClientHandle {
@@ -77,6 +86,7 @@ export interface WebAccessServerOptions {
   readonly pluginRoot: (artifactKey: string) => string | null;
   readonly publicImports?: () => Readonly<Record<string, string>>;
   readonly connectClient: () => WebClientHandle | null;
+  readonly onClientsChanged?: (count: number) => void;
   readonly heartbeatMs?: number;
 }
 
@@ -98,12 +108,15 @@ export class WebAccessServer {
   private readonly hostExports = new Map<string, readonly string[]>();
   private boundHost: string | null = null;
   private boundPort: number | null = null;
+  private suppressClientNotifications = false;
 
   constructor(private readonly options: WebAccessServerOptions) {}
 
   get running(): boolean { return this.server !== null; }
   get port(): number | null { return this.boundPort; }
-  get urls(): string[] { return this.boundHost && this.boundPort ? resolveListeningUrls(this.boundHost, this.boundPort) : []; }
+  get clientCount(): number { return this.clients.size; }
+  get endpoints(): WebServerEndpoint[] { return this.boundHost && this.boundPort ? resolveListeningEndpoints(this.boundHost, this.boundPort) : []; }
+  get urls(): string[] { return this.endpoints.map(entry => entry.url); }
 
   async start(host: string, port: number): Promise<string[]> {
     await this.stop();
@@ -150,7 +163,15 @@ export class WebAccessServer {
   }
 
   disconnectClients(code = 1001, reason = "Workspace runtime is unavailable."): void {
-    for (const client of [...this.clients]) client.close(code, reason);
+    const before = this.clients.size;
+    if (before === 0) return;
+    this.suppressClientNotifications = true;
+    try {
+      for (const client of [...this.clients]) client.close(code, reason);
+    } finally {
+      this.suppressClientNotifications = false;
+    }
+    if (this.clients.size !== before) this.options.onClientsChanged?.(this.clients.size);
   }
 
   async stop(): Promise<void> {
@@ -187,14 +208,16 @@ export class WebAccessServer {
       close: (code = 1000, reason = "") => {
         if (closed) return;
         closed = true;
-        this.clients.delete(client);
+        const removed = this.clients.delete(client);
         try { handle.close(); } catch { /* Connection already closed. */ }
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
           try { ws.close(code, reason); } catch { ws.terminate(); }
         }
+        if (removed && !this.suppressClientNotifications) this.options.onClientsChanged?.(this.clients.size);
       },
     };
     this.clients.add(client);
+    if (!this.suppressClientNotifications) this.options.onClientsChanged?.(this.clients.size);
 
     ws.on("pong", () => { client.alive = true; });
     ws.on("close", () => client.close());

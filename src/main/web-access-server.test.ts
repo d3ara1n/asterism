@@ -82,9 +82,10 @@ describe("WebAccessServer", () => {
     expect(traversal.status).toBe(404);
   });
 
-  it("bridges binary frames over WebSocket and cleans up the client handle on disconnect", async () => {
+  it("bridges binary frames over WebSocket, reports active client counts, and cleans up on disconnect", async () => {
     const { rendererRoot } = createFixtures();
     let closedCount = 0;
+    const countChanges: number[] = [];
     let onFromRuntime: ((frame: unknown) => void) | undefined;
     const receivedByRuntime: unknown[] = [];
 
@@ -92,6 +93,7 @@ describe("WebAccessServer", () => {
       rendererRoot,
       pluginRoot: () => null,
       heartbeatMs: 0,
+      onClientsChanged: count => countChanges.push(count),
       connectClient: () => ({
         port: {
           post(frame) {
@@ -106,6 +108,7 @@ describe("WebAccessServer", () => {
     });
     servers.push(server);
     const [baseUrl] = await server.start("127.0.0.1", 0);
+    expect(server.endpoints).toEqual([{ url: baseUrl, scope: "loopback" }]);
     const wsUrl = `${baseUrl!.replace("http://", "ws://")}${webSocketPath}`;
 
     const ws = new WebSocket(wsUrl);
@@ -113,6 +116,8 @@ describe("WebAccessServer", () => {
       ws.once("open", () => resolve());
       ws.once("error", reject);
     });
+    expect(server.clientCount).toBe(1);
+    expect(countChanges).toEqual([1]);
 
     const binary = new Uint8Array([10, 20, 30, 40]);
     const echoed = new Promise<unknown>(resolve => {
@@ -130,5 +135,7 @@ describe("WebAccessServer", () => {
     });
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(closedCount).toBe(1);
+    expect(server.clientCount).toBe(0);
+    expect(countChanges).toEqual([1, 0]);
   });
 });

@@ -8,6 +8,9 @@ import { SessionsSettings } from "./SessionsSettings";
 import { UsageSettings } from "./UsageSettings";
 import { AboutSettings } from "./AboutSettings";
 import { AppearanceSettings } from "../appearance/AppearanceSettings";
+import { WebAccessSettings } from "../web-access/WebAccessSettings";
+import { webAccessMessages } from "../../messages/web-access";
+import { hostCapabilities } from "../../host";
 import { ModelProvidersSettings } from "../configuration/ModelProvidersSettings";
 import { MessagingSettings } from "../configuration/MessagingSettings";
 import { WebProvidersSettings } from "../configuration/WebProvidersSettings";
@@ -22,7 +25,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { cn } from "@asterism-app/ui/utils";
-import { ArrowLeft, Info, SlidersHorizontal, Palette, PlugZap, Puzzle, BookOpen, Terminal, Network } from "lucide-react";
+import { ArrowLeft, Globe, Info, SlidersHorizontal, Palette, PlugZap, Puzzle, BookOpen, Terminal, Network } from "lucide-react";
 import { ConfigurationReadStatus } from "../configuration/forms";
 import { ConfigurationContext, useConfiguration } from "../configuration/state";
 import { Screen, useIsland, useIslandCancel, type IslandSpec, type ScreenHandle } from "../../shared/weave/Screen";
@@ -35,12 +38,13 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Com
 import type { UiText } from "@asterism-app/sdk/contracts";
 
 /** Settings category registry: add a category by appending one entry. Include only categories with a clear purpose. */
-export type SettingsCategoryId = "general" | "appearance" | "providers" | "plugins" | "skills" | "shell" | "mcp" | "about";
-export const isSettingsCategory = (id: string): id is SettingsCategoryId => ["general", "appearance", "providers", "plugins", "skills", "shell", "mcp", "about"].includes(id);
+export type SettingsCategoryId = "general" | "appearance" | "web-access" | "providers" | "plugins" | "skills" | "shell" | "mcp" | "about";
+export const isSettingsCategory = (id: string): id is SettingsCategoryId =>
+  ["general", "appearance", "web-access", "providers", "plugins", "skills", "shell", "mcp", "about"].includes(id);
 /** Host and plugin entries share one icon contract; the navigation decides size and color. */
 type SettingsIcon = ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
 /** Host categories render with the plugin manager available, for pages that present plugin-contributed material. */
-interface SettingsCategory { id: SettingsCategoryId; title: UiText; summary: UiText; icon: SettingsIcon; content: (manager: PluginManager) => ReactNode }
+interface SettingsCategory { id: SettingsCategoryId; title: UiText; summary: UiText; icon: SettingsIcon; when?: boolean; content: (manager: PluginManager) => ReactNode }
 interface SettingsEntry { id: string; title: UiText; summary: UiText; icon: SettingsIcon; source?: { pluginId: string; name: UiText }; content: () => ReactNode }
 
 function ProvidersSettings() {
@@ -56,6 +60,7 @@ function ProvidersSettings() {
 const categories: SettingsCategory[] = [
   { id: "general", title: settingsMessages.generalTitle, summary: settingsMessages.generalSummary, icon: SlidersHorizontal, content: () => <><InterfaceSettings /><NetworkSettings /><SessionsSettings /><UsageSettings /></> },
   { id: "appearance", title: settingsMessages.appearance, summary: settingsMessages.appearanceSummary, icon: Palette, content: () => <AppearanceSettings /> },
+  { id: "web-access", title: webAccessMessages.title, summary: webAccessMessages.summary, icon: Globe, when: hostCapabilities.webServer, content: () => <WebAccessSettings /> },
   { id: "providers", title: settingsMessages.providers, summary: settingsMessages.providersSummary, icon: PlugZap, content: () => <ProvidersSettings /> },
   { id: "skills", title: skillsMessages.title, summary: skillsMessages.summary, icon: BookOpen, content: manager => <SkillSettings plugins={manager.list} /> },
   { id: "shell", title: shellMessages.title, summary: shellMessages.summary, icon: Terminal, content: () => <ShellSettingsPage /> },
@@ -108,7 +113,7 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
   const [wide, setWide] = useState(true);
   const registry = usePluginSettingsRegistry();
   const entries: SettingsEntry[] = [
-    ...categories.map(category => ({ ...category, content: () => category.content(manager) })),
+    ...categories.filter(category => category.when !== false).map(category => ({ ...category, content: () => category.content(manager) })),
     ...Array.from(registry.pages, ([id, page]) => ({ id, title: page.title, summary: page.summary, icon: page.icon ?? Puzzle,
       source: { pluginId: page.pluginId, name: page.pluginName },
       content: () => <PluginSettingsContent key={id} pluginId={page.pluginId} page={page} location={location} /> })),

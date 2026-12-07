@@ -3,6 +3,9 @@ import { RuntimeClient } from "../shared/runtime-client";
 import { ChannelClient } from "../shared/channel-client";
 import { applicationBrand } from "../shared/application";
 import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame";
+import { appMessages } from "./messages/app";
+import { webAccessMessages } from "./messages/web-access";
+import { getI18n } from "./shared/i18n";
 import { host, isDesktopHost, publishWebRuntimeStatus } from "./host";
 
 /** The page's sole direct connection to the task process; established at module load, with requests queued in order until the port arrives. */
@@ -57,9 +60,11 @@ if (isDesktopHost) {
     });
   }, { once: true });
   socket.addEventListener("close", () => {
-    disconnect(`The connection to ${applicationBrand.en} was closed. Reload the page to reconnect.`);
+    const i18n = getI18n();
+    disconnect(i18n.formatMessage(webAccessMessages.browserDisconnected, { app: i18n.formatMessage(appMessages.appName) }));
   }, { once: true });
   socket.addEventListener("error", () => {
-    disconnect(`Could not connect to ${applicationBrand.en}. Verify that the desktop app and its web server are running.`);
+    const i18n = getI18n();
+    disconnect(i18n.formatMessage(webAccessMessages.browserConnectFailed, { app: i18n.formatMessage(appMessages.appName) }));
   }, { once: true });
 }
