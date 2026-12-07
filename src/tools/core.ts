@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { coreId } from "../shared/core.ts";
-import { toolInputSchema, jsonSchema, toolInvocationSchema, toolCompletionSchema } from "@asterism-app/sdk/contracts";
+import { toolInputSchema, jsonSchema, toolInvocationSchema, toolCompletionSchema, modelInputPartSchema } from "@asterism-app/sdk/contracts";
 import { defineTool, MAX_TIMEOUT_SECONDS, type ToolCallInput } from "@asterism-app/sdk/contracts";
 import { contractReferenceSchema, defineData } from "@asterism-app/sdk/contracts";
 
@@ -38,31 +38,37 @@ export const scriptCallSchema = toolInvocationSchema.extend({
   message: z.string().optional(),
 });
 export type ScriptCall = z.infer<typeof scriptCallSchema>;
+const [, modelFilePartSchema] = modelInputPartSchema.options;
+/** Stable 1-based anchor string tying serialized log/return entries to attached script files. */
+export const scriptFileAnchor = (index: number) => `[file:${index + 1}]`;
 export const ResourceScriptResult = defineData(coreId("resource-script"), z.strictObject({
   calls: z.array(scriptCallSchema),
   logs: z.array(jsonSchema).default([]),
   value: jsonSchema.optional(),
-}).describe("Nested call identities, timing and outcomes, explicit script logs, and the script's final return value."));
+  files: z.array(modelFilePartSchema).optional(),
+}).describe("Nested call identities, timing and outcomes, explicit script logs, the script's final return value, and attached files."));
 
 export const ResourceScript = defineTool({
   id: "core.tool.resource_script",
   name: "resource_script",
-  description: "Compose tool calls in JavaScript using their results, conditional logic, loops, and concurrency. Return selected values to the model.",
+  description: "Run a JavaScript orchestration program over tools when calls depend on earlier results or need branching, loops, filtering, aggregation, or selective output to the model.",
   guidelines: [
+    "Direct calls (resource_call, resource_call_text, and top-level tools) run single or independent operations whose full projections return to the model. resource_script runs dependent multi-step sequences, conditional branches, loops, and intermediate data filtering or aggregation in one turn, sending back only explicitly logged or returned values and files.",
     "code is an async JavaScript function body with top-level await and return. Intermediate values are available to the script as local variables.",
     "The tools object exposes top-level calls by name. Structured calls take their declared argument object; freeform calls take a string.",
     "resources.get selects a resource by ID and returns a handle with methods keyed by tool name. Structured methods take one object with target and args fields; freeform methods take a string. resource_inspect reports each tool’s input kind and the target and args schemas for structured tools. Handle properties then and toJSON are reserved.",
     "Each call resolves to { kind, data } with error: { code, message } for rejected and failed, or message for partial, cancelled, and unknown. kind is succeeded for success and partial for partial success; unknown means effects may have occurred. data is the encoded result and may be null. The result schema from resource_inspect with detail: \"schema\" describes data, not the envelope.",
     "All tool outcome kinds fulfill the promise, including failures. Branch on result.kind; try/catch handles JavaScript exceptions. An unsuccessful child outcome alone leaves the script and other calls running.",
-    "text(result) returns the text of the tool's model-facing view. It takes the original result object from a call in the current script. File parts, such as images, are outside this text view.",
+    "text(result) returns the text of the tool's model-facing view. files(result) returns read-only file handles ({ mediaType, filename, size }) for the file parts of that view. Both take the original result object from a call in the current script.",
     "The model receives a JSON object with result (the returned value, or null if omitted), logs (explicit log snapshots in emission order), and errors (automatically collected diagnostics for non-successful child calls, including partial, cancelled, and unknown outcomes). The script's own failure or cancellation is reported separately.",
-    "Child data reaches the model only through log(value) or return. A whole call result supplies its structured outcome; text(result) supplies its rendered text. Selected fields and computed values can also be returned.",
+    "Child data reaches the model only through log(value) or return. A whole call result supplies its structured outcome; text(result) supplies its rendered text; files(result) supplies handles for its file parts. Selected fields and computed values can also be returned.",
+    "File handles placed in log(value) or return (including inside nested objects or arrays) are serialized as ordered anchor strings ([file:1], [file:2], ...), reusing the same anchor for repeated references to the same handle. On script success, the referenced files are attached in anchor order, each preceded by its anchor label. On failure or cancellation, anchors remain in logs without attached files.",
     "log(value) records a JSON snapshot that remains available on failure or cancellation. undefined is logged as the string [undefined]; log serialization failures are recorded without stopping the script.",
     "Calls are submitted when invoked. await expresses dependencies; Promise.all can await several outcomes together. Direct and script calls in the same batch share a scheduler: sequential calls run in submission order, and parallel calls can overlap either lane.",
-    "Scripts run in isolated QuickJS with standard JavaScript built-ins and host bindings resources, tools, text, and log. Filesystem, network, and process operations are available through tools; Node.js and browser APIs, console, timers, Intl, and module loading are unavailable. Date uses the host clock and local time zone.",
+    "Scripts run in isolated QuickJS with standard JavaScript built-ins and host bindings resources, tools, text, files, and log. Filesystem, network, and process operations are available through tools; Node.js and browser APIs, console, timers, Intl, and module loading are unavailable. Date uses the host clock and local time zone.",
     "Scripts use the request's captured resource access, configuration, and tool policy. New resources and link changes become available on the next model request. Script calls are noninteractive: a requiresInteraction tool can appear in an interactive request's inspection catalog but runs only as a direct call with user interaction available.",
     "A timeout covers the entire script and its calls. Timeout, uncaught JavaScript exceptions, and return serialization failures give kind: failed with code script_timeout or script_failed. External cancellation gives kind: cancelled.",
-    "When the script ends, outstanding calls are cancelled and awaited before the environment is released. Completed effects remain. History keeps the script, child call summaries, logs, and return value; child arguments and outputs are temporary unless explicitly logged or returned.",
+    "When the script ends, outstanding calls are cancelled and awaited before the environment is released. Completed effects remain. History keeps the script, child call summaries, logs, return value, and attached files; child arguments and outputs are temporary unless explicitly logged or returned.",
   ],
   argsSchema: z.strictObject({
     code: z.string().describe("JavaScript async function body. Use log(value) for intermediate output and return for the final data or text to send back to the model."),
@@ -101,8 +107,9 @@ export const ResourceInspect = defineTool({
 export const ResourceCall = defineTool({
   id: "core.tool.resource_call",
   name: "resource_call",
-  description: "Use an available structured tool on a linked resource.",
+  description: "Invoke a single structured tool on a linked resource and return its full model-facing result.",
   guidelines: [
+    "Direct calls run single or independent operations whose full projection returns to the model; requiresInteraction tools run only as direct calls. Dependent sequences where earlier outputs drive later calls, branching, loops, or filtering intermediate results are handled by resource_script.",
     "resource_id selects the resource; tool selects the operation.",
     "args belongs to the tool. It supplies operation parameters whose schema stays the same across resources that expose the same tool.",
     "target belongs to the tool's implementation on the selected resource. It selects content, scope, filters, or a view; its schema can differ across resources for the same tool.",
@@ -122,7 +129,7 @@ export const ResourceCallText = defineTool({
   id: "core.tool.resource_call_text",
   kind: "freeform",
   name: "resource_call_text",
-  description: "Use an available freeform tool on a linked resource.",
+  description: "Invoke a single freeform tool on a linked resource and return its full model-facing result.",
   guidelines: [
     "The first line is <resource_id> <tool>, separated by a single space and terminated by LF or CRLF.",
     "Everything after that line ending is passed unchanged as the tool input, including whitespace, line endings, and an empty body.",

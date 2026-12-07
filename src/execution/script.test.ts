@@ -375,6 +375,77 @@ describe("Resource script execution", () => {
     });
     expect(await script("return 1n;")).toMatchObject({ kind: "failed", error: { code: "script_failed" } });
   });
+
+  it("extracts files() as anchored handles, deduplicates across logs and return, and ignores failed logs and unselected files", async () => {
+    const file1 = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png", filename: "first.png", size: 12 };
+    const file2 = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000002" }, mediaType: "image/png", filename: "second.png", size: 24 };
+    const unused = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000003" }, mediaType: "image/webp", filename: "unused.webp", size: 36 };
+    const cap = capabilities(async value => ({ kind: "succeeded", data: { value } }), ({ value }) =>
+      value === 1 ? [{ kind: "text", text: "pair" }, file1, file2] : [{ kind: "text", text: "unused" }, unused]);
+    const result = await script(`
+      const first = await resources.get("r").step({ args: { value: 1 } });
+      await resources.get("r").step({ args: { value: 2 } });
+      const [a, b] = files(first);
+      log(a);
+      const cyclic = { file: b };
+      cyclic.self = cyclic;
+      log(cyclic);
+      return { repeated: a, second: b, meta: { mediaType: a.mediaType, filename: a.filename, size: a.size } };
+    `, cap);
+    expect(result.kind).toBe("succeeded");
+    const saved = ResourceScriptResult.schema.parse(result.data);
+    expect(saved.logs).toEqual(["[file:1]", "[Log serialization failed: value is not JSON-serializable.]"]);
+    expect(saved.value).toEqual({ repeated: "[file:1]", second: "[file:2]", meta: { mediaType: "image/png", filename: "first.png", size: 12 } });
+    expect(saved.files).toEqual([file1, file2]);
+    expect(result.model).toEqual([
+      { kind: "text", text: JSON.stringify({ result: saved.value, logs: saved.logs, errors: [] }) },
+      { kind: "text", text: "[file:1]" },
+      file1,
+      { kind: "text", text: "[file:2]" },
+      file2,
+    ]);
+  });
+
+  it("rejects non-original results in files(), keeps handles frozen, and does not treat copies as attached files", async () => {
+    const file1 = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png", filename: "shot.png" };
+    const cap = capabilities(async value => ({ kind: "succeeded", data: { value } }), () => [file1]);
+    const result = await script(`
+      const original = await resources.get("r").step({ args: { value: 1 } });
+      const rejected = [{ ...original }, original.data, null, "plain"].map(value => {
+        try { files(value); return false; } catch (error) { return error instanceof TypeError; }
+      });
+      const list = files(original);
+      list.pop();
+      const [handle] = files(original);
+      const frozen = Object.isFrozen(handle);
+      return { rejected, remaining: files(original).length, frozen, copy: { ...handle } };
+    `, cap);
+    expect(result.kind).toBe("succeeded");
+    const saved = ResourceScriptResult.schema.parse(result.data);
+    expect(saved.value).toEqual({
+      rejected: [true, true, true, true],
+      remaining: 1,
+      frozen: true,
+      copy: { mediaType: "image/png", filename: "shot.png" },
+    });
+    expect(saved.files).toBeUndefined();
+    expect(result.model.every(part => part.kind === "text")).toBe(true);
+  });
+
+  it("omits attached files from data and model when a script fails after logging a file handle", async () => {
+    const file1 = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png" };
+    const cap = capabilities(async value => ({ kind: "succeeded", data: { value } }), () => [file1]);
+    const result = await script(`
+      const res = await resources.get("r").step({ args: { value: 1 } });
+      log(files(res)[0]);
+      throw new Error("Boom");
+    `, cap);
+    expect(result).toMatchObject({ kind: "failed", error: { code: "script_failed", message: "Boom" } });
+    const saved = ResourceScriptResult.schema.parse(result.data);
+    expect(saved.logs).toEqual(["[file:1]"]);
+    expect(saved.files).toBeUndefined();
+    expect(result.model.every(part => part.kind === "text")).toBe(true);
+  });
 });
 
 function deferred<T>() {

@@ -277,6 +277,65 @@ describe("SDK session resource lifetimes", () => {
     await expect(async () => readAfterClose()).rejects.toMatchObject({ code: "unavailable" });
   });
 
+  it("retains files returned via resource_script files() through the request handover and delivers them to the model", async () => {
+    const scope = pluginNamespace("test.script-files");
+    const Resource = scope.resource("resource", z.object({}));
+    const CreateResource = defineCreation(Resource, { id: scope.name("create"), schema: z.object({}) });
+    const Capture = defineImplementation({
+      ...scope.data("capture", z.strictObject({ byte: z.number(), file: contentRefSchema }).describe("Captured bytes.")),
+      resource: Resource,
+      tool: defineTool({ id: scope.name("capture"), name: "capture", description: "Capture an image.", guidelines: [],
+        argsSchema: z.strictObject({ byte: z.number() }).describe("Payload byte.") }),
+      targetSchema: z.null().describe("The resource."), effect: "read", execution: "parallel",
+    });
+    const plugin = definePlugin({ namespace: scope, setup() { return {
+      resources: [implementResource(Resource, scope.data("view", z.object({})), {
+        creation: implementCreation(CreateResource, { create: () => ({ title: "Camera", data: {} }) }),
+        project: () => ({}), inspect: async () => ({}),
+      })],
+      tools: [implementTool(Capture, {
+        async call(_data, _target, { byte }, { object }) {
+          return { kind: "succeeded", data: { byte, file: await object.content.stage(new Uint8Array([byte])) } };
+        },
+        toModel: data => [{ kind: "file", file: data.file, mediaType: "image/png", filename: `shot-${data.byte}.png` }],
+      })],
+    }; } });
+    let resourceId = "", request = 0;
+    const seen: unknown[] = [];
+    const calls = adapter(() => [{ name: "resource_script", args: { code: `
+      const kept = await resources.get(${JSON.stringify(resourceId)}).capture({ args: { byte: 7 } });
+      await resources.get(${JSON.stringify(resourceId)}).capture({ args: { byte: 9 } });
+      return { shot: files(kept)[0] };
+    ` } }]);
+    const f = open({ plugins: [plugin], adapter: { format: () => "script-files", validate() {}, prepare(input) {
+      seen.push(input.messages);
+      if (request++ === 0) return calls.prepare(input);
+      return { async *stream() {
+        yield { type: "part.start", part: { id: "text", kind: "text" } };
+        yield { type: "part.delta", partId: "text", delta: "Seen" };
+        yield { type: "part.end", partId: "text" };
+        yield { type: "finish", reason: "stop", usage: null };
+      } };
+    } } });
+    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const resource = await f.session.create(CreateResource, {}); resourceId = resource.id;
+    f.session.link(actor, resource);
+    const requestOptions = { access: actor, target, interactive: false, requestParentId: null, system: { blocks: [] },
+      signal: new AbortController().signal, observer: { event(): undefined {} } };
+    await f.plugin.content.withScope(async content => {
+      const first = await f.plugin.execution.run({ ...requestOptions, messages: [] }, { content, output: content });
+      expect(first.tools[0]?.kind).toBe("succeeded");
+      const second = await f.plugin.execution.run({ ...requestOptions,
+        messages: [{ kind: "input", parts: first.tools[0]!.model }] }, { content, output: content });
+      expect(second.reason).toBe("completed");
+    });
+    expect(seen[1]).toEqual([{ kind: "input", parts: [
+      { kind: "text", text: JSON.stringify({ result: { shot: "[file:1]" }, logs: [], errors: [] }) },
+      { kind: "text", text: "[file:1]" },
+      { kind: "file", data: new Uint8Array([7]), mediaType: "image/png", filename: "shot-7.png" },
+    ] }]);
+  });
+
   it("filters interaction-required tools from discovery and rejects forced calls without entering their implementations", async () => {
     const scope = pluginNamespace("test.interaction");
     const Resource = scope.resource("resource", z.object({}));

@@ -56,9 +56,9 @@ function pump() {
     }
     const state = vm.getPromiseState(script!);
     if (state.type === "fulfilled") {
-      const value = JSON.parse(vm.getString(state.value));
+      const { value, files } = JSON.parse(vm.getString(state.value)) as Pick<Extract<ScriptRequest, { type: "done" }>, "value" | "files">;
       state.value.dispose();
-      send({ type: "done", value });
+      send({ type: "done", value, files });
       close();
     } else if (state.type === "rejected") {
       const message = errorText(state.error);
@@ -103,37 +103,81 @@ try {
     const log = globalThis.__log;
     delete globalThis.__log;
     const parse = JSON.parse, stringify = JSON.stringify;
+    const create = Object.create, freeze = Object.freeze;
     const logFailure = stringify("[Log serialization failed: value is not JSON-serializable.]");
+    // Completion data is public; each call's model projection is associated by object identity only.
+    const projections = new WeakMap();
+    const getProjection = projections.get.bind(projections);
+    const setProjection = projections.set.bind(projections);
+    const fileTokens = new WeakMap();
+    const getToken = fileTokens.get.bind(fileTokens);
+    const setToken = fileTokens.set.bind(fileTokens);
+    const attachedByToken = create(null);
+    const attachedTokens = [];
+    const serialize = (value, replaceUndefined) => {
+      const pendingByToken = create(null);
+      const pendingTokens = [];
+      const text = stringify(value, (_key, entry) => {
+        if (typeof entry === "object" && entry !== null) {
+          const token = getToken(entry);
+          if (token !== undefined) {
+            let anchor = attachedByToken[token] ?? pendingByToken[token];
+            if (anchor === undefined) {
+              anchor = "[file:" + (attachedTokens.length + pendingTokens.length + 1) + "]";
+              pendingByToken[token] = anchor;
+              pendingTokens[pendingTokens.length] = token;
+            }
+            return anchor;
+          }
+        }
+        return replaceUndefined && entry === undefined ? "[undefined]" : entry;
+      });
+      if (text !== undefined) {
+        for (let i = 0; i < pendingTokens.length; i++) {
+          const token = pendingTokens[i];
+          attachedByToken[token] = pendingByToken[token];
+          attachedTokens[attachedTokens.length] = token;
+        }
+      }
+      return text;
+    };
+    const fileHandle = meta => {
+      const handle = create(null);
+      handle.mediaType = meta.mediaType;
+      if (meta.filename !== undefined) handle.filename = meta.filename;
+      if (meta.size !== undefined) handle.size = meta.size;
+      freeze(handle);
+      setToken(handle, meta.token);
+      return handle;
+    };
     globalThis.log = value => {
       let serialized;
       try {
-        serialized = stringify(value, (_key, entry) => entry === undefined ? "[undefined]" : entry);
+        serialized = serialize(value, true);
       } catch {
         // A diagnostic replaces unrepresentable log values; script return serialization remains strict.
         serialized = undefined;
       }
       log(serialized ?? logFailure);
     };
-    // Completion data is public; the saved model text is associated by object identity only.
-    const projections = new WeakMap();
-    const getText = projections.get.bind(projections);
-    const setText = projections.set.bind(projections);
     const result = async pending => {
       const reply = parse(await pending);
-      setText(reply.result, reply.text);
+      const handles = [];
+      for (let i = 0; i < reply.files.length; i++) handles[i] = fileHandle(reply.files[i]);
+      setProjection(reply.result, { text: reply.text, files: handles });
       return reply.result;
     };
     const call = (name, value) => {
       const input = typeof value === "string" ? { kind: "freeform", text: value } : { kind: "structured", value };
       return result(invoke(name, stringify(input)));
     };
-    const tools = Object.create(null);
+    const tools = create(null);
     for (const name of ${JSON.stringify(input.tools)}) {
       tools[name] = (args = {}) => call(name, args);
     }
     globalThis.tools = tools;
     globalThis.resources = {
-      get: resource_id => new Proxy(Object.create(null), {
+      get: resource_id => new Proxy(create(null), {
         get: (_target, tool) => {
           // Keep JS promise assimilation and JSON serialization from invoking resource operations.
           if (typeof tool !== "string" || tool === "then" || tool === "toJSON") return undefined;
@@ -144,12 +188,24 @@ try {
         },
       }),
     };
-    globalThis.text = result => {
-      const projected = getText(result);
-      if (projected === undefined) throw new TypeError("text() requires an original tool-call result from this script.");
+    const projectionOf = (result, name) => {
+      const projected = typeof result === "object" && result !== null ? getProjection(result) : undefined;
+      if (projected === undefined) throw new TypeError(name + "() requires an original tool-call result from this script.");
       return projected;
     };
-    return async run => stringify((await run()) ?? null);
+    globalThis.text = result => projectionOf(result, "text").text;
+    globalThis.files = result => {
+      const list = projectionOf(result, "files").files;
+      const copy = [];
+      for (let i = 0; i < list.length; i++) copy[i] = list[i];
+      return copy;
+    };
+    return async run => {
+      const returned = await run();
+      const serialized = serialize(returned ?? null, false);
+      if (serialized === undefined) throw new TypeError("Return value is not JSON-serializable.");
+      return stringify({ value: parse(serialized), files: attachedTokens });
+    };
   })()`, "resource-script-bootstrap.js");
   wrap = vm.unwrapResult(bootstrap);
   const evaluated = vm.evalCode(`(async () => {\n${input.code}\n})`, "resource-script.js");
@@ -163,7 +219,7 @@ try {
     const promise = pending.get(reply.id);
     if (!promise) return;
     pending.delete(reply.id);
-    const value = vm.newString(JSON.stringify({ result: reply.result, text: reply.text }));
+    const value = vm.newString(JSON.stringify({ result: reply.result, text: reply.text, files: reply.files }));
     promise.resolve(value);
     value.dispose();
     promise.dispose();

@@ -16,6 +16,7 @@ import { ResourceScriptResult, type ScriptCall } from "../../../tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
 import { groupScriptCalls, scriptCallTotals, type ScriptCallGroup } from "./script-calls";
+import { ScriptFiles } from "./script-files";
 
 type Props = ToolRenderProps<z.infer<typeof ResourceScriptResult.schema>>;
 const language = "javascript";
@@ -25,6 +26,9 @@ function scriptCode(args: Json): string {
 }
 function scriptCalls(props: Props): readonly ScriptCall[] {
   return props.result?.data?.calls ?? [];
+}
+function scriptFiles(props: Props) {
+  return props.phase === "settled" ? (props.result.data?.files ?? []) : [];
 }
 
 /** Current time while any call runs; settled groups use their recorded finish. */
@@ -149,13 +153,15 @@ function ScriptDetails(props: Props) {
 }
 
 function Body(props: Props) {
+  const files = scriptFiles(props);
   return <>
     <CallList calls={scriptCalls(props)} settled={props.phase === "settled"} />
     {hasScriptDetails(props) && <ScriptDetails {...props} />}
+    {files.length > 0 && <ScriptFiles files={files} />}
   </>;
 }
 const scriptBody = { headerRenderer: Header, bodyRenderer: Body,
-  hasBody: (props: Props) => scriptCalls(props).length > 0 || hasScriptDetails(props) };
+  hasBody: (props: Props) => scriptCalls(props).length > 0 || hasScriptDetails(props) || scriptFiles(props).length > 0 };
 const hasPreview = (props: Props) => scriptCode(props.args).length > 0;
 /** Calls, logs, return value, and source replace the shell's raw argument and result details. */
 export const scriptToolRenderer = toolRenderer(ResourceScriptResult, {

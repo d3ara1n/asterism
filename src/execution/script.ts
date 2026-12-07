@@ -1,11 +1,11 @@
 import { Worker } from "node:worker_threads";
-import { defaultToolModel, modelInputText, toolCompletion, type Json, type ToolOutcome } from "@asterism-app/sdk/contracts";
+import { defaultToolModel, modelInputText, toolCompletion, type Json, type ModelFilePart, type ToolModelOutput, type ToolOutcome } from "@asterism-app/sdk/contracts";
 import type { CallResult } from "../tools/contract.ts";
-import { resourceToolName, ResourceScriptResult, type ScriptCall } from "../tools/core.ts";
+import { resourceToolName, ResourceScriptResult, scriptFileAnchor, type ScriptCall } from "../tools/core.ts";
 import type { PendingCall, ToolObserver } from "./core.ts";
-import type { ScriptInput, ScriptReply, ScriptRequest, ScriptResourceAddress } from "./script-protocol.ts";
+import type { ScriptFileMeta, ScriptInput, ScriptReply, ScriptRequest, ScriptResourceAddress } from "./script-protocol.ts";
 
-type ScriptData = { calls: ScriptCall[]; logs: Json[]; value?: Json };
+type ScriptData = { calls: ScriptCall[]; logs: Json[]; value?: Json; files?: ModelFilePart[] };
 interface ScriptOptions {
   id: string;
   code: string;
@@ -38,11 +38,14 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
   const signal = AbortSignal.any([options.signal, controller.signal]);
   const interrupt = new SharedArrayBuffer(4);
   const active = new Set<Promise<void>>();
+  const fileRegistry = new Map<number, ModelFilePart>();
+  let nextFileToken = 0;
   const snapshot = (): ScriptData => ({ calls: calls.map(call => ({ ...call })), logs: [...logs] });
   const publish = () => options.publish(ResourceScriptResult.schema.parse(snapshot()));
   let stop: (result: CallResult) => void = () => {};
   let finished = false;
   let value: Json | undefined;
+  let files: ModelFilePart[] = [];
   let completion: CallResult;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let worker: Worker | undefined;
@@ -71,7 +74,17 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
       worker.on("message", (message: ScriptRequest) => {
         if (finished) return;
         if (message.type === "done") {
+          const resolved: ModelFilePart[] = [];
+          for (const token of message.files) {
+            const part = fileRegistry.get(token);
+            if (!part) {
+              stop({ kind: "failed", error: { code: "script_failed", message: "Script returned an unknown file reference." } });
+              return;
+            }
+            resolved.push(part);
+          }
           value = message.value;
+          files = resolved;
           stop({ kind: "succeeded", data: null });
         } else if (message.type === "error") {
           stop({ kind: "failed", error: { code: "script_failed", message: message.message } });
@@ -89,10 +102,25 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
             }, message.address);
             Object.assign(summary, settledSummary(outcome));
             publish();
-            if (!finished) worker!.postMessage({
-              id: message.id, result: toolCompletion(outcome),
-              text: modelInputText(outcome.model),
-            } satisfies ScriptReply);
+            if (!finished) {
+              const childFiles: ScriptFileMeta[] = [];
+              for (const part of outcome.model) {
+                if (part.kind !== "file") continue;
+                const token = nextFileToken++;
+                fileRegistry.set(token, part);
+                childFiles.push({
+                  token,
+                  mediaType: part.mediaType,
+                  ...(part.filename !== undefined ? { filename: part.filename } : {}),
+                  ...(part.size !== undefined ? { size: part.size } : {}),
+                });
+              }
+              worker!.postMessage({
+                id: message.id, result: toolCompletion(outcome),
+                text: modelInputText(outcome.model),
+                files: childFiles,
+              } satisfies ScriptReply);
+            }
           })().catch(error => {
             const diagnostic = { code: "script_dispatch_failed", message: error instanceof Error ? error.message : String(error) };
             if (summary.kind === "queued" || summary.kind === "running")
@@ -114,12 +142,19 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
     await worker?.terminate();
     await Promise.all(active);
   }
-  return { ...completion, data: { ...snapshot(), ...(value === undefined ? {} : { value }) } };
+  return {
+    ...completion,
+    data: {
+      ...snapshot(),
+      ...(value === undefined ? {} : { value }),
+      ...(completion.kind === "succeeded" && files.length ? { files } : {}),
+    },
+  };
 }
 
 /** Project diagnostics from the settled summaries without exposing child data or changing the stored result. */
-export function scriptToModel(data: Json): string {
-  const { calls, logs, value } = ResourceScriptResult.schema.parse(data);
+export function scriptToModel(data: Json): ToolModelOutput {
+  const { calls, logs, value, files } = ResourceScriptResult.schema.parse(data);
   const errors = calls
     .filter(call => call.kind !== "succeeded" && call.kind !== "running" && call.kind !== "queued")
     .map(({ id, name, tool, resource, kind, error, message }) => ({
@@ -127,5 +162,10 @@ export function scriptToModel(data: Json): string {
       ...(resource ? { resource: { id: resource.id, title: resource.title } } : {}),
       ...(error ? { code: error.code, message: error.message } : message !== undefined ? { message } : {}),
     }));
-  return defaultToolModel({ result: value ?? null, logs, errors });
+  const text = defaultToolModel({ result: value ?? null, logs, errors });
+  if (!files?.length) return text;
+  return [
+    { kind: "text", text },
+    ...files.flatMap((file, index) => [{ kind: "text" as const, text: scriptFileAnchor(index) }, file]),
+  ];
 }

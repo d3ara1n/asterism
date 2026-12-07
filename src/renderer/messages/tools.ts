@@ -57,6 +57,26 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.script.returnValue",
     defaultMessage: "Return value",
   },
+  toolScriptFilePreview: {
+    id: "tools.script.filePreview",
+    defaultMessage: "Preview image",
+  },
+  toolScriptFileSaveAs: {
+    id: "tools.script.fileSaveAs",
+    defaultMessage: "Save as…",
+  },
+  toolScriptFileSaved: {
+    id: "tools.script.fileSaved",
+    defaultMessage: "Saved {name}",
+  },
+  toolScriptFileSaveFailed: {
+    id: "tools.script.fileSaveFailed",
+    defaultMessage: "The file could not be saved.",
+  },
+  toolScriptFileUnavailable: {
+    id: "tools.script.fileUnavailable",
+    defaultMessage: "Preview unavailable",
+  },
   toolResourceList: {
     id: "tools.resources.list",
     defaultMessage: "List resources",
