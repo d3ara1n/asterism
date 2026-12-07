@@ -53,7 +53,7 @@ const fileTarget = z.strictObject({ path: filePath })
   .describe("Select one UTF-8 text file by path. Content operations are limited to 8 MiB. edit and replace require an existing file; write can create missing parents inside the root.");
 export const directoryReadTargetSchema = textReadTargetSchema.extend({
   path: filePath,
-}).describe('Select file content, its line range, and reading view, using path, offset, limit, and anchored. Content is UTF-8 text; nextOffset marks the start of remaining lines.');
+}).describe("Select one UTF-8 text file, its line range, and reading view, using path, offset, limit, and anchored. Non-text and binary files (including images) are rejected; nextOffset marks the start of remaining lines.");
 export const DirectoryRead = defineImplementation({
   ...builtin.data("directory.read", textReadSchema.extend({ path: filePath })
     .describe("Complete selected file lines with absolute line numbers, optional hashes, final-newline state and the next unread line.")),

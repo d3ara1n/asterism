@@ -32,7 +32,7 @@ export const Metadata = defineTool({
 export const Read = defineTool({
   id: builtin.name("tool.read"),
   name: "read",
-  description: "Read the selected content as text. Where supported, text lines display per-line content hashes by default (LINE#HASH│content) for hashline-verified editing.",
+  description: "Read UTF-8 text content as numbered lines. Where supported, lines carry per-line content hashes by default (LINE#HASH│content) for hashline-verified editing.",
   guidelines: [
     "target selects the content, range, and reading view according to the resource implementation's schema.",
     "The result reports positions and a continuation point where the implementation supports ranges.",
@@ -98,9 +98,10 @@ export type ReplaceArgs = z.infer<typeof Replace.argsSchema>;
 export const See = defineTool({
   id: builtin.name("tool.see"),
   name: "see",
-  description: "View an image so its pixels are attached to the tool result for you to inspect.",
+  description: "Inspect an image target by attaching it as a file part in the tool result.",
   guidelines: [
     "target selects the image according to the resource implementation's schema. args is an empty object.",
+    "The result attaches visual content as a model file part (available through files(result) in resource_script) rather than text lines.",
   ],
   argsSchema: z.strictObject({}).describe("Empty parameter object."),
 });
