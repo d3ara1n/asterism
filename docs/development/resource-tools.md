@@ -14,7 +14,9 @@ Edit validates a batch against one current text value. Replace and delete ranges
 
 Successful edits retain the actual unified diff and new anchors. Model feedback gives a summary and reusable anchors with bounded line content, rather than repeating those lines in a diff. Omission notices identify when an anchored read is needed for more content. The full diff remains available to the user.
 
-Write creates or replaces complete text. Identical text is a no-op. Directory writes can create missing parent directories inside the root.
+Write creates or replaces complete text. Identical text is a no-op. Directory writes can create missing parent directories inside the root. Replace accepts an optional expected match count; when supplied, any other match count rejects the replacement without writing.
+
+Directories also implement the shared delete, move, and copy contracts for files, symbolic links, and directories within the root. Paths resolve their parent components inside the real root without following a final symbolic link. Delete rejects non-empty directories unless target.recursive is true, and never deletes the root itself. Move and copy create missing destination parent directories inside the root, reject overwriting existing destinations unless args.overwrite is true, reject replacing a directory with a non-directory or vice versa, and allow case-only renames on case-insensitive filesystems. Directory delete, move, copy, and save emit confirmed Agent change reports for text and non-text entries; directory operations expand nested entries up to a bounded entry budget and fall back to a single directory-level unavailable report above that limit.
 
 Filesystem text operations validate UTF-8 and their size budget. Resolve the path within the directory’s real root at operation start. Write through a same-directory temporary file and rename; replacement failure preserves the target. External concurrent writes follow actual processing order rather than revision locks.
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineImplementation, defineCreation, defineCall, defineChannel, contentRefSchema, fileRefSchema } from "@asterism-app/sdk/contracts";
-import { builtin, List, Metadata, Read, Edit, Write, Save, Replace, See, textReadSchema, textReadTargetSchema, textChangeSchema, textReplaceSchema } from "@asterism-app/builtin-api/contracts";
+import { builtin, List, Metadata, Read, Edit, Write, Save, Replace, Delete, Move, Copy, See, textReadSchema, textReadTargetSchema, textChangeSchema, textReplaceSchema } from "@asterism-app/builtin-api/contracts";
 
 export const Directory = builtin.resource("directory", z.object({ path: z.string() }));
 export const CreateDirectory = defineCreation(Directory, { id: builtin.name("directory.create"),
@@ -85,6 +85,53 @@ export const DirectoryReplace = defineImplementation({
     .describe("Match count, actual committed file diff, and fresh anchors. The full resulting file is limited to 8 MiB.")),
   resource: Directory, tool: Replace, targetSchema: fileTarget, effect: "write", execution: "sequential",
 });
+const entryPath = z.string().min(1).max(4096).describe("File, directory, or symbolic link path relative to the linked directory root. Absolute paths and targets escaping the root through .. or parent symlinks are rejected.");
+export const directoryEntryKindSchema = z.enum(["file", "directory", "symlink", "other"]);
+export type DirectoryEntryKind = z.infer<typeof directoryEntryKindSchema>;
+
+export const DirectoryDelete = defineImplementation({
+  ...builtin.data("directory.delete", z.strictObject({
+    path: entryPath.describe("Deleted entry path relative to the resource root."),
+    type: directoryEntryKindSchema.describe("The deleted entry type."),
+  }).describe("The deleted relative path and its entry type.")),
+  resource: Directory, tool: Delete,
+  targetSchema: z.strictObject({
+    path: entryPath,
+    recursive: z.boolean().optional().describe("Delete a non-empty directory and its descendants when true; defaults to false, which removes files, symbolic links, and empty directories only. Symbolic links are removed as links without following them."),
+  }).describe("Select one entry to delete within the directory resource. The resource root itself cannot be deleted."),
+  effect: "write", execution: "sequential",
+});
+
+export const DirectoryMove = defineImplementation({
+  ...builtin.data("directory.move", z.strictObject({
+    from: entryPath.describe("Original source path relative to the resource root."),
+    to: entryPath.describe("Final destination path relative to the resource root."),
+    type: directoryEntryKindSchema.describe("The moved entry type."),
+    overwrote: z.boolean().describe("True when an existing destination entry was replaced."),
+  }).describe("The moved entry's original and final paths, entry type, and whether an existing destination was replaced.")),
+  resource: Directory, tool: Move,
+  targetSchema: z.strictObject({
+    from: entryPath.describe("Existing source entry path relative to the linked directory root. The resource root itself cannot be moved."),
+    to: entryPath.describe("Destination path relative to the linked directory root. Missing parent directories inside the root are created automatically."),
+  }).describe("Select the source and destination paths within the directory resource. Symbolic links are moved as links without following them."),
+  effect: "write", execution: "sequential",
+});
+
+export const DirectoryCopy = defineImplementation({
+  ...builtin.data("directory.copy", z.strictObject({
+    from: entryPath.describe("Source path relative to the resource root."),
+    to: entryPath.describe("Created or replaced destination path relative to the resource root."),
+    type: directoryEntryKindSchema.describe("The copied entry type."),
+    overwrote: z.boolean().describe("True when an existing destination entry was replaced."),
+  }).describe("The copied entry's source and destination paths, entry type, and whether an existing destination was replaced.")),
+  resource: Directory, tool: Copy,
+  targetSchema: z.strictObject({
+    from: entryPath.describe("Existing source entry path relative to the linked directory root. The resource root itself cannot be copied."),
+    to: entryPath.describe("Destination path relative to the linked directory root. Missing parent directories inside the root are created automatically."),
+  }).describe("Select the source and destination paths within the directory resource. Directories are copied recursively; symbolic links are copied as links without following them."),
+  effect: "write", execution: "sequential",
+});
+
 export const DirectorySee = defineImplementation({
   ...builtin.data("directory.see", z.strictObject({
     path: filePath, mediaType: z.string().describe("The image MIME type detected from the file signature."),

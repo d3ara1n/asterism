@@ -14,6 +14,10 @@ export function replaceText(text: string, args: ReplaceArgs): { text: string; ma
   let matches = 0;
   for (const _match of text.matchAll(pattern)) matches++;
   if (matches === 0) throw new TextError("replace_no_match", "The replacement pattern matched no content; the target is unchanged.");
+  if (args.expectedMatches !== undefined && matches !== args.expectedMatches) {
+    throw new TextError("replace_match_count_mismatch",
+      `The replacement pattern matched ${matches} occurrence${matches === 1 ? "" : "s"}, expected ${args.expectedMatches}; the target is unchanged.`);
+  }
   return { text: args.regex ? text.replace(pattern, args.replace) : text.replace(pattern, () => args.replace), matches };
 }
 

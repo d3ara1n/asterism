@@ -52,6 +52,15 @@ describe("bulk text replacement", () => {
     expect(textChange("a a", replaced.text, "same.txt", "diff")).toMatchObject({ changed: false, diff: "", anchors: [] });
   });
 
+  it("validates expectedMatches when supplied and rejects mismatched counts", () => {
+    expect(replaceText("alpha beta alpha", { find: "beta", replace: "BETA", expectedMatches: 1 }))
+      .toEqual({ text: "alpha BETA alpha", matches: 1 });
+    expect(replaceText("alpha beta alpha", { find: "alpha", replace: "ALPHA", expectedMatches: 2 }))
+      .toEqual({ text: "ALPHA beta ALPHA", matches: 2 });
+    expect(() => replaceText("alpha beta alpha", { find: "alpha", replace: "ALPHA", expectedMatches: 1 }))
+      .toThrow("matched 2 occurrences, expected 1");
+  });
+
   it("returns only changed lines for distant replacements and anchors can drive a subsequent edit", () => {
     const middle = Array.from({ length: 60 }, (_, i) => `unchanged ${i}`).join("\n");
     const before = `old\n${middle}\nold`;

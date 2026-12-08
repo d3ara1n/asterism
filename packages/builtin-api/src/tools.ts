@@ -78,11 +78,12 @@ export const Save = defineTool({
 export const Replace = defineTool({
   id: builtin.name("tool.replace"),
   name: "replace",
-  description: "Replace all occurrences of text or a regular expression in an existing target.",
+  description: "Replace occurrences of text or a regular expression in an existing target.",
   guidelines: [
     "target selects existing editable text. Matching covers the entire content, including line breaks, and does not verify edit anchors.",
     "Literal mode matches find as text and inserts replace verbatim. Regex mode uses JavaScript regular expressions and replacement syntax.",
     "All non-overlapping matches are replaced. flags applies in both modes; global matching is always enabled.",
+    "When expectedMatches is supplied, the total match count must equal expectedMatches or the operation is rejected without changing the target. Omitting expectedMatches replaces all matches.",
     "No matches returns an error without changing the target. Matches that produce identical content succeed without writing.",
     "The receipt reports the match count and updated anchors for subsequent edits.",
   ],
@@ -91,9 +92,51 @@ export const Replace = defineTool({
     replace: z.string().describe("Replacement text; empty text deletes matches. Regex mode supports $$, $&, $1 through $99, $<name>, $` and $'. Literal mode preserves these sequences."),
     regex: z.boolean().optional().describe("Interpret find as a JavaScript (ECMAScript) regular expression source, without / delimiters. Supports lookaround, pattern backreferences, and named capture groups. Matching covers the entire target; flags controls matching options. Defaults to false (literal text)."),
     flags: z.string().regex(/^[gimsuv]*$/).optional().describe("Matching flags: i ignores case, m gives line anchors, s lets dot match line breaks, and u or v enables Unicode matching. g is implicit. Defaults to no additional flags."),
-  }).describe("Search pattern, replacement text, and optional matching mode and flags."),
+    expectedMatches: z.number().int().positive().optional().describe("Optional expected total match count. When supplied, any other match count rejects the replacement without modifying the target."),
+  }).describe("Search pattern, replacement text, and optional matching mode, flags, and match-count check."),
 });
 export type ReplaceArgs = z.infer<typeof Replace.argsSchema>;
+
+export const Delete = defineTool({
+  id: builtin.name("tool.delete"),
+  name: "delete",
+  description: "Delete a selected entry from a resource.",
+  guidelines: [
+    "target selects the entry and deletion scope according to the resource implementation's schema. args is an empty object.",
+    "The resource implementation defines supported entry types, recursive handling, and error behavior.",
+  ],
+  argsSchema: z.strictObject({}).describe("Empty parameter object. Selection belongs to target."),
+});
+
+const transferArgsSchema = z.strictObject({
+  overwrite: z.boolean().optional().describe("Replace an existing destination when true; defaults to false."),
+});
+
+export const Move = defineTool({
+  id: builtin.name("tool.move"),
+  name: "move",
+  description: "Move or rename a selected source to a destination within a resource.",
+  guidelines: [
+    "target selects the source and destination according to the resource implementation's schema.",
+    "args.overwrite controls whether an existing destination may be replaced; defaults to false.",
+    "The resource implementation defines destination creation, conflict handling, and supported entry types.",
+  ],
+  argsSchema: transferArgsSchema.describe("Move options. Source and destination selection belong to target."),
+});
+export type MoveArgs = z.infer<typeof Move.argsSchema>;
+
+export const Copy = defineTool({
+  id: builtin.name("tool.copy"),
+  name: "copy",
+  description: "Copy a selected source to a destination within a resource.",
+  guidelines: [
+    "target selects the source and destination according to the resource implementation's schema.",
+    "args.overwrite controls whether an existing destination may be replaced; defaults to false.",
+    "The resource implementation defines destination creation, conflict handling, and supported entry types.",
+  ],
+  argsSchema: transferArgsSchema.describe("Copy options. Source and destination selection belong to target."),
+});
+export type CopyArgs = z.infer<typeof Copy.argsSchema>;
 
 export const See = defineTool({
   id: builtin.name("tool.see"),

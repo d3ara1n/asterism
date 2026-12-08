@@ -8,8 +8,9 @@ import { basename, join, relative, sep } from "node:path";
 import { defineModule, defineResourceSkills, implementResource, implementTool, implementCall, implementChannel, PluginApiError, type CallResult, type ObjectReader } from "@asterism-app/sdk/runtime";
 import { defineResourceContext } from "@asterism-app/builtin-api/runtime";
 import { TextError, readToModel, editText, textChange, writeToModel, editToModel } from "../shared/text.ts";
-import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectorySee, DirectoryChildren, DirectoryWatch } from "./contract.ts";
+import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectoryDelete, DirectoryMove, DirectoryCopy, DirectorySee, DirectoryChildren, DirectoryWatch } from "./contract.ts";
 import { saveFileContent } from "./save.ts";
+import { copyDirectoryEntry, deleteDirectoryEntry, moveDirectoryEntry, saveChangeReport, snapshotRegularFile } from "./entries.ts";
 import { replaceText, replaceToModel } from "../shared/replace.ts";
 import { acceptsModelMedia } from "../shared/model-media.ts";
 import { readImageFile } from "./image-io.ts";
@@ -160,10 +161,29 @@ export function createFilesystemModule(shell: ShellServices) {
       async call(directory, target, { ref }, { object, signal }) {
         try {
           const selected = await writableTarget(directory.path, target.path);
+          const before = await snapshotRegularFile(selected.path, signal);
           const size = await saveFileContent(selected.path, plugin.files.open(ref, { signal }), signal);
-          return { kind: "succeeded", data: { path: target.path, size, ref: { source: { ...object.ref }, locator: { path: target.path } } } };
+          const after = await snapshotRegularFile(selected.path, signal);
+          const reports = saveChangeReport(changeLocation(selected), before, after);
+          return {
+            kind: "succeeded",
+            data: { path: target.path, size, ref: { source: { ...object.ref }, locator: { path: target.path } } },
+            ...(reports ? { reports } : {}),
+          };
         } catch (error) { return textFailure(error, signal, "Save referenced file"); }
       },
+    }),
+    implementTool(DirectoryDelete, {
+      call: (directory, target, _args, { signal }) => deleteDirectoryEntry(directory.path, target, signal),
+      toModel: data => `Deleted ${data.type} ${data.path}`,
+    }),
+    implementTool(DirectoryMove, {
+      call: (directory, target, args, { signal }) => moveDirectoryEntry(directory.path, target, args, signal),
+      toModel: data => `Moved ${data.type} ${data.from} -> ${data.to}${data.overwrote ? " (overwrote existing destination)" : ""}`,
+    }),
+    implementTool(DirectoryCopy, {
+      call: (directory, target, args, { signal }) => copyDirectoryEntry(directory.path, target, args, signal),
+      toModel: data => `Copied ${data.type} ${data.from} -> ${data.to}${data.overwrote ? " (overwrote existing destination)" : ""}`,
     }),
     implementTool(DirectorySee, {
       async call(directory, target, _args, { object, caller, signal }) {

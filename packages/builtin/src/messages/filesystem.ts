@@ -161,6 +161,18 @@ export const filesystemMessages = pluginNamespace("asterism.builtin").messages("
     id: "tools.filesystem.see",
     defaultMessage: "View image",
   },
+  toolDirectoryDelete: {
+    id: "tools.filesystem.delete",
+    defaultMessage: "Delete",
+  },
+  toolDirectoryMove: {
+    id: "tools.filesystem.move",
+    defaultMessage: "Move",
+  },
+  toolDirectoryCopy: {
+    id: "tools.filesystem.copy",
+    defaultMessage: "Copy",
+  },
   toolEntryCount: {
     id: "tools.filesystem.list.entryCount",
     defaultMessage: "{count, plural, one {#{truncated, select, true {+} other {}} entry} other {#{truncated, select, true {+} other {}} entries}}",
