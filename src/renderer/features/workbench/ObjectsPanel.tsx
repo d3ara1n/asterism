@@ -3,7 +3,7 @@ import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Eye, EyeClosed, PanelRightOpen } from "lucide-react";
+import { Eye, EyeClosed, PanelLeftClose, PanelRightOpen } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useWorkbench } from "./context";
 import { useModuleViews } from "../../modules/views";
 
-/** Each object appears once; in focus mode clicking opens its island, while in canvas mode clicking locates its card. */
+/** Each object appears once; rows reflect open-island state and open, focus, locate, or close its island. */
 export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   const i18n = useI18n();
   const { session, ready, canvas, islands, run } = useWorkbench();
@@ -32,30 +32,47 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   </>}>
     {objects.map(object => {
       const descriptor = registry.resource(object.kind);
+      const inIsland = islands.openObjects.has(object.id);
       const isHidden = hidden.has(object.id);
-      return <ListRow key={object.id} variant="navigation" className="h-auto [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]"
+      const status = [
+        i18n.text(descriptor.label),
+        ...(inIsland ? [i18n.text(objectsMessages.inIsland)] : []),
+        ...(islands.canvasVisible && isHidden ? [i18n.text(objectsMessages.cardHidden)] : []),
+      ].join(" · ");
+      const openActionLabel = islands.canvasVisible
+        ? i18n.formatMessage(objectsMessages.locateObject, { title: object.title })
+        : inIsland
+          ? i18n.formatMessage(objectsMessages.focusIsland, { title: object.title })
+          : i18n.text(objectsMessages.openInIsland);
+      return <ListRow key={object.id} variant="navigation" selected={inIsland} className="h-auto [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]"
         title={<>
           <span className="block truncate leading-5">{object.title}</span>
-          <span className="type-caption block truncate leading-4 font-normal">{i18n.text(descriptor.label)}{islands.canvasVisible && isHidden ? ` · ${i18n.formatMessage(objectsMessages.cardHidden)}` : ""}</span>
+          <span className="type-caption block truncate leading-4 font-normal">{status}</span>
         </>}
-        media={<span className="text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>}
-        buttonProps={{ "aria-label": i18n.formatMessage(islands.canvasVisible ? objectsMessages.locateObject : objectsMessages.openInIsland, { title: object.title }) }}
+        media={<span className={inIsland ? undefined : "text-muted-foreground"} aria-hidden="true">{descriptor.icon}</span>}
+        buttonProps={{ "aria-label": openActionLabel }}
         disabled={!ready} onOpen={() => {
           if (islands.canvasVisible) void canvas.locateObjects([object.id], { select: true });
           else islands.openObject(object.id, null);
         }}
-        actions={islands.canvasVisible ? <>
-          <IconButton size="icon-xs" disabled={!ready}
-            label={i18n.formatMessage(objectsMessages.openInIsland)}
-            onClick={() => { islands.openObject(object.id, null); }}>
-            <PanelRightOpen />
-          </IconButton>
-          <IconButton size="icon-xs" disabled={!ready}
+        actions={<>
+          {inIsland
+            ? <IconButton size="icon-xs" disabled={!ready}
+                label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)}
+                onClick={() => { islands.closeObject(object.id); }}>
+                <PanelLeftClose />
+              </IconButton>
+            : <IconButton size="icon-xs" disabled={!ready}
+                label={i18n.text(objectsMessages.openInIsland)}
+                onClick={() => { islands.openObject(object.id, null); }}>
+                <PanelRightOpen />
+              </IconButton>}
+          {islands.canvasVisible && <IconButton size="icon-xs" disabled={!ready}
             label={i18n.formatMessage(isHidden ? objectsMessages.showCard : objectsMessages.hideCard, { title: object.title })}
             onClick={() => { void run({ type: "view.set", sessionId: session.id, objectId: object.id, hidden: !isHidden }); }}>
             {isHidden ? <EyeClosed /> : <Eye />}
-          </IconButton>
-        </> : undefined} />;
+          </IconButton>}
+        </>} />;
     })}
     {!objects.length && <p className="type-caption px-2 py-6 text-center">{session.objects.length ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(objectsMessages.noObjects)}</p>}
   </Panel>;

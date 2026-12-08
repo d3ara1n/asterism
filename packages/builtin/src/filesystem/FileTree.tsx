@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { setReferenceDrag, useI18n, useRendererCalls, useRendererConfig, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
+import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
 import { Check, CircleCheck, GitCompare, Minus, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -20,9 +20,7 @@ import { FileTreeMenu } from "./FileTreeMenu";
 import { referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
 import type { DirectoryDiffScope } from "./diff-hunks";
-
-import { BuiltinSettings } from "../settings/contract";
-import { openTabbedDirectoryItem } from "./TabbedEditorIsland";
+import { pathBasename } from "./open-file";
 
 const DirectoryDiff = lazy(() => import("./DirectoryDiff"));
 
@@ -85,7 +83,6 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const navigation = useRendererResourceNavigation();
   const object = useRendererObject();
   const island = useRendererIsland();
-  const { tabbedFileEditor } = useRendererConfig(BuiltinSettings);
   const [commitMessage, setCommitMessage] = useState("");
   const [gitBusy, setGitBusy] = useState(false);
   const [discardTarget, setDiscardTarget] = useState<{ paths: string[]; label: string } | null>(null);
@@ -161,11 +158,8 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   };
   const openDiff = (path: string, origin?: HTMLElement, scope?: DirectoryDiffScope) => {
     const targetScope = scope ?? preferredDiffScope(path);
-    if (tabbedFileEditor) {
-      void openTabbedDirectoryItem(island, { kind: "diff", resource: object.ref, path, store, scope: targetScope }, origin);
-      return;
-    }
-    void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: path, size: "content", origin,
+    void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: pathBasename(path), description: path,
+      icon: <GitCompare className="size-4" />, size: "content", origin,
       render: nav => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
         <DirectoryDiff resource={object.ref} path={path} store={store} initialScope={(nav?.target as DirectoryDiffScope | undefined) ?? targetScope} />
       </Suspense> }, { navigation: targetScope });

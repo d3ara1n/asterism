@@ -15,6 +15,8 @@ export interface WorkbenchEnvironment {
 /** Object islands of the current session: one per object, opened from its card and closed back to it. */
 export interface WorkbenchIslands {
   readonly canvasVisible: boolean;
+  /** Object IDs currently open in object islands for this session. */
+  readonly openObjects: ReadonlySet<string>;
   openObject(objectId: string, origin: HTMLElement | null): void;
   closeObject(objectId: string): void;
   setCanvasVisible(visible: boolean): void;

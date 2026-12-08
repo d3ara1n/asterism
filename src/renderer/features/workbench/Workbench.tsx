@@ -61,36 +61,57 @@ type WorkbenchEdge = Edge<ConnectionEdge["data"]>;
 /** Workbench root island: projects peer objects and relationships; agent conversation is only the agent object's card content. */
 export function Workbench({ ref, controller, session, ready, run, onHome, store, dropStatus, onDropItems, overview, active }: Props) {
   const i18n = useI18n();
+  const registry = useModuleViews();
   const canvasRef = useRef<WorkbenchCanvas>(null);
-  const canvas = useMemo<WorkbenchCanvas>(() => ({
-    findPlacement: options => canvasRef.current?.findPlacement(options) ?? null,
-    locateCreatedObject: async objectId => { await canvasRef.current?.locateCreatedObject(objectId); },
-    locateObjects: async (ids, options) => { await canvasRef.current?.locateObjects(ids, options); },
-    arrange: async () => { await canvasRef.current?.arrange(); },
-  }), []);
   // Newly opened object islands belong to the canvas; template-restored islands can be ownerless.
   const island = useIsland();
   const strip = useIslandStrip();
+  const canvas = useMemo<WorkbenchCanvas>(() => ({
+    findPlacement: options => canvasRef.current?.findPlacement(options) ?? null,
+    locateCreatedObject: async objectId => { await canvasRef.current?.locateCreatedObject(objectId); },
+    locateObjects: async (ids, options) => {
+      strip.focus(island.id);
+      await canvasRef.current?.locateObjects(ids, options);
+    },
+    arrange: async () => { await canvasRef.current?.arrange(); },
+  }), [strip, island]);
   const stripState = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
   const canvasVisible = stripState.scope === session.id
     ? (stripState.rootVisible || stripState.islands.length === 0)
     : (session.canvasVisible || session.islands.length === 0);
+  const openObjectIds = useMemo(() => {
+    if (stripState.scope !== session.id) return "";
+    const ids: string[] = [];
+    for (const item of stripState.islands) {
+      if (item.spec.restore?.kind === "object") ids.push(item.spec.restore.objectId);
+    }
+    return ids.join("\0");
+  }, [stripState.scope, stripState.islands, session.id]);
+  const openObjects = useMemo<ReadonlySet<string>>(() => new Set(openObjectIds ? openObjectIds.split("\0") : []), [openObjectIds]);
   const latest = useRef({ session, onHome });
   latest.current = { session, onHome };
   const islands = useMemo<WorkbenchIslands>(() => ({
     canvasVisible,
+    openObjects,
     openObject: (objectId, origin) => {
       const { session } = latest.current;
       const object = session.objects.find(item => item.id === objectId);
-      if (object) void island.open(objectIslandSpec({ store, sessionId: session.id, object, origin, onHome: () => latest.current.onHome() }));
+      if (object) void island.open(objectIslandSpec({
+        store, sessionId: session.id, object, icon: registry.resource(object.kind).icon, origin, onHome: () => latest.current.onHome(),
+      }));
     },
     closeObject: objectId => { void strip.closeByKey(objectIslandId(objectId)); },
     setCanvasVisible: visible => {
       const current = strip.getSnapshot();
-      if (!visible && current.islands.length === 0) return;
-      strip.set({ rootVisible: visible });
+      if (!visible) {
+        if (current.islands.length === 0) return;
+        const focus = current.focus === null || current.focus === island.id ? current.islands[0]!.id : current.focus;
+        strip.set({ rootVisible: false, focus, reveal: current.reveal + 1 });
+        return;
+      }
+      strip.focus(island.id);
     },
-  }), [canvasVisible, island, strip, store]);
+  }), [canvasVisible, openObjects, island, strip, store, registry]);
   // Assemble the environment by field, notifying cards and islands only when fields actually change.
   const context = useMemo<WorkbenchView>(
     () => ({ controller, session, ready, run, canvas, islands }),

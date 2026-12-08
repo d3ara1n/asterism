@@ -28,7 +28,7 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
       // Reopening the same note starts a fresh buffer after the island's close guards accept.
       const editorKey = crypto.randomUUID();
       await island.open({
-        key: `note:${resource.sessionId}:${resource.id}`, label: title, size: "content", origin,
+        key: `note:${resource.sessionId}:${resource.id}`, label: title, icon: <FilePenLine className="size-4" />, size: "content", origin,
         render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
           <NoteEditor key={editorKey} resource={resource} title={title} text={text}
             save={next => object.invoke(SaveNoteText, { text: next })}

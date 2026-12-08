@@ -1,5 +1,5 @@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { formsMessages } from "@asterism-app/ui/messages/forms";
 import { useI18n } from "../i18n";
@@ -21,6 +21,10 @@ export function IslandPanel({ dirty, ...props }: Omit<PanelProps, "onClose" | "t
   const i18n = useI18n();
   const island = useIsland();
   useUnsavedChanges(props.title, !!dirty);
+  useEffect(() => {
+    island.setMeta({ dirty: Boolean(dirty) });
+    return () => { island.setMeta({ dirty: false }); };
+  }, [island, dirty]);
   const [asking, setAsking] = useState<((discard: boolean) => void) | null>(null);
   useCloseGuard(dirty ? () => new Promise<boolean>(resolve => setAsking(() => resolve)) : null);
   const answer = (discard: boolean) => { asking?.(discard); setAsking(null); };

@@ -23,6 +23,10 @@ export interface IslandSpec {
   key: string;
   width: IslandWidth;
   label: UiText;
+  /** Optional secondary detail shown in navigation tooltips and used to disambiguate identical labels. */
+  description?: UiText;
+  /** Optional icon shown in island navigation. */
+  icon?: ReactNode;
   render: (navigation?: RendererIslandNavigation) => ReactNode;
   /** False omits the shell; transparent retains its border, clipping, and focus highlight without a background fill. Defaults to a card surface. */
   surface?: boolean | "transparent";
@@ -34,9 +38,19 @@ export interface IslandSpec {
 /** Presentation and renderer remain unchanged when the containing instance binds a different lookup key. */
 type IslandContent = Omit<IslandSpec, "key">;
 
+/** Live navigation metadata an island can update after mounting. */
+export interface IslandMetaPatch {
+  label?: UiText;
+  description?: UiText;
+  icon?: ReactNode;
+  dirty?: boolean;
+}
+
 /** Ordinary island state: owner is the island that opened it; size is a fixed width chosen through the island menu, or null for the declared width. */
 export interface StripIsland {
   id: string; key: string; owner: string | null; size: number | null; spec: IslandContent;
+  /** Live unsaved state reported by the island's panel shell for navigation indicators. */
+  dirty?: boolean;
   /** Live activation only; restoration uses spec.restore, not this request. */
   navigation?: RendererIslandNavigation;
 }
@@ -44,15 +58,16 @@ export interface StripIsland {
  * focus null means the root. scope names the context the islands belong to, such as a session;
  * an owner persists the arrangement only while the scope is its own, so clearing islands for navigation is not recorded.
  * settle marks the latest change as a replacement of the root's content: remaining islands take their new place at once instead of moving.
+ * reveal increments on explicit navigation/open requests so the viewport scrolls back to an already-focused island if manually scrolled away.
  */
-export interface StripState { islands: readonly StripIsland[]; focus: string | null; scope: string | null; settle: boolean; rootVisible: boolean }
+export interface StripState { islands: readonly StripIsland[]; focus: string | null; scope: string | null; settle: boolean; rootVisible: boolean; reveal: number }
 /** settle: remaining islands jump to their new layout, for closes that accompany replacing the root's content. */
 export interface CloseOptions { settle?: boolean }
 
 /** Ordinary island strip of one screen: an external store so cards and persistence can observe open identities without rerendering the screen's owner. */
 export class IslandStrip {
-  private state: StripState = { islands: [], focus: null, scope: null, settle: false, rootVisible: true };
-  private screen: ((id: string, force: boolean) => Promise<boolean>) | null = null;
+  private state: StripState = { islands: [], focus: null, scope: null, settle: false, rootVisible: true, reveal: 0 };
+  private screen: { close: (id: string, force: boolean) => Promise<boolean>; focus: (id: string) => void } | null = null;
   private readonly listeners = new Set<() => void>();
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   readonly getSnapshot = () => this.state;
@@ -63,9 +78,13 @@ export class IslandStrip {
     this.state = { ...this.state, settle: false, ...next };
     for (const listener of this.listeners) listener();
   }
+  /** Focus an island (or the root) and reveal it in the viewport; no-op when no screen shows this strip. */
+  focus(id: string): void {
+    this.screen?.focus(id);
+  }
   /** Close an island and the islands it opened through the mounted screen; false when no screen shows this strip. */
   close(id: string, options?: { force?: boolean }): Promise<boolean> {
-    return this.screen ? this.screen(id, options?.force ?? false) : Promise.resolve(false);
+    return this.screen ? this.screen.close(id, options?.force ?? false) : Promise.resolve(false);
   }
   /** Locate content and close that instance; an absent key has nothing to close. */
   closeByKey(key: string, options?: { force?: boolean }): Promise<boolean> {
@@ -73,9 +92,9 @@ export class IslandStrip {
     return island ? this.close(island.id, options) : Promise.resolve(true);
   }
   /** Called by the screen showing this strip. */
-  attach(close: (id: string, force: boolean) => Promise<boolean>): () => void {
-    this.screen = close;
-    return () => { if (this.screen === close) this.screen = null; };
+  attach(handlers: { close: (id: string, force: boolean) => Promise<boolean>; focus: (id: string) => void }): () => void {
+    this.screen = handlers;
+    return () => { if (this.screen === handlers) this.screen = null; };
   }
 }
 
@@ -115,6 +134,8 @@ export interface IslandApi {
   guard: (guard: CloseGuard) => () => void;
   /** Register the island's cancellation action and return an unregister function. One owner declares this action. */
   onCancel: (action: IslandCancel) => () => void;
+  /** Update live navigation metadata (label, description, icon, or dirty state) for this ordinary island. */
+  setMeta: (patch: IslandMetaPatch) => void;
   /** Present on ordinary islands only. */
   arrangement?: IslandArrangement;
 }
@@ -125,6 +146,8 @@ export interface ScreenHandle {
   closeAll(options?: CloseOptions & { guardRoot?: boolean }): Promise<boolean>;
   /** Close an island of this screen as if through its own controls. */
   close(id: string, options?: CloseOptions): Promise<boolean>;
+  /** Focus an island (or the root, expanding it if collapsed) and reveal it in the viewport. */
+  focus(id: string): void;
 }
 /** Use within island content. */
 export function useIsland(): IslandApi {
@@ -184,12 +207,12 @@ function mediumWidth(width: IslandWidth): number {
  * Ordinary islands open at the right end, swap through the island menu, and close with the islands they opened.
  * When all min widths fit, distribute by grow and center without translation; otherwise fall back to min and let the viewport follow focus.
  */
-export function Screen({ label, root, strip: external, className, exclusiveRoot = false, ref }: {
+export function Screen({ label, root, strip: external, className, collapsibleRoot = false, ref }: {
   label: string; root: IslandSpec; className?: string;
   /** Owner-provided strip for persistence and outside observation; otherwise the screen keeps its own. */
   strip?: IslandStrip;
-  /** When true, the root (canvas) and ordinary islands take turns filling the screen instead of sitting side by side. */
-  exclusiveRoot?: boolean;
+  /** When true, the root (canvas) can be hidden while ordinary islands are open, or shown side by side with them. */
+  collapsibleRoot?: boolean;
   ref?: Ref<ScreenHandle>;
 }) {
   const i18n = useI18n();
@@ -199,15 +222,12 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
   const strip = external ?? internal;
   const state = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
   const [width, setWidth] = useState(0);
-  const [scroll, setScroll] = useState<{ spans: readonly Span[] | null; focus: string; offset: number }>({ spans: null, focus: "", offset: 0 });
+  const [scroll, setScroll] = useState<{ spans: readonly Span[] | null; focus: string; reveal: number; offset: number }>({ spans: null, focus: "", reveal: 0, offset: 0 });
   const allIslands = useMemo<{ id: string; spec: IslandContent; width: IslandWidth; island?: StripIsland }[]>(() => [{ id: root.key, spec: root, width: root.width },
     ...state.islands.map(island => ({ id: island.id, spec: island.spec, width: islandWidth(island), island }))],
   [root, state.islands]);
-  const showRoot = !exclusiveRoot || state.rootVisible || state.islands.length === 0;
-  const visibleIslands = useMemo(() => {
-    if (!exclusiveRoot) return allIslands;
-    return showRoot ? [allIslands[0]!] : allIslands.slice(1);
-  }, [exclusiveRoot, showRoot, allIslands]);
+  const showRoot = !collapsibleRoot || state.rootVisible || state.islands.length === 0;
+  const visibleIslands = useMemo(() => showRoot ? allIslands : allIslands.slice(1), [showRoot, allIslands]);
   const visibleIds = useMemo(() => new Set(visibleIslands.map(item => item.id)), [visibleIslands]);
   const focus = state.focus !== null && visibleIds.has(state.focus) ? state.focus : (visibleIslands[0]?.id ?? root.key);
   const gap = windowGeometry.gap;
@@ -228,14 +248,14 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
   const spanById = useMemo(() => new Map(visibleIslands.map((item, index) => [item.id, spans[index] ?? { left: 0, width: 0 }])), [visibleIslands, spans]);
   const focusIndex = Math.max(0, visibleIslands.findIndex(item => item.id === focus));
   // Apply new layout constraints before rendering Islands, so viewport resizing and focus following share one geometry update.
-  // Manual strip scrolling keeps its offset until the layout or focused island changes.
-  const followChanged = scroll.spans !== spans || scroll.focus !== focus;
+  // Manual strip scrolling keeps its offset until the layout, focused island, or explicit reveal request changes.
+  const followChanged = scroll.spans !== spans || scroll.focus !== focus || scroll.reveal !== state.reveal;
   const offset = followChanged ? (overflow ? follow(spans, focusIndex, width, scroll.offset) : 0) : scroll.offset;
-  if (followChanged) setScroll({ spans, focus, offset });
+  if (followChanged) setScroll({ spans, focus, reveal: state.reveal, offset });
 
   // Guards may asynchronously await confirmation while state changes: always decide using the latest state rather than the closure captured at initiation.
-  const latest = useRef({ root, order: allIslands.map(item => item.id), exclusiveRoot, showRoot });
-  latest.current = { root, order: allIslands.map(item => item.id), exclusiveRoot, showRoot };
+  const latest = useRef({ root, order: allIslands.map(item => item.id), collapsibleRoot, showRoot });
+  latest.current = { root, order: allIslands.map(item => item.id), collapsibleRoot, showRoot };
   const guards = useRef(new Map<string, Set<CloseGuard>>());
   const pending = useRef(false);
   const cancellations = useRef(new Map<string, { action: IslandCancel; pending: boolean }>());
@@ -275,10 +295,29 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
     const target = options?.navigation;
     const islands = target === undefined ? next.islands : next.islands.map(island => island === next.island
       ? { ...island, navigation: { target } } : island);
-    strip.set({ islands, focus: next.island.id, ...(latest.current.exclusiveRoot ? { rootVisible: false } : {}) });
+    strip.set({ islands, focus: next.island.id, reveal: current.reveal + 1 });
     // A located island receives focus here; a new one focuses itself after mounting.
     if (!next.opened) focusElement(next.island.id);
     return { id: next.island.id, opened: next.opened };
+  };
+  const setMeta = (id: string, patch: IslandMetaPatch) => {
+    const current = strip.getSnapshot();
+    const index = current.islands.findIndex(island => island.id === id);
+    if (index < 0) return;
+    const island = current.islands[index]!;
+    const nextLabel = patch.label !== undefined ? patch.label : island.spec.label;
+    const nextDescription = patch.description !== undefined ? patch.description : island.spec.description;
+    const nextIcon = patch.icon !== undefined ? patch.icon : island.spec.icon;
+    const nextDirty = patch.dirty !== undefined ? patch.dirty : island.dirty;
+    if (Object.is(nextLabel, island.spec.label) && Object.is(nextDescription, island.spec.description)
+      && Object.is(nextIcon, island.spec.icon) && Object.is(nextDirty, island.dirty)) return;
+    const islands = current.islands.slice();
+    islands[index] = {
+      ...island,
+      dirty: nextDirty,
+      spec: { ...island.spec, label: nextLabel, description: nextDescription, icon: nextIcon },
+    };
+    strip.set({ islands });
   };
   const bindKey = (id: string, key: string) => {
     const current = strip.getSnapshot();
@@ -332,18 +371,34 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
     return () => { cancellations.current.delete(id); };
   };
   const setFocus = (id: string) => {
-    if (latest.current.exclusiveRoot && id === latest.current.root.key && !latest.current.showRoot) return;
+    if (!latest.current.showRoot && id === latest.current.root.key) return;
     if (strip.getSnapshot().focus !== id) strip.set({ focus: id });
+  };
+  /** Explicit island navigation: focus the target (expanding the root if hidden), reveal it in the viewport, and move DOM focus. */
+  const moveTo = (id: string) => {
+    const current = strip.getSnapshot();
+    if (id === latest.current.root.key) {
+      strip.set({ rootVisible: true, focus: id, reveal: current.reveal + 1 });
+      focusElement(id);
+      return;
+    }
+    if (!current.islands.some(island => island.id === id)) return;
+    strip.set({ focus: id, reveal: current.reveal + 1 });
+    focusElement(id);
   };
   const has = (id: string) => strip.has(id);
   // An identity absent from the screen has nothing to close.
   useImperativeHandle(ref, () => ({
     closeAll,
     close: (id, options) => known(id) ? close(id, false, options?.settle) : Promise.resolve(true),
+    focus: moveTo,
   }));
-  const latestClose = useRef(close);
-  latestClose.current = close;
-  useEffect(() => strip.attach((id, force) => latestClose.current(id, force)), [strip]);
+  const latestHandlers = useRef({ close, focus: moveTo });
+  latestHandlers.current = { close, focus: moveTo };
+  useEffect(() => strip.attach({
+    close: (id, force) => latestHandlers.current.close(id, force),
+    focus: id => latestHandlers.current.focus(id),
+  }), [strip]);
 
   const shift = overflow ? -offset : (width - total) / 2;
   const onWheel = (event: React.WheelEvent) => {
@@ -364,8 +419,6 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
     try { await cancellation.action(); }
     finally { cancellation.pending = false; }
   };
-  /** Segmented navigation: focus the target island so the viewport follows it; move DOM focus only after the target is no longer inert. */
-  const moveTo = (id: string) => { setFocus(id); focusElement(id); };
   const ordinaries = state.islands;
 
   return <StripContext.Provider value={strip}><div className={cn("weave-viewport", className)} aria-label={label} role="group" ref={viewport} onWheel={onWheel} onKeyDown={onKeyDown}>
@@ -388,6 +441,7 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
             closeOwned: options => closeOwned(id, options?.force, options?.target),
             guard: fn => guard(id, fn),
             onCancel: action => onCancel(id, action),
+            setMeta: patch => setMeta(id, patch),
             arrangement: island && {
               size: island.size, medium: mediumWidth(island.spec.width),
               first: position === 0, last: position === ordinaries.length - 1,
@@ -405,12 +459,13 @@ export function Screen({ label, root, strip: external, className, exclusiveRoot 
         const visibleLeft = span.left - offset, visibleRight = visibleLeft + span.width;
         const visible = visibleRight > 0 && visibleLeft < width;
         const name = i18n.text(spec.label);
+        const hint = spec.description ? i18n.text(spec.description) : name;
         return <Tooltip key={id}><TooltipTrigger asChild>
           <button type="button" className="weave-segment" aria-label={name} aria-current={id === focus || undefined}
             data-visible={visible || undefined}
             style={{ left: `${(span.left / total) * 100}%`, width: `${(span.width / total) * 100}%` }}
             onClick={() => moveTo(id)} />
-        </TooltipTrigger><TooltipContent>{name}</TooltipContent></Tooltip>;
+        </TooltipTrigger><TooltipContent>{hint}</TooltipContent></Tooltip>;
       })}
     </div>}
   </div></StripContext.Provider>;
@@ -425,6 +480,7 @@ function useStableIsland(api: IslandApi): IslandApi {
     open: (spec, options) => latest.current.open(spec, options), close: options => latest.current.close(options),
     closeOwned: options => latest.current.closeOwned(options), guard: fn => latest.current.guard(fn),
     onCancel: action => latest.current.onCancel(action),
+    setMeta: patch => latest.current.setMeta(patch),
   }), []);
 }
 
@@ -442,14 +498,15 @@ function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden
   const surface = spec.surface ?? true;
   const reducedMotion = useReducedMotion();
   const [geometry, setGeometry] = useState({ x, width, viewportWidth, resized: false });
-  if (geometry.x !== x || geometry.width !== width || geometry.viewportWidth !== viewportWidth) {
+  const targetWidth = parked && geometry.width > 0 ? geometry.width : width;
+  if (!parked && (geometry.x !== x || geometry.width !== width || geometry.viewportWidth !== viewportWidth)) {
     // The viewport already moves continuously during Dock transitions and native resizing; do not animate behind it.
     setGeometry({ x, width, viewportWidth, resized: geometry.viewportWidth !== viewportWidth });
   }
   // For islands partially outside the viewport, clicking the exposed portion brings them into view.
   // Ordinary Island changes still interpolate from their current position and width.
   return <motion.section ref={node => { element.current = node; if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }}
-    initial={{ opacity: 0, x: x - 16, scale: 0.98, width }} animate={{ opacity: parked ? 0 : 1, x, scale: parked ? 0.985 : 1, width }} exit={{ opacity: 0, scale: 0.98, transition: fadeTransition }}
+    initial={{ opacity: 0, x: x - 16, scale: 0.98, width: targetWidth }} animate={{ opacity: parked ? 0 : 1, x, scale: parked ? 0.985 : 1, width: targetWidth }} exit={{ opacity: 0, scale: 0.98, transition: fadeTransition }}
     transition={settle || geometry.resized || reducedMotion ? settledTransition : islandTransition} data-island={api.id} tabIndex={-1} aria-label={i18n.text(spec.label)}
     inert={hidden} aria-hidden={hidden || undefined} data-peek={peek || undefined} data-focused={focused || undefined}
     data-surface={surface || undefined}

@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, toggleable Canvas/Focus workspace mode, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), the opt-in tabbed file/diff editor island setting, paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, and Directory Git staging/unstaging/discard/commit plus per-hunk diff actions have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, and Directory Git staging/unstaging/discard/commit plus per-hunk diff actions have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection and reduced discovery indirection (P0)
 
@@ -28,7 +28,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 
 ## 4. Workspace presets and Home assembly extensibility (P1)
 
-- **Optional coding split presets (P1)**: side-by-side editor islands remain the default for multi-file comparison alongside Agent chat, and an opt-in tabbed file/diff editor island setting has landed in built-in Views settings. Follow-up work can add optional layout presets for quick coding arrangements.
+- **Optional coding layout presets (P1)**: side-by-side islands with unified titlebar island navigation remain the single window abstraction for multi-file editing alongside Agent chat. Follow-up work can add optional layout presets or host-level island pinning/grouping if needed for large multi-file workflows.
 - **Home assembly extensibility (P1)**: expose a contribution point in `@asterism-app/builtin-api` so external plugins (such as Browser Use or Memory) can register quick-assembly toggles on Home. Local folder drag-and-drop on Home has already landed.
 
 ## 5. Browser Use and Desktop Computer Use (P1–P2)

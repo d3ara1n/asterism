@@ -62,7 +62,7 @@ export function useSessionIslands({ session, run, store, onHome }: {
         if (entry.view.kind === "object") {
           const objectId = entry.view.objectId;
           const object = session.objects.find(item => item.id === objectId);
-          spec = object ? objectIslandSpec({ store, sessionId, object, origin: null, onHome: () => latest.current.onHome() }) : null;
+          spec = object ? objectIslandSpec({ store, sessionId, object, icon: registry.resource(object.kind).icon, origin: null, onHome: () => latest.current.onHome() }) : null;
         } else {
           const resourceId = entry.view.resourceId;
           spec = await resolveResourceIsland(registry, calls, session.objects.find(item => item.id === resourceId && !item.retiring), sessionId, entry.view);

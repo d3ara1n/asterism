@@ -2,16 +2,14 @@ import { runtime } from "../runtime";
 import { motion, AnimatePresence } from "motion/react";
 import { DropdownMenuItem, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuShortcut } from "@asterism-app/ui/ui/dropdown-menu";
 import { Button } from "@asterism-app/ui/ui/button";
-import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle, Workflow } from "lucide-react";
+import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
 
 
-import { objectIslandId, type WorkbenchObject } from "../../shared/workbench";
-import { useModuleViews } from "../modules/views";
-import { workbenchMessages } from "../messages/workbench";
 import { WorkbenchSurface } from "../features/workbench/WorkbenchSurface";
 import { WorkbenchFeedback } from "../features/workbench/WorkbenchFeedback";
 import { workbenchPhase } from "../features/workbench/feedback";
 import { Workbench, type WorkbenchHandle } from "../features/workbench/Workbench";
+import { IslandNavigationBar } from "../features/workbench/IslandNavigationBar";
 import { LayoutMenu } from "../features/workbench/LayoutMenu";
 import { WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
 import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
@@ -97,7 +95,6 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const pluginSettings = usePluginSettingsRegistry();
-  const moduleViews = useModuleViews();
   const stripState = useSyncExternalStore(mainStrip.subscribe, mainStrip.getSnapshot);
   const [view, setView] = useState<MainView>({ kind: "home" });
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -233,21 +230,45 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     return null;
   };
   const liveObjects = useMemo(() => session?.objects.filter(object => !object.retiring) ?? [], [session]);
+  const sessionIslands = session && stripState.scope === session.id ? stripState.islands : [];
   const canvasShown = !session ? true
     : stripState.scope === session.id ? (stripState.rootVisible || stripState.islands.length === 0)
     : (session.canvasVisible || session.islands.length === 0);
+  const focusedIslandId = sessionIslands.length === 0 ? null
+    : stripState.focus !== null && sessionIslands.some(island => island.id === stripState.focus) ? stripState.focus
+    : (!canvasShown ? sessionIslands[0]!.id : null);
+  const canvasFocused = canvasShown && focusedIslandId === null;
+  const focusCanvas = useCallback(() => {
+    if (!session || !writable) return;
+    mainStrip.focus("main-view");
+  }, [session, writable, mainStrip]);
+  const hideCanvas = useCallback(() => {
+    if (!session || !writable) return;
+    workbenchStore.get()?.islands.setCanvasVisible(false);
+  }, [session, writable, workbenchStore]);
+  const focusIsland = useCallback((id: string) => {
+    if (!session || !writable) return;
+    mainStrip.focus(id);
+  }, [session, writable, mainStrip]);
+  const closeIsland = useCallback((id: string) => {
+    if (!session || !writable) return;
+    void mainStrip.close(id);
+  }, [session, writable, mainStrip]);
   const toggleCanvas = useCallback(() => {
     if (!session || !writable) return;
     if (!canvasShown) {
-      mainStrip.set({ rootVisible: true });
+      mainStrip.focus("main-view");
       return;
     }
     if (mainStrip.getSnapshot().islands.length > 0) {
-      mainStrip.set({ rootVisible: false });
+      workbenchStore.get()?.islands.setCanvasVisible(false);
       return;
     }
     const primary = liveObjects.find(object => object.receivesLinks) ?? liveObjects[0];
-    if (primary) workbenchStore.get()?.islands.openObject(primary.id, null);
+    if (primary) {
+      workbenchStore.get()?.islands.openObject(primary.id, null);
+      mainStrip.set({ rootVisible: false });
+    }
   }, [session, writable, canvasShown, mainStrip, liveObjects, workbenchStore]);
   useEffect(() => {
     if (inSettings || !session || !writable) return;
@@ -322,44 +343,17 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <span className="h-4 w-px shrink-0 bg-border" />
     <span className="window-session-title">{inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle}</span>
   </>;
-  const openObjectKeys = new Set(stripState.islands.map(island => island.key));
-  const toggleSessionObject = (object: WorkbenchObject) => {
-    const key = objectIslandId(object.id);
-    const existing = mainStrip.findByKey(key);
-    if (!existing) {
-      workbenchStore.get()?.islands.openObject(object.id, null);
-      return;
-    }
-    if (canvasShown) {
-      mainStrip.set({ focus: existing.id, rootVisible: false });
-      return;
-    }
-    if (stripState.focus === existing.id && stripState.islands.length > 1) {
-      void mainStrip.close(existing.id);
-    } else {
-      mainStrip.set({ focus: existing.id });
-    }
-  };
-  const titleCenter = session ? <>
-    <Button variant={canvasShown ? "selected" : "ghost"} size="sm" disabled={!writable || liveObjects.length === 0}
-      className="shrink-0" aria-pressed={canvasShown} onClick={toggleCanvas}
-      aria-label={i18n.formatMessage(canvasShown ? workbenchMessages.hideCanvas : workbenchMessages.showCanvas)}>
-      <Workflow /><span className="toolbar-label">{i18n.formatMessage(workbenchMessages.canvas)}</span>
-    </Button>
-    {liveObjects.length > 0 && <>
-      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
-      {liveObjects.map(object => {
-        const activeObject = !canvasShown && openObjectKeys.has(objectIslandId(object.id));
-        const descriptor = moduleViews.resource(object.kind);
-        return <Button key={object.id} variant={activeObject ? "selected" : "ghost"} size="sm"
-          className="max-w-36 shrink-0" aria-pressed={activeObject} disabled={!writable}
-          onClick={() => toggleSessionObject(object)}>
-          <span className={activeObject ? "shrink-0" : "shrink-0 text-muted-foreground"} aria-hidden="true">{descriptor.icon}</span>
-          <span className="truncate">{object.title}</span>
-        </Button>;
-      })}
-    </>}
-  </> : undefined;
+  const titleCenter = session ? <IslandNavigationBar
+    canvasVisible={canvasShown}
+    canvasFocused={canvasFocused}
+    canHideCanvas={sessionIslands.length > 0}
+    islands={sessionIslands}
+    focusedId={focusedIslandId}
+    disabled={!writable}
+    onFocusCanvas={focusCanvas}
+    onHideCanvas={hideCanvas}
+    onFocusIsland={focusIsland}
+    onCloseIsland={closeIsland} /> : undefined;
   const actions = session ? <>
     <DropdownMenu modal={false}><DropdownMenuTrigger asChild>
       <Button variant="ghost" size="sm" disabled={!writable} aria-label={i18n.formatMessage(appMessages.addToWorkbench)}><Plus /><span className="toolbar-label">{i18n.formatMessage(appMessages.add)}</span><ChevronDown className="text-muted-foreground" /></Button>
@@ -474,7 +468,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
             <DockSlot side="left" className="main-sidebar">
               {sidebarVisible ? <Dock key="navigation" label={i18n.formatMessage(appMessages.appNavigation)}>{sidebar}</Dock> : null}
             </DockSlot>
-            <Screen ref={mainScreen} strip={mainStrip} label={mainTitle} root={main} exclusiveRoot={view.kind === "conversation"} className="h-full flex-1" />
+            <Screen ref={mainScreen} strip={mainStrip} label={mainTitle} root={main} collapsibleRoot={view.kind === "conversation"} className="h-full flex-1" />
             <DockSlot side="right" className="main-panel">{auxiliaryPanel}</DockSlot>
           </div> },
       ]} />

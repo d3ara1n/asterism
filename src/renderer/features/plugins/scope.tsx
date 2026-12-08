@@ -1,6 +1,6 @@
 import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
-  RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication, useRendererConfigs,
+  RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication,
   type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
@@ -23,7 +23,7 @@ import { pluginPreferences } from "../creation/preferences";
 
 /** Host spec for a plugin island; restore tags it as rebuildable from that view. */
 function pluginIslandSpec(pluginId: string, spec: RendererIslandSpec, restore?: IslandView): IslandSpec {
-  return { key: `plugin-island:${pluginId}:${spec.key}`, label: spec.label,
+  return { key: `plugin-island:${pluginId}:${spec.key}`, label: spec.label, description: spec.description, icon: spec.icon,
     width: spec.size === "content" ? { min: 560, grow: 2 } : panelIslandWidth, origin: spec.origin, restore,
     render: navigation => <PluginIslandContent pluginId={pluginId} spec={spec} navigation={navigation} /> };
 }
@@ -121,7 +121,6 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const registry = useModuleViews();
   const application = useRendererApplication();
   const calls = useRendererCalls();
-  const configs = useRendererConfigs();
   const i18n = useI18n();
   const workbenches = useContext(WorkbenchStoreContext);
   const opened = useRef(new Set<string>());
@@ -171,7 +170,6 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         const descriptor = registry.resource(resource.kind);
         if (!descriptor.open) { toast.error(i18n.text(objectsMessages.resourceOpenUnsupported)); return false; }
         return await descriptor.open(location, { ...options, resource, calls,
-          config: contract => configs.get(contract).value,
           island: pluginIsland(island, pluginOf(resource.kind)!, { kind: "resource", resourceId: resource.id, location }, owned) });
       } catch (error) {
         console.error("Resource location could not be opened.", error);
@@ -196,7 +194,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         return false;
       }
     },
-  }), [island, registry, calls, configs, application, i18n, owned, workbenches]);
+  }), [island, registry, calls, application, i18n, owned, workbenches]);
   useEffect(() => {
     if (!owned) return;
     // Home and the workbench share a host island and overlap during page transitions.

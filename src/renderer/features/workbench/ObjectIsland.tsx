@@ -1,6 +1,6 @@
 import { RendererNavigationProvider } from "@asterism-app/sdk/renderer";
 import { PanelLeftClose } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { objectIslandId, type WorkbenchObject } from "../../../shared/workbench";
 import { objectsMessages } from "../../messages/objects";
@@ -21,11 +21,11 @@ const objectIslandWidth = { min: 480, grow: 1.5 };
  * Object island: one per object, holding the same object view as its card. While it is open, the card shows a notice instead of the content,
  * so the content mounts once. Its identity is derived from the object, so opening the object again locates this island.
  */
-export function objectIslandSpec({ store, sessionId, object, origin, onHome }: {
-  store: WorkbenchStore; sessionId: string; object: Pick<WorkbenchObject, "id" | "title">; origin: HTMLElement | null; onHome: () => void;
+export function objectIslandSpec({ store, sessionId, object, icon, origin, onHome }: {
+  store: WorkbenchStore; sessionId: string; object: Pick<WorkbenchObject, "id" | "title">; icon?: ReactNode; origin: HTMLElement | null; onHome: () => void;
 }): IslandSpec {
   return {
-    key: objectIslandId(object.id), label: object.title, width: objectIslandWidth, origin,
+    key: objectIslandId(object.id), label: object.title, icon, width: objectIslandWidth, origin,
     restore: { kind: "object", objectId: object.id },
     render: () => <ObjectIsland store={store} sessionId={sessionId} objectId={object.id} onHome={onHome} />,
   };
@@ -52,6 +52,9 @@ function IslandObject({ object }: { object: WorkbenchObject }) {
   const i18n = useI18n();
   const island = useIsland();
   const content = useObjectView(object);
+  useEffect(() => {
+    island.setMeta({ label: object.title, icon: content.icon });
+  }, [island, object.title, content.icon]);
   return <IslandMenu>{(menuTrigger, renderHeader) => <ObjectSurface renderHeader={renderHeader} icon={content.icon} kind={content.kind} title={object.title} header={content.header} panels={content.panels}
     controls={<>
       {menuTrigger}
