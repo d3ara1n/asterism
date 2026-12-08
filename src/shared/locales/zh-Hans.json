@@ -1465,5 +1465,12 @@
   "skills.usage": "使用情况",
   "skills.usageSummary": "最近读取于{time} · 30 天内 {sessions} 个会话",
   "skills.usageNever": "没有成功读取记录",
-  "skills.usageOpen": "查看用量"
+  "skills.usageOpen": "查看用量",
+  "skills.manualOnly": "仅手动触发",
+  "skills.modelInvocation": "模型调用",
+  "skills.modelInvocationDisabled": "已关闭",
+  "skills.license": "许可证",
+  "skills.compatibility": "兼容性",
+  "skills.allowedTools": "允许的工具",
+  "skills.metadata": "元数据"
 }

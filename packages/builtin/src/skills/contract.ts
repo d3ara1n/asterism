@@ -5,11 +5,16 @@ import { defineCall } from "@asterism-app/sdk/contracts";
 export const skillMetadataSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string().trim().min(1),
+  license: z.string().trim().min(1).optional(),
+  compatibility: z.string().trim().min(1).optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
+  "allowed-tools": z.string().trim().min(1).optional(),
+  "disable-model-invocation": z.boolean().optional(),
 });
 export type SkillMetadata = z.infer<typeof skillMetadataSchema>;
 
 export const skillReadArgsSchema = z.strictObject({
-  name: z.string().min(1).describe("Skill name from the system prompt's skill catalog."),
+  name: z.string().min(1).describe("Skill name from the system prompt's skill catalog or a user skill reference."),
   path: z.string().min(1).default("SKILL.md").describe("UTF-8 file path relative to the selected skill's directory. Defaults to SKILL.md; references and scripts use paths within the same skill package."),
   offset: z.number().int().positive().default(1).describe("First line to read, 1-based in the complete file. Defaults to 1."),
   limit: z.number().int().positive().max(2000).default(1000).describe("Maximum lines to read. Defaults to 1000, maximum 2000; output also has a 64 KiB limit."),

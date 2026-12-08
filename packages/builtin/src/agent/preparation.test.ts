@@ -83,4 +83,50 @@ describe("Agent request preparation", () => {
     second.abort(); first.abort();
     expect(assemble.estimate({ id: "worker", systemPrompt: "Work" }).blocks[0]!.text).toBe("Original");
   });
+
+  it("exposes the full catalog to preparers and omits disable-model-invocation skills only during prompt projection", () => {
+    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const source = { id: "/user", plugin: null, directory: "/user" };
+    const catalog: AgentCatalog = {
+      skills: () => [{
+        ...source, issues: [], skills: [
+          { name: "drop", description: "Drop in preparer", directory: "/user/drop", source },
+          { name: "manual", description: "Manual only", directory: "/user/manual", source, "disable-model-invocation": true },
+          { name: "visible", description: "Visible", directory: "/user/visible", source, "disable-model-invocation": false },
+        ],
+      }],
+      instructions: () => [],
+      refresh: () => [],
+      read: async () => "",
+    };
+    const seenByPreparer: string[] = [];
+    const controller = new AbortController();
+    defineAgentPreparer({ id: "filter-drop", prepare(value) {
+      seenByPreparer.push(...value.skills.map(skill => skill.name));
+      value.skills = value.skills.filter(skill => skill.name !== "drop");
+    } }).setup(context("example.preparer", sessions, catalog, controller));
+    const assemble = createRequestAssembly(context("asterism.builtin", sessions, catalog, new AbortController()), new SkillCatalog(catalog));
+    const prepared = assemble.estimate({ id: "worker", systemPrompt: "" });
+    expect(seenByPreparer).toEqual(["drop", "manual", "visible"]);
+    expect(prepared.skills.map(skill => skill.name)).toEqual(["manual", "visible"]);
+    expect(prepared.catalogBlock?.text).toContain('"name":"visible"');
+    expect(prepared.catalogBlock?.text).not.toContain('"name":"manual"');
+    expect(prepared.catalogBlock?.text).not.toContain('"name":"drop"');
+    controller.abort();
+
+    const onlyManual: AgentCatalog = {
+      skills: () => [{
+        ...source, issues: [], skills: [
+          { name: "manual", description: "Manual only", directory: "/user/manual", source, "disable-model-invocation": true },
+        ],
+      }],
+      instructions: () => [],
+      refresh: () => [],
+      read: async () => "",
+    };
+    const manualOnlyPrepared = createRequestAssembly(context("asterism.builtin", sessions, onlyManual, new AbortController()), new SkillCatalog(onlyManual))
+      .estimate({ id: "worker", systemPrompt: "" });
+    expect(manualOnlyPrepared.skills.map(skill => skill.name)).toEqual(["manual"]);
+    expect(manualOnlyPrepared.catalogBlock).toBeNull();
+  });
 });

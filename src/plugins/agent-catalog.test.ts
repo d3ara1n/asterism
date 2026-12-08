@@ -20,12 +20,46 @@ function skill(source: string, directory: string, name = directory, description 
 }
 
 describe("host skill sources", () => {
-  it("parses quoted and multiline YAML without confusing body examples for metadata", () => {
-    expect(parseSkillMetadata('\uFEFF---\r\nname: "code-review"\r\ndescription: >-\r\n  Review changes:\r\n  correctness and tests.\r\nmetadata:\r\n  owner: someone\r\n---\r\nname: wrong'))
-      .toEqual({ name: "code-review", description: "Review changes: correctness and tests." });
-    for (const text of ["---\nname: a\nname: b\ndescription: test\n---", "---\nname: [a]\ndescription: test\n---",
-      "---\nname: a\ndescription: ''\n---", "Body\n---\nname: a\ndescription: test\n---", "---\nname: a\ndescription: test"])
-      expect(() => parseSkillMetadata(text)).toThrow();
+  it("parses quoted, multiline, and standard optional YAML frontmatter fields without confusing body examples", () => {
+    expect(parseSkillMetadata([
+      '\uFEFF---',
+      'name: "code-review"',
+      'description: >-',
+      '  Review changes:',
+      '  correctness and tests.',
+      'license: Apache-2.0',
+      'compatibility: Requires git',
+      'allowed-tools: Bash(git:*) Read',
+      'disable-model-invocation: true',
+      'metadata:',
+      '  owner: someone',
+      '  revision: 2',
+      '  internal: false',
+      '---',
+      'name: wrong',
+    ].join("\r\n"))).toEqual({
+      name: "code-review",
+      description: "Review changes: correctness and tests.",
+      license: "Apache-2.0",
+      compatibility: "Requires git",
+      "allowed-tools": "Bash(git:*) Read",
+      "disable-model-invocation": true,
+      metadata: { owner: "someone", revision: "2", internal: "false" },
+    });
+    expect(parseSkillMetadata("---\nname: minimal\ndescription: test\nlicense: ''\nmetadata: {}\ndisable-model-invocation: false\n---"))
+      .toEqual({ name: "minimal", description: "test", "disable-model-invocation": false });
+    for (const text of [
+      "---\nname: a\nname: b\ndescription: test\n---",
+      "---\nname: [a]\ndescription: test\n---",
+      "---\nname: a\ndescription: ''\n---",
+      "Body\n---\nname: a\ndescription: test\n---",
+      "---\nname: a\ndescription: test",
+      "---\nname: a\ndescription: test\ndisable-model-invocation: 'true'\n---",
+      "---\nname: a\ndescription: test\nlicense: 123\n---",
+      "---\nname: a\ndescription: test\nallowed-tools:\n  - Read\n---",
+      "---\nname: a\ndescription: test\nmetadata: [a]\n---",
+      "---\nname: a\ndescription: test\nmetadata:\n  nested:\n    a: 1\n---",
+    ]) expect(() => parseSkillMetadata(text)).toThrow();
   });
 
   it("strips only leading frontmatter from SKILL.md instructions", () => {

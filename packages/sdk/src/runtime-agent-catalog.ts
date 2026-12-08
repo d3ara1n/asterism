@@ -2,7 +2,17 @@ import type { PluginModule } from "./runtime-contracts.ts";
 
 /** The host stamps plugin provenance; a null plugin identifies a user directory. */
 export type AgentSource = { id: string; plugin: string | null; directory: string };
-export type AgentSkill = { name: string; description: string; directory: string; source: AgentSource };
+export type AgentSkill = {
+  name: string;
+  description: string;
+  directory: string;
+  source: AgentSource;
+  license?: string;
+  compatibility?: string;
+  metadata?: Record<string, string>;
+  "allowed-tools"?: string;
+  "disable-model-invocation"?: boolean;
+};
 export type AgentSkillSource = AgentSource & {
   skills: AgentSkill[];
   issues: { file: string; message: string }[];

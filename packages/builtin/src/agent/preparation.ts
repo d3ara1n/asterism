@@ -37,7 +37,8 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
         ...files.map(({ file, text }, index): AgentPromptBlock => ({ id: builtin.name(`context.${index}`), kind: "context", file, text, source: { id: file, plugin: null } })),
       ];
       const prepared = prepare({ skills, blocks });
-      const catalogBlock = prepared.skills.length ? skillCatalogPrompt(prepared.skills) : null;
+      const projected = prepared.skills.filter(skill => !skill["disable-model-invocation"]);
+      const catalogBlock = projected.length ? skillCatalogPrompt(projected) : null;
       if (catalogBlock) prepared.blocks.push(catalogBlock);
       return { ...prepared, catalogBlock, system: projectAgentPrompt(prepared.blocks) };
     };

@@ -27,4 +27,11 @@ export const skillsMessages = pluginNamespace("asterism.host").messages("en", de
   usageSummary: { id: "skills.usageSummary", defaultMessage: "Last read {time} \u00b7 {sessions, plural, one {# session} other {# sessions}} in 30 days" },
   usageNever: { id: "skills.usageNever", defaultMessage: "No successful read recorded" },
   usageOpen: { id: "skills.usageOpen", defaultMessage: "View usage" },
+  manualOnly: { id: "skills.manualOnly", defaultMessage: "Manual only" },
+  modelInvocation: { id: "skills.modelInvocation", defaultMessage: "Model invocation" },
+  modelInvocationDisabled: { id: "skills.modelInvocationDisabled", defaultMessage: "Disabled" },
+  license: { id: "skills.license", defaultMessage: "License" },
+  compatibility: { id: "skills.compatibility", defaultMessage: "Compatibility" },
+  allowedTools: { id: "skills.allowedTools", defaultMessage: "Allowed tools" },
+  metadata: { id: "skills.metadata", defaultMessage: "Metadata" },
 }));

@@ -4,7 +4,17 @@ import { coreId } from "./core.ts";
 
 const source = z.strictObject({ id: z.string(), plugin: z.string().nullable(), directory: z.string() });
 export const skillSourcesSchema = z.array(source.extend({
-  skills: z.array(z.strictObject({ name: z.string(), description: z.string(), directory: z.string(), source })),
+  skills: z.array(z.strictObject({
+    name: z.string(),
+    description: z.string(),
+    directory: z.string(),
+    source,
+    license: z.string().optional(),
+    compatibility: z.string().optional(),
+    metadata: z.record(z.string(), z.string()).optional(),
+    "allowed-tools": z.string().optional(),
+    "disable-model-invocation": z.boolean().optional(),
+  })),
   issues: z.array(z.strictObject({ file: z.string(), message: z.string() })),
 }));
 export type SkillSource = z.infer<typeof skillSourcesSchema>[number];

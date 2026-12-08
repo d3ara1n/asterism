@@ -30,16 +30,57 @@ function decode(bytes: Buffer): string {
     return failure("unsupported_text", "The content format differs from the supported UTF-8 text format.");
   return bytes.toString("utf8");
 }
+type SkillFrontmatter = Omit<AgentSkill, "directory" | "source">;
+function optionalString(record: Record<string, unknown>, field: string): string | undefined {
+  const value = record[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return failure("invalid_skill", `Skill frontmatter field "${field}" must be a string.`);
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+function optionalBoolean(record: Record<string, unknown>, field: string): boolean | undefined {
+  const value = record[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "boolean") return failure("invalid_skill", `Skill frontmatter field "${field}" must be a boolean.`);
+  return value;
+}
+function optionalMetadata(record: Record<string, unknown>): Record<string, string> | undefined {
+  const value = record.metadata;
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value))
+    return failure("invalid_skill", 'Skill frontmatter field "metadata" must be a mapping of string keys to scalar values.');
+  const entries: [string, string][] = [];
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof item === "string") entries.push([key, item]);
+    else if (typeof item === "number" || typeof item === "boolean") entries.push([key, String(item)]);
+    else return failure("invalid_skill", `Skill frontmatter field "metadata.${key}" must be a string, number, or boolean.`);
+  }
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
 const frontmatterPattern = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m;
-export function parseSkillMetadata(text: string): Pick<AgentSkill, "name" | "description"> {
+export function parseSkillMetadata(text: string): SkillFrontmatter {
   const frontmatter = frontmatterPattern.exec(text);
   if (!frontmatter || frontmatter.index !== 0) return failure("invalid_skill", "SKILL.md requires YAML frontmatter enclosed by --- lines.");
   const document = parseDocument(frontmatter[1]);
   if (document.errors.length) return failure("invalid_skill", document.errors.map(error => error.message).join("\n"));
   const parsed = document.toJS();
-  if (!parsed || typeof parsed.name !== "string" || !parsed.name.trim() || typeof parsed.description !== "string" || !parsed.description.trim())
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return failure("invalid_skill", "Skill frontmatter must be a YAML mapping.");
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.name !== "string" || !record.name.trim() || typeof record.description !== "string" || !record.description.trim())
     return failure("invalid_skill", "Skill frontmatter requires non-empty string fields: name and description.");
-  return { name: parsed.name.trim(), description: parsed.description.trim() };
+  const result: SkillFrontmatter = { name: record.name.trim(), description: record.description.trim() };
+  const license = optionalString(record, "license");
+  if (license !== undefined) result.license = license;
+  const compatibility = optionalString(record, "compatibility");
+  if (compatibility !== undefined) result.compatibility = compatibility;
+  const metadata = optionalMetadata(record);
+  if (metadata !== undefined) result.metadata = metadata;
+  const allowedTools = optionalString(record, "allowed-tools");
+  if (allowedTools !== undefined) result["allowed-tools"] = allowedTools;
+  const disableModelInvocation = optionalBoolean(record, "disable-model-invocation");
+  if (disableModelInvocation !== undefined) result["disable-model-invocation"] = disableModelInvocation;
+  return result;
 }
 function scan(source: AgentSource, signal: AbortSignal): AgentSkillSource {
   signal.throwIfAborted();

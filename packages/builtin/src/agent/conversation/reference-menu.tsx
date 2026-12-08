@@ -5,6 +5,7 @@ import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { VirtualizerHandle } from "virtua";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { BookOpen, ChevronLeft, ChevronRight, Link2, Shapes } from "lucide-react";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResources, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { resourceUrl, skillUrl, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
@@ -170,6 +171,9 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
                   <span className={cn("truncate leading-tight", row.kind !== "category" && "font-medium")} translate={row.kind === "category" ? undefined : "no"}>{label}</span>
                   {detail && <span className="type-caption truncate leading-tight text-muted-foreground">{detail}</span>}
                 </span></TooltipHint>
+                {row.kind === "skill" && row.skill["disable-model-invocation"] && <Badge variant="secondary" className="shrink-0 font-normal">
+                  {i18n.text(skillsMessages.manualOnly)}
+                </Badge>}
                 {row.kind === "category" && <>
                   <span className="type-caption tabular-nums">{row.count}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </>}

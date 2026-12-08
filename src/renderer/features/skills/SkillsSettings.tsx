@@ -152,7 +152,8 @@ function SkillCatalogPanel({ names }: { names: PluginNames }) {
       renderItem={skill => <ListRow opens descriptionLines={2} selected={island.has(skillKey(skill.source.id, skill.name))}
         onOpen={origin => { void open(skill, origin); }}
         title={<span className="block truncate" translate="no">{skill.name}</span>}
-        description={skill.description} />} />
+        description={skill.description}
+        trailing={skill["disable-model-invocation"] && <Badge variant="secondary" className="shrink-0 font-normal">{i18n.text(messages.manualOnly)}</Badge>} />} />
   </IslandPanel>;
 }
 
@@ -193,6 +194,30 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
           <TooltipHint content={source}><dd className="type-caption truncate font-mono select-text" translate="no">{source}</dd></TooltipHint>
           <dt className="type-label">{i18n.text(messages.directory)}</dt>
           <dd className="type-caption break-all font-mono select-text" translate="no">{skill.directory}</dd>
+          {skill["disable-model-invocation"] && <>
+            <dt className="type-label">{i18n.text(messages.modelInvocation)}</dt>
+            <dd className="type-caption">{i18n.text(messages.modelInvocationDisabled)}</dd>
+          </>}
+          {skill.license && <>
+            <dt className="type-label">{i18n.text(messages.license)}</dt>
+            <dd className="type-caption break-words select-text" translate="no">{skill.license}</dd>
+          </>}
+          {skill.compatibility && <>
+            <dt className="type-label">{i18n.text(messages.compatibility)}</dt>
+            <dd className="type-caption break-words select-text">{skill.compatibility}</dd>
+          </>}
+          {skill["allowed-tools"] && <>
+            <dt className="type-label">{i18n.text(messages.allowedTools)}</dt>
+            <dd className="type-caption break-all font-mono select-text" translate="no">{skill["allowed-tools"]}</dd>
+          </>}
+          {skill.metadata && <>
+            <dt className="type-label">{i18n.text(messages.metadata)}</dt>
+            <dd className="flex min-w-0 flex-col gap-0.5">
+              {Object.entries(skill.metadata).map(([key, value]) => <span key={key} className="type-caption break-all select-text">
+                <span className="font-mono text-foreground" translate="no">{key}</span>: <span className="font-mono" translate="no">{value}</span>
+              </span>)}
+            </dd>
+          </>}
           <SkillUsageRow source={source} name={name} />
         </dl>
       </div>

@@ -4,11 +4,13 @@ import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, type Rendere
 import { skillUrl, type UiText } from "@asterism-app/sdk/contracts";
 import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills } from "@asterism-app/ui/reference-chip";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { ReadSkillFile, SkillList, type SkillEntry } from "./contract";
 import { editorMessages } from "../messages/editor";
+import { skillsMessages } from "../messages/skills";
 import { AgentReferences } from "../agent/references";
 
 const TextViewer = lazy(() => import("../editor/TextViewer"));
@@ -28,7 +30,41 @@ function SkillCard({ name, path }: { name: string; path: string | undefined }) {
   const skill = read.status === "ready" ? read.skill : null;
   return <ReferenceCard icon={skillIcon} title={name} loading={read.status === "loading"}
     missing={read.status === "ready" && !skill} error={read.status === "error" ? read.error : null}
-    description={skill?.description} details={[path, skill?.source.id]} />;
+    description={skill?.description} details={[path, skill?.source.id]}>
+    {skill && <SkillReferenceDetails skill={skill} />}
+  </ReferenceCard>;
+}
+
+function SkillReferenceDetails({ skill }: { skill: SkillEntry }) {
+  const i18n = useI18n();
+  const metadata = skill.metadata ? Object.entries(skill.metadata) : [];
+  const hasFields = Boolean(skill.license || skill.compatibility || skill["allowed-tools"] || metadata.length);
+  if (!skill["disable-model-invocation"] && !hasFields) return null;
+  return <div className="mt-1.5 flex flex-col gap-2 border-t pt-2">
+    {skill["disable-model-invocation"] && <div className="flex flex-wrap gap-1">
+      <Badge variant="secondary" className="font-normal">{i18n.text(skillsMessages.manualOnly)}</Badge>
+    </div>}
+    {hasFields && <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 type-caption">
+      {skill.license && <>
+        <dt className="text-muted-foreground">{i18n.text(skillsMessages.license)}</dt>
+        <dd className="min-w-0 break-words" translate="no">{skill.license}</dd>
+      </>}
+      {skill.compatibility && <>
+        <dt className="text-muted-foreground">{i18n.text(skillsMessages.compatibility)}</dt>
+        <dd className="min-w-0 break-words">{skill.compatibility}</dd>
+      </>}
+      {skill["allowed-tools"] && <>
+        <dt className="text-muted-foreground">{i18n.text(skillsMessages.allowedTools)}</dt>
+        <dd className="min-w-0 break-all font-mono" translate="no">{skill["allowed-tools"]}</dd>
+      </>}
+      {metadata.length > 0 && <>
+        <dt className="text-muted-foreground">{i18n.text(skillsMessages.metadata)}</dt>
+        <dd className="flex min-w-0 flex-col gap-0.5">
+          {metadata.map(([key, value]) => <span key={key} className="break-all font-mono" translate="no">{key}: {value}</span>)}
+        </dd>
+      </>}
+    </dl>}
+  </div>;
 }
 
 function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement) {

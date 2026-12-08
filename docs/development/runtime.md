@@ -95,11 +95,11 @@ Builtin owns structured prompt blocks and their projection. It loads the optiona
 
 ## Skills
 
-The host skill catalog discovers direct child packages under the user's `~/.agents/skills` directory and plugin-declared package directories. Each package declares a name and description in `SKILL.md` YAML frontmatter. Instruction contributions are fixed text registered during plugin setup. The host stamps actual plugin provenance and removes contributions with their owner's lifetime.
+The host skill catalog discovers direct child packages under the user's `~/.agents/skills` directory and plugin-declared package directories. Each package declares `name` and `description` in `SKILL.md` YAML frontmatter, and may include standard optional fields (`license`, `compatibility`, `metadata`, `allowed-tools`) and `disable-model-invocation`. Instruction contributions are fixed text registered during plugin setup. The host stamps actual plugin provenance and removes contributions with their owner's lifetime.
 
-Discovery occurs at startup or explicit refresh. The host exposes raw sources and same-source duplicate diagnostics. Builtin selects effective skills with user sources above plugin sources above builtin, resolves plugin conflicts deterministically, and sorts its result by name.
+Discovery occurs at startup or explicit refresh. The host exposes raw sources and same-source duplicate diagnostics. Builtin caches one flattened effective catalog per host snapshot with user sources above plugin sources above builtin, resolves plugin conflicts deterministically, and sorts its result by name.
 
-Each request prepares the skill list presented in its prompt. `skill_read` independently resolves names through the current flattened catalog and reads the package's current text. Request preparers control prompt visibility; they do not restrict skill reading. Lexical and resolved paths remain inside the package's real root. Reading returns ordinary tool output; it neither executes scripts nor establishes resource links.
+Each request passes the full flattened catalog to preparers, then omits skills with `disable-model-invocation: true` when projecting the skill catalog into the model prompt. `skill_read` and user-facing listings resolve against the full current flattened catalog and read the package's current text without blocking manual-only skills. Request preparers and `disable-model-invocation` control prompt visibility; they do not restrict skill reading. Lexical and resolved paths remain inside the package's real root. Reading returns ordinary tool output; it neither executes scripts nor establishes resource links.
 
 `skill_refresh` rebuilds discovery and reports counts and issues. Later reads use the refreshed catalog, and subsequent model requests present the updated list. File reads expose actual filesystem failures.
 

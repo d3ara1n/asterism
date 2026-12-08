@@ -14,11 +14,24 @@ export function effectiveSkills(sources: readonly AgentSkillSource[]): AgentSkil
   return [...active.values()].sort((a, b) => compare(a.name, b.name));
 }
 
-/** Resolve skill names through the current flattened catalog. */
+/** Resolve skill names through one cached flattened catalog rebuilt when the host sources refresh. */
 export class SkillCatalog {
+  private cachedSources: readonly AgentSkillSource[] | null = null;
+  private cachedSkills: readonly AgentSkill[] = [];
   constructor(readonly catalog: AgentCatalog) {}
-  skills(): AgentSkill[] { return effectiveSkills(this.catalog.skills()); }
-  refresh(signal: AbortSignal): void { this.catalog.refresh(signal); }
+  skills(): readonly AgentSkill[] {
+    const sources = this.catalog.skills();
+    if (sources !== this.cachedSources) {
+      this.cachedSources = sources;
+      this.cachedSkills = effectiveSkills(sources);
+    }
+    return this.cachedSkills;
+  }
+  refresh(signal: AbortSignal): void {
+    const sources = this.catalog.refresh(signal);
+    this.cachedSources = sources;
+    this.cachedSkills = effectiveSkills(sources);
+  }
   summary() { return { count: this.skills().length, issues: this.catalog.skills().flatMap(source => source.issues) }; }
   /** resolved receives the effective skill before its file is read, so a failed file read still identifies the skill. */
   async read(args: SkillReadArgs, signal: AbortSignal, resolved?: (skill: AgentSkill) => void) {
@@ -43,7 +56,7 @@ export function skillCatalogPrompt(skills: readonly SkillMetadata[]): AgentPromp
   return { id: builtin.name("skills"), kind: "system", from: builtin.name("skills"), source: { id: builtin.name("skills"), plugin: builtin.id },
     text: [
       "Skill catalog. Each entry supplies a skill name and description.",
-      "This list is prepared at request start. skill_read resolves names through the current catalog. Settings refresh and skill_refresh rebuild the shared sources.",
+      "This list is prepared at request start and includes only model-visible skills. Other installed skills can still be supplied through user references; skill_read resolves any installed skill name through the current catalog. Settings refresh and skill_refresh rebuild the shared sources.",
       "skill_read reads SKILL.md and supporting UTF-8 files by skill name and package-relative path, with optional offset and limit in lines. Its result includes the skill's absolute directory.",
       "Relative references in a skill are based on its directory. Script execution and resource operations use the available tools and linked resources.",
       JSON.stringify(skills.map(({ name, description }) => ({ name, description }))),

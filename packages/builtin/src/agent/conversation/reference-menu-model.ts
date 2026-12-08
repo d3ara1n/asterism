@@ -3,7 +3,11 @@ import type { ListedReferenceTarget, ReferenceTarget } from "@asterism-app/sdk/r
 
 /** Pure navigation and ranking for the composer's `@` reference menu. */
 
-export interface MenuSkill { readonly name: string; readonly description: string }
+export interface MenuSkill {
+  readonly name: string;
+  readonly description: string;
+  readonly "disable-model-invocation"?: boolean;
+}
 
 /** Top-level groups of the reference menu. Each category drills down into its own items. */
 export type MenuCategory = "skills" | "resources";
