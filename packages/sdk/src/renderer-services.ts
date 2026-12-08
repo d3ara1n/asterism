@@ -63,9 +63,8 @@ export interface RendererConfigs {
 }
 const Configs = createContext<RendererConfigs | null>(null);
 export const RendererConfigsProvider = Configs.Provider;
-export function useRendererConfigs(): RendererConfigs { return required(useContext(Configs), "configs"); }
 export function useRendererConfig<T extends Json>(contract: ConfigContract<T>): T {
-  return useRendererConfigs().get(contract).value;
+  return required(useContext(Configs), "configs").get(contract).value;
 }
 /** Custom settings pages use managed configuration; writes are validated in the backend, and successful writes synchronously publish a new snapshot. */
 export function useRendererConfiguration<T extends Json>(contract: ConfigContract<T>) {

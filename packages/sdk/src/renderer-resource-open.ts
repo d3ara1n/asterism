@@ -1,6 +1,4 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { ConfigContract } from "./config.ts";
-import type { Json } from "./json.ts";
 import type { UiText } from "./i18n.ts";
 import type { RendererApplicationServices } from "./renderer-services.ts";
 import type { ResourceRef } from "./workspace.ts";
@@ -18,8 +16,6 @@ export interface RendererResourceOpenContext extends RendererResourceOpenOptions
   readonly resource: ResourceRef;
   readonly calls: RendererCalls;
   readonly island: RendererIsland;
-  /** Read a plugin configuration contract's current decoded value. */
-  readonly config?: <T extends Json>(contract: ConfigContract<T>) => T;
 }
 
 export type RendererResourceOpener = (location: string, context: RendererResourceOpenContext) => boolean | Promise<boolean>;

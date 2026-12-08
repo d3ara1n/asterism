@@ -8,8 +8,12 @@ import type { UiText } from "./i18n.ts";
 export interface RendererIslandSpec {
   /** Initial content lookup key unique within the plugin. Opening an already bound key locates that island and keeps its content. */
   key: string;
-  /** The island's accessible name and overflow navigation hint. */
+  /** The island's accessible name and navigation label. */
   label: UiText;
+  /** Optional secondary detail shown in navigation tooltips and used to disambiguate identical labels (such as a full path). */
+  description?: UiText;
+  /** Optional icon shown in host island navigation. */
+  icon?: ReactNode;
   /** The element that opened it: used for the expansion animation and receives focus again after closing. */
   origin?: HTMLElement | null;
   /** Content surfaces grow wider than the default form panel. */
