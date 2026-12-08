@@ -1,4 +1,10 @@
+import { basename } from "node:path";
 import { agentCard } from "../shared/card-appearance.ts";
+import { CreateDirectory } from "../filesystem/contract.ts";
+import { CreateMcpHost } from "../mcp/contract.ts";
+import { CreateSubagentPool } from "../subagents/contract.ts";
+import { CreateTerminal } from "../terminal/contract.ts";
+import { CreateWeb } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
@@ -104,15 +110,56 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         }
       }), implementCall(StartAgentSession, async (input, context) => {
         let accepted: { ref: ResourceRef; input: SubmitAgentInputData } | undefined;
-        const submission = { submissionId: input.submissionId, parts: input.parts, mode: "follow" as const, sender: { kind: "user" as const } };
+        const resources = input.resources;
+        const directories = [...new Set((resources?.directories ?? []).map(path => path.trim()).filter(Boolean))];
+        const submission = input.parts
+          ? { submissionId: input.submissionId, parts: input.parts, mode: "follow" as const, sender: { kind: "user" as const } }
+          : null;
         const sessionId = await plugin.createSession(`home:${input.submissionId}`, async preparation => {
-          const prepared = await preparation.prepare(CreateAgent, { selection: input.selection });
-          const acceptedInput = await preparation.prepareAction(prepared, SubmitAgentInput, submission);
+          const preparedAgent = await preparation.prepare(CreateAgent, { selection: input.selection });
+          const acceptedInput = submission ? await preparation.prepareAction(preparedAgent, SubmitAgentInput, submission) : null;
+          const preparedDirectories = await Promise.all(directories.map(path =>
+            preparation.prepare(CreateDirectory, { path, mode: "existing" })));
+          const preparedWeb = resources?.web ? await preparation.prepare(CreateWeb, { title: "Web" }) : null;
+          const preparedTerminal = resources?.terminal
+            ? await preparation.prepare(CreateTerminal, directories[0] ? { cwd: directories[0] } : {})
+            : null;
+          const preparedMcp = resources?.mcp ? await preparation.prepare(CreateMcpHost, { title: "MCP Host" }) : null;
+          const preparedPool = resources?.subagents ? await preparation.prepare(CreateSubagentPool, {}) : null;
+          const fallbackTitle = directories.length
+            ? directories.map(path => basename(path) || path).join(", ").slice(0, 72)
+            : input.selection.agent;
           // Only input admission belongs here; model failures are reported by the Agent after commit.
-          return { title: inputSummary(acceptedInput.parts).slice(0, 72), initialize(session) {
-            const resource = session.create(prepared);
-            admission.acceptInitial(acceptedInput, session.object(Agent, resource.id));
-            accepted = { ref: resource, input: acceptedInput };
+          return { title: (acceptedInput ? inputSummary(acceptedInput.parts).slice(0, 72) : fallbackTitle) || "Session", initialize(session) {
+            const agent = session.create(preparedAgent);
+            const createdDirectories = preparedDirectories.map(item => session.create(item));
+            const createdWeb = preparedWeb ? session.create(preparedWeb) : null;
+            const createdTerminal = preparedTerminal ? session.create(preparedTerminal) : null;
+            const createdMcp = preparedMcp ? session.create(preparedMcp) : null;
+            const createdPool = preparedPool ? session.create(preparedPool) : null;
+
+            // Link every assembled resource to the starting Agent; share directories, Web, and MCP with the Subagent Pool too.
+            for (const dir of createdDirectories) {
+              session.link(agent.id, dir.id);
+              if (createdPool) session.link(createdPool.id, dir.id);
+            }
+            if (createdWeb) {
+              session.link(agent.id, createdWeb.id);
+              if (createdPool) session.link(createdPool.id, createdWeb.id);
+            }
+            if (createdTerminal) session.link(agent.id, createdTerminal.id);
+            if (createdMcp) {
+              session.link(agent.id, createdMcp.id);
+              if (createdPool) session.link(createdPool.id, createdMcp.id);
+            }
+            if (createdPool) session.link(agent.id, createdPool.id);
+
+            // Start directly in the focused Agent island with the canvas tucked away.
+            session.setInitialLayout({ islands: [{ objectId: agent.id }], focusedObjectId: agent.id, canvasVisible: false });
+            if (acceptedInput) {
+              admission.acceptInitial(acceptedInput, session.object(Agent, agent.id));
+              accepted = { ref: agent, input: acceptedInput };
+            }
           } };
         }, { signal: context.signal, content: context.content, folderId: input.folderId });
         if (accepted) {

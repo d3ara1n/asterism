@@ -243,7 +243,7 @@ it("copies selected object islands in strip order with saved widths and remaps f
   const b = await session.create(Create, { title: "B", seed: "b" });
   const closed = await session.create(Create, { title: "Closed", seed: "closed" });
   const excluded = await session.create(Create, { title: "Excluded", seed: "excluded" });
-  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: "object-a", islands: [
+  await first.app.sessions.execute({ type: "islands.set", sessionId, focusedIslandId: "object-a", canvasVisible: false, islands: [
     { id: "object-b", owner: "main-view", size: 960, view: { kind: "object", objectId: b.id } },
     { id: "editor", owner: "object-b", size: 1200, view: { kind: "resource", resourceId: b.id, location: "document.md" } },
     { id: "excluded", owner: "main-view", size: 480, view: { kind: "object", objectId: excluded.id } },
@@ -251,7 +251,7 @@ it("copies selected object islands in strip order with saved widths and remaps f
   ] });
   const templateId = await save(first.app, sessionId, [a, b, closed]);
   // Later changes and a restart must not change the template's captured arrangement.
-  await first.app.sessions.execute({ type: "islands.set", sessionId, islands: [], focusedIslandId: null });
+  await first.app.sessions.execute({ type: "islands.set", sessionId, islands: [], focusedIslandId: null, canvasVisible: true });
   await close(first.app);
   const second = open(first.root);
   const created = await start(second.app, templateId);
@@ -263,12 +263,13 @@ it("copies selected object islands in strip order with saved widths and remaps f
     { id: `object:${newA.id}`, owner: null, size: null, view: { kind: "object", objectId: newA.id } },
   ]);
   expect(workbench.focusedIslandId).toBe(`object:${newA.id}`);
+  expect(workbench.canvasVisible).toBe(false);
   expect(newA.id).not.toBe(a.id);
   expect(newB.id).not.toBe(b.id);
   await close(second.app);
   const third = open(first.root);
   expect(third.app.sessions.current(created).workbench).toMatchObject({
-    islands: workbench.islands, focusedIslandId: workbench.focusedIslandId,
+    islands: workbench.islands, focusedIslandId: workbench.focusedIslandId, canvasVisible: false,
   });
 });
 
@@ -299,7 +300,8 @@ it.each([true, false])("starts legacy templates at the canvas after migration (s
   await close(first.app);
   const db = openDatabase(first.root);
   try {
-    db.exec(`UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');
+    db.exec(`UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId', '$.canvasVisible');
+      ALTER TABLE workbench_islands DROP COLUMN canvas_visible;
       ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
       ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
       DROP TABLE plugin_resource_state_versions;

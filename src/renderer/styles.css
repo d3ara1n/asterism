@@ -440,18 +440,27 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
     margin-inline: var(--window-gutter);
     user-select: none;
   }
+  .titlebar[data-has-center="true"] {
+    @apply grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  }
   .window-part {
     @apply surface flex min-w-0 items-center px-1;
   }
-  .window-navigation { @apply gap-0.5; }
+  .window-navigation { @apply max-w-full justify-self-start gap-0.5; }
+  .window-switcher {
+    @apply max-w-full justify-self-center gap-0.5 overflow-x-auto;
+    scrollbar-width: none;
+  }
+  .window-switcher::-webkit-scrollbar { display: none; }
   .window-navigation > :not(.window-session-title) { @apply shrink-0; }
-  .window-navigation > :not(.window-session-title), .window-actions {
+  .window-navigation > :not(.window-session-title), .window-switcher, .window-actions {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
   .window-session-title { @apply min-w-0 truncate px-1.5 text-sm; }
-  .window-actions { @apply shrink-0 gap-0.5; }
-  .window-actions[data-hidden="true"] { visibility: hidden; }
+  .window-actions { @apply shrink-0 justify-self-end gap-0.5; }
+  .window-switcher[data-hidden="true"], .window-actions[data-hidden="true"] { visibility: hidden; }
   .window[data-titlebar="macos"][data-fullscreen="false"] .window-navigation {
     /* Symmetrically avoid native button coordinates from centralized configuration; titlebar-area-x includes extra system spacing. */
     padding-inline-start: var(--mac-controls-inset);

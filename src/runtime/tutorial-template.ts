@@ -179,5 +179,6 @@ export const tutorialTemplate = {
     ],
     islands: [{ objectId: "read-me", size: null }, { objectId: "guide", size: null }],
     focusedObjectId: null,
+    canvasVisible: true,
   } satisfies TemplateData,
 };

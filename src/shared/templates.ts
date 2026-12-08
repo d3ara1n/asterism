@@ -26,6 +26,8 @@ export const templateDataSchema = z.strictObject({
   islands: z.array(z.strictObject({ objectId: id, size: sessionIslandSchema.shape.size })).default([]),
   /** The template-local object identity of the initially focused island; null starts at the canvas. */
   focusedObjectId: id.nullable(),
+  /** Whether the canvas is visible when starting from this template; templates with no islands always show the canvas. */
+  canvasVisible: z.boolean().default(true),
 });
 export type TemplateData = z.infer<typeof templateDataSchema>;
 export const templateCommands = [

@@ -44,8 +44,9 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("restore"), sessionId: id }),
   // Resource card behavior entry: route by object type to resource controllers, whose modules validate command.
   z.strictObject({ type: z.literal("resource.command"), sessionId: id, objectId: id, command: resourceCallSchema, contentScopeId: uuid.optional() }),
-  // Add resources to the workbench; the resource module validates input.
-  z.strictObject({ type: z.literal("resource.create"), sessionId: id, kind: id, creation: contractReferenceSchema, input: jsonSchema, position: pointSchema,
+  // Add resources to the workbench; the resource module validates input. Omitted position uses backend placement; linkToId atomically links the created resource to a receiver.
+  z.strictObject({ type: z.literal("resource.create"), sessionId: id, kind: id, creation: contractReferenceSchema, input: jsonSchema, position: pointSchema.optional(),
+    linkToId: id.optional(),
     /** Request identity, usable for cancellation during preparation. */
     requestId: uuid.optional(), contentScopeId: uuid.optional() }),
   // Cancel creations still preparing; requests already in transactions or absent are unaffected.

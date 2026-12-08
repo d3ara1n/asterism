@@ -922,6 +922,54 @@ describe("Host implementation of the workbench SDK", () => {
     });
   });
 
+  it("assembles resources, links, and focused workspace layout atomically from Home without requiring an initial message", async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), "asterism-home-assembly-"));
+    try {
+      const { service } = open([]);
+      const before = service.sessions.tree.list();
+      // A missing directory fails during preparation without leaving an empty session behind.
+      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: null, thinking: null },
+        resources: { directories: [join(projectDir, "does-not-exist")], web: true },
+        folderId: null,
+      }, {}, null)).rejects.toMatchObject({ code: "invalid_request" });
+      expect(service.sessions.tree.list()).toEqual(before);
+
+      const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: null, thinking: null },
+        resources: { directories: [projectDir], web: true, mcp: true, subagents: true },
+        folderId: null,
+      }, {}, null) as { sessionId: string };
+      const view = service.sessions.current(sessionId);
+      const byKind = (kind: string) => view.workbench.objects.find(object => object.kind === kind);
+      const agent = byKind("asterism.builtin/agent");
+      const dir = byKind("asterism.builtin/directory");
+      const web = byKind("asterism.builtin/web");
+      const mcp = byKind("asterism.builtin/mcp");
+      const pool = byKind("asterism.builtin/subagent-pool");
+      expect(agent && dir && web && mcp && pool).toBeTruthy();
+      expect(view.workbench.links).toEqual(expect.arrayContaining([
+        { receiverId: agent!.id, resourceId: dir!.id },
+        { receiverId: agent!.id, resourceId: web!.id },
+        { receiverId: agent!.id, resourceId: mcp!.id },
+        { receiverId: agent!.id, resourceId: pool!.id },
+        { receiverId: pool!.id, resourceId: dir!.id },
+        { receiverId: pool!.id, resourceId: web!.id },
+        { receiverId: pool!.id, resourceId: mcp!.id },
+      ]));
+      expect(view.workbench.canvasVisible).toBe(false);
+      expect(view.workbench.focusedIslandId).toBe(`object:${agent!.id}`);
+      expect(view.workbench.islands).toEqual([
+        { id: `object:${agent!.id}`, owner: null, size: null, view: { kind: "object", objectId: agent!.id } },
+      ]);
+      expect(service.sessions.tree.nodes(sessionId).some(node => node.contract === AgentInputMessage.id)).toBe(false);
+    } finally {
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
   it("delivers a newly committed image on the next model request without granting access off that path", async () => {
     let context!: PluginContext;
     const settled = [deferred<void>(), deferred<void>()];

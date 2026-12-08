@@ -2,9 +2,12 @@ import { runtime } from "../runtime";
 import { motion, AnimatePresence } from "motion/react";
 import { DropdownMenuItem, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuShortcut } from "@asterism-app/ui/ui/dropdown-menu";
 import { Button } from "@asterism-app/ui/ui/button";
-import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
+import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle, Workflow } from "lucide-react";
 
 
+import { objectIslandId, type WorkbenchObject } from "../../shared/workbench";
+import { useModuleViews } from "../modules/views";
+import { workbenchMessages } from "../messages/workbench";
 import { WorkbenchSurface } from "../features/workbench/WorkbenchSurface";
 import { WorkbenchFeedback } from "../features/workbench/WorkbenchFeedback";
 import { workbenchPhase } from "../features/workbench/feedback";
@@ -94,6 +97,8 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const pluginSettings = usePluginSettingsRegistry();
+  const moduleViews = useModuleViews();
+  const stripState = useSyncExternalStore(mainStrip.subscribe, mainStrip.getSnapshot);
   const [view, setView] = useState<MainView>({ kind: "home" });
   const [sidebarVisible, setSidebarVisible] = useState(true);
   // Navigation memory kept across Home visits and sidebar hiding; it does not persist across restarts.
@@ -227,7 +232,45 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     void controller.refresh();
     return null;
   };
-  const creation = useCreationCoordinator({ controller: active, canvas: () => workbench.current?.canvas ?? null, writable, ready });
+  const liveObjects = useMemo(() => session?.objects.filter(object => !object.retiring) ?? [], [session]);
+  const canvasShown = !session ? true
+    : stripState.scope === session.id ? (stripState.rootVisible || stripState.islands.length === 0)
+    : (session.canvasVisible || session.islands.length === 0);
+  const toggleCanvas = useCallback(() => {
+    if (!session || !writable) return;
+    if (!canvasShown) {
+      mainStrip.set({ rootVisible: true });
+      return;
+    }
+    if (mainStrip.getSnapshot().islands.length > 0) {
+      mainStrip.set({ rootVisible: false });
+      return;
+    }
+    const primary = liveObjects.find(object => object.receivesLinks) ?? liveObjects[0];
+    if (primary) workbenchStore.get()?.islands.openObject(primary.id, null);
+  }, [session, writable, canvasShown, mainStrip, liveObjects, workbenchStore]);
+  useEffect(() => {
+    if (inSettings || !session || !writable) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== "\\") return;
+      event.preventDefault();
+      toggleCanvas();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inSettings, session, writable, toggleCanvas]);
+  const creationLinkTarget = useCallback(() => {
+    if (!session || canvasShown) return null;
+    const current = mainStrip.getSnapshot();
+    const focused = current.islands.find(island => island.id === current.focus)?.spec.restore;
+    if (focused?.kind === "object") {
+      const target = liveObjects.find(object => object.id === focused.objectId && object.receivesLinks);
+      if (target) return { id: target.id, title: target.title };
+    }
+    const receivers = liveObjects.filter(object => object.receivesLinks);
+    return receivers.length === 1 ? { id: receivers[0]!.id, title: receivers[0]!.title } : null;
+  }, [session, canvasShown, mainStrip, liveObjects]);
+  const creation = useCreationCoordinator({ controller: active, canvas: () => workbench.current?.canvas ?? null, writable, ready, linkTarget: creationLinkTarget });
   const menuGroup = (group: "agents" | "resources") => creation.menu.filter(entry => (entry.group ?? "resources") === group)
     .map(entry => <DropdownMenuItem key={entry.id} disabled={creation.pending} onSelect={() => creation.open(entry)}>{entry.icon}{i18n.text(entry.label)}{entry.InputView ? "…" : ""}</DropdownMenuItem>);
   const agentItems = menuGroup("agents"), resourceItems = menuGroup("resources");
@@ -279,6 +322,44 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <span className="h-4 w-px shrink-0 bg-border" />
     <span className="window-session-title">{inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle}</span>
   </>;
+  const openObjectKeys = new Set(stripState.islands.map(island => island.key));
+  const toggleSessionObject = (object: WorkbenchObject) => {
+    const key = objectIslandId(object.id);
+    const existing = mainStrip.findByKey(key);
+    if (!existing) {
+      workbenchStore.get()?.islands.openObject(object.id, null);
+      return;
+    }
+    if (canvasShown) {
+      mainStrip.set({ focus: existing.id, rootVisible: false });
+      return;
+    }
+    if (stripState.focus === existing.id && stripState.islands.length > 1) {
+      void mainStrip.close(existing.id);
+    } else {
+      mainStrip.set({ focus: existing.id });
+    }
+  };
+  const titleCenter = session ? <>
+    <Button variant={canvasShown ? "selected" : "ghost"} size="sm" disabled={!writable || liveObjects.length === 0}
+      className="shrink-0" aria-pressed={canvasShown} onClick={toggleCanvas}
+      aria-label={i18n.formatMessage(canvasShown ? workbenchMessages.hideCanvas : workbenchMessages.showCanvas)}>
+      <Workflow /><span className="toolbar-label">{i18n.formatMessage(workbenchMessages.canvas)}</span>
+    </Button>
+    {liveObjects.length > 0 && <>
+      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+      {liveObjects.map(object => {
+        const activeObject = !canvasShown && openObjectKeys.has(objectIslandId(object.id));
+        const descriptor = moduleViews.resource(object.kind);
+        return <Button key={object.id} variant={activeObject ? "selected" : "ghost"} size="sm"
+          className="max-w-36 shrink-0" aria-pressed={activeObject} disabled={!writable}
+          onClick={() => toggleSessionObject(object)}>
+          <span className={activeObject ? "shrink-0" : "shrink-0 text-muted-foreground"} aria-hidden="true">{descriptor.icon}</span>
+          <span className="truncate">{object.title}</span>
+        </Button>;
+      })}
+    </>}
+  </> : undefined;
   const actions = session ? <>
     <DropdownMenu modal={false}><DropdownMenuTrigger asChild>
       <Button variant="ghost" size="sm" disabled={!writable} aria-label={i18n.formatMessage(appMessages.addToWorkbench)}><Plus /><span className="toolbar-label">{i18n.formatMessage(appMessages.add)}</span><ChevronDown className="text-muted-foreground" /></Button>
@@ -287,8 +368,8 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       {agentItems.length > 0 && resourceItems.length > 0 && <DropdownMenuSeparator />}
       {resourceItems.length > 0 && <><DropdownMenuLabel>{i18n.formatMessage(appMessages.resources)}</DropdownMenuLabel>{resourceItems}</>}
     </DropdownMenuContent></DropdownMenu>
-    <LayoutMenu key={session.id} canvas={() => workbench.current?.canvas ?? null}
-      disabled={!writable || !session.objects.some(object => !session.views.find(view => view.objectId === object.id)?.hidden)} />
+    {canvasShown && <LayoutMenu key={session.id} canvas={() => workbench.current?.canvas ?? null}
+      disabled={!writable || !session.objects.some(object => !session.views.find(view => view.objectId === object.id)?.hidden)} />}
     <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "access"} onClick={event => togglePanel("access", event.currentTarget)} aria-label={i18n.formatMessage(accessMessages.accessLabel)}><KeyRound /><span className="toolbar-label">{i18n.formatMessage(accessMessages.access)}</span></Button>
     <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "objects"} onClick={event => togglePanel("objects", event.currentTarget)} aria-label={i18n.formatMessage(objectsMessages.objects)}><ListTree /><span className="toolbar-label">{i18n.formatMessage(objectsMessages.objects)}</span></Button>
     <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "history"} onClick={event => togglePanel("history", event.currentTarget)} aria-label={i18n.formatMessage(historyMessages.history)}><History /><span className="toolbar-label">{i18n.formatMessage(historyMessages.history)}</span></Button>
@@ -383,7 +464,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     go("settings");
     setSettingsTarget({ category, sequence: ++navigation.current });
   } }}>
-    <Window skipTarget={`screen-${page}`} titlebar={<Titlebar navigation={titleNavigation} actions={actions} actionsHidden={inSettings} />}>
+    <Window skipTarget={`screen-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
       <Space active={page} screens={[
         { id: "settings", label: i18n.formatMessage(settingsMessages.settings), surface: false, content:
           <SessionArchiveContext.Provider value={{ snapshot, restore: restoreSession }}><SkillUsageContext.Provider value={skillUsage}><SettingsPage screenRef={settingsScreen} active={inSettings} target={settingsTarget} onCancel={() => { void go("main"); }} /></SkillUsageContext.Provider></SessionArchiveContext.Provider> },
@@ -393,7 +474,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
             <DockSlot side="left" className="main-sidebar">
               {sidebarVisible ? <Dock key="navigation" label={i18n.formatMessage(appMessages.appNavigation)}>{sidebar}</Dock> : null}
             </DockSlot>
-            <Screen ref={mainScreen} strip={mainStrip} label={mainTitle} root={main} className="h-full flex-1" />
+            <Screen ref={mainScreen} strip={mainStrip} label={mainTitle} root={main} exclusiveRoot={view.kind === "conversation"} className="h-full flex-1" />
             <DockSlot side="right" className="main-panel">{auxiliaryPanel}</DockSlot>
           </div> },
       ]} />

@@ -58,8 +58,8 @@ it("migrates format 34 templates without a use time and keeps their catalog fiel
   const before = db.prepare("SELECT id, title, created_at, data_json, folder_id FROM templates").all();
   expect(before).toHaveLength(1);
   revertTemplateUse(db);
-  db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId');");
-  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
+  db.exec("UPDATE templates SET data_json = json_remove(data_json, '$.focusedObjectId', '$.canvasVisible');");
+  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id; ALTER TABLE workbench_islands DROP COLUMN canvas_visible;");
   db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 34;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
@@ -78,7 +78,7 @@ it("migrates format 33 with a fresh inactivity baseline and preserves saved hist
   tree.archive(archived, "2020-01-01T00:00:00.000Z");
   db.prepare("UPDATE sessions SET created_at = ?").run("2019-01-01T00:00:00.000Z");
   revertSleeping(db);
-  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id;");
+  db.exec("ALTER TABLE workbench_islands DROP COLUMN focused_island_id; ALTER TABLE workbench_islands DROP COLUMN canvas_visible;");
   db.exec("DROP TABLE plugin_record_versions; DROP TABLE plugin_current_data_versions; DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 33;");
   db.close(); databases.splice(databases.indexOf(db), 1);
   workspaceStorage(root).inspect()!.apply();
@@ -295,6 +295,7 @@ it("migrates format 37 island layouts without inventing a focus", () => {
   tree.appendToTimeline(sessionId, created("a1", "Agent"));
   const islands = [{ id: "object:a1", owner: "main-view", size: 900, view: { kind: "object", objectId: "a1" } }];
   db.exec(`ALTER TABLE workbench_islands DROP COLUMN focused_island_id;
+    ALTER TABLE workbench_islands DROP COLUMN canvas_visible;
     ALTER TABLE plugin_record_versions DROP COLUMN contracts_json;
     ALTER TABLE plugin_current_data_versions DROP COLUMN contracts_json;
     DROP TABLE plugin_resource_state_versions;
@@ -324,16 +325,23 @@ describe("Session island layout", () => {
       { id: "file:a", owner: "object:d1", size: null, view: { kind: "resource" as const, resourceId: "a1", location: "a.md" } },
       { id: "file:b", owner: "file:a", size: null, view: { kind: "resource" as const, resourceId: "a1", location: "b.md" } },
     ];
-    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "object:a1" });
-    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "file:b" });
+    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "object:a1", canvasVisible: false });
+    workbench.mutate({ type: "islands.set", sessionId: s, islands, focusedIslandId: "file:b", canvasVisible: false });
     db.close(); databases.splice(databases.indexOf(db), 1);
     const reopened = openDatabase(root); databases.push(reopened);
     const nextTree = new SessionTree(reopened), nextWorkbench = islandWorkbench(reopened, nextTree);
-    expect(nextWorkbench.layout(s)).toMatchObject({ islands, focusedIslandId: "file:b" });
+    expect(nextWorkbench.layout(s)).toMatchObject({ islands, focusedIslandId: "file:b", canvasVisible: false });
 
     nextTree.appendToTimeline(s, removed("d1"));
     const layout = nextWorkbench.layout(s);
     expect(layout.islands.map(island => island.id)).toEqual(["object:a1"]);
     expect(layout.focusedIslandId).toBeNull();
+    expect(layout.canvasVisible).toBe(false);
+
+    // Removing the last live island restores canvas visibility so the session never opens empty.
+    nextTree.appendToTimeline(s, removed("a1"));
+    const emptyLayout = nextWorkbench.layout(s);
+    expect(emptyLayout.islands).toEqual([]);
+    expect(emptyLayout.canvasVisible).toBe(true);
   });
 });

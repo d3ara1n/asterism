@@ -130,12 +130,14 @@ export class SessionWorkbench {
         this.db.prepare("INSERT INTO viewports VALUES (?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET x=excluded.x, y=excluded.y, zoom=excluded.zoom")
           .run(command.sessionId, command.viewport.x, command.viewport.y, command.viewport.zoom);
         break;
-      case "islands.set":
-        // Projection drops islands whose content has left the current projection.
-        this.db.prepare(`INSERT INTO workbench_islands (session_id, islands_json, focused_island_id) VALUES (?, ?, ?)
-          ON CONFLICT(session_id) DO UPDATE SET islands_json=excluded.islands_json, focused_island_id=excluded.focused_island_id`)
-          .run(command.sessionId, JSON.stringify(command.islands), command.focusedIslandId);
+      case "islands.set": {
+        // Projection drops islands whose content has left the current projection; zero islands always keep the canvas visible.
+        const canvasVisible = command.islands.length === 0 ? true : command.canvasVisible;
+        this.db.prepare(`INSERT INTO workbench_islands (session_id, islands_json, focused_island_id, canvas_visible) VALUES (?, ?, ?, ?)
+          ON CONFLICT(session_id) DO UPDATE SET islands_json=excluded.islands_json, focused_island_id=excluded.focused_island_id, canvas_visible=excluded.canvas_visible`)
+          .run(command.sessionId, JSON.stringify(command.islands), command.focusedIslandId, Number(canvasVisible));
         break;
+      }
     }
   }
 
@@ -170,15 +172,16 @@ export class SessionWorkbench {
     const ids = new Set(this.tree.workbench(sessionId).objects.map(object => object.id));
     const rows = this.db.prepare("SELECT * FROM object_views WHERE session_id = ?").all(sessionId) as ViewRow[];
     const viewport = this.db.prepare("SELECT x, y, zoom FROM viewports WHERE session_id = ?").get(sessionId) as Viewport | undefined;
-    const stored = this.db.prepare("SELECT islands_json, focused_island_id FROM workbench_islands WHERE session_id = ?").get(sessionId) as
-      { islands_json: string; focused_island_id: string | null } | undefined;
+    const stored = this.db.prepare("SELECT islands_json, focused_island_id, canvas_visible FROM workbench_islands WHERE session_id = ?").get(sessionId) as
+      { islands_json: string; focused_island_id: string | null; canvas_visible: number } | undefined;
     const islands = stored ? liveIslands(sessionIslandsSchema.parse(JSON.parse(stored.islands_json)), ids) : [];
     const focusedIslandId = islands.find(island => island.id === stored?.focused_island_id)?.id ?? null;
+    const canvasVisible = islands.length === 0 ? true : (stored ? !!stored.canvas_visible : true);
     return {
       views: rows.filter(row => ids.has(row.object_id) || retiring.includes(row.object_id)).map(row => ({
         objectId: row.object_id, position: { x: row.x, y: row.y }, hidden: !!row.hidden, collapsed: !!row.collapsed,
         size: row.width === null || row.height === null ? null : { width: row.width, height: row.height },
       })), viewport: viewport ?? { x: 0, y: 0, zoom: 1 },
-      islands, focusedIslandId };
+      islands, focusedIslandId, canvasVisible };
   }
 }

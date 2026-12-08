@@ -1,5 +1,5 @@
 import type { ActionContract, CreationContract, Presentation, Source, DataContract, Json, ResourceRef, ResourceCreationResult, SessionDirectory } from "@asterism-app/sdk/contracts";
-import type { CallContribution, ContentReader, ManualSource, LanguageModelProviderServices, LanguageModelProviderUsage, ResourceActionOptions, ResourceCreationOptions, ToolCaller, SessionPreparation, PreparedCreation, UsageProviderServices } from "@asterism-app/sdk/runtime";
+import type { CallContribution, ContentReader, InitialSessionLayout, ManualSource, LanguageModelProviderServices, LanguageModelProviderUsage, ResourceActionOptions, ResourceCreationOptions, ToolCaller, SessionPreparation, PreparedCreation, UsageProviderServices } from "@asterism-app/sdk/runtime";
 import type { NewNode, SessionNode } from "../shared/session.ts";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
 import type { AgentCapabilities, ToolPolicy } from "../execution/capabilities.ts";
@@ -39,13 +39,18 @@ export interface SessionHostWriter {
   complete(id: string, finish: (record: SessionNode) => Json): void;
   nodes(): SessionNode[];
 }
+export interface SessionInitializationControls {
+  create(prepared: PreparedCreation): ResourceCreationResult;
+  link(receiverId: string, resourceId: string): void;
+  setInitialLayout(layout: InitialSessionLayout): void;
+}
 export interface SessionHost {
   list: SessionDirectory["list"];
   sleeping: SessionDirectory["sleeping"];
   archived: SessionDirectory["archived"];
   initialize(owner: string, key: string, prepare: (context: SessionPreparation) => Promise<{
     title: string;
-    initialize(sessionId: string, create: (prepared: PreparedCreation) => ResourceCreationResult, content: ContentLease): undefined;
+    initialize(sessionId: string, controls: SessionInitializationControls, content: ContentLease): undefined;
   }>, options: { signal: AbortSignal; content?: ContentReader; folderId: string | null }): Promise<string>;
   create(sessionId: string, contract: CreationContract<unknown>, input: Json, options: ResourceCreationOptions & { owner: string; check(): void }): Promise<ResourceCreationResult>;
   invoke(sessionId: string, contract: ActionContract<unknown>, target: ResourceRef, input: Json, options: ResourceActionOptions & { owner: string; check(): void }): Promise<void>;

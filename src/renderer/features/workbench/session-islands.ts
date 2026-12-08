@@ -12,7 +12,7 @@ import type { WorkbenchStore } from "./context";
 import { objectIslandSpec } from "./ObjectIsland";
 
 /** Temporary islands cannot be recorded as owners or focus of the restorable arrangement. */
-function persistedArrangement(state: Pick<StripState, "islands" | "focus">, root: string): Pick<WorkbenchSnapshot, "islands" | "focusedIslandId"> {
+function persistedArrangement(state: Pick<StripState, "islands" | "focus" | "rootVisible">, root: string): Pick<WorkbenchSnapshot, "islands" | "focusedIslandId" | "canvasVisible"> {
   const persisted = state.islands.filter(island => island.spec.restore);
   const ids = new Set(persisted.map(island => island.id));
   return {
@@ -21,6 +21,7 @@ function persistedArrangement(state: Pick<StripState, "islands" | "focus">, root
       owner: island.owner !== null && (island.owner === root || ids.has(island.owner)) ? island.owner : null,
     })),
     focusedIslandId: state.focus !== null && ids.has(state.focus) ? state.focus : null,
+    canvasVisible: persisted.length === 0 ? true : state.rootVisible,
   };
 }
 
@@ -40,8 +41,8 @@ export function useSessionIslands({ session, run, store, onHome }: {
 
   useEffect(() => {
     let cancelled = false;
-    const { id: sessionId, islands: entries, focusedIslandId } = latest.current.session;
-    let saved = JSON.stringify({ islands: entries, focusedIslandId });
+    const { id: sessionId, islands: entries, focusedIslandId, canvasVisible } = latest.current.session;
+    let saved = JSON.stringify({ islands: entries, focusedIslandId, canvasVisible });
     const unsubscribe = strip.subscribe(() => {
       const state = strip.getSnapshot();
       if (state.scope !== sessionId) return;
@@ -84,9 +85,10 @@ export function useSessionIslands({ session, run, store, onHome }: {
         focus: current.islands.some(island => island.id === current.focus)
           ? current.focus : focusedIslandId === null ? null : renamed.get(focusedIslandId) ?? null,
       });
+      const rootVisible = arrangement.islands.length === 0 ? true : (current.islands.length > 0 ? current.rootVisible : canvasVisible);
       // Fresh instance IDs alone do not change the saved arrangement.
-      if (!current.islands.length) saved = JSON.stringify(persistedArrangement(arrangement, root));
-      strip.set({ ...arrangement, scope: sessionId });
+      if (!current.islands.length) saved = JSON.stringify(persistedArrangement({ ...arrangement, rootVisible }, root));
+      strip.set({ ...arrangement, rootVisible, scope: sessionId });
     })();
     return () => { cancelled = true; unsubscribe(); };
   }, [strip, root, registry, calls, store]);

@@ -13,8 +13,20 @@ export const defaultAgentPreset = "general";
 export const agentInputModeSchema = z.enum(["steer", "follow"]);
 /** Submissions and drafts share a 16-character Nano ID identity. */
 export const submissionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/u);
+export const sessionResourcesSchema = z.strictObject({
+  directories: z.array(z.string().min(1).max(4096)).max(16).optional(),
+  web: z.boolean().optional(),
+  terminal: z.boolean().optional(),
+  mcp: z.boolean().optional(),
+  subagents: z.boolean().optional(),
+});
+export type SessionResources = z.infer<typeof sessionResourcesSchema>;
 export const StartAgentSession = defineCall(builtin.name("session.start"), {
-  scope: "plugin", input: z.strictObject({ submissionId: submissionIdSchema, selection: agentSelectionSchema, parts: agentInputPartsSchema,
+  scope: "plugin", input: z.strictObject({ submissionId: submissionIdSchema, selection: agentSelectionSchema,
+    /** Initial user message; omitted starts an assembled workspace without sending a message. */
+    parts: agentInputPartsSchema.optional(),
+    /** Optional resources to create and link to the starting Agent inside the same session transaction. */
+    resources: sessionResourcesSchema.optional(),
     /** Host folder for the new session; null leaves it without a folder. */
     folderId: z.string().uuid().nullable() }),
   output: z.strictObject({ sessionId: z.string().min(1) }),

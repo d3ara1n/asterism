@@ -14,8 +14,10 @@ export interface WorkbenchEnvironment {
 }
 /** Object islands of the current session: one per object, opened from its card and closed back to it. */
 export interface WorkbenchIslands {
+  readonly canvasVisible: boolean;
   openObject(objectId: string, origin: HTMLElement | null): void;
   closeObject(objectId: string): void;
+  setCanvasVisible(visible: boolean): void;
 }
 export type WorkbenchView = WorkbenchEnvironment & {
   canvas: WorkbenchCanvas;

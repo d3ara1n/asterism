@@ -3,7 +3,7 @@ import { SmartEdgeProvider, type SmartEdgeProviderOptions } from "@tisoap/react-
 import { ReactFlowProvider, ReactFlow, useReactFlow, applyNodeChanges, applyEdgeChanges, ConnectionMode, ConnectionLineType, type NodeChange, type EdgeChange, type Edge, type Connection, type IsValidConnection } from "@xyflow/react";
 import { Crosshair, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { cubicBezier } from "motion";
-import { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
 import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot } from "../../../shared/workbench";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -71,16 +71,26 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   // Newly opened object islands belong to the canvas; template-restored islands can be ownerless.
   const island = useIsland();
   const strip = useIslandStrip();
+  const stripState = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
+  const canvasVisible = stripState.scope === session.id
+    ? (stripState.rootVisible || stripState.islands.length === 0)
+    : (session.canvasVisible || session.islands.length === 0);
   const latest = useRef({ session, onHome });
   latest.current = { session, onHome };
   const islands = useMemo<WorkbenchIslands>(() => ({
+    canvasVisible,
     openObject: (objectId, origin) => {
       const { session } = latest.current;
       const object = session.objects.find(item => item.id === objectId);
       if (object) void island.open(objectIslandSpec({ store, sessionId: session.id, object, origin, onHome: () => latest.current.onHome() }));
     },
     closeObject: objectId => { void strip.closeByKey(objectIslandId(objectId)); },
-  }), [island, strip, store]);
+    setCanvasVisible: visible => {
+      const current = strip.getSnapshot();
+      if (!visible && current.islands.length === 0) return;
+      strip.set({ rootVisible: visible });
+    },
+  }), [canvasVisible, island, strip, store]);
   // Assemble the environment by field, notifying cards and islands only when fields actually change.
   const context = useMemo<WorkbenchView>(
     () => ({ controller, session, ready, run, canvas, islands }),
@@ -95,8 +105,8 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
 
   return <RendererNavigationProvider value={{ home: onHome }}><RendererCatalogProvider ready={ready}><WorkbenchContext.Provider value={context}>
     <div className="relative h-full">
-      <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready} dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active} /></ReactFlowProvider>
-      {session.objects.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      {canvasVisible && <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready} dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active} /></ReactFlowProvider>}
+      {canvasVisible && session.objects.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <p className="type-caption">{i18n.formatMessage(workbenchMessages.emptyHint)}</p>
       </div>}
     </div>

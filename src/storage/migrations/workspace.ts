@@ -48,5 +48,10 @@ export function workspaceStorage(root: string) {
     40: db => {
       db.exec(pluginVersionSchemaSql("resource-state"));
     },
+    // Existing sessions and templates keep the canvas visible until the user hides it.
+    41: db => {
+      db.exec(`ALTER TABLE workbench_islands ADD COLUMN canvas_visible INTEGER NOT NULL DEFAULT 1 CHECK (canvas_visible IN (0, 1));
+        UPDATE templates SET data_json = json_set(data_json, '$.canvasVisible', json('true'));`);
+    },
   } });
 }

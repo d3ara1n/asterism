@@ -17,9 +17,22 @@ export interface SessionPreparation {
 export interface ObjectInitializer extends ObjectReader {
   commit(work: (writer: ObjectWriter) => undefined): void;
 }
+export interface InitialSessionIsland {
+  readonly objectId: string;
+  readonly size?: number | null;
+}
+export interface InitialSessionLayout {
+  readonly islands: readonly InitialSessionIsland[];
+  readonly focusedObjectId?: string | null;
+  readonly canvasVisible?: boolean;
+}
 export interface SessionInitializer extends SessionReader {
   /** Materialize each prepared resource once, preserving its preparation identity. */
   create(prepared: PreparedCreation): ResourceCreationResult;
+  /** Establish a directed link from resourceId to receiverId inside the creation transaction. */
+  link(receiverId: string, resourceId: string): void;
+  /** Set the initial restorable object-island arrangement, focus, and canvas visibility for this session. */
+  setInitialLayout(layout: InitialSessionLayout): void;
   object<S extends Json>(contract: ResourceContract<S>, id: string): ObjectInitializer;
 }
 export interface SessionInitialization {

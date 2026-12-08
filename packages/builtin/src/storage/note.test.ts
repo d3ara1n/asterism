@@ -51,8 +51,8 @@ describe("note resource-state storage migration", () => {
       }),
     );
 
-    // Simulate pre-v41 workspace before plugin_resource_state_versions existed.
-    db.exec("DROP TABLE plugin_resource_state_versions; PRAGMA user_version = 40;");
+    // Simulate pre-v41 workspace before plugin_resource_state_versions and canvas_visible existed.
+    db.exec("DROP TABLE plugin_resource_state_versions; ALTER TABLE workbench_islands DROP COLUMN canvas_visible; PRAGMA user_version = 40;");
     db.close();
 
     const runPrepare = () => prepareData(root, {

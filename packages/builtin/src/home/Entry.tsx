@@ -1,22 +1,36 @@
-import { ArrowUp, Bot, Settings } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Plug, Settings, Terminal, Users, X } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { StartAgentSession } from "@asterism-app/builtin-api/contracts";
-import { useI18n, useRendererCalls, useRendererSettings, type RendererPrepareContext, type SessionEntryProps } from "@asterism-app/sdk/renderer";
+import { StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
+import { useI18n, useRendererApplication, useRendererCalls, useRendererSettings, type RendererPrepareContext, type SessionEntryProps } from "@asterism-app/sdk/renderer";
 import type { ThinkingLevel, UiText } from "@asterism-app/sdk/contracts";
 import { createMessageDraft, type MessageDraft } from "../agent/conversation/draft";
 import { SubmissionIdentity } from "../agent/conversation/submission";
 import { AttachFiles, DraftFiles, DraftFileError, fileInputEvents } from "../agent/conversation/Files";
 import { ModelChoices } from "../configuration/ModelChoices";
 import { useSettingsConfiguration } from "../configuration/renderer-state";
+import { ReadDirectoryDefaults } from "../filesystem/contract";
 import { agentsMessages } from "../messages/agents";
+import { filesystemMessages } from "../messages/filesystem";
 import { homeMessages } from "../messages/home";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { ConfigurationChoice as Choice } from "@asterism-app/ui/ConfigurationChoice";
+import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
 import { Button } from "@asterism-app/ui/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@asterism-app/ui/ui/dropdown-menu";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { InputGroup, InputGroupTextarea, InputGroupAddon } from "@asterism-app/ui/ui/input-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
+import { cn } from "@asterism-app/ui/utils";
+import {
+  directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, writeHomeAssemblyPreferences,
+  type HomeToolKey,
+} from "./assembly-state";
 
 let entry: { draft: MessageDraft; identity: SubmissionIdentity } | undefined;
 /** Draft content belongs to the plugin frontend lifetime, independently of Home mounting. */
@@ -25,8 +39,16 @@ export async function prepareHomeEntry(context: RendererPrepareContext) {
   entry = current;
   context.signal.addEventListener("abort", () => { void current.draft.close(); if (entry === current) entry = undefined; }, { once: true });
 }
+
+const toolItems: readonly { key: HomeToolKey; label: typeof homeMessages.toolWeb; icon: typeof Globe }[] = [
+  { key: "web", label: homeMessages.toolWeb, icon: Globe },
+  { key: "terminal", label: homeMessages.toolTerminal, icon: Terminal },
+  { key: "mcp", label: homeMessages.toolMcp, icon: Plug },
+  { key: "subagents", label: homeMessages.toolSubagents, icon: Users },
+];
+
 export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
-  const i18n = useI18n(), calls = useRendererCalls(), settings = useRendererSettings();
+  const i18n = useI18n(), calls = useRendererCalls(), settings = useRendererSettings(), application = useRendererApplication();
   if (!entry) throw new Error("The conversation entry has not been prepared.");
   const { draft, identity } = entry;
   const input = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
@@ -35,27 +57,104 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   const agentId = selectedAgentId ?? snapshot?.defaultAgentId ?? null;
   const [model, setModel] = useState<string | null>(null);
   const [thinking, setThinking] = useState<ThinkingLevel | null>(null);
+  const [preferences, setPreferences] = useState(readHomeAssemblyPreferences);
+  const [directories, setDirectories] = useState<string[]>([]);
+  const [browsing, setBrowsing] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<UiText | null>(null);
   const pending = useRef(false);
   const agent = snapshot?.agents.find(agent => agent.id === agentId && agent.enabled);
-  const canSend = ready && !busy && !input.uploading && !!agent && (!!input.text.trim() || !!input.files.length);
+  const hasMessage = !!input.text.trim() || !!input.files.length;
+  const enabledTools = toolItems.filter(item => preferences.tools[item.key]);
+  const hasResources = directories.length > 0 || enabledTools.length > 0;
+  const canStart = ready && !busy && !input.uploading && !!agent;
+  const canSend = canStart && hasMessage;
   const guidance = !snapshot ? null
     : !snapshot.languageModelProviders.length ? { message: homeMessages.setupProvider, action: homeMessages.openProviders, run: () => settings.openHost("providers") }
     : !snapshot.languageModels.length ? { message: homeMessages.setupModel, action: homeMessages.openModels, run: () => settings.openHost("providers") }
     : !snapshot.roles.some(role => role.model !== null) ? { message: homeMessages.setupRole, action: homeMessages.openRoles, run: () => settings.open("asterism.builtin", "roles") }
     : null;
-  const submit = async () => {
-    if (!canSend || !agent || pending.current) return;
-    pending.current = true; setBusy(true); setError(null); draft.lock(true);
-    const value = { selection: { agent: agent.id, model, thinking }, parts: draft.parts(), folderId: folder.id };
+
+  const updatePreferences = (updater: (current: typeof preferences) => typeof preferences) => {
+    setPreferences(current => {
+      const next = updater(current);
+      writeHomeAssemblyPreferences(next);
+      return next;
+    });
+  };
+  const toggleDirectory = (path: string) => {
+    setDirectories(current => current.includes(path) ? current.filter(item => item !== path) : [...current, path]);
+    updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, [path]) }));
+  };
+  const toggleTool = (key: HomeToolKey) => {
+    updatePreferences(current => ({ ...current, tools: { ...current.tools, [key]: !current.tools[key] } }));
+  };
+  const pickDirectory = async () => {
+    if (browsing || busy) return;
+    setBrowsing(true);
+    setError(null);
     try {
-      const result = await calls.invoke(StartAgentSession, { ...value, submissionId: identity.forInput(value) }, { content: draft.content() });
-      identity.accepted(); draft.accepted(); open(result.sessionId);
+      let initialPath: string | undefined = directories.at(-1) ?? preferences.recentDirectories[0];
+      if (!initialPath) {
+        try { initialPath = (await calls.invoke(ReadDirectoryDefaults, {}, {})).path; }
+        catch { initialPath = undefined; }
+      }
+      const picked = await application.pickDirectory(initialPath);
+      if (picked) {
+        setDirectories(current => current.includes(picked) ? current : [...current, picked]);
+        updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, [picked]) }));
+      }
+    } catch {
+      setError(filesystemMessages.directoryBrowseFailed);
+    } finally { setBrowsing(false); }
+  };
+
+  const buildResources = (): SessionResources | undefined => {
+    const assembled: SessionResources = {
+      ...(directories.length ? { directories } : {}),
+      ...(preferences.tools.web ? { web: true } : {}),
+      ...(preferences.tools.terminal ? { terminal: true } : {}),
+      ...(preferences.tools.mcp ? { mcp: true } : {}),
+      ...(preferences.tools.subagents ? { subagents: true } : {}),
+    };
+    return Object.keys(assembled).length ? assembled : undefined;
+  };
+
+  const submit = async (withMessage: boolean) => {
+    if (!canStart || !agent || pending.current) return;
+    if (withMessage && !hasMessage) return;
+    pending.current = true; setBusy(true); setError(null); draft.lock(true);
+    const resources = buildResources();
+    const value = {
+      selection: { agent: agent.id, model, thinking },
+      ...(withMessage ? { parts: draft.parts() } : {}),
+      ...(resources ? { resources } : {}),
+      folderId: folder.id,
+    };
+    try {
+      const result = await calls.invoke(StartAgentSession, { ...value, submissionId: identity.forInput(value) },
+        withMessage ? { content: draft.content() } : {});
+      if (directories.length) updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, directories) }));
+      identity.accepted();
+      if (withMessage) draft.accepted();
+      setDirectories([]);
+      open(result.sessionId);
     } catch (failure) { setError(failureDisplay(failure, homeMessages.startFailed)); }
     finally { pending.current = false; setBusy(false); draft.lock(false); }
   };
+
+  const directorySummary = directories.length === 0
+    ? i18n.text(homeMessages.addDirectory)
+    : directories.length === 1
+      ? directoryBaseName(directories[0]!)
+      : `${directoryBaseName(directories[0]!)} +${directories.length - 1}`;
+  const toolsSummary = enabledTools.length === 0
+    ? i18n.text(homeMessages.tools)
+    : enabledTools.length === 1
+      ? i18n.text(enabledTools[0]!.label)
+      : `${i18n.text(enabledTools[0]!.label)} +${enabledTools.length - 1}`;
+
   return <>
-    <form {...fileInputEvents(draft, busy || !ready, setError)} onSubmit={event => { event.preventDefault(); void submit(); }}
+    <form {...fileInputEvents(draft, busy || !ready, setError)} onSubmit={event => { event.preventDefault(); void submit(true); }}
       aria-label={i18n.text(commonMessages.newConversation)}
       className="rounded-xl border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200 has-[textarea:focus]:border-ring">
       {/* The editor sheet nests one inset and the tray border inside the tray corner, like the conversation composer. */}
@@ -70,9 +169,43 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
           }} />
         <InputGroupAddon align="block-end" className="min-w-0 gap-1">
           <AttachFiles draft={draft} disabled={busy || !ready} /><DraftFiles draft={draft} disabled={busy} />
+          {!hasMessage && hasResources && <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-full"
+            disabled={!canStart} onClick={() => { void submit(false); }}>
+            {i18n.text(homeMessages.openWorkspace)}<ArrowRight data-icon="inline-end" />
+          </Button>}
           <IconButton variant="default" className="rounded-full transition-[opacity,transform] active:scale-90" label={i18n.text(commonMessages.sendMessage)} type="submit" disabled={!canSend}><ArrowUp /></IconButton>
         </InputGroupAddon>
       </InputGroup>
+      {hasResources && <div className="flex flex-wrap items-center gap-1 px-1.5 pt-1.5">
+        {directories.map(path => {
+          const name = directoryBaseName(path);
+          const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name });
+          return <Attachment key={path} size="xs" className="h-6 max-w-52 flex-nowrap has-data-[slot=attachment-content]:py-0">
+            <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <AttachmentContent><AttachmentTitle className="truncate">{name}</AttachmentTitle></AttachmentContent>
+            <Tooltip>
+              <TooltipTrigger asChild><AttachmentTrigger aria-label={path} /></TooltipTrigger>
+              <TooltipContent side="top"><p className="break-all">{path}</p></TooltipContent>
+            </Tooltip>
+            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
+              aria-label={removeLabel} onClick={() => setDirectories(current => current.filter(item => item !== path))}>
+              <X />
+            </AttachmentAction></TooltipHint></AttachmentActions>
+          </Attachment>;
+        })}
+        {enabledTools.map(({ key, label, icon: Icon }) => {
+          const text = i18n.text(label);
+          const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name: text });
+          return <Attachment key={key} size="xs" className="h-6 flex-nowrap has-data-[slot=attachment-content]:py-0">
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <AttachmentContent><AttachmentTitle>{text}</AttachmentTitle></AttachmentContent>
+            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
+              aria-label={removeLabel} onClick={() => toggleTool(key)}>
+              <X />
+            </AttachmentAction></TooltipHint></AttachmentActions>
+          </Attachment>;
+        })}
+      </div>}
       <div className="flex min-w-0 flex-wrap items-center gap-0.5 px-0.5 pt-1">
         <folder.Picker disabled={busy} />
         <Choice icon={<Bot />} label={i18n.text(commonMessages.agent)} value={agent?.id ?? (agentId ? `${agentId} · ${i18n.text(agentsMessages.unavailableAgent)}` : i18n.text(commonMessages.agent))}
@@ -80,6 +213,57 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
           options={snapshot?.agents.filter(agent => agent.enabled).map(agent => ({ value: agent.id, label: agent.id })) ?? []} />
         <ModelChoices configuration={snapshot} agent={agentId} model={model} thinking={thinking} disabled={busy}
           onModelChange={setModel} onThinkingChange={setThinking} />
+        <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="xs" disabled={busy || !ready || browsing}
+              aria-label={`${i18n.text(homeMessages.addDirectory)}: ${directorySummary}`}
+              className={cn("max-w-44 hover:text-foreground", directories.length ? "text-foreground" : "text-muted-foreground")}>
+              <FolderPlus /><span className="truncate">{directorySummary}</span><ChevronDown className="opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-44 max-w-80">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.addDirectory)}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => { void pickDirectory(); }}>
+              <FolderOpen /><span>{i18n.text(homeMessages.chooseDirectory)}</span>
+            </DropdownMenuItem>
+            {preferences.recentDirectories.length > 0 && <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.recentDirectories)}</DropdownMenuLabel>
+              {preferences.recentDirectories.map(path => {
+                const selected = directories.includes(path);
+                return <DropdownMenuItem key={path} onSelect={event => { event.preventDefault(); toggleDirectory(path); }}>
+                  <Folder className="shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">{directoryBaseName(path)}</div>
+                    <div className="type-caption truncate">{path}</div>
+                  </div>
+                  {selected && <Check className="size-3.5 shrink-0 text-primary-text" />}
+                </DropdownMenuItem>;
+              })}
+            </>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="xs" disabled={busy || !ready}
+              aria-label={`${i18n.text(homeMessages.tools)}: ${toolsSummary}`}
+              className={cn("max-w-44 hover:text-foreground", enabledTools.length ? "text-foreground" : "text-muted-foreground")}>
+              <Layers /><span className="truncate">{toolsSummary}</span><ChevronDown className="opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-44">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.tools)}</DropdownMenuLabel>
+            {toolItems.map(({ key, label, icon: Icon }) => {
+              const selected = preferences.tools[key];
+              return <DropdownMenuItem key={key} onSelect={event => { event.preventDefault(); toggleTool(key); }}>
+                <Icon className="shrink-0 text-muted-foreground" />
+                <span className="flex-1 truncate">{i18n.text(label)}</span>
+                {selected && <Check className="size-3.5 shrink-0 text-primary-text" />}
+              </DropdownMenuItem>;
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </form>
     <DraftFileError draft={draft} className="mt-2" />

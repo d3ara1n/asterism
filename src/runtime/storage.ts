@@ -94,7 +94,8 @@ const islandsTableSql = `
       CREATE TABLE workbench_islands (
         session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
         islands_json TEXT NOT NULL,
-        focused_island_id TEXT
+        focused_island_id TEXT,
+        canvas_visible INTEGER NOT NULL DEFAULT 1 CHECK (canvas_visible IN (0, 1))
       ) STRICT;`;
 
 /** Startup cleanup hard-deletes archived sessions past retention, cascades associated rows through foreign keys, and leaves orphan content for the subsequently constructed store. */

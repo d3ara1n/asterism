@@ -34,4 +34,8 @@ export const creationMessages = pluginNamespace("asterism.host").messages("en", 
     id: "creation.typeChoice.remember",
     defaultMessage: "Remember for this type",
   },
+  linkToTarget: {
+    id: "creation.linkToTarget",
+    defaultMessage: "Link to {title}",
+  },
 }));

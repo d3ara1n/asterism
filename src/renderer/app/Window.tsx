@@ -43,11 +43,14 @@ export function Window({ titlebar, children, skipTarget }: { titlebar: ReactNode
   </main>;
 }
 
-/** Global titlebar: does not slide with screens. Navigation on the left, actions on the right (can be hidden while retaining space). */
-export function Titlebar({ navigation, actions, actionsHidden }: { navigation: ReactNode; actions?: ReactNode; actionsHidden?: boolean }) {
+/** Global titlebar: does not slide with screens. Navigation on the left, optional object switcher in the center, actions on the right. */
+export function Titlebar({ navigation, center, actions, actionsHidden }: { navigation: ReactNode; center?: ReactNode; actions?: ReactNode; actionsHidden?: boolean }) {
   const i18n = useI18n();
-  return <header className="titlebar">
+  return <header className="titlebar" data-has-center={center ? "true" : undefined}>
     <nav aria-label={i18n.formatMessage(appMessages.workspaceNavigation)} className="window-part window-navigation">{navigation}</nav>
+    {center && <nav aria-label={i18n.formatMessage(objectsMessages.objects)} aria-hidden={actionsHidden || undefined} inert={actionsHidden} data-hidden={actionsHidden} className="window-part window-switcher">
+      {center}
+    </nav>}
     {actions && <nav aria-label={i18n.formatMessage(objectsMessages.objectActions)} aria-hidden={actionsHidden || undefined} inert={actionsHidden} data-hidden={actionsHidden} className="window-part window-actions">
       {actions}
     </nav>}

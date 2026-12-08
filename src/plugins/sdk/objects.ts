@@ -280,12 +280,13 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
     checkAvailable();
     return sessionRuns.start(signal => host.sessions.initialize(owner, key, async preparation => {
       const initialization = await prepare(preparation);
-      return { title: initialization.title, initialize(id, create, content) {
+      return { title: initialization.title, initialize(id, controls, content) {
         const scope: ObjectScope = { active: true, execution: true, content, input: options.content };
         const bound = session(id, undefined, checkAvailable, scope);
         try {
           synchronous(() => initialization.initialize({
-            id, content: bound.content, snapshot: bound.snapshot, get: bound.get, title: { get: bound.title.get }, create,
+            id, content: bound.content, snapshot: bound.snapshot, get: bound.get, title: { get: bound.title.get },
+            create: controls.create, link: controls.link, setInitialLayout: controls.setInitialLayout,
             object(contract, objectId) {
               own(contract.kind);
               const ref = { sessionId: id, kind: contract.kind, id: objectId };

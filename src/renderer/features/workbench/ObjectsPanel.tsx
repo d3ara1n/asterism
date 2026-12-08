@@ -3,7 +3,7 @@ import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Eye, EyeClosed } from "lucide-react";
+import { Eye, EyeClosed, PanelRightOpen } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
@@ -12,10 +12,10 @@ import { useState } from "react";
 import { useWorkbench } from "./context";
 import { useModuleViews } from "../../modules/views";
 
-/** Each object appears once; the whole row locates it, while inline actions manage card visibility. */
+/** Each object appears once; in focus mode clicking opens its island, while in canvas mode clicking locates its card. */
 export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   const i18n = useI18n();
-  const { session, ready, canvas, run } = useWorkbench();
+  const { session, ready, canvas, islands, run } = useWorkbench();
   const registry = useModuleViews();
   const [query, setQuery] = useState("");
   const [hiddenOnly, setHiddenOnly] = useState(false);
@@ -25,10 +25,10 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
     && `${object.title} ${i18n.text(registry.resource(object.kind).label)}`.toLocaleLowerCase(i18n.locale).includes(search));
   return <Panel onClose={onClose} title={i18n.formatMessage(objectsMessages.objects)} compact toolbar={<>
     <SearchInput value={query} onChange={setQuery} label={i18n.formatMessage(objectsMessages.searchObjects)} />
-    <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.formatMessage(objectsMessages.objects)} value={hiddenOnly ? "hidden" : "all"} onValueChange={next => { if (next) setHiddenOnly(next === "hidden"); }}>
+    {islands.canvasVisible && <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.formatMessage(objectsMessages.objects)} value={hiddenOnly ? "hidden" : "all"} onValueChange={next => { if (next) setHiddenOnly(next === "hidden"); }}>
       <ToggleGroupItem value="all">{i18n.formatMessage(commonMessages.all)}</ToggleGroupItem>
       <ToggleGroupItem value="hidden">{i18n.formatMessage(objectsMessages.hiddenObjects)}</ToggleGroupItem>
-    </ToggleGroup>
+    </ToggleGroup>}
   </>}>
     {objects.map(object => {
       const descriptor = registry.resource(object.kind);
@@ -36,16 +36,26 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
       return <ListRow key={object.id} variant="navigation" className="h-auto [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]"
         title={<>
           <span className="block truncate leading-5">{object.title}</span>
-          <span className="type-caption block truncate leading-4 font-normal">{i18n.text(descriptor.label)}{isHidden ? ` · ${i18n.formatMessage(objectsMessages.cardHidden)}` : ""}</span>
+          <span className="type-caption block truncate leading-4 font-normal">{i18n.text(descriptor.label)}{islands.canvasVisible && isHidden ? ` · ${i18n.formatMessage(objectsMessages.cardHidden)}` : ""}</span>
         </>}
         media={<span className="text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>}
-        buttonProps={{ "aria-label": i18n.formatMessage(objectsMessages.locateObject, { title: object.title }) }}
-        disabled={!ready} onOpen={() => { void canvas.locateObjects([object.id], { select: true }); }}
-        actions={<IconButton size="icon-xs" disabled={!ready}
-          label={i18n.formatMessage(isHidden ? objectsMessages.showCard : objectsMessages.hideCard, { title: object.title })}
-          onClick={() => { void run({ type: "view.set", sessionId: session.id, objectId: object.id, hidden: !isHidden }); }}>
-          {isHidden ? <EyeClosed /> : <Eye />}
-        </IconButton>} />;
+        buttonProps={{ "aria-label": i18n.formatMessage(islands.canvasVisible ? objectsMessages.locateObject : objectsMessages.openInIsland, { title: object.title }) }}
+        disabled={!ready} onOpen={() => {
+          if (islands.canvasVisible) void canvas.locateObjects([object.id], { select: true });
+          else islands.openObject(object.id, null);
+        }}
+        actions={islands.canvasVisible ? <>
+          <IconButton size="icon-xs" disabled={!ready}
+            label={i18n.formatMessage(objectsMessages.openInIsland)}
+            onClick={() => { islands.openObject(object.id, null); }}>
+            <PanelRightOpen />
+          </IconButton>
+          <IconButton size="icon-xs" disabled={!ready}
+            label={i18n.formatMessage(isHidden ? objectsMessages.showCard : objectsMessages.hideCard, { title: object.title })}
+            onClick={() => { void run({ type: "view.set", sessionId: session.id, objectId: object.id, hidden: !isHidden }); }}>
+            {isHidden ? <EyeClosed /> : <Eye />}
+          </IconButton>
+        </> : undefined} />;
     })}
     {!objects.length && <p className="type-caption px-2 py-6 text-center">{session.objects.length ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(objectsMessages.noObjects)}</p>}
   </Panel>;

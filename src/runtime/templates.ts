@@ -84,6 +84,7 @@ export class TemplateStore {
       islands: layout.islands.flatMap(island => island.view.kind === "object" && selected.has(island.view.objectId)
         ? [{ objectId: island.view.objectId, size: island.size }] : []),
       focusedObjectId: focused?.kind === "object" && selected.has(focused.objectId) ? focused.objectId : null,
+      canvasVisible: layout.canvasVisible,
     };
   }
   private bindContent(id: string, sessionId: string, value: TemplateData): void {
@@ -122,6 +123,7 @@ export class TemplateStore {
     this.workbench.mutate({
       type: "islands.set", sessionId,
       focusedIslandId: focusedIsland ? objectIslandId(identities.get(focusedIsland.objectId)!) : null,
+      canvasVisible: value.islands.length > 0 ? value.canvasVisible : true,
       islands: value.islands.map(island => {
         const objectId = identities.get(island.objectId)!;
         return { id: objectIslandId(objectId), owner: null, size: island.size, view: { kind: "object", objectId } };

@@ -185,7 +185,8 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         // The current workbench at handling time; a workbench showing another session cannot frame this card.
         const workbench = workbenches?.get();
         if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
-        await workbench.canvas.locateObjects([target.id], { select: true });
+        if (workbench.islands.canvasVisible) await workbench.canvas.locateObjects([target.id], { select: true });
+        else workbench.islands.openObject(target.id, null);
         return true;
       } catch (error) {
         console.error("Resource could not be located.", error);

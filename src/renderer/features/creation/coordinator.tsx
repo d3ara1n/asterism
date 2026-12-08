@@ -25,7 +25,7 @@ import { canDropKind, planDrop, rememberedEntry, routeKey, type DragKind, type D
 import { describeDropTypes } from "./drop-feedback";
 import { contentInput, contentScopeId } from "./content";
 
-type InputState = { entry: CreationEntry; source: CreationSource; initialInput?: Json; content: RendererContentInput; position: Point | null; done: (ok: boolean) => void };
+type InputState = { entry: CreationEntry; source: CreationSource; initialInput?: Json; content: RendererContentInput; position: Point | null; linkTo: { id: string; title: string } | null; done: (ok: boolean) => void };
 type ChoiceState = { item: DropItem; candidates: CreationEntry[]; key: string; done: (entry: CreationEntry | null) => void };
 type RunningState = { label: import("@asterism-app/sdk/contracts").UiText; requestId: string; sessionId: string; content?: RendererContentInput };
 
@@ -43,12 +43,15 @@ export interface CreationCoordinator {
  * Host creation coordinator: the sole creation entry shared by menus and drag-and-drop. Handles candidate arbitration, remembered routing, the shell for plugin input views,
  * placement, submission, and cancellation; plugin views receive only resolve/cancel and do not access a writable session.
  */
-export function useCreationCoordinator({ controller, canvas, writable, ready }: {
+export function useCreationCoordinator({ controller, canvas, writable, ready, linkTarget }: {
   controller: SessionController | null; canvas: () => WorkbenchCanvas | null; writable: boolean; ready: boolean;
+  /** Optional default link receiver when creating outside the canvas (e.g. focused Agent island). */
+  linkTarget?: () => { id: string; title: string } | null;
 }): CreationCoordinator {
   const i18n = useI18n();
   const registry = useModuleViews();
   const [input, setInput] = useState<InputState | null>(null);
+  const [linkChecked, setLinkChecked] = useState(true);
   const [choice, setChoice] = useState<ChoiceState | null>(null);
   const [running, setRunning] = useState<RunningState | null>(null);
   const [error, setError] = useState<UiText | null>(null);
@@ -56,8 +59,8 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
   const drafts = useRef(new Set<RendererContentInput>());
   const submitting = useRef(new Set<RendererContentInput>());
   const pending = busy || input !== null || choice !== null;
-  const latest = useRef({ controller, writable, pending, input, choice });
-  latest.current = { controller, writable, pending, input, choice };
+  const latest = useRef({ controller, writable, pending, input, choice, linkTarget });
+  latest.current = { controller, writable, pending, input, choice, linkTarget };
   useEffect(() => () => {
     for (const draft of drafts.current) void draft.close();
     drafts.current.clear();
@@ -67,14 +70,13 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
   }, [controller]);
 
   /** Submit one creation with a request identity; the user can cancel during preparation. */
-  const create = useCallback(async (entry: CreationEntry, value: Json, position: Point | null, content: RendererContentInput): Promise<boolean> => {
+  const create = useCallback(async (entry: CreationEntry, value: Json, position: Point | null, content: RendererContentInput, linkToId?: string): Promise<boolean> => {
     if (submitting.current.has(content)) return false;
     const active = latest.current.controller;
     if (!active) return false;
     const kind = entry.contract.resource.kind;
     const targetCanvas = canvas();
-    const placement = position ?? targetCanvas?.findPlacement({ kind })?.position ?? null;
-    if (!placement) { setError(creationMessages.workbenchNotReady); return false; }
+    const placement = position ?? targetCanvas?.findPlacement({ kind })?.position ?? undefined;
     const requestId = clientUuid();
     setError(null); setBusy(true);
     setRunning({ label: entry.label, requestId, sessionId: active.sessionId });
@@ -82,7 +84,8 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
     try {
       const scopeId = await contentScopeId(content, { kind: "resource", sessionId: active.sessionId, resourceKind: kind, contractId: entry.contract.id });
       const result = await active.execute({ type: "resource.create", sessionId: active.sessionId, kind,
-        creation: reference(entry.contract), input: value, position: placement, requestId, contentScopeId: scopeId });
+        creation: reference(entry.contract), input: value, ...(placement ? { position: placement } : {}),
+        ...(linkToId ? { linkToId } : {}), requestId, contentScopeId: scopeId });
       if (!result.ok) setError(errorDisplay(result.error));
       else if (result.reply.kind === "resource.created" && targetCanvas === canvas())
         void targetCanvas?.locateCreatedObject(result.reply.objectId);
@@ -101,9 +104,9 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
     else if (running) void runtime.session.execute({ type: "resource.create.cancel", sessionId: running.sessionId, requestId: running.requestId });
   }, [running]);
 
-  const collect = useCallback((entry: CreationEntry, source: CreationSource, position: Point | null, content: RendererContentInput, initialInput?: Json) =>
+  const collect = useCallback((entry: CreationEntry, source: CreationSource, position: Point | null, content: RendererContentInput, initialInput?: Json, linkTo: { id: string; title: string } | null = null) =>
     new Promise<boolean>(done => {
-      setError(null); setInput({ entry, source, position, content, initialInput, done });
+      setError(null); setLinkChecked(true); setInput({ entry, source, position, content, initialInput, linkTo, done });
     }), []);
 
   /** Open the shell when an input view exists; otherwise produce input directly from the source. */
@@ -120,9 +123,10 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
       await contentScopeId(content, { kind: "resource", sessionId: active.sessionId, resourceKind: entry.contract.resource.kind, contractId: entry.contract.id });
       setRunning(null);
       setBusy(false);
-      if (entry.InputView) return await collect(entry, source, position, content, value ?? undefined);
+      const linkTo = latest.current.linkTarget?.() ?? null;
+      if (entry.InputView) return await collect(entry, source, position, content, value ?? undefined, linkTo);
       if (value === undefined || value === null) return false;
-      return await create(entry, value as Json, position, content);
+      return await create(entry, value as Json, position, content, linkTo?.id);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError"))
         setError(errorDisplay({ code: "unavailable", message: error instanceof Error ? error.message : "Content input is unavailable." }));
@@ -192,12 +196,16 @@ export function useCreationCoordinator({ controller, canvas, writable, ready }: 
           <DialogDescription className={input.entry.description ? undefined : "sr-only"}>{i18n.text(input.entry.description ?? input.entry.label)}</DialogDescription>
         </DialogHeader>
         {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
+        {input.linkTo && <div className="flex items-center gap-2">
+          <Checkbox id="creation-auto-link" checked={linkChecked} onCheckedChange={value => setLinkChecked(value === true)} />
+          <Label htmlFor="creation-auto-link">{i18n.formatMessage(creationMessages.linkToTarget, { title: input.linkTo.title })}</Label>
+        </div>}
         <RendererCatalogProvider ready={ready}>
           <SlotBoundary><RendererPreferencesProvider value={pluginPreferences(pluginOf(input.entry.id)!)}>
             <View source={input.source} busy={busy || !writable} content={input.content}
               initialInput={input.initialInput}
               resolve={async value => {
-                const ok = await create(input.entry, value, input.position, input.content);
+                const ok = await create(input.entry, value, input.position, input.content, input.linkTo && linkChecked ? input.linkTo.id : undefined);
                 if (ok) { setInput(null); input.done(true); }
                 return ok;
               }}

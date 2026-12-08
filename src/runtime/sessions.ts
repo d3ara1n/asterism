@@ -25,6 +25,7 @@ import { sessionCommandSchema, type SessionChanged, type SessionCommand, type Se
 import { diffLive } from "../shared/live-patch.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import { sessionPluginError } from "./plugin-errors.ts";
+import { objectIslandId, sessionIslandsSchema } from "../shared/workbench.ts";
 import { SessionWorkbench } from "./workbench.ts";
 import { ContentStore, type ContentLease, type ContentTarget } from "./content-store.ts";
 import { applicationStorage } from "../shared/application.ts";
@@ -651,8 +652,12 @@ export class SessionService {
         const content = this.content.fork(command.contentScopeId, { kind: "resource", sessionId: command.sessionId, resourceKind: command.kind, contractId: command.creation.id });
         if (requestKey) this.creating.set(requestKey, abort);
         try {
+          const linkTo = command.linkToId ? (() => {
+            const target = this.object(command.sessionId, command.linkToId);
+            return { sessionId: command.sessionId, id: target.id, kind: target.kind };
+          })() : undefined;
           const resource = await this.createResource(command.sessionId, command.kind, { ...command.creation, input: command.input }, content,
-            { signal: abort.signal, position: command.position });
+            { signal: abort.signal, position: command.position, linkTo });
           return { kind: "resource.created", sessionId: command.sessionId, objectId: resource.id };
         } catch (error) {
           if (abort.signal.aborted) throw new SessionError("conflict", "The creation was cancelled.");
@@ -755,12 +760,40 @@ export class SessionService {
       const title = resourceTitleSchema.parse(initialization.title).trim();
       this.commit(sessionId, () => {
         this.tree.create(title, sessionId, options.folderId);
-        initialization.initialize(sessionId, token => {
-          const value = prepared.get(token);
-          if (!value) throw new PluginApiError("invalid_argument", "The resource was not prepared in this session creation attempt.");
-          prepared.delete(token);
-          const id = this.workbench.createWith(sessionId, value.kind, value.id, value.input, this.workbench.placement(sessionId, value.kind), value.content);
-          return { sessionId, id, kind: value.kind, title: this.object(sessionId, id).title };
+        initialization.initialize(sessionId, {
+          create: token => {
+            const value = prepared.get(token);
+            if (!value) throw new PluginApiError("invalid_argument", "The resource was not prepared in this session creation attempt.");
+            prepared.delete(token);
+            const id = this.workbench.createWith(sessionId, value.kind, value.id, value.input, this.workbench.placement(sessionId, value.kind), value.content);
+            return { sessionId, id, kind: value.kind, title: this.object(sessionId, id).title };
+          },
+          link: (receiverId, resourceId) => {
+            try {
+              this.workbench.mutate({ type: "link.set", sessionId, receiverId, resourceId, linked: true });
+            } catch (error) {
+              if (error instanceof SessionError) {
+                throw new PluginApiError(error.code === "not_found" ? "not_found" : "invalid_argument", error.message);
+              }
+              throw error;
+            }
+          },
+          setInitialLayout: layout => {
+            const live = new Set(this.tree.workbench(sessionId).objects.map(object => object.id));
+            const seen = new Set<string>();
+            const raw: { id: string; owner: null; size: number | null; view: { kind: "object"; objectId: string } }[] = [];
+            for (const entry of layout.islands) {
+              if (!live.has(entry.objectId)) throw new PluginApiError("invalid_argument", "Initial layout references an unknown session object.");
+              if (seen.has(entry.objectId)) continue;
+              seen.add(entry.objectId);
+              raw.push({ id: objectIslandId(entry.objectId), owner: null, size: entry.size ?? null, view: { kind: "object", objectId: entry.objectId } });
+            }
+            const parsed = sessionIslandsSchema.safeParse(raw);
+            if (!parsed.success) throw new PluginApiError("invalid_argument", "Initial island layout is invalid.");
+            const focusedIslandId = layout.focusedObjectId && seen.has(layout.focusedObjectId) ? objectIslandId(layout.focusedObjectId) : null;
+            const canvasVisible = parsed.data.length === 0 ? true : (layout.canvasVisible ?? true);
+            this.workbench.mutate({ type: "islands.set", sessionId, islands: parsed.data, focusedIslandId, canvasVisible });
+          },
         }, initialContent);
         this.db.prepare("INSERT INTO session_submissions (id, session_id) VALUES (?, ?)").run(key, sessionId);
       }, { workbench: true });
