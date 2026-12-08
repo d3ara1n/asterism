@@ -10,13 +10,14 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { cn } from "@asterism-app/ui/utils";
 
+import { host } from "../../host";
 import { islandsMessages } from "../../messages/islands";
 import { workbenchMessages } from "../../messages/workbench";
 import { useI18n } from "../../shared/i18n";
 import { IslandArrangementItems } from "../../shared/weave/IslandMenu";
 import { batchCloseTargets, closure, closureOf, ownerChain } from "../../shared/weave/model";
 import { mediumWidth, type StripIsland } from "../../shared/weave/Screen";
-import { islandDisplayLabels } from "./island-navigation";
+import { countHiddenIslands, islandDisplayLabels, type NavItemBox } from "./island-navigation";
 
 const navItemSelector = '[data-slot="island-nav-item"]';
 const activeNavItem = (root: HTMLElement) =>
@@ -26,31 +27,68 @@ const labelClipped = (button: HTMLElement) => textClipped(button.querySelector("
 
 /** Width of the edge fade marking islands scrolled out of view in the titlebar strip. */
 const edgeFade = 16;
+/** Flex gap (`gap-0.5`) between the scrolling list and the overflow trigger button. */
+const overflowGap = 2;
+export const canvasToggleShortcut = host.platform === "darwin" ? "⌘\\" : "Ctrl+\\";
+
+/** Horizontal offset of an item relative to the scrolling list, in unscaled layout pixels. */
+function offsetLeftWithin(item: HTMLElement, root: HTMLElement): number {
+  let x = 0;
+  let node: HTMLElement | null = item;
+  while (node && node !== root) {
+    x += node.offsetLeft;
+    const parent = node.offsetParent as HTMLElement | null;
+    if (!parent || (parent !== root && !root.contains(parent))) break;
+    node = parent;
+  }
+  return x;
+}
 
 /**
  * Fades clipped edges of the scrollable island list, maps vertical wheel gestures to horizontal scroll,
- * and reports how many islands are not fully in view.
+ * and reports how many islands are not fully in view using unscaled layout coordinates (immune to FLIP transforms).
  */
-function useHorizontalNav(list: RefObject<HTMLDivElement | null>, onHiddenChange: (count: number) => void) {
+function useHorizontalNav(
+  list: RefObject<HTMLDivElement | null>,
+  overflow: RefObject<HTMLButtonElement | null>,
+  onHiddenChange: (count: number) => void,
+  suspended: boolean,
+  hasOverflow: boolean,
+) {
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
+  const updateRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
     const resize = new ResizeObserver(update);
     function update() {
-      for (const child of element!.children) resize.observe(child);
+      if (suspendedRef.current) return;
+      const items: NavItemBox[] = [];
+      let contentWidth = 0;
+      for (const child of element!.children) {
+        if (!child.matches(navItemSelector)) continue;
+        const item = child as HTMLElement;
+        resize.observe(item);
+        const left = offsetLeftWithin(item, element!);
+        const width = item.offsetWidth;
+        items.push({ left, width });
+        if (left + width > contentWidth) contentWidth = left + width;
+      }
       const start = element!.scrollLeft > 1;
-      const end = element!.scrollLeft + element!.clientWidth < element!.scrollWidth - 1;
+      const end = element!.scrollLeft + element!.clientWidth < contentWidth - 1;
       element!.style.maskImage = start || end
         ? `linear-gradient(to right, ${start ? "transparent" : "#000"}, #000 ${edgeFade}px, #000 calc(100% - ${edgeFade}px), ${end ? "transparent" : "#000"})`
         : "";
-      const view = element!.getBoundingClientRect();
-      let hidden = 0;
-      for (const item of element!.querySelectorAll(navItemSelector)) {
-        const rect = item.getBoundingClientRect();
-        if (rect.left < view.left - 1 || rect.right > view.right + 1) hidden++;
-      }
-      onHiddenChange(hidden);
+      const overflowButtonWidth = overflow.current ? overflow.current.offsetWidth + overflowGap : 0;
+      onHiddenChange(countHiddenIslands({
+        items,
+        scrollLeft: element!.scrollLeft,
+        clientWidth: element!.clientWidth,
+        overflowButtonWidth,
+      }));
     }
+    updateRef.current = update;
     const wheel = (event: WheelEvent) => {
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || element.scrollWidth <= element.clientWidth) return;
       event.preventDefault();
@@ -63,11 +101,15 @@ function useHorizontalNav(list: RefObject<HTMLDivElement | null>, onHiddenChange
     element.addEventListener("scroll", update, { passive: true });
     element.addEventListener("wheel", wheel, { passive: false });
     return () => {
+      updateRef.current = null;
       resize.disconnect(); mutation.disconnect();
       element.removeEventListener("scroll", update);
       element.removeEventListener("wheel", wheel);
     };
-  }, [list, onHiddenChange]);
+  }, [list, overflow, onHiddenChange]);
+  useLayoutEffect(() => {
+    if (!suspended) updateRef.current?.();
+  }, [suspended, hasOverflow]);
 }
 
 const closeReveal = "opacity-0 group-hover/island:opacity-75 group-has-[:focus-visible]/island:opacity-75 [@media(hover:none)_and_(pointer:coarse)]:opacity-75";
@@ -107,11 +149,11 @@ export interface IslandNavigationActions {
 /**
  * Unified island navigation bar for the workbench titlebar: maps 1:1 to the horizontal island strip
  * (collapsible canvas column followed by every open object or plugin island).
- * The canvas stays pinned at the start; island items shrink toward their icons as space runs out, then the list scrolls
- * and a trailing menu lists every island. Clicking an item's body always focuses and reveals that island;
- * the trailing × explicitly closes or hides it. Items reorder by dragging (committed on release) or Alt+Arrow keys,
- * and their context menu offers the island's size, position, and close actions. While a close action is pointed at,
- * every island it would close together is marked.
+ * The canvas stays pinned at the start; island items keep readable widths and scroll horizontally as space runs out,
+ * with a trailing +N menu listing every open island whenever any item overflows the bar.
+ * Clicking an item's body always focuses and reveals that island; the trailing × explicitly closes or hides it.
+ * Items reorder by dragging (committed on release) or Alt+Arrow keys, and their context menu offers the island's size,
+ * position, and close actions. While a close action is pointed at, every island it would close together is marked.
  */
 export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanvas, islands, focusedId, disabled = false, actions }: {
   canvasVisible: boolean;
@@ -124,6 +166,7 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
 }) {
   const i18n = useI18n();
   const list = useRef<HTMLDivElement>(null);
+  const overflow = useRef<HTMLButtonElement>(null);
   const [hidden, setHidden] = useState(0);
   const [closing, setClosing] = useState<ReadonlySet<string> | null>(null);
   const resolved = useMemo<ResolvedIsland[]>(() => {
@@ -166,25 +209,47 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
     return () => window.removeEventListener("keydown", cancel, true);
   }, [dragging]);
 
-  useTravellingIndicator(list, true, activeNavItem);
-  useHorizontalNav(list, setHidden);
+  useEffect(() => { setClosing(null); }, [focusedId, islands]);
+  useEffect(() => {
+    if (!closing) return;
+    const element = list.current;
+    if (!element) return;
+    const clear = () => setClosing(null);
+    let initial = true;
+    const resize = new ResizeObserver(() => {
+      if (initial) { initial = false; return; }
+      clear();
+    });
+    resize.observe(element);
+    element.addEventListener("scroll", clear, { passive: true });
+    return () => {
+      resize.disconnect();
+      element.removeEventListener("scroll", clear);
+    };
+  }, [closing]);
 
+  useTravellingIndicator(list, true, activeNavItem);
+  useHorizontalNav(list, overflow, setHidden, dragging, hidden > 0);
+
+  const focusedIndex = focusedId === null ? -1 : ids.indexOf(focusedId);
   useLayoutEffect(() => {
     const element = list.current;
     const target = element && activeNavItem(element);
     if (!element || !target) return;
-    const left = target.offsetLeft - edgeFade, right = target.offsetLeft + target.offsetWidth + edgeFade;
+    const left = Math.max(0, target.offsetLeft - edgeFade);
+    const right = Math.min(element.scrollWidth, target.offsetLeft + target.offsetWidth + edgeFade);
     const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     if (left < element.scrollLeft) element.scrollTo({ left, behavior });
     else if (right > element.scrollLeft + element.clientWidth) element.scrollTo({ left: right - element.clientWidth, behavior });
-  }, [canvasFocused, focusedId, islands.length]);
+  }, [canvasFocused, focusedId, focusedIndex, islands.length]);
 
   const canvasLabel = i18n.formatMessage(workbenchMessages.canvas);
   const hideCanvasLabel = i18n.formatMessage(workbenchMessages.hideCanvas);
   const showCanvasLabel = i18n.formatMessage(workbenchMessages.showCanvas);
+  const focusedClosing = focusedId !== null && closing?.has(focusedId) === true;
   const preview = (targets: readonly string[] | null) => setClosing(targets && targets.length > 0 ? new Set(targets) : null);
 
-  return <div className="flex h-full min-w-0 items-center gap-0.5 px-1">
+  return <div data-has-islands={islands.length > 0 ? "true" : undefined} className="flex h-full min-w-0 items-center gap-0.5 px-1">
     {/* Pinned outside the scrolling list: the session root stays reachable however many islands are open. */}
     <ActionMenu modal={false}>
       <ActionMenuTarget asChild disabled={disabled}>
@@ -193,9 +258,9 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
             "group/island relative flex h-6.5 shrink-0 items-center rounded-md text-sm font-medium transition-colors duration-(--motion-fast) ease-(--ease-out)",
             canvasFocused ? "bg-selected text-selected-foreground"
               : canvasVisible ? itemTone
-              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+              : "border border-dashed border-border/80 text-muted-foreground hover:border-transparent hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
           )}>
-          <TooltipHint content={canvasVisible ? canvasLabel : showCanvasLabel}>
+          <TooltipHint content={`${canvasVisible ? canvasLabel : showCanvasLabel} (${canvasToggleShortcut})`}>
             <button type="button" disabled={disabled} aria-current={canvasFocused ? "true" : undefined} data-action-menu-primary=""
               aria-label={canvasVisible ? canvasLabel : showCanvasLabel}
               onClick={actions.focusCanvas}
@@ -203,11 +268,11 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
                 "flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50",
                 canvasVisible && canHideCanvas ? "pr-1" : "pr-2",
               )}>
-              <Workflow className={cn("size-3.5 shrink-0", !canvasFocused && "text-muted-foreground")} aria-hidden="true" />
+              <Workflow className={cn("size-3.5 shrink-0", !canvasFocused && "text-muted-foreground", !canvasVisible && "opacity-65")} aria-hidden="true" />
               <span className="toolbar-label truncate">{canvasLabel}</span>
             </button>
           </TooltipHint>
-          {canvasVisible && canHideCanvas && <TooltipHint content={hideCanvasLabel}>
+          {canvasVisible && canHideCanvas && <TooltipHint content={`${hideCanvasLabel} (${canvasToggleShortcut})`}>
             <button type="button" disabled={disabled} aria-label={hideCanvasLabel} onClick={actions.hideCanvas} className={cn(closeButton, "relative mr-1")}>
               <X className={cn("size-3 transition-opacity duration-(--motion-fast) ease-(--ease-out) hover:opacity-100",
                 canvasFocused ? "opacity-75" : closeReveal)} />
@@ -226,15 +291,15 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
 
     <Reorder.Group ref={list} as="div" axis="x" layoutScroll values={order as string[]}
       onReorder={next => { if (dragRef.current) setDrag({ id: dragRef.current.id, order: next }); }}
-      className="group/island-nav relative isolate flex h-full min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      className="group/island-nav relative isolate flex h-full min-w-0 shrink items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <span aria-hidden="true"
         className="pointer-events-none absolute top-0 left-0 -z-10 rounded-md bg-selected group-data-[indicator-ready=true]/island-nav:transition-[translate,width,height,opacity] group-data-[indicator-ready=true]/island-nav:duration-250 group-data-[indicator-ready=true]/island-nav:ease-(--ease-out)"
         style={{
           translate: "var(--indicator-x, 0px) var(--indicator-y, 0px)",
           width: "var(--indicator-width, 0px)",
           height: "var(--indicator-height, 0px)",
-          // The dragged item carries its own fill; the indicator would trail its old slot.
-          opacity: drag ? 0 : "var(--indicator-opacity, 0)",
+          // Hide the selection pill while dragging or while the focused item is previewing a destructive close.
+          opacity: drag || focusedClosing ? 0 : "var(--indicator-opacity, 0)",
         }} />
       {order.map((id, index) => {
         const island = byId.get(id)!;
@@ -252,14 +317,14 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
       })}
     </Reorder.Group>
 
-    {hidden > 0 && <IslandOverflowMenu hidden={hidden} islands={resolved} focusedId={focusedId} disabled={disabled} onFocusIsland={actions.focus} />}
+    {hidden > 0 && <IslandOverflowMenu triggerRef={overflow} hidden={hidden} islands={resolved} focusedId={focusedId} disabled={disabled} onFocusIsland={actions.focus} />}
   </div>;
 }
 
 /**
- * One island in the scrolling list. Inactive items shrink with the list down to their icon; the focused item keeps its label.
- * The close control overlays the trailing edge (fading the label beneath it) so it costs no width, and it is omitted
- * once an item is too narrow to show it beside the icon; middle-click still closes.
+ * One island in the scrolling list. Items keep readable widths rather than collapsing to icon-only stubs,
+ * scrolling directly into the overflow menu once the bar fills. The close control overlays the trailing edge
+ * (fading the label beneath it) so inactive items need no extra horizontal reservation; middle-click still closes.
  */
 function IslandNavItem({ island, index, count, islands, focused, disabled, dragging, closing, actions, onPreview, onDragStart, onDragEnd }: {
   island: ResolvedIsland; index: number; count: number; islands: readonly StripIsland[];
@@ -287,10 +352,10 @@ function IslandNavItem({ island, index, count, islands, focused, disabled, dragg
         onDragStart={onDragStart} onDragEnd={onDragEnd}
         data-slot="island-nav-item" data-state={focused ? "active" : "inactive"}
         className={cn(
-          "group/island relative flex h-6.5 max-w-44 min-w-7.5 items-center rounded-md text-sm font-medium transition-colors duration-(--motion-fast) ease-(--ease-out)",
-          focused ? "shrink-0 text-selected-foreground" : cn("shrink", itemTone),
-          dragging && (focused ? "bg-selected shadow-sm" : "bg-accent text-accent-foreground shadow-sm"),
-          closing && "bg-destructive/10 text-destructive hover:bg-destructive/10 hover:text-destructive dark:bg-destructive/20 dark:hover:bg-destructive/20",
+          "group/island relative flex h-6.5 max-w-44 min-w-12 shrink-0 items-center rounded-md text-sm font-medium transition-colors duration-(--motion-fast) ease-(--ease-out)",
+          focused ? "text-selected-foreground" : itemTone,
+          dragging && cn("z-10 shadow-sm", focused ? "bg-selected" : "bg-accent text-accent-foreground"),
+          closing && "bg-destructive-surface text-destructive hover:bg-destructive-surface hover:text-destructive",
         )}>
         <TooltipHint content={tooltip} showWhen={alwaysShowTooltip ? undefined : labelClipped}>
           <button type="button" disabled={disabled} aria-current={focused ? "true" : undefined} data-action-menu-primary=""
@@ -317,16 +382,17 @@ function IslandNavItem({ island, index, count, islands, focused, disabled, dragg
             {dirty && <span className="sr-only">{i18n.text(islandsMessages.unsaved)}</span>}
           </button>
         </TooltipHint>
-        {/* Sized to the item and out of flow, so querying its width never feeds back into the item's own size. */}
-        <span className="pointer-events-none absolute inset-0 @container">
-          <button type="button" disabled={disabled} aria-label={closeLabel} onClick={() => actions.close(id)}
+        <span className="pointer-events-none absolute inset-0">
+          <button type="button" disabled={disabled} aria-label={closeLabel}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={() => actions.close(id)}
             onPointerEnter={previewClose} onPointerLeave={clearPreview} onFocus={previewClose} onBlur={clearPreview}
-            className={cn(closeButton, "pointer-events-auto absolute top-1/2 right-1 -translate-y-1/2", !focused && "@max-[2.75rem]:hidden")}>
+            className={cn(closeButton, "pointer-events-auto absolute top-1/2 right-1 -translate-y-1/2")}>
             <X className={cn("size-3 transition-opacity duration-(--motion-fast) ease-(--ease-out) hover:opacity-100",
               dirty || !focused ? closeReveal : "opacity-75")} />
           </button>
           {dirty && <span aria-hidden="true"
-            className="absolute top-1/2 right-2.25 size-1.5 -translate-y-1/2 rounded-full bg-current transition-opacity duration-(--motion-fast) ease-(--ease-out) @min-[2.75rem]:group-hover/island:opacity-0 @min-[2.75rem]:group-has-[:focus-visible]/island:opacity-0 @max-[2.75rem]:top-1 @max-[2.75rem]:right-1 @max-[2.75rem]:translate-y-0" />}
+            className="absolute top-1/2 right-2.25 size-1.5 -translate-y-1/2 rounded-full bg-current transition-opacity duration-(--motion-fast) ease-(--ease-out) group-hover/island:opacity-0 group-has-[:focus-visible]/island:opacity-0" />}
         </span>
       </Reorder.Item>
     </ActionMenuTarget>
@@ -353,7 +419,8 @@ function IslandNavItem({ island, index, count, islands, focused, disabled, dragg
 }
 
 /** Searchable list of every open island, offered while some are scrolled out of the titlebar. */
-function IslandOverflowMenu({ hidden, islands, focusedId, disabled, onFocusIsland }: {
+function IslandOverflowMenu({ triggerRef, hidden, islands, focusedId, disabled, onFocusIsland }: {
+  triggerRef: RefObject<HTMLButtonElement | null>;
   hidden: number; islands: readonly ResolvedIsland[]; focusedId: string | null; disabled: boolean; onFocusIsland(id: string): void;
 }) {
   const i18n = useI18n();
@@ -362,8 +429,8 @@ function IslandOverflowMenu({ hidden, islands, focusedId, disabled, onFocusIslan
   return <Popover open={open} onOpenChange={setOpen}>
     <TooltipHint content={label}>
       <PopoverTrigger asChild>
-        <button type="button" disabled={disabled} aria-label={label}
-          className="flex h-6.5 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-1.5 text-xs font-medium text-muted-foreground tabular-nums outline-none transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50 aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:hover:bg-accent/50 dark:aria-expanded:bg-accent/50">
+        <button ref={triggerRef} type="button" disabled={disabled} aria-label={label}
+          className="flex h-6.5 flex-none items-center gap-0.5 rounded-md pr-1 pl-1.5 text-xs font-medium text-muted-foreground tabular-nums outline-none transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50 aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:hover:bg-accent/50 dark:aria-expanded:bg-accent/50">
           +{i18n.formatNumber(hidden)}<ChevronDown className="size-3" aria-hidden="true" />
         </button>
       </PopoverTrigger>

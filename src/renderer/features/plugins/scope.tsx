@@ -126,7 +126,26 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const opened = useRef(new Set<string>());
   const owned = page ? opened.current : undefined;
   const adapter = useMemo(() => pluginIsland(island, pluginId, undefined, owned), [island, pluginId, owned]);
-  const navigation = useMemo<RendererResourceNavigation>(() => ({
+  const navigation = useMemo<RendererResourceNavigation>(() => {
+    const locateResource = async (target: { sessionId: string; id: string }, focus?: boolean): Promise<boolean> => {
+      try {
+        const read = await readResource(target);
+        if (!read.ok) { operationSucceeded(read); return false; }
+        if (!read.resource) { toast.error(i18n.text(objectsMessages.resourceMissing)); return false; }
+        // The current workbench at handling time; a workbench showing another session cannot frame this card.
+        const workbench = workbenches?.get();
+        if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
+        if (focus === false) workbench.islands.openObject(target.id, null, { focus: false });
+        else if (workbench.islands.canvasVisible) await workbench.canvas.locateObjects([target.id], { select: true });
+        else workbench.islands.openObject(target.id, null);
+        return true;
+      } catch (error) {
+        console.error("Resource could not be located.", error);
+        toast.error(i18n.text(failureDisplay(error, objectsMessages.resourceOpenFailed)));
+        return false;
+      }
+    };
+    return {
     async resolve(target) {
       const read = await readResource(target);
       if (!read.ok) throw Object.assign(new Error(read.error.message), read.error);
@@ -161,7 +180,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
       } }));
     },
     async open(target, location, options): Promise<boolean> {
-      if (location === "") return navigation.locate(target);
+      if (location === "") return locateResource(target, options?.focus);
       try {
         const read = await readResource(target);
         if (!read.ok) { operationSucceeded(read); return false; }
@@ -177,24 +196,9 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         return false;
       }
     },
-    async locate(target) {
-      try {
-        const read = await readResource(target);
-        if (!read.ok) { operationSucceeded(read); return false; }
-        if (!read.resource) { toast.error(i18n.text(objectsMessages.resourceMissing)); return false; }
-        // The current workbench at handling time; a workbench showing another session cannot frame this card.
-        const workbench = workbenches?.get();
-        if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
-        if (workbench.islands.canvasVisible) await workbench.canvas.locateObjects([target.id], { select: true });
-        else workbench.islands.openObject(target.id, null);
-        return true;
-      } catch (error) {
-        console.error("Resource could not be located.", error);
-        toast.error(i18n.text(failureDisplay(error, objectsMessages.resourceOpenFailed)));
-        return false;
-      }
-    },
-  }), [island, registry, calls, application, i18n, owned, workbenches]);
+    locate(target) { return locateResource(target); },
+    };
+  }, [island, registry, calls, application, i18n, owned, workbenches]);
   useEffect(() => {
     if (!owned) return;
     // Home and the workbench share a host island and overlap during page transitions.

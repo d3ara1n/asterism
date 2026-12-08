@@ -51,6 +51,7 @@ function IslandContent({ objectId }: { objectId: string }) {
 function IslandObject({ object }: { object: WorkbenchObject }) {
   const i18n = useI18n();
   const island = useIsland();
+  const { islands } = useWorkbench();
   const content = useObjectView(object);
   useEffect(() => {
     island.setMeta({ label: object.title, icon: content.icon });
@@ -58,7 +59,7 @@ function IslandObject({ object }: { object: WorkbenchObject }) {
   return <IslandMenu>{(menuTrigger, renderHeader) => <ObjectSurface renderHeader={renderHeader} icon={content.icon} kind={content.kind} title={object.title} header={content.header} panels={content.panels}
     controls={<>
       {menuTrigger}
-      <IconButton label={i18n.text(objectsMessages.returnToCard)} onClick={() => { void island.close(); }}>
+      <IconButton label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)} onClick={() => { void island.close(); }}>
         <PanelLeftClose />
       </IconButton>
     </>}>

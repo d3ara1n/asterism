@@ -311,7 +311,7 @@ function ContinueAction({ controller, nodeId, createdAt, directory }: { controll
   const unsettled = progress.timelineBusy || progress.busyObjectIds.length > 0;
   const wait = i18n.formatMessage(historyMessages.waitForResources, { names: progress.busyObjectIds.map(id => resources?.get(id)?.title ?? i18n.formatMessage(historyMessages.unknownResource)).join(", ") });
   const disabled = saving || unsettled || state.navigating || state.status !== "ready" || (target !== null && leaving.status !== "ready") || warnings.status === "loading";
-  return <><TooltipHint content={unsettled ? wait : i18n.formatMessage(historyMessages.continueFromHere)}><Button size="xs" disabled={nodeId === snapshot.cursor || disabled} onClick={() => setTarget({ id: nodeId, createdAt })}><GitBranch />{i18n.formatMessage(historyMessages.continueFromHere)}</Button></TooltipHint>
+  return <><TooltipHint content={unsettled ? wait : i18n.formatMessage(historyMessages.continueFromHere)}><Button size="sm" disabled={nodeId === snapshot.cursor || disabled} onClick={() => setTarget({ id: nodeId, createdAt })}><GitBranch />{i18n.formatMessage(historyMessages.continueFromHere)}</Button></TooltipHint>
     <AlertDialog open={target !== null} onOpenChange={open => { if (!open && !saving) setTarget(null); }}><AlertDialogContent className="flex flex-col overflow-hidden">
       <AlertDialogHeader className="shrink-0"><AlertDialogTitle>{i18n.formatMessage(historyMessages.continueTitle)}</AlertDialogTitle><AlertDialogDescription>{i18n.formatMessage(historyMessages.continueDescription)}</AlertDialogDescription></AlertDialogHeader>
       <ScrollArea className="flex flex-col" contentClassName="flex flex-col gap-2 p-1 pr-3"

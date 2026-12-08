@@ -153,10 +153,10 @@ export function AgentReferences({ children }: { children: ReactNode }) {
   const navigation = useRendererResourceNavigation();
   const value = useMemo<ReferenceAgents>(() => ({
     Card: AgentCallingCard,
-    async open(sessionId, name, origin) {
+    async open(sessionId, name, origin, options) {
       const profiles = await calls.invoke(ReadAgentProfiles, { sessionId, name }, {});
       if (profiles.length === 1) {
-        await navigation.open({ sessionId, id: profiles[0]!.id }, "", { origin });
+        await navigation.open({ sessionId, id: profiles[0]!.id }, "", { origin, focus: options?.focus });
       }
     },
   }), [calls, navigation]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchCloseTargets, bindIsland, closure, closureOf, focusAfterClose, follow, layout, moveIsland, openIsland, reorderIsland, restoreIslands, type IslandSlot } from "./model";
+import { batchCloseTargets, bindIsland, closure, closureOf, focusAfterClose, follow, layout, openIsland, reorderIsland, restoreIslands, type IslandSlot } from "./model";
 
 // Expected values come from the weave contract: when everything fits, distribute by grow without translation; otherwise fall back to min and overflow; during overflow, keep visible islands still and align out-of-bounds islands to the edge.
 const slot = (id: string, min: number, grow = 0, max?: number): IslandSlot => ({ id, width: { min, grow, ...(max ? { max } : {}) } });
@@ -85,12 +85,6 @@ describe("ordinary islands", () => {
   it("checks descendants before their owners when closing the whole screen, including detached branches", () => {
     const islands = [island("leaf", "editor"), island("editor", "root"), island("detached", null), island("detail", "detached")];
     expect(closure(islands)).toEqual(["detail", "detached", "leaf", "editor"]);
-  });
-  it("swaps only with an ordinary neighbor", () => {
-    const islands = [island("a"), island("b"), island("c")];
-    expect(moveIsland(islands, "b", -1).map(item => item.id)).toEqual(["b", "a", "c"]);
-    expect(moveIsland(islands, "c", 1)).toBe(islands);
-    expect(moveIsland(islands, "a", -1)).toBe(islands);
   });
   it("moves focus from a removed island to the nearest survivor, preferring the left", () => {
     const order = ["root", "a", "b", "c"];

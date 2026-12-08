@@ -5,6 +5,7 @@ import { Crosshair, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { cubicBezier } from "motion";
 import { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
+import { clientUuid } from "../../../shared/client-uuid.ts";
 import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot } from "../../../shared/workbench";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
@@ -13,6 +14,7 @@ import { RendererCatalogProvider } from "../../modules/object-context";
 import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
 import { operationSucceeded } from "../../shared/toast";
+import { openIsland } from "../../shared/weave/model";
 import { useIsland, useIslandStrip } from "../../shared/weave/Screen";
 import { easeOut, fastDuration } from "../../shared/weave/motion";
 import { useAppearance, useScheme } from "../appearance/state";
@@ -57,28 +59,61 @@ type Props = WorkbenchEnvironment & DropHandlers & {
 };
 type Run = (command: WorkbenchOperation) => Promise<boolean>;
 type WorkbenchEdge = Edge<ConnectionEdge["data"]>;
+type PendingLocate =
+  | { kind: "created"; objectId: string; resolve: () => void }
+  | { kind: "objects"; ids: readonly string[]; options?: { select?: boolean }; resolve: () => void };
 
 /** Workbench root island: projects peer objects and relationships; agent conversation is only the agent object's card content. */
 export function Workbench({ ref, controller, session, ready, run, onHome, store, dropStatus, onDropItems, overview, active }: Props) {
   const i18n = useI18n();
   const registry = useModuleViews();
   const canvasRef = useRef<WorkbenchCanvas>(null);
+  const pendingLocate = useRef<PendingLocate | null>(null);
   // Newly opened object islands belong to the canvas; template-restored islands can be ownerless.
   const island = useIsland();
   const strip = useIslandStrip();
+  const ensureCanvasFocused = useCallback(() => {
+    strip.focus(island.id);
+    const current = strip.getSnapshot();
+    if (!current.rootVisible) strip.set({ rootVisible: true, focus: island.id, reveal: current.reveal + 1 });
+  }, [strip, island]);
   const canvas = useMemo<WorkbenchCanvas>(() => ({
     findPlacement: options => canvasRef.current?.findPlacement(options) ?? null,
-    locateCreatedObject: async objectId => { await canvasRef.current?.locateCreatedObject(objectId); },
-    locateObjects: async (ids, options) => {
-      strip.focus(island.id);
-      await canvasRef.current?.locateObjects(ids, options);
+    locateCreatedObject: objectId => {
+      ensureCanvasFocused();
+      if (canvasRef.current) return canvasRef.current.locateCreatedObject(objectId);
+      return new Promise<void>(resolve => {
+        pendingLocate.current?.resolve();
+        pendingLocate.current = { kind: "created", objectId, resolve };
+      });
+    },
+    locateObjects: (ids, options) => {
+      ensureCanvasFocused();
+      if (canvasRef.current) return canvasRef.current.locateObjects(ids, options);
+      return new Promise<void>(resolve => {
+        pendingLocate.current?.resolve();
+        pendingLocate.current = { kind: "objects", ids, options, resolve };
+      });
     },
     arrange: async () => { await canvasRef.current?.arrange(); },
-  }), [strip, island]);
+  }), [ensureCanvasFocused]);
   const stripState = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
   const canvasVisible = stripState.scope === session.id
     ? (stripState.rootVisible || stripState.islands.length === 0)
     : (session.canvasVisible || session.islands.length === 0);
+  useEffect(() => {
+    if (!canvasVisible || !canvasRef.current || !pendingLocate.current) return;
+    const request = pendingLocate.current;
+    pendingLocate.current = null;
+    const runLocate = request.kind === "created"
+      ? canvasRef.current.locateCreatedObject(request.objectId)
+      : canvasRef.current.locateObjects(request.ids, request.options);
+    void runLocate.finally(request.resolve);
+  }, [canvasVisible]);
+  useEffect(() => () => {
+    pendingLocate.current?.resolve();
+    pendingLocate.current = null;
+  }, []);
   const openObjectIds = useMemo(() => {
     if (stripState.scope !== session.id) return "";
     const ids: string[] = [];
@@ -93,12 +128,21 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   const islands = useMemo<WorkbenchIslands>(() => ({
     canvasVisible,
     openObjects,
-    openObject: (objectId, origin) => {
+    openObject: (objectId, origin, options) => {
       const { session } = latest.current;
       const object = session.objects.find(item => item.id === objectId);
-      if (object) void island.open(objectIslandSpec({
+      if (!object) return;
+      const spec = objectIslandSpec({
         store, sessionId: session.id, object, icon: registry.resource(object.kind).icon, origin, onHome: () => latest.current.onHome(),
-      }));
+      });
+      if (options?.hideCanvas) {
+        const current = strip.getSnapshot();
+        const { key, ...content } = spec;
+        const next = openIsland(current.islands, { id: clientUuid(), key, owner: island.id, size: null, spec: content });
+        strip.set({ islands: next.islands, focus: next.island.id, rootVisible: false, reveal: current.reveal + 1 });
+        return;
+      }
+      void island.open(spec, options?.focus === false ? { focus: false } : undefined);
     },
     closeObject: objectId => { void strip.closeByKey(objectIslandId(objectId)); },
     setCanvasVisible: visible => {

@@ -3,7 +3,11 @@ import { motion, AnimatePresence } from "motion/react";
 import { DropdownMenuItem, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuShortcut } from "@asterism-app/ui/ui/dropdown-menu";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
+import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
+
+import { host } from "../host";
 
 
 import { WorkbenchSurface } from "../features/workbench/WorkbenchSurface";
@@ -11,7 +15,7 @@ import { WorkbenchFeedback } from "../features/workbench/WorkbenchFeedback";
 import { workbenchPhase } from "../features/workbench/feedback";
 import { Workbench, type WorkbenchHandle } from "../features/workbench/Workbench";
 import { IslandNavigationBar, type IslandNavigationActions } from "../features/workbench/IslandNavigationBar";
-import { LayoutMenu } from "../features/workbench/LayoutMenu";
+import { LayoutMenu, toolbarLabelHidden } from "../features/workbench/LayoutMenu";
 import { WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
 import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
 import { AccessPanel } from "../features/workbench/AccessPanel";
@@ -55,7 +59,7 @@ import { objectsMessages } from "../messages/objects";
 import { settingsMessages } from "../messages/settings";
 import { useI18n } from "../shared/i18n";
 import type { WorkbenchOperation } from "../features/session/controller";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
 import type { ApplicationController } from "./controller";
 import { useDesktopWindow } from "./window-state";
@@ -78,6 +82,23 @@ type PageId = "settings" | "main";
 type PanelKind = "objects" | "history" | "access";
 const idleSubscribe = () => () => {};
 const noSession = () => null;
+const mac = host.platform === "darwin";
+
+/** Panel toggle inside the titlebar: reveals a tooltip only when narrow layout hides its text label, preserving ToggleGroup's data-state. */
+function TitlebarPanelToggle({ value, label, tooltip = label, icon, onClick }: {
+  value: PanelKind; label: string; tooltip?: string; icon: ReactNode; onClick(event: MouseEvent<HTMLButtonElement>): void;
+}) {
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  return <Tooltip open={open} onOpenChange={next => setOpen(next && trigger.current !== null && toolbarLabelHidden(trigger.current))}>
+    <ToggleGroupItem asChild value={value} onClick={onClick} aria-label={tooltip}>
+      <TooltipTrigger ref={trigger}>
+        {icon}<span className="toolbar-label">{label}</span>
+      </TooltipTrigger>
+    </ToggleGroupItem>
+    <TooltipContent>{tooltip}</TooltipContent>
+  </Tooltip>;
+}
 
 export function App({ controller, mainViews }: { controller: ApplicationController; mainViews: readonly RegisteredMainView[] }) {
   const i18n = useI18n();
@@ -267,15 +288,14 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       return;
     }
     const primary = liveObjects.find(object => object.receivesLinks) ?? liveObjects[0];
-    if (primary) {
-      workbenchStore.get()?.islands.openObject(primary.id, null);
-      mainStrip.set({ rootVisible: false });
-    }
+    if (primary) workbenchStore.get()?.islands.openObject(primary.id, null, { hideCanvas: true });
   }, [session, writable, canvasShown, mainStrip, liveObjects, workbenchStore]);
   useEffect(() => {
     if (inSettings || !session || !writable) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== "\\") return;
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!modifier || event.altKey || event.shiftKey || event.key !== "\\") return;
       event.preventDefault();
       toggleCanvas();
     };
@@ -365,9 +385,9 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     disabled={!writable}
     actions={islandActions} /> : undefined;
   const actions = session ? <>
-    <DropdownMenu modal={false}><DropdownMenuTrigger asChild>
+    <DropdownMenu modal={false}><TooltipHint content={i18n.formatMessage(appMessages.addToWorkbench)} showWhen={toolbarLabelHidden}><DropdownMenuTrigger asChild>
       <Button variant="ghost" size="sm" disabled={!writable} aria-label={i18n.formatMessage(appMessages.addToWorkbench)}><Plus /><span className="toolbar-label">{i18n.formatMessage(appMessages.add)}</span><ChevronDown className="text-muted-foreground" /></Button>
-    </DropdownMenuTrigger><DropdownMenuContent align="end">
+    </DropdownMenuTrigger></TooltipHint><DropdownMenuContent align="end">
       {agentItems.length > 0 && <><DropdownMenuLabel>{i18n.formatMessage(appMessages.agents)}</DropdownMenuLabel>{agentItems}</>}
       {agentItems.length > 0 && resourceItems.length > 0 && <DropdownMenuSeparator />}
       {resourceItems.length > 0 && <><DropdownMenuLabel>{i18n.formatMessage(appMessages.resources)}</DropdownMenuLabel>{resourceItems}</>}
@@ -376,9 +396,9 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       disabled={!writable || !session.objects.some(object => !session.views.find(view => view.objectId === object.id)?.hidden)} />}
     {/* The panels are mutually exclusive views of the session, so one selection travels between them; selecting the open one closes it. */}
     <ToggleGroup type="single" variant="segmented" value={panel?.kind ?? ""} aria-label={i18n.formatMessage(workbenchMessages.panels)} className="titlebar-panels">
-      <ToggleGroupItem value="access" onClick={event => togglePanel("access", event.currentTarget)} aria-label={i18n.formatMessage(accessMessages.accessLabel)}><KeyRound /><span className="toolbar-label">{i18n.formatMessage(accessMessages.access)}</span></ToggleGroupItem>
-      <ToggleGroupItem value="objects" onClick={event => togglePanel("objects", event.currentTarget)} aria-label={i18n.formatMessage(objectsMessages.objects)}><ListTree /><span className="toolbar-label">{i18n.formatMessage(objectsMessages.objects)}</span></ToggleGroupItem>
-      <ToggleGroupItem value="history" onClick={event => togglePanel("history", event.currentTarget)} aria-label={i18n.formatMessage(historyMessages.history)}><History /><span className="toolbar-label">{i18n.formatMessage(historyMessages.history)}</span></ToggleGroupItem>
+      <TitlebarPanelToggle value="access" label={i18n.formatMessage(accessMessages.access)} tooltip={i18n.formatMessage(accessMessages.accessLabel)} icon={<KeyRound />} onClick={event => togglePanel("access", event.currentTarget)} />
+      <TitlebarPanelToggle value="objects" label={i18n.formatMessage(objectsMessages.objects)} icon={<ListTree />} onClick={event => togglePanel("objects", event.currentTarget)} />
+      <TitlebarPanelToggle value="history" label={i18n.formatMessage(historyMessages.history)} icon={<History />} onClick={event => togglePanel("history", event.currentTarget)} />
     </ToggleGroup>
   </> : view.kind === "dashboard" ? <Suspense fallback={null}><DashboardActions model={dashboard} /></Suspense> : undefined;
 

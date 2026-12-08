@@ -15,6 +15,7 @@ import type { ToolRegistry } from "../tools/registry.ts";
 import { foldWorkbench } from "../session/fold.ts";
 import type { ModelAdapter, ModelInput } from "../model/contract.ts";
 import { SubmitAgentInput, StartAgentSession, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution } from "@asterism-app/builtin-api/contracts";
+import { AttachAgentDirectories } from "../../packages/builtin/src/agent/data.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { flat } from "../session/test-nodes.ts";
 import { applySessionNodes } from "../shared/session-timeline.ts";
@@ -922,10 +923,14 @@ describe("Host implementation of the workbench SDK", () => {
     });
   });
 
-  it("assembles resources, links, and focused workspace layout atomically from Home without requiring an initial message", async () => {
+  it("assembles resources and links atomically from Home, landing on canvas without an initial message and on the Agent island with one", async () => {
     const projectDir = mkdtempSync(join(tmpdir(), "asterism-home-assembly-"));
     try {
-      const { service } = open([]);
+      const { service } = open([], () => ({
+        format: () => "test", validate() {},
+        prepare: () => ({ async *stream() { yield { type: "finish" as const, reason: "stop" as const, usage: null }; } }),
+      }));
+      const target = await configureModel(service);
       const before = service.sessions.tree.list();
       // A missing directory fails during preparation without leaving an empty session behind.
       await expect(service.sessions.calls.invoke(StartAgentSession.id, {
@@ -959,14 +964,66 @@ describe("Host implementation of the workbench SDK", () => {
         { receiverId: pool!.id, resourceId: web!.id },
         { receiverId: pool!.id, resourceId: mcp!.id },
       ]));
-      expect(view.workbench.canvasVisible).toBe(false);
-      expect(view.workbench.focusedIslandId).toBe(`object:${agent!.id}`);
-      expect(view.workbench.islands).toEqual([
-        { id: `object:${agent!.id}`, owner: null, size: null, view: { kind: "object", objectId: agent!.id } },
-      ]);
+      expect(view.workbench.canvasVisible).toBe(true);
+      expect(view.workbench.focusedIslandId).toBeNull();
+      expect(view.workbench.islands).toEqual([]);
       expect(service.sessions.tree.nodes(sessionId).some(node => node.contract === AgentInputMessage.id)).toBe(false);
+
+      const focused = await service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
+        parts: [{ kind: "text", text: "Start focused" }],
+        resources: { directories: [projectDir] },
+        folderId: null,
+      }, {}, null) as { sessionId: string };
+      const focusedView = service.sessions.current(focused.sessionId);
+      const focusedAgent = focusedView.workbench.objects.find(object => object.kind === "asterism.builtin/agent")!;
+      expect(focusedView.workbench.canvasVisible).toBe(false);
+      expect(focusedView.workbench.focusedIslandId).toBe(`object:${focusedAgent.id}`);
+      expect(focusedView.workbench.islands).toEqual([
+        { id: `object:${focusedAgent.id}`, owner: null, size: null, view: { kind: "object", objectId: focusedAgent.id } },
+      ]);
+      await vi.waitFor(() => expect(service.sessions.running).toBe(false));
     } finally {
       rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it("attaches directories to an Agent by deduplicating paths, reusing existing directories, and reporting already-linked ones", async () => {
+    const dirA = mkdtempSync(join(tmpdir(), "asterism-attach-a-"));
+    const dirB = mkdtempSync(join(tmpdir(), "asterism-attach-b-"));
+    try {
+      const { service } = open([]);
+      const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: null, thinking: null },
+        folderId: null,
+      }, {}, null) as { sessionId: string };
+      const agent = service.sessions.current(sessionId).workbench.objects.find(object => object.kind === "asterism.builtin/agent")!;
+      const agentRef = { sessionId, id: agent.id, kind: agent.kind };
+
+      // Duplicate paths in a single call create and link one directory resource.
+      expect(await service.sessions.calls.invoke(AttachAgentDirectories.id, { paths: [dirA, dirA] }, { object: agentRef }, null))
+        .toEqual({ created: 1, linked: 1, alreadyLinked: 0 });
+      // Repeating an already-linked directory counts it as alreadyLinked while creating and linking a new one.
+      expect(await service.sessions.calls.invoke(AttachAgentDirectories.id, { paths: [dirA, dirB] }, { object: agentRef }, null))
+        .toEqual({ created: 1, linked: 1, alreadyLinked: 1 });
+
+      const afterAttach = service.sessions.current(sessionId).workbench;
+      const dirs = afterAttach.objects.filter(object => object.kind === "asterism.builtin/directory");
+      expect(dirs).toHaveLength(2);
+      expect(afterAttach.links).toEqual(expect.arrayContaining(dirs.map(dir => ({ receiverId: agent.id, resourceId: dir.id }))));
+
+      // Unlinking an existing directory and re-attaching it reuses the existing resource without creating a duplicate.
+      await service.sessions.execute({ type: "link.set", sessionId, receiverId: agent.id, resourceId: dirs[1]!.id, linked: false });
+      expect(await service.sessions.calls.invoke(AttachAgentDirectories.id, { paths: [dirB] }, { object: agentRef }, null))
+        .toEqual({ created: 0, linked: 1, alreadyLinked: 0 });
+      const finalWorkbench = service.sessions.current(sessionId).workbench;
+      expect(finalWorkbench.objects.filter(object => object.kind === "asterism.builtin/directory")).toHaveLength(2);
+      expect(finalWorkbench.links).toContainEqual({ receiverId: agent.id, resourceId: dirs[1]!.id });
+    } finally {
+      rmSync(dirA, { recursive: true, force: true });
+      rmSync(dirB, { recursive: true, force: true });
     }
   });
 

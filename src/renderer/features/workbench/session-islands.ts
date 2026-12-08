@@ -61,7 +61,7 @@ export function useSessionIslands({ session, run, store, onHome }: {
         let spec: IslandSpec | null = null;
         if (entry.view.kind === "object") {
           const objectId = entry.view.objectId;
-          const object = session.objects.find(item => item.id === objectId);
+          const object = session.objects.find(item => item.id === objectId && !item.retiring);
           spec = object ? objectIslandSpec({ store, sessionId, object, icon: registry.resource(object.kind).icon, origin: null, onHome: () => latest.current.onHome() }) : null;
         } else {
           const resourceId = entry.view.resourceId;

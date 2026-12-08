@@ -32,7 +32,7 @@ export function ListRow({ title, description, descriptionLines = 1, details, med
   descriptionLines?: 1 | 2;
   /** Opening shows the item in another island; a chevron marks the primary control. */ opens?: boolean;
   /** Additional information below the description. */ details?: ReactNode;
-  selected?: boolean; disabled?: boolean; inactive?: boolean; onOpen: (origin: HTMLElement) => void;
+  selected?: boolean; disabled?: boolean; inactive?: boolean; onOpen: (origin: HTMLElement, event: React.MouseEvent<HTMLButtonElement>) => void;
   className?: string; contentClassName?: string;
   variant?: "default" | "navigation";
   buttonProps?: Omit<ComponentProps<"button">, "children" | "onClick" | "disabled">;
@@ -50,7 +50,7 @@ export function ListRow({ title, description, descriptionLines = 1, details, med
       <button type="button" data-slot="list-row-open" disabled={disabled} aria-current={selected || undefined}
         aria-labelledby={buttonProps?.["aria-label"] === undefined ? titleId : undefined} {...buttonProps} aria-describedby={describedBy}
         className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-(--list-row-gap) self-stretch rounded-[inherit] px-(--list-row-x) py-(--list-row-y) text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50", leadingActions && "ps-(--list-row-gap)", buttonProps?.className)}
-        onClick={event => onOpen(event.currentTarget)}>
+        onClick={event => onOpen(event.currentTarget, event)}>
         {media && <span data-slot="item-media" className={cn("flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
           description && "mt-0.5 self-start", mediaVariant === "icon" && "size-8 rounded-sm border bg-muted [&_svg:not([class*='size-'])]:size-4")}>{media}</span>}
         <span data-slot="item-content" className={cn("flex min-w-0 flex-1 flex-col gap-1", contentClassName)}>

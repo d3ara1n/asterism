@@ -17,7 +17,7 @@ export interface WorkbenchIslands {
   readonly canvasVisible: boolean;
   /** Object IDs currently open in object islands for this session. */
   readonly openObjects: ReadonlySet<string>;
-  openObject(objectId: string, origin: HTMLElement | null): void;
+  openObject(objectId: string, origin: HTMLElement | null, options?: { hideCanvas?: boolean; focus?: boolean }): void;
   closeObject(objectId: string): void;
   setCanvasVisible(visible: boolean): void;
 }

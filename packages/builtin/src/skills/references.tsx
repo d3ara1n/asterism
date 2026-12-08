@@ -67,10 +67,10 @@ function SkillReferenceDetails({ skill }: { skill: SkillEntry }) {
   </div>;
 }
 
-function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement, receiver?: ResourceRef) {
+function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement, receiver?: ResourceRef, focus?: boolean) {
   const file = path ?? "SKILL.md";
   return island.open({ key: `skill:${receiver?.id ?? ""}:${name}:${file}`, label: file, size: "content", origin,
-    render: () => <SkillReferences receiver={receiver}><SkillFile name={name} path={file} receiver={receiver} /></SkillReferences> });
+    render: () => <SkillReferences receiver={receiver}><SkillFile name={name} path={file} receiver={receiver} /></SkillReferences> }, { focus });
 }
 
 /**
@@ -85,7 +85,7 @@ export function SkillReferences({ receiver, children }: { receiver?: ResourceRef
   const scope = useMemo<ResourceRef | undefined>(() => sessionId && id && kind ? { sessionId, id, kind } : undefined, [sessionId, id, kind]);
   const value = useMemo<ReferenceSkills>(() => ({
     Card: ({ name, path }) => <SkillCard name={name} path={path} receiver={scope} />,
-    open: (name, path, origin) => openSkillFile(island, name, path, origin, scope),
+    open: (name, path, origin, options) => openSkillFile(island, name, path, origin, scope, options?.focus),
   }), [island, scope]);
   return <ReferenceSkillsProvider value={value}><AgentReferences>{children}</AgentReferences></ReferenceSkillsProvider>;
 }

@@ -1,5 +1,4 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@asterism-app/ui/ui/tooltip";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AnimatePresence } from "motion/react";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
@@ -8,6 +7,7 @@ import { CircleSlash, Send, Square } from "lucide-react";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
 import { cn } from "@asterism-app/ui/utils";
 import { Button } from "@asterism-app/ui/ui/button";
+import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Alert, AlertDescription, AlertTitle } from "@asterism-app/ui/ui/alert";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
 import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@asterism-app/ui/ui/popover";
@@ -107,13 +107,9 @@ function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: bool
       summary={<>{name !== undefined && <span className="font-mono">{id}</span>}{name !== undefined && task && " · "}{task?.input.role}</>}
       status={task ? { tone: stateTones[stateOf(task.status)], label: i18n.formatMessage(messages.state, { state: stateOf(task.status) }) } : undefined}
       actions={working && <Popover open={confirming} onOpenChange={setConfirming}>
-        <Tooltip>
-          <PopoverTrigger asChild><TooltipTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={i18n.text(messages.cancel)}
-              disabled={blocked}><Square /></Button>
-          </TooltipTrigger></PopoverTrigger>
-          <TooltipContent>{i18n.text(messages.cancel)}</TooltipContent>
-        </Tooltip>
+        <IconButton label={i18n.text(messages.cancel)} disabled={blocked} asChild>
+          <PopoverTrigger><Square /></PopoverTrigger>
+        </IconButton>
         <PopoverContent align="end" className="flex w-64 flex-col gap-3 p-3 text-sm">
           <PopoverDescription>{i18n.text(messages.cancelConfirm)}</PopoverDescription>
           <div className="flex justify-end gap-2">

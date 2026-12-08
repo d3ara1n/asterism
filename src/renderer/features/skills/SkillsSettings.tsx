@@ -166,16 +166,18 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
   const { catalog, failed, retry } = useSkillCatalog();
   const group = catalog?.find(item => item.id === source);
   const skill = group?.skills.find(item => item.name === name);
-  const [instructions, setInstructions] = useState<{ text: string } | { error: UiText } | null>(null);
+  const [instructions, setInstructions] = useState<{ key: string; value: { text: string } | { error: UiText } } | null>(null);
+  const currentKey = skill ? skillKey(skill.source.id, skill.name) : null;
   useEffect(() => {
-    if (!skill) return;
+    if (!skill || !currentKey) return;
     const controller = new AbortController();
-    setInstructions(null);
+    setInstructions(prev => (prev?.key === currentKey ? prev : null));
     calls.invoke(ReadSkillDocument, { source, name }, { signal: controller.signal }).then(
-      value => { if (!controller.signal.aborted) setInstructions(value); },
-      error => { if (!controller.signal.aborted) setInstructions({ error: failureDisplay(error, messages.documentFailed) }); });
+      value => { if (!controller.signal.aborted) setInstructions({ key: currentKey, value }); },
+      error => { if (!controller.signal.aborted) setInstructions({ key: currentKey, value: { error: failureDisplay(error, messages.documentFailed) } }); });
     return () => controller.abort();
-  }, [calls, source, name, skill]);
+  }, [calls, source, name, skill, currentKey]);
+  const activeInstructions = currentKey && instructions?.key === currentKey ? instructions.value : null;
   const reveal = (path: string) => application.showLocalFile(path, true)
     .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); });
   const owner = group ? i18n.text(sourceTitle(group, names)) : undefined;
@@ -223,9 +225,9 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
         </dl>
       </div>
       <div className="border-t pt-5">
-        {!instructions ? <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
-          : "error" in instructions ? <Alert variant="destructive"><AlertDescription>{i18n.text(instructions.error)}</AlertDescription></Alert>
-          : <div className="select-text"><Markdown>{instructions.text}</Markdown></div>}
+        {!activeInstructions ? <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
+          : "error" in activeInstructions ? <Alert variant="destructive"><AlertDescription>{i18n.text(activeInstructions.error)}</AlertDescription></Alert>
+          : <div className="select-text"><Markdown>{activeInstructions.text}</Markdown></div>}
       </div>
     </div>)}
   </IslandPanel>;

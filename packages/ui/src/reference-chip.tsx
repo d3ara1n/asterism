@@ -120,9 +120,13 @@ export type ReferenceAppearance = "chip" | "link" | "source";
  * Skill names resolve through the Agent paradigm's catalog, which this package does not import.
  * The paradigm provides the hover card and the preview opener; without a provider, skill chips stay static.
  */
+export interface ReferenceOpenOptions {
+  readonly focus?: boolean;
+}
+
 export interface ReferenceSkills {
   Card: ComponentType<{ name: string; path: string | undefined }>;
-  open(name: string, path: string | undefined, origin: HTMLElement): Promise<unknown>;
+  open(name: string, path: string | undefined, origin: HTMLElement, options?: ReferenceOpenOptions): Promise<unknown>;
 }
 const Skills = createContext<ReferenceSkills | null>(null);
 export const ReferenceSkillsProvider = Skills.Provider;
@@ -133,7 +137,7 @@ export const ReferenceSkillsProvider = Skills.Provider;
  */
 export interface ReferenceAgents {
   Card: ComponentType<{ sessionId: string; name: string }>;
-  open(sessionId: string, name: string, origin: HTMLElement): Promise<unknown>;
+  open(sessionId: string, name: string, origin: HTMLElement, options?: ReferenceOpenOptions): Promise<unknown>;
 }
 const Agents = createContext<ReferenceAgents | null>(null);
 export const ReferenceAgentsProvider = Agents.Provider;
@@ -162,9 +166,14 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
     : agent && sessionId ? agents && <agents.Card sessionId={sessionId} name={agent.name} />
     : model ? <ModelCard model={model} /> : null;
   const activate = !openable ? null
-    : skill ? skills && ((origin: HTMLElement) => skills.open(skill.name, skill.path, origin))
-    : resource && sessionId ? (origin: HTMLElement) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment })
-    : agent && sessionId ? agents && ((origin: HTMLElement) => agents.open(sessionId, agent.name, origin)) : null;
+    : skill ? skills && ((origin: HTMLElement, options?: ReferenceOpenOptions) => skills.open(skill.name, skill.path, origin, options))
+    : resource && sessionId ? (origin: HTMLElement, options?: ReferenceOpenOptions) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment, focus: options?.focus })
+    : agent && sessionId ? agents && ((origin: HTMLElement, options?: ReferenceOpenOptions) => agents.open(sessionId, agent.name, origin, options)) : null;
+  const runActivate = (origin: HTMLElement, options?: ReferenceOpenOptions) => {
+    if (!activate || pending) return;
+    setPending(true);
+    void activate(origin, options).finally(() => setPending(false));
+  };
   const faceProps = { href, selected, hint: card ? undefined : href, tabIndex: model ? 0 : undefined,
     className: model ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : undefined };
   const face = appearance === "link" ? <ReferenceLinkFace {...faceProps}>{children}</ReferenceLinkFace>
@@ -172,11 +181,15 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
     : <ReferenceChipFace {...faceProps} onRemove={onRemove}>{children}</ReferenceChipFace>;
   // data-reference exempts the anchor from prose link styling, which would otherwise underline the face in the link color.
   const trigger = activate ? <a href={href} data-reference="" className="no-underline" aria-disabled={pending || undefined}
-    onAuxClick={event => event.preventDefault()} onClick={event => {
+    onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+    onAuxClick={event => {
       event.preventDefault();
-      if (pending) return;
-      setPending(true);
-      void activate(event.currentTarget).finally(() => setPending(false));
+      if (event.button === 1) runActivate(event.currentTarget, { focus: false });
+    }}
+    onClick={event => {
+      event.preventDefault();
+      const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+      runActivate(event.currentTarget, { focus });
     }}>{face}</a> : face;
   const hoverTrigger = card ? <HoverCardTrigger asChild>{trigger}</HoverCardTrigger> : trigger;
   const menuTrigger = openable && resource && sessionId

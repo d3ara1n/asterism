@@ -117,16 +117,6 @@ export function removeIslands<T extends OwnedIsland>(islands: readonly T[], ids:
   return islands.some(island => removed.has(island.id)) ? islands.filter(island => !removed.has(island.id)) : islands;
 }
 
-/** Swap an ordinary island with its left (-1) or right (1) ordinary neighbor; unchanged at either end. */
-export function moveIsland<T extends OwnedIsland>(islands: readonly T[], id: string, direction: -1 | 1): readonly T[] {
-  const index = islands.findIndex(island => island.id === id);
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= islands.length) return islands;
-  const next = [...islands];
-  [next[index], next[target]] = [next[target]!, next[index]!];
-  return next;
-}
-
 /** Move an ordinary island to an index of the order, clamped to the ends; unchanged when absent or already there. */
 export function reorderIsland<T extends OwnedIsland>(islands: readonly T[], id: string, index: number): readonly T[] {
   const from = islands.findIndex(island => island.id === id);

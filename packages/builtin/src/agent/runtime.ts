@@ -193,11 +193,14 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             }
             if (createdPool) session.link(agent.id, createdPool.id);
 
-            // Start directly in the focused Agent island with the canvas tucked away.
-            session.setInitialLayout({ islands: [{ objectId: agent.id }], focusedObjectId: agent.id, canvasVisible: false });
             if (acceptedInput) {
+              // Start directly in the focused Agent island with the canvas tucked away.
+              session.setInitialLayout({ islands: [{ objectId: agent.id }], focusedObjectId: agent.id, canvasVisible: false });
               admission.acceptInitial(acceptedInput, session.object(Agent, agent.id));
               accepted = { ref: agent, input: acceptedInput };
+            } else {
+              // Opening the workspace without an initial message lands directly on the canvas with assembled resources visible.
+              session.setInitialLayout({ islands: [], canvasVisible: true });
             }
           } };
         }, { signal: context.signal, content: context.content, folderId: input.folderId });

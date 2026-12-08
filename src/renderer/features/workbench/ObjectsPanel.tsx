@@ -19,9 +19,10 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   const registry = useModuleViews();
   const [query, setQuery] = useState("");
   const [hiddenOnly, setHiddenOnly] = useState(false);
+  const filterHidden = islands.canvasVisible && hiddenOnly;
   const hidden = new Set(session.views.filter(view => view.hidden).map(view => view.objectId));
   const search = query.trim().toLocaleLowerCase(i18n.locale);
-  const objects = session.objects.filter(object => !object.retiring && (!hiddenOnly || hidden.has(object.id))
+  const objects = session.objects.filter(object => !object.retiring && (!filterHidden || hidden.has(object.id))
     && `${object.title} ${i18n.text(registry.resource(object.kind).label)}`.toLocaleLowerCase(i18n.locale).includes(search));
   return <Panel onClose={onClose} title={i18n.formatMessage(objectsMessages.objects)} compact toolbar={<>
     <SearchInput value={query} onChange={setQuery} label={i18n.formatMessage(objectsMessages.searchObjects)} />
@@ -50,9 +51,19 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
           <span className="type-caption block truncate leading-4 font-normal">{status}</span>
         </>}
         media={<span className={inIsland ? undefined : "text-muted-foreground"} aria-hidden="true">{descriptor.icon}</span>}
-        buttonProps={{ "aria-label": openActionLabel }}
-        disabled={!ready} onOpen={() => {
-          if (islands.canvasVisible) void canvas.locateObjects([object.id], { select: true });
+        buttonProps={{
+          "aria-label": openActionLabel,
+          onMouseDown: event => { if (event.button === 1) event.preventDefault(); },
+          onAuxClick: event => {
+            if (event.button !== 1 || !ready) return;
+            event.preventDefault();
+            islands.openObject(object.id, null, { focus: false });
+          },
+        }}
+        disabled={!ready} onOpen={(_origin, event) => {
+          const background = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+          if (background) islands.openObject(object.id, null, { focus: false });
+          else if (islands.canvasVisible) void canvas.locateObjects([object.id], { select: true });
           else islands.openObject(object.id, null);
         }}
         actions={<>
@@ -64,7 +75,16 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
               </IconButton>
             : <IconButton size="icon-xs" disabled={!ready}
                 label={i18n.text(objectsMessages.openInIsland)}
-                onClick={() => { islands.openObject(object.id, null); }}>
+                onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+                onAuxClick={event => {
+                  if (event.button !== 1 || !ready) return;
+                  event.preventDefault();
+                  islands.openObject(object.id, null, { focus: false });
+                }}
+                onClick={event => {
+                  const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+                  islands.openObject(object.id, null, { focus });
+                }}>
                 <PanelRightOpen />
               </IconButton>}
           {islands.canvasVisible && <IconButton size="icon-xs" disabled={!ready}

@@ -84,7 +84,9 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const object = useRendererObject();
   const island = useRendererIsland();
   const [commitMessage, setCommitMessage] = useState("");
-  const [gitBusy, setGitBusy] = useState(false);
+  const [gitActionBusy, setGitActionBusy] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const gitBusy = gitActionBusy || committing;
   const [discardTarget, setDiscardTarget] = useState<{ paths: string[]; label: string } | null>(null);
   const changes = state.mode === "changes" ? store.changeTree : undefined;
   const changing = changes !== undefined;
@@ -111,14 +113,14 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   }, [store, i18n]);
   const runGitAction = async (work: () => Promise<unknown>, fallbackError = filesystemMessages.gitActionFailed) => {
     if (gitBusy) return;
-    setGitBusy(true);
+    setGitActionBusy(true);
     try {
       await work();
       void store.refresh();
     } catch (failure) {
       toast.error(i18n.text(failureDisplay(failure, fallbackError)));
     } finally {
-      setGitBusy(false);
+      setGitActionBusy(false);
     }
   };
   const stagePaths = (paths?: string[]) => {
@@ -128,7 +130,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     void runGitAction(() => calls.invoke(UnstageDirectoryChanges, paths ? { paths } : {}, { object: object.ref }));
   };
   const confirmDiscard = async () => {
-    if (!discardTarget) return;
+    if (!discardTarget || gitBusy) return;
     const { paths } = discardTarget;
     setDiscardTarget(null);
     await runGitAction(() => calls.invoke(DiscardDirectoryChanges, { paths }, { object: object.ref }));
@@ -136,7 +138,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const submitCommit = async () => {
     const trimmed = commitMessage.trim();
     if (!trimmed || state.stagedCount === 0 || gitBusy) return;
-    setGitBusy(true);
+    setCommitting(true);
     try {
       const result = await calls.invoke(CommitDirectoryChanges, { message: trimmed }, { object: object.ref });
       setCommitMessage("");
@@ -145,7 +147,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     } catch (failure) {
       toast.error(i18n.text(failureDisplay(failure, filesystemMessages.gitCommitFailed)));
     } finally {
-      setGitBusy(false);
+      setCommitting(false);
     }
   };
   const preferredDiffScope = (path: string): DirectoryDiffScope => {
@@ -156,21 +158,21 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     if (entry?.staged) return "staged";
     return "all";
   };
-  const openDiff = (path: string, origin?: HTMLElement, scope?: DirectoryDiffScope) => {
+  const openDiff = (path: string, origin?: HTMLElement, scope?: DirectoryDiffScope, focus?: boolean) => {
     const targetScope = scope ?? preferredDiffScope(path);
     void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: pathBasename(path), description: path,
       icon: <GitCompare className="size-4" />, size: "content", origin,
       render: nav => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
         <DirectoryDiff resource={object.ref} path={path} store={store} initialScope={(nav?.target as DirectoryDiffScope | undefined) ?? targetScope} />
-      </Suspense> }, { navigation: targetScope });
+      </Suspense> }, { navigation: targetScope, focus });
   };
-  const openFile = (path: string, origin: HTMLElement) => {
+  const openFile = (path: string, origin: HTMLElement, focus?: boolean) => {
     if (model.getItem(path)?.isDirectory() !== false) return;
     if (changing) {
       const entry = changes?.entry(path);
       if (!entry || entry.path.endsWith("/")) return;
-      openDiff(entry.path, origin);
-    } else void navigation.open(object.ref, path, { origin });
+      openDiff(entry.path, origin, undefined, focus);
+    } else void navigation.open(object.ref, path, { origin, focus });
   };
   // A Changes view with nothing to list replaces the tree with a centered state.
   const blank: { icon: ReactNode; label: string } | null = !changing ? null
@@ -206,7 +208,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     {!changing && !state.error && state.failure && <p className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.failure)}</p>}
     {changing && state.git && state.git.files.length > 0 && <div className="flex shrink-0 flex-col gap-1.5 border-b px-2 py-2">
       <div className="flex items-start gap-1.5">
-        <Textarea rows={2} value={commitMessage} disabled={gitBusy}
+        <Textarea rows={2} value={commitMessage} disabled={committing}
           placeholder={i18n.text(state.stagedCount > 0 ? filesystemMessages.gitCommitPlaceholder : filesystemMessages.gitCommitEmptyStaged)}
           className="min-h-14 flex-1 resize-none text-xs"
           onChange={event => setCommitMessage(event.target.value)}
@@ -217,6 +219,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
             }
           }} />
       </div>
+      {state.git.scoped && <p className="type-caption text-muted-foreground">{i18n.text(filesystemMessages.gitCommitRepoScopeHint)}</p>}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <ToggleGroup type="single" variant="segmented" value={state.changeFilter}
           onValueChange={value => { if (value === "all" || value === "staged" || value === "unstaged") store.setChangeFilter(value); }}>
@@ -239,7 +242,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
           </IconButton>
           <Button type="button" size="xs" disabled={gitBusy || state.stagedCount === 0 || !commitMessage.trim()}
             onClick={() => { void submitCommit(); }}>
-            {gitBusy ? <Spinner data-icon="inline-start" /> : <Check data-icon="inline-start" />}
+            {committing ? <Spinner data-icon="inline-start" /> : <Check data-icon="inline-start" />}
             {i18n.text(filesystemMessages.gitCommitAction)}
           </Button>
         </div>
@@ -256,9 +259,9 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
           const matching = directory
             ? allGitFiles.filter(file => {
                 const prefix = targetPath.endsWith("/") ? targetPath : `${targetPath}/`;
-                return file.path === targetPath || file.path.startsWith(prefix);
+                return file.path === targetPath || file.path.startsWith(prefix) || (file.path.endsWith("/") && prefix.startsWith(file.path));
               })
-            : allGitFiles.filter(file => file.path === targetPath);
+            : allGitFiles.filter(file => file.path === targetPath || (file.path.endsWith("/") && targetPath.startsWith(file.path)));
           const canStage = matching.some(file => file.unstaged != null);
           const canUnstage = matching.some(file => file.staged != null);
           const canDiscard = matching.some(file => file.unstaged != null);
@@ -266,6 +269,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
             openDiff={!directory && (entry || matching.length > 0) ? origin => openDiff(targetPath, origin) : undefined}
             onRename={!changing && store.canRename ? () => { store.model.startRenaming(item.path); } : undefined}
             gitActions={state.git ? {
+              disabled: gitBusy,
               canStage,
               canUnstage,
               canDiscard,
@@ -293,12 +297,33 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
           event.dataTransfer.clearData();
           setReferenceDrag(event.dataTransfer, payload);
         }}
-        onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        onMouseDown={event => {
+          if (event.button !== 1) return;
           const path = event.nativeEvent.composedPath();
           if (path[0] instanceof HTMLInputElement) return;
           const row = path.find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
-          if (row) openFile(row.dataset.itemPath!, row);
+          if (row && model.getItem(row.dataset.itemPath!)?.isDirectory() === false) event.preventDefault();
+        }}
+        onAuxClick={event => {
+          if (event.button !== 1) return;
+          const path = event.nativeEvent.composedPath();
+          if (path[0] instanceof HTMLInputElement) return;
+          const row = path.find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
+          if (row && model.getItem(row.dataset.itemPath!)?.isDirectory() === false) {
+            event.preventDefault();
+            openFile(row.dataset.itemPath!, row, false);
+          }
+        }}
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          const path = event.nativeEvent.composedPath();
+          if (path[0] instanceof HTMLInputElement) return;
+          const row = path.find((node): node is HTMLElement => node instanceof HTMLElement && !!node.dataset.itemPath);
+          if (row) {
+            const background = event.altKey;
+            if (background) event.preventDefault();
+            openFile(row.dataset.itemPath!, row, !background);
+          }
         }}
         onKeyDownCapture={event => {
           const path = event.nativeEvent.composedPath();
@@ -321,7 +346,10 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => { void confirmDiscard(); }}>{i18n.text(filesystemMessages.gitDiscard)}</AlertDialogAction>
+          <AlertDialogAction variant="destructive" disabled={gitBusy} onClick={event => {
+            if (gitBusy) { event.preventDefault(); return; }
+            void confirmDiscard();
+          }}>{i18n.text(filesystemMessages.gitDiscard)}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

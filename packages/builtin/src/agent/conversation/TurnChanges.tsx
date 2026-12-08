@@ -51,12 +51,12 @@ export function TurnChangesButton({ changes }: { changes: TurnChanges }) {
     triggerDetail={lines && <LineCounts added={changes.added} removed={changes.removed} />}
     headerDetail={lines && <LineCounts added={changes.added} removed={changes.removed} className="text-xs" />} notice={notice}>
     {openItem => changes.groups.map(group => <ChangeGroup key={JSON.stringify([group.resource.ref.sessionId, group.resource.ref.id])}
-      group={group} onOpen={location => openItem(group.resource.ref, location)} />)}
+      group={group} onOpen={(location, options) => openItem(group.resource.ref, location, options)} />)}
   </TurnReportPopover>;
 }
 
 /** A resource changed only as a whole needs no heading: its single row names it. */
-function ChangeGroup({ group, onOpen }: { group: TurnResourceChanges; onOpen(location: string): void }) {
+function ChangeGroup({ group, onOpen }: { group: TurnResourceChanges; onOpen(location: string, options?: { focus?: boolean }): void }) {
   const resources = useRendererResources();
   const icon = resources.get(group.resource.ref.kind).icon;
   const whole = group.files.length === 1 && (group.files[0]!.after ?? group.files[0]!.before)!.location === "";
@@ -68,7 +68,7 @@ function ChangeGroup({ group, onOpen }: { group: TurnResourceChanges; onOpen(loc
   </section>;
 }
 
-function ChangeRow({ group, file, icon, onOpen }: { group: TurnResourceChanges; file: TurnFileChange; icon: ReactNode; onOpen(location: string): void }) {
+function ChangeRow({ group, file, icon, onOpen }: { group: TurnResourceChanges; file: TurnFileChange; icon: ReactNode; onOpen(location: string, options?: { focus?: boolean }): void }) {
   const i18n = useI18n();
   const status = statusOf(file);
   const location = (file.after ?? file.before)!.location;
@@ -80,5 +80,5 @@ function ChangeRow({ group, file, icon, onOpen }: { group: TurnResourceChanges; 
     : <span className="type-caption shrink-0">{i18n.formatMessage(messages.changeSteps, { count: file.steps.length })}</span>;
   // A deleted item has no current location to open.
   return <TurnReportRow icon={root ? icon : statusIcons[status]} iconLabel={i18n.text(statusLabels[status])}
-    title={name} detail={detail} trailing={trailing} location={location} onOpen={file.after ? () => onOpen(location) : undefined} />;
+    title={name} detail={detail} trailing={trailing} location={location} onOpen={file.after ? options => onOpen(location, options) : undefined} />;
 }

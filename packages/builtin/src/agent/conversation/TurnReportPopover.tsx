@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/pop
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { cn } from "@asterism-app/ui/utils";
 
-type OpenReportItem = (resource: ResourceRef, location?: string) => void;
+type OpenReportItem = (resource: ResourceRef, location?: string, options?: { focus?: boolean }) => void;
 
 /** Report types supply their own facts; the footer trigger, header, and scrolling surface stay aligned. */
 export function TurnReportPopover({ title, count, total, summary, icon, triggerDetail, headerDetail, notice, children }: {
@@ -20,10 +20,11 @@ export function TurnReportPopover({ title, count, total, summary, icon, triggerD
   const navigation = useRendererResourceNavigation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const openItem: OpenReportItem = (resource, location = "") => {
-    setOpen(false);
-    // The popover leaves with the click, so the footer entry is the island's origin.
-    void navigation.open(resource, location, { origin: trigger.current });
+  const openItem: OpenReportItem = (resource, location = "", options) => {
+    const focus = options?.focus !== false;
+    if (focus) setOpen(false);
+    // The popover leaves with a foreground click, so the footer entry is the island's origin.
+    void navigation.open(resource, location, { origin: trigger.current, focus });
   };
   return <Popover open={open} onOpenChange={setOpen}>
     <TooltipHint content={summary}>
@@ -53,7 +54,7 @@ export function TurnReportPopover({ title, count, total, summary, icon, triggerD
 /** A compact row with optional detail that yields space before its title and trailing facts. */
 export function TurnReportRow({ icon, title, detail, detailLimit, iconLabel, trailing, onOpen, location }: {
   icon: ReactNode; title: string; detail?: string; detailLimit?: number; iconLabel?: string; trailing?: ReactNode;
-  onOpen?: () => void; location?: string;
+  onOpen?: (options?: { focus?: boolean }) => void; location?: string;
 }) {
   const content = <>
     <span className="flex shrink-0 [&_svg]:size-3.5" aria-hidden>{icon}</span>
@@ -72,7 +73,16 @@ export function TurnReportRow({ icon, title, detail, detailLimit, iconLabel, tra
   const hint = detail && detailLimit !== undefined ? headerExcerptText(detail, detailLimit) : detail;
   return <TooltipHint content={hint ? `${title} · ${hint}` : title} showWhen={textClipped}>
     <button type="button" className={cn(row, "group/report outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground")}
-      onClick={onOpen}>
+      onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+      onAuxClick={event => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        onOpen({ focus: false });
+      }}
+      onClick={event => {
+        const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+        onOpen({ focus });
+      }}>
       {content}
       <Indicator aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover/report:text-foreground" />
     </button>

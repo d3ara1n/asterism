@@ -5,6 +5,8 @@ import { createElement, type ReactNode } from "react";
 
 import { objectsMessages } from "../messages/objects";
 
+const MISSING_RESOURCE_ICON = createElement(Box, { className: "size-4" });
+
 function index<T extends { contract: ContractReference }>(entries: readonly T[]): ReadonlyMap<string, T> {
   const map = new Map<string, T>();
   for (const entry of entries) {
@@ -40,7 +42,7 @@ export class ViewRegistry {
   }
   resource(kind: string): ResourceDescription {
     const plugin = pluginOf(kind);
-    return this.resources.get(kind) ?? { kind, label: plugin ? withValues(objectsMessages.kindMissing, { plugin }) : objectsMessages.kindResource, icon: createElement(Box, { className: "size-4" }) };
+    return this.resources.get(kind) ?? { kind, label: plugin ? withValues(objectsMessages.kindMissing, { plugin }) : objectsMessages.kindResource, icon: MISSING_RESOURCE_ICON };
   }
   resourceDescriptions(): readonly ResourceDescription[] { return [...this.resources.values()]; }
   creation(id: string): CreationEntry | undefined {

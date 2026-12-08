@@ -38,7 +38,16 @@ function EntryRow({ entry, path, resource }: { entry: Entry; path: string; resou
   </>;
   if (entry.type !== "file" || !resource) return <TooltipHint content={path}><span className={cn(rowClass, "inline-flex items-center")}>{content}</span></TooltipHint>;
   return <TooltipHint content={path}><Button variant="ghost" size="xs" className={rowClass}
-    onClick={event => void navigation.open({ sessionId: object.ref.sessionId, id: resource.id }, path, { origin: event.currentTarget })}>
+    onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+    onAuxClick={event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      void navigation.open({ sessionId: object.ref.sessionId, id: resource.id }, path, { origin: event.currentTarget, focus: false });
+    }}
+    onClick={event => {
+      const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+      void navigation.open({ sessionId: object.ref.sessionId, id: resource.id }, path, { origin: event.currentTarget, focus });
+    }}>
     {content}
   </Button></TooltipHint>;
 }

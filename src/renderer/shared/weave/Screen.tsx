@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/too
 import { fadeTransition, islandTransition } from "./motion";
 import { islandsMessages } from "../../messages/islands";
 import { toast } from "../toast";
-import { bindIsland, closure, closureOf, focusAfterClose, follow, layout, moveIsland, openIsland, removeIslands, reorderIsland, type IslandSlot, type IslandWidth, type Span } from "./model";
+import { bindIsland, closure, closureOf, focusAfterClose, follow, layout, openIsland, removeIslands, reorderIsland, type IslandSlot, type IslandWidth, type Span } from "./model";
 
 /** Settled layout changes place islands immediately; opacity and scale keep their usual timing. */
 const settledTransition = { ...islandTransition, x: { duration: 0 }, width: { duration: 0 } };
@@ -295,15 +295,19 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     if (element && !element.contains(element.ownerDocument.activeElement)) element.focus({ preventScroll: true });
   });
   const known = (id: string) => latest.current.order.includes(id);
-  /** Remove ordinary islands and settle focus on the composed order before removal. */
+  /** Remove ordinary islands and settle focus on the visible composed order before removal. */
   const remove = (removed: readonly string[], settle = false) => {
     const current = strip.getSnapshot();
     const nextIslands = removeIslands(current.islands, removed);
-    const focused = current.focus !== null && known(current.focus) ? current.focus : latest.current.root.key;
+    const nextRootVisible = nextIslands.length === 0 ? true : current.rootVisible;
+    const ordinaryOrder = current.islands.map(island => island.id);
+    const rootKey = latest.current.root.key;
+    const order = !latest.current.collapsibleRoot || nextRootVisible ? [rootKey, ...ordinaryOrder] : ordinaryOrder;
+    const focused = current.focus !== null && order.includes(current.focus) ? current.focus : (order[0] ?? rootKey);
     strip.set({
       islands: nextIslands,
-      focus: focusAfterClose(latest.current.order, removed, focused, latest.current.root.key),
-      rootVisible: nextIslands.length === 0 ? true : current.rootVisible,
+      focus: focusAfterClose(order, removed, focused, rootKey),
+      rootVisible: nextRootVisible,
       settle,
     });
   };
@@ -311,13 +315,18 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     if (!known(owner)) return null;
     const current = strip.getSnapshot();
     const { key, ...content } = spec;
+    const shouldFocus = options?.focus !== false;
     const next = openIsland(current.islands, { id: clientUuid(), key, owner, size: null, spec: content });
     const target = options?.navigation;
     const islands = target === undefined ? next.islands : next.islands.map(island => island === next.island
       ? { ...island, navigation: { target } } : island);
-    strip.set({ islands, focus: next.island.id, reveal: current.reveal + 1 });
-    // A located island receives focus here; a new one focuses itself after mounting.
-    if (!next.opened) focusElement(next.island.id);
+    if (shouldFocus) {
+      strip.set({ islands, focus: next.island.id, reveal: current.reveal + 1 });
+      // A located island receives focus here; a new one focuses itself after mounting.
+      if (!next.opened) focusElement(next.island.id);
+    } else {
+      strip.set({ islands });
+    }
     return { id: next.island.id, opened: next.opened };
   };
   const setMeta = (id: string, patch: IslandMetaPatch) => {
@@ -461,6 +470,7 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
         const peek = !parked && overflow && !hidden && (visibleLeft < -1 || visibleRight > width + 1);
         const position = island ? ordinaries.indexOf(island) : -1;
         return <Island key={id} spec={spec} navigation={island?.navigation} width={span.width} x={parked ? 0 : span.left + shift} viewportWidth={width} settle={state.settle} hidden={hidden} parked={parked} peek={peek}
+          autoFocus={id === focus}
           focused={!parked && visibleIslands.length > 1 && id === focus}
           api={{
             id, key: island?.key ?? null, has, bindKey: key => bindKey(id, key),
@@ -473,7 +483,12 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
             arrangement: island && {
               size: island.size, medium: mediumWidth(island.spec.width),
               first: position === 0, last: position === ordinaries.length - 1,
-              move: direction => { strip.set({ islands: moveIsland(strip.getSnapshot().islands, id, direction), focus: id }); focusElement(id); },
+              move: direction => {
+                const index = strip.getSnapshot().islands.findIndex(item => item.id === id);
+                if (index < 0) return;
+                strip.move(id, index + direction);
+                focusElement(id);
+              },
               resize: size => strip.resize(id, size),
             },
           }}
@@ -512,13 +527,13 @@ function useStableIsland(api: IslandApi): IslandApi {
   }), []);
 }
 
-function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden, parked, peek, focused, api, onFocus }: {
-  ref?: React.Ref<HTMLElement>; spec: IslandContent; navigation?: RendererIslandNavigation; width: number; x: number; viewportWidth: number; settle: boolean; hidden: boolean; parked: boolean; peek: boolean; focused: boolean; api: IslandApi; onFocus: () => void;
+function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden, parked, peek, autoFocus, focused, api, onFocus }: {
+  ref?: React.Ref<HTMLElement>; spec: IslandContent; navigation?: RendererIslandNavigation; width: number; x: number; viewportWidth: number; settle: boolean; hidden: boolean; parked: boolean; peek: boolean; autoFocus: boolean; focused: boolean; api: IslandApi; onFocus: () => void;
 }) {
   const i18n = useI18n();
   const element = useRef<HTMLElement>(null);
-  // Islands opened by content receive focus after mounting.
-  useEffect(() => { if (spec.origin) element.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Islands opened in the foreground by content receive focus after mounting; background opens preserve current focus.
+  useEffect(() => { if (spec.origin && autoFocus) element.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const stable = useStableIsland(api);
   const latestFocus = useRef(onFocus);
   latestFocus.current = onFocus;

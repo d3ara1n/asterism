@@ -53,4 +53,5 @@ export const homeMessages = pluginNamespace("asterism.builtin").messages("en", d
   toolSubagents: { id: "home.assembly.tool.subagents", defaultMessage: "Subagent Pool" },
   removeResource: { id: "home.assembly.removeResource", defaultMessage: "Remove {name}" },
   openWorkspace: { id: "home.assembly.openWorkspace", defaultMessage: "Open workspace" },
+  foldersUnavailable: { id: "home.assembly.foldersUnavailable", defaultMessage: "Could not read local paths for the dropped folders." },
 }));

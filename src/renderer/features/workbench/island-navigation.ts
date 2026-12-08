@@ -4,6 +4,39 @@ export interface IslandLabelEntry {
   readonly description?: string;
 }
 
+export interface NavItemBox {
+  readonly left: number;
+  readonly width: number;
+}
+
+/**
+ * Count how many island items lie outside the visible scroll viewport using unscaled layout boxes
+ * (immune to CSS transforms such as FLIP layout animations or active drag translation).
+ * When an overflow menu button is currently mounted, its reserved width is added back to the fit check
+ * so the menu releases immediately once all items fit without it (no mount/unmount hysteresis).
+ */
+export function countHiddenIslands({ items, scrollLeft, clientWidth, overflowButtonWidth }: {
+  readonly items: readonly NavItemBox[];
+  readonly scrollLeft: number;
+  readonly clientWidth: number;
+  readonly overflowButtonWidth: number;
+}): number {
+  if (items.length <= 1 || clientWidth <= 0) return 0;
+  let contentWidth = 0;
+  for (const item of items) {
+    const right = item.left + item.width;
+    if (right > contentWidth) contentWidth = right;
+  }
+  if (contentWidth <= clientWidth + overflowButtonWidth + 1) return 0;
+  const viewLeft = scrollLeft;
+  const viewRight = scrollLeft + clientWidth;
+  let hidden = 0;
+  for (const item of items) {
+    if (item.left < viewLeft - 1 || item.left + item.width > viewRight + 1) hidden++;
+  }
+  return hidden;
+}
+
 /**
  * Produce concise navigation labels for open islands. Unique labels stay as declared;
  * when multiple islands share a label and carry distinct path-like descriptions,
@@ -37,9 +70,12 @@ export function islandDisplayLabels(entries: readonly IslandLabelEntry[]): Map<s
       }
     }
 
-    // Identical paths (for example, a file and its diff) already differ by icon; keep the concise label.
+    if (pathEntries.length === 0) continue;
+
+    // Identical paths (for example, a file and its diff) already differ by icon; keep the concise label
+    // only when every colliding island points to that same path.
     const distinctPaths = new Set(pathEntries.map(entry => segmentsById.get(entry.id)!.join("/")));
-    if (distinctPaths.size <= 1) {
+    if (distinctPaths.size === 1 && pathEntries.length === group.length) {
       for (const entry of pathEntries) labels.set(entry.id, label);
       continue;
     }

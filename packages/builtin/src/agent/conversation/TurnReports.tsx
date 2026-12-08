@@ -20,7 +20,7 @@ export function TurnSentButton({ reports }: { reports: readonly TurnSent[] }) {
             : messageId ? i18n.formatMessage(messages.sentMessage, { id: messageId }) : undefined}
           detailLimit={messageExcerptLimit}
           trailing={partial && <span className="shrink-0 whitespace-nowrap text-xs text-warning">{i18n.text(messages.sentPartial)}</span>}
-          onOpen={() => openItem(resource.ref)} />
+          onOpen={options => openItem(resource.ref, "", options)} />
       </li>)}
     </ul>}
   </TurnReportPopover>;
@@ -39,7 +39,7 @@ export function TurnScheduledButton({ reports }: { reports: readonly TurnSchedul
           trailing={<time dateTime={new Date(nextAt).toISOString()} className="type-caption shrink-0 whitespace-nowrap tabular-nums">
             {i18n.formatDate(nextAt, { dateStyle: "medium", timeStyle: "short" })}
           </time>}
-          onOpen={() => openItem(resource.ref)} />
+          onOpen={options => openItem(resource.ref, "", options)} />
       </li>)}
     </ul>}
   </TurnReportPopover>;

@@ -87,7 +87,16 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected }
       header={opened ? undefined : content.header}
       actions={menuTrigger}
       controls={opened ? undefined : <IconButton label={i18n.text(objectsMessages.openInIsland)}
-        onClick={event => islands.openObject(object.id, event.currentTarget)}>
+        onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+        onAuxClick={event => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          islands.openObject(object.id, event.currentTarget, { focus: false });
+        }}
+        onClick={event => {
+          const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+          islands.openObject(object.id, event.currentTarget, { focus });
+        }}>
         <PanelRightOpen />
       </IconButton>}>
       {opened

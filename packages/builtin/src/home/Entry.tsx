@@ -1,5 +1,5 @@
-import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Paperclip, Plug, Settings, Terminal, Users, X } from "lucide-react";
-import { useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { ArrowRight, ArrowUp, Bot, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Paperclip, Plug, Settings, Terminal, Users, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererApplication, useRendererCalls, useRendererSettings, type RendererPrepareContext, type SessionEntryProps } from "@asterism-app/sdk/renderer";
 import type { ThinkingLevel, UiText } from "@asterism-app/sdk/contracts";
@@ -19,10 +19,10 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { ConfigurationChoice as Choice } from "@asterism-app/ui/ConfigurationChoice";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
+import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle } from "@asterism-app/ui/ui/attachment";
 import { Button } from "@asterism-app/ui/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@asterism-app/ui/ui/dropdown-menu";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -64,6 +64,16 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   const [directories, setDirectories] = useState<string[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [fileDrag, setFileDrag] = useState(false);
+  useEffect(() => {
+    if (!fileDrag) return;
+    const clear = () => setFileDrag(false);
+    const events = new AbortController();
+    const options = { capture: true, signal: events.signal };
+    window.addEventListener("drop", clear, options);
+    window.addEventListener("dragend", clear, options);
+    window.addEventListener("blur", clear, { signal: events.signal });
+    return () => events.abort();
+  }, [fileDrag]);
   const [busy, setBusy] = useState(false), [error, setError] = useState<UiText | null>(null);
   const pending = useRef(false);
   const supportsLocalPaths = application.capabilities?.pathForFile !== false;
@@ -121,7 +131,7 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         setError(mediaMessages.folderDrop);
       } else {
         const paths = droppedDirectoryPaths(dropped.directories, application.pathForFile);
-        if (paths === null) setError(conversationMessages.pathsUnavailable);
+        if (paths === null) setError(homeMessages.foldersUnavailable);
         else addDirectories(paths);
       }
     }
@@ -141,10 +151,7 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         catch { initialPath = undefined; }
       }
       const picked = await application.pickDirectory(initialPath);
-      if (picked) {
-        setDirectories(current => current.includes(picked) ? current : [...current, picked]);
-        updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, [picked]) }));
-      }
+      if (picked) addDirectories([picked]);
     } catch {
       setError(filesystemMessages.directoryBrowseFailed);
     } finally { setBrowsing(false); }
@@ -184,13 +191,15 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
     finally { pending.current = false; setBusy(false); draft.lock(false); }
   };
 
+  const directoryLabel = i18n.text(homeMessages.addDirectory);
   const directorySummary = directories.length === 0
-    ? i18n.text(homeMessages.addDirectory)
+    ? directoryLabel
     : directories.length === 1
       ? directoryBaseName(directories[0]!)
       : `${directoryBaseName(directories[0]!)} +${directories.length - 1}`;
+  const toolsLabel = i18n.text(homeMessages.tools);
   const toolsSummary = enabledTools.length === 0
-    ? i18n.text(homeMessages.tools)
+    ? toolsLabel
     : enabledTools.length === 1
       ? i18n.text(enabledTools[0]!.label)
       : `${i18n.text(enabledTools[0]!.label)} +${enabledTools.length - 1}`;
@@ -230,15 +239,18 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         {directories.map(path => {
           const name = directoryBaseName(path);
           const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name });
-          return <Attachment key={path} size="xs" className="h-6 max-w-52 flex-nowrap has-data-[slot=attachment-content]:py-0">
-            <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <AttachmentContent><AttachmentTitle className="truncate">{name}</AttachmentTitle></AttachmentContent>
+          return <Attachment key={path} size="xs" className="h-6 min-w-0 max-w-52 flex-nowrap has-data-[slot=attachment-content]:py-0">
             <Tooltip>
-              <TooltipTrigger asChild><AttachmentTrigger aria-label={path} /></TooltipTrigger>
+              <TooltipTrigger asChild>
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <AttachmentContent><AttachmentTitle className="truncate">{name}</AttachmentTitle></AttachmentContent>
+                </span>
+              </TooltipTrigger>
               <TooltipContent side="top"><p className="break-all">{path}</p></TooltipContent>
             </Tooltip>
             <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
-              aria-label={removeLabel} onClick={() => setDirectories(current => current.filter(item => item !== path))}>
+              aria-label={removeLabel} aria-description={path} onClick={() => setDirectories(current => current.filter(item => item !== path))}>
               <X />
             </AttachmentAction></TooltipHint></AttachmentActions>
           </Attachment>;
@@ -246,7 +258,7 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         {enabledTools.map(({ key, label, icon: Icon }) => {
           const text = i18n.text(label);
           const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name: text });
-          return <Attachment key={key} size="xs" className="h-6 flex-nowrap has-data-[slot=attachment-content]:py-0">
+          return <Attachment key={key} size="xs" className="h-6 min-w-0 flex-nowrap has-data-[slot=attachment-content]:py-0">
             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <AttachmentContent><AttachmentTitle>{text}</AttachmentTitle></AttachmentContent>
             <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
@@ -267,13 +279,13 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="xs" disabled={busy || !ready || browsing}
-              aria-label={`${i18n.text(homeMessages.addDirectory)}: ${directorySummary}`}
+              aria-label={directories.length ? `${directoryLabel}: ${directorySummary}` : directoryLabel}
               className={cn("max-w-44 hover:text-foreground", directories.length ? "text-foreground" : "text-muted-foreground")}>
               <FolderPlus /><span className="truncate">{directorySummary}</span><ChevronDown className="opacity-60" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44 max-w-80">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.addDirectory)}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{directoryLabel}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => { void pickDirectory(); }}>
               <FolderOpen /><span>{i18n.text(homeMessages.chooseDirectory)}</span>
             </DropdownMenuItem>
@@ -282,14 +294,15 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
               <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.recentDirectories)}</DropdownMenuLabel>
               {preferences.recentDirectories.map(path => {
                 const selected = directories.includes(path);
-                return <DropdownMenuItem key={path} onSelect={event => { event.preventDefault(); toggleDirectory(path); }}>
+                return <DropdownMenuCheckboxItem key={path} checked={selected}
+                  onSelect={event => event.preventDefault()}
+                  onCheckedChange={() => toggleDirectory(path)}>
                   <Folder className="shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">{directoryBaseName(path)}</div>
                     <div className="type-caption truncate">{path}</div>
                   </div>
-                  {selected && <Check className="size-3.5 shrink-0 text-primary-text" />}
-                </DropdownMenuItem>;
+                </DropdownMenuCheckboxItem>;
               })}
             </>}
           </DropdownMenuContent>
@@ -297,20 +310,21 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="xs" disabled={busy || !ready}
-              aria-label={`${i18n.text(homeMessages.tools)}: ${toolsSummary}`}
+              aria-label={enabledTools.length ? `${toolsLabel}: ${toolsSummary}` : toolsLabel}
               className={cn("max-w-44 hover:text-foreground", enabledTools.length ? "text-foreground" : "text-muted-foreground")}>
               <Layers /><span className="truncate">{toolsSummary}</span><ChevronDown className="opacity-60" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.tools)}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{toolsLabel}</DropdownMenuLabel>
             {toolItems.map(({ key, label, icon: Icon }) => {
               const selected = preferences.tools[key];
-              return <DropdownMenuItem key={key} onSelect={event => { event.preventDefault(); toggleTool(key); }}>
+              return <DropdownMenuCheckboxItem key={key} checked={selected}
+                onSelect={event => event.preventDefault()}
+                onCheckedChange={() => toggleTool(key)}>
                 <Icon className="shrink-0 text-muted-foreground" />
                 <span className="flex-1 truncate">{i18n.text(label)}</span>
-                {selected && <Check className="size-3.5 shrink-0 text-primary-text" />}
-              </DropdownMenuItem>;
+              </DropdownMenuCheckboxItem>;
             })}
           </DropdownMenuContent>
         </DropdownMenu>
