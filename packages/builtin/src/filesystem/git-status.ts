@@ -31,7 +31,7 @@ export function parseStatus(output: string, prefix: string): { head: string | nu
       continue;
     }
     const type = record[0];
-    let path: string, status: GitChange["status"];
+    let path: string, oldPath: string | undefined, status: GitChange["status"];
     let staged: GitChange["staged"] = null, unstaged: GitChange["unstaged"] = null;
     if (type === "?") {
       path = record.slice(2);
@@ -40,15 +40,20 @@ export function parseStatus(output: string, prefix: string): { head: string | nu
     } else if (type === "1" || type === "2" || type === "u") {
       // Consume only the fixed header; a path can contain spaces, tabs, and newlines.
       const fields = record.split(" ", type === "1" ? 8 : type === "2" ? 9 : 10);
-      if (type === "2") i++; // The source of a rename/copy is the next NUL record.
+      const origPath = type === "2" ? records[++i] : undefined; // The source of a rename/copy is the next NUL record.
       const xy = fields[1];
       if (xy?.length !== 2) continue;
       status = classify(xy[0]!, xy[1]!);
       staged = classifyCode(xy[0]!);
       unstaged = classifyCode(xy[1]!);
       path = record.slice(fields.join(" ").length + 1);
+      if (staged === "renamed" && origPath && origPath.startsWith(prefix) && origPath.length > prefix.length) {
+        oldPath = origPath.slice(prefix.length);
+      }
     } else continue;
-    if (path.startsWith(prefix) && path.length > prefix.length) files.push({ path: path.slice(prefix.length), status, staged, unstaged });
+    if (path.startsWith(prefix) && path.length > prefix.length) {
+      files.push({ path: path.slice(prefix.length), ...(oldPath ? { oldPath } : {}), status, staged, unstaged });
+    }
   }
   if (head === undefined) throw new Error("Git status did not report HEAD.");
   return { head, files };
@@ -70,9 +75,10 @@ export function sumNumstat(output: string): { added: number; removed: number } {
 export async function readDirectoryStatus(root: string, repository: GitWorktree, signal: AbortSignal, run = git): Promise<GitSummary> {
   const status = await run(root, ["status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=normal", "--", "."], signal);
   const { files, head } = parseStatus(status, repository.prefix);
-  if (files.every(file => file.status === "untracked")) return { files, added: 0, removed: 0 };
+  const scope = repository.prefix ? { scoped: true as const } : {};
+  if (files.every(file => file.status === "untracked")) return { files, added: 0, removed: 0, ...scope };
   // An unborn branch compares against the empty tree of the repository's object format.
   const base = head ?? (await run(root, ["hash-object", "-t", "tree", "--stdin"], signal)).trim();
   const numstat = await run(root, ["diff", base, "--numstat", "-z", "--no-renames", "--", "."], signal);
-  return { files, ...sumNumstat(numstat) };
+  return { files, ...sumNumstat(numstat), ...scope };
 }

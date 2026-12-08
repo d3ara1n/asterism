@@ -43,6 +43,7 @@ export function sameChanges(before: readonly ChangeEntry[], after: readonly Chan
     const match = previous.get(entry.path);
     return match !== undefined
       && match.status === entry.status
+      && (match.oldPath ?? null) === (entry.oldPath ?? null)
       && (match.staged ?? null) === (entry.staged ?? null)
       && (match.unstaged ?? null) === (entry.unstaged ?? null);
   });

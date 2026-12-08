@@ -21,19 +21,19 @@ export const resourceStateStorage: WorkspacePluginStorage<"resource-state"> = {
   kind: "resource-state",
   hasRows(db, _pluginId, scope) {
     const { resources, contracts } = splitScope(scope);
+    // Resource-state migrations only scan rows owned by the declared resource kind(s).
+    // When checking a full resource-state membership (resources non-empty), match only those resources
+    // so orphaned or other-resource session_data rows do not trigger mismatched migrations.
+    // When checking newly added data contracts (resources empty), inspect session_data and templates directly.
     if (resources.length) {
       const resourceJson = JSON.stringify(resources);
-      if (db.prepare(`SELECT 1 FROM session_nodes WHERE ${resourceCreatedMatches} LIMIT 1`).get(resourceJson)
-        || db.prepare(`SELECT 1 FROM templates WHERE ${templateResourceMatches} LIMIT 1`).get(resourceJson)) {
-        return true;
-      }
+      return !!db.prepare(`SELECT 1 FROM session_nodes WHERE ${resourceCreatedMatches} LIMIT 1`).get(resourceJson)
+        || !!db.prepare(`SELECT 1 FROM templates WHERE ${templateResourceMatches} LIMIT 1`).get(resourceJson);
     }
     if (contracts.length) {
       const contractJson = JSON.stringify(contracts);
-      if (db.prepare(`SELECT 1 FROM session_data WHERE ${currentDataMatches} LIMIT 1`).get(contractJson)
-        || db.prepare(`SELECT 1 FROM templates WHERE ${templateCurrentDataMatches} LIMIT 1`).get(contractJson)) {
-        return true;
-      }
+      return !!db.prepare(`SELECT 1 FROM session_data WHERE ${currentDataMatches} LIMIT 1`).get(contractJson)
+        || !!db.prepare(`SELECT 1 FROM templates WHERE ${templateCurrentDataMatches} LIMIT 1`).get(contractJson);
     }
     return false;
   },

@@ -91,12 +91,14 @@ export default function DirectoryDiff({ resource, path, store, initialScope = "u
   const fileChange = treeState.git?.files.find(file => file.path === path);
   const hasUnstaged = fileChange ? fileChange.unstaged != null : (scope === "unstaged" && data?.kind !== "empty");
   const hasStaged = fileChange ? fileChange.staged != null : (scope === "staged" && data?.kind !== "empty");
+  const actionDisabled = busy || loading;
 
   const runAction = async (work: () => Promise<unknown>) => {
-    if (busy) return;
+    if (busy || loading) return;
     setBusy(true);
     try {
       await work();
+      setLoading(true);
       void store.refresh();
       setAttempt(value => value + 1);
     } catch (failure) {
@@ -107,7 +109,7 @@ export default function DirectoryDiff({ resource, path, store, initialScope = "u
   };
 
   const handleConfirmDiscard = async () => {
-    if (!confirmDiscard) return;
+    if (!confirmDiscard || busy || loading) return;
     const pending = confirmDiscard;
     setConfirmDiscard(null);
     if (pending.kind === "file") {
@@ -130,15 +132,15 @@ export default function DirectoryDiff({ resource, path, store, initialScope = "u
       <ToggleGroupItem value="all" className={scopeItem}>{i18n.text(messages.diffScopeAll)}</ToggleGroupItem>
     </ToggleGroup>
     <div className="flex items-center gap-1">
-      {hasUnstaged && <Button type="button" size="xs" variant="outline" disabled={busy}
+      {hasUnstaged && <Button type="button" size="xs" variant="outline" disabled={actionDisabled}
         onClick={() => { void runAction(() => calls.invoke(StageDirectoryChanges, { paths: [path] }, { object: resource })); }}>
         <Plus data-icon="inline-start" />{i18n.text(messages.gitStage)}
       </Button>}
-      {hasStaged && <Button type="button" size="xs" variant="outline" disabled={busy}
+      {hasStaged && <Button type="button" size="xs" variant="outline" disabled={actionDisabled}
         onClick={() => { void runAction(() => calls.invoke(UnstageDirectoryChanges, { paths: [path] }, { object: resource })); }}>
         <Minus data-icon="inline-start" />{i18n.text(messages.gitUnstage)}
       </Button>}
-      {hasUnstaged && <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy}
+      {hasUnstaged && <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={actionDisabled}
         onClick={() => setConfirmDiscard({ kind: "file" })}>
         <Undo2 data-icon="inline-start" />{i18n.text(messages.gitDiscard)}
       </Button>}
@@ -163,16 +165,16 @@ export default function DirectoryDiff({ resource, path, store, initialScope = "u
                 <span className="truncate font-mono text-xs text-muted-foreground">{hunk.headerLine}</span>
                 <div className="flex shrink-0 items-center gap-1">
                   {scope === "unstaged" && <>
-                    <Button type="button" size="xs" variant="ghost" disabled={busy}
+                    <Button type="button" size="xs" variant="ghost" disabled={actionDisabled}
                       onClick={() => { void runAction(() => calls.invoke(ApplyDirectoryHunk, { path, scope: "unstaged", action: "stage", hunkIndex: hunk.index }, { object: resource })); }}>
                       <Plus data-icon="inline-start" />{i18n.text(messages.gitStageHunk)}
                     </Button>
-                    <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy}
+                    <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={actionDisabled}
                       onClick={() => setConfirmDiscard({ kind: "hunk", hunkIndex: hunk.index })}>
                       <Undo2 data-icon="inline-start" />{i18n.text(messages.gitDiscardHunk)}
                     </Button>
                   </>}
-                  {scope === "staged" && <Button type="button" size="xs" variant="ghost" disabled={busy}
+                  {scope === "staged" && <Button type="button" size="xs" variant="ghost" disabled={actionDisabled}
                     onClick={() => { void runAction(() => calls.invoke(ApplyDirectoryHunk, { path, scope: "staged", action: "unstage", hunkIndex: hunk.index }, { object: resource })); }}>
                     <Minus data-icon="inline-start" />{i18n.text(messages.gitUnstageHunk)}
                   </Button>}
@@ -195,7 +197,10 @@ export default function DirectoryDiff({ resource, path, store, initialScope = "u
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => { void handleConfirmDiscard(); }}>
+          <AlertDialogAction variant="destructive" disabled={actionDisabled} onClick={event => {
+            if (actionDisabled) { event.preventDefault(); return; }
+            void handleConfirmDiscard();
+          }}>
             {i18n.text(confirmDiscard?.kind === "hunk" ? messages.gitDiscardHunk : messages.gitDiscard)}
           </AlertDialogAction>
         </AlertDialogFooter>

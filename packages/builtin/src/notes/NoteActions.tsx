@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererObject } from "@asterism-app/sdk/renderer";
 import { Copy, FilePenLine } from "lucide-react";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { textMessages } from "../messages/text";
 import { ReadNoteText, SaveNoteText } from "./contract";
+import { mountNoteObserver, noteSyncFingerprint, updateNoteObserver } from "./editor-sync";
 
 const NoteEditor = lazy(() => import("./NoteEditor"));
 
@@ -19,6 +20,11 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
   const [copying, setCopying] = useState(false);
   const [opening, setOpening] = useState(false);
   const pending = useRef(false);
+  const fingerprint = noteSyncFingerprint(object.session.snapshot(), resource.id, data.text);
+  const fingerprintRef = useRef(fingerprint);
+  fingerprintRef.current = fingerprint;
+  useEffect(() => mountNoteObserver(resource, fingerprintRef.current), [resource.sessionId, resource.id]);
+  useEffect(() => { updateNoteObserver(resource, fingerprint); }, [resource.sessionId, resource.id, fingerprint]);
   const edit = async (origin: HTMLElement) => {
     if (pending.current) return;
     pending.current = true;

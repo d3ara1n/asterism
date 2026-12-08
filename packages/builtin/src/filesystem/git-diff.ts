@@ -33,6 +33,8 @@ export function gitDiffResult(patch: string): DiffResult {
   return /^Binary files .* differ$/mu.test(patch) ? { kind: "binary" } : { kind: "patch", patch };
 }
 
+const DIFF_CONFIG_ARGS = ["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "diff.relative=false"] as const;
+
 /** Git changes for a file: net against HEAD ("all"), index vs HEAD ("staged"), or worktree vs index ("unstaged"). */
 export async function readDirectoryDiff(root: string, path: string, signal: AbortSignal, scope: DirectoryDiffScope = "all"): Promise<DiffResult> {
   signal.throwIfAborted();
@@ -41,22 +43,23 @@ export async function readDirectoryDiff(root: string, path: string, signal: Abor
   // Keep the lexical Git path after validating its resolution inside the resource.
   const target = resolve(selected.root, path);
   const file = relative(selected.root, target).split(sep).join("/");
+  if (!file) throw new FilesystemError(failed("not_file", "The diff target requires a file; directories are not expanded."));
 
   if (scope === "staged") {
-    return gitDiffResult(await git(selected.root, ["--literal-pathspecs", "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color", "--", file], signal));
+    return gitDiffResult(await git(selected.root, [...DIFF_CONFIG_ARGS, "--literal-pathspecs", "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color", "--", file], signal));
   }
 
-  const status = await git(selected.root, ["--literal-pathspecs", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", path], signal);
+  const status = await git(selected.root, ["--literal-pathspecs", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", file], signal);
   if (status.startsWith("?? ")) {
     const info = await lstat(selected.path);
-    if (info.isSymbolicLink()) return untrackedDiff(path, await readlink(selected.path, { encoding: "buffer" }), "120000");
+    if (info.isSymbolicLink()) return untrackedDiff(file, await readlink(selected.path, { encoding: "buffer" }), "120000");
     if (!info.isFile()) throw new FilesystemError(failed("not_file", "The diff target requires a file; directories are not expanded."));
     if (info.size > MAX_TEXT_BYTES) throw new TextError("file_too_large", "The target exceeds the 8 MiB text file limit.");
-    return untrackedDiff(path, await readFile(selected.path, { signal }), info.mode & 0o111 ? "100755" : "100644");
+    return untrackedDiff(file, await readFile(selected.path, { signal }), info.mode & 0o111 ? "100755" : "100644");
   }
 
   if (scope === "unstaged") {
-    return gitDiffResult(await git(selected.root, ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--", file], signal));
+    return gitDiffResult(await git(selected.root, [...DIFF_CONFIG_ARGS, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--", file], signal));
   }
 
   const head = await git(selected.root, ["rev-parse", "--verify", "--quiet", "HEAD"], signal).then(out => out.trim(), error => {
@@ -66,5 +69,5 @@ export async function readDirectoryDiff(root: string, path: string, signal: Abor
   });
   const base = head || (await git(selected.root, ["hash-object", "-t", "tree", "--stdin"], signal)).trim();
   // Git owns attributes, EOL normalization and file-mode semantics. External renderers cannot supply a patch contract.
-  return gitDiffResult(await git(selected.root, ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", base, "--", file], signal));
+  return gitDiffResult(await git(selected.root, [...DIFF_CONFIG_ARGS, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", base, "--", file], signal));
 }

@@ -21,6 +21,7 @@ it("reads porcelain headers and scopes paths without treating rename sources as 
     `# branch.oid ${head}`, "# branch.head topic",
     "1 .M N... 100644 100644 100644 hH hI app/src/main with\tspaces\n.ts",
     "2 R. N... 100644 100644 100644 hH hI R100 app/new.ts", "? app/old.ts",
+    "2 R. N... 100644 100644 100644 hH hI R100 app/renamed.ts", "app/original.ts",
     "? app/scratch/", "1 A. N... 100644 100644 100644 hH hI app/ new.ts",
     "1 A. N... 100644 100644 100644 hH hI other/outside.ts", "! app/ignored.log",
     "u DU N... 100644 000000 100644 100644 h1 h2 h3 app/gone.ts", "",
@@ -28,6 +29,7 @@ it("reads porcelain headers and scopes paths without treating rename sources as 
   expect(parseStatus(output, "app/")).toEqual({ head, files: [
     { path: "src/main with\tspaces\n.ts", status: "modified", staged: null, unstaged: "modified" },
     { path: "new.ts", status: "renamed", staged: "renamed", unstaged: null },
+    { path: "renamed.ts", oldPath: "original.ts", status: "renamed", staged: "renamed", unstaged: null },
     { path: "scratch/", status: "untracked", staged: null, unstaged: "untracked" },
     { path: " new.ts", status: "added", staged: "added", unstaged: null },
     { path: "gone.ts", status: "deleted", staged: "deleted", unstaged: "modified" },
@@ -59,15 +61,17 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   const repository = (await discoverGitWorktree(scoped, signal))!;
   expect(await discoverGitWorktree(join(root, ".git"), signal)).toBeNull();
   expect(await readDirectoryStatus(scoped, repository, signal)).toEqual({
-    files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0,
+    files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0, scoped: true,
   });
+  const rootRepository = (await discoverGitWorktree(root, signal))!;
+  expect((await readDirectoryStatus(root, rootRepository, signal)).scoped).toBeUndefined();
   await run("-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "initial");
   // No extra diff or HEAD probe is needed for a clean repository.
   const summary = await readDirectoryStatus(scoped, repository, signal, (cwd, args, signal) => {
     if (args[0] !== "status") throw new Error(`Unexpected Git command: ${args[0]}`);
     return git(cwd, args, signal);
   });
-  expect(summary).toEqual({ files: [], added: 0, removed: 0 });
+  expect(summary).toEqual({ files: [], added: 0, removed: 0, scoped: true });
   await writeFile(join(scoped, "tracked.txt"), "one\nthree\nfour\n");
   await run("add", "app area/tracked.txt");
   await writeFile(join(scoped, "tracked.txt"), "one\nthree\nfour\nfive\n");
@@ -77,7 +81,7 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
     files: [
       { path: "tracked.txt", status: "modified", staged: "modified", unstaged: "modified" },
       { path: "untracked.txt", status: "untracked", staged: null, unstaged: "untracked" },
-    ], added: 3, removed: 1,
+    ], added: 3, removed: 1, scoped: true,
   });
   await writeFile(join(scoped, "tracked.txt"), "one\ntwo\n");
   const cancelled = await readDirectoryStatus(scoped, repository, signal);
@@ -92,5 +96,5 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   await writeFile(join(checkout, "app area", "tracked.txt"), "new baseline\n");
   await git(checkout, ["add", "."], signal);
   await git(checkout, ["-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "new baseline"], signal);
-  expect(await readDirectoryStatus(join(checkout, "app area"), linked, signal)).toEqual({ files: [], added: 0, removed: 0 });
+  expect(await readDirectoryStatus(join(checkout, "app area"), linked, signal)).toEqual({ files: [], added: 0, removed: 0, scoped: true });
 });

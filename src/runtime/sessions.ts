@@ -790,7 +790,10 @@ export class SessionService {
             }
             const parsed = sessionIslandsSchema.safeParse(raw);
             if (!parsed.success) throw new PluginApiError("invalid_argument", "Initial island layout is invalid.");
-            const focusedIslandId = layout.focusedObjectId && seen.has(layout.focusedObjectId) ? objectIslandId(layout.focusedObjectId) : null;
+            if (layout.focusedObjectId != null && !seen.has(layout.focusedObjectId)) {
+              throw new PluginApiError("invalid_argument", "Initial focused object must be included in initial islands.");
+            }
+            const focusedIslandId = layout.focusedObjectId ? objectIslandId(layout.focusedObjectId) : null;
             const canvasVisible = parsed.data.length === 0 ? true : (layout.canvasVisible ?? true);
             this.workbench.mutate({ type: "islands.set", sessionId, islands: parsed.data, focusedIslandId, canvasVisible });
           },

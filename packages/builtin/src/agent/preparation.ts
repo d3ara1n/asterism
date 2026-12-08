@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { builtin, type AgentConfiguration, type AgentContextFile } from "@asterism-app/builtin-api/contracts";
 import { captureAgentPreparers, readResourceContext, type AgentPromptBlock } from "@asterism-app/builtin-api/runtime";
-import type { AgentSkill, PluginContext, ResourceRef, ResourceSnapshot } from "@asterism-app/sdk/runtime";
+import type { AgentSkill, PluginContext, ResourceRef, ResourceSnapshot, SessionSnapshot } from "@asterism-app/sdk/runtime";
 import { skillCatalogPrompt, type SkillCatalog } from "../skills/catalog.ts";
 import { projectAgentPrompt } from "./system-prompt.ts";
 import { readAgentContext } from "../filesystem/agent-context.ts";
@@ -40,22 +40,29 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
     if (catalogBlock) prepared.blocks.push(catalogBlock);
     return { ...prepared, catalogBlock, system: projectAgentPrompt(prepared.blocks) };
   }
-  function linkedResources(receiver?: ResourceRef): readonly ResourceSnapshot[] {
+  function linkedResources(receiver?: ResourceRef, snapshot?: SessionSnapshot): readonly ResourceSnapshot[] {
     if (!receiver) return [];
+    if (snapshot) return snapshot.resources.linkedTo(receiver);
     try { return plugin.session(receiver.sessionId).snapshot().resources.linkedTo(receiver); }
     catch { return []; }
   }
   return {
     // Admission and compression estimates do not load file or resource context.
     estimate: (agent: Agent) => build(agent, catalog.skills()),
-    async forRequest(agent: Agent, receiver?: ResourceRef, signal?: AbortSignal) {
-      const linked = linkedResources(receiver);
+    async forRequest(agent: Agent, receiver?: ResourceRef, signal?: AbortSignal, snapshot?: SessionSnapshot) {
+      const linked = linkedResources(receiver, snapshot);
       const [global, resourceFiles, skills] = await Promise.all([
         readGlobalAgentContext(home),
         readResourceContext(plugin, linked, signal),
         catalog.skillsFor(linked.map(resource => resource.ref), signal),
       ]);
-      const files = global ? [global, ...resourceFiles.filter(file => file.file !== global.file)] : resourceFiles;
+      const seenFiles = new Set<string>();
+      const files: AgentContextFile[] = [];
+      for (const entry of global ? [global, ...resourceFiles] : resourceFiles) {
+        if (seenFiles.has(entry.file)) continue;
+        seenFiles.add(entry.file);
+        files.push(entry);
+      }
       return build(agent, skills, files);
     },
   };

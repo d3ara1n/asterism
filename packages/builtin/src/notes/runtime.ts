@@ -53,7 +53,14 @@ export default defineModule(plugin => ({
     records: [NoteChanged],
     template: {
       current: [],
-      capture: (data, object) => ({ text: requireState(data, object).text }),
+      capture: (data, object) => {
+        try {
+          return { text: requireState(data, object).text };
+        } catch (error) {
+          if (error instanceof TextError) throw new PluginApiError("unavailable", error.message, error.code);
+          throw error;
+        }
+      },
     },
     creation: implementCreation(CreateNote, {
       create({ title, content }) {

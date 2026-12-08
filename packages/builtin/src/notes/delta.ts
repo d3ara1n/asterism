@@ -16,15 +16,28 @@ const MAX_DIFF_EDIT_LENGTH = 4_000;
 const DIFF_TIMEOUT_MS = 200;
 const MAX_DELTA_OPS = 256;
 
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
 function commonEdges(before: string, after: string): { prefix: number; suffix: number } {
   const min = Math.min(before.length, after.length);
   let prefix = 0;
   while (prefix < min && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix++;
+  if (prefix > 0 && isHighSurrogate(before.charCodeAt(prefix - 1))
+    && ((prefix < before.length && isLowSurrogate(before.charCodeAt(prefix)))
+      || (prefix < after.length && isLowSurrogate(after.charCodeAt(prefix))))) {
+    prefix--;
+  }
   const maxSuffix = min - prefix;
   let suffix = 0;
   while (suffix < maxSuffix
     && before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)) {
     suffix++;
+  }
+  if (suffix > 0 && isLowSurrogate(before.charCodeAt(before.length - suffix))
+    && ((before.length - suffix > 0 && isHighSurrogate(before.charCodeAt(before.length - suffix - 1)))
+      || (after.length - suffix > 0 && isHighSurrogate(after.charCodeAt(after.length - suffix - 1))))) {
+    suffix--;
   }
   return { prefix, suffix };
 }

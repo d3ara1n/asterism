@@ -1,6 +1,14 @@
 import type { AgentCatalog, AgentSkillSource } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "../lifecycle.ts";
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+  }
+  return value;
+}
+
 /** Expose copied catalog values and scoped skill reads without applying a paradigm's selection policy. */
 export function bindAgentCatalog(catalog: AgentCatalog, sessionRuns: RunGroup, checkAvailable: () => void): AgentCatalog {
   const outside = { affectsHistory: false } as const;
@@ -9,7 +17,7 @@ export function bindAgentCatalog(catalog: AgentCatalog, sessionRuns: RunGroup, c
   const cached = (raw: readonly AgentSkillSource[]) => {
     if (raw !== lastRaw) {
       lastRaw = raw;
-      lastCopy = structuredClone(raw);
+      lastCopy = deepFreeze(structuredClone(raw));
     }
     return lastCopy!;
   };

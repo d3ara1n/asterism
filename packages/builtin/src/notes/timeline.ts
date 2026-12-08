@@ -9,16 +9,23 @@ export interface FoldedNote {
 
 type DecodedNoteChange = Decoded<typeof NoteChanged.schema._output>;
 
-const CACHE_LIMIT = 256;
-const foldedCache = new Map<string, FoldedNote | null>();
+interface CachedFold {
+  readonly tipId: string;
+  readonly baseText: string;
+  readonly state: FoldedNote | null;
+}
 
-function remember(key: string, value: FoldedNote | null): FoldedNote | null {
+const CACHE_LIMIT = 256;
+const foldedCache = new Map<string, CachedFold>();
+
+function remember(key: string, entry: CachedFold): FoldedNote | null {
+  foldedCache.delete(key);
   if (foldedCache.size >= CACHE_LIMIT) {
     const oldest = foldedCache.keys().next().value;
     if (oldest !== undefined) foldedCache.delete(oldest);
   }
-  foldedCache.set(key, value);
-  return value;
+  foldedCache.set(key, entry);
+  return entry.state;
 }
 
 function replay(baseText: string, records: readonly DecodedNoteChange[], startIndex: number): FoldedNote | null {
@@ -40,12 +47,14 @@ function replay(baseText: string, records: readonly DecodedNoteChange[], startIn
   return { text, deltaChain };
 }
 
-function lastSnapshotIndex(records: readonly DecodedNoteChange[]): number {
+function lastSnapshot(records: readonly DecodedNoteChange[]): { index: number; text: string } | null {
   for (let i = records.length - 1; i >= 0; i--) {
     const entry = records[i]!;
-    if (entry.status === "known" && entry.data.kind === "snapshot") return i;
+    if (entry.status === "known" && entry.data.kind === "snapshot") {
+      return { index: i, text: entry.data.text };
+    }
   }
-  return -1;
+  return null;
 }
 
 /**
@@ -58,30 +67,30 @@ export function foldNoteState(baseText: string, snapshot: SessionSnapshot, noteI
   if (!index.length) return { text: baseText, deltaChain: 0 };
 
   const tipId = index.at(-1)!.id;
-  const cacheKey = `${snapshot.id}:${noteId}:${tipId}`;
+  const cacheKey = `${snapshot.id}:${noteId}`;
   const cached = foldedCache.get(cacheKey);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && cached.tipId === tipId && cached.baseText === baseText) {
+    foldedCache.delete(cacheKey);
+    foldedCache.set(cacheKey, cached);
+    return cached.state;
+  }
 
   const windowLimit = NOTE_SNAPSHOT_INTERVAL + 1;
   const tail = snapshot.records.query(NoteChanged, {
     scope: "timeline", source: noteId, edge: "last", limit: windowLimit,
   });
-  const tailSnapshot = lastSnapshotIndex(tail);
-  if (tailSnapshot >= 0) {
-    const anchor = tail[tailSnapshot]!;
-    const snapshotText = anchor.status === "known" && anchor.data.kind === "snapshot" ? anchor.data.text : baseText;
-    return remember(cacheKey, replay(snapshotText, tail, tailSnapshot + 1));
+  const tailAnchor = lastSnapshot(tail);
+  if (tailAnchor) {
+    return remember(cacheKey, { tipId, baseText, state: replay(tailAnchor.text, tail, tailAnchor.index + 1) });
   }
   if (tail.length === index.length) {
-    return remember(cacheKey, replay(baseText, tail, 0));
+    return remember(cacheKey, { tipId, baseText, state: replay(baseText, tail, 0) });
   }
 
   const all = snapshot.records.query(NoteChanged, { scope: "timeline", source: noteId });
-  const anchorIndex = lastSnapshotIndex(all);
-  if (anchorIndex >= 0) {
-    const anchor = all[anchorIndex]!;
-    const snapshotText = anchor.status === "known" && anchor.data.kind === "snapshot" ? anchor.data.text : baseText;
-    return remember(cacheKey, replay(snapshotText, all, anchorIndex + 1));
+  const anchor = lastSnapshot(all);
+  if (anchor) {
+    return remember(cacheKey, { tipId, baseText, state: replay(anchor.text, all, anchor.index + 1) });
   }
-  return remember(cacheKey, replay(baseText, all, 0));
+  return remember(cacheKey, { tipId, baseText, state: replay(baseText, all, 0) });
 }

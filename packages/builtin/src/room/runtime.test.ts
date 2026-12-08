@@ -204,7 +204,7 @@ describe("Room timeline records and name-based notifications", () => {
 
     const text = (delivered[0]?.data as { parts: { text: string }[] }).parts[0]!.text;
     expect(text).toContain("event: room.mention\n");
-    expect(text).toContain(`room: ${room.ref.id}\n`);
+    expect(text).toMatch(new RegExp(`^room: "?${room.ref.id}"?$`, "m"));
     expect(text).toContain("[Alice](agent:Alice) mentioned you in **Review**");
     expect(text).not.toContain(alice.ref.id);
     expect(text).not.toContain("Use read");

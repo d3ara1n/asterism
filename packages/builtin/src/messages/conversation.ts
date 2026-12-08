@@ -7,6 +7,7 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   attachOrLinkFolders: { id: "conversation.input.attachOrLinkFolders", defaultMessage: "Attach files or link folders" },
   insertPaths: { id: "conversation.input.insertPaths", defaultMessage: "Insert paths" },
   pathsUnavailable: { id: "conversation.input.pathsUnavailable", defaultMessage: "Could not insert paths. One or more dropped items have no available local path." },
+  directoriesUnavailable: { id: "conversation.input.directoriesUnavailable", defaultMessage: "Could not link folders. One or more dropped items have no available local path." },
   directoriesLinked: { id: "conversation.input.directoriesLinked", defaultMessage: "{count, plural, one {Linked # folder to this agent.} other {Linked # folders to this agent.}}" },
   directoriesAlreadyLinked: { id: "conversation.input.directoriesAlreadyLinked", defaultMessage: "{count, plural, one {That folder is already linked to this agent.} other {Those folders are already linked to this agent.}}" },
   directoriesAttachFailed: { id: "conversation.input.directoriesAttachFailed", defaultMessage: "Could not link dropped folder." },

@@ -127,7 +127,7 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
           onFileError(mediaMessages.folderDrop);
         } else {
           const paths = droppedDirectoryPaths(dropped.directories, pathForFile);
-          if (paths === null) toast.error(i18n.text(conversationMessages.pathsUnavailable));
+          if (paths === null) toast.error(i18n.text(conversationMessages.directoriesUnavailable));
           else void onAttachDirectories(paths);
         }
       }
@@ -172,11 +172,12 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
       ? <div className="absolute inset-0 z-10 grid select-none grid-cols-2 gap-1 rounded-[inherit] bg-card p-1">
         {fileDropTargets.map(({ id, label, Icon }) => {
           const disabled = id === "attach" && state.uploading;
+          const displayLabel = id === "attach" && !onAttachDirectories ? mediaMessages.attach : label;
           return <div key={id} data-file-drop={id} aria-disabled={disabled || undefined}
             className={cn("flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border border-dashed px-2 text-center type-caption transition-colors duration-150",
               disabled ? "opacity-50" : fileDrag === id ? "border-primary bg-primary/5 text-primary-text" : "border-input text-muted-foreground")}>
             <Icon className="pointer-events-none size-4" aria-hidden />
-            <span className="pointer-events-none">{i18n.text(label)}</span>
+            <span className="pointer-events-none">{i18n.text(displayLabel)}</span>
           </div>;
         })}
       </div>

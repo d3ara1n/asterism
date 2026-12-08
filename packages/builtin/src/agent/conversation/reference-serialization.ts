@@ -74,7 +74,10 @@ export function parsePastedReferences(input: string): JSONContent[] | null {
   const trimmed = normalized.trim();
   if (trimmed && !/\s/u.test(trimmed) && isReferenceHref(trimmed)) {
     const label = labelForBareReferenceUrl(trimmed);
-    if (label) return [{ type: referenceNodeName, attrs: { label, href: trimmed } }];
+    if (label) {
+      const href = trimmed.replaceAll("(", "%28").replaceAll(")", "%29");
+      return [{ type: referenceNodeName, attrs: { label, href } }];
+    }
   }
   return null;
 }

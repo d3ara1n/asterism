@@ -128,7 +128,9 @@ function migrateTemplates(
         let changed = false;
         for (const object of template.objects) {
           if (object.kind !== resource) continue;
-          const entries = object.current.filter(entry => contracts.has(entry.contract));
+          const entries = object.current
+            .filter(entry => contracts.has(entry.contract))
+            .sort((left, right) => left.contract < right.contract ? -1 : left.contract > right.contract ? 1 : 0);
           const next = convert({ data: object.data, current: entries }, "template", contracts, step);
           if (!next) continue;
           object.data = next.data;

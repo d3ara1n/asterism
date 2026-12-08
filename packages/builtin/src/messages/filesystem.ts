@@ -49,6 +49,7 @@ export const filesystemMessages = pluginNamespace("asterism.builtin").messages("
   gitCommitPlaceholder: { id: "filesystem.git.commitPlaceholder", defaultMessage: "Commit message (Ctrl/Cmd+Enter)" },
   gitCommitAction: { id: "filesystem.git.commit", defaultMessage: "Commit" },
   gitCommitEmptyStaged: { id: "filesystem.git.commitEmptyStaged", defaultMessage: "Stage changes to commit" },
+  gitCommitRepoScopeHint: { id: "filesystem.git.commitRepoScopeHint", defaultMessage: "Commits all staged changes in the repository." },
   gitCommitted: { id: "filesystem.git.committed", defaultMessage: "Committed {hash}: {subject}" },
   gitCommitFailed: { id: "filesystem.git.commitFailed", defaultMessage: "Changes could not be committed." },
   gitActionFailed: { id: "filesystem.git.actionFailed", defaultMessage: "Git operation failed." },

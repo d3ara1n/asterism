@@ -95,6 +95,13 @@ describe("Reference serialization", () => {
     expect(parsePastedReferences("  resource:dir-1/src/FileTree.tsx#12-34  ")).toEqual([
       { type: "referenceChip", attrs: { label: "FileTree.tsx:12-34", href: "resource:dir-1/src/FileTree.tsx#12-34" } },
     ]);
+    const withParens = parsePastedReferences("resource:dir-1/reports/notes(2).md#10-20");
+    expect(withParens).toEqual([
+      { type: "referenceChip", attrs: { label: "notes(2).md:10-20", href: "resource:dir-1/reports/notes%282%29.md#10-20" } },
+    ]);
+    const serialized = serializeDoc({ type: "doc", content: [{ type: "paragraph", content: withParens! }] });
+    expect(serialized).toBe("[notes(2).md:10-20](resource:dir-1/reports/notes%282%29.md#10-20)");
+    expect(parseComposerInline(serialized)).toEqual(withParens);
     expect(parsePastedReferences("plain pasted text")).toBeNull();
     expect(parsePastedReferences("[google](https://google.com)")).toBeNull();
   });

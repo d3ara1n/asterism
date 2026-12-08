@@ -70,6 +70,8 @@ export class TemplateStore {
       throw new SessionError("not_found", "A selected template object is no longer present.", templateMessages.sourceChanged);
     const layout = this.workbench.layout(sessionId);
     const focused = layout.islands.find(island => island.id === layout.focusedIslandId)?.view;
+    const islands = layout.islands.flatMap(island => island.view.kind === "object" && selected.has(island.view.objectId)
+      ? [{ objectId: island.view.objectId, size: island.size }] : []);
     return {
       objects: objects.map(object => {
         const template = this.resources.template(object.kind);
@@ -81,10 +83,9 @@ export class TemplateStore {
       }),
       links: state.links.filter(link => selected.has(link.receiverId) && selected.has(link.resourceId)),
       views: layout.views.filter(view => selected.has(view.objectId)),
-      islands: layout.islands.flatMap(island => island.view.kind === "object" && selected.has(island.view.objectId)
-        ? [{ objectId: island.view.objectId, size: island.size }] : []),
+      islands,
       focusedObjectId: focused?.kind === "object" && selected.has(focused.objectId) ? focused.objectId : null,
-      canvasVisible: layout.canvasVisible,
+      canvasVisible: islands.length > 0 ? layout.canvasVisible : true,
     };
   }
   private bindContent(id: string, sessionId: string, value: TemplateData): void {

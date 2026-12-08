@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -51,6 +52,29 @@ describe("splitPatchHunks", () => {
     expect(split.hunks[1]?.headerLine).toBe("@@ -10,2 +10,2 @@");
     expect(split.hunks[1]?.patch).toContain("+OMEGA");
     expect(split.hunks[1]?.patch).not.toContain("+ALPHA");
+  });
+
+  it("preserves CRLF diff lines, handles no-newline markers, and returns empty hunks for empty or header-only patches", () => {
+    expect(splitPatchHunks("")).toEqual({ header: "", hunks: [] });
+    expect(splitPatchHunks("diff --git a/empty.txt b/empty.txt\nnew file mode 100644\n").hunks).toEqual([]);
+    expect(splitPatchHunks("@@ -1 +1 @@\n-a\n+b\n").hunks).toEqual([]);
+
+    const crlfPatch = [
+      "diff --git a/win.txt b/win.txt",
+      "index 1111111..2222222 100644",
+      "--- a/win.txt",
+      "+++ b/win.txt",
+      "@@ -1,2 +1,2 @@ context\r",
+      "-alpha\r",
+      "+ALPHA\r",
+      " tail\r",
+      "\\ No newline at end of file",
+      "",
+    ].join("\n");
+    const split = splitPatchHunks(crlfPatch);
+    expect(split.hunks).toHaveLength(1);
+    expect(split.hunks[0]?.headerLine).toBe("@@ -1,2 +1,2 @@ context");
+    expect(split.hunks[0]?.patch).toContain("-alpha\r\n+ALPHA\r\n tail\r\n\\ No newline at end of file\n");
   });
 });
 
@@ -130,5 +154,147 @@ describe("Directory Git actions", () => {
     expect(await readDirectoryDiff(scoped, "multi.txt", signal, "staged")).toEqual({ kind: "empty" });
     const finalUnstaged = await readDirectoryDiff(scoped, "multi.txt", signal, "unstaged");
     expect(finalUnstaged.kind === "patch" ? finalUnstaged.patch : "").toContain("+LINE-1-CHANGED");
+  });
+
+  it("unstages modified files with HEAD and resets both old and new paths for staged renames", async () => {
+    const root = await createRepo();
+    const scoped = join(root, "pkg");
+    await mkdir(scoped);
+    await writeFile(join(scoped, "orig.txt"), "original content\nline 2\n");
+    await stageDirectoryChanges(scoped, undefined, signal);
+    await commitDirectoryChanges(scoped, "Seed files", signal);
+
+    const repo = (await discoverGitWorktree(scoped, signal))!;
+    // Stage and unstage a normal modification when HEAD exists.
+    await writeFile(join(scoped, "orig.txt"), "edited content\nline 2\n");
+    await stageDirectoryChanges(scoped, ["orig.txt"], signal);
+    expect((await readDirectoryStatus(scoped, repo, signal)).files).toContainEqual(
+      { path: "orig.txt", status: "modified", staged: "modified", unstaged: null },
+    );
+    await unstageDirectoryChanges(scoped, ["orig.txt"], signal);
+    expect((await readDirectoryStatus(scoped, repo, signal)).files).toContainEqual(
+      { path: "orig.txt", status: "modified", staged: null, unstaged: "modified" },
+    );
+    await discardDirectoryChanges(scoped, ["orig.txt"], signal);
+
+    // Stage a rename, then unstage by passing only the new path: both old and new paths must be unstaged.
+    await rename(join(scoped, "orig.txt"), join(scoped, "moved.txt"));
+    await stageDirectoryChanges(scoped, undefined, signal);
+    expect((await readDirectoryStatus(scoped, repo, signal)).files).toContainEqual(
+      { path: "moved.txt", oldPath: "orig.txt", status: "renamed", staged: "renamed", unstaged: null },
+    );
+    await unstageDirectoryChanges(scoped, ["moved.txt"], signal);
+    const afterUnstage = (await readDirectoryStatus(scoped, repo, signal)).files;
+    expect(afterUnstage.every(file => file.staged === null)).toBe(true);
+    expect(afterUnstage).toContainEqual({ path: "orig.txt", status: "deleted", staged: null, unstaged: "deleted" });
+    expect(afterUnstage).toContainEqual({ path: "moved.txt", status: "untracked", staged: null, unstaged: "untracked" });
+  });
+
+  it("stages and discards CRLF file hunks without corrupting line endings, even with diff.noprefix=true", async () => {
+    const root = await createRepo();
+    await git(root, ["config", "core.autocrlf", "false"], signal);
+    await git(root, ["config", "diff.noprefix", "true"], signal);
+    await git(root, ["config", "diff.mnemonicPrefix", "true"], signal);
+    await git(root, ["config", "diff.relative", "true"], signal);
+
+    const scoped = join(root, "win");
+    await mkdir(scoped);
+    const lines = Array.from({ length: 16 }, (_, i) => `row-${i + 1}`);
+    await writeFile(join(scoped, "crlf.txt"), `${lines.join("\r\n")}\r\n`);
+    await stageDirectoryChanges(scoped, ["crlf.txt"], signal);
+    await commitDirectoryChanges(scoped, "Seed CRLF file", signal);
+
+    const edited = [...lines];
+    edited[0] = "ROW-1-EDIT";
+    edited[15] = "ROW-16-EDIT";
+    await writeFile(join(scoped, "crlf.txt"), `${edited.join("\r\n")}\r\n`);
+
+    const diff = await readDirectoryDiff(scoped, "crlf.txt", signal, "unstaged");
+    expect(diff.kind).toBe("patch");
+    if (diff.kind === "patch") {
+      expect(diff.patch).toContain("diff --git a/win/crlf.txt b/win/crlf.txt");
+      expect(splitPatchHunks(diff.patch).hunks).toHaveLength(2);
+    }
+
+    await applyDirectoryHunk(scoped, "crlf.txt", "unstaged", "stage", 0, signal);
+    const stagedBlob = await git(root, ["show", ":win/crlf.txt"], signal);
+    expect(stagedBlob).toContain("ROW-1-EDIT\r\n");
+    expect(stagedBlob).toContain("row-16\r\n");
+
+    await applyDirectoryHunk(scoped, "crlf.txt", "unstaged", "discard", 0, signal);
+    const worktreeText = await readFile(join(scoped, "crlf.txt"), "utf8");
+    expect(worktreeText).toContain("ROW-1-EDIT\r\n");
+    expect(worktreeText).toContain("row-16\r\n");
+    expect(worktreeText).not.toContain("ROW-16-EDIT");
+  });
+
+  it("validates hunk/commit errors, delegates untracked hunks, and protects conflicts and nested Git repos on discard", async () => {
+    const root = await createRepo();
+    await writeFile(join(root, "base.txt"), "base\n");
+    await stageDirectoryChanges(root, ["base.txt"], signal);
+    await commitDirectoryChanges(root, "Base", signal);
+
+    // Empty commit message rejected.
+    await expect(commitDirectoryChanges(root, "   \n  ", signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "empty_message" } },
+    });
+
+    // Invalid scope and directory target rejected in applyDirectoryHunk.
+    await expect(applyDirectoryHunk(root, "base.txt", "staged", "stage", 0, signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "invalid_scope" } },
+    });
+    await expect(applyDirectoryHunk(root, "base.txt", "unstaged", "unstage", 0, signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "invalid_scope" } },
+    });
+    await mkdir(join(root, "folder"));
+    await expect(applyDirectoryHunk(root, "folder", "unstaged", "stage", 0, signal)).rejects.toMatchObject({
+      outcome: { kind: "failed", error: { code: "not_file" } },
+    });
+
+    // Out-of-bounds hunkIndex rejected.
+    await writeFile(join(root, "base.txt"), "changed\n");
+    await expect(applyDirectoryHunk(root, "base.txt", "unstaged", "stage", 5, signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "invalid_hunk" } },
+    });
+    await discardDirectoryChanges(root, ["base.txt"], signal);
+
+    // Untracked file hunk stage & discard delegation + empty parent directory cleanup.
+    await mkdir(join(root, "scratch/deep"), { recursive: true });
+    await writeFile(join(root, "scratch/deep/new.txt"), "hello\n");
+    await applyDirectoryHunk(root, "scratch/deep/new.txt", "unstaged", "stage", 0, signal);
+    const repo = (await discoverGitWorktree(root, signal))!;
+    expect((await readDirectoryStatus(root, repo, signal)).files).toContainEqual(
+      { path: "scratch/deep/new.txt", status: "added", staged: "added", unstaged: null },
+    );
+    await unstageDirectoryChanges(root, ["scratch/deep/new.txt"], signal);
+    await applyDirectoryHunk(root, "scratch/deep/new.txt", "unstaged", "discard", 0, signal);
+    expect(existsSync(join(root, "scratch"))).toBe(false);
+
+    // Nested Git repository in an untracked directory must not be deleted on discard.
+    const nested = join(root, "nested-repo");
+    await mkdir(nested);
+    await git(nested, ["init", "-qb", "main"], signal);
+    await writeFile(join(nested, "keep.txt"), "nested\n");
+    await expect(discardDirectoryChanges(root, ["nested-repo"], signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "nested_repository" } },
+    });
+    expect(existsSync(join(nested, "keep.txt"))).toBe(true);
+    await rm(nested, { recursive: true, force: true });
+
+    // Unmerged conflict entry must be rejected on discard rather than passed to git checkout.
+    await git(root, ["checkout", "-qb", "branch-a"], signal);
+    await writeFile(join(root, "base.txt"), "from branch a\n");
+    await stageDirectoryChanges(root, ["base.txt"], signal);
+    await commitDirectoryChanges(root, "Branch A", signal);
+
+    await git(root, ["checkout", "-q", "main"], signal);
+    await writeFile(join(root, "base.txt"), "from main\n");
+    await stageDirectoryChanges(root, ["base.txt"], signal);
+    await commitDirectoryChanges(root, "Main edit", signal);
+
+    await git(root, ["merge", "branch-a"], signal).catch(() => {});
+    await expect(discardDirectoryChanges(root, ["base.txt"], signal)).rejects.toMatchObject({
+      outcome: { kind: "rejected", error: { code: "unmerged_entry" } },
+    });
   });
 });

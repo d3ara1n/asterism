@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { copyFile, cp, lstat, mkdir, readdir, readlink, rename, rm, rmdir, symlink, unlink } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { formatPatch, structuredPatch } from "diff";
 import { agentChangeReportType, AgentToolReport, type AgentChangeReport } from "@asterism-app/builtin-api/contracts";
 import { present, type Presentation } from "@asterism-app/sdk/contracts";
@@ -45,6 +45,49 @@ function sameInode(a: Stats, b: Stats): boolean {
 function isDescendant(ancestor: string, candidate: string): boolean {
   const rel = relative(ancestor, candidate);
   return rel !== "" && !rel.startsWith("..") && !rel.split(sep).includes("..");
+}
+
+async function hasAncestorInode(root: string, candidatePath: string, targetStat: Stats): Promise<boolean> {
+  let current = dirname(candidatePath);
+  while (current !== root && current !== dirname(current)) {
+    const info = await lstat(current).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+      throw error;
+    });
+    if (info && sameInode(info, targetStat)) return true;
+    current = dirname(current);
+  }
+  return false;
+}
+
+async function isCaseOnlyRename(sourcePath: string, destPath: string, sourceStat: Stats, destStat: Stats): Promise<boolean> {
+  if (!sameInode(sourceStat, destStat)) return false;
+  const srcBase = basename(sourcePath);
+  const dstBase = basename(destPath);
+  if (srcBase === dstBase || srcBase.toLowerCase() !== dstBase.toLowerCase()) return false;
+  const [srcDirStat, dstDirStat] = await Promise.all([lstat(dirname(sourcePath)), lstat(dirname(destPath))]);
+  if (!sameInode(srcDirStat, dstDirStat)) return false;
+  if (sourceStat.nlink > 1) {
+    // Distinguish two case-differing hard links on a case-sensitive filesystem from one case-folded entry.
+    const names = await readdir(dirname(sourcePath));
+    if (names.includes(srcBase) && names.includes(dstBase)) return false;
+  }
+  return true;
+}
+
+async function replaceDirectory(destPath: string, perform: () => Promise<void>): Promise<void> {
+  const backupPath = join(dirname(destPath), `.asterism-replace-${randomUUID()}`);
+  await rename(destPath, backupPath);
+  let replaced = false;
+  try {
+    await perform();
+    replaced = true;
+  } catch (error) {
+    await rm(destPath, { recursive: true, force: true }).catch(() => {});
+    await rename(backupPath, destPath).catch(() => {});
+    throw error;
+  }
+  if (replaced) await rm(backupPath, { recursive: true, force: true });
 }
 
 function normalizedLocation(root: string, path: string): string {
@@ -370,18 +413,18 @@ export async function moveDirectoryEntry(
     signal.throwIfAborted();
     const sourceStat = await lstat(source.path);
     const kind = entryKind(sourceStat);
-    if (kind === "directory" && isDescendant(source.path, dest.path)) {
-      throw new FilesystemError(rejected("invalid_destination", "Cannot move a directory into itself."));
-    }
-    if (isDescendant(dest.path, source.path)) {
-      throw new FilesystemError(rejected("invalid_destination", "Cannot replace an ancestor directory of the source."));
-    }
-
     const destStat = await lstat(dest.path).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return null;
       throw error;
     });
-    const caseOnlyRename = destStat !== null && sameInode(sourceStat, destStat);
+    if (kind === "directory" && (isDescendant(source.path, dest.path) || await hasAncestorInode(dest.root, dest.path, sourceStat))) {
+      throw new FilesystemError(rejected("invalid_destination", "Cannot move a directory into itself."));
+    }
+    if (isDescendant(dest.path, source.path) || (destStat !== null && await hasAncestorInode(source.root, source.path, destStat))) {
+      throw new FilesystemError(rejected("invalid_destination", "Cannot replace an ancestor directory of the source."));
+    }
+
+    const caseOnlyRename = destStat !== null && await isCaseOnlyRename(source.path, dest.path, sourceStat, destStat);
     const replacing = destStat !== null && !caseOnlyRename;
     if (replacing) {
       if (!args.overwrite) {
@@ -414,8 +457,14 @@ export async function moveDirectoryEntry(
 
     signal.throwIfAborted();
     await mkdir(dirname(dest.path), { recursive: true });
-    if (replacing && destStat?.isDirectory()) await rm(dest.path, { recursive: true });
-    await rename(source.path, dest.path);
+    if (replacing && destStat?.isDirectory()) {
+      await replaceDirectory(dest.path, () => rename(source.path, dest.path));
+    } else if (replacing && destStat && sameInode(sourceStat, destStat)) {
+      // POSIX rename(2) is a no-op when source and destination are hard links to the same inode.
+      await unlink(source.path);
+    } else {
+      await rename(source.path, dest.path);
+    }
 
     const reports: AgentChangeReport[] = [];
     const budget = { remaining: MAX_BATCH_DIFF_CHARS };
@@ -488,17 +537,16 @@ export async function copyDirectoryEntry(
     if (kind === "other") {
       throw new FilesystemError(failed("unsupported_entry_type", "Only regular files, directories, and symbolic links can be copied."));
     }
-    if (kind === "directory" && isDescendant(source.path, dest.path)) {
-      throw new FilesystemError(rejected("invalid_destination", "Cannot copy a directory into itself."));
-    }
-    if (isDescendant(dest.path, source.path)) {
-      throw new FilesystemError(rejected("invalid_destination", "Cannot replace an ancestor directory of the source."));
-    }
-
     const destStat = await lstat(dest.path).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return null;
       throw error;
     });
+    if (kind === "directory" && (isDescendant(source.path, dest.path) || await hasAncestorInode(dest.root, dest.path, sourceStat))) {
+      throw new FilesystemError(rejected("invalid_destination", "Cannot copy a directory into itself."));
+    }
+    if (isDescendant(dest.path, source.path) || (destStat !== null && await hasAncestorInode(source.root, source.path, destStat))) {
+      throw new FilesystemError(rejected("invalid_destination", "Cannot replace an ancestor directory of the source."));
+    }
     if (destStat && sameInode(sourceStat, destStat)) {
       throw new FilesystemError(rejected("same_path", "Source and destination refer to the same entry."));
     }
@@ -537,8 +585,9 @@ export async function copyDirectoryEntry(
       await copySymlinkAtomically(source.path, dest.path, signal);
     } else {
       await mkdir(dirname(dest.path), { recursive: true });
-      if (replacing) await rm(dest.path, { recursive: true });
-      await cp(source.path, dest.path, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+      const copyTree = () => cp(source.path, dest.path, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+      if (replacing) await replaceDirectory(dest.path, copyTree);
+      else await copyTree();
     }
 
     const reports: AgentChangeReport[] = [];

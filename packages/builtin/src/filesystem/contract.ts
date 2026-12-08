@@ -154,12 +154,13 @@ export const DirectoryChildren = defineCall(builtin.name("directory.children"), 
 export type GitChangeStatus = "added" | "deleted" | "modified" | "renamed" | "untracked";
 export type GitChange = {
   path: string;
+  oldPath?: string;
   status: GitChangeStatus;
   staged?: Exclude<GitChangeStatus, "untracked"> | null;
   unstaged?: GitChangeStatus | null;
 };
 /** Paths are relative to the resource root; untracked directory summaries end in '/'. */
-export type GitSummary = { files: GitChange[]; added: number; removed: number };
+export type GitSummary = { files: GitChange[]; added: number; removed: number; scoped?: boolean };
 
 /** A view owns file invalidations and a Git snapshot independently of directory listing reads. */
 export type DirectoryWatchEvent =

@@ -148,5 +148,62 @@ describe("timeline-backed note", () => {
     expect(await call("read", {})).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
     expect(await call("write", { content: "replacement" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
     expect(await call("replace", { find: "x", replace: "y" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
+    // Template capture converts unavailable state into PluginApiError("unavailable").
+    await expect(service.sessions.execute({
+      type: "template.save", sessionId, title: "Broken Note Template", objectIds: [ref.id], folderId: null,
+    })).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("replays timelines exceeding the tail window without a tail snapshot, both from base text and from an earlier snapshot", async () => {
+    const { service, sessionId, modules } = open();
+    await service.sessions.execute({
+      type: "resource.create", sessionId, kind: Note.kind,
+      creation: { id: "asterism.builtin/note.create" },
+      input: { title: "Long Delta Chain", content: "start" }, position: { x: 0, y: 0 },
+    });
+    const note = () => foldWorkbench(service.sessions.tree.timeline(sessionId).map(flat)).objects.find(object => object.kind === Note.kind)!;
+    const ref = note();
+    const source = { plugin: "asterism.builtin", resource: { sessionId, id: ref.id, kind: Note.kind } };
+
+    // Append more than NOTE_SNAPSHOT_INTERVAL + 1 deltas directly so the tail window contains no snapshot.
+    const longChain = NOTE_SNAPSHOT_INTERVAL + 6;
+    let expected = "start";
+    for (let i = 1; i <= longChain; i++) {
+      const piece = `-${i}`;
+      service.sessions.tree.appendToTimeline(sessionId, {
+        contract: NoteChanged.id,
+        data: { kind: "delta", ops: [[expected.length, 0, piece]] },
+        source, model: null, recipient: null,
+      });
+      expected += piece;
+    }
+    expect(modules.resources.project(note()).data).toEqual({ text: expected });
+
+    // Now add a snapshot followed by another > (NOTE_SNAPSHOT_INTERVAL + 1) deltas without any snapshot in the tail window.
+    let anchored = "anchored";
+    service.sessions.tree.appendToTimeline(sessionId, {
+      contract: NoteChanged.id,
+      data: { kind: "snapshot", text: anchored },
+      source, model: null, recipient: null,
+    });
+    for (let i = 1; i <= longChain; i++) {
+      const piece = `+${i}`;
+      service.sessions.tree.appendToTimeline(sessionId, {
+        contract: NoteChanged.id,
+        data: { kind: "delta", ops: [[anchored.length, 0, piece]] },
+        source, model: null, recipient: null,
+      });
+      anchored += piece;
+    }
+    expect(modules.resources.project(note()).data).toEqual({ text: anchored });
+
+    // An undecodable NoteChanged record in the timeline marks the note unavailable.
+    service.sessions.tree.appendToTimeline(sessionId, {
+      contract: NoteChanged.id,
+      data: { kind: "unknown_variant" },
+      source, model: null, recipient: null,
+    });
+    expect(modules.resources.project(note()).data).toEqual({ text: null });
+    expect(await modules.resources.inspect(note())).toMatchObject({ available: false, length: null });
   });
 });

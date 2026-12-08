@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -177,5 +177,151 @@ describe("Directory entry operations", () => {
       after: { location: "saved.bin", digest: null },
       patch: { format: "unavailable" },
     });
+  });
+
+  it("protects roots, rejects same-inode copy, and handles hard-link moves cleanly", async () => {
+    const root = setup();
+    writeFileSync(join(root, "alpha.txt"), "shared\n");
+    linkSync(join(root, "alpha.txt"), join(root, "beta.txt"));
+    mkdirSync(join(root, "dirA"));
+    mkdirSync(join(root, "dirB"));
+    writeFileSync(join(root, "dirA/item.txt"), "cross\n");
+    linkSync(join(root, "dirA/item.txt"), join(root, "dirB/ITEM.txt"));
+
+    expect(await moveDirectoryEntry(root, { from: ".", to: "moved" }, {}, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "cannot_move_root" } });
+    expect(await moveDirectoryEntry(root, { from: "alpha.txt", to: "." }, { overwrite: true }, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "cannot_overwrite_root" } });
+    expect(await copyDirectoryEntry(root, { from: ".", to: "copied" }, {}, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "cannot_copy_root" } });
+    expect(await copyDirectoryEntry(root, { from: "alpha.txt", to: "." }, { overwrite: true }, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "cannot_overwrite_root" } });
+
+    // Copying between hard links to the same inode is rejected.
+    expect(await copyDirectoryEntry(root, { from: "alpha.txt", to: "beta.txt" }, { overwrite: true }, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "same_path" } });
+
+    // Distinct hard links are not mistaken for case-only renames.
+    expect(await moveDirectoryEntry(root, { from: "alpha.txt", to: "beta.txt" }, {}, signal()))
+      .toMatchObject({ kind: "failed", error: { code: "path_exists" } });
+    expect(existsSync(join(root, "alpha.txt"))).toBe(true);
+
+    const overwrittenSameDir = await moveDirectoryEntry(root, { from: "alpha.txt", to: "beta.txt" }, { overwrite: true }, signal());
+    expect(overwrittenSameDir).toMatchObject({ kind: "succeeded", data: { from: "alpha.txt", to: "beta.txt", type: "file", overwrote: true } });
+    expect(existsSync(join(root, "alpha.txt"))).toBe(false);
+    expect(readFileSync(join(root, "beta.txt"), "utf8")).toBe("shared\n");
+
+    // Hard links in different directories with case-differing basenames are also distinct links.
+    expect(await moveDirectoryEntry(root, { from: "dirA/item.txt", to: "dirB/ITEM.txt" }, {}, signal()))
+      .toMatchObject({ kind: "failed", error: { code: "path_exists" } });
+    const overwrittenCrossDir = await moveDirectoryEntry(root, { from: "dirA/item.txt", to: "dirB/ITEM.txt" }, { overwrite: true }, signal());
+    expect(overwrittenCrossDir).toMatchObject({ kind: "succeeded", data: { overwrote: true } });
+    expect(existsSync(join(root, "dirA/item.txt"))).toBe(false);
+    expect(readFileSync(join(root, "dirB/ITEM.txt"), "utf8")).toBe("cross\n");
+  });
+
+  it("handles case-only renames and blocks mixed-case ancestor/descendant operations on case-insensitive filesystems", async () => {
+    const root = setup();
+    writeFileSync(join(root, "case-probe"), "1");
+    const caseInsensitive = existsSync(join(root, "CASE-PROBE"));
+    if (!caseInsensitive) return;
+
+    // Case-only file rename succeeds without requiring overwrite.
+    writeFileSync(join(root, "readme.md"), "doc\n");
+    const renamedFile = await moveDirectoryEntry(root, { from: "readme.md", to: "README.md" }, {}, signal());
+    expect(renamedFile).toMatchObject({ kind: "succeeded", data: { from: "readme.md", to: "README.md", overwrote: false } });
+    expect(readdirSync(root)).toContain("README.md");
+
+    // Mixed-case ancestor protection: moving or copying Foo/bar onto foo (overwrite: true) must reject and preserve Foo/bar.
+    mkdirSync(join(root, "Foo/bar"), { recursive: true });
+    writeFileSync(join(root, "Foo/bar/keep.txt"), "precious\n");
+    expect(await moveDirectoryEntry(root, { from: "Foo/bar", to: "foo" }, { overwrite: true }, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "invalid_destination" } });
+    expect(readFileSync(join(root, "Foo/bar/keep.txt"), "utf8")).toBe("precious\n");
+
+    expect(await copyDirectoryEntry(root, { from: "Foo/bar", to: "foo" }, { overwrite: true }, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "invalid_destination" } });
+    expect(readFileSync(join(root, "Foo/bar/keep.txt"), "utf8")).toBe("precious\n");
+
+    // Mixed-case self-descendant protection: moving or copying foo into Foo/sub (or deeper nonexistent Foo/a/b) must reject.
+    expect(await moveDirectoryEntry(root, { from: "foo", to: "Foo/sub" }, {}, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "invalid_destination" } });
+    expect(await moveDirectoryEntry(root, { from: "foo", to: "FOO/a/b" }, {}, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "invalid_destination" } });
+    expect(await copyDirectoryEntry(root, { from: "foo", to: "Foo/sub" }, {}, signal()))
+      .toMatchObject({ kind: "rejected", error: { code: "invalid_destination" } });
+    expect(readFileSync(join(root, "Foo/bar/keep.txt"), "utf8")).toBe("precious\n");
+  });
+
+  it("replaces existing directories cleanly on move and copy with combined deletion and transfer reports", async () => {
+    const root = setup();
+    mkdirSync(join(root, "srcDir"));
+    writeFileSync(join(root, "srcDir/new.txt"), "fresh\n");
+    mkdirSync(join(root, "dstDir"));
+    writeFileSync(join(root, "dstDir/old.txt"), "stale\n");
+
+    const copied = await copyDirectoryEntry(root, { from: "srcDir", to: "dstDir" }, { overwrite: true }, signal());
+    expect(copied).toMatchObject({ kind: "succeeded", data: { from: "srcDir", to: "dstDir", type: "directory", overwrote: true } });
+    expect(existsSync(join(root, "dstDir/old.txt"))).toBe(false);
+    expect(readFileSync(join(root, "dstDir/new.txt"), "utf8")).toBe("fresh\n");
+    expect(readdirSync(root).filter(name => name.startsWith(".asterism-replace-"))).toEqual([]);
+    expect(decodeChangeReports(copied).map(r => [r.before?.location ?? null, r.after?.location ?? null])).toEqual([
+      ["dstDir/old.txt", null],
+      [null, "dstDir/new.txt"],
+    ]);
+
+    mkdirSync(join(root, "moveTarget"));
+    writeFileSync(join(root, "moveTarget/prev.txt"), "prev\n");
+    const moved = await moveDirectoryEntry(root, { from: "srcDir", to: "moveTarget" }, { overwrite: true }, signal());
+    expect(moved).toMatchObject({ kind: "succeeded", data: { from: "srcDir", to: "moveTarget", type: "directory", overwrote: true } });
+    expect(existsSync(join(root, "srcDir"))).toBe(false);
+    expect(existsSync(join(root, "moveTarget/prev.txt"))).toBe(false);
+    expect(readFileSync(join(root, "moveTarget/new.txt"), "utf8")).toBe("fresh\n");
+    expect(readdirSync(root).filter(name => name.startsWith(".asterism-replace-"))).toEqual([]);
+    expect(decodeChangeReports(moved).map(r => [r.before?.location ?? null, r.after?.location ?? null])).toEqual([
+      ["moveTarget/prev.txt", null],
+      ["srcDir/new.txt", "moveTarget/new.txt"],
+    ]);
+  });
+
+  it("degrades to directory-level unavailable reports past the entry cap and drops patches past the diff budget", async () => {
+    const root = setup();
+    mkdirSync(join(root, "huge"));
+    for (let i = 0; i < 501; i++) writeFileSync(join(root, `huge/f${i}.txt`), "x\n");
+    const movedHuge = await moveDirectoryEntry(root, { from: "huge", to: "huge-moved" }, {}, signal());
+    expect(movedHuge).toMatchObject({ kind: "succeeded" });
+    expect(decodeChangeReports(movedHuge)).toEqual([
+      {
+        type: "asterism.builtin/change",
+        before: { location: "huge/", digest: null },
+        after: { location: "huge-moved/", digest: null },
+        patch: { format: "unavailable" },
+      },
+    ]);
+
+    const deletedHuge = await deleteDirectoryEntry(root, { path: "huge-moved", recursive: true }, signal());
+    expect(deletedHuge).toMatchObject({ kind: "succeeded" });
+    expect(decodeChangeReports(deletedHuge)).toEqual([
+      {
+        type: "asterism.builtin/change",
+        before: { location: "huge-moved/", digest: null },
+        after: null,
+        patch: { format: "unavailable" },
+      },
+    ]);
+
+    // Diff character budget (128 KiB): three ~60 KiB text files exhaust the batch budget so later patches degrade to unavailable.
+    mkdirSync(join(root, "budget"));
+    const chunk = `${"a".repeat(99)}\n`.repeat(600); // 60,000 bytes
+    writeFileSync(join(root, "budget/1.txt"), chunk);
+    writeFileSync(join(root, "budget/2.txt"), chunk);
+    writeFileSync(join(root, "budget/3.txt"), chunk);
+    const copiedBudget = await copyDirectoryEntry(root, { from: "budget", to: "budget-copy" }, {}, signal());
+    const budgetReports = decodeChangeReports(copiedBudget);
+    expect(budgetReports).toHaveLength(3);
+    expect(budgetReports[0]?.patch.format).toBe("unified");
+    expect(budgetReports[1]?.patch.format).toBe("unified");
+    expect(budgetReports[2]?.patch).toEqual({ format: "unavailable" });
+    expect(budgetReports[2]?.after?.digest).toEqual(expect.any(String));
   });
 });

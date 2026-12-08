@@ -314,4 +314,156 @@ describe("host skill sources", () => {
     expect(resourceSources.find(item => item.plugin === "plugin.broken")!.issues).toEqual([{ file: "plugin.broken:broken:ok", message: "Resource unreadable" }]);
     expect(resourceSources.find(item => item.plugin === "plugin.healthy")!.skills.map(s => s.name)).toEqual(["ok-skill"]);
   });
+
+  it("rejects circular YAML anchors with invalid_skill, preserves shared DAG anchors, and ignores null metadata values", () => {
+    expect(() => parseSkillMetadata("---\nname: cyclic\ndescription: test\na: &a [*a]\n---")).toThrow(expect.objectContaining({ reason: "invalid_skill" }));
+    expect(parseSkillMetadata("---\nname: shared\ndescription: test\nx: &x\n  k: 1\ny: *x\nmetadata:\n  owner: team\n  note:\n---")).toEqual({
+      name: "shared",
+      description: "test",
+      metadata: { owner: "team" },
+      frontmatter: { name: "shared", description: "test", x: { k: 1 }, y: { k: 1 }, metadata: { owner: "team", note: null } },
+    });
+  });
+
+  it("verifies resource existence before reading cached or directory resource skills and isolates fallback declarations", async () => {
+    const { base, catalog } = setup();
+    const resSkillsDir = join(base, "res-skills");
+    mkdirSync(resSkillsDir);
+    skill(resSkillsDir, "dir-skill", "dir-skill", "Directory resource skill");
+
+    const ref = { sessionId: "s1", id: "res-1", kind: "example/workspace" };
+    let present = true;
+    let resourceVersion = 1;
+    let unrelatedCalls = 0;
+    catalog.bindResources(refs => present
+      ? refs.filter(item => item.id === ref.id).map(item => ({ ref: item, title: "Workspace", data: { version: resourceVersion } }))
+      : []);
+
+    catalog.register("plugin.dir", { path: value => value }, [], [], [{
+      id: "dir",
+      kind: "example/workspace",
+      resolve: () => [{ directory: resSkillsDir, cache: "until-refresh" }],
+    }]);
+    catalog.register("plugin.cached", { path: value => value }, [], [], [{
+      id: "cached",
+      kind: "example/workspace",
+      resolve: snapshot => [{
+        cache: "until-refresh",
+        provider: {
+          list: () => ({ skills: [{ name: "cached-skill", description: `v${(snapshot.data as { version: number }).version}` }] }),
+          read: () => `cached-v${(snapshot.data as { version: number }).version}`,
+        },
+      }],
+    }]);
+    catalog.register("plugin.live", { path: value => value }, [], [], [
+      {
+        id: "unrelated",
+        kind: "example/workspace",
+        resolve: () => { unrelatedCalls++; throw new Error("Should not be called"); },
+      },
+      {
+        id: "target",
+        kind: "example/workspace",
+        resolve: () => [{
+          id: " sub ",
+          provider: {
+            list: () => ({ skills: [{ name: "live-skill", description: "Live" }] }),
+            read: () => "live-body",
+          },
+        }],
+      },
+    ]);
+
+    const sources = await catalog.forResources([ref], signal);
+    const dirSkill = sources.find(item => item.plugin === "plugin.dir")!.skills[0]!;
+    const cachedSkill = sources.find(item => item.plugin === "plugin.cached")!.skills[0]!;
+    const liveSkill = sources.find(item => item.plugin === "plugin.live" && item.skills.length)!.skills[0]!;
+    expect(liveSkill.source.id).toBe("plugin.live:target:res-1:sub");
+    expect(await catalog.read(dirSkill, "SKILL.md", signal)).toContain("Instructions");
+    expect(await catalog.read(cachedSkill, "SKILL.md", signal)).toBe("cached-v1");
+
+    // Fallback read skips unrelated declarations whose source prefix does not match.
+    unrelatedCalls = 0;
+    expect(await catalog.read(liveSkill, "SKILL.md", signal)).toBe("live-body");
+    expect(unrelatedCalls).toBe(0);
+
+    // Changing resource data invalidates the cached until-refresh provider without needing a full refresh.
+    resourceVersion = 2;
+    expect(await catalog.read(cachedSkill, "SKILL.md", signal)).toBe("cached-v2");
+
+    // Removing the resource rejects both directory-backed and cached virtual resource skill reads.
+    present = false;
+    await expect(catalog.read(dirSkill, "SKILL.md", signal)).rejects.toMatchObject({ reason: "skill_not_found" });
+    await expect(catalog.read(cachedSkill, "SKILL.md", signal)).rejects.toMatchObject({ reason: "skill_not_found" });
+  });
+
+  it("returns a rejected promise when refresh is called with an aborted signal and notifies listeners on plugin removal", async () => {
+    const { catalog } = setup();
+    const aborted = new AbortController();
+    aborted.abort(new Error("already aborted"));
+    let syncThrew = false;
+    let promise: Promise<unknown> | undefined;
+    try { promise = catalog.refresh(aborted.signal); }
+    catch { syncThrew = true; }
+    expect(syncThrew).toBe(false);
+    await expect(promise).rejects.toThrow("already aborted");
+
+    // Mid-loop abort after an earlier async source starts must reject cleanly without unhandled rejections.
+    const midAbort = new AbortController();
+    catalog.register("plugin.first", { path: value => value }, [{
+      id: "async",
+      provider: {
+        list: sig => new Promise((_, reject) => {
+          sig.addEventListener("abort", () => reject(new Error("async aborted")), { once: true });
+        }),
+        read: () => "",
+      },
+    }], []);
+    catalog.register("plugin.second", { path: value => value }, [{
+      id: "aborter",
+      provider: {
+        list: () => {
+          midAbort.abort(new Error("aborted mid-loop"));
+          return { skills: [] };
+        },
+        read: () => "",
+      },
+    }], []);
+    await expect(catalog.refresh(midAbort.signal)).rejects.toThrow("aborted mid-loop");
+    catalog.remove("plugin.first");
+    catalog.remove("plugin.second");
+
+    // Removing a snapshotted plugin source notifies catalog listeners.
+    catalog.register("plugin.removable", { path: value => value }, [{
+      id: "mem",
+      provider: { list: () => ({ skills: [{ name: "temp", description: "Temp" }] }), read: () => "body" },
+    }], []);
+    await catalog.refresh(signal);
+    let notifications = 0;
+    catalog.subscribe(() => { notifications++; });
+    catalog.remove("plugin.removable");
+    expect(notifications).toBe(1);
+    expect(catalog.skills().some(item => item.plugin === "plugin.removable")).toBe(false);
+  });
+
+  it("records an issue when a resource skill declaration emits duplicate source ids", async () => {
+    const { catalog } = setup();
+    const ref = { sessionId: "s1", id: "res-dup", kind: "example/bundle" };
+    catalog.bindResources(refs => refs.map(item => ({ ref: item, title: item.id, data: {} })));
+    catalog.register("plugin.dup", { path: value => value }, [], [], [{
+      id: "bundle",
+      kind: "example/bundle",
+      resolve: () => [
+        { provider: { list: () => ({ skills: [{ name: "first", description: "First" }] }), read: () => "first" } },
+        { id: "  ", provider: { list: () => ({ skills: [{ name: "second", description: "Second" }] }), read: () => "second" } },
+      ],
+    }]);
+
+    const sources = await catalog.forResources([ref], signal);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.skills.map(item => item.name)).toEqual(["first"]);
+    expect(sources[0]!.issues).toEqual([
+      expect.objectContaining({ file: "plugin.dup:bundle:res-dup", message: expect.stringContaining("Duplicate resource skill source") }),
+    ]);
+  });
 });

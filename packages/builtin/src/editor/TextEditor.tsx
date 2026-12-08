@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@asterism-app/ui/ui/context-menu";
 import { Clipboard, Copy, Link2, Scissors } from "lucide-react";
-import { Compartment, EditorState, Prec, type Text } from "@codemirror/state";
+import { toast } from "sonner";
+import { Compartment, EditorState, Prec, Transaction, type Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
@@ -23,6 +24,34 @@ import { editorMessages as messages } from "../messages/editor";
 export interface TextEditorHandle {
   find(): void;
   selectionRange(): TextEditorLineRange | null;
+  replaceText(text: string | Text, options?: { addToHistory?: boolean }): void;
+}
+
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+function minimalChange(current: string, next: string): { from: number; to: number; insert: string } {
+  const min = Math.min(current.length, next.length);
+  let prefix = 0;
+  while (prefix < min && current.charCodeAt(prefix) === next.charCodeAt(prefix)) prefix++;
+  if (prefix > 0 && isHighSurrogate(current.charCodeAt(prefix - 1))
+    && ((prefix < current.length && isLowSurrogate(current.charCodeAt(prefix)))
+      || (prefix < next.length && isLowSurrogate(next.charCodeAt(prefix))))) {
+    prefix--;
+  }
+  const maxSuffix = min - prefix;
+  let suffix = 0;
+  while (suffix < maxSuffix && current.charCodeAt(current.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)) suffix++;
+  if (suffix > 0 && isLowSurrogate(current.charCodeAt(current.length - suffix))
+    && ((current.length - suffix > 0 && isHighSurrogate(current.charCodeAt(current.length - suffix - 1)))
+      || (next.length - suffix > 0 && isHighSurrogate(next.charCodeAt(next.length - suffix - 1))))) {
+    suffix--;
+  }
+  return { from: prefix, to: current.length - suffix, insert: next.slice(prefix, next.length - suffix) };
+}
+
+function insidePanel(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(".cm-panels") !== null;
 }
 
 /** A text editing surface independent of files, resource identity, and island placement. */
@@ -49,6 +78,7 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
   const [menuState, setMenuState] = useState<{ hasSelection: boolean; range: TextEditorLineRange }>({
     hasSelection: false, range: { startLine: 1, endLine: 1 },
   });
+  const returnFocusToEditor = useRef(true);
   const callbacks = useRef({ onChange, onSave, onPosition, onLanguageError });
   callbacks.current = { onChange, onSave, onPosition, onLanguageError };
   const readSelectionRange = (): TextEditorLineRange | null => {
@@ -60,6 +90,17 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
   useImperativeHandle(ref, () => ({
     find() { if (editor.current) openSearchPanel(editor.current); },
     selectionRange: readSelectionRange,
+    replaceText(next, options) {
+      const view = editor.current;
+      if (!view) return;
+      const current = view.state.doc.toString();
+      const nextText = typeof next === "string" ? next : next.toString();
+      if (current === nextText) return;
+      view.dispatch({
+        changes: minimalChange(current, nextText),
+        ...(options?.addToHistory === false ? { annotations: Transaction.addToHistory.of(false) } : {}),
+      });
+    },
   }), []);
 
   useEffect(() => {
@@ -160,39 +201,71 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
   const copySelection = async () => {
     const text = readSelectedText();
     if (!text) return;
-    await navigator.clipboard.writeText(text);
-    editor.current?.focus();
+    try {
+      await navigator.clipboard.writeText(text);
+      editor.current?.focus();
+    } catch (error) {
+      console.error("Editor selection could not be copied.", error);
+      toast.error(i18n.text(messages.clipboardCopyFailed));
+    }
   };
   const cutSelection = async () => {
     const view = editor.current;
     if (!view || readOnly) return;
     const text = readSelectedText();
     if (!text) return;
-    await navigator.clipboard.writeText(text);
-    view.dispatch(view.state.replaceSelection(""));
-    view.focus();
+    try {
+      await navigator.clipboard.writeText(text);
+      view.dispatch(view.state.replaceSelection(""));
+      view.focus();
+    } catch (error) {
+      console.error("Editor selection could not be cut.", error);
+      toast.error(i18n.text(messages.clipboardCopyFailed));
+    }
   };
   const pasteClipboard = async () => {
     const view = editor.current;
     if (!view || readOnly) return;
-    const text = await navigator.clipboard.readText();
-    if (!text) return;
-    view.dispatch(view.state.replaceSelection(text));
-    view.focus();
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text) return;
+      view.dispatch(view.state.replaceSelection(text));
+      view.focus();
+    } catch (error) {
+      console.error("Clipboard text could not be pasted.", error);
+      toast.error(i18n.text(messages.clipboardPasteFailed));
+    }
   };
   const rangeLabel = `L${formatLineRangeFragment(menuState.range)}`;
 
   return <><ContextMenu onOpenChange={open => {
       if (!open) return;
+      returnFocusToEditor.current = true;
       const view = editor.current;
       if (!view) return;
       const { from, to } = view.state.selection.main;
       setMenuState({ hasSelection: from < to, range: selectionLineRange(view.state.doc, from, to) });
     }}>
       <ContextMenuTrigger asChild>
-        <div ref={container} className="min-h-0 flex-1 overflow-hidden" />
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div ref={container} className="min-h-0 flex-1 overflow-hidden"
+            onContextMenu={event => {
+              if (insidePanel(event.target)) event.stopPropagation();
+            }} />
+        </div>
       </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={event => { event.preventDefault(); editor.current?.focus(); }}>
+      <ContextMenuContent
+        onPointerDownOutside={event => {
+          if (insidePanel(event.target)) returnFocusToEditor.current = false;
+        }}
+        onInteractOutside={event => {
+          if (insidePanel(event.target)) returnFocusToEditor.current = false;
+        }}
+        onCloseAutoFocus={event => {
+          if (!returnFocusToEditor.current || insidePanel(document.activeElement)) return;
+          event.preventDefault();
+          editor.current?.focus();
+        }}>
         {!readOnly && <ContextMenuItem disabled={!menuState.hasSelection} onSelect={() => { void cutSelection(); }}>
           <Scissors />{i18n.text(messages.cut)}
         </ContextMenuItem>}

@@ -37,7 +37,7 @@ export function turnReports(blocks: readonly { record: RecordInfo; block: ModelB
         const { recipient, messageId } = report;
         sent.push({
           resource, recipient, messageId,
-          partial: entry.partial ?? (outcome.kind === "partial"),
+          partial: entry.partial ?? (entry.resource === undefined && outcome.kind === "partial"),
           preview: sentPreview(block, outcome),
         });
       } else {

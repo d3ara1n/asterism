@@ -12,6 +12,7 @@ import { filesystemMessages } from "../messages/filesystem";
 import { formatDirectoryReference } from "./line-fragment";
 
 export interface FileTreeGitMenuActions {
+  readonly disabled?: boolean;
   readonly canStage?: boolean;
   readonly canUnstage?: boolean;
   readonly canDiscard?: boolean;
@@ -79,13 +80,13 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
       {hasGitActions && <>
         {menuActions.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuGroup>
-          {gitActions?.canStage && gitActions.onStage && <DropdownMenuItem onSelect={event => {
+          {gitActions?.canStage && gitActions.onStage && <DropdownMenuItem disabled={gitActions.disabled} onSelect={event => {
             event.preventDefault(); context.close(); gitActions.onStage!();
           }}><Plus />{i18n.text(filesystemMessages.gitStage)}</DropdownMenuItem>}
-          {gitActions?.canUnstage && gitActions.onUnstage && <DropdownMenuItem onSelect={event => {
+          {gitActions?.canUnstage && gitActions.onUnstage && <DropdownMenuItem disabled={gitActions.disabled} onSelect={event => {
             event.preventDefault(); context.close(); gitActions.onUnstage!();
           }}><Minus />{i18n.text(filesystemMessages.gitUnstage)}</DropdownMenuItem>}
-          {gitActions?.canDiscard && gitActions.onDiscard && <DropdownMenuItem variant="destructive" onSelect={event => {
+          {gitActions?.canDiscard && gitActions.onDiscard && <DropdownMenuItem variant="destructive" disabled={gitActions.disabled} onSelect={event => {
             event.preventDefault(); context.close(); gitActions.onDiscard!();
           }}><Undo2 />{i18n.text(filesystemMessages.gitDiscard)}</DropdownMenuItem>}
         </DropdownMenuGroup>

@@ -34,6 +34,30 @@ describe("note progressive delta", () => {
     expect(buildNoteChange(longBody, smallEdit, NOTE_SNAPSHOT_INTERVAL)).toEqual({ kind: "snapshot", text: smallEdit });
   });
 
+  it("keeps UTF-16 surrogate pairs intact when computing prefix and suffix edges", () => {
+    const cases: readonly [string, string][] = [
+      ["😀", "😁"],
+      ["a\uD83D\uDE00", "a\uD83C\uDE00"],
+      ["prefix 😀 suffix", "prefix 😁 suffix"],
+      ["line 1\n😀\nline 3", "line 1\n😁\nline 3"],
+    ];
+    for (const [before, after] of cases) {
+      const ops = computeNoteDelta(before, after);
+      expect(ops).not.toBeNull();
+      for (const [, , ins] of ops!) {
+        expect((ins as string & { isWellFormed(): boolean }).isWellFormed()).toBe(true);
+      }
+      expect(applyNoteDelta(before, ops!)).toBe(after);
+    }
+  });
+
+  it("falls back to null and snapshot when delta operations exceed the op budget", () => {
+    const before = Array.from({ length: 600 }, (_, i) => (i % 2 === 0 ? `line-${i}-old` : `shared-${i}`)).join("\n");
+    const after = Array.from({ length: 600 }, (_, i) => (i % 2 === 0 ? `line-${i}-new` : `shared-${i}`)).join("\n");
+    expect(computeNoteDelta(before, after)).toBeNull();
+    expect(buildNoteChange(before, after, 0)).toEqual({ kind: "snapshot", text: after });
+  });
+
   it("rejects out-of-bounds or negative delta operations", () => {
     expect(applyNoteDelta("abc", [[2, 2, "x"]])).toBeNull();
     expect(applyNoteDelta("abc", [[-1, 0, "x"]])).toBeNull();

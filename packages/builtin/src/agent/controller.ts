@@ -217,7 +217,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
               const target = deps.selection.target(selection);
               const model = formatModelExpression(target);
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
-              const prepared = await deps.prepareRequest.forRequest(agent, object.ref, current);
+              const prepared = await deps.prepareRequest.forRequest(agent, object.ref, current, snapshot);
               if (index === 0) turn = readRecords(turnStartRead(object.ref.id), snapshot.records.all)?.id ?? null;
               const projected = (deps.projectMessages ?? projectForAgent)(snapshot, object.ref.id);
               const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import type { Text } from "@codemirror/state";
 import { IslandPanel, useI18n, useRendererCloseGuard } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
@@ -13,16 +13,24 @@ import { TextEditor, type TextEditorHandle } from "./TextEditor";
 import type { TextEditorLineRange, TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
 
+export interface EditorIslandHandle {
+  replaceText(text: string | Text, options?: { addToHistory?: boolean }): void;
+}
+
 /** The island owns the buffer; its caller supplies persistence and optional source metadata. */
-export function EditorIsland({ title, source, actions, filename, text, onSave, isDirty, gitBase = null, status, format, navigation, onCopyReference }: {
+export function EditorIsland({ ref, title, source, actions, banner, filename, text, onSave, onChange, isDirty, saveDisabled = false, gitBase = null, status, format, navigation, onCopyReference }: {
+  ref?: Ref<EditorIslandHandle>;
   title: string;
   source?: ReactNode;
   actions?: ReactNode;
+  banner?: ReactNode;
   filename: string;
   text: string | Text;
   onSave(text: string): Promise<void>;
+  onChange?(content: string): void;
   /** Optional dirty override when the persisted baseline can change outside this editor (e.g., timeline rewind). */
   isDirty?(content: string): boolean;
+  saveDisabled?: boolean;
   gitBase?: string | null;
   status?: ReactNode;
   format?: ReactNode;
@@ -41,8 +49,17 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, i
   const editor = useRef<TextEditorHandle>(null);
   const dirty = isDirty ? isDirty(content) : content !== saved;
   useRendererCloseGuard(() => !pending.current);
+  useImperativeHandle(ref, () => ({
+    replaceText(next, options) {
+      const nextText = typeof next === "string" ? next : next.toString();
+      editor.current?.replaceText(next, options);
+      setContent(nextText);
+      setSaved(nextText);
+      setError(null);
+    },
+  }), []);
   const save = async () => {
-    if (pending.current || !dirty) return;
+    if (pending.current || !dirty || saveDisabled) return;
     pending.current = true;
     setSaving(true); setError(null);
     const submitted = content;
@@ -60,14 +77,15 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, i
     {onCopyReference && <IconButton label={i18n.text(messages.copyReference)} onClick={() => {
       onCopyReference(editor.current?.selectionRange() ?? { startLine: position.line, endLine: position.line });
     }}><Link2 /></IconButton>}
-    <Button size="sm" disabled={!dirty || saving} aria-busy={saving} onClick={() => void save()}>
+    <Button size="sm" disabled={!dirty || saving || saveDisabled} aria-busy={saving} onClick={() => void save()}>
       {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}{i18n.text(messages.save)}
     </Button>
     {actions}
   </>}>
     {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
+    {banner}
     <TextEditor ref={editor} filename={filename} initialText={initial} gitBase={gitBase} lineWrapping={lineWrapping} navigation={navigation}
-      onChange={setContent} onSave={() => void save()} onPosition={setPosition} onCopyReference={onCopyReference}
+      onChange={next => { setContent(next); onChange?.(next); }} onSave={() => void save()} onPosition={setPosition} onCopyReference={onCopyReference}
       onLanguageError={failure => {
         console.error("Editor language support could not be loaded.", failure);
         setError(messages.languageFailed);

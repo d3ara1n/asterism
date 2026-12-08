@@ -212,4 +212,36 @@ describe("Agent request preparation", () => {
     expect(manualOnlyPrepared.skills.map(skill => skill.name)).toEqual(["manual"]);
     expect(manualOnlyPrepared.catalogBlock).toBeNull();
   });
+
+  it("deduplicates identical AGENTS.md paths across multiple linked directories and reuses an explicit session snapshot", async () => {
+    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const catalog = emptyCatalog();
+    const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
+    const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
+    const controller = new AbortController();
+    try {
+      const projectFile = join(project, "AGENTS.md");
+      await writeFile(projectFile, "Shared instructions");
+      const realProjectFile = await realpath(projectFile);
+      const dirOne: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-1", kind: Directory.kind }, title: "One", data: { path: project } };
+      const dirTwo: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-2", kind: Directory.kind }, title: "Two", data: { path: project } };
+      let liveSessionReads = 0;
+      const plugin = {
+        id: "asterism.builtin", sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
+        session: () => ({ snapshot: () => { liveSessionReads++; return { resources: { linkedTo: () => [] } }; } }),
+      } as unknown as PluginContext;
+      directoryContext.setup(plugin);
+      const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
+      const explicitSnapshot = { resources: { linkedTo: () => [dirOne, dirTwo] } } as unknown as import("@asterism-app/sdk/runtime").SessionSnapshot;
+      const prepared = await assemble.forRequest({ id: "general", systemPrompt: "" }, agentRef, controller.signal, explicitSnapshot);
+      expect(liveSessionReads).toBe(0);
+      expect(prepared.blocks).toMatchObject([
+        { kind: "context", file: realProjectFile, text: "Shared instructions" },
+      ]);
+    } finally {
+      controller.abort();
+      await rm(home, { recursive: true, force: true });
+      await rm(project, { recursive: true, force: true });
+    }
+  });
 });
