@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, toggleable Canvas/Focus workspace mode, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), and the opt-in tabbed file/diff editor island setting have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, toggleable Canvas/Focus workspace mode, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), the opt-in tabbed file/diff editor island setting, paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, and Directory Git staging/unstaging/discard/commit plus per-hunk diff actions have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection and reduced discovery indirection (P0)
 
@@ -19,11 +19,9 @@ All resource tools (including `Directory` read/grep/edit/exec and `Terminal`) cu
 
 ## 3. Coding workflow: checkpoints, Git review, worktrees, and LSP (P0–P1)
 
-Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Move`/`Copy`, read-only Git status/diff views, and turn change summaries. Turning it into a primary coding workbench requires closing the feedback and version-control loop:
+Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Move`/`Copy`, Directory Git staging/unstaging/discard/commit with per-hunk diff actions, editor/file-tree "Copy as reference" (with Composer paste-to-chip), and turn change summaries. Remaining work for the primary coding workbench:
 
 - **Turn-level file checkpoints (P0)**: add opt-in `Directory` state snapshots (using an isolated shadow Git index or content-addressed storage without touching the user's `.git` history) so rewinding or branching the session history tree can optionally restore disk state with an automatic safety backup of current changes.
-- **Interactive Git diff review (P0)**: support inline line/hunk review comments sent directly to the Agent, per-hunk revert and staging, and quick commit actions in `DirectoryDiff` and turn change summaries.
-- **Editor and terminal context shortcuts (P0)**: allow one-click "Add to chat" from code editor selections (preserving path and line range) and terminal output selections, plus `@git:diff` / `@git:staged` composer references.
 - **Built-in `apply_patch` availability (P0)**: evaluate bundling `apply_patch` (currently in `asterism-plugins`) or enabling one-click installation for coding sessions.
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
 - **First-class Git Worktrees (P1)**: allow creating or binding a `Directory` resource to a new Git worktree so parallel Agents and sessions can work on the same repository without colliding on working-tree files.
