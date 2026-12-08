@@ -10,7 +10,7 @@ export type AgentSource = {
   plugin: string | null;
   /** Backing directory on disk when filesystem-backed; omitted for virtual or in-memory sources. */
   directory?: string;
-  resource?: { sessionId: string; id: string; kind: string };
+  resource?: { readonly [K in keyof ResourceRef]: ResourceRef[K] };
 };
 /** Skill metadata returned by a skill provider before the host stamps source provenance. */
 export type AgentSkillEntry = {

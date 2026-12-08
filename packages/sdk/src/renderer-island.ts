@@ -26,6 +26,8 @@ export interface RendererIslandNavigation { readonly target: unknown }
 export interface RendererIslandOpenOptions {
   /** When supplied, send a fresh request to the shown island without replacing its content. */
   readonly navigation?: unknown;
+  /** Whether to focus and reveal the opened island (default true). False opens it in the background. */
+  readonly focus?: boolean;
 }
 /** Explicit cancellation action of an island; cancellation may close it through the usual close guards. */
 export type RendererIslandCancel = () => void | Promise<void>;

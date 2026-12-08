@@ -9,6 +9,8 @@ export interface RendererResourceOpenOptions {
   readonly origin?: HTMLElement | null;
   /** A decoded URL fragment for in-app navigation, separate from the resource location. */
   readonly fragment?: string;
+  /** Whether to focus and reveal the opened destination (default true). False opens an island in the background. */
+  readonly focus?: boolean;
 }
 
 /** The resource interprets location and chooses its operation or view. Islands belong to the target plugin. */
