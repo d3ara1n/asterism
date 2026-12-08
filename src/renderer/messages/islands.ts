@@ -2,6 +2,8 @@ import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const islandsMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
   navigation: { id: "islands.navigation", defaultMessage: "Open islands" },
+  all: { id: "islands.all", defaultMessage: "All open islands" },
+  search: { id: "islands.search", defaultMessage: "Search islands" },
   closeIsland: { id: "islands.close", defaultMessage: "Close {name}" },
   unsaved: { id: "islands.unsaved", defaultMessage: "Unsaved changes" },
   alreadyOpen: { id: "islands.alreadyOpen", defaultMessage: "Already open in another island" },

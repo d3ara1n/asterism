@@ -2,6 +2,7 @@ import { runtime } from "../runtime";
 import { motion, AnimatePresence } from "motion/react";
 import { DropdownMenuItem, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuShortcut } from "@asterism-app/ui/ui/dropdown-menu";
 import { Button } from "@asterism-app/ui/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
 
 
@@ -29,6 +30,7 @@ import { UpdatesProvider } from "../features/updates/state";
 import { WebAccessProvider } from "../features/web-access/state";
 import { ApplicationCommands, applicationCommandsShortcut } from "../features/commands/ApplicationCommands";
 import { commandsMessages } from "../messages/commands";
+import { workbenchMessages } from "../messages/workbench";
 
 import { Space } from "../shared/weave/Space";
 import { Dock } from "../shared/weave/Dock";
@@ -310,6 +312,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     else setPanel({ kind, origin });
   };
 
+  const windowTitle = inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle;
   const titleNavigation = <>
     {!inSettings && <IconButton ref={sidebarToggle} size="icon-xs" label={sidebarVisible ? i18n.formatMessage(appMessages.hideSidebar) : i18n.formatMessage(appMessages.showSidebar)}
       aria-expanded={sidebarVisible} aria-controls={sidebarVisible ? "app-sidebar" : undefined}
@@ -341,7 +344,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       setSettingsTarget({ category: "web-access", sequence: ++navigation.current });
     }} />
     <span className="h-4 w-px shrink-0 bg-border" />
-    <span className="window-session-title">{inSettings ? i18n.formatMessage(settingsMessages.settings) : mainTitle}</span>
+    <span className="window-session-title" data-title={windowTitle}><span><span>{windowTitle}</span></span></span>
   </>;
   const titleCenter = session ? <IslandNavigationBar
     canvasVisible={canvasShown}
@@ -364,9 +367,12 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     </DropdownMenuContent></DropdownMenu>
     {canvasShown && <LayoutMenu key={session.id} canvas={() => workbench.current?.canvas ?? null}
       disabled={!writable || !session.objects.some(object => !session.views.find(view => view.objectId === object.id)?.hidden)} />}
-    <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "access"} onClick={event => togglePanel("access", event.currentTarget)} aria-label={i18n.formatMessage(accessMessages.accessLabel)}><KeyRound /><span className="toolbar-label">{i18n.formatMessage(accessMessages.access)}</span></Button>
-    <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "objects"} onClick={event => togglePanel("objects", event.currentTarget)} aria-label={i18n.formatMessage(objectsMessages.objects)}><ListTree /><span className="toolbar-label">{i18n.formatMessage(objectsMessages.objects)}</span></Button>
-    <Button variant="ghost" size="sm" aria-pressed={panel?.kind === "history"} onClick={event => togglePanel("history", event.currentTarget)} aria-label={i18n.formatMessage(historyMessages.history)}><History /><span className="toolbar-label">{i18n.formatMessage(historyMessages.history)}</span></Button>
+    {/* The panels are mutually exclusive views of the session, so one selection travels between them; selecting the open one closes it. */}
+    <ToggleGroup type="single" variant="segmented" value={panel?.kind ?? ""} aria-label={i18n.formatMessage(workbenchMessages.panels)} className="titlebar-panels">
+      <ToggleGroupItem value="access" onClick={event => togglePanel("access", event.currentTarget)} aria-label={i18n.formatMessage(accessMessages.accessLabel)}><KeyRound /><span className="toolbar-label">{i18n.formatMessage(accessMessages.access)}</span></ToggleGroupItem>
+      <ToggleGroupItem value="objects" onClick={event => togglePanel("objects", event.currentTarget)} aria-label={i18n.formatMessage(objectsMessages.objects)}><ListTree /><span className="toolbar-label">{i18n.formatMessage(objectsMessages.objects)}</span></ToggleGroupItem>
+      <ToggleGroupItem value="history" onClick={event => togglePanel("history", event.currentTarget)} aria-label={i18n.formatMessage(historyMessages.history)}><History /><span className="toolbar-label">{i18n.formatMessage(historyMessages.history)}</span></ToggleGroupItem>
+    </ToggleGroup>
   </> : view.kind === "dashboard" ? <Suspense fallback={null}><DashboardActions model={dashboard} /></Suspense> : undefined;
 
   // The feedback layer and session canvas are sibling nodes, each reset by session; their key spaces must not overlap.
