@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseDocument } from "yaml";
-import { PluginApiError, type AgentCatalog, type AgentInstruction, type AgentInstructionDeclaration, type AgentSkill, type AgentSkillDeclaration, type AgentSkillSource, type AgentSource } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type AgentCatalog, type AgentInstruction, type AgentInstructionDeclaration, type AgentSkill, type AgentSkillDeclaration, type AgentSkillSource, type AgentSource, type ResourceRef } from "@asterism-app/sdk/runtime";
 
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const within = (root: string, path: string) => pathWithin(root, path) !== null;
@@ -124,14 +124,21 @@ export function skillDocumentBody(text: string): string {
 /** Skill directory of the current OS user. */
 export const userSkillDirectory = () => join(homedir(), ".agents", "skills");
 
+export type ResourceSkillDirectoryResolver = (resources: readonly ResourceRef[], signal: AbortSignal) => Promise<readonly { resource: ResourceRef; directory: string }[]>;
+
 /** Host collection preserves all sources; priority and prompt projection belong to consumers. */
 export class AgentCatalogService implements AgentCatalog {
   private sources = new Map<string, AgentSource>();
   private blocks = new Map<string, AgentInstruction>();
   private snapshots: AgentSkillSource[] = [];
+  private resourceCache = new Map<string, AgentSkillSource>();
+  private resourceResolver?: ResourceSkillDirectoryResolver;
   private listeners = new Set<() => void>();
   constructor(userDirectories: readonly string[]) {
     for (const directory of userDirectories) this.sources.set(directory, { id: directory, plugin: null, directory });
+  }
+  bindResources(resolver: ResourceSkillDirectoryResolver) {
+    this.resourceResolver = resolver;
   }
   register(plugin: string, assets: { path(value: string): string }, skills: readonly AgentSkillDeclaration[], instructions: readonly AgentInstructionDeclaration[]) {
     for (const declaration of skills) {
@@ -151,10 +158,33 @@ export class AgentCatalogService implements AgentCatalog {
     this.snapshots = this.snapshots.filter(source => source.plugin !== plugin);
   }
   skills(): AgentSkillSource[] { return this.snapshots; }
+  async forResources(resources: readonly ResourceRef[], signal: AbortSignal = new AbortController().signal): Promise<AgentSkillSource[]> {
+    signal.throwIfAborted();
+    if (!resources.length || !this.resourceResolver) return [];
+    const entries = await this.resourceResolver(resources, signal);
+    signal.throwIfAborted();
+    const sources: AgentSkillSource[] = [];
+    for (const { resource, directory } of entries) {
+      signal.throwIfAborted();
+      let cached = this.resourceCache.get(directory);
+      if (!cached) {
+        cached = scan({ id: directory, plugin: null, directory }, signal);
+        this.resourceCache.set(directory, cached);
+      }
+      const stamped: AgentSource = { id: cached.id, plugin: null, directory: cached.directory, resource: { ...resource } };
+      sources.push({
+        ...stamped,
+        skills: cached.skills.map(skill => ({ ...skill, source: { ...stamped } })),
+        issues: cached.issues.map(issue => ({ ...issue })),
+      });
+    }
+    return sources;
+  }
   instructions(): AgentInstruction[] { return [...this.blocks.values()]; }
   refresh(signal: AbortSignal): AgentSkillSource[] {
     const snapshots = [...this.sources.values()].map(source => scan(source, signal));
     signal.throwIfAborted();
+    this.resourceCache.clear();
     this.snapshots = snapshots;
     for (const listener of this.listeners) listener();
     return this.snapshots;

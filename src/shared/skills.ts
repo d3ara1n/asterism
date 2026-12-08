@@ -2,7 +2,8 @@ import { z } from "zod";
 import { defineCall, defineEvent } from "@asterism-app/sdk/contracts";
 import { coreId } from "./core.ts";
 
-const source = z.strictObject({ id: z.string(), plugin: z.string().nullable(), directory: z.string() });
+const resourceRef = z.strictObject({ sessionId: z.string(), id: z.string(), kind: z.string() });
+const source = z.strictObject({ id: z.string(), plugin: z.string().nullable(), directory: z.string(), resource: resourceRef.optional() });
 export const skillSourcesSchema = z.array(source.extend({
   skills: z.array(z.strictObject({
     name: z.string(),

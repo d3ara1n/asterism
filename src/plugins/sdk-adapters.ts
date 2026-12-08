@@ -63,10 +63,10 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
       const captured = snapshot(host, object);
       return contribution.inspect(captured, sdk.reader(captured.ref, undefined, captured));
     },
-    context: object => {
+    ...(contribution.skillDirectories ? { skillDirectories: async (object: FoldedObject) => {
       const captured = snapshot(host, object);
-      return contribution.context?.(captured, sdk.reader(captured.ref, undefined, captured)) ?? Promise.resolve([]);
-    },
+      return await contribution.skillDirectories!(captured, sdk.reader(captured.ref, undefined, captured));
+    } } : {}),
     ...(contribution.openFile ? { openFile: (object: FoldedObject, locator: Json, signal: AbortSignal) => {
       const captured = snapshot(host, object);
       return runs.iterate(current => contribution.openFile!(captured, locator, {

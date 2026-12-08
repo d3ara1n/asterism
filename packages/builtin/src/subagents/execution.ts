@@ -144,10 +144,10 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           const blocks: AgentResponseBlock[] = [];
           const submitted = new Set<string>();
           const currentAgent = resolveAgent(deps.configuration(), snapshot.input.role);
-          const prepare = await deps.prepare.forRequest({ ...currentAgent, systemPrompt: [
+          const prepared = await deps.prepare.forRequest({ ...currentAgent, systemPrompt: [
             currentAgent.systemPrompt,
             currentAgent.subagent.instructions,
-          ].filter(text => text.trim()).join("\n\n") });
+          ].filter(text => text.trim()).join("\n\n") }, deps.access, current);
           snapshot.output.usage.requests++;
           const event = (event: ModelRunEvent): undefined => {
             if (event.type === "progress") {
@@ -172,19 +172,14 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
             deps.changed();
           };
-          let catalogBlock: ReturnType<typeof prepare>["catalogBlock"] = null;
+          run.audit.append({ type: "request", index, target, system: prepared.system });
           const response = await deps.execution.run({
             access: deps.access, interactive: false, target, signal: current, requestParentId: parent,
             agent: currentAgent.id, resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
             userAgent: deps.userAgent, purpose: "subagent", messages, contextPhantoms, observer: { event },
             tools: { exclude: ["resource_create", "creation_list", "creation_inspect"] },
-            usage: () => [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId), ...skillCatalogUsage(catalogBlock)],
-            system: files => {
-              const prepared = prepare(files);
-              catalogBlock = prepared.catalogBlock;
-              run.audit.append({ type: "request", index, target, system: prepared.system });
-              return prepared.system;
-            },
+            usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId), ...skillCatalogUsage(prepared.catalogBlock)],
+            system: prepared.system,
           }, { content, output: content });
           parent = response.responseId;
           messages.push(...responseMessages(blocks, submitted));

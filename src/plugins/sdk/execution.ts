@@ -84,9 +84,8 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
       const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(target))?.capabilities.inputModalities;
       const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
         modelInputModalities: Object.freeze([...(inputModalities ?? [])]) });
-      const usage = request.usage;
-      const subjects = typeof usage === "function" ? [] : declaredSubjects(usage, owner);
-      const system = typeof request.system === "function" ? request.system : structuredClone(request.system);
+      const subjects = declaredSubjects(request.usage, owner);
+      const system = structuredClone(request.system);
       const release = host.holds.acquire(ref, linkedRefs);
       const work = runs.start(async signal => {
         let handover: ContentLease | undefined;
@@ -94,13 +93,8 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
           handover = host.content?.handover(ref.sessionId, ref.id);
           const capabilities = host.sessions.capabilities(linked, policy, caller, interactive, resourcePolicy);
           const boundTools = topLevelTools(caller, policy, linkedRefs, interactive, kind => capabilities.resourceToolRestriction(kind));
-          const preparedSystem = host.sessions.context(linked).then(files => {
-            const prepared = typeof system === "function" ? system(files) : system;
-            if (typeof usage === "function") subjects.push(...declaredSubjects(usage, owner));
-            return prepared;
-          });
           const settledTools: ToolUsageRecord[] = [];
-          return await host.languageModels.run({ target, system: preparedSystem,
+          return await host.languageModels.run({ target, system,
             messages, userAgent, sessionId: ref.sessionId, requestParentId,
             telemetry: { pluginId: owner, purposeId: purpose ?? null, subjects, tools: settledTools },
             signal, tools: bindModelTools(capabilities, boundTools, handover, () => {

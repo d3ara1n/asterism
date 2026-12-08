@@ -27,10 +27,18 @@ export const SkillRead = builtin.data("skill.read", textReadSchema.extend({
   directory: z.string(),
 }).describe("Selected skill file lines, absolute skill directory, total line count, and nextOffset for remaining text."));
 
+const resourceRefSchema = z.strictObject({
+  sessionId: z.string().min(1),
+  id: z.string().min(1),
+  kind: z.string().min(1),
+});
+
 /** Effective skills after override resolution, sorted by name, with the source each entry resolved from. */
 export const SkillList = defineCall(builtin.name("skill.list"), {
-  scope: "plugin", input: z.strictObject({}), output: z.array(skillMetadataSchema.extend({
-    /** Source ID as shown in skill settings: a user directory path or `<plugin>:<declaration>`; plugin is null for user directories. */
+  scope: "plugin",
+  input: z.strictObject({ receiver: resourceRefSchema.optional() }),
+  output: z.array(skillMetadataSchema.extend({
+    /** Source ID as shown in skill settings: a directory path or `<plugin>:<declaration>`; plugin is null for user and resource directories. */
     source: z.strictObject({ id: z.string(), plugin: z.string().nullable() }),
   })),
 });
@@ -38,7 +46,8 @@ export type SkillEntry = z.infer<typeof SkillList.output>[number];
 
 /** Current text of a package file of the effective skill, for the renderer's read-only preview. */
 export const ReadSkillFile = defineCall(builtin.name("skill.file.read"), {
-  scope: "plugin", input: z.strictObject({ name: z.string().min(1), path: z.string().min(1) }),
+  scope: "plugin",
+  input: z.strictObject({ name: z.string().min(1), path: z.string().min(1), receiver: resourceRefSchema.optional() }),
   output: z.strictObject({ text: z.string() }),
 });
 

@@ -157,7 +157,6 @@ export class SessionService {
         this.resources, this.tools, linked, policy, caller, interactive, resourcePolicy,
         caller ? () => this.tree.workbench(caller.ref.sessionId).links : undefined,
       ),
-      context: linked => this.resources.context(linked),
     };
     const refOf = (objectId: string, sessionId?: string): ResourceRef | null => this.tree.resourceRef(objectId, sessionId);
     const ledger = options.usageLedger ?? noUsageRecorder;
@@ -167,6 +166,43 @@ export class SessionService {
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
       pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, languageModels, shared: this.shared });
     this.resources = modules.resources;
+    this.shared.agentCatalog.bindResources(async (refs, signal) => {
+      signal.throwIfAborted();
+      const workbenches = new Map<string, ReturnType<SessionTree["workbench"]> | null>();
+      const foldedOf = (ref: ResourceRef) => {
+        const actual = this.tree.resourceRef(ref.id, ref.sessionId);
+        if (!actual || actual.sessionId !== ref.sessionId || actual.kind !== ref.kind) return undefined;
+        let state = workbenches.get(ref.sessionId);
+        if (state === undefined) {
+          try { state = this.tree.workbench(ref.sessionId); }
+          catch { state = null; }
+          workbenches.set(ref.sessionId, state);
+        }
+        return state?.objects.find(item => item.id === ref.id);
+      };
+      const resolved = refs.flatMap(ref => {
+        const folded = foldedOf(ref);
+        return folded ? [{ ref, folded }] : [];
+      });
+      const results = await Promise.allSettled(resolved.map(async ({ ref, folded }) => {
+        const directories = await this.resources.skillDirectories(folded);
+        return directories.map(directory => ({ resource: ref, directory }));
+      }));
+      const failure = results.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+      const seen = new Set<string>();
+      const output: { resource: ResourceRef; directory: string }[] = [];
+      for (const result of results) {
+        if (result.status !== "fulfilled") continue;
+        for (const item of result.value) {
+          const key = `${item.resource.sessionId}\u0000${item.resource.id}\u0000${item.directory}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          output.push(item);
+        }
+      }
+      return output;
+    });
     this.calls = modules.calls;
     this.channels = modules.channels;
     this.tools = modules.tools;

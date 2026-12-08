@@ -217,8 +217,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
               const target = deps.selection.target(selection);
               const model = formatModelExpression(target);
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
-              const prepare = await deps.prepareRequest.forRequest(agent);
-              let prepared: ReturnType<typeof prepare>;
+              const prepared = await deps.prepareRequest.forRequest(agent, object.ref, current);
+              if (index === 0) turn = readRecords(turnStartRead(object.ref.id), snapshot.records.all)?.id ?? null;
               const projected = (deps.projectMessages ?? projectForAgent)(snapshot, object.ref.id);
               const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
               const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, current) : projected;
@@ -226,11 +226,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
                 agent: agent.id, resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
                 userAgent: deps.userAgent, purpose: "conversation", contextPhantoms,
                 completionExtensions: context => agentRequestExtensions(prepared.blocks, context),
-                usage: () => {
-                  if (index === 0) turn = readRecords(turnStartRead(object.ref.id), snapshot.records.all)?.id ?? null;
-                  return [agentTurnUsage(agent.id, object.ref.id, turn), ...skillCatalogUsage(prepared.catalogBlock)];
-                },
-                target, system: files => { prepared = prepare(files); return prepared.system; }, messages, signal: current,
+                usage: [agentTurnUsage(agent.id, object.ref.id, turn), ...skillCatalogUsage(prepared.catalogBlock)],
+                target, system: prepared.system, messages, signal: current,
                 observer: { event(event) { progress.event(event); return observer.event(event); } },
               }, { content }));
             } catch (error) {

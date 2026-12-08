@@ -1,14 +1,18 @@
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentPromptBlock } from "@asterism-app/builtin-api/contracts";
-import { PluginApiError, type AgentCatalog, type AgentSkill, type AgentSkillSource } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type AgentCatalog, type AgentSkill, type AgentSkillSource, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { readText } from "../shared/text.ts";
 import type { SkillMetadata, SkillReadArgs } from "./contract.ts";
 
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-const priority = (source: AgentSkillSource) => source.plugin === null ? 2 : source.plugin === builtin.id ? 0 : 1;
+const priority = (source: AgentSkillSource) => source.resource ? 3 : source.plugin === null ? 2 : source.plugin === builtin.id ? 0 : 1;
 /** Builtin's override policy is independent of the host's raw source catalog. */
 export function effectiveSkills(sources: readonly AgentSkillSource[]): AgentSkill[] {
-  const ordered = [...sources].sort((a, b) => priority(a) - priority(b) || compare(a.plugin ?? a.id, b.plugin ?? b.id) || compare(a.id, b.id));
+  const ordered = [...sources].sort((a, b) =>
+    priority(a) - priority(b)
+    || compare(a.resource?.id ?? "", b.resource?.id ?? "")
+    || compare(a.plugin ?? a.id, b.plugin ?? b.id)
+    || compare(a.id, b.id));
   const active = new Map<string, AgentSkill>();
   for (const source of ordered) for (const skill of source.skills) active.set(skill.name, skill);
   return [...active.values()].sort((a, b) => compare(a.name, b.name));
@@ -27,26 +31,38 @@ export class SkillCatalog {
     }
     return this.cachedSkills;
   }
+  async skillsFor(resources: readonly ResourceRef[], signal?: AbortSignal): Promise<readonly AgentSkill[]> {
+    if (!resources.length) return this.skills();
+    const resourceSources = await this.catalog.forResources(resources, signal);
+    if (!resourceSources.length) return this.skills();
+    return effectiveSkills([...this.catalog.skills(), ...resourceSources]);
+  }
   refresh(signal: AbortSignal): void {
     const sources = this.catalog.refresh(signal);
     this.cachedSources = sources;
     this.cachedSkills = effectiveSkills(sources);
   }
   summary() { return { count: this.skills().length, issues: this.catalog.skills().flatMap(source => source.issues) }; }
+  async summaryFor(resources: readonly ResourceRef[], signal?: AbortSignal) {
+    const global = this.catalog.skills();
+    const resourceSources = resources.length ? await this.catalog.forResources(resources, signal) : [];
+    const skills = resourceSources.length ? effectiveSkills([...global, ...resourceSources]) : this.skills();
+    return { count: skills.length, issues: [...global, ...resourceSources].flatMap(source => source.issues) };
+  }
   /** resolved receives the effective skill before its file is read, so a failed file read still identifies the skill. */
-  async read(args: SkillReadArgs, signal: AbortSignal, resolved?: (skill: AgentSkill) => void) {
-    const skill = this.find(args.name);
+  async read(args: SkillReadArgs, signal: AbortSignal, resolved?: (skill: AgentSkill) => void, resources: readonly ResourceRef[] = []) {
+    const skill = await this.find(args.name, resources, signal);
     resolved?.(skill);
     const text = await this.catalog.read(skill, args.path, signal);
     return { name: skill.name, path: args.path, directory: skill.directory,
       ...readText(text, false, { offset: args.offset, limit: args.limit, maxBytes: 64 * 1024 }) };
   }
   /** Whole current text of a package file, for the renderer preview. */
-  async text(name: string, path: string, signal: AbortSignal): Promise<string> {
-    return this.catalog.read(this.find(name), path, signal);
+  async text(name: string, path: string, signal: AbortSignal, resources: readonly ResourceRef[] = []): Promise<string> {
+    return this.catalog.read(await this.find(name, resources, signal), path, signal);
   }
-  private find(name: string): AgentSkill {
-    const skill = this.skills().find(skill => skill.name === name);
+  private async find(name: string, resources: readonly ResourceRef[], signal: AbortSignal): Promise<AgentSkill> {
+    const skill = (await this.skillsFor(resources, signal)).find(skill => skill.name === name);
     if (!skill) throw new PluginApiError("rejected", `Skill "${name}" is absent from the current catalog.`, "skill_not_found");
     return skill;
   }

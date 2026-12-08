@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,8 @@ import { z } from "zod";
 import * as runtimeModules from "../plugins/loader.ts";
 import { BuiltinApplicationService as ApplicationService } from "../../packages/builtin/src/testing.ts";
 import { Directory } from "../../packages/builtin/src/filesystem/contract.ts";
+import { SkillList, ReadSkillFile } from "../../packages/builtin/src/skills/contract.ts";
+import { RefreshSkills } from "../shared/skills.ts";
 import { defineData, defineImplementation, defineTool } from "@asterism-app/sdk/contracts";
 import { implement, toolCaller } from "../tools/testing.ts";
 import { ToolRegistry } from "../tools/registry.ts";
@@ -62,24 +64,12 @@ async function invoke(capabilities: AgentCapabilities, name: string, args: Json)
 }
 
 describe("Tool/resource matching and authorization", () => {
-  it("starts every captured context provider even when another throws synchronously", async () => {
-    let finish!: () => void, started = false, completed = false;
-    const gate = new Promise<void>(resolve => { finish = resolve; });
-    const provider = (kind: string, context: () => Promise<never[]>): import("./contract.ts").ResourceBackend => ({
-      kind, project: () => ({ contract: { id: kind }, data: null }), inspect: async () => null, context,
-    });
-    const resources = new ResourceRegistry([
-      provider("test/failing", () => { throw new Error("Context failed."); }),
-      provider("test/pending", async () => { started = true; await gate; completed = true; return []; }),
-    ]);
-    const work = resources.context([
-      { id: "first", kind: "test/failing", title: "First", data: {} },
-      { id: "second", kind: "test/pending", title: "Second", data: {} },
-    ]);
-    try { expect(started).toBe(true); }
-    finally { finish(); }
-    await expect(work).rejects.toThrow("Context failed.");
-    expect(completed).toBe(true);
+  it("exposes linked directory .agents/skills directories only when present inside the directory root", async () => {
+    const { root, resource, resources } = setup();
+    expect(await resources.skillDirectories(resource)).toEqual([]);
+    const skillsDir = join(root, ".agents", "skills");
+    mkdirSync(skillsDir, { recursive: true });
+    expect(await resources.skillDirectories(resource)).toEqual([realpathSync(skillsDir)]);
   });
 
   it("request-captured directories and notes remain inspectable and writable after removal during the request, with access revoked on later requests", async () => {
@@ -155,11 +145,32 @@ describe("Tool/resource matching and authorization", () => {
     expect(await invoke(capabilities, "resource_inspect", { resource_id: resource.id })).toMatchObject({ kind: "succeeded", model: { state: { exists: false } } });
   });
 
-  it("request environments read current AGENTS.md bodies each time without caching old content", async () => {
-    const { root, resource, resources } = setup();
-    expect(await resources.context([resource])).toEqual([]);
-    writeFileSync(join(root, "AGENTS.md"), "v1"); expect((await resources.context([resource]))[0]?.text).toBe("v1");
-    writeFileSync(join(root, "AGENTS.md"), "v2"); expect((await resources.context([resource]))[0]?.text).toBe("v2");
+  it("resolves linked directory .agents/skills through host resource discovery with caching until refresh", async () => {
+    const { root, resource, service, sessionId } = setup();
+    const skillsDir = join(root, ".agents", "skills", "deploy");
+    mkdirSync(skillsDir, { recursive: true });
+    writeFileSync(join(skillsDir, "SKILL.md"), "---\nname: deploy\ndescription: First version\ndisable-model-invocation: true\n---\nSteps\n");
+    const agent = await service.sessions.execute({
+      type: "resource.create", sessionId, kind: "asterism.builtin/agent", creation: { id: "asterism.builtin/agent.create" },
+      input: { title: "Worker", selection: { agent: "general", model: null, thinking: null } }, position: { x: 0, y: 0 },
+    });
+    const agentId = (agent as { objectId: string }).objectId;
+    const receiver = { sessionId, id: agentId, kind: "asterism.builtin/agent" };
+    const listSkills = async () => SkillList.output.parse(await service.sessions.calls.invoke(SkillList.id, { receiver }, { signal }, null, SkillList));
+    // Before linking the directory, the agent does not see project skills.
+    expect((await listSkills()).some(skill => skill.name === "deploy")).toBe(false);
+    await service.sessions.execute({ type: "link.set", sessionId, receiverId: agentId, resourceId: resource.id, linked: true });
+    const first = await listSkills();
+    expect(first.find(skill => skill.name === "deploy")).toMatchObject({
+      name: "deploy", description: "First version", "disable-model-invocation": true, source: { id: realpathSync(join(root, ".agents", "skills")), plugin: null },
+    });
+    expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name: "deploy", path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
+      .toMatchObject({ text: expect.stringContaining("Steps") });
+    // Cached until explicit refresh.
+    writeFileSync(join(skillsDir, "SKILL.md"), "---\nname: deploy\ndescription: Updated version\n---\nNew steps\n");
+    expect((await listSkills()).find(skill => skill.name === "deploy")?.description).toBe("First version");
+    await service.sessions.calls.invoke(RefreshSkills.id, {}, { signal }, null, RefreshSkills);
+    expect((await listSkills()).find(skill => skill.name === "deploy")?.description).toBe("Updated version");
   });
 
 

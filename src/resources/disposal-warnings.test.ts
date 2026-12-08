@@ -7,7 +7,7 @@ function backend(kind: string, warnings: ResourceDisposalWarning[]): ResourceBac
   return {
     kind, disposalWarnings: () => warnings,
     project: () => { throw new Error("Warning discovery does not project saved resources."); },
-    inspect: async () => null, context: async () => [],
+    inspect: async () => null,
   };
 }
 

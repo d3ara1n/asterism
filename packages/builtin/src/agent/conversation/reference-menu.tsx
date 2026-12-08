@@ -50,11 +50,11 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
     setActiveState({ key: "", index: 0 });
     const controller = new AbortController();
     const { signal } = controller;
-    void calls.invoke(SkillList, {}, { signal }).then(items => {
+    void calls.invoke(SkillList, { receiver: { ...receiver } }, { signal }).then(items => {
       if (!signal.aborted) setSkills({ items, failed: false });
     }, () => { if (!signal.aborted) setSkills({ items: [], failed: true }); });
     return () => controller.abort();
-  }, [calls, present]);
+  }, [calls, present, receiver]);
 
   const selected = view.level === "resource" ? links.data?.find(resource => resource.ref.id === view.id) : undefined;
   const provider = selected ? descriptions.get(selected.ref.kind).referenceTargets : undefined;

@@ -49,8 +49,7 @@ function usageRecord(telemetry: ModelCallTelemetry, settings: ModelSettings, ses
     outcome: settled.outcome, errorOrigin: settled.errorOrigin, errorCode: settled.errorCode, tools: telemetry.tools ?? [], subjects: telemetry.subjects ?? [],
   };
 }
-export interface RunRequest extends Omit<ModelRunRequest, "system"> {
-  system: SystemPrompt | Promise<SystemPrompt>;
+export interface RunRequest extends ModelRunRequest {
   content?: HostInputOptions["content"];
   telemetry?: ModelCallTelemetry;
 }
@@ -177,7 +176,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       }
     },
     run(request) {
-      const system = request.system instanceof Promise ? request.system : structuredClone(request.system);
+      const system = structuredClone(request.system);
       const { messages, target, userAgent, sessionId } = structuredClone({
         messages: request.messages, target: request.target, userAgent: request.userAgent, sessionId: request.sessionId,
       });

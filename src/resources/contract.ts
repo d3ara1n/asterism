@@ -2,7 +2,7 @@ import type { Json, CreationContract, ActionContract, ResourceCall, Presentation
 import type { ParsedCall } from "../plugins/commands.ts";
 import type { LiveBlock } from "../shared/session.ts";
 import type { FoldedObject } from "../session/fold.ts";
-import type { ContextFile, ResourceRef } from "@asterism-app/sdk/runtime";
+import type { ResourceRef } from "@asterism-app/sdk/runtime";
 import type { ContentLease } from "../runtime/content-store.ts";
 
 export interface ResourceCommandContext { sessionId: string; resource: FoldedObject; signal?: AbortSignal }
@@ -42,7 +42,7 @@ export interface ResourceBackend {
   validateState?(data: Json): void;
   project(resource: FoldedObject): Presentation;
   inspect(resource: FoldedObject): Promise<Json>;
-  context(resource: FoldedObject): Promise<ContextFile[]>;
+  skillDirectories?(resource: FoldedObject): Promise<readonly string[]>;
   openFile?(resource: FoldedObject, locator: Json, signal: AbortSignal): AsyncIterable<Uint8Array>;
   disposalWarnings?: import("@asterism-app/sdk/runtime").ResourceContribution["disposalWarnings"];
   /** Called by the host when an object enters the current set; lifetime end releases object-exclusive external instances. */

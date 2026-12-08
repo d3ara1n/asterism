@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BookOpen } from "lucide-react";
-import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, type RendererIsland } from "@asterism-app/sdk/renderer";
-import { skillUrl, type UiText } from "@asterism-app/sdk/contracts";
+import { IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland, type RendererIsland } from "@asterism-app/sdk/renderer";
+import { skillUrl, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills } from "@asterism-app/ui/reference-chip";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
@@ -17,16 +17,16 @@ const TextViewer = lazy(() => import("../editor/TextViewer"));
 const skillIcon = <BookOpen className="text-folder-violet" />;
 
 /** Mounted when the hover card opens, so each hover reads the current catalog. */
-function SkillCard({ name, path }: { name: string; path: string | undefined }) {
+function SkillCard({ name, path, receiver }: { name: string; path: string | undefined; receiver?: ResourceRef }) {
   const calls = useRendererCalls();
   const [read, setRead] = useState<{ status: "loading" } | { status: "ready"; skill: SkillEntry | null } | { status: "error"; error: UiText }>({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
-    calls.invoke(SkillList, {}, { signal: controller.signal }).then(
+    calls.invoke(SkillList, receiver ? { receiver: { ...receiver } } : {}, { signal: controller.signal }).then(
       skills => { if (!controller.signal.aborted) setRead({ status: "ready", skill: skills.find(skill => skill.name === name) ?? null }); },
       error => { if (!controller.signal.aborted) setRead({ status: "error", error: failureDisplay(error, commonMessages.referenceUnavailable) }); });
     return () => controller.abort();
-  }, [calls, name]);
+  }, [calls, name, receiver]);
   const skill = read.status === "ready" ? read.skill : null;
   return <ReferenceCard icon={skillIcon} title={name} loading={read.status === "loading"}
     missing={read.status === "ready" && !skill} error={read.status === "error" ? read.error : null}
@@ -67,37 +67,41 @@ function SkillReferenceDetails({ skill }: { skill: SkillEntry }) {
   </div>;
 }
 
-function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement) {
+function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement, receiver?: ResourceRef) {
   const file = path ?? "SKILL.md";
   return island.open({ key: `skill:${name}:${file}`, label: file, size: "content", origin,
-    render: () => <SkillReferences><SkillFile name={name} path={file} /></SkillReferences> });
+    render: () => <SkillReferences receiver={receiver}><SkillFile name={name} path={file} receiver={receiver} /></SkillReferences> });
 }
 
 /**
  * Skill reference behavior for Markdown and composer chips below this point: hover cards read the catalog,
  * and opening shows the file in a read-only island owned by the containing island.
  */
-export function SkillReferences({ children }: { children: ReactNode }) {
+export function SkillReferences({ receiver, children }: { receiver?: ResourceRef; children: ReactNode }) {
   const island = useRendererIsland();
+  const ambient = useOptionalRendererObject();
+  const raw = receiver ?? ambient?.ref;
+  const sessionId = raw?.sessionId, id = raw?.id, kind = raw?.kind;
+  const scope = useMemo<ResourceRef | undefined>(() => sessionId && id && kind ? { sessionId, id, kind } : undefined, [sessionId, id, kind]);
   const value = useMemo<ReferenceSkills>(() => ({
-    Card: SkillCard,
-    open: (name, path, origin) => openSkillFile(island, name, path, origin),
-  }), [island]);
+    Card: ({ name, path }) => <SkillCard name={name} path={path} receiver={scope} />,
+    open: (name, path, origin) => openSkillFile(island, name, path, origin, scope),
+  }), [island, scope]);
   return <ReferenceSkillsProvider value={value}><AgentReferences>{children}</AgentReferences></ReferenceSkillsProvider>;
 }
 
-function SkillFile({ name, path }: { name: string; path: string }) {
+function SkillFile({ name, path, receiver }: { name: string; path: string; receiver?: ResourceRef }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<UiText | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    calls.invoke(ReadSkillFile, { name, path }, { signal: controller.signal }).then(
+    calls.invoke(ReadSkillFile, { name, path, ...(receiver ? { receiver: { ...receiver } } : {}) }, { signal: controller.signal }).then(
       file => { if (!controller.signal.aborted) setText(file.text); },
       failure => { if (!controller.signal.aborted) setError(failureDisplay(failure, editorMessages.readFailed)); });
     return () => controller.abort();
-  }, [calls, name, path]);
+  }, [calls, name, path, receiver]);
   const source = <ReferenceChip href={skillUrl(name)} size="title">{name}</ReferenceChip>;
   const loading = <IslandPanel title={path} source={source}><p className="type-caption flex items-center gap-2" role="status">
     <Spinner />{i18n.text(commonMessages.loading)}</p></IslandPanel>;

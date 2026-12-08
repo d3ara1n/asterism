@@ -1,5 +1,5 @@
 import type { ActionContract, CreationContract, Presentation, Source, DataContract, Json, ResourceRef, ResourceCreationResult, SessionDirectory } from "@asterism-app/sdk/contracts";
-import type { CallContribution, ContentReader, ContextFile, ManualSource, LanguageModelProviderServices, LanguageModelProviderUsage, ResourceActionOptions, ResourceCreationOptions, ToolCaller, SessionPreparation, PreparedCreation, UsageProviderServices } from "@asterism-app/sdk/runtime";
+import type { CallContribution, ContentReader, ManualSource, LanguageModelProviderServices, LanguageModelProviderUsage, ResourceActionOptions, ResourceCreationOptions, ToolCaller, SessionPreparation, PreparedCreation, UsageProviderServices } from "@asterism-app/sdk/runtime";
 import type { NewNode, SessionNode } from "../shared/session.ts";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
 import type { AgentCapabilities, ToolPolicy } from "../execution/capabilities.ts";
@@ -68,7 +68,6 @@ export interface SessionHost {
   viewChanged(sessionId: string, objectId: string): void;
   linked(sessionId: string, objectId: string): FoldedObject[];
   capabilities(linked: readonly FoldedObject[], policy: ToolPolicy, caller?: ToolCaller, interactive?: boolean, resourcePolicy?: (kind: string) => boolean): AgentCapabilities;
-  context(linked: readonly FoldedObject[]): Promise<ContextFile[]>;
 }
 export interface ObjectScope {
   active: boolean;

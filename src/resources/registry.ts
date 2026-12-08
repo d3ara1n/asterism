@@ -1,5 +1,5 @@
 import { fileRefSchema, jsonSchema, missingResourceContract, pluginOf, type Json, type Presentation, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type ContextFile } from "@asterism-app/sdk/runtime";
+import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
 import type { ResourceBackend, ResourceController } from "./contract.ts";
 import { SessionError } from "../session/tree.ts";
@@ -79,10 +79,7 @@ export class ResourceRegistry {
     return backend.inspect(resource);
   }
 
-  async context(linked: readonly FoldedObject[]): Promise<ContextFile[]> {
-    const files = await Promise.allSettled(linked.map(async resource => this.backends.get(resource.kind)?.context(resource) ?? []));
-    const failure = files.find(result => result.status === "rejected");
-    if (failure?.status === "rejected") throw failure.reason;
-    return files.flatMap(result => result.status === "fulfilled" ? result.value : []);
+  async skillDirectories(resource: FoldedObject): Promise<readonly string[]> {
+    return await this.backends.get(resource.kind)?.skillDirectories?.(resource) ?? [];
   }
 }

@@ -1,4 +1,4 @@
-import { defineModule, defineTopLevelTool, implementCall, PluginApiError } from "@asterism-app/sdk/runtime";
+import { defineModule, defineTopLevelTool, implementCall, PluginApiError, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { usageRelations, usageSubjectKinds } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { TextError, readToModel } from "../shared/text.ts";
@@ -8,16 +8,22 @@ import type { SkillCatalog } from "./catalog.ts";
 import { SkillRead, SkillRefresh, SkillList, ReadSkillFile, skillReadArgsSchema } from "./contract.ts";
 
 export function createSkillsModule(catalog: SkillCatalog) {
-  return defineModule(() => {
+  return defineModule(plugin => {
+    const linkedOf = (receiver?: ResourceRef): readonly ResourceRef[] => {
+      if (!receiver) return [];
+      try { return plugin.session(receiver.sessionId).snapshot().resources.linkedTo(receiver).map(resource => resource.ref); }
+      catch { return []; }
+    };
     return {
-      calls: [implementCall(SkillList, async (_input, { signal }) => {
+      calls: [implementCall(SkillList, async ({ receiver }, { signal }) => {
         signal.throwIfAborted();
-        return catalog.skills().map(({ directory: _directory, source, ...skill }) => ({
+        const skills = await catalog.skillsFor(linkedOf(receiver), signal);
+        return skills.map(({ directory: _directory, source, ...skill }) => ({
           ...skill,
           source: { id: source.id, plugin: source.plugin },
         }));
-      }), implementCall(ReadSkillFile, async ({ name, path }, { signal }) => {
-        try { return { text: await catalog.text(name, path, signal) }; }
+      }), implementCall(ReadSkillFile, async ({ name, path, receiver }, { signal }) => {
+        try { return { text: await catalog.text(name, path, signal, linkedOf(receiver)) }; }
         catch (error) {
           signal.throwIfAborted();
           if (error instanceof PluginApiError) throw error;
@@ -35,11 +41,12 @@ export function createSkillsModule(catalog: SkillCatalog) {
         ],
         argsSchema: skillReadArgsSchema, resultSchema: SkillRead.schema,
         effect: "read", execution: "parallel",
-        async execute(args, { signal, recordUsage }) {
+        async execute(args, { caller, session, signal, recordUsage }) {
           try {
+            const linked = session.snapshot().resources.linkedTo(caller.ref).map(resource => resource.ref);
             return { kind: "succeeded", data: await catalog.read(args, signal, skill => recordUsage({
               kind: usageSubjectKinds.skill, id: skill.name, source: skill.source.id, relation: usageRelations.read, part: args.path,
-            })) };
+            }), linked) };
           }
           catch (error) {
             if (signal.aborted) return { kind: "cancelled", message: "Skill reading was cancelled." };
@@ -55,10 +62,11 @@ export function createSkillsModule(catalog: SkillCatalog) {
         guidelines: ["The updated catalog is shared by all Agents and settings. Subsequent model requests receive its model-visible names and descriptions. The result reports the skill count and discovery issues."],
         argsSchema: z.strictObject({}).describe("Empty parameter object."),
         resultSchema: SkillRefresh.schema, effect: "write", execution: "sequential",
-        async execute(_args, { signal }) {
+        async execute(_args, { caller, session, signal }) {
           signal.throwIfAborted();
           catalog.refresh(signal);
-          return { kind: "succeeded", data: catalog.summary() };
+          const linked = session.snapshot().resources.linkedTo(caller.ref).map(resource => resource.ref);
+          return { kind: "succeeded", data: await catalog.summaryFor(linked, signal) };
         },
       })],
     };

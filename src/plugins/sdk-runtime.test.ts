@@ -625,14 +625,14 @@ describe("Host implementation of the workbench SDK", () => {
     } }));
     const target = await configureModel(service);
     const object = { id: await create(service, sessionId), sessionId, kind: Counter.kind };
-    const run = (allow: string[], usage: () => { kind: string; id: string; relation: string; quantity: number }[]) => c.context().execution.run({
+    const run = (allow: string[], usage: { kind: string; id: string; relation: string; quantity?: number }[]) => c.context().execution.run({
       access: object, interactive: true, target, requestParentId: null, tools: { allow }, signal: new AbortController().signal, observer: { event() {} },
-      system: () => ({ blocks: [] }), messages: [], usage,
+      system: { blocks: [] }, messages: [], usage,
     });
-    const result = await run(["use"], () => [{ kind: "skill-catalog", id: "catalog", relation: "context", quantity: 120 }]);
+    const result = await run(["use"], [{ kind: "skill-catalog", id: "catalog", relation: "context", quantity: 120 }]);
     expect(result.tools.map(tool => tool.kind)).toEqual(["succeeded"]);
     late!();
-    expect((await run([], () => { throw new Error("bad declaration"); })).reason).toBe("completed");
+    expect((await run([], [{ kind: "", id: "bad", relation: "context" }])).reason).toBe("completed");
     expect(warning).toHaveBeenCalledTimes(2);
     const read = (subjectKind: string) => service.telemetry.execute({ type: "query", filter: { from: null, to: null, utcOffsetMinutes: 0 }, query: { kind: "subjects", subject: { kind: subjectKind } } });
     expect(read("skill")).toMatchObject({ kind: "query", result: { rows: [{ id: "a", source: "/user", requests: 1, successfulCalls: 1 }] } });
