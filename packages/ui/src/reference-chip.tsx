@@ -35,16 +35,12 @@ const unknownStyle: KindStyle = { icon: Link2, iconTone: "text-muted-foreground"
   link: "decoration-muted-foreground/40 hover:decoration-muted-foreground" };
 
 /**
- * Face sizes: inline matches body text, title matches panel titles. Line boxes fill the content box (height minus the
- * 1px borders), so the label's text is vertically centered. A zero-width strut with the same line box is the only item in
- * baseline alignment: the chip's baseline is the label's, and align-baseline puts it on the surrounding text's baseline.
- * The strut stands in for the label because the truncating label clips overflow, which can drop its baseline.
+ * Chip metrics match body text. Line boxes fill the content box (height minus the 1px borders), so the label's text is
+ * vertically centered. A zero-width strut with the same line box is the only item in baseline alignment: the chip's
+ * baseline is the label's, and align-baseline puts it on the surrounding text's baseline. The strut stands in for the
+ * label because the truncating label clips overflow, which can drop its baseline.
  */
-const sizes = {
-  inline: { face: "h-5 px-1 text-xs", line: "leading-[1.125rem]", icon: "mr-1 size-3.5", remove: "ml-1" },
-  title: { face: "h-6 px-1.5 text-sm", line: "leading-[1.375rem]", icon: "mr-1.5 size-4", remove: "ml-1.5" },
-} as const;
-export type ReferenceChipSize = keyof typeof sizes;
+const chipLine = "leading-[1.125rem]";
 
 /** Carry the first-colon boundary across inline Markdown nodes without changing their text or formatting. */
 function ReferenceLabel({ children }: { children: ReactNode }) {
@@ -65,24 +61,23 @@ function ReferenceLabel({ children }: { children: ReactNode }) {
   return render(children);
 }
 
-/** Chip presentation for references that stand apart from text: composer input and panel titles. */
-export function ReferenceChipFace({ href, children, selected = false, size = "inline", onRemove, hint, className, ...props }: ComponentProps<"span"> & {
-  href: string; selected?: boolean; size?: ReferenceChipSize; hint?: string;
+/** Chip presentation for references that stand apart from text, such as composer input. */
+export function ReferenceChipFace({ href, children, selected = false, onRemove, hint, className, ...props }: ComponentProps<"span"> & {
+  href: string; selected?: boolean; hint?: string;
   /** Present in the composer; omitted where the chip is read-only. */
   onRemove?(): void;
 }) {
   const i18n = useI18n();
   const kind = referenceKind(href);
   const { icon: Icon, iconTone, chip } = kind ? kindStyles[kind] : unknownStyle;
-  const metrics = sizes[size];
   return <span data-reference-chip="" data-kind={kind ?? undefined} {...props}
-    className={cn("mx-0.5 inline-flex max-w-60 select-none items-center rounded-md border align-baseline font-medium text-foreground no-underline",
-      metrics.face, chip, selected && "ring-2 ring-ring", className)}>
-    <Icon className={cn("shrink-0", metrics.icon, iconTone)} aria-hidden />
-    <span className={cn("w-0 self-baseline", metrics.line)} aria-hidden>{"\u200b"}</span>
-    <TooltipHint content={hint}><span className={cn("truncate", metrics.line)} translate="no"><ReferenceLabel>{children}</ReferenceLabel></span></TooltipHint>
+    className={cn("mx-0.5 inline-flex h-5 max-w-60 select-none items-center rounded-md border px-1 align-baseline text-xs font-medium text-foreground no-underline",
+      chip, selected && "ring-2 ring-ring", className)}>
+    <Icon className={cn("mr-1 size-3.5 shrink-0", iconTone)} aria-hidden />
+    <span className={cn("w-0 self-baseline", chipLine)} aria-hidden>{"\u200b"}</span>
+    <TooltipHint content={hint}><span className={cn("truncate", chipLine)} translate="no"><ReferenceLabel>{children}</ReferenceLabel></span></TooltipHint>
     {onRemove && <TooltipHint content={i18n.text(commonMessages.removeReference)}><button type="button" tabIndex={-1}
-      className={cn("-mr-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground", metrics.remove)}
+      className="-mr-0.5 ml-1 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
       aria-label={i18n.text(commonMessages.removeReference)}
       // Keep the editor selection; deleting must not move focus out of the composer.
       onMouseDown={event => event.preventDefault()}
@@ -107,7 +102,19 @@ function ReferenceLinkFace({ href, children, selected = false, hint, className, 
   </span></TooltipHint>;
 }
 
-export type ReferenceAppearance = "chip" | "link";
+/**
+ * Source presentation for the object that owns a panel's content, placed before the panel title: muted text that
+ * yields to the title, with the kind and current state in the hover card rather than on the face.
+ */
+function ReferenceSourceFace({ href: _href, children, selected = false, hint, className, ...props }: ComponentProps<"span"> & {
+  href: string; selected?: boolean; hint?: string;
+}) {
+  return <TooltipHint content={hint}><span data-reference-source="" {...props}
+    className={cn("min-w-0 cursor-default truncate rounded-sm text-sm text-muted-foreground transition-colors duration-(--motion-fast) ease-(--ease-out) hover:text-foreground",
+      selected && "ring-2 ring-ring", className)} translate="no"><ReferenceLabel>{children}</ReferenceLabel></span></TooltipHint>;
+}
+
+export type ReferenceAppearance = "chip" | "link" | "source";
 
 /**
  * Skill names resolve through the Agent paradigm's catalog, which this package does not import.
@@ -135,10 +142,11 @@ export const ReferenceAgentsProvider = Agents.Provider;
  * A reference with a hover card of the target's current state.
  * Resource references need the session that the resource ID belongs to. openable activates the target on click;
  * input surfaces such as the composer omit it because the reference is still being composed.
- * appearance "link" flows with surrounding prose; size and onRemove apply only to the chip appearance.
+ * appearance "link" flows with surrounding prose, and "source" names the owner of a panel's content before its title;
+ * onRemove applies only to the chip appearance.
  */
-export function ReferenceChip({ href, sessionId, children, openable = false, selected, size, onRemove, appearance = "chip" }: {
-  href: string; sessionId?: string; children: ReactNode; openable?: boolean; selected?: boolean; size?: ReferenceChipSize; onRemove?(): void;
+export function ReferenceChip({ href, sessionId, children, openable = false, selected, onRemove, appearance = "chip" }: {
+  href: string; sessionId?: string; children: ReactNode; openable?: boolean; selected?: boolean; onRemove?(): void;
   appearance?: ReferenceAppearance;
 }) {
   const skills = useContext(Skills);
@@ -160,7 +168,8 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
   const faceProps = { href, selected, hint: card ? undefined : href, tabIndex: model ? 0 : undefined,
     className: model ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : undefined };
   const face = appearance === "link" ? <ReferenceLinkFace {...faceProps}>{children}</ReferenceLinkFace>
-    : <ReferenceChipFace {...faceProps} size={size} onRemove={onRemove}>{children}</ReferenceChipFace>;
+    : appearance === "source" ? <ReferenceSourceFace {...faceProps}>{children}</ReferenceSourceFace>
+    : <ReferenceChipFace {...faceProps} onRemove={onRemove}>{children}</ReferenceChipFace>;
   // data-reference exempts the anchor from prose link styling, which would otherwise underline the face in the link color.
   const trigger = activate ? <a href={href} data-reference="" className="no-underline" aria-disabled={pending || undefined}
     onAuxClick={event => event.preventDefault()} onClick={event => {
@@ -274,11 +283,11 @@ function ModelCard({ model: address }: { model: ModelExpression }) {
   </ReferenceCard>;
 }
 
-/** Title-bar chip naming the resource that owns the shown content; the kind label stands in until the title is read and when the resource is absent. */
-export function ResourceSourceChip({ resource }: { resource: ResourceRef }) {
+/** Title-bar source naming the resource that owns the shown content; the kind label stands in until the title is read and when the resource is absent. */
+export function ResourceSource({ resource }: { resource: ResourceRef }) {
   const i18n = useI18n();
   const resources = useRendererResources();
   const read = useResourceIdentity(resource.sessionId, resource.id);
   const title = read.status === "ready" && read.value ? read.value.title : i18n.text(resources.get(resource.kind).label);
-  return <ReferenceChip href={resourceUrl(resource.id, "")} sessionId={resource.sessionId} size="title">{title}</ReferenceChip>;
+  return <ReferenceChip href={resourceUrl(resource.id, "")} sessionId={resource.sessionId} appearance="source">{title}</ReferenceChip>;
 }

@@ -11,7 +11,7 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
-import { ResourceSourceChip } from "@asterism-app/ui/reference-chip";
+import { ResourceSource } from "@asterism-app/ui/reference-chip";
 import type { TextEditorNavigation } from "../editor/navigation";
 import type { ReadDirectoryFile } from "./editor-contract";
 import { editorMessages as messages } from "../messages/editor";
@@ -40,7 +40,7 @@ export function FileView({ resource, path, readFile, TextView, navigation }: {
       .catch(failure => { if (!controller.signal.aborted) setError(failureDisplay(failure, messages.readFailed)); });
     return () => controller.abort();
   }, [calls, readFile, sessionId, id, kind, path, attempt]);
-  const source = <ResourceSourceChip resource={resource} />;
+  const source = <ResourceSource resource={resource} />;
   const actions = <ResourceLocationActions resource={resource} location={path} />;
   const loading = <IslandPanel title={path} source={source} action={actions}><p className="type-caption flex items-center gap-2" role="status">
     <Spinner />{i18n.text(commonMessages.loading)}

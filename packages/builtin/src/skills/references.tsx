@@ -102,7 +102,7 @@ function SkillFile({ name, path, receiver }: { name: string; path: string; recei
       failure => { if (!controller.signal.aborted) setError(failureDisplay(failure, editorMessages.readFailed)); });
     return () => controller.abort();
   }, [calls, name, path, receiver]);
-  const source = <ReferenceChip href={skillUrl(name)} size="title">{name}</ReferenceChip>;
+  const source = <ReferenceChip href={skillUrl(name)} appearance="source">{name}</ReferenceChip>;
   const loading = <IslandPanel title={path} source={source}><p className="type-caption flex items-center gap-2" role="status">
     <Spinner />{i18n.text(commonMessages.loading)}</p></IslandPanel>;
   if (error) return <IslandPanel title={path} source={source}>

@@ -17,6 +17,7 @@
     "./usage-level": "./src/usage-level.ts",
     "./usage-reading-status": "./src/usage-reading-status.tsx",
     "./tooltip-hint": "./src/tooltip-hint.tsx",
+    "./travelling-indicator": "./src/travelling-indicator.ts",
     "./tool-header": "./src/tool-header.tsx",
     "./header-excerpt": "./src/header-excerpt.tsx",
     "./icon-summary": "./src/icon-summary.tsx",

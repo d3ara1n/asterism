@@ -5,7 +5,7 @@ import { ResourcePresenceChanged, type ResourceRef, type UiText } from "@asteris
 import type { z } from "zod";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { ResourceSourceChip } from "@asterism-app/ui/reference-chip";
+import { ResourceSource } from "@asterism-app/ui/reference-chip";
 import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -64,7 +64,7 @@ export default function DirectoryDiff({ resource, path, store }: { resource: Res
     ]);
     return current.kind === "text" ? { before: base.text, after: current.text } : null;
   }, [calls, path, resource]);
-  return <IslandPanel title={path} source={<ResourceSourceChip resource={resource} />} description={i18n.text(messages.diffBase)} action={<>
+  return <IslandPanel title={path} source={<ResourceSource resource={resource} />} description={i18n.text(messages.diffBase)} action={<>
     <IconButton label={i18n.text(commonMessages.wordWrap)} aria-pressed={lineWrapping} disabled={data?.kind !== "patch"}
       variant={lineWrapping ? "selected" : "ghost"} onClick={() => setLineWrapping(value => !value)}><WrapText /></IconButton>
     <IconButton label={i18n.text(messages.directoryRefresh)} disabled={loading} onClick={() => setAttempt(value => value + 1)}>

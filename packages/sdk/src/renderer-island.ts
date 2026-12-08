@@ -52,7 +52,7 @@ export interface RendererIsland {
 export interface RendererIslandPanelProps {
   title: string;
   description?: string;
-  /** What the content belongs to, shown before the title, such as a reference chip for its resource or skill. */
+  /** What the content belongs to, shown as a muted reference before the title and a divider, such as its resource or skill. */
   source?: ReactNode;
   /** Primary title bar action, such as save. */
   action?: ReactNode;

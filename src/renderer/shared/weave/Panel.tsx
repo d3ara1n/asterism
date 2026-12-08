@@ -29,8 +29,9 @@ export function Panel({ title, description, source, action, toolbar, tools, rend
   return <div className="island-panel">
     {wrapHeader(<header className="island-panel-header">
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-1.5">
+        <div className="flex min-w-0 items-baseline gap-2">
           {source && <span className="flex min-w-0 shrink-[2]">{source}</span>}
+          {source && <span aria-hidden="true" className="h-3.5 w-px shrink-0 self-center bg-border" />}
           <h2 className="type-section min-w-0 truncate">{title}</h2>
         </div>
         {description && <p className="type-caption truncate">{description}</p>}

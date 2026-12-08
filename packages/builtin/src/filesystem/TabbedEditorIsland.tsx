@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   IslandPanel, RendererIslandPanelProvider, RendererIslandProvider,
   useI18n, useRendererEvents, useRendererIsland,
@@ -10,12 +10,13 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { useTravellingIndicator } from "@asterism-app/ui/travelling-indicator";
 import { formsMessages } from "@asterism-app/ui/messages/forms";
 import { cn } from "@asterism-app/ui/utils";
 import { FileText, GitCompare, PanelRightOpen, X } from "lucide-react";
 import { editorMessages as messages } from "../messages/editor";
 import {
-  closeEditorTab, editorTabId, editorTabLabels, openEditorTab, removeResourceEditorTabs,
+  closeEditorTab, editorTabLabels, openEditorTab, removeResourceEditorTabs,
   standaloneEditorIslandKey, tabbedEditorIslandKey,
   type EditorTab, type EditorTabRequest, type TabbedEditorState,
 } from "./tabbed-editor-model";
@@ -148,7 +149,127 @@ const TabPane = memo(function TabPane({ tab, active, chromeStore, onCloseSelf }:
   </div>;
 });
 
-/** Subscribes to per-tab chrome updates so editor edits refresh the outer titlebar and tab bar without re-rendering panes. */
+const activeEditorTab = (root: HTMLElement) =>
+  root.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.closest<HTMLElement>("[data-slot=editor-tab]") ?? null;
+
+/** Width of the edge fade that marks tabs scrolled out of view, also kept clear when revealing the active tab. */
+const edgeFade = 24;
+
+/** Fades the strip edges that hide scrolled tabs and lets a vertical wheel scroll the strip horizontally. */
+function useHorizontalStrip(list: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const resize = new ResizeObserver(update);
+    function update() {
+      for (const child of element!.children) resize.observe(child);
+      const start = element!.scrollLeft > 1;
+      const end = element!.scrollLeft + element!.clientWidth < element!.scrollWidth - 1;
+      element!.style.maskImage = start || end
+        ? `linear-gradient(to right, ${start ? "transparent" : "#000"}, #000 ${edgeFade}px, #000 calc(100% - ${edgeFade}px), ${end ? "transparent" : "#000"})`
+        : "";
+    }
+    const wheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || element.scrollWidth <= element.clientWidth) return;
+      event.preventDefault();
+      element.scrollLeft += event.deltaY;
+    };
+    update();
+    resize.observe(element);
+    const mutation = new MutationObserver(update);
+    mutation.observe(element, { childList: true });
+    element.addEventListener("scroll", update, { passive: true });
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      resize.disconnect(); mutation.disconnect();
+      element.removeEventListener("scroll", update);
+      element.removeEventListener("wheel", wheel);
+    };
+  }, [list]);
+}
+
+function EditorTabStrip({ tabs, activeId, chromeStore, onActivate, onRequestClose }: {
+  tabs: readonly EditorTab[];
+  activeId: string | null;
+  chromeStore: TabChromeStore;
+  onActivate(id: string): void;
+  onRequestClose(id: string): void;
+}) {
+  const i18n = useI18n();
+  const list = useRef<HTMLDivElement>(null);
+  const labels = useMemo(() => editorTabLabels(tabs), [tabs]);
+  useTravellingIndicator(list, true, activeEditorTab);
+  useHorizontalStrip(list);
+
+  useLayoutEffect(() => {
+    const element = list.current;
+    const target = element && activeEditorTab(element);
+    if (!element || !target) return;
+    const left = target.offsetLeft - edgeFade, right = target.offsetLeft + target.offsetWidth + edgeFade;
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (left < element.scrollLeft) element.scrollTo({ left, behavior });
+    else if (right > element.scrollLeft + element.clientWidth) element.scrollTo({ left: right - element.clientWidth, behavior });
+  }, [activeId, tabs.length]);
+
+  const moveSelection = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).getAttribute("role") !== "tab") return;
+    const index = tabs.findIndex(tab => tab.id === activeId);
+    const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
+      : event.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length
+      : event.key === "Home" ? 0
+      : event.key === "End" ? tabs.length - 1
+      : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    list.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+    onActivate(tabs[next]!.id);
+  };
+
+  return <div ref={list} role="tablist" aria-label={i18n.text(messages.tabsLabel)} onKeyDown={moveSelection}
+    className="group/editor-tabs relative isolate -my-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-3 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <span aria-hidden="true"
+      className="pointer-events-none absolute top-0 left-0 -z-10 rounded-md bg-card group-data-[indicator-ready=true]/editor-tabs:transition-[translate,width,height,opacity] group-data-[indicator-ready=true]/editor-tabs:duration-250 group-data-[indicator-ready=true]/editor-tabs:ease-(--ease-out)"
+      style={{
+        translate: "var(--indicator-x, 0px) var(--indicator-y, 0px)", width: "var(--indicator-width, 0px)", height: "var(--indicator-height, 0px)",
+        opacity: "var(--indicator-opacity, 0)", boxShadow: "var(--shadow-sheet)",
+      }} />
+    {tabs.map(tab => {
+      const selected = tab.id === activeId;
+      const dirty = chromeStore.isDirty(tab.id);
+      const label = labels.get(tab.id) ?? tab.path;
+      const Icon = tab.kind === "diff" ? GitCompare : FileText;
+      const revealClose = "opacity-0 group-hover/tab:opacity-100 group-has-[:focus-visible]/tab:opacity-100";
+      return <div key={tab.id} data-slot="editor-tab"
+        className={cn("group/tab relative flex h-7 max-w-48 shrink-0 items-center rounded-md text-xs transition-colors duration-(--motion-fast) ease-(--ease-out)",
+          selected ? "text-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground")}>
+        <TooltipHint content={tab.kind === "diff" ? `${tab.path} · ${i18n.text(messages.tabDiffBadge)}` : tab.path}>
+          <button type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
+            onClick={() => onActivate(tab.id)}
+            onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+            onAuxClick={event => { if (event.button === 1) { event.preventDefault(); onRequestClose(tab.id); } }}
+            className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 pl-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            <Icon className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{label}</span>
+            {dirty && <span className="sr-only">{i18n.text(messages.unsaved)}</span>}
+          </button>
+        </TooltipHint>
+        <button type="button" tabIndex={selected ? 0 : -1} aria-label={i18n.formatMessage(messages.closeTab, { name: label })}
+          onClick={() => onRequestClose(tab.id)}
+          className="relative mr-1.5 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <X className={cn("size-3 transition-opacity duration-(--motion-fast) ease-(--ease-out)", dirty || !selected ? revealClose : "opacity-100")} />
+          {dirty && <span aria-hidden="true"
+            className="absolute size-2 rounded-full bg-current transition-opacity duration-(--motion-fast) ease-(--ease-out) group-hover/tab:opacity-0 group-has-[:focus-visible]/tab:opacity-0" />}
+        </button>
+      </div>;
+    })}
+  </div>;
+}
+
+/**
+ * Subscribes to per-tab chrome updates so editor edits refresh the outer titlebar and tab strip without re-rendering panes.
+ * Every tab keeps its own chrome mounted under its key and only the active one is displayed, so switching tabs shows each
+ * tab's actions in their current state instead of reusing one set of action components across tabs.
+ */
 function TabbedIslandShell({ tabs, activeId, chromeStore, onActivate, onRequestClose, onPopOut, children }: {
   tabs: readonly EditorTab[];
   activeId: string | null;
@@ -164,49 +285,11 @@ function TabbedIslandShell({ tabs, activeId, chromeStore, onActivate, onRequestC
   const activeChrome = chromeStore.get(activeTab?.id ?? null);
   const activeDirty = activeTab ? chromeStore.isDirty(activeTab.id) : false;
   const anyDirty = chromeStore.hasAnyDirty(tabs.map(tab => tab.id));
-  const labels = useMemo(() => editorTabLabels(tabs), [tabs]);
-  const activeButtonRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    activeButtonRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId]);
-
-  const title = activeChrome?.title ?? activeTab?.path ?? "";
-  const tabBar = <div className="flex min-w-0 flex-col">
-    <div role="tablist" aria-label={i18n.text(messages.tabsLabel)}
-      className="flex min-w-0 items-center gap-0.5 overflow-x-auto px-1.5 py-1" style={{ scrollbarWidth: "thin" }}>
-      {tabs.map(tab => {
-        const selected = tab.id === activeTab?.id;
-        const dirty = chromeStore.isDirty(tab.id);
-        const shortLabel = labels.get(tab.id) ?? tab.path;
-        const Icon = tab.kind === "diff" ? GitCompare : FileText;
-        return <div key={tab.id} ref={selected ? activeButtonRef : null}
-          className={cn("group flex h-7 max-w-52 shrink-0 items-center rounded-md border text-xs transition-colors",
-            selected
-              ? "border-border bg-card text-foreground shadow-2xs"
-              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
-          <button type="button" role="tab" aria-selected={selected} title={tab.path}
-            onClick={() => onActivate(tab.id)}
-            onAuxClick={event => {
-              if (event.button === 1) { event.preventDefault(); onRequestClose(tab.id); }
-            }}
-            className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-l-md">
-            <Icon className="size-3.5 shrink-0 opacity-75" aria-hidden />
-            <span className="truncate">{shortLabel}</span>
-            {tab.kind === "diff" && <span className="shrink-0 rounded bg-muted px-1 text-[10px] leading-4 text-muted-foreground">{i18n.text(messages.tabDiffBadge)}</span>}
-            {dirty && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label={i18n.text(messages.unsaved)} />}
-          </button>
-          <button type="button" aria-label={i18n.formatMessage(messages.closeTab, { name: shortLabel })}
-            onClick={event => { event.stopPropagation(); onRequestClose(tab.id); }}
-            className={cn("mr-1 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-              selected ? "opacity-80" : "opacity-0 group-hover:opacity-80 focus-visible:opacity-100")}>
-            <X className="size-3" />
-          </button>
-        </div>;
-      })}
-    </div>
-    {activeChrome?.toolbar && <div className="border-t">{activeChrome.toolbar}</div>}
-  </div>;
+  const slot = (part: "source" | "action" | "toolbar") => tabs.some(tab => chromeStore.get(tab.id)?.[part])
+    ? tabs.map(tab => <span key={tab.id} className={tab.id === activeTab?.id ? "contents" : "hidden"}>{chromeStore.get(tab.id)?.[part]}</span>)
+    : null;
+  const toolbar = slot("toolbar");
 
   const popOutButton = activeTab ? <TooltipHint content={i18n.text(activeDirty ? messages.popOutUnsavedHint : messages.popOutTab)}>
     <span className="inline-flex">
@@ -217,9 +300,13 @@ function TabbedIslandShell({ tabs, activeId, chromeStore, onActivate, onRequestC
     </span>
   </TooltipHint> : null;
 
-  return <IslandPanel title={title} source={activeChrome?.source} description={activeChrome?.description}
-    dirty={anyDirty} layout="fill" toolbar={tabBar}
-    action={<>{activeChrome?.action}{popOutButton}</>}>
+  return <IslandPanel title={activeChrome?.title ?? activeTab?.path ?? ""} source={slot("source")} description={activeChrome?.description}
+    dirty={anyDirty} layout="fill"
+    toolbar={<>
+      <EditorTabStrip tabs={tabs} activeId={activeTab?.id ?? null} chromeStore={chromeStore} onActivate={onActivate} onRequestClose={onRequestClose} />
+      {toolbar}
+    </>}
+    action={<>{slot("action")}{popOutButton}</>}>
     {children}
   </IslandPanel>;
 }
