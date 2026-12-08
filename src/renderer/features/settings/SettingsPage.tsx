@@ -189,11 +189,11 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
       </div>)}
     </motion.nav>}
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className={cn("relative flex min-h-11 shrink-0 items-center gap-2 overflow-hidden py-2 pr-2", wide ? "pl-5" : "pl-2")}>
+      <header className={cn("surface-header relative flex min-h-9 shrink-0 items-center gap-2 overflow-hidden py-1 pr-1", wide ? "pl-5" : "pl-1")}>
         <AnimatePresence initial={false}>
           {!wide && shown && <motion.span key="back" className="shrink-0" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -8, transition: exitTransition }} transition={fadeTransition}>
-            <IconButton size="icon-xs" label={i18n.formatMessage(settingsMessages.allSettings)} onClick={() => void back()}><ArrowLeft /></IconButton>
+            <IconButton label={i18n.formatMessage(settingsMessages.allSettings)} onClick={() => void back()}><ArrowLeft /></IconButton>
           </motion.span>}
         </AnimatePresence>
         <AnimatePresence initial={false} mode="popLayout" custom={pageMotion}>

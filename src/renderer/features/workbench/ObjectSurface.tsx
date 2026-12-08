@@ -80,7 +80,7 @@ export function ObjectSurface({ icon, kind, title, header, controls, panels = no
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
       <div className="flex min-h-0 min-w-0 flex-col" style={{ height: expandedHeight ?? "100%" }}>
-        {wrapHeader(<header ref={collapse.header} className={cn("flex shrink-0 items-center gap-2 px-3 py-2", headerClassName)}>
+        {wrapHeader(<header ref={collapse.header} className={cn("surface-header flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3", headerClassName)}>
           {/* The kind icon's accessible name and tooltip carry the type name. */}
           <HeaderTitle surface={headerSurface} icon={icon} kind={kind} title={title} />
           <CardHeaderSlot value="header">{header}</CardHeaderSlot>
@@ -134,7 +134,7 @@ function AuxiliaryPanel({ panel, focusRef, reducedMotion, onClose }: {
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
     transition={reducedMotion ? { duration: 0 } : fadeTransition}
     className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-card outline-none @min-[52rem]/card:static @min-[52rem]/card:w-80 @min-[52rem]/card:shrink-0 @min-[52rem]/card:border-l">
-    <header className="flex shrink-0 items-center gap-2 border-b p-3">
+    <header className="surface-header flex min-h-9 shrink-0 items-center gap-2 border-b py-1 pr-1 pl-3">
       <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4" aria-hidden="true">{panel.icon}</span>
       <h3 id={headingId} className="type-section min-w-0 flex-1 truncate">{i18n.text(panel.label)}</h3>
       <IconButton label={i18n.text(objectsMessages.closeAuxiliaryPanel)} onClick={onClose}><X /></IconButton>

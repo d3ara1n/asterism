@@ -27,7 +27,7 @@ export function Panel({ title, description, source, action, toolbar, tools, rend
   const i18n = useI18n();
   const wrapHeader = renderHeader ?? ((header: ReactElement) => header);
   return <div className="island-panel">
-    {wrapHeader(<header className="island-panel-header">
+    {wrapHeader(<header className="island-panel-header surface-header">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {source && <span className="flex min-w-0 shrink-[2]">{source}</span>}
@@ -36,9 +36,11 @@ export function Panel({ title, description, source, action, toolbar, tools, rend
         </div>
         {description && <p className="type-caption truncate">{description}</p>}
       </div>
-      {action}
-      {tools}
-      <IconButton label={i18n.formatMessage(commonMessages.close)} onClick={onClose}><X /></IconButton>
+      <div className="flex shrink-0 items-center gap-1">
+        {action}
+        {tools}
+        <IconButton label={i18n.formatMessage(commonMessages.close)} onClick={onClose}><X /></IconButton>
+      </div>
     </header>)}
     {toolbar && <div className="island-panel-toolbar">{toolbar}</div>}
     <div className="island-panel-sheet">
