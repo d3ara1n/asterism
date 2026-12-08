@@ -66,10 +66,10 @@ async function invoke(capabilities: AgentCapabilities, name: string, args: Json)
 describe("Tool/resource matching and authorization", () => {
   it("exposes linked directory .agents/skills directories only when present inside the directory root", async () => {
     const { root, resource, resources } = setup();
-    expect(await resources.skillDirectories(resource)).toEqual([]);
+    expect(await resources.skills(resource)).toEqual([]);
     const skillsDir = join(root, ".agents", "skills");
     mkdirSync(skillsDir, { recursive: true });
-    expect(await resources.skillDirectories(resource)).toEqual([realpathSync(skillsDir)]);
+    expect(await resources.skills(resource)).toEqual([{ directory: realpathSync(skillsDir) }]);
   });
 
   it("request-captured directories and notes remain inspectable and writable after removal during the request, with access revoked on later requests", async () => {

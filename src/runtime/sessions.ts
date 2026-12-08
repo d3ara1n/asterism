@@ -185,17 +185,20 @@ export class SessionService {
         return folded ? [{ ref, folded }] : [];
       });
       const results = await Promise.allSettled(resolved.map(async ({ ref, folded }) => {
-        const directories = await this.resources.skillDirectories(folded);
-        return directories.map(directory => ({ resource: ref, directory }));
+        const contributions = await this.resources.skills(folded);
+        return contributions.map(contribution => ({ resource: ref, contribution }));
       }));
       const failure = results.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
       const seen = new Set<string>();
-      const output: { resource: ResourceRef; directory: string }[] = [];
+      const output: { resource: ResourceRef; contribution: import("@asterism-app/sdk/runtime").ResourceSkillContribution }[] = [];
       for (const result of results) {
         if (result.status !== "fulfilled") continue;
         for (const item of result.value) {
-          const key = `${item.resource.sessionId}\u0000${item.resource.id}\u0000${item.directory}`;
+          const identity = "directory" in item.contribution
+            ? `dir:${item.contribution.id ?? ""}:${item.contribution.directory}`
+            : `provider:${item.contribution.id ?? ""}`;
+          const key = `${item.resource.sessionId}\u0000${item.resource.id}\u0000${identity}`;
           if (seen.has(key)) continue;
           seen.add(key);
           output.push(item);

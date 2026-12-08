@@ -29,9 +29,14 @@ describe("builtin skill preparation", () => {
     const identity = { id: "/user", plugin: null, directory: "/user" };
     const dirRef: ResourceRef = { sessionId: "s1", id: "dir-1", kind: "asterism.builtin/directory" };
     const dirSource = { id: "/project/.agents/skills", plugin: null, directory: "/project/.agents/skills", resource: dirRef };
+    const virtualSource = { id: "example.virtual:mem", plugin: "example.virtual" };
     let snapshot: AgentSkillSource[] = [{
       ...identity, issues: [], skills: [
         { name: "manual", description: "Manual skill", directory: "/user/manual", source: identity, "disable-model-invocation": true },
+      ],
+    }, {
+      ...virtualSource, issues: [], skills: [
+        { name: "virtual", description: "In-memory skill", source: virtualSource },
       ],
     }];
     const host: AgentCatalog = {
@@ -43,7 +48,7 @@ describe("builtin skill preparation", () => {
         ],
       }] : [],
       instructions: () => [],
-      refresh: () => {
+      refresh: async () => {
         snapshot = [{
           ...identity, issues: [], skills: [
             { name: "manual", description: "Manual skill", directory: "/user/manual", source: identity, "disable-model-invocation": true },
@@ -52,17 +57,24 @@ describe("builtin skill preparation", () => {
         }];
         return snapshot;
       },
-      read: async (skill, path) => `${skill.directory}:${path}`,
+      read: async (skill, path) => `${skill.directory ?? skill.source.id}:${path}`,
+      parseSkillMetadata: () => ({ name: "", description: "" }),
+      skillDocumentBody: text => text,
+      directoryProvider: () => ({ list: () => ({ skills: [] }), read: () => "" }),
     };
     const catalog = new SkillCatalog(host);
     const first = catalog.skills();
     expect(catalog.skills()).toBe(first);
     const read = await catalog.read({ name: "manual", path: "SKILL.md", offset: 1, limit: 100 }, new AbortController().signal);
+    expect(read.directory).toBe("/user/manual");
     expect(read.rows.map(row => row.content)).toEqual(["/user/manual:SKILL.md"]);
+    const virtualRead = await catalog.read({ name: "virtual", path: "SKILL.md", offset: 1, limit: 100 }, new AbortController().signal);
+    expect(virtualRead.directory).toBeUndefined();
+    expect(virtualRead.rows.map(row => row.content)).toEqual(["example.virtual:mem:SKILL.md"]);
     const scopedRead = await catalog.read({ name: "manual", path: "SKILL.md", offset: 1, limit: 100 }, new AbortController().signal, undefined, [dirRef]);
     expect(scopedRead.rows.map(row => row.content)).toEqual(["/project/.agents/skills/manual:SKILL.md"]);
-    expect((await catalog.skillsFor([dirRef])).map(skill => skill.name)).toEqual(["manual", "project"]);
-    catalog.refresh(new AbortController().signal);
+    expect((await catalog.skillsFor([dirRef])).map(skill => skill.name)).toEqual(["manual", "project", "virtual"]);
+    await catalog.refresh(new AbortController().signal);
     const second = catalog.skills();
     expect(second).not.toBe(first);
     expect(second.map(skill => skill.name)).toEqual(["manual", "visible"]);

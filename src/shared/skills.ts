@@ -3,12 +3,12 @@ import { defineCall, defineEvent } from "@asterism-app/sdk/contracts";
 import { coreId } from "./core.ts";
 
 const resourceRef = z.strictObject({ sessionId: z.string(), id: z.string(), kind: z.string() });
-const source = z.strictObject({ id: z.string(), plugin: z.string().nullable(), directory: z.string(), resource: resourceRef.optional() });
+const source = z.strictObject({ id: z.string(), plugin: z.string().nullable(), directory: z.string().optional(), resource: resourceRef.optional() });
 export const skillSourcesSchema = z.array(source.extend({
   skills: z.array(z.strictObject({
     name: z.string(),
     description: z.string(),
-    directory: z.string(),
+    directory: z.string().optional(),
     source,
     license: z.string().optional(),
     compatibility: z.string().optional(),

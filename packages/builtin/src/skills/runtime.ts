@@ -36,7 +36,7 @@ export function createSkillsModule(catalog: SkillCatalog) {
         description: "Read a skill's instructions or a supporting UTF-8 file within its package.",
         guidelines: [
           "The system prompt lists model-visible skills with names and descriptions. Some installed skills are omitted from that catalog and supplied by the user through references; skill_read resolves any installed skill name through the current catalog.",
-          "path is relative to the selected skill's directory. Package file reads stay within that directory, including symbolic link resolution.",
+          "path is relative to the selected skill package. For filesystem-backed skills, package file reads stay within that directory, including symbolic link resolution.",
           "offset and limit select lines; lines longer than 16000 characters are returned as excerpts. nextOffset identifies where remaining content starts.",
         ],
         argsSchema: skillReadArgsSchema, resultSchema: SkillRead.schema,
@@ -55,7 +55,12 @@ export function createSkillsModule(catalog: SkillCatalog) {
             return filesystemFailure(error, "Read skill file");
           }
         },
-        toModel: data => `Skill: ${data.name}\nDirectory: ${data.directory}\nFile: ${data.path}\n${readToModel(data, "offset")}`,
+        toModel: data => [
+          `Skill: ${data.name}`,
+          ...(data.directory ? [`Directory: ${data.directory}`] : []),
+          `File: ${data.path}`,
+          readToModel(data, "offset"),
+        ].join("\n"),
       }), defineTopLevelTool({
         id: SkillRefresh.id, name: "skill_refresh",
         description: "Refresh the shared skill catalog from installed skills after adding, editing or removing a skill.",
@@ -64,7 +69,7 @@ export function createSkillsModule(catalog: SkillCatalog) {
         resultSchema: SkillRefresh.schema, effect: "write", execution: "sequential",
         async execute(_args, { caller, session, signal }) {
           signal.throwIfAborted();
-          catalog.refresh(signal);
+          await catalog.refresh(signal);
           const linked = session.snapshot().resources.linkedTo(caller.ref).map(resource => resource.ref);
           return { kind: "succeeded", data: await catalog.summaryFor(linked, signal) };
         },

@@ -84,11 +84,11 @@ export function createFilesystemModule(shell: ShellServices) {
       }
     },
     creation: directoryCreation,
-    async skillDirectories(directory) {
+    async skills(directory) {
       const skills = await withinDirectory(directory.path, ".agents/skills").catch(() => null);
       if (!skills) return [];
       const info = await stat(skills).catch(() => null);
-      return info?.isDirectory() ? [skills] : [];
+      return info?.isDirectory() ? [{ directory: skills }] : [];
     },
   })],
   tools: [

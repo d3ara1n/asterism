@@ -1,5 +1,5 @@
 import { fileRefSchema, jsonSchema, missingResourceContract, pluginOf, type Json, type Presentation, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { PluginApiError } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type ResourceSkillContribution } from "@asterism-app/sdk/runtime";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
 import type { ResourceBackend, ResourceController } from "./contract.ts";
 import { SessionError } from "../session/tree.ts";
@@ -79,7 +79,7 @@ export class ResourceRegistry {
     return backend.inspect(resource);
   }
 
-  async skillDirectories(resource: FoldedObject): Promise<readonly string[]> {
-    return await this.backends.get(resource.kind)?.skillDirectories?.(resource) ?? [];
+  async skills(resource: FoldedObject): Promise<readonly ResourceSkillContribution[]> {
+    return await this.backends.get(resource.kind)?.skills?.(resource) ?? [];
   }
 }

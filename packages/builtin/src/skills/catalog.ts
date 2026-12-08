@@ -37,8 +37,8 @@ export class SkillCatalog {
     if (!resourceSources.length) return this.skills();
     return effectiveSkills([...this.catalog.skills(), ...resourceSources]);
   }
-  refresh(signal: AbortSignal): void {
-    const sources = this.catalog.refresh(signal);
+  async refresh(signal: AbortSignal): Promise<void> {
+    const sources = await this.catalog.refresh(signal);
     this.cachedSources = sources;
     this.cachedSkills = effectiveSkills(sources);
   }
@@ -54,8 +54,12 @@ export class SkillCatalog {
     const skill = await this.find(args.name, resources, signal);
     resolved?.(skill);
     const text = await this.catalog.read(skill, args.path, signal);
-    return { name: skill.name, path: args.path, directory: skill.directory,
-      ...readText(text, false, { offset: args.offset, limit: args.limit, maxBytes: 64 * 1024 }) };
+    return {
+      name: skill.name,
+      path: args.path,
+      ...(skill.directory ? { directory: skill.directory } : {}),
+      ...readText(text, false, { offset: args.offset, limit: args.limit, maxBytes: 64 * 1024 }),
+    };
   }
   /** Whole current text of a package file, for the renderer preview. */
   async text(name: string, path: string, signal: AbortSignal, resources: readonly ResourceRef[] = []): Promise<string> {
@@ -73,7 +77,7 @@ export function skillCatalogPrompt(skills: readonly SkillMetadata[]): AgentPromp
     text: [
       "Skill catalog. Each entry supplies a skill name and description.",
       "This list is prepared at request start and includes only model-visible skills. Other installed skills can still be supplied through user references; skill_read resolves any installed skill name through the current catalog. Settings refresh and skill_refresh rebuild the shared sources.",
-      "skill_read reads SKILL.md and supporting UTF-8 files by skill name and package-relative path, with optional offset and limit in lines. Its result includes the skill's absolute directory.",
+      "skill_read reads SKILL.md and supporting UTF-8 files by skill name and package-relative path, with optional offset and limit in lines. Its result includes the skill's absolute directory when backed by local files.",
       "Relative references in a skill are based on its directory. Script execution and resource operations use the available tools and linked resources.",
       JSON.stringify(skills.map(({ name, description }) => ({ name, description }))),
     ].join("\n") };

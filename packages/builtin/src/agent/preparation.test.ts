@@ -19,7 +19,17 @@ function context(id: string, sessions: SessionDirectory, catalog: AgentCatalog, 
   } as unknown as PluginContext;
 }
 function emptyCatalog(overrides: Partial<AgentCatalog> = {}): AgentCatalog {
-  return { skills: () => [], forResources: async () => [], instructions: () => [], refresh: () => [], read: async () => "", ...overrides };
+  return {
+    skills: () => [],
+    forResources: async () => [],
+    instructions: () => [],
+    refresh: async () => [],
+    read: async () => "",
+    parseSkillMetadata: () => ({ name: "", description: "" }),
+    skillDocumentBody: text => text,
+    directoryProvider: () => ({ list: () => ({ skills: [] }), read: () => "" }),
+    ...overrides,
+  };
 }
 const agentRef: ResourceRef = { sessionId: "s1", id: "agent-1", kind: "asterism.builtin/agent" };
 

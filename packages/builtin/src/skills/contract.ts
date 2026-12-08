@@ -24,8 +24,8 @@ export type SkillReadArgs = z.infer<typeof skillReadArgsSchema>;
 export const SkillRead = builtin.data("skill.read", textReadSchema.extend({
   name: z.string(),
   path: z.string(),
-  directory: z.string(),
-}).describe("Selected skill file lines, absolute skill directory, total line count, and nextOffset for remaining text."));
+  directory: z.string().optional(),
+}).describe("Selected skill file lines, optional absolute skill directory for filesystem-backed skills, total line count, and nextOffset for remaining text."));
 
 const resourceRefSchema = z.strictObject({
   sessionId: z.string().min(1),

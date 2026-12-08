@@ -337,7 +337,9 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   const index = (id: string) => plugins.findIndex(plugin => plugin.namespace.id === id);
   collected.sort((a, b) => index(a.plugin.namespace.id) - index(b.plugin.namespace.id));
   registry = new TransformerRegistry(collected.flatMap(entry => entry.transformers));
-  agentCatalog.refresh(new AbortController().signal);
+  void agentCatalog.refresh(new AbortController().signal).catch(error => {
+    (services.log ?? defaultLog)("asterism.host", "error", "Initial skill catalog refresh failed.", error);
+  });
   manifest.sort((a, b) => index(a.id) - index(b.id));
   const resolvedTools = resolveToolContributions(collected.map(entry => ({
     id: entry.plugin.namespace.id, tools: entry.tools, topLevelTools: entry.topLevelTools,

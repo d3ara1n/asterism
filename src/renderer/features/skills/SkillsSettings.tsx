@@ -99,8 +99,8 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
   const i18n = useI18n(), application = useRendererApplication();
   const user = group.plugin === null;
   const Icon = user ? Folder : Puzzle;
-  const reveal = () => application.showLocalFile(group.directory, true)
-    .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); });
+  const reveal = () => group.directory ? application.showLocalFile(group.directory, true)
+    .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); }) : Promise.resolve();
   return <Item role="listitem" size="sm">
     <ItemMedia><Icon className="size-4 text-muted-foreground" /></ItemMedia>
     <ItemContent className="min-w-0">
@@ -110,7 +110,7 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
     <ItemActions>
       {group.issues.length > 0 && <Badge variant="warning"><TriangleAlert />{i18n.formatMessage(messages.issueCount, { count: group.issues.length })}</Badge>}
       <span className="type-caption tabular-nums">{i18n.formatMessage(messages.count, { count: group.skills.length })}</span>
-      {user && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(); }}><FolderOpen /></IconButton>}
+      {user && group.directory && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(); }}><FolderOpen /></IconButton>}
     </ItemActions>
   </Item>;
 }
@@ -167,16 +167,17 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
   const group = catalog?.find(item => item.id === source);
   const skill = group?.skills.find(item => item.name === name);
   const [instructions, setInstructions] = useState<{ text: string } | { error: UiText } | null>(null);
+  const present = Boolean(skill);
   const directory = skill?.directory;
   useEffect(() => {
-    if (!directory) return;
+    if (!present) return;
     const controller = new AbortController();
     setInstructions(null);
     calls.invoke(ReadSkillDocument, { source, name }, { signal: controller.signal }).then(
       value => { if (!controller.signal.aborted) setInstructions(value); },
       error => { if (!controller.signal.aborted) setInstructions({ error: failureDisplay(error, messages.documentFailed) }); });
     return () => controller.abort();
-  }, [calls, source, name, directory]);
+  }, [calls, source, name, present, directory]);
   const reveal = (path: string) => application.showLocalFile(path, true)
     .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); });
   const owner = group ? i18n.text(sourceTitle(group, names)) : undefined;
@@ -185,15 +186,17 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
     : !catalog ? <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(messages.loading)}</p>
     : !skill ? <p className="type-caption" role="status">{i18n.text(messages.skillRemoved)}</p> : null;
   return <IslandPanel title={name} description={owner}
-    action={skill && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(skill.directory); }}><FolderOpen /></IconButton>}>
+    action={skill?.directory && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(skill.directory!); }}><FolderOpen /></IconButton>}>
     {status ?? (skill && <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
         <p className="type-body text-pretty select-text">{skill.description}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
           <dt className="type-label">{i18n.text(messages.source)}</dt>
           <TooltipHint content={source}><dd className="type-caption truncate font-mono select-text" translate="no">{source}</dd></TooltipHint>
-          <dt className="type-label">{i18n.text(messages.directory)}</dt>
-          <dd className="type-caption break-all font-mono select-text" translate="no">{skill.directory}</dd>
+          {skill.directory && <>
+            <dt className="type-label">{i18n.text(messages.directory)}</dt>
+            <dd className="type-caption break-all font-mono select-text" translate="no">{skill.directory}</dd>
+          </>}
           {skill["disable-model-invocation"] && <>
             <dt className="type-label">{i18n.text(messages.modelInvocation)}</dt>
             <dd className="type-caption">{i18n.text(messages.modelInvocationDisabled)}</dd>
