@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly and toggleable Canvas/Focus workspace mode have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, toggleable Canvas/Focus workspace mode, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), and the opt-in tabbed file/diff editor island setting have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection and reduced discovery indirection (P0)
 
@@ -28,10 +28,10 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
 - **First-class Git Worktrees (P1)**: allow creating or binding a `Directory` resource to a new Git worktree so parallel Agents and sessions can work on the same repository without colliding on working-tree files.
 
-## 4. Tabbed editor islands and Home assembly extensibility (P0–P1)
+## 4. Workspace presets and Home assembly extensibility (P1)
 
-- **Tabbed workbench islands (P0)**: group opened file editors and diffs into a tabbed island (and optional coding split presets) instead of spawning one full-width island per opened file.
-- **Home assembly extensibility (P1)**: expose a contribution point in `@asterism-app/builtin-api` so external plugins (such as Browser Use or Memory) can register quick-assembly toggles on Home, and support dragging local folders onto the Home composer to attach `Directory` resources.
+- **Optional coding split presets (P1)**: side-by-side editor islands remain the default for multi-file comparison alongside Agent chat, and an opt-in tabbed file/diff editor island setting has landed in built-in Views settings. Follow-up work can add optional layout presets for quick coding arrangements.
+- **Home assembly extensibility (P1)**: expose a contribution point in `@asterism-app/builtin-api` so external plugins (such as Browser Use or Memory) can register quick-assembly toggles on Home. Local folder drag-and-drop on Home has already landed.
 
 ## 5. Browser Use and Desktop Computer Use (P1–P2)
 
