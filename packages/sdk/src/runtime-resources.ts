@@ -6,6 +6,7 @@ import type { ResourceContract, ImplementationContract, StructuredImplementation
 import type { RecordContract } from "./records.ts";
 import { reference, present, type DataContract } from "./presentation.ts";
 import { PluginApiError } from "./runtime.ts";
+import type { ResourceSkillContribution } from "./runtime-agent-catalog.ts";
 import type { ObjectReader, ObjectExecutor, CreationContribution, ActionContribution, CommandPreparer, CreationPreparation, ActionPreparation, ExternalPreparation, ResourceContribution, ToolContribution, Preparation, CallResult, Lifetime } from "./runtime-contracts.ts";
 import { resourceValidationMessage, validationMessage } from "./tool-validation.ts";
 import type { ToolCaller } from "./runtime-contracts.ts";
@@ -51,14 +52,14 @@ export function implementResource<S extends Json, V extends Json>(
     actions?: readonly ActionContribution[];
     project(data: NoInfer<S>, object: ObjectReader): NoInfer<V>;
     inspect(data: NoInfer<S>, object: ObjectReader): Promise<Json>;
-    skillDirectories?(data: NoInfer<S>, object: ObjectReader): Promise<readonly string[]> | readonly string[];
+    skills?(data: NoInfer<S>, object: ObjectReader): Promise<readonly ResourceSkillContribution[]> | readonly ResourceSkillContribution[];
     openFile?(data: NoInfer<S>, locator: Json, context: { object: ObjectReader; signal: AbortSignal }): AsyncIterable<Uint8Array>;
     disposalWarnings?: ResourceContribution["disposalWarnings"];
     /** Called when an object enters the current set; external instances owned exclusively by the object register cleanup with lifetime. */
     attach?(data: NoInfer<S>, object: ObjectReader, lifetime: Lifetime): void;
   },
 ): ResourceContribution {
-  const { attach, openFile, skillDirectories, template } = definition;
+  const { attach, openFile, skills, template } = definition;
   return {
     resource, card: definition.card, records: [...definition.records ?? []], links: definition.links,
     template: template ? {
@@ -72,8 +73,8 @@ export function implementResource<S extends Json, V extends Json>(
     creation: definition.creation, actions: definition.actions,
     project: (snapshot, object) => present(view, definition.project(parse(resource.stateSchema, snapshot.data, "resource"), object)),
     inspect: async (snapshot, object) => jsonSchema.parse(await definition.inspect(parse(resource.stateSchema, snapshot.data, "resource"), object)),
-    ...(skillDirectories ? { skillDirectories: (snapshot: ResourceSnapshot, object: ObjectReader) =>
-      skillDirectories(parse(resource.stateSchema, snapshot.data, "resource"), object) } : {}),
+    ...(skills ? { skills: (snapshot: ResourceSnapshot, object: ObjectReader) =>
+      skills(parse(resource.stateSchema, snapshot.data, "resource"), object) } : {}),
     ...(openFile ? { openFile: (snapshot: ResourceSnapshot, locator: Json, context: { object: ObjectReader; signal: AbortSignal }) =>
       openFile(parse(resource.stateSchema, snapshot.data, "resource"), locator, context) } : {}),
     disposalWarnings: definition.disposalWarnings,

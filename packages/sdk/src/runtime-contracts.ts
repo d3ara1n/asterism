@@ -27,7 +27,7 @@ import type { UsageProviderServices, UsageProvider, UsageServices, LanguageModel
 import type { WebServices, WebProviderServices, WebProviderDefinition } from "./runtime-web.ts";
 import type { MessagingServices, MessagingProviderDefinition } from "./runtime-messaging.ts";
 import type { LanguageModelProviderPresetContribution } from "./model-provider.ts";
-import type { AgentCatalog, AgentSkillDeclaration, AgentInstructionDeclaration } from "./runtime-agent-catalog.ts";
+import type { AgentCatalog, AgentSkillDeclaration, AgentInstructionDeclaration, ResourceSkillContribution } from "./runtime-agent-catalog.ts";
 import type { SessionCreation } from "./runtime-sessions.ts";
 export type * from "./objects.ts";
 export type { ResourceRef, ResourceCreationResult, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
@@ -147,8 +147,8 @@ export interface ResourceContribution {
   readonly actions?: readonly ActionContribution[];
   project(resource: ResourceSnapshot, object: ObjectReader): Presentation;
   inspect(resource: ResourceSnapshot, object: ObjectReader): Promise<Json>;
-  /** Declare local skill directories contributed by this resource instance; the host scans and reads packages within them. */
-  skillDirectories?(resource: ResourceSnapshot, object: ObjectReader): Promise<readonly string[]> | readonly string[];
+  /** Declare skill sources (local directories or virtual providers) contributed by this resource instance. */
+  skills?(resource: ResourceSnapshot, object: ObjectReader): Promise<readonly ResourceSkillContribution[]> | readonly ResourceSkillContribution[];
   /** Resolve a file address against this resource at consumption time; consumers need no link or registration of the reference. */
   openFile?(resource: ResourceSnapshot, locator: Json, context: { object: ObjectReader; signal: AbortSignal }): AsyncIterable<Uint8Array>;
   /**
