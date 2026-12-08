@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindIsland, closure, focusAfterClose, follow, layout, moveIsland, openIsland, restoreIslands, type IslandSlot } from "./model";
+import { batchCloseTargets, bindIsland, closure, closureOf, focusAfterClose, follow, layout, moveIsland, openIsland, reorderIsland, restoreIslands, type IslandSlot } from "./model";
 
 // Expected values come from the weave contract: when everything fits, distribute by grow without translation; otherwise fall back to min and overflow; during overflow, keep visible islands still and align out-of-bounds islands to the edge.
 const slot = (id: string, min: number, grow = 0, max?: number): IslandSlot => ({ id, width: { min, grow, ...(max ? { max } : {}) } });
@@ -125,5 +125,39 @@ describe("ordinary islands", () => {
     ]);
     expect(closure(result.islands, "live-parent")).toEqual(["child", "live-parent"]);
     expect(result.focus).toBe("live-parent");
+  });
+});
+
+describe("arranging and batch-closing ordinary islands", () => {
+  const island = (id: string, owner: string | null = null) => ({ id, owner });
+  const ids = (islands: readonly { id: string }[]) => islands.map(item => item.id);
+
+  it("moves an island to the target index in either direction, measured on the final order", () => {
+    const islands = [island("a"), island("b"), island("c"), island("d")];
+    expect(ids(reorderIsland(islands, "a", 2))).toEqual(["b", "c", "a", "d"]);
+    expect(ids(reorderIsland(islands, "d", 1))).toEqual(["a", "d", "b", "c"]);
+  });
+  it("clamps indexes past either end and keeps the same order object when nothing moves", () => {
+    const islands = [island("a"), island("b"), island("c")];
+    expect(ids(reorderIsland(islands, "a", 9))).toEqual(["b", "c", "a"]);
+    expect(ids(reorderIsland(islands, "c", -1))).toEqual(["c", "a", "b"]);
+    expect(reorderIsland(islands, "b", 1)).toBe(islands);
+    expect(reorderIsland(islands, "missing", 0)).toBe(islands);
+  });
+  it("spares the islands that opened the target, wherever they sit, when closing the others", () => {
+    // root -> a -> c (target); b is unrelated; d was opened by the target. a sits right of c after a move.
+    const islands = [island("b"), island("c", "a"), island("a", "root"), island("d", "c")];
+    expect(batchCloseTargets(islands, "c", "others")).toEqual(["b", "d"]);
+    expect(batchCloseTargets(islands, "c", "right")).toEqual(["d"]);
+  });
+  it("names nothing for an island that is absent or has only its openers beside it", () => {
+    const islands = [island("a"), island("b", "a")];
+    expect(batchCloseTargets(islands, "b", "others")).toEqual([]);
+    expect(batchCloseTargets(islands, "missing", "others")).toEqual([]);
+  });
+  it("closes overlapping subtrees once, keeping descendants before their owners", () => {
+    const islands = [island("a"), island("b", "a"), island("c", "b"), island("x")];
+    expect(closureOf(islands, ["b", "a", "x"])).toEqual(["c", "b", "a", "x"]);
+    expect(closureOf(islands, ["a", "b"])).toEqual(["c", "b", "a"]);
   });
 });

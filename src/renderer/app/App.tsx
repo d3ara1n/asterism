@@ -10,7 +10,7 @@ import { WorkbenchSurface } from "../features/workbench/WorkbenchSurface";
 import { WorkbenchFeedback } from "../features/workbench/WorkbenchFeedback";
 import { workbenchPhase } from "../features/workbench/feedback";
 import { Workbench, type WorkbenchHandle } from "../features/workbench/Workbench";
-import { IslandNavigationBar } from "../features/workbench/IslandNavigationBar";
+import { IslandNavigationBar, type IslandNavigationActions } from "../features/workbench/IslandNavigationBar";
 import { LayoutMenu } from "../features/workbench/LayoutMenu";
 import { WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
 import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
@@ -346,6 +346,16 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     <span className="h-4 w-px shrink-0 bg-border" />
     <span className="window-session-title" data-title={windowTitle}><span><span>{windowTitle}</span></span></span>
   </>;
+  const islandActions: IslandNavigationActions = {
+    focusCanvas, hideCanvas, focus: focusIsland, close: closeIsland,
+    closeMany: ids => { if (session && writable) void mainStrip.closeMany(ids); },
+    move: (id, index) => { if (session && writable) mainStrip.move(id, index); },
+    resize: (id, size) => { if (session && writable) mainStrip.resize(id, size); },
+    locateObject: canvasShown ? objectId => {
+      focusCanvas();
+      void workbench.current?.canvas.locateObjects([objectId], { select: true });
+    } : undefined,
+  };
   const titleCenter = session ? <IslandNavigationBar
     canvasVisible={canvasShown}
     canvasFocused={canvasFocused}
@@ -353,10 +363,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     islands={sessionIslands}
     focusedId={focusedIslandId}
     disabled={!writable}
-    onFocusCanvas={focusCanvas}
-    onHideCanvas={hideCanvas}
-    onFocusIsland={focusIsland}
-    onCloseIsland={closeIsland} /> : undefined;
+    actions={islandActions} /> : undefined;
   const actions = session ? <>
     <DropdownMenu modal={false}><DropdownMenuTrigger asChild>
       <Button variant="ghost" size="sm" disabled={!writable} aria-label={i18n.formatMessage(appMessages.addToWorkbench)}><Plus /><span className="toolbar-label">{i18n.formatMessage(appMessages.add)}</span><ChevronDown className="text-muted-foreground" /></Button>

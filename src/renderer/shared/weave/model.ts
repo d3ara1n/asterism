@@ -127,6 +127,40 @@ export function moveIsland<T extends OwnedIsland>(islands: readonly T[], id: str
   return next;
 }
 
+/** Move an ordinary island to an index of the order, clamped to the ends; unchanged when absent or already there. */
+export function reorderIsland<T extends OwnedIsland>(islands: readonly T[], id: string, index: number): readonly T[] {
+  const from = islands.findIndex(island => island.id === id);
+  const to = Math.min(Math.max(index, 0), islands.length - 1);
+  if (from < 0 || from === to) return islands;
+  const next = [...islands];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+/** Ordinary islands that opened this one, nearest first; an owner outside the strip, such as the root, ends the chain. */
+export function ownerChain(islands: readonly OwnedIsland[], id: string): string[] {
+  const owners = new Map(islands.map(island => [island.id, island.owner]));
+  const chain: string[] = [];
+  for (let owner = owners.get(id); owner != null && owners.has(owner) && !chain.includes(owner); owner = owners.get(owner)) chain.push(owner);
+  return chain;
+}
+
+/**
+ * Islands a batch close names directly: every other island, or those to its right. The islands that opened it are spared,
+ * because closing them would close it too. Each named island still closes together with the islands it opened.
+ */
+export function batchCloseTargets(islands: readonly OwnedIsland[], id: string, scope: "others" | "right"): string[] {
+  const index = islands.findIndex(island => island.id === id);
+  if (index < 0) return [];
+  const spared = new Set([id, ...ownerChain(islands, id)]);
+  return islands.filter((island, position) => !spared.has(island.id) && (scope === "others" || position > index)).map(island => island.id);
+}
+
+/** Closure of several islands at once: each affected island once, descendants still before their owners. */
+export function closureOf(islands: readonly OwnedIsland[], ids: readonly string[]): string[] {
+  return [...new Set(ids.flatMap(id => closure(islands, id)))];
+}
+
 /**
  * Focus after removal, decided on the composed order before removal: a surviving focus stays;
  * otherwise the nearest survivor left of the removed focus, then the nearest to its right, then fallback.

@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/too
 import { fadeTransition, islandTransition } from "./motion";
 import { islandsMessages } from "../../messages/islands";
 import { toast } from "../toast";
-import { bindIsland, closure, focusAfterClose, follow, layout, moveIsland, openIsland, removeIslands, type IslandSlot, type IslandWidth, type Span } from "./model";
+import { bindIsland, closure, closureOf, focusAfterClose, follow, layout, moveIsland, openIsland, removeIslands, reorderIsland, type IslandSlot, type IslandWidth, type Span } from "./model";
 
 /** Settled layout changes place islands immediately; opacity and scale keep their usual timing. */
 const settledTransition = { ...islandTransition, x: { duration: 0 }, width: { duration: 0 } };
@@ -64,10 +64,16 @@ export interface StripState { islands: readonly StripIsland[]; focus: string | n
 /** settle: remaining islands jump to their new layout, for closes that accompany replacing the root's content. */
 export interface CloseOptions { settle?: boolean }
 
+interface ScreenHandlers {
+  close: (id: string, force: boolean) => Promise<boolean>;
+  closeMany: (ids: readonly string[]) => Promise<boolean>;
+  focus: (id: string) => void;
+}
+
 /** Ordinary island strip of one screen: an external store so cards and persistence can observe open identities without rerendering the screen's owner. */
 export class IslandStrip {
   private state: StripState = { islands: [], focus: null, scope: null, settle: false, rootVisible: true, reveal: 0 };
-  private screen: { close: (id: string, force: boolean) => Promise<boolean>; focus: (id: string) => void } | null = null;
+  private screen: ScreenHandlers | null = null;
   private readonly listeners = new Set<() => void>();
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   readonly getSnapshot = () => this.state;
@@ -86,13 +92,26 @@ export class IslandStrip {
   close(id: string, options?: { force?: boolean }): Promise<boolean> {
     return this.screen ? this.screen.close(id, options?.force ?? false) : Promise.resolve(false);
   }
+  /** Close several islands and the islands they opened, consulting their guards once; any refusal keeps them all. False when declined or no screen shows this strip. */
+  closeMany(ids: readonly string[]): Promise<boolean> {
+    return this.screen ? this.screen.closeMany(ids) : Promise.resolve(false);
+  }
+  /** Move an ordinary island to an index of the order and make it the focus; the viewport follows. */
+  move(id: string, index: number): void {
+    const islands = reorderIsland(this.state.islands, id, index);
+    if (islands !== this.state.islands || this.state.focus !== id) this.set({ islands, focus: id });
+  }
+  /** Fix an ordinary island's width, or restore its declared width with null. */
+  resize(id: string, size: number | null): void {
+    this.set({ islands: this.state.islands.map(island => island.id === id ? { ...island, size } : island) });
+  }
   /** Locate content and close that instance; an absent key has nothing to close. */
   closeByKey(key: string, options?: { force?: boolean }): Promise<boolean> {
     const island = this.findByKey(key);
     return island ? this.close(island.id, options) : Promise.resolve(true);
   }
   /** Called by the screen showing this strip. */
-  attach(handlers: { close: (id: string, force: boolean) => Promise<boolean>; focus: (id: string) => void }): () => void {
+  attach(handlers: ScreenHandlers): () => void {
     this.screen = handlers;
     return () => { if (this.screen === handlers) this.screen = null; };
   }
@@ -198,7 +217,8 @@ export function useIslandCancel(action: IslandCancel | null) {
 function islandWidth(island: StripIsland): IslandWidth {
   return island.size === null ? island.spec.width : { min: island.size, max: island.size };
 }
-function mediumWidth(width: IslandWidth): number {
+/** Medium preset width of an island's declared width; size presets scale it. */
+export function mediumWidth(width: IslandWidth): number {
   return width.max ?? Math.round(width.min * 1.5);
 }
 
@@ -352,6 +372,13 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     remove(owned());
     return true;
   };
+  const closeMany = async (ids: readonly string[]) => {
+    const affected = () => closureOf(strip.getSnapshot().islands, ids);
+    if (!(await release(affected()))) return false;
+    const removed = affected();
+    if (removed.length) remove(removed);
+    return true;
+  };
   const closeAll: ScreenHandle["closeAll"] = async options => {
     const ids = closure(strip.getSnapshot().islands);
     if (options?.guardRoot) ids.push(latest.current.root.key);
@@ -393,10 +420,11 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     close: (id, options) => known(id) ? close(id, false, options?.settle) : Promise.resolve(true),
     focus: moveTo,
   }));
-  const latestHandlers = useRef({ close, focus: moveTo });
-  latestHandlers.current = { close, focus: moveTo };
+  const latestHandlers = useRef({ close, closeMany, focus: moveTo });
+  latestHandlers.current = { close, closeMany, focus: moveTo };
   useEffect(() => strip.attach({
     close: (id, force) => latestHandlers.current.close(id, force),
+    closeMany: ids => latestHandlers.current.closeMany(ids),
     focus: id => latestHandlers.current.focus(id),
   }), [strip]);
 
@@ -446,7 +474,7 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
               size: island.size, medium: mediumWidth(island.spec.width),
               first: position === 0, last: position === ordinaries.length - 1,
               move: direction => { strip.set({ islands: moveIsland(strip.getSnapshot().islands, id, direction), focus: id }); focusElement(id); },
-              resize: size => strip.set({ islands: strip.getSnapshot().islands.map(item => item.id === id ? { ...item, size } : item) }),
+              resize: size => strip.resize(id, size),
             },
           }}
           onFocus={() => setFocus(id)} />;
