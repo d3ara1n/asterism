@@ -26,7 +26,7 @@ function useOpenSettings() {
 /** Titlebar entry point: server management is in the MCP section of the built-in plugin settings. */
 function HostHeader() {
   const i18n = useI18n(), openSettings = useOpenSettings();
-  return <CardHeader actions={<IconButton size="icon-xs" label={i18n.text(messages.openSettings)} onClick={openSettings}><Settings /></IconButton>} />;
+  return <CardHeader actions={<IconButton label={i18n.text(messages.openSettings)} onClick={openSettings}><Settings /></IconButton>} />;
 }
 
 type Catalog = ReturnType<typeof useMcpTools>;

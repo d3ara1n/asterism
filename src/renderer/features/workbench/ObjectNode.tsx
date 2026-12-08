@@ -86,7 +86,7 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected }
       panels={opened ? undefined : content.panels}
       header={opened ? undefined : content.header}
       actions={menuTrigger}
-      controls={opened ? undefined : <IconButton size="icon-xs" label={i18n.text(objectsMessages.openInIsland)}
+      controls={opened ? undefined : <IconButton label={i18n.text(objectsMessages.openInIsland)}
         onClick={event => islands.openObject(object.id, event.currentTarget)}>
         <PanelRightOpen />
       </IconButton>}>

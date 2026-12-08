@@ -34,7 +34,7 @@ export function ObjectActions({ object, appearance, onView, children }: {
   const [dialog, setDialog] = useState<"rename" | "remove" | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const openingRename = useRef(false);
-  const menuTrigger = <IconButton ref={trigger} size="icon-xs" label={i18n.text(objectsMessages.objectActions)} asChild>
+  const menuTrigger = <IconButton ref={trigger} label={i18n.text(objectsMessages.objectActions)} asChild>
     <ActionMenuTrigger><MoreHorizontal /></ActionMenuTrigger>
   </IconButton>;
   return <><ActionMenu>

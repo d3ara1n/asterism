@@ -66,7 +66,7 @@ export function ConfirmButton({ label, icon, open, onOpenChange, disabled = fals
   label: string; icon: ReactNode; open: boolean; onOpenChange(open: boolean): void; disabled?: boolean; children: ReactNode;
 }) {
   return <Popover open={open} onOpenChange={onOpenChange}>
-    <IconButton size="icon-xs" label={label} disabled={disabled} className="text-destructive hover:text-destructive" asChild>
+    <IconButton label={label} disabled={disabled} className="text-destructive hover:text-destructive" asChild>
       <PopoverTrigger>{icon}</PopoverTrigger>
     </IconButton>
     <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3 text-sm">{children}</PopoverContent>

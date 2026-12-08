@@ -49,7 +49,7 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
     <ObjectSurface icon={icon} kind={kind} title={title} header={header} panels={panels} collapsed={collapsed} onExpand={expand}
       expandedHeight={expandedHeight - cardBorderBlock} resizing={resizing}
       headerClassName="card-drag-handle cursor-grab active:cursor-grabbing" renderHeader={renderHeader}
-      controls={retiring ? actions : <>{actions}{controls}<IconButton size="icon-xs" label={toggleLabel} aria-expanded={!collapsed} onClick={() => onView({ collapsed: !collapsed })}>
+      controls={retiring ? actions : <>{actions}{controls}<IconButton label={toggleLabel} aria-expanded={!collapsed} onClick={() => onView({ collapsed: !collapsed })}>
         <motion.span className="flex" initial={false} animate={{ rotate: collapsed ? 0 : 90 }}
           transition={reducedMotion ? { duration: 0 } : fadeTransition}><ChevronRight className="size-3.5" /></motion.span>
       </IconButton></>}>

@@ -31,7 +31,7 @@ export function FileTreeActions({ store, state }: { store: TreeStore; state: Tre
   const i18n = useI18n();
   const busy = state.loading || state.refreshing || state.gitRefreshing;
   return <>
-    <IconButton size="icon-xs" label={i18n.text(filesystemMessages.directoryRefresh)} disabled={busy} onClick={() => void store.refresh()}>
+    <IconButton label={i18n.text(filesystemMessages.directoryRefresh)} disabled={busy} onClick={() => void store.refresh()}>
       <RefreshCw className={cn(busy && "animate-spin")} />
     </IconButton>
   </>;

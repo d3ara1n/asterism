@@ -57,11 +57,11 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
     }
   };
   return <>
-    <IconButton size="icon-xs" label={i18n.text(textMessages.editNote)}
+    <IconButton label={i18n.text(textMessages.editNote)}
       disabled={data.text === null || opening} onClick={event => { void edit(event.currentTarget); }}>
       {opening ? <Spinner /> : <FilePenLine />}
     </IconButton>
-    <IconButton size="icon-xs" label={i18n.text(textMessages.copyNoteMarkdown)}
+    <IconButton label={i18n.text(textMessages.copyNoteMarkdown)}
       disabled={data.text === null || copying} onClick={() => { void copy(); }}>
       <Copy />
     </IconButton>

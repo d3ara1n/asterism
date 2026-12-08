@@ -200,7 +200,7 @@ function ConnectionConversations({ connection, back, notify, error }: {
     <CardHeader page={{ title: connection.name, backLabel: i18n.text(messages.back), onBack: back }}
       status={connection.status === "connected" ? undefined : { tone: statusTone[connection.status], label: connectionStatusText(i18n, connection) }}
       summary={connection.identity ?? undefined} actions={<>
-      <IconButton size="icon-xs" label={i18n.text(messages.refresh)} aria-busy={loading || undefined} disabled={!usable}
+      <IconButton label={i18n.text(messages.refresh)} aria-busy={loading || undefined} disabled={!usable}
         onClick={() => { if (!loading) setRevision(revision + 1); }}>
         {loading && dialogs ? <Spinner aria-hidden="true" /> : <RefreshCw />}
       </IconButton>

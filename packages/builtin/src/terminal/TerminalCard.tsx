@@ -41,7 +41,7 @@ export function TerminalHeader({ data }: { data: TerminalConfig }) {
   const warn = status.state === "running" || status.state === "unknown" || status.state === "starting";
   return <CardHeader status={{ tone: tones[status.state], label: i18n.formatMessage(terminalMessages.state, { state: status.state }) }}
     summary={<bdi className="font-mono">{status.cwd ?? data.cwd}</bdi>} actions={<>
-    {status.state !== "inactive" && <IconButton size="icon-xs" label={i18n.formatMessage(terminalMessages.close)} disabled={closing}
+    {status.state !== "inactive" && <IconButton label={i18n.formatMessage(terminalMessages.close)} disabled={closing}
       onClick={() => { if (warn) setConfirming(true); else close(); }}><Power /></IconButton>}
     <AlertDialog open={confirming} onOpenChange={open => { if (!open && !closing) setConfirming(false); }}><AlertDialogContent>
       <AlertDialogHeader><AlertDialogTitle>{i18n.formatMessage(terminalMessages.closeTitle)}</AlertDialogTitle>

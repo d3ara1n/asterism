@@ -59,7 +59,7 @@ function ListPage({ list, latest, filter, onFilter, onOpen }: {
   return <div className="flex min-h-0 flex-1 flex-col">
       <CardHeader summary={i18n.formatMessage(messages.filterSummary, { filter, count: counts[filter] })} actions={<>
         <DropdownMenu>
-          <IconButton size="icon-xs" label={i18n.text(messages.status)} asChild><DropdownMenuTrigger><ListFilter /></DropdownMenuTrigger></IconButton>
+          <IconButton label={i18n.text(messages.status)} asChild><DropdownMenuTrigger><ListFilter /></DropdownMenuTrigger></IconButton>
           <DropdownMenuContent align="end">
             <DropdownMenuRadioGroup value={filter} onValueChange={value => onFilter(value as TodoFilterKey)}>
               {(["open", "done", "all"] as const).map(key => <DropdownMenuRadioItem key={key} value={key}>
@@ -68,7 +68,7 @@ function ListPage({ list, latest, filter, onFilter, onOpen }: {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <IconButton size="icon-xs" label={i18n.text(messages.newTask)} onClick={() => setCreating(true)}><Plus /></IconButton>
+        <IconButton label={i18n.text(messages.newTask)} onClick={() => setCreating(true)}><Plus /></IconButton>
         <ConfirmButton label={i18n.text(messages.deleteList)} icon={<ListX />} open={deleting} onOpenChange={setDeleting}>
           {deleting && <DeleteListConfirm list={list} onClose={() => setDeleting(false)} />}
         </ConfirmButton>

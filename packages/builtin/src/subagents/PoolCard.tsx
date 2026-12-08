@@ -109,7 +109,7 @@ function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: bool
       actions={working && <Popover open={confirming} onOpenChange={setConfirming}>
         <Tooltip>
           <PopoverTrigger asChild><TooltipTrigger asChild>
-            <Button size="icon-xs" variant="ghost" aria-label={i18n.text(messages.cancel)}
+            <Button size="icon-sm" variant="ghost" aria-label={i18n.text(messages.cancel)}
               disabled={blocked}><Square /></Button>
           </TooltipTrigger></PopoverTrigger>
           <TooltipContent>{i18n.text(messages.cancel)}</TooltipContent>

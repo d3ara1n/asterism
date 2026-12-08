@@ -87,7 +87,7 @@ export function ObjectSurface({ icon, kind, title, header, controls, panels = no
           <div className="nodrag flex shrink-0 items-center gap-0.5">
             <div ref={headerSurface.setActions} className="contents" />
             {panels.length > 0 && <DropdownMenu>
-              <IconButton ref={trigger} variant={active ? "selected" : "ghost"} size="icon-xs"
+              <IconButton ref={trigger} variant={active ? "selected" : "ghost"}
                 aria-pressed={Boolean(active)} label={i18n.text(objectsMessages.auxiliaryPanels)} asChild>
                 <DropdownMenuTrigger><PanelsTopLeft /></DropdownMenuTrigger>
               </IconButton>
@@ -137,7 +137,7 @@ function AuxiliaryPanel({ panel, focusRef, reducedMotion, onClose }: {
     <header className="flex shrink-0 items-center gap-2 border-b p-3">
       <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4" aria-hidden="true">{panel.icon}</span>
       <h3 id={headingId} className="type-section min-w-0 flex-1 truncate">{i18n.text(panel.label)}</h3>
-      <IconButton size="icon-xs" label={i18n.text(objectsMessages.closeAuxiliaryPanel)} onClick={onClose}><X /></IconButton>
+      <IconButton label={i18n.text(objectsMessages.closeAuxiliaryPanel)} onClick={onClose}><X /></IconButton>
     </header>
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">{panel.body}</div>
   </motion.aside>;

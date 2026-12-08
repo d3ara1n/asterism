@@ -113,9 +113,9 @@ export function TaskDetail({ id, latest, focus, back }: { id: string; latest: nu
       <CardHeader page={{ title: todo?.title ?? "", backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
         status={todo && !gone ? { tone: todoTones[todo.status], label: i18n.text(messages[todo.status]), still: true } : undefined}
         actions={todo && !gone && <>
-          <IconButton size="icon-xs" label={i18n.text(messages.editContent)} disabled={!!opening}
+          <IconButton label={i18n.text(messages.editContent)} disabled={!!opening}
             onClick={event => { void edit(event.currentTarget); }}>{opening === "content" ? <Spinner /> : <Pencil />}</IconButton>
-          {todo.status === "done" && <IconButton size="icon-xs" label={i18n.text(messages.editCompletion)} disabled={!!opening}
+          {todo.status === "done" && <IconButton label={i18n.text(messages.editCompletion)} disabled={!!opening}
             onClick={event => { void openEditor(event.currentTarget, "completion"); }}>{opening === "completion" ? <Spinner /> : <NotebookPen />}</IconButton>}
           <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={confirming}
             onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>

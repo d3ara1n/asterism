@@ -83,7 +83,7 @@ function CreateChannel() {
   return <Popover open={open} onOpenChange={next => {
     if (next) { action.clearError(); setOpen(true); } else if (!action.pending) setOpen(false);
   }}>
-    <IconButton size="icon-xs" label={label} disabled={!action.ready} asChild><PopoverTrigger><Plus /></PopoverTrigger></IconButton>
+    <IconButton label={label} disabled={!action.ready} asChild><PopoverTrigger><Plus /></PopoverTrigger></IconButton>
     <PopoverContent align="end" className={popoverClass}>
       <ChannelNameForm initial="" submitLabel={i18n.text(commonMessages.create)} pending={action.pending} error={action.error}
         onCancel={() => setOpen(false)}
@@ -96,7 +96,7 @@ function ConnectionSettings({ allowed }: { allowed: boolean }) {
   const i18n = useI18n(), action = useChannelAction(), id = useId();
   const label = i18n.text(messages.connectionSettings);
   return <Popover onOpenChange={open => { if (open) action.clearError(); }}>
-    <IconButton size="icon-xs" label={label} disabled={!action.ready} asChild><PopoverTrigger><Settings2 /></PopoverTrigger></IconButton>
+    <IconButton label={label} disabled={!action.ready} asChild><PopoverTrigger><Settings2 /></PopoverTrigger></IconButton>
     <PopoverContent align="end" className={popoverClass}>
       <PopoverHeader>
         <PopoverTitle>{label}</PopoverTitle>
