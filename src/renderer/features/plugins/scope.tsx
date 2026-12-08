@@ -1,6 +1,6 @@
 import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
-  RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication,
+  RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication, useRendererConfigs,
   type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
@@ -121,6 +121,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const registry = useModuleViews();
   const application = useRendererApplication();
   const calls = useRendererCalls();
+  const configs = useRendererConfigs();
   const i18n = useI18n();
   const workbenches = useContext(WorkbenchStoreContext);
   const opened = useRef(new Set<string>());
@@ -170,6 +171,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         const descriptor = registry.resource(resource.kind);
         if (!descriptor.open) { toast.error(i18n.text(objectsMessages.resourceOpenUnsupported)); return false; }
         return await descriptor.open(location, { ...options, resource, calls,
+          config: contract => configs.get(contract).value,
           island: pluginIsland(island, pluginOf(resource.kind)!, { kind: "resource", resourceId: resource.id, location }, owned) });
       } catch (error) {
         console.error("Resource location could not be opened.", error);
@@ -194,7 +196,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         return false;
       }
     },
-  }), [island, registry, calls, application, i18n, owned, workbenches]);
+  }), [island, registry, calls, configs, application, i18n, owned, workbenches]);
   useEffect(() => {
     if (!owned) return;
     // Home and the workbench share a host island and overlap during page transitions.

@@ -63,8 +63,9 @@ export interface RendererConfigs {
 }
 const Configs = createContext<RendererConfigs | null>(null);
 export const RendererConfigsProvider = Configs.Provider;
+export function useRendererConfigs(): RendererConfigs { return required(useContext(Configs), "configs"); }
 export function useRendererConfig<T extends Json>(contract: ConfigContract<T>): T {
-  return required(useContext(Configs), "configs").get(contract).value;
+  return useRendererConfigs().get(contract).value;
 }
 /** Custom settings pages use managed configuration; writes are validated in the backend, and successful writes synchronously publish a new snapshot. */
 export function useRendererConfiguration<T extends Json>(contract: ConfigContract<T>) {
@@ -87,6 +88,7 @@ export interface RendererApplicationServices {
   /** Optional host shell capability flags; omitted fields default to available for backward compatibility. */
   readonly capabilities?: {
     readonly pickDirectory?: boolean;
+    readonly pathForFile?: boolean;
     readonly openLocalFile?: boolean;
     readonly showLocalFile?: boolean;
   };

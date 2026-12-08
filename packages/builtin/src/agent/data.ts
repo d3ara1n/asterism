@@ -25,6 +25,15 @@ export const ReadAgentProfiles = defineCall(builtin.name("agent.profiles"), {
   input: z.strictObject({ sessionId: z.string().min(1), name: z.string().min(1) }),
   output: z.array(agentProfileSchema),
 });
+export const AttachAgentDirectories = defineCall(builtin.name("agent.attach-directories"), {
+  scope: "object",
+  input: z.strictObject({ paths: z.array(z.string().trim().min(1)).min(1).max(20) }),
+  output: z.strictObject({
+    created: z.number().int().nonnegative(),
+    linked: z.number().int().nonnegative(),
+    alreadyLinked: z.number().int().nonnegative(),
+  }),
+});
 export const AgentView = builtin.data("agent.card", z.strictObject({
   agentId: z.string(),
   selection: agentSelectionSchema.nullable(),

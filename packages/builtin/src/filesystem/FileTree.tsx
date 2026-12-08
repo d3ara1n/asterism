@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
-import { setReferenceDrag, useI18n, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
+import { setReferenceDrag, useI18n, useRendererConfig, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -13,6 +13,9 @@ import { filesystemMessages } from "../messages/filesystem";
 import { FileTreeMenu } from "./FileTreeMenu";
 import { referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
+
+import { BuiltinSettings } from "../settings/contract";
+import { openTabbedDirectoryItem } from "./TabbedEditorIsland";
 
 const DirectoryDiff = lazy(() => import("./DirectoryDiff"));
 
@@ -74,6 +77,7 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const navigation = useRendererResourceNavigation();
   const object = useRendererObject();
   const island = useRendererIsland();
+  const { tabbedFileEditor } = useRendererConfig(BuiltinSettings);
   const changes = state.mode === "changes" ? store.changeTree : undefined;
   const changing = changes !== undefined;
   const model = changes?.model ?? store.model;
@@ -98,6 +102,10 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     return () => store.setRenameErrorHandler(undefined);
   }, [store, i18n]);
   const openDiff = (path: string, origin?: HTMLElement) => {
+    if (tabbedFileEditor) {
+      void openTabbedDirectoryItem(island, { kind: "diff", resource: object.ref, path, store }, origin);
+      return;
+    }
     void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: path, size: "content", origin,
       render: () => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
         <DirectoryDiff resource={object.ref} path={path} store={store} />

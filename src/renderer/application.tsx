@@ -104,6 +104,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     platform: host.platform,
     capabilities: {
       pickDirectory: true,
+      pathForFile: hostCapabilities.pathForFile,
       openLocalFile: hostCapabilities.openLocalFile,
       showLocalFile: hostCapabilities.showLocalFile,
     },

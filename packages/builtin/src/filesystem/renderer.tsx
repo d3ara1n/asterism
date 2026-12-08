@@ -28,10 +28,20 @@ import { listViews } from "./list-view";
 import { inspectPathRenderer } from "./inspection-view";
 import { fileOpener } from "./open-file";
 import { directoryFileLocation, parseLineFragment } from "./line-fragment";
+import { openTabbedDirectoryItem } from "./TabbedEditorIsland";
+import { BuiltinSettings } from "../settings/contract";
 
 import { directoryCard as appearance } from "../shared/card-appearance.ts";
 const DirectoryFile = lazy(() => import("./DirectoryFile"));
-const openDirectoryFile = fileOpener(DirectoryFile, parseLineFragment);
+const openStandaloneDirectoryFile = fileOpener(DirectoryFile, parseLineFragment);
+const openDirectoryFile: typeof openStandaloneDirectoryFile = (path, context) => {
+  if (context.config?.(BuiltinSettings).tabbedFileEditor) {
+    return openTabbedDirectoryItem(context.island, {
+      kind: "file", resource: context.resource, path, navigation: parseLineFragment(context.fragment),
+    }, context.origin);
+  }
+  return openStandaloneDirectoryFile(path, context);
+};
 
 type SeeProps = ToolRenderProps<z.infer<typeof DirectorySee.schema>>;
 function SeeHeader({ target, invocation }: SeeProps) {

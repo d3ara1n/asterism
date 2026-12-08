@@ -1,17 +1,20 @@
-import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Plug, Settings, Terminal, Users, X } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Paperclip, Plug, Settings, Terminal, Users, X } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererApplication, useRendererCalls, useRendererSettings, type RendererPrepareContext, type SessionEntryProps } from "@asterism-app/sdk/renderer";
 import type { ThinkingLevel, UiText } from "@asterism-app/sdk/contracts";
 import { createMessageDraft, type MessageDraft } from "../agent/conversation/draft";
 import { SubmissionIdentity } from "../agent/conversation/submission";
 import { AttachFiles, DraftFiles, DraftFileError, fileInputEvents } from "../agent/conversation/Files";
+import { classifyFileDrop, droppedDirectoryPaths, isFileDrag } from "../agent/conversation/file-drop";
 import { ModelChoices } from "../configuration/ModelChoices";
 import { useSettingsConfiguration } from "../configuration/renderer-state";
 import { ReadDirectoryDefaults } from "../filesystem/contract";
 import { agentsMessages } from "../messages/agents";
+import { conversationMessages } from "../messages/conversation";
 import { filesystemMessages } from "../messages/filesystem";
 import { homeMessages } from "../messages/home";
+import { mediaMessages } from "../messages/media";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { ConfigurationChoice as Choice } from "@asterism-app/ui/ConfigurationChoice";
@@ -60,8 +63,11 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   const [preferences, setPreferences] = useState(readHomeAssemblyPreferences);
   const [directories, setDirectories] = useState<string[]>([]);
   const [browsing, setBrowsing] = useState(false);
+  const [fileDrag, setFileDrag] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<UiText | null>(null);
   const pending = useRef(false);
+  const supportsLocalPaths = application.capabilities?.pathForFile !== false;
+  const pasteEvents = fileInputEvents(draft, busy || !ready, setError);
   const agent = snapshot?.agents.find(agent => agent.id === agentId && agent.enabled);
   const hasMessage = !!input.text.trim() || !!input.files.length;
   const enabledTools = toolItems.filter(item => preferences.tools[item.key]);
@@ -81,9 +87,45 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
       return next;
     });
   };
+  const addDirectories = (paths: readonly string[]) => {
+    if (!paths.length) return;
+    setDirectories(current => {
+      const next = [...current];
+      for (const path of paths) if (!next.includes(path)) next.push(path);
+      return next;
+    });
+    updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, paths) }));
+  };
   const toggleDirectory = (path: string) => {
     setDirectories(current => current.includes(path) ? current.filter(item => item !== path) : [...current, path]);
     updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, [path]) }));
+  };
+  const onFileDrag = (event: DragEvent) => {
+    if (!isFileDrag(event.dataTransfer.types)) return;
+    event.preventDefault(); event.stopPropagation();
+    const { locked, uploading } = draft.getSnapshot();
+    const enabled = ready && !busy && !locked && (supportsLocalPaths || !uploading);
+    setFileDrag(enabled);
+    event.dataTransfer.dropEffect = enabled ? "copy" : "none";
+  };
+  const onFileDrop = (event: DragEvent) => {
+    if (!isFileDrag(event.dataTransfer.types)) return;
+    event.preventDefault(); event.stopPropagation();
+    setFileDrag(false);
+    const { locked, uploading } = draft.getSnapshot();
+    if (!ready || busy || locked) return;
+    setError(null);
+    const dropped = classifyFileDrop(event.dataTransfer);
+    if (dropped.directories.length > 0) {
+      if (!supportsLocalPaths) {
+        setError(mediaMessages.folderDrop);
+      } else {
+        const paths = droppedDirectoryPaths(dropped.directories, application.pathForFile);
+        if (paths === null) setError(conversationMessages.pathsUnavailable);
+        else addDirectories(paths);
+      }
+    }
+    if (dropped.files.length > 0 && !uploading) void draft.add(dropped.files, setError);
   };
   const toggleTool = (key: HomeToolKey) => {
     updatePreferences(current => ({ ...current, tools: { ...current.tools, [key]: !current.tools[key] } }));
@@ -154,11 +196,15 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
       : `${i18n.text(enabledTools[0]!.label)} +${enabledTools.length - 1}`;
 
   return <>
-    <form {...fileInputEvents(draft, busy || !ready, setError)} onSubmit={event => { event.preventDefault(); void submit(true); }}
+    <form onPaste={pasteEvents.onPaste} onDragEnterCapture={onFileDrag} onDragOverCapture={onFileDrag} onDropCapture={onFileDrop}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFileDrag(false);
+      }}
+      onSubmit={event => { event.preventDefault(); void submit(true); }}
       aria-label={i18n.text(commonMessages.newConversation)}
-      className="rounded-xl border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200 has-[textarea:focus]:border-ring">
+      className="relative rounded-xl border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200 has-[textarea:focus]:border-ring">
       {/* The editor sheet nests one inset and the tray border inside the tray corner, like the conversation composer. */}
-      <InputGroup className="rounded-[calc(var(--radius)-1px)] border-0 bg-card shadow-(--shadow-sheet) has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card">
+      <InputGroup className="relative rounded-[calc(var(--radius)-1px)] border-0 bg-card shadow-(--shadow-sheet) has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card">
         <label htmlFor="builtin-first-message" className="sr-only">{i18n.text(homeMessages.firstMessage)}</label>
         <InputGroupTextarea id="builtin-first-message" className="min-h-32 px-4 py-4" rows={4} maxLength={100_000}
           placeholder={i18n.text(homeMessages.homePlaceholder)} value={input.text} disabled={busy}
@@ -175,6 +221,10 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
           </Button>}
           <IconButton variant="default" className="rounded-full transition-[opacity,transform] active:scale-90" label={i18n.text(commonMessages.sendMessage)} type="submit" disabled={!canSend}><ArrowUp /></IconButton>
         </InputGroupAddon>
+        {ready && !busy && fileDrag && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-primary bg-card type-caption text-primary-text">
+          {supportsLocalPaths ? <FolderPlus className="size-4" /> : <Paperclip className="size-4" />}
+          {i18n.text(supportsLocalPaths ? conversationMessages.attachOrLinkFolders : mediaMessages.attach)}
+        </div>}
       </InputGroup>
       {hasResources && <div className="flex flex-wrap items-center gap-1 px-1.5 pt-1.5">
         {directories.map(path => {

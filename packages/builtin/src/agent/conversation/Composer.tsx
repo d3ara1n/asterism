@@ -1,14 +1,14 @@
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { Square, ArrowUp, Archive, Paperclip } from "lucide-react";
+import { Square, ArrowUp, Archive, Paperclip, FileType } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode, type RefObject } from "react";
-import { type MessageDraft } from "./draft";
+import { composerTextLimit, type MessageDraft } from "./draft";
 import type { AgentExecutionState } from "../state";
 import { AttachFiles, DraftFiles, fileInputEvents } from "./Files";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor";
-import { isFileDrag } from "./file-drop";
+import { classifyFileDrop, droppedDirectoryPaths, droppedPathText, isFileDrag } from "./file-drop";
 import { toast } from "sonner";
 import { cn } from "@asterism-app/ui/utils";
 
@@ -18,6 +18,17 @@ import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import { mediaMessages } from "../../messages/media";
 import { conversationEase, conversationTransition, immediateTransition } from "./motion";
+
+const fileDropTargets = [
+  { id: "attach", label: conversationMessages.attachOrLinkFolders, Icon: Paperclip },
+  { id: "paths", label: conversationMessages.insertPaths, Icon: FileType },
+] as const;
+type FileDropTarget = typeof fileDropTargets[number]["id"];
+
+function dropTarget(target: EventTarget): FileDropTarget | null {
+  const id = target instanceof Element && target.closest("[data-file-drop]")?.getAttribute("data-file-drop");
+  return id === "attach" || id === "paths" ? id : null;
+}
 
 /**
  * The input tray: a shell holding the drafts box, the editor sheet and the toolbar lip, so everything that shapes the next
@@ -52,14 +63,17 @@ function LeavingInert({ children }: { children: ReactNode }) {
   return <div className="contents" inert={!present}>{children}</div>;
 }
 
-export function MessageComposer({ draft, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue }: {
+export function MessageComposer({ draft, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue, onAttachDirectories }: {
   draft: MessageDraft; inputRef: RefObject<ComposerEditorHandle | null>;
   ready: boolean; executionState: AgentExecutionState; writable: boolean;
   onSend(): Promise<void>; onSave(): Promise<unknown>; onCancel(): Promise<unknown>; onContinue(): Promise<void>;
+  onAttachDirectories?(paths: readonly string[]): Promise<void>;
 }) {
   const i18n = useI18n();
+  const { pathForFile, capabilities } = useRendererApplication();
+  const supportsLocalPaths = capabilities?.pathForFile !== false;
   const reducedMotion = useReducedMotion() === true;
-  const [fileDrag, setFileDrag] = useState(false);
+  const [fileDrag, setFileDrag] = useState<FileDropTarget | "over" | null>(null);
   const state = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
   const [controlPending, setControlPending] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -80,14 +94,45 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
     if (!isFileDrag(event.dataTransfer.types)) return;
     event.preventDefault(); event.stopPropagation();
     const { locked, uploading } = draft.getSnapshot();
-    const enabled = ready && !locked && !uploading;
-    setFileDrag(enabled);
-    event.dataTransfer.dropEffect = enabled ? "copy" : "none";
+    const enabled = ready && !locked;
+    if (!supportsLocalPaths) {
+      const canAttach = enabled && !uploading;
+      setFileDrag(canAttach ? "attach" : null);
+      event.dataTransfer.dropEffect = canAttach ? "copy" : "none";
+      return;
+    }
+    const target = dropTarget(event.target);
+    setFileDrag(enabled ? target ?? "over" : null);
+    event.dataTransfer.dropEffect = enabled && target && (target !== "attach" || !uploading) ? "copy" : "none";
   };
   const onDrop = (event: DragEvent) => {
     if (!isFileDrag(event.dataTransfer.types)) return;
-    setFileDrag(false);
-    fileEvents.onDrop(event);
+    event.preventDefault(); event.stopPropagation();
+    setFileDrag(null);
+    const { locked, uploading } = draft.getSnapshot();
+    if (!ready || locked) return;
+    const dropped = classifyFileDrop(event.dataTransfer);
+    const target = supportsLocalPaths ? dropTarget(event.target) : "attach";
+    if (target === "paths") {
+      const text = droppedPathText(dropped.all, pathForFile);
+      if (text === null) toast.error(i18n.text(conversationMessages.pathsUnavailable));
+      else if (inputRef.current?.appendText(text) === "tooLong") {
+        toast.error(i18n.formatMessage(conversationMessages.inputTooLong, { limit: composerTextLimit }));
+      }
+      return;
+    }
+    if (target === "attach") {
+      if (dropped.directories.length > 0) {
+        if (!supportsLocalPaths || !onAttachDirectories) {
+          onFileError(mediaMessages.folderDrop);
+        } else {
+          const paths = droppedDirectoryPaths(dropped.directories, pathForFile);
+          if (paths === null) toast.error(i18n.text(conversationMessages.pathsUnavailable));
+          else void onAttachDirectories(paths);
+        }
+      }
+      if (dropped.files.length > 0 && !uploading) void draft.add(dropped.files, onFileError);
+    }
   };
   return <form ref={form} onPaste={fileEvents.onPaste}
     onSubmit={event => { event.preventDefault(); void onSend(); }}>
@@ -96,7 +141,7 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
     "has-[[data-slot=input-group-control]:focus-visible]:ring-0")}
     onDragEnterCapture={onFileDrag} onDragOverCapture={onFileDrag} onDropCapture={onDrop}
     onDragLeave={event => {
-      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFileDrag(false);
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFileDrag(null);
     }}>
     <ComposerEditor ref={inputRef} value={state.text} disabled={busy} onChange={draft.setText}
       onSubmit={() => form.current?.requestSubmit()}
@@ -123,9 +168,21 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
           disabled={!writable || state.uploading || empty} label={i18n.formatMessage(commonMessages.sendMessage)}><ArrowUp /></IconButton>}
       </PrimaryActionSlot>
     </InputGroupAddon>
-    {dropsEnabled && fileDrag && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-primary bg-card type-caption text-primary-text">
-      <Paperclip className="size-4" />{i18n.text(mediaMessages.attach)}
-    </div>}
+    {dropsEnabled && fileDrag && (supportsLocalPaths
+      ? <div className="absolute inset-0 z-10 grid select-none grid-cols-2 gap-1 rounded-[inherit] bg-card p-1">
+        {fileDropTargets.map(({ id, label, Icon }) => {
+          const disabled = id === "attach" && state.uploading;
+          return <div key={id} data-file-drop={id} aria-disabled={disabled || undefined}
+            className={cn("flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border border-dashed px-2 text-center type-caption transition-colors duration-150",
+              disabled ? "opacity-50" : fileDrag === id ? "border-primary bg-primary/5 text-primary-text" : "border-input text-muted-foreground")}>
+            <Icon className="pointer-events-none size-4" aria-hidden />
+            <span className="pointer-events-none">{i18n.text(label)}</span>
+          </div>;
+        })}
+      </div>
+      : <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-primary bg-card type-caption text-primary-text">
+        <Paperclip className="size-4" />{i18n.text(mediaMessages.attach)}
+      </div>)}
   </InputGroup>
 </form>;
 }

@@ -1,6 +1,7 @@
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import { agentCard } from "../shared/card-appearance.ts";
-import { CreateDirectory } from "../filesystem/contract.ts";
+import { CreateDirectory, Directory } from "../filesystem/contract.ts";
+import { resolveLocalPath } from "../filesystem/local-path.ts";
 import { CreateMcpHost } from "../mcp/contract.ts";
 import { CreateSubagentPool } from "../subagents/contract.ts";
 import { CreateTerminal } from "../terminal/contract.ts";
@@ -8,7 +9,7 @@ import { CreateWeb } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
-import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, type AgentProfile } from "./data.ts";
+import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -108,6 +109,44 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         } catch {
           return [];
         }
+      }), implementCall(AttachAgentDirectories, async ({ paths }, context) => {
+        const agent = agentObject(context.object.ref).ref;
+        const session = plugin.session(agent.sessionId);
+        const canonical = (raw: string) => {
+          const resolved = resolve(resolveLocalPath(raw));
+          return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+        };
+        const unique = new Map<string, string>();
+        for (const raw of paths) {
+          const resolved = resolve(resolveLocalPath(raw));
+          const key = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+          if (!unique.has(key)) unique.set(key, resolved);
+        }
+        let created = 0, linked = 0, alreadyLinked = 0;
+        for (const [key, path] of unique) {
+          context.signal.throwIfAborted();
+          const snapshot = session.snapshot();
+          const existing = snapshot.resources.all().find(resource => {
+            if (resource.ref.kind !== Directory.kind) return false;
+            const parsed = Directory.stateSchema.safeParse(resource.data);
+            if (!parsed.success) return false;
+            try { return canonical(parsed.data.path) === key; }
+            catch { return false; }
+          });
+          if (existing) {
+            if (snapshot.resources.linkedTo(agent).some(resource => resource.ref.id === existing.ref.id)) {
+              alreadyLinked++;
+            } else {
+              session.link(agent, existing.ref);
+              linked++;
+            }
+          } else {
+            await session.create(CreateDirectory, { path, mode: "existing" }, { linkTo: agent, signal: context.signal });
+            created++;
+            linked++;
+          }
+        }
+        return { created, linked, alreadyLinked };
       }), implementCall(StartAgentSession, async (input, context) => {
         let accepted: { ref: ResourceRef; input: SubmitAgentInputData } | undefined;
         const resources = input.resources;

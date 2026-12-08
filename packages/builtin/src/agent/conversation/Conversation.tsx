@@ -13,7 +13,10 @@ import { IconSwap } from "./IconSwap";
 import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
-import { CardHeader, useI18n, useRendererObject, useRendererModels } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererCalls, useRendererObject, useRendererModels } from "@asterism-app/sdk/renderer";
+import { failureDisplay } from "@asterism-app/ui/error-display";
+import { toast } from "sonner";
+import { AttachAgentDirectories } from "../data";
 
 import { useOutputFollow } from "./output-follow";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -50,6 +53,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
   activity?: AgentActivity | null; executionStartedAt: number | null;
 }) {
   const i18n = useI18n();
+  const calls = useRendererCalls();
   const object = useRendererObject();
   const { view: state, session } = object;
   const interaction = useConversationInteraction();
@@ -102,6 +106,18 @@ export function Conversation({ feedback, compressions, activity = null, executio
 
   const edge = <ExecutionEdge running={running} visible={statusVisible} />;
 
+  const attachDirectories = async (paths: readonly string[]) => {
+    try {
+      const result = await calls.invoke(AttachAgentDirectories, { paths: [...paths] }, { object: object.ref });
+      if (result.linked > 0) {
+        toast.success(i18n.formatMessage(conversationMessages.directoriesLinked, { count: result.linked }));
+      } else if (result.alreadyLinked > 0) {
+        toast.info(i18n.formatMessage(conversationMessages.directoriesAlreadyLinked, { count: result.alreadyLinked }));
+      }
+    } catch (failure) {
+      toast.error(i18n.text(failureDisplay(failure, conversationMessages.directoriesAttachFailed)));
+    }
+  };
   return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
     <AgentUIRegion position="top" />
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -161,7 +177,8 @@ export function Conversation({ feedback, compressions, activity = null, executio
           <AgentDraftsPanel onTake={() => composer.current?.focus()} />
           <MessageComposer draft={interaction.draft} inputRef={composer}
             ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
-            onSave={() => interaction.save()} onCancel={interaction.cancel} onContinue={resume} />
+            onSave={() => interaction.save()} onCancel={interaction.cancel} onContinue={resume}
+            onAttachDirectories={attachDirectories} />
           <AgentToolbar className="px-0.5 pt-1" />
         </ComposerTray>
       </footer>}
