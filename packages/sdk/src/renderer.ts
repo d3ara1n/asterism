@@ -82,6 +82,9 @@ export interface RendererObjectContext {
   readonly retained: RendererRetained;
 }
 const ObjectContext = createContext<RendererObjectContext | null>(null);
+export function useOptionalRendererObject(): RendererObjectContext | null {
+  return useContext(ObjectContext);
+}
 export function useRendererObject(): RendererObjectContext {
   const object = useContext(ObjectContext);
   if (!object) throw new Error("The renderer must be bound to an object.");

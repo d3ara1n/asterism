@@ -15,7 +15,6 @@ export const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh
 export type ThinkingLevel = typeof thinkingLevels[number];
 export interface LanguageModelTarget extends ModelTarget { thinking?: ThinkingLevel }
 export interface PromptBlock { id: string; text: string; source?: { id: string; plugin: string | null } }
-export interface PromptFile { readonly file: string; readonly text: string }
 export interface SystemPrompt { blocks: readonly PromptBlock[] }
 /** Reasoning text is the plaintext delivered by the protocol, and summary is an independent summary; both can coexist or be empty, and neither fills the other.
  * continuation carries only native data such as signatures/ciphertext, shaped by the producing protocol; target projection determines whether it can be reused.

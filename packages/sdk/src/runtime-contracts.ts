@@ -113,7 +113,6 @@ export interface CommandPreparer<O extends Json = Json, I = unknown> {
   readonly contract: ActionContract<I, O>;
   prepare(input: O, context: ExternalPreparation): Preparation<I & Json> | Promise<Preparation<I & Json>>;
 }
-export interface ContextFile { readonly file: string; readonly text: string }
 export interface CreationContribution {
   readonly contract: CreationContract<unknown>;
   prepare?(input: Json, context: CreationPreparation): Preparation | Promise<Preparation>;
@@ -148,7 +147,8 @@ export interface ResourceContribution {
   readonly actions?: readonly ActionContribution[];
   project(resource: ResourceSnapshot, object: ObjectReader): Presentation;
   inspect(resource: ResourceSnapshot, object: ObjectReader): Promise<Json>;
-  context?(resource: ResourceSnapshot, object: ObjectReader): Promise<ContextFile[]>;
+  /** Declare local skill directories contributed by this resource instance; the host scans and reads packages within them. */
+  skillDirectories?(resource: ResourceSnapshot, object: ObjectReader): Promise<readonly string[]> | readonly string[];
   /** Resolve a file address against this resource at consumption time; consumers need no link or registration of the reference. */
   openFile?(resource: ResourceSnapshot, locator: Json, context: { object: ObjectReader; signal: AbortSignal }): AsyncIterable<Uint8Array>;
   /**

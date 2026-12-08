@@ -1,7 +1,8 @@
 import type { PluginModule } from "./runtime-contracts.ts";
+import type { ResourceRef } from "./workspace.ts";
 
-/** The host stamps plugin provenance; a null plugin identifies a user directory. */
-export type AgentSource = { id: string; plugin: string | null; directory: string };
+/** The host stamps provenance; a null plugin identifies a user directory or a resource-contributed directory. */
+export type AgentSource = { id: string; plugin: string | null; directory: string; resource?: { sessionId: string; id: string; kind: string } };
 export type AgentSkill = {
   name: string;
   description: string;
@@ -22,6 +23,8 @@ export interface AgentSkillDeclaration { id: string; path: string }
 export interface AgentInstructionDeclaration { id: string; text: string }
 export interface AgentCatalog {
   skills(): readonly AgentSkillSource[];
+  /** Skill sources contributed by the specified resources, scanned and cached by the host until refresh. */
+  forResources(resources: readonly ResourceRef[], signal?: AbortSignal): Promise<readonly AgentSkillSource[]>;
   instructions(): readonly AgentInstruction[];
   refresh(signal: AbortSignal): readonly AgentSkillSource[];
   /** Read current UTF-8 contents from the supplied skill package. */
