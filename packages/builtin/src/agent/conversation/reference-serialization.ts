@@ -1,4 +1,4 @@
-import { referenceLinks, referenceMarkdown } from "@asterism-app/sdk/contracts";
+import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, referenceLinks, referenceMarkdown } from "@asterism-app/sdk/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { referenceKind } from "@asterism-app/ui/references";
 
@@ -44,6 +44,39 @@ export function parseComposerText(input: string): JSONContent {
 /** Text inserted at a position inside a paragraph, such as dropped references: lines become hard breaks. */
 export function parseComposerInline(input: string): JSONContent[] {
   return input.split("\n").flatMap((line, index) => [...index ? [{ type: "hardBreak" }] : [], ...parseLine(line)]);
+}
+
+function labelForBareReferenceUrl(href: string): string | null {
+  const resource = parseResourceUrl(href);
+  if (resource) {
+    const clean = resource.location.endsWith("/") ? resource.location.slice(0, -1) : resource.location;
+    const base = clean ? (clean.slice(clean.lastIndexOf("/") + 1) || clean) : resource.resourceId;
+    return resource.fragment ? `${base}:${resource.fragment}` : base;
+  }
+  const skill = parseSkillUrl(href);
+  if (skill) return skill.path ? `${skill.name}/${skill.path}` : skill.name;
+  const agent = parseAgentUrl(href);
+  if (agent) return agent.name;
+  const model = parseModelUrl(href);
+  if (model) return `${model.provider}/${model.model}`;
+  return null;
+}
+
+/**
+ * Parse pasted plain text into inline chips when it contains Markdown reference links or a single bare reference URL.
+ * Returns null for ordinary text so default editor paste handling remains untouched.
+ */
+export function parsePastedReferences(input: string): JSONContent[] | null {
+  const normalized = input.replace(/\r\n?/gu, "\n");
+  for (const link of referenceLinks(normalized)) {
+    if (isReferenceHref(link.url)) return parseComposerInline(normalized);
+  }
+  const trimmed = normalized.trim();
+  if (trimmed && !/\s/u.test(trimmed) && isReferenceHref(trimmed)) {
+    const label = labelForBareReferenceUrl(trimmed);
+    if (label) return [{ type: referenceNodeName, attrs: { label, href: trimmed } }];
+  }
+  return null;
 }
 
 function parseLine(line: string): JSONContent[] {

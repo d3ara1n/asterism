@@ -1,6 +1,8 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@asterism-app/sdk/renderer";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@asterism-app/ui/ui/context-menu";
+import { Clipboard, Copy, Link2, Scissors } from "lucide-react";
 import { Compartment, EditorState, Prec, type Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
@@ -15,13 +17,16 @@ import { gitGutter, setGitBaseline } from "./git-gutter";
 import { createHintPortals, type HintPortal } from "./hint-portals";
 import { HintPortals } from "./HintPortals";
 import { editorSetup } from "./setup";
-import { resolveLineSelection, type TextEditorNavigation } from "./navigation";
+import { formatLineRangeFragment, resolveLineSelection, selectionLineRange, type TextEditorLineRange, type TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
 
-export interface TextEditorHandle { find(): void }
+export interface TextEditorHandle {
+  find(): void;
+  selectionRange(): TextEditorLineRange | null;
+}
 
 /** A text editing surface independent of files, resource identity, and island placement. */
-export function TextEditor({ ref, filename, initialText, readOnly = false, lineWrapping = false, gitBase = null, navigation, onChange, onSave, onPosition, onLanguageError }: {
+export function TextEditor({ ref, filename, initialText, readOnly = false, lineWrapping = false, gitBase = null, navigation, onChange, onSave, onPosition, onLanguageError, onCopyReference }: {
   ref?: Ref<TextEditorHandle>;
   filename: string;
   initialText: string | Text;
@@ -33,6 +38,7 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
   onSave?(): void;
   onPosition(position: { line: number; column: number }): void;
   onLanguageError(error: unknown): void;
+  onCopyReference?(range: TextEditorLineRange): void;
 }) {
   const i18n = useI18n();
   const container = useRef<HTMLDivElement>(null);
@@ -40,9 +46,21 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
   const settings = useRef(new Compartment()).current;
   const [panel, setPanel] = useState<{ dom: HTMLElement; view: EditorView; query: SearchQuery } | null>(null);
   const [hints, setHints] = useState<HintPortal[]>([]);
+  const [menuState, setMenuState] = useState<{ hasSelection: boolean; range: TextEditorLineRange }>({
+    hasSelection: false, range: { startLine: 1, endLine: 1 },
+  });
   const callbacks = useRef({ onChange, onSave, onPosition, onLanguageError });
   callbacks.current = { onChange, onSave, onPosition, onLanguageError };
-  useImperativeHandle(ref, () => ({ find() { if (editor.current) openSearchPanel(editor.current); } }), []);
+  const readSelectionRange = (): TextEditorLineRange | null => {
+    const view = editor.current;
+    if (!view) return null;
+    const { from, to } = view.state.selection.main;
+    return selectionLineRange(view.state.doc, from, to);
+  };
+  useImperativeHandle(ref, () => ({
+    find() { if (editor.current) openSearchPanel(editor.current); },
+    selectionRange: readSelectionRange,
+  }), []);
 
   useEffect(() => {
     const language = new Compartment();
@@ -133,7 +151,65 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
     view.focus();
   }, [navigation]);
 
-  return <><div ref={container} className="min-h-0 flex-1 overflow-hidden" />
+  const readSelectedText = () => {
+    const view = editor.current;
+    if (!view) return "";
+    const { from, to } = view.state.selection.main;
+    return from < to ? view.state.doc.sliceString(from, to) : "";
+  };
+  const copySelection = async () => {
+    const text = readSelectedText();
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    editor.current?.focus();
+  };
+  const cutSelection = async () => {
+    const view = editor.current;
+    if (!view || readOnly) return;
+    const text = readSelectedText();
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    view.dispatch(view.state.replaceSelection(""));
+    view.focus();
+  };
+  const pasteClipboard = async () => {
+    const view = editor.current;
+    if (!view || readOnly) return;
+    const text = await navigator.clipboard.readText();
+    if (!text) return;
+    view.dispatch(view.state.replaceSelection(text));
+    view.focus();
+  };
+  const rangeLabel = `L${formatLineRangeFragment(menuState.range)}`;
+
+  return <><ContextMenu onOpenChange={open => {
+      if (!open) return;
+      const view = editor.current;
+      if (!view) return;
+      const { from, to } = view.state.selection.main;
+      setMenuState({ hasSelection: from < to, range: selectionLineRange(view.state.doc, from, to) });
+    }}>
+      <ContextMenuTrigger asChild>
+        <div ref={container} className="min-h-0 flex-1 overflow-hidden" />
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={event => { event.preventDefault(); editor.current?.focus(); }}>
+        {!readOnly && <ContextMenuItem disabled={!menuState.hasSelection} onSelect={() => { void cutSelection(); }}>
+          <Scissors />{i18n.text(messages.cut)}
+        </ContextMenuItem>}
+        <ContextMenuItem disabled={!menuState.hasSelection} onSelect={() => { void copySelection(); }}>
+          <Copy />{i18n.text(messages.copy)}
+        </ContextMenuItem>
+        {!readOnly && <ContextMenuItem onSelect={() => { void pasteClipboard(); }}>
+          <Clipboard />{i18n.text(messages.paste)}
+        </ContextMenuItem>}
+        {onCopyReference && <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => { onCopyReference(menuState.range); }}>
+            <Link2 />{i18n.formatMessage(messages.copyReferenceLines, { lines: rangeLabel })}
+          </ContextMenuItem>
+        </>}
+      </ContextMenuContent>
+    </ContextMenu>
     {panel && createPortal(<SearchPanel view={panel.view} query={panel.query} readOnly={readOnly} />, panel.dom)}
     <HintPortals portals={hints} />
   </>;

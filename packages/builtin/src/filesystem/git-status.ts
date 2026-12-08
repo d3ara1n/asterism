@@ -2,6 +2,14 @@ import type { GitChange, GitSummary } from "./contract.ts";
 import type { GitWorktree } from "./git-repository.ts";
 import { git } from "./git.ts";
 
+function classifyCode(code: string): Exclude<GitChange["status"], "untracked"> | null {
+  if (code === "." || code === " ") return null;
+  if (code === "D") return "deleted";
+  if (code === "R") return "renamed";
+  if (code === "A" || code === "C") return "added";
+  return "modified";
+}
+
 function classify(x: string, y: string): GitChange["status"] {
   if (x === "D" || y === "D") return "deleted";
   if (x === "R" || y === "R") return "renamed";
@@ -24,9 +32,11 @@ export function parseStatus(output: string, prefix: string): { head: string | nu
     }
     const type = record[0];
     let path: string, status: GitChange["status"];
+    let staged: GitChange["staged"] = null, unstaged: GitChange["unstaged"] = null;
     if (type === "?") {
       path = record.slice(2);
       status = "untracked";
+      unstaged = "untracked";
     } else if (type === "1" || type === "2" || type === "u") {
       // Consume only the fixed header; a path can contain spaces, tabs, and newlines.
       const fields = record.split(" ", type === "1" ? 8 : type === "2" ? 9 : 10);
@@ -34,9 +44,11 @@ export function parseStatus(output: string, prefix: string): { head: string | nu
       const xy = fields[1];
       if (xy?.length !== 2) continue;
       status = classify(xy[0]!, xy[1]!);
+      staged = classifyCode(xy[0]!);
+      unstaged = classifyCode(xy[1]!);
       path = record.slice(fields.join(" ").length + 1);
     } else continue;
-    if (path.startsWith(prefix) && path.length > prefix.length) files.push({ path: path.slice(prefix.length), status });
+    if (path.startsWith(prefix) && path.length > prefix.length) files.push({ path: path.slice(prefix.length), status, staged, unstaged });
   }
   if (head === undefined) throw new Error("Git status did not report HEAD.");
   return { head, files };

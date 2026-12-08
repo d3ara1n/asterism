@@ -151,7 +151,13 @@ export const treeChildrenOutput = z.strictObject({
 export const DirectoryChildren = defineCall(builtin.name("directory.children"), {
   scope: "object", input: treeChildrenInput, output: treeChildrenOutput,
 });
-export type GitChange = { path: string; status: "added" | "deleted" | "modified" | "renamed" | "untracked" };
+export type GitChangeStatus = "added" | "deleted" | "modified" | "renamed" | "untracked";
+export type GitChange = {
+  path: string;
+  status: GitChangeStatus;
+  staged?: Exclude<GitChangeStatus, "untracked"> | null;
+  unstaged?: GitChangeStatus | null;
+};
 /** Paths are relative to the resource root; untracked directory summaries end in '/'. */
 export type GitSummary = { files: GitChange[]; added: number; removed: number };
 

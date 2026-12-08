@@ -1,6 +1,6 @@
 import { resourceUrl } from "@asterism-app/sdk/contracts";
 import { describe, expect, it } from "vitest";
-import { serializeDoc, parseComposerText, parseComposerInline, referenceTriggerAllowedAfter } from "./reference-serialization";
+import { serializeDoc, parseComposerText, parseComposerInline, parsePastedReferences, referenceTriggerAllowedAfter } from "./reference-serialization";
 
 describe("Reference serialization", () => {
   it("serializes a doc with text and chips to markdown link text", () => {
@@ -85,6 +85,18 @@ describe("Reference serialization", () => {
     expect(result.content![0]!.content).toEqual([
       { type: "text", text: "[google](https://google.com)" },
     ]);
+  });
+
+  it("parses pasted markdown reference links with line fragments and bare resource URLs into chips", () => {
+    expect(parsePastedReferences("Look at [FileTree.tsx:12-34](resource:dir-1/src/FileTree.tsx#12-34)")).toEqual([
+      { type: "text", text: "Look at " },
+      { type: "referenceChip", attrs: { label: "FileTree.tsx:12-34", href: "resource:dir-1/src/FileTree.tsx#12-34" } },
+    ]);
+    expect(parsePastedReferences("  resource:dir-1/src/FileTree.tsx#12-34  ")).toEqual([
+      { type: "referenceChip", attrs: { label: "FileTree.tsx:12-34", href: "resource:dir-1/src/FileTree.tsx#12-34" } },
+    ]);
+    expect(parsePastedReferences("plain pasted text")).toBeNull();
+    expect(parsePastedReferences("[google](https://google.com)")).toBeNull();
   });
 
   it("handles multiple lines", () => {

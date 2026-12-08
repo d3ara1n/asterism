@@ -38,6 +38,12 @@ export function buildChanges(changes: readonly ChangeEntry[]): { paths: string[]
 /** Git status has one entry per path; compare snapshots independently of their order. */
 export function sameChanges(before: readonly ChangeEntry[], after: readonly ChangeEntry[]): boolean {
   if (before.length !== after.length) return false;
-  const statuses = new Map(before.map(entry => [entry.path, entry.status]));
-  return after.every(entry => statuses.get(entry.path) === entry.status);
+  const previous = new Map(before.map(entry => [entry.path, entry]));
+  return after.every(entry => {
+    const match = previous.get(entry.path);
+    return match !== undefined
+      && match.status === entry.status
+      && (match.staged ?? null) === (entry.staged ?? null)
+      && (match.unstaged ?? null) === (entry.unstaged ?? null);
+  });
 }

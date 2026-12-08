@@ -1,5 +1,6 @@
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import type { TextEditorNavigation } from "../editor/navigation.ts";
+import type { DirectoryDiffScope } from "./diff-hunks.ts";
 import type { TreeStore } from "./tree-store.ts";
 
 export interface FileEditorTabRequest {
@@ -14,6 +15,7 @@ export interface DiffEditorTabRequest {
   readonly resource: ResourceRef;
   readonly path: string;
   readonly store: TreeStore;
+  readonly scope?: DirectoryDiffScope;
 }
 
 export type EditorTabRequest = FileEditorTabRequest | DiffEditorTabRequest;
@@ -47,7 +49,7 @@ export function openEditorTab(state: TabbedEditorState, request: EditorTabReques
     const updated: EditorTab = request.kind === "file" && existing.kind === "file"
       ? { ...existing, navigation: request.navigation ?? existing.navigation }
       : request.kind === "diff" && existing.kind === "diff"
-        ? { ...existing, store: request.store }
+        ? { ...existing, store: request.store, scope: request.scope ?? existing.scope }
         : { ...request, id };
     const tabs = state.tabs.slice();
     tabs[index] = updated;

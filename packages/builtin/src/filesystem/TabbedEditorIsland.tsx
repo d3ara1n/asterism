@@ -84,10 +84,11 @@ export function openStandaloneDirectoryItem(island: RendererIsland, request: Edi
   }
   return island.open({
     key, label: request.path, size: "content", origin,
-    render: () => <Suspense fallback={<IslandPanel title={request.path}><Spinner /></IslandPanel>}>
-      <DirectoryDiff resource={request.resource} path={request.path} store={request.store} />
+    render: navigation => <Suspense fallback={<IslandPanel title={request.path}><Spinner /></IslandPanel>}>
+      <DirectoryDiff resource={request.resource} path={request.path} store={request.store}
+        initialScope={(navigation?.target as typeof request.scope) ?? request.scope} />
     </Suspense>,
-  });
+  }, { navigation: request.scope });
 }
 
 export function openTabbedDirectoryItem(island: RendererIsland, request: EditorTabRequest, origin?: HTMLElement | null): Promise<boolean> {
@@ -142,7 +143,7 @@ const TabPane = memo(function TabPane({ tab, active, chromeStore, onCloseSelf }:
         <Suspense fallback={<IslandPanel title={tab.path}><Spinner /></IslandPanel>}>
           {tab.kind === "file"
             ? <DirectoryFile resource={tab.resource} path={tab.path} navigation={tab.navigation} />
-            : <DirectoryDiff resource={tab.resource} path={tab.path} store={tab.store} />}
+            : <DirectoryDiff resource={tab.resource} path={tab.path} store={tab.store} initialScope={tab.scope} />}
         </Suspense>
       </RendererIslandPanelProvider>
     </RendererIslandProvider>

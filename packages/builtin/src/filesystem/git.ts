@@ -17,6 +17,22 @@ export function git(cwd: string, args: string[], signal: AbortSignal, maxBuffer 
   });
 }
 
+/** Run a mutating or stdin-fed git command in `cwd`, surfacing stderr details on failure. */
+export function gitWrite(cwd: string, args: string[], signal: AbortSignal, options?: { stdin?: string; maxBuffer?: number }): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile("git", ["-C", cwd, ...args], {
+      encoding: "utf8", signal, maxBuffer: options?.maxBuffer ?? 64 * 1024 * 1024, windowsHide: true,
+    }, (error, stdout, stderr) => {
+      if (error) {
+        const detail = stderr?.trim() || error.message;
+        reject(new GitExit((error as { code?: number | string }).code, detail, stdout));
+      } else resolve(stdout);
+    });
+    if (options?.stdin !== undefined) child.stdin?.end(options.stdin, "utf8");
+    else child.stdin?.end();
+  });
+}
+
 /**
  * Whether `cwd` is inside a git work tree. Git is optional: a missing executable (ENOENT) and git's exit 128 outside a
  * repository both mean no work tree. Other failures propagate.

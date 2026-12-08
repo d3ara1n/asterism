@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Text } from "@codemirror/state";
 import { IslandPanel, useI18n, useRendererCloseGuard } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { Save, Search, WrapText } from "lucide-react";
+import { Link2, Save, Search, WrapText } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
@@ -10,11 +10,11 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
-import type { TextEditorNavigation } from "./navigation";
+import type { TextEditorLineRange, TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
 
 /** The island owns the buffer; its caller supplies persistence and optional source metadata. */
-export function EditorIsland({ title, source, actions, filename, text, onSave, isDirty, gitBase = null, status, format, navigation }: {
+export function EditorIsland({ title, source, actions, filename, text, onSave, isDirty, gitBase = null, status, format, navigation, onCopyReference }: {
   title: string;
   source?: ReactNode;
   actions?: ReactNode;
@@ -27,6 +27,7 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, i
   status?: ReactNode;
   format?: ReactNode;
   navigation?: TextEditorNavigation;
+  onCopyReference?(range: TextEditorLineRange): void;
 }) {
   const i18n = useI18n();
   const [initial] = useState(text);
@@ -56,6 +57,9 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, i
     <IconButton label={i18n.text(messages.find)} onClick={() => editor.current?.find()}><Search /></IconButton>
     <IconButton label={i18n.text(commonMessages.wordWrap)} aria-pressed={lineWrapping}
       variant={lineWrapping ? "selected" : "ghost"} onClick={() => setLineWrapping(value => !value)}><WrapText /></IconButton>
+    {onCopyReference && <IconButton label={i18n.text(messages.copyReference)} onClick={() => {
+      onCopyReference(editor.current?.selectionRange() ?? { startLine: position.line, endLine: position.line });
+    }}><Link2 /></IconButton>}
     <Button size="sm" disabled={!dirty || saving} aria-busy={saving} onClick={() => void save()}>
       {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}{i18n.text(messages.save)}
     </Button>
@@ -63,7 +67,7 @@ export function EditorIsland({ title, source, actions, filename, text, onSave, i
   </>}>
     {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
     <TextEditor ref={editor} filename={filename} initialText={initial} gitBase={gitBase} lineWrapping={lineWrapping} navigation={navigation}
-      onChange={setContent} onSave={() => void save()} onPosition={setPosition}
+      onChange={setContent} onSave={() => void save()} onPosition={setPosition} onCopyReference={onCopyReference}
       onLanguageError={failure => {
         console.error("Editor language support could not be loaded.", failure);
         setError(messages.languageFailed);

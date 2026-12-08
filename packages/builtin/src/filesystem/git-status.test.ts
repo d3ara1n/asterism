@@ -26,8 +26,11 @@ it("reads porcelain headers and scopes paths without treating rename sources as 
     "u DU N... 100644 000000 100644 100644 h1 h2 h3 app/gone.ts", "",
   ].join("\0");
   expect(parseStatus(output, "app/")).toEqual({ head, files: [
-    { path: "src/main with\tspaces\n.ts", status: "modified" }, { path: "new.ts", status: "renamed" },
-    { path: "scratch/", status: "untracked" }, { path: " new.ts", status: "added" }, { path: "gone.ts", status: "deleted" },
+    { path: "src/main with\tspaces\n.ts", status: "modified", staged: null, unstaged: "modified" },
+    { path: "new.ts", status: "renamed", staged: "renamed", unstaged: null },
+    { path: "scratch/", status: "untracked", staged: null, unstaged: "untracked" },
+    { path: " new.ts", status: "added", staged: "added", unstaged: null },
+    { path: "gone.ts", status: "deleted", staged: "deleted", unstaged: "modified" },
   ] });
 });
 
@@ -56,7 +59,7 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   const repository = (await discoverGitWorktree(scoped, signal))!;
   expect(await discoverGitWorktree(join(root, ".git"), signal)).toBeNull();
   expect(await readDirectoryStatus(scoped, repository, signal)).toEqual({
-    files: [{ path: "tracked.txt", status: "added" }], added: 2, removed: 0,
+    files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0,
   });
   await run("-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "initial");
   // No extra diff or HEAD probe is needed for a clean repository.
@@ -71,11 +74,14 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   await writeFile(join(scoped, "untracked.txt"), "not included in numstat\n");
   await writeFile(join(root, "outside.txt"), "outside changes should not count\n");
   expect(await readDirectoryStatus(scoped, repository, signal)).toEqual({
-    files: [{ path: "tracked.txt", status: "modified" }, { path: "untracked.txt", status: "untracked" }], added: 3, removed: 1,
+    files: [
+      { path: "tracked.txt", status: "modified", staged: "modified", unstaged: "modified" },
+      { path: "untracked.txt", status: "untracked", staged: null, unstaged: "untracked" },
+    ], added: 3, removed: 1,
   });
   await writeFile(join(scoped, "tracked.txt"), "one\ntwo\n");
   const cancelled = await readDirectoryStatus(scoped, repository, signal);
-  expect(cancelled.files).toContainEqual({ path: "tracked.txt", status: "modified" });
+  expect(cancelled.files).toContainEqual({ path: "tracked.txt", status: "modified", staged: "modified", unstaged: "modified" });
   expect({ added: cancelled.added, removed: cancelled.removed }).toEqual({ added: 0, removed: 0 });
   const checkout = await tmp();
   await run("worktree", "add", "-qb", "linked", checkout);

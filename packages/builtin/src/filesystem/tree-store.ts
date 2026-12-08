@@ -6,7 +6,7 @@ import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import type { DirectoryWatchEvent, GitSummary } from "./contract.ts";
 import { sameChanges } from "./changes-model.ts";
-import { ChangesTree } from "./changes-tree.ts";
+import { ChangesTree, type ChangeFilterMode } from "./changes-tree.ts";
 import { filesystemMessages as messages } from "../messages/filesystem.ts";
 import { childPath, diffPaths, filterPaths, isKnownMissing, loadedPaths, parentOf, remapTreePath, renameTreeChildren, type TreeEntry } from "./tree-model.ts";
 
@@ -24,6 +24,9 @@ export interface TreeState {
   /** The first root read is in progress. */
   loading: boolean;
   mode: "files" | "changes";
+  changeFilter: ChangeFilterMode;
+  stagedCount: number;
+  unstagedCount: number;
   git: GitSummary | null | undefined;
   gitRefreshing: boolean;
   gitFailure: UiText | null;
@@ -68,7 +71,8 @@ export class TreeStore {
   /** null queues a full listing read, independent of addressed watcher invalidations. */
   private queuedListings: Set<string> | null = new Set();
   private state: TreeState = {
-    mode: "files", query: "", git: undefined, gitRefreshing: false, gitFailure: null, changes: null,
+    mode: "files", changeFilter: "all", stagedCount: 0, unstagedCount: 0,
+    query: "", git: undefined, gitRefreshing: false, gitFailure: null, changes: null,
     loading: true, refreshing: false, error: null, failure: null, watchFailure: null,
     empty: false, noMatches: false, changeNoMatches: false,
   };
@@ -161,6 +165,12 @@ export class TreeStore {
     this.setState({ mode });
     if (mode === "files") void this.refreshFiles();
   }
+  setChangeFilter(changeFilter: ChangeFilterMode) {
+    if (this.state.changeFilter === changeFilter) return;
+    this.changeTree?.update(this.state.git?.files ?? [], changeFilter);
+    this.setState({ changeFilter });
+    this.updateChangeFilter();
+  }
 
   /** The header, body and diff share a view channel. Only snapshots survive the last consumer. */
   acquire(source: TreeSource | undefined = this.source) {
@@ -197,11 +207,13 @@ export class TreeStore {
         const summary = event.summary;
         const files = summary?.files ?? [];
         if (!sameChanges(this.state.git?.files ?? [], files)) {
-          this.changeTree?.update(files);
+          this.changeTree?.update(files, this.state.changeFilter);
           this.model.setGitStatus(files);
         }
+        const stagedCount = files.filter(file => file.staged != null).length;
+        const unstagedCount = files.filter(file => file.unstaged != null).length;
         const changes = summary && (summary.added > 0 || summary.removed > 0) ? { added: summary.added, removed: summary.removed } : null;
-        this.setState({ git: summary, gitRefreshing: false, gitFailure: null, changes });
+        this.setState({ git: summary, stagedCount, unstagedCount, gitRefreshing: false, gitFailure: null, changes });
         this.updateChangeFilter();
         break;
       }

@@ -2,22 +2,39 @@ import { FileTree, type FileTreeLabelsOption } from "@pierre/trees";
 import { buildChanges, type ChangeEntry } from "./changes-model.ts";
 import { diffPaths } from "./tree-model.ts";
 
+export type ChangeFilterMode = "all" | "staged" | "unstaged";
+
 /** Directory-only projection of Git entries; summary directories remain terminal model leaves. */
 export class ChangesTree {
   readonly model = new FileTree({
     paths: [], initialExpansion: "closed", flattenEmptyDirectories: false, itemHeight: 28, stickyFolders: true,
     icons: { set: "complete", colored: false }, fileTreeSearchMode: "hide-non-matches",
     dragAndDrop: { canDrop: () => false },
-    renderRowDecoration: ({ item }) => this.entries.get(item.path)?.path.endsWith("/") ? { text: "/" } : null,
+    renderRowDecoration: ({ item }) => {
+      const entry = this.entries.get(item.path);
+      if (!entry) return null;
+      if (entry.path.endsWith("/")) return { text: "/" };
+      if (this.mode === "all" && entry.staged) {
+        return { text: entry.unstaged ? "S·U" : "S" };
+      }
+      return null;
+    },
   });
   private entries = new Map<string, ChangeEntry>();
   private paths: string[] = [];
+  private mode: ChangeFilterMode = "all";
 
   entry(path: string) { return this.entries.get(path); }
   setLabels(labels: FileTreeLabelsOption) { this.model.setLabels(labels); }
 
-  update(files: readonly ChangeEntry[]) {
-    const tree = buildChanges(files);
+  update(files: readonly ChangeEntry[], mode: ChangeFilterMode = "all") {
+    this.mode = mode;
+    const filtered = mode === "staged"
+      ? files.filter(entry => entry.staged != null).map(entry => ({ ...entry, status: entry.staged! }))
+      : mode === "unstaged"
+        ? files.filter(entry => entry.unstaged != null).map(entry => ({ ...entry, status: entry.unstaged! }))
+        : files;
+    const tree = buildChanges(filtered);
     this.entries = tree.entries;
     this.model.batch(diffPaths(this.paths, tree.paths));
     this.paths = tree.paths;

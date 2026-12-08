@@ -1,18 +1,25 @@
-import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
-import { setReferenceDrag, useI18n, useRendererConfig, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { setReferenceDrag, useI18n, useRendererCalls, useRendererConfig, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
-import { CircleCheck, GitCompare, RefreshCw } from "lucide-react";
+import { Check, CircleCheck, GitCompare, Minus, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
+import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
+import { commonMessages } from "@asterism-app/ui/messages/common";
+import { failureDisplay } from "@asterism-app/ui/error-display";
 import { cn } from "@asterism-app/ui/utils";
 import { filesystemMessages } from "../messages/filesystem";
+import { CommitDirectoryChanges, DiscardDirectoryChanges, StageDirectoryChanges, UnstageDirectoryChanges } from "./editor-contract";
 import { FileTreeMenu } from "./FileTreeMenu";
 import { referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
+import type { DirectoryDiffScope } from "./diff-hunks";
 
 import { BuiltinSettings } from "../settings/contract";
 import { openTabbedDirectoryItem } from "./TabbedEditorIsland";
@@ -74,10 +81,14 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   rowMenu?: boolean;
 }) {
   const i18n = useI18n();
+  const calls = useRendererCalls();
   const navigation = useRendererResourceNavigation();
   const object = useRendererObject();
   const island = useRendererIsland();
   const { tabbedFileEditor } = useRendererConfig(BuiltinSettings);
+  const [commitMessage, setCommitMessage] = useState("");
+  const [gitBusy, setGitBusy] = useState(false);
+  const [discardTarget, setDiscardTarget] = useState<{ paths: string[]; label: string } | null>(null);
   const changes = state.mode === "changes" ? store.changeTree : undefined;
   const changing = changes !== undefined;
   const model = changes?.model ?? store.model;
@@ -101,15 +112,63 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     store.setRenameErrorHandler(error => { toast.error(i18n.text(error)); });
     return () => store.setRenameErrorHandler(undefined);
   }, [store, i18n]);
-  const openDiff = (path: string, origin?: HTMLElement) => {
+  const runGitAction = async (work: () => Promise<unknown>, fallbackError = filesystemMessages.gitActionFailed) => {
+    if (gitBusy) return;
+    setGitBusy(true);
+    try {
+      await work();
+      void store.refresh();
+    } catch (failure) {
+      toast.error(i18n.text(failureDisplay(failure, fallbackError)));
+    } finally {
+      setGitBusy(false);
+    }
+  };
+  const stagePaths = (paths?: string[]) => {
+    void runGitAction(() => calls.invoke(StageDirectoryChanges, paths ? { paths } : {}, { object: object.ref }));
+  };
+  const unstagePaths = (paths?: string[]) => {
+    void runGitAction(() => calls.invoke(UnstageDirectoryChanges, paths ? { paths } : {}, { object: object.ref }));
+  };
+  const confirmDiscard = async () => {
+    if (!discardTarget) return;
+    const { paths } = discardTarget;
+    setDiscardTarget(null);
+    await runGitAction(() => calls.invoke(DiscardDirectoryChanges, { paths }, { object: object.ref }));
+  };
+  const submitCommit = async () => {
+    const trimmed = commitMessage.trim();
+    if (!trimmed || state.stagedCount === 0 || gitBusy) return;
+    setGitBusy(true);
+    try {
+      const result = await calls.invoke(CommitDirectoryChanges, { message: trimmed }, { object: object.ref });
+      setCommitMessage("");
+      toast.success(i18n.formatMessage(filesystemMessages.gitCommitted, result));
+      void store.refresh();
+    } catch (failure) {
+      toast.error(i18n.text(failureDisplay(failure, filesystemMessages.gitCommitFailed)));
+    } finally {
+      setGitBusy(false);
+    }
+  };
+  const preferredDiffScope = (path: string): DirectoryDiffScope => {
+    if (state.changeFilter === "staged") return "staged";
+    if (state.changeFilter === "unstaged") return "unstaged";
+    const entry = state.git?.files.find(file => file.path === path);
+    if (entry?.unstaged) return "unstaged";
+    if (entry?.staged) return "staged";
+    return "all";
+  };
+  const openDiff = (path: string, origin?: HTMLElement, scope?: DirectoryDiffScope) => {
+    const targetScope = scope ?? preferredDiffScope(path);
     if (tabbedFileEditor) {
-      void openTabbedDirectoryItem(island, { kind: "diff", resource: object.ref, path, store }, origin);
+      void openTabbedDirectoryItem(island, { kind: "diff", resource: object.ref, path, store, scope: targetScope }, origin);
       return;
     }
     void island.open({ key: `diff:${object.ref.sessionId}:${object.ref.id}:${path}`, label: path, size: "content", origin,
-      render: () => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
-        <DirectoryDiff resource={object.ref} path={path} store={store} />
-      </Suspense> });
+      render: nav => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
+        <DirectoryDiff resource={object.ref} path={path} store={store} initialScope={(nav?.target as DirectoryDiffScope | undefined) ?? targetScope} />
+      </Suspense> }, { navigation: targetScope });
   };
   const openFile = (path: string, origin: HTMLElement) => {
     if (model.getItem(path)?.isDirectory() !== false) return;
@@ -123,6 +182,8 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
   const blank: { icon: ReactNode; label: string } | null = !changing ? null
     : state.git === null ? { icon: <GitCompare />, label: i18n.text(filesystemMessages.notRepository) }
     : state.git?.files.length === 0 ? { icon: <CircleCheck />, label: i18n.text(filesystemMessages.noChanges) }
+    : state.changeFilter === "staged" && state.stagedCount === 0 ? { icon: <CircleCheck />, label: i18n.text(filesystemMessages.gitNoStagedChanges) }
+    : state.changeFilter === "unstaged" && state.unstagedCount === 0 ? { icon: <CircleCheck />, label: i18n.text(filesystemMessages.gitNoUnstagedChanges) }
     : null;
   const notice = changing
     ? !blank && state.changeNoMatches ? i18n.text(filesystemMessages.directoryNoMatches) : null
@@ -149,15 +210,75 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
     {state.watchFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.watchFailure)}</p>}
     {state.gitFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.gitFailure)}</p>}
     {!changing && !state.error && state.failure && <p className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.failure)}</p>}
+    {changing && state.git && state.git.files.length > 0 && <div className="flex shrink-0 flex-col gap-1.5 border-b px-2 py-2">
+      <div className="flex items-start gap-1.5">
+        <Textarea rows={2} value={commitMessage} disabled={gitBusy}
+          placeholder={i18n.text(state.stagedCount > 0 ? filesystemMessages.gitCommitPlaceholder : filesystemMessages.gitCommitEmptyStaged)}
+          className="min-h-14 flex-1 resize-none text-xs"
+          onChange={event => setCommitMessage(event.target.value)}
+          onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              event.preventDefault();
+              void submitCommit();
+            }
+          }} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <ToggleGroup type="single" variant="segmented" value={state.changeFilter}
+          onValueChange={value => { if (value === "all" || value === "staged" || value === "unstaged") store.setChangeFilter(value); }}>
+          <ToggleGroupItem value="all" className={viewItem}>{i18n.text(filesystemMessages.gitFilterAll)}</ToggleGroupItem>
+          <ToggleGroupItem value="staged" className={viewItem}>{i18n.text(filesystemMessages.gitFilterStaged)}
+            {state.stagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.stagedCount}</span>}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="unstaged" className={viewItem}>{i18n.text(filesystemMessages.gitFilterUnstaged)}
+            {state.unstagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.unstagedCount}</span>}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <div className="flex items-center gap-0.5">
+          <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitStageAll)}
+            disabled={gitBusy || state.unstagedCount === 0} onClick={() => stagePaths()}>
+            <Plus />
+          </IconButton>
+          <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitUnstageAll)}
+            disabled={gitBusy || state.stagedCount === 0} onClick={() => unstagePaths()}>
+            <Minus />
+          </IconButton>
+          <Button type="button" size="xs" disabled={gitBusy || state.stagedCount === 0 || !commitMessage.trim()}
+            onClick={() => { void submitCommit(); }}>
+            {gitBusy ? <Spinner data-icon="inline-start" /> : <Check data-icon="inline-start" />}
+            {i18n.text(filesystemMessages.gitCommitAction)}
+          </Button>
+        </div>
+      </div>
+    </div>}
     <div className="relative min-h-0 flex-1 pt-1">
-      <div className={cn("h-full", (notice || blank) && "invisible")}><FileTree key={state.mode} model={model} style={treeStyle}
+      <div className={cn("h-full", (notice || blank) && "invisible")}><FileTree key={`${state.mode}:${state.changeFilter}`} model={model} style={treeStyle}
         renderContextMenu={rowMenu ? (item, context) => {
           const entry = changes?.entry(item.path);
           // Git directory summaries are leaves in the Changes tree, but not files on disk.
           const directory = item.kind === "directory" || entry?.path.endsWith("/") === true;
+          const targetPath = entry?.path ?? item.path;
+          const allGitFiles = state.git?.files ?? [];
+          const matching = directory
+            ? allGitFiles.filter(file => {
+                const prefix = targetPath.endsWith("/") ? targetPath : `${targetPath}/`;
+                return file.path === targetPath || file.path.startsWith(prefix);
+              })
+            : allGitFiles.filter(file => file.path === targetPath);
+          const canStage = matching.some(file => file.unstaged != null);
+          const canUnstage = matching.some(file => file.staged != null);
+          const canDiscard = matching.some(file => file.unstaged != null);
           return <FileTreeMenu key={item.path} item={item} context={context} directory={directory} deleted={entry?.status === "deleted"}
-            openDiff={!directory && entry ? origin => openDiff(entry.path, origin) : undefined}
-            onRename={!changing && store.canRename ? () => { store.model.startRenaming(item.path); } : undefined} />;
+            openDiff={!directory && (entry || matching.length > 0) ? origin => openDiff(targetPath, origin) : undefined}
+            onRename={!changing && store.canRename ? () => { store.model.startRenaming(item.path); } : undefined}
+            gitActions={state.git ? {
+              canStage,
+              canUnstage,
+              canDiscard,
+              onStage: () => stagePaths([targetPath]),
+              onUnstage: () => unstagePaths([targetPath]),
+              onDiscard: () => setDiscardTarget({ paths: [targetPath], label: targetPath }),
+            } : undefined} />;
         } : undefined}
         onDragStart={event => {
           if (!event.dataTransfer) return;
@@ -198,5 +319,17 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
       {blank && <EmptyState className="pointer-events-none absolute inset-0 p-6" icon={blank.icon} label={blank.label} />}
       {notice && <p className={cn("type-caption absolute inset-x-0 top-0 px-2 py-2", state.error && "text-destructive")}>{notice}</p>}
     </div>
+    <AlertDialog open={discardTarget !== null} onOpenChange={open => { if (!open) setDiscardTarget(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{i18n.text(filesystemMessages.gitDiscardTitle)}</AlertDialogTitle>
+          <AlertDialogDescription>{i18n.formatMessage(filesystemMessages.gitDiscardDescription, { target: discardTarget?.label ?? "" })}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { void confirmDiscard(); }}>{i18n.text(filesystemMessages.gitDiscard)}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }

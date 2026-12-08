@@ -11,7 +11,7 @@ import { Suggestion, exitSuggestion, findSuggestionMatch } from "@tiptap/suggest
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { hasReferenceDrag, readReferenceDrag } from "@asterism-app/sdk/renderer";
 import { ReferenceChip } from "./reference-node";
-import { parseComposerInline, parseComposerText, referenceNodeName, referenceTriggerAllowedAfter, serializeDoc } from "./reference-serialization";
+import { parseComposerInline, parseComposerText, parsePastedReferences, referenceNodeName, referenceTriggerAllowedAfter, serializeDoc } from "./reference-serialization";
 import { ReferenceMenu, type ReferenceMenuHandle } from "./reference-menu";
 import { composerTextLimit } from "./draft";
 
@@ -78,7 +78,7 @@ function submitOnEnter(bridge: { current: EditorBridge }) {
   });
 }
 
-/** Dropped reference text is inserted at the drop point and parsed into chips. */
+/** Dropped or pasted reference links are parsed into inline chips. */
 const referenceDrop = Extension.create({
   name: "referenceDrop",
   addProseMirrorPlugins() {
@@ -100,6 +100,15 @@ const referenceDrop = Extension.create({
           if (!editor.isEditable || !text) return true;
           const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.to;
           editor.chain().focus().insertContentAt(position, [...parseComposerInline(text), { type: "text", text: " " }]).run();
+          return true;
+        },
+        handlePaste: (_view, event) => {
+          if (!editor.isEditable || !event.clipboardData || event.clipboardData.files.length > 0) return false;
+          const text = event.clipboardData.getData("text/plain");
+          const nodes = text ? parsePastedReferences(text) : null;
+          if (!nodes) return false;
+          event.preventDefault();
+          editor.chain().focus().insertContent(nodes).run();
           return true;
         },
       },

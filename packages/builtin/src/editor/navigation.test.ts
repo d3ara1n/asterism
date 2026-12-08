@@ -1,6 +1,6 @@
 import { Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { resolveLineSelection } from "./navigation.ts";
+import { formatLineRangeFragment, resolveLineSelection, selectionLineRange } from "./navigation.ts";
 import { editorDocument, parseEditorText, serializeEditorText } from "./text-format.ts";
 
 const doc = Text.of(["header", "first line", "last line", "footer"]);
@@ -27,5 +27,13 @@ describe("Editor line navigation", () => {
     const selection = resolveLineSelection(directory, { startLine: 2, endLine: 2 })!;
     expect(directory.sliceString(selection.anchor, selection.head)).toBe("gamma");
     expect(serializeEditorText(directory.toString(), format)).toBe(disk);
+  });
+
+  it("maps cursor and multi-line selections to inclusive line ranges without counting a trailing line-start boundary", () => {
+    expect(selectionLineRange(doc, doc.line(2).from + 2, doc.line(2).from + 2)).toEqual({ startLine: 2, endLine: 2 });
+    expect(selectionLineRange(doc, doc.line(2).from, doc.line(3).to)).toEqual({ startLine: 2, endLine: 3 });
+    expect(selectionLineRange(doc, doc.line(2).from, doc.line(4).from)).toEqual({ startLine: 2, endLine: 3 });
+    expect(formatLineRangeFragment({ startLine: 2, endLine: 2 })).toBe("2");
+    expect(formatLineRangeFragment({ startLine: 2, endLine: 3 })).toBe("2-3");
   });
 });
