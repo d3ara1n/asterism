@@ -4,12 +4,15 @@ import type { ObjectReader, ToolSession } from "./objects.ts";
 import type { CallResult, ToolCaller } from "./runtime-contracts.ts";
 import type { ToolModelOutput } from "./tool-result.ts";
 import type { UsageSubject } from "./usage-subjects.ts";
+import type { ResourceRef } from "./workspace.ts";
 import type { z } from "zod";
 
 export interface TopLevelToolContext<D extends Json = Json> {
   readonly object: ObjectReader;
   readonly caller: ToolCaller;
   readonly session: ToolSession;
+  /** Resources linked to the caller captured at the start of this request. */
+  readonly linked: readonly ResourceRef[];
   readonly callId: string;
   readonly signal: AbortSignal;
   readonly interactive: boolean;
