@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { builtin, textReadSchema } from "@asterism-app/builtin-api/contracts";
-import { defineCall } from "@asterism-app/sdk/contracts";
+import { defineCall, jsonSchema } from "@asterism-app/sdk/contracts";
 
 export const skillMetadataSchema = z.object({
   name: z.string().trim().min(1),
@@ -10,6 +10,7 @@ export const skillMetadataSchema = z.object({
   metadata: z.record(z.string(), z.string()).optional(),
   "allowed-tools": z.string().trim().min(1).optional(),
   "disable-model-invocation": z.boolean().optional(),
+  frontmatter: z.record(z.string(), jsonSchema).optional(),
 });
 export type SkillMetadata = z.infer<typeof skillMetadataSchema>;
 
@@ -38,7 +39,7 @@ export const SkillList = defineCall(builtin.name("skill.list"), {
   scope: "plugin",
   input: z.strictObject({ receiver: resourceRefSchema.optional() }),
   output: z.array(skillMetadataSchema.extend({
-    /** Source ID as shown in skill settings: a directory path or `<plugin>:<declaration>`; plugin is null for user and resource directories. */
+    /** Source ID: a directory path or `<plugin>:<declaration>`; plugin is null for user directories. */
     source: z.strictObject({ id: z.string(), plugin: z.string().nullable() }),
   })),
 });

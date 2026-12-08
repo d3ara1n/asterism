@@ -5,7 +5,7 @@ import { z } from "zod";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
-import { defineModule, implementResource, implementTool, implementCall, implementChannel, PluginApiError, type CallResult, type ObjectReader } from "@asterism-app/sdk/runtime";
+import { defineModule, defineResourceSkills, implementResource, implementTool, implementCall, implementChannel, PluginApiError, type CallResult, type ObjectReader } from "@asterism-app/sdk/runtime";
 import { defineResourceContext } from "@asterism-app/builtin-api/runtime";
 import { TextError, readToModel, editText, textChange, writeToModel, editToModel } from "../shared/text.ts";
 import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectorySee, DirectoryChildren, DirectoryWatch } from "./contract.ts";
@@ -84,12 +84,6 @@ export function createFilesystemModule(shell: ShellServices) {
       }
     },
     creation: directoryCreation,
-    async skills(directory) {
-      const skills = await withinDirectory(directory.path, ".agents/skills").catch(() => null);
-      if (!skills) return [];
-      const info = await stat(skills).catch(() => null);
-      return info?.isDirectory() ? [{ directory: skills }] : [];
-    },
   })],
   tools: [
     ...searchTools,
@@ -208,4 +202,11 @@ export const directoryContext = defineResourceContext(Directory, async directory
   const file = await withinDirectory(directory.path, "AGENTS.md").catch(() => null);
   const context = file && await readAgentContext(file).catch(() => null);
   return context ? [context] : [];
+});
+
+export const directorySkills = defineResourceSkills(Directory, async directory => {
+  const skills = await withinDirectory(directory.path, ".agents/skills").catch(() => null);
+  if (!skills) return [];
+  const info = await stat(skills).catch(() => null);
+  return info?.isDirectory() ? [{ directory: skills }] : [];
 });

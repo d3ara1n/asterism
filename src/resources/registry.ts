@@ -1,5 +1,5 @@
 import { fileRefSchema, jsonSchema, missingResourceContract, pluginOf, type Json, type Presentation, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type ResourceSkillContribution } from "@asterism-app/sdk/runtime";
+import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
 import type { ResourceBackend, ResourceController } from "./contract.ts";
 import { SessionError } from "../session/tree.ts";
@@ -77,9 +77,5 @@ export class ResourceRegistry {
     if (!backend) return Promise.resolve({ type: resource.kind, title: resource.title, available: false,
       error: { code: "implementation_missing", message: `The plugin providing ${resource.kind} is not installed or is disabled. Ask the user to enable it; this resource cannot be operated until then.` } });
     return backend.inspect(resource);
-  }
-
-  async skills(resource: FoldedObject): Promise<readonly ResourceSkillContribution[]> {
-    return await this.backends.get(resource.kind)?.skills?.(resource) ?? [];
   }
 }

@@ -3,7 +3,7 @@ import { definePlugin, defineAgentInstructions, implementCall } from "@asterism-
 import { builtin, CreateAgent, agentCreateSchema } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { createAgentModule } from "./agent/runtime.ts";
-import { createFilesystemModule, directoryContext } from "./filesystem/runtime.ts";
+import { createFilesystemModule, directoryContext, directorySkills } from "./filesystem/runtime.ts";
 import { CreateDirectory } from "./filesystem/contract.ts";
 import { createManualModule } from "./manual/runtime.ts";
 import { CreateManual } from "./manual/contract.ts";
@@ -52,7 +52,7 @@ export default definePlugin({ namespace: builtin,
             return { snapshot: resolveParadigmConfiguration(settings.get().paradigm), savedId: input.type === "agent.save" || input.type === "role.save" ? input.value.id : null };
           })],
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
-        providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, createNamingModule(application.userAgent), notes, questions,
+        providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
         resourceOperations, mcp, web, mesh, todo, todoCreation, room, roomCreation, schedules, messaging, ...messagingCreations, createSubagentPoolModule(application, usage, skills),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateDirectory.id, creation: CreateDirectory,

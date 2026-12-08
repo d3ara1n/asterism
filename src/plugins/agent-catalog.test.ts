@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentCatalogService, parseSkillMetadata, skillDocumentBody } from "./agent-catalog.ts";
+import { bindAgentCatalog } from "./sdk/agent-catalog.ts";
+import { RunLifecycle } from "./lifecycle.ts";
 import { packageAsset } from "./package-assets.ts";
 
 const roots: string[] = [];
@@ -20,7 +22,7 @@ function skill(source: string, directory: string, name = directory, description 
 }
 
 describe("host skill sources", () => {
-  it("parses quoted, multiline, and standard optional YAML frontmatter fields without confusing body examples", () => {
+  it("parses standard optional fields, list-form allowed-tools, and preserves open frontmatter keys", () => {
     expect(parseSkillMetadata([
       '\uFEFF---',
       'name: "code-review"',
@@ -31,6 +33,8 @@ describe("host skill sources", () => {
       'compatibility: Requires git',
       'allowed-tools: Bash(git:*) Read',
       'disable-model-invocation: true',
+      'globs:',
+      '  - "src/**/*.ts"',
       'metadata:',
       '  owner: someone',
       '  revision: 2',
@@ -45,9 +49,30 @@ describe("host skill sources", () => {
       "allowed-tools": "Bash(git:*) Read",
       "disable-model-invocation": true,
       metadata: { owner: "someone", revision: "2", internal: "false" },
+      frontmatter: {
+        name: "code-review",
+        description: "Review changes: correctness and tests.",
+        license: "Apache-2.0",
+        compatibility: "Requires git",
+        "allowed-tools": "Bash(git:*) Read",
+        "disable-model-invocation": true,
+        globs: ["src/**/*.ts"],
+        metadata: { owner: "someone", revision: 2, internal: false },
+      },
+    });
+    expect(parseSkillMetadata("---\nname: list-tools\ndescription: test\nallowed-tools:\n  - Read\n  - Grep\n---")).toEqual({
+      name: "list-tools",
+      description: "test",
+      "allowed-tools": "Read Grep",
+      frontmatter: { name: "list-tools", description: "test", "allowed-tools": ["Read", "Grep"] },
     });
     expect(parseSkillMetadata("---\nname: minimal\ndescription: test\nlicense: ''\nmetadata: {}\ndisable-model-invocation: false\n---"))
-      .toEqual({ name: "minimal", description: "test", "disable-model-invocation": false });
+      .toEqual({
+        name: "minimal",
+        description: "test",
+        "disable-model-invocation": false,
+        frontmatter: { name: "minimal", description: "test", license: "", metadata: {}, "disable-model-invocation": false },
+      });
     for (const text of [
       "---\nname: a\nname: b\ndescription: test\n---",
       "---\nname: [a]\ndescription: test\n---",
@@ -56,7 +81,7 @@ describe("host skill sources", () => {
       "---\nname: a\ndescription: test",
       "---\nname: a\ndescription: test\ndisable-model-invocation: 'true'\n---",
       "---\nname: a\ndescription: test\nlicense: 123\n---",
-      "---\nname: a\ndescription: test\nallowed-tools:\n  - Read\n---",
+      "---\nname: a\ndescription: test\nallowed-tools:\n  - 123\n---",
       "---\nname: a\ndescription: test\nmetadata: [a]\n---",
       "---\nname: a\ndescription: test\nmetadata:\n  nested:\n    a: 1\n---",
     ]) expect(() => parseSkillMetadata(text)).toThrow();
@@ -116,65 +141,177 @@ describe("host skill sources", () => {
     expect((await catalog.refresh(signal))[0]!.issues).toEqual([{ file: join(source, "escape", "SKILL.md"), message: "The file's symbolic link resolves outside the selected skill package." }]);
   });
 
-  it("supports virtual plugin and resource skill providers alongside host directoryProvider helpers", async () => {
+  it("supports virtual plugin providers with reactive subscribe, directoryProvider helpers, and peer resource skill providers", async () => {
     const { source, catalog } = setup();
     skill(source, "disk-guide", "disk-guide", "On disk");
     const dirProvider = catalog.directoryProvider(source);
-    expect((await dirProvider.list(signal)).skills.map(item => item.name)).toEqual(["disk-guide"]);
-    expect(await dirProvider.read("disk-guide", "SKILL.md", signal)).toContain("Instructions");
-    expect(catalog.parseSkillMetadata("---\nname: parsed\ndescription: Parsed\n---\nBody")).toEqual({ name: "parsed", description: "Parsed" });
+    const dirEntry = (await dirProvider.list(signal)).skills[0]!;
+    expect(dirEntry.name).toBe("disk-guide");
+    expect(await dirProvider.read({ ...dirEntry, source: { id: source, plugin: null, directory: source } }, "SKILL.md", signal)).toContain("Instructions");
+    expect(catalog.parseSkillMetadata("---\nname: parsed\ndescription: Parsed\ncustom: true\n---\nBody")).toEqual({
+      name: "parsed", description: "Parsed", frontmatter: { name: "parsed", description: "Parsed", custom: true },
+    });
     expect(catalog.skillDocumentBody("---\nname: parsed\ndescription: Parsed\n---\nBody")).toBe("Body");
 
-    // Virtual plugin provider (async, no backing directory).
+    // Virtual plugin provider with reactive single-source invalidation (subscribe).
+    let dynamicVersion = 1;
+    let notifyChange!: () => void;
+    let unsubscribed = false;
+    let notifications = 0;
+    catalog.subscribe(() => { notifications++; });
     catalog.register("example.virtual", { path: value => value }, [{
       id: "memory",
       provider: {
         async list() {
           return {
             skills: [
-              { name: "virtual-guide", description: "From memory", "disable-model-invocation": true },
+              { name: "virtual-guide", description: `From memory v${dynamicVersion}`, "disable-model-invocation": true, frontmatter: { tag: `v${dynamicVersion}` } },
               { name: "dup", description: "First" },
               { name: "dup", description: "Second" },
             ],
           };
         },
-        read(name, path) { return `plugin:${name}:${path}`; },
+        read(entry, path) { return `plugin:${entry.name}:${path}`; },
+        subscribe(notify) {
+          notifyChange = notify;
+          return () => { unsubscribed = true; };
+        },
       },
     }], []);
     const refreshed = await catalog.refresh(signal);
     const virtualSource = refreshed.find(item => item.id === "example.virtual:memory")!;
     expect(virtualSource.directory).toBeUndefined();
     expect(virtualSource.skills).toHaveLength(1);
-    expect(virtualSource.skills[0]).toMatchObject({ name: "virtual-guide", "disable-model-invocation": true });
-    expect(virtualSource.skills[0]!.directory).toBeUndefined();
+    expect(virtualSource.skills[0]).toMatchObject({ name: "virtual-guide", description: "From memory v1", "disable-model-invocation": true, frontmatter: { tag: "v1" } });
     expect(virtualSource.issues).toHaveLength(2);
     expect(await catalog.read(virtualSource.skills[0]!, "SKILL.md", signal)).toBe("plugin:virtual-guide:SKILL.md");
-    expect(await catalog.read(virtualSource.skills[0]!, "references/extra.md", signal)).toBe("plugin:virtual-guide:references/extra.md");
     await expect(catalog.read(virtualSource.skills[0]!, "../escape.md", signal)).rejects.toMatchObject({ reason: "outside_skill" });
 
-    // Dynamic resource-contributed virtual provider (live state, routed per resource instance).
+    // Triggering subscribe refreshes only the dynamic source and notifies listeners.
+    const notified = new Promise<void>(resolve => {
+      const stop = catalog.subscribe(() => { stop(); resolve(); });
+    });
+    const beforeNotify = notifications;
+    dynamicVersion = 2;
+    notifyChange();
+    await notified;
+    expect(notifications).toBe(beforeNotify + 1);
+    expect(catalog.skills().find(item => item.id === "example.virtual:memory")?.skills[0]?.description).toBe("From memory v2");
+    catalog.remove("example.virtual");
+    expect(unsubscribed).toBe(true);
+
+    // Peer resource skill providers: multiple plugins extend the same resource kind with live and cached policies.
     const refA = { sessionId: "s1", id: "res-a", kind: "example/bundle" };
     const refB = { sessionId: "s1", id: "res-b", kind: "example/bundle" };
     let version = 1;
+    let cachedListCalls = 0;
     let present = new Set(["res-a", "res-b"]);
-    catalog.bindResources(async refs => refs.filter(ref => present.has(ref.id)).map(resource => ({
-      resource,
-      contribution: {
+    catalog.bindResources(refs => refs.filter(ref => present.has(ref.id)).map(ref => ({ ref, title: ref.id, data: { id: ref.id } })));
+    catalog.register("plugin.live", { path: value => value }, [], [], [{
+      id: "bundle-live",
+      kind: "example/bundle",
+      resolve: snapshot => [{
         provider: {
-          list: () => ({ skills: [{ name: "bundle-skill", description: `${resource.id}-v${version}` }] }),
-          read: (name, path) => `${resource.id}:v${version}:${name}:${path}`,
+          list: () => ({ skills: [{ name: "bundle-skill", description: `${snapshot.ref.id}-v${version}` }] }),
+          read: (entry, path) => `${snapshot.ref.id}:v${version}:${entry.name}:${path}`,
         },
-      },
-    })));
-    const [srcA, srcB] = await catalog.forResources([refA, refB], signal);
-    expect(srcA!.directory).toBeUndefined();
-    expect(srcA!.skills[0]!.description).toBe("res-a-v1");
-    expect(await catalog.read(srcA!.skills[0]!, "SKILL.md", signal)).toBe("res-a:v1:bundle-skill:SKILL.md");
-    expect(await catalog.read(srcB!.skills[0]!, "SKILL.md", signal)).toBe("res-b:v1:bundle-skill:SKILL.md");
+      }],
+    }]);
+    catalog.register("plugin.cached", { path: value => value }, [], [], [{
+      id: "bundle-cached",
+      kind: "example/bundle",
+      resolve: snapshot => [{
+        cache: "until-refresh",
+        provider: {
+          list: () => {
+            cachedListCalls++;
+            return { skills: [{ name: "cached-skill", description: `${snapshot.ref.id}-cached-v${version}` }] };
+          },
+          read: (entry, path) => `cached:${snapshot.ref.id}:${entry.name}:${path}`,
+        },
+      }],
+    }]);
+
+    const firstResources = await catalog.forResources([refA, refB], signal);
+    const liveA = firstResources.find(item => item.plugin === "plugin.live" && item.resource?.id === "res-a")!;
+    const liveB = firstResources.find(item => item.plugin === "plugin.live" && item.resource?.id === "res-b")!;
+    const cachedA = firstResources.find(item => item.plugin === "plugin.cached" && item.resource?.id === "res-a")!;
+    expect(liveA.skills[0]!.description).toBe("res-a-v1");
+    expect(cachedA.skills[0]!.description).toBe("res-a-cached-v1");
+    expect(await catalog.read(liveA.skills[0]!, "SKILL.md", signal)).toBe("res-a:v1:bundle-skill:SKILL.md");
+    expect(await catalog.read(liveB.skills[0]!, "SKILL.md", signal)).toBe("res-b:v1:bundle-skill:SKILL.md");
+    expect(await catalog.read(cachedA.skills[0]!, "SKILL.md", signal)).toBe("cached:res-a:cached-skill:SKILL.md");
+
+    // Live provider sees v2 immediately; cached provider stays at v1 without re-listing until refresh.
+    const callsAfterFirst = cachedListCalls;
     version = 2;
-    expect((await catalog.forResources([refA], signal))[0]!.skills[0]!.description).toBe("res-a-v2");
-    expect(await catalog.read(srcA!.skills[0]!, "SKILL.md", signal)).toBe("res-a:v2:bundle-skill:SKILL.md");
+    const secondA = await catalog.forResources([refA], signal);
+    expect(secondA.find(item => item.plugin === "plugin.live")!.skills[0]!.description).toBe("res-a-v2");
+    expect(secondA.find(item => item.plugin === "plugin.cached")!.skills[0]!.description).toBe("res-a-cached-v1");
+    expect(cachedListCalls).toBe(callsAfterFirst);
+    await catalog.refresh(signal);
+    expect((await catalog.forResources([refA], signal)).find(item => item.plugin === "plugin.cached")!.skills[0]!.description).toBe("res-a-cached-v2");
+
     present = new Set(["res-b"]);
-    await expect(catalog.read(srcA!.skills[0]!, "SKILL.md", signal)).rejects.toMatchObject({ reason: "skill_not_found" });
+    await expect(catalog.read(liveA.skills[0]!, "SKILL.md", signal)).rejects.toMatchObject({ reason: "skill_not_found" });
+  });
+
+  it("preserves prior snapshots during async refreshes, ignores stale concurrent refreshes, and isolates resource errors", async () => {
+    const { source, catalog } = setup();
+    skill(source, "disk", "disk", "Disk skill");
+    let resolvePending!: (value: { skills: { name: string; description: string }[] }) => void;
+    let call = 0;
+    catalog.register("example.async", { path: value => value }, [{
+      id: "slow",
+      provider: {
+        list() {
+          call++;
+          if (call === 1) return Promise.resolve({ skills: [{ name: "v1", description: "First" }] });
+          if (call === 2) return new Promise(resolve => { resolvePending = resolve; });
+          return Promise.resolve({ skills: [{ name: "v3", description: "Newest" }] });
+        },
+        read: entry => entry.name,
+      },
+    }], []);
+
+    await catalog.refresh(signal);
+    expect(catalog.skills().flatMap(item => item.skills.map(s => s.name))).toEqual(["disk", "v1"]);
+
+    // Starting a second slow async refresh keeps the existing complete snapshot intact until it settles.
+    const slowRefresh = catalog.refresh(signal);
+    expect(catalog.skills().flatMap(item => item.skills.map(s => s.name))).toEqual(["disk", "v1"]);
+
+    // A newer refresh finishing first wins over the earlier slow refresh resolving later.
+    await catalog.refresh(signal);
+    expect(catalog.skills().flatMap(item => item.skills.map(s => s.name))).toEqual(["disk", "v3"]);
+    resolvePending({ skills: [{ name: "v2-stale", description: "Stale" }] });
+    await slowRefresh;
+    expect(catalog.skills().flatMap(item => item.skills.map(s => s.name))).toEqual(["disk", "v3"]);
+
+    // Bound plugin views reuse the same cloned snapshot reference until the host catalog refreshes.
+    const runs = new RunLifecycle(() => {}).group("call");
+    const bound = bindAgentCatalog(catalog, runs, () => {});
+    const firstView = bound.skills();
+    expect(bound.skills()).toBe(firstView);
+    const refreshedView = await bound.refresh(signal);
+    expect(refreshedView).not.toBe(firstView);
+    expect(bound.skills()).toBe(refreshedView);
+
+    // Per-provider resource errors become issues without dropping skills from healthy providers.
+    const okRef = { sessionId: "s1", id: "ok", kind: "example/dir" };
+    catalog.bindResources(refs => refs.map(ref => ({ ref, title: ref.id, data: {} })));
+    catalog.register("plugin.broken", { path: value => value }, [], [], [{
+      id: "broken",
+      kind: "example/dir",
+      resolve: () => { throw new Error("Resource unreadable"); },
+    }]);
+    catalog.register("plugin.healthy", { path: value => value }, [], [], [{
+      id: "healthy",
+      kind: "example/dir",
+      resolve: () => [{ provider: { list: () => ({ skills: [{ name: "ok-skill", description: "Healthy" }] }), read: () => "ok" } }],
+    }]);
+    const resourceSources = await catalog.forResources([okRef], signal);
+    expect(resourceSources.find(item => item.plugin === "plugin.broken")!.issues).toEqual([{ file: "plugin.broken:broken:ok", message: "Resource unreadable" }]);
+    expect(resourceSources.find(item => item.plugin === "plugin.healthy")!.skills.map(s => s.name)).toEqual(["ok-skill"]);
   });
 });

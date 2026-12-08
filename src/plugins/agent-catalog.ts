@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseDocument } from "yaml";
+import type { Json } from "@asterism-app/sdk/contracts";
 import {
   PluginApiError,
   type AgentCatalog,
@@ -18,8 +19,11 @@ import {
   type AgentSkillProvider,
   type AgentSkillSource,
   type AgentSource,
+  type ObjectReader,
   type ResourceRef,
   type ResourceSkillContribution,
+  type ResourceSkillDeclaration,
+  type ResourceSnapshot,
 } from "@asterism-app/sdk/runtime";
 
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -56,6 +60,32 @@ function validateText(value: unknown): string {
   if (Buffer.byteLength(value, "utf8") > MAX_TEXT_BYTES) return failure("file_too_large", "The target exceeds the 8 MiB text file limit.");
   return value;
 }
+
+function toJsonValue(value: unknown): Json | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value === "boolean" || typeof value === "string") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? String(value) : value.toISOString();
+  if (Array.isArray(value)) return value.map(item => toJsonValue(item) ?? null);
+  if (typeof value === "object") {
+    const out: Record<string, Json> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const converted = toJsonValue(item);
+      if (converted !== undefined) out[key] = converted;
+    }
+    return out;
+  }
+  return String(value);
+}
+function toJsonRecord(value: Record<string, unknown>): Record<string, Json> {
+  const out: Record<string, Json> = {};
+  for (const [key, item] of Object.entries(value)) {
+    const converted = toJsonValue(item);
+    if (converted !== undefined) out[key] = converted;
+  }
+  return out;
+}
+
 type SkillFrontmatter = Omit<AgentSkillEntry, "directory">;
 function optionalString(record: Record<string, unknown>, field: string): string | undefined {
   const value = record[field];
@@ -63,6 +93,24 @@ function optionalString(record: Record<string, unknown>, field: string): string 
   if (typeof value !== "string") return failure("invalid_skill", `Skill frontmatter field "${field}" must be a string.`);
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
+}
+function optionalAllowedTools(record: Record<string, unknown>): string | undefined {
+  const value = record["allowed-tools"];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : undefined;
+  }
+  if (Array.isArray(value)) {
+    const parts: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string" || !item.trim())
+        return failure("invalid_skill", 'Skill frontmatter field "allowed-tools" must be a string or an array of non-empty strings.');
+      parts.push(item.trim());
+    }
+    return parts.length ? parts.join(" ") : undefined;
+  }
+  return failure("invalid_skill", 'Skill frontmatter field "allowed-tools" must be a string or an array of non-empty strings.');
 }
 function optionalBoolean(record: Record<string, unknown>, field: string): boolean | undefined {
   const value = record[field];
@@ -83,6 +131,27 @@ function optionalMetadata(record: Record<string, unknown>): Record<string, strin
   }
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
+function optionalFrontmatter(record: Record<string, unknown>): Record<string, Json> | undefined {
+  const value = record.frontmatter;
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value))
+    return failure("invalid_skill", 'Skill field "frontmatter" must be a JSON object.');
+  const out = toJsonRecord(value as Record<string, unknown>);
+  return Object.keys(out).length ? out : undefined;
+}
+function assignOptionalFields(record: Record<string, unknown>, target: SkillFrontmatter): void {
+  const license = optionalString(record, "license");
+  if (license !== undefined) target.license = license;
+  const compatibility = optionalString(record, "compatibility");
+  if (compatibility !== undefined) target.compatibility = compatibility;
+  const metadata = optionalMetadata(record);
+  if (metadata !== undefined) target.metadata = metadata;
+  const allowedTools = optionalAllowedTools(record);
+  if (allowedTools !== undefined) target["allowed-tools"] = allowedTools;
+  const disableModelInvocation = optionalBoolean(record, "disable-model-invocation");
+  if (disableModelInvocation !== undefined) target["disable-model-invocation"] = disableModelInvocation;
+}
+
 const frontmatterPattern = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m;
 export function parseSkillMetadata(text: string): SkillFrontmatter {
   const frontmatter = frontmatterPattern.exec(text);
@@ -96,16 +165,9 @@ export function parseSkillMetadata(text: string): SkillFrontmatter {
   if (typeof record.name !== "string" || !record.name.trim() || typeof record.description !== "string" || !record.description.trim())
     return failure("invalid_skill", "Skill frontmatter requires non-empty string fields: name and description.");
   const result: SkillFrontmatter = { name: record.name.trim(), description: record.description.trim() };
-  const license = optionalString(record, "license");
-  if (license !== undefined) result.license = license;
-  const compatibility = optionalString(record, "compatibility");
-  if (compatibility !== undefined) result.compatibility = compatibility;
-  const metadata = optionalMetadata(record);
-  if (metadata !== undefined) result.metadata = metadata;
-  const allowedTools = optionalString(record, "allowed-tools");
-  if (allowedTools !== undefined) result["allowed-tools"] = allowedTools;
-  const disableModelInvocation = optionalBoolean(record, "disable-model-invocation");
-  if (disableModelInvocation !== undefined) result["disable-model-invocation"] = disableModelInvocation;
+  assignOptionalFields(record, result);
+  const raw = toJsonRecord(record);
+  if (Object.keys(raw).length) result.frontmatter = raw;
   return result;
 }
 function scanDirectory(directory: string, signal: AbortSignal): AgentSkillListing {
@@ -141,16 +203,9 @@ function normalizeEntry(entry: AgentSkillEntry): AgentSkillEntry {
   const result: AgentSkillEntry = { name: record.name.trim(), description: record.description.trim() };
   const directory = optionalString(record, "directory");
   if (directory !== undefined) result.directory = directory;
-  const license = optionalString(record, "license");
-  if (license !== undefined) result.license = license;
-  const compatibility = optionalString(record, "compatibility");
-  if (compatibility !== undefined) result.compatibility = compatibility;
-  const metadata = optionalMetadata(record);
-  if (metadata !== undefined) result.metadata = metadata;
-  const allowedTools = optionalString(record, "allowed-tools");
-  if (allowedTools !== undefined) result["allowed-tools"] = allowedTools;
-  const disableModelInvocation = optionalBoolean(record, "disable-model-invocation");
-  if (disableModelInvocation !== undefined) result["disable-model-invocation"] = disableModelInvocation;
+  assignOptionalFields(record, result);
+  const frontmatter = optionalFrontmatter(record);
+  if (frontmatter !== undefined) result.frontmatter = frontmatter;
   return result;
 }
 function finalizeSource(source: AgentSource, listing: AgentSkillListing): AgentSkillSource {
@@ -185,14 +240,24 @@ function finalizeSource(source: AgentSource, listing: AgentSkillListing): AgentS
 
 /** Canonical filesystem-backed skill provider with frontmatter parsing and symlink containment. */
 export function createDirectorySkillProvider(directory: string): AgentSkillProvider {
+  let known: Map<string, string> | null = null;
+  const index = (listing: AgentSkillListing) => {
+    const finalized = finalizeSource({ id: directory, plugin: null, directory }, listing);
+    known = new Map(finalized.skills.flatMap(skill => skill.directory ? [[skill.name, skill.directory] as const] : []));
+  };
   return {
-    list: signal => scanDirectory(directory, signal),
-    async read(name, path, signal) {
+    list(signal) {
+      const listing = scanDirectory(directory, signal);
+      index(listing);
+      return listing;
+    },
+    async read(skill, path, signal) {
       signal.throwIfAborted();
-      const listing = finalizeSource({ id: directory, plugin: null, directory }, scanDirectory(directory, signal));
-      const skill = listing.skills.find(item => item.name === name);
-      if (!skill?.directory) return failure("skill_not_found", `Skill "${name}" is absent from directory "${directory}".`);
-      return decode(await readFile(skillFile(skill.directory, path), { signal }));
+      if (skill.directory) return decode(await readFile(skillFile(skill.directory, path), { signal }));
+      if (known === null) index(scanDirectory(directory, signal));
+      const skillDir = known!.get(skill.name);
+      if (!skillDir) return failure("skill_not_found", `Skill "${skill.name}" is absent from directory "${directory}".`);
+      return decode(await readFile(skillFile(skillDir, path), { signal }));
     },
   };
 }
@@ -207,60 +272,92 @@ export function skillDocumentBody(text: string): string {
 /** Skill directory of the current OS user. */
 export const userSkillDirectory = () => join(homedir(), ".agents", "skills");
 
-export type ResourceSkillResolver = (
-  resources: readonly ResourceRef[],
-  signal: AbortSignal,
-) => Promise<readonly { resource: ResourceRef; contribution: ResourceSkillContribution }[]>;
+export type ResourceSnapshotResolver = (resources: readonly ResourceRef[]) => readonly ResourceSnapshot[];
 
 interface RegisteredSource {
   readonly source: AgentSource;
   readonly provider: AgentSkillProvider;
-  readonly filesystem: boolean;
+  unsubscribe?: () => void;
+  pending?: AbortController;
 }
 
-function resourceSourceId(resource: ResourceRef, contribution: ResourceSkillContribution): string {
-  if ("directory" in contribution) return contribution.id ? `${resource.id}:${contribution.id}` : contribution.directory;
-  return contribution.id ? `${resource.id}:${contribution.id}` : resource.id;
+interface RegisteredResourceSkill {
+  readonly id: string;
+  readonly plugin: string;
+  readonly kind: string;
+  readonly resolve: ResourceSkillDeclaration["resolve"];
+  readonly reader: (snapshot: ResourceSnapshot) => ObjectReader;
+}
+
+interface CachedResourceProvider {
+  readonly plugin: string;
+  readonly provider: AgentSkillProvider;
+  readonly source: AgentSkillSource;
+}
+
+function resourceSourceId(declarationId: string, resource: ResourceRef, contribution: ResourceSkillContribution): string {
+  if (contribution.id) return `${declarationId}:${resource.id}:${contribution.id}`;
+  if ("directory" in contribution) return contribution.directory;
+  return `${declarationId}:${resource.id}`;
+}
+
+function providerCacheKey(declarationId: string, resource: ResourceRef, sourceId: string): string {
+  return `${declarationId}\u0000${resource.sessionId}\u0000${resource.id}\u0000${sourceId}`;
 }
 
 /** Host collection preserves all sources; priority and prompt projection belong to consumers. */
 export class AgentCatalogService implements AgentCatalog {
   private sources = new Map<string, RegisteredSource>();
+  private sourceVersions = new Map<string, number>();
+  private resourceProviders = new Map<string, RegisteredResourceSkill>();
   private blocks = new Map<string, AgentInstruction>();
   private snapshots: AgentSkillSource[] = [];
+  private snapshotMap = new Map<string, AgentSkillSource>();
+  private refreshVersion = 0;
   private resourceDirectoryCache = new Map<string, AgentSkillSource>();
-  private resourceResolver?: ResourceSkillResolver;
+  private resourceProviderCache = new Map<string, CachedResourceProvider>();
+  private snapshotResolver?: ResourceSnapshotResolver;
   private listeners = new Set<() => void>();
   constructor(userDirectories: readonly string[]) {
     for (const directory of userDirectories) {
       this.sources.set(directory, {
         source: { id: directory, plugin: null, directory },
         provider: createDirectorySkillProvider(directory),
-        filesystem: true,
       });
     }
   }
-  bindResources(resolver: ResourceSkillResolver) {
-    this.resourceResolver = resolver;
+  bindResources(resolver: ResourceSnapshotResolver) {
+    this.snapshotResolver = resolver;
   }
-  register(plugin: string, assets: { path(value: string): string }, skills: readonly AgentSkillDeclaration[], instructions: readonly AgentInstructionDeclaration[]) {
+  register(
+    plugin: string,
+    assets: { path(value: string): string },
+    skills: readonly AgentSkillDeclaration[],
+    instructions: readonly AgentInstructionDeclaration[],
+    resourceSkills: readonly ResourceSkillDeclaration[] = [],
+    reader: (snapshot: ResourceSnapshot) => ObjectReader = () => {
+      throw new PluginApiError("unavailable", "Object reader is unavailable outside a session runtime.");
+    },
+  ) {
     for (const declaration of skills) {
       const id = `${plugin}:${declaration.id}`;
       if (!declaration.id.trim() || this.sources.has(id)) throw new PluginApiError("conflict", `Duplicate or empty skill source: ${id}`);
-      if ("path" in declaration) {
-        const directory = assets.path(declaration.path);
-        this.sources.set(id, {
-          source: { id, plugin, directory },
-          provider: createDirectorySkillProvider(directory),
-          filesystem: true,
-        });
-      } else {
-        this.sources.set(id, {
-          source: { id, plugin },
-          provider: declaration.provider,
-          filesystem: false,
-        });
+      const entry: RegisteredSource = "path" in declaration
+        ? (() => {
+            const directory = assets.path(declaration.path);
+            return { source: { id, plugin, directory }, provider: createDirectorySkillProvider(directory) };
+          })()
+        : { source: { id, plugin }, provider: declaration.provider };
+      this.sources.set(id, entry);
+      if (entry.provider.subscribe) {
+        entry.unsubscribe = entry.provider.subscribe(() => { void this.refreshSource(id); });
       }
+    }
+    for (const declaration of resourceSkills) {
+      const id = `${plugin}:${declaration.id}`;
+      if (!declaration.id.trim() || this.resourceProviders.has(id))
+        throw new PluginApiError("conflict", `Duplicate or empty resource skill provider: ${id}`);
+      this.resourceProviders.set(id, { id, plugin, kind: declaration.kind, resolve: declaration.resolve, reader });
     }
     for (const declaration of instructions) {
       const id = `${plugin}:${declaration.id}`;
@@ -269,38 +366,101 @@ export class AgentCatalogService implements AgentCatalog {
     }
   }
   remove(plugin: string) {
-    for (const [id, entry] of this.sources) if (entry.source.plugin === plugin) this.sources.delete(id);
+    for (const [id, entry] of this.sources) {
+      if (entry.source.plugin !== plugin) continue;
+      entry.pending?.abort();
+      try { entry.unsubscribe?.(); } catch { /* cleanup failure does not block removal */ }
+      this.sources.delete(id);
+      this.sourceVersions.delete(id);
+      this.snapshotMap.delete(id);
+    }
+    for (const [id, provider] of this.resourceProviders) {
+      if (provider.plugin === plugin) this.resourceProviders.delete(id);
+    }
+    for (const [key, cached] of this.resourceProviderCache) {
+      if (cached.plugin === plugin) this.resourceProviderCache.delete(key);
+    }
     for (const [id, block] of this.blocks) if (block.plugin === plugin) this.blocks.delete(id);
-    this.snapshots = this.snapshots.filter(source => source.plugin !== plugin);
+    this.rebuildSnapshots();
   }
   skills(): AgentSkillSource[] { return this.snapshots; }
   async forResources(resources: readonly ResourceRef[], signal: AbortSignal = new AbortController().signal): Promise<AgentSkillSource[]> {
     signal.throwIfAborted();
-    if (!resources.length || !this.resourceResolver) return [];
-    const entries = await this.resourceResolver(resources, signal);
+    if (!resources.length || !this.snapshotResolver || !this.resourceProviders.size) return [];
+    const snapshots = this.snapshotResolver(resources);
+    if (!snapshots.length) return [];
+    const tasks: Promise<AgentSkillSource[]>[] = [];
+    for (const snapshot of snapshots) {
+      for (const declaration of this.resourceProviders.values()) {
+        if (declaration.kind !== snapshot.ref.kind) continue;
+        tasks.push(this.resolveResourceDeclaration(declaration, snapshot, signal));
+      }
+    }
+    const results = await Promise.all(tasks);
     signal.throwIfAborted();
-    const sources: AgentSkillSource[] = [];
-    for (const { resource, contribution } of entries) {
+    return results.flat();
+  }
+  private async resolveResourceDeclaration(
+    declaration: RegisteredResourceSkill,
+    snapshot: ResourceSnapshot,
+    signal: AbortSignal,
+  ): Promise<AgentSkillSource[]> {
+    signal.throwIfAborted();
+    let contributions: readonly ResourceSkillContribution[];
+    try {
+      contributions = await declaration.resolve(snapshot, {
+        get object() { return declaration.reader(snapshot); },
+        signal,
+      });
       signal.throwIfAborted();
-      const id = resourceSourceId(resource, contribution);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const id = `${declaration.id}:${snapshot.ref.id}`;
+      const source: AgentSource = { id, plugin: declaration.plugin, resource: { ...snapshot.ref } };
+      return [{ ...source, skills: [], issues: [{ file: id, message: error instanceof Error ? error.message : String(error) }] }];
+    }
+    const seen = new Set<string>();
+    const sources: AgentSkillSource[] = [];
+    for (const contribution of contributions) {
+      signal.throwIfAborted();
+      const id = resourceSourceId(declaration.id, snapshot.ref, contribution);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const cache = contribution.cache ?? ("directory" in contribution ? "until-refresh" : "live");
       if ("directory" in contribution) {
-        let cached = this.resourceDirectoryCache.get(contribution.directory);
-        if (!cached) {
-          cached = finalizeSource({ id: contribution.directory, plugin: null, directory: contribution.directory }, scanDirectory(contribution.directory, signal));
-          this.resourceDirectoryCache.set(contribution.directory, cached);
+        const stamped: AgentSource = { id, plugin: declaration.plugin, directory: contribution.directory, resource: { ...snapshot.ref } };
+        if (cache === "until-refresh") {
+          let cached = this.resourceDirectoryCache.get(contribution.directory);
+          if (!cached) {
+            cached = finalizeSource({ id: contribution.directory, plugin: null, directory: contribution.directory }, scanDirectory(contribution.directory, signal));
+            this.resourceDirectoryCache.set(contribution.directory, cached);
+          }
+          sources.push({
+            ...stamped,
+            skills: cached.skills.map(skill => ({ ...skill, source: { ...stamped } })),
+            issues: cached.issues.map(issue => ({ ...issue })),
+          });
+        } else {
+          sources.push(finalizeSource(stamped, scanDirectory(contribution.directory, signal)));
         }
-        const stamped: AgentSource = { id, plugin: null, directory: cached.directory, resource: { ...resource } };
-        sources.push({
-          ...stamped,
-          skills: cached.skills.map(skill => ({ ...skill, source: { ...stamped } })),
-          issues: cached.issues.map(issue => ({ ...issue })),
-        });
       } else {
-        const source: AgentSource = { id, plugin: null, resource: { ...resource } };
+        const key = providerCacheKey(declaration.id, snapshot.ref, id);
+        if (cache === "until-refresh") {
+          const cached = this.resourceProviderCache.get(key);
+          if (cached) {
+            sources.push(cached.source);
+            continue;
+          }
+        }
+        const source: AgentSource = { id, plugin: declaration.plugin, resource: { ...snapshot.ref } };
         try {
           const listing = await contribution.provider.list(signal);
           signal.throwIfAborted();
-          sources.push(finalizeSource(source, listing));
+          const finalized = finalizeSource(source, listing);
+          if (cache === "until-refresh") {
+            this.resourceProviderCache.set(key, { plugin: declaration.plugin, provider: contribution.provider, source: finalized });
+          }
+          sources.push(finalized);
         } catch (error) {
           if (signal.aborted) throw error;
           sources.push({ ...source, skills: [], issues: [{ file: id, message: error instanceof Error ? error.message : String(error) }] });
@@ -310,47 +470,110 @@ export class AgentCatalogService implements AgentCatalog {
     return sources;
   }
   instructions(): AgentInstruction[] { return [...this.blocks.values()]; }
+  private rebuildSnapshots() {
+    const next: AgentSkillSource[] = [];
+    for (const id of this.sources.keys()) {
+      const snapshot = this.snapshotMap.get(id);
+      if (snapshot) next.push(snapshot);
+    }
+    this.snapshots = next;
+  }
+  private listSource(entry: RegisteredSource, signal: AbortSignal): AgentSkillSource | Promise<AgentSkillSource> {
+    try {
+      const outcome = entry.provider.list(signal);
+      if (outcome instanceof Promise) {
+        return outcome.then(
+          listing => finalizeSource(entry.source, listing),
+          error => {
+            if (signal.aborted) throw error;
+            return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
+          },
+        );
+      }
+      return finalizeSource(entry.source, outcome);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
+    }
+  }
+  private async refreshSource(id: string): Promise<void> {
+    const entry = this.sources.get(id);
+    if (!entry) return;
+    entry.pending?.abort();
+    const controller = new AbortController();
+    entry.pending = controller;
+    const version = ++this.refreshVersion;
+    this.sourceVersions.set(id, version);
+    try {
+      const snapshot = await this.listSource(entry, controller.signal);
+      if (controller.signal.aborted || this.sources.get(id) !== entry || this.sourceVersions.get(id) !== version) return;
+      this.snapshotMap.set(id, snapshot);
+      this.rebuildSnapshots();
+      for (const listener of this.listeners) listener();
+    } catch {
+      /* abort or superseded refresh */
+    } finally {
+      if (entry.pending === controller) entry.pending = undefined;
+    }
+  }
   refresh(signal: AbortSignal): Promise<AgentSkillSource[]> {
     signal.throwIfAborted();
+    const version = ++this.refreshVersion;
     this.resourceDirectoryCache.clear();
-    const entries = [...this.sources.values()];
-    const resolved: (AgentSkillSource | Promise<AgentSkillSource>)[] = [];
+    this.resourceProviderCache.clear();
+    const entries = [...this.sources.entries()];
+    for (const [id, entry] of entries) {
+      entry.pending?.abort();
+      entry.pending = undefined;
+      this.sourceVersions.set(id, version);
+    }
+    const resolved: { id: string; outcome: AgentSkillSource | Promise<AgentSkillSource> }[] = [];
     let asyncPending = false;
-    for (const entry of entries) {
+    for (const [id, entry] of entries) {
       signal.throwIfAborted();
-      try {
-        const outcome = entry.provider.list(signal);
-        if (outcome instanceof Promise) {
-          asyncPending = true;
-          resolved.push(outcome.then(
-            listing => finalizeSource(entry.source, listing),
-            error => {
-              if (signal.aborted) throw error;
-              return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
-            },
-          ));
-        } else {
-          resolved.push(finalizeSource(entry.source, outcome));
-        }
-      } catch (error) {
-        if (signal.aborted) throw error;
-        resolved.push({ ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] });
-      }
+      const outcome = this.listSource(entry, signal);
+      if (outcome instanceof Promise) asyncPending = true;
+      resolved.push({ id, outcome });
     }
     if (!asyncPending) {
-      const snapshots = resolved as AgentSkillSource[];
       signal.throwIfAborted();
-      this.snapshots = snapshots;
-      for (const listener of this.listeners) listener();
+      let updated = false;
+      for (const { id, outcome } of resolved) {
+        if (this.sources.has(id) && this.sourceVersions.get(id) === version) {
+          this.snapshotMap.set(id, outcome as AgentSkillSource);
+          updated = true;
+        }
+      }
+      if (updated || entries.length === 0) {
+        this.rebuildSnapshots();
+        for (const listener of this.listeners) listener();
+      }
       return Promise.resolve(this.snapshots);
     }
-    // Publish synchronous sources immediately while awaiting async providers.
-    const immediate = resolved.filter((item): item is AgentSkillSource => !(item instanceof Promise));
-    if (immediate.length) this.snapshots = immediate;
-    return Promise.all(resolved).then(snapshots => {
+    // Seed synchronous sources only before any initial snapshot exists; preserve existing full snapshots across later refreshes.
+    if (this.snapshots.length === 0) {
+      let seeded = false;
+      for (const { id, outcome } of resolved) {
+        if (!(outcome instanceof Promise) && this.sources.has(id) && this.sourceVersions.get(id) === version) {
+          this.snapshotMap.set(id, outcome);
+          seeded = true;
+        }
+      }
+      if (seeded) this.rebuildSnapshots();
+    }
+    return Promise.all(resolved.map(async ({ id, outcome }) => ({ id, snapshot: await outcome }))).then(items => {
       signal.throwIfAborted();
-      this.snapshots = snapshots;
-      for (const listener of this.listeners) listener();
+      let updated = false;
+      for (const { id, snapshot } of items) {
+        if (this.sources.has(id) && this.sourceVersions.get(id) === version) {
+          this.snapshotMap.set(id, snapshot);
+          updated = true;
+        }
+      }
+      if (updated) {
+        this.rebuildSnapshots();
+        for (const listener of this.listeners) listener();
+      }
       return this.snapshots;
     });
   }
@@ -362,18 +585,35 @@ export class AgentCatalogService implements AgentCatalog {
       if (skill.directory && skill.source.directory) {
         return decode(await readFile(skillFile(skill.directory, path), { signal }));
       }
-      if (!this.resourceResolver) return failure("skill_not_found", `Skill "${skill.name}" is unavailable.`);
-      const entries = await this.resourceResolver([skill.source.resource], signal);
-      signal.throwIfAborted();
-      const match = entries.find(({ resource, contribution }) =>
-        "provider" in contribution && resourceSourceId(resource, contribution) === skill.source.id);
-      if (!match || !("provider" in match.contribution))
-        return failure("skill_not_found", `Skill "${skill.name}" is absent from resource "${skill.source.resource.id}".`);
-      return validateText(await match.contribution.provider.read(skill.name, path, signal));
+      // Fast path for cached resource virtual providers (avoids re-running declaration.resolve).
+      for (const declaration of this.resourceProviders.values()) {
+        if (declaration.kind !== skill.source.resource.kind) continue;
+        if (skill.source.plugin !== null && declaration.plugin !== skill.source.plugin) continue;
+        const cached = this.resourceProviderCache.get(providerCacheKey(declaration.id, skill.source.resource, skill.source.id));
+        if (cached) return validateText(await cached.provider.read(skill, path, signal));
+      }
+      if (!this.snapshotResolver) return failure("skill_not_found", `Skill "${skill.name}" is unavailable.`);
+      const [snapshot] = this.snapshotResolver([skill.source.resource]);
+      if (!snapshot) return failure("skill_not_found", `Skill "${skill.name}" is absent from resource "${skill.source.resource.id}".`);
+      for (const declaration of this.resourceProviders.values()) {
+        if (declaration.kind !== snapshot.ref.kind) continue;
+        if (skill.source.plugin !== null && declaration.plugin !== skill.source.plugin) continue;
+        const contributions = await declaration.resolve(snapshot, {
+          get object() { return declaration.reader(snapshot); },
+          signal,
+        });
+        signal.throwIfAborted();
+        const match = contributions.find(contribution =>
+          "provider" in contribution && resourceSourceId(declaration.id, snapshot.ref, contribution) === skill.source.id);
+        if (match && "provider" in match) {
+          return validateText(await match.provider.read(skill, path, signal));
+        }
+      }
+      return failure("skill_not_found", `Skill "${skill.name}" is absent from resource "${skill.source.resource.id}".`);
     }
     const registered = this.sources.get(skill.source.id);
-    if (registered && !registered.filesystem) {
-      return validateText(await registered.provider.read(skill.name, path, signal));
+    if (registered) {
+      return validateText(await registered.provider.read(skill, path, signal));
     }
     if (skill.directory) {
       return decode(await readFile(skillFile(skill.directory, path), { signal }));

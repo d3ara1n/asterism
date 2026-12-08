@@ -69,7 +69,7 @@ function SkillReferenceDetails({ skill }: { skill: SkillEntry }) {
 
 function openSkillFile(island: RendererIsland, name: string, path: string | undefined, origin: HTMLElement, receiver?: ResourceRef) {
   const file = path ?? "SKILL.md";
-  return island.open({ key: `skill:${name}:${file}`, label: file, size: "content", origin,
+  return island.open({ key: `skill:${receiver?.id ?? ""}:${name}:${file}`, label: file, size: "content", origin,
     render: () => <SkillReferences receiver={receiver}><SkillFile name={name} path={file} receiver={receiver} /></SkillReferences> });
 }
 

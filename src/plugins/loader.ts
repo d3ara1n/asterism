@@ -218,7 +218,14 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
             throw new Error(`Empty or duplicate transformer ID in ${id}: ${transformer.id}`);
           transformers.push(transformer);
         }
-        agentCatalog.register(id, sdk.context.assets, contribution.agentSkills ?? [], contribution.agentInstructions ?? []);
+        agentCatalog.register(
+          id,
+          sdk.context.assets,
+          contribution.agentSkills ?? [],
+          contribution.agentInstructions ?? [],
+          contribution.resourceSkills ?? [],
+          snapshot => sdk.reader(snapshot.ref, undefined, snapshot),
+        );
         if (contribution.messagingProviders?.length) messaging.declare(id, contribution.messagingProviders, lifecycle.group("call"));
         if (contribution.webProviders?.length) webProviders.declare(id, contribution.webProviders, lifecycle.group("call"));
         if (contribution.usageProviders?.length || contribution.languageModelProviderPresets?.length)
@@ -337,8 +344,10 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   const index = (id: string) => plugins.findIndex(plugin => plugin.namespace.id === id);
   collected.sort((a, b) => index(a.plugin.namespace.id) - index(b.plugin.namespace.id));
   registry = new TransformerRegistry(collected.flatMap(entry => entry.transformers));
-  void agentCatalog.refresh(new AbortController().signal).catch(error => {
-    (services.log ?? defaultLog)("asterism.host", "error", "Initial skill catalog refresh failed.", error);
+  const initialCatalogRefresh = new AbortController();
+  void agentCatalog.refresh(initialCatalogRefresh.signal).catch(error => {
+    if (!initialCatalogRefresh.signal.aborted)
+      (services.log ?? defaultLog)("asterism.host", "error", "Initial skill catalog refresh failed.", error);
   });
   manifest.sort((a, b) => index(a.id) - index(b.id));
   const resolvedTools = resolveToolContributions(collected.map(entry => ({
@@ -515,6 +524,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
     close() {
       if (closing) return closing;
       closed = true;
+      initialCatalogRefresh.abort();
       registry = undefined;
       extensions.removeOwners(collected.map(entry => entry.plugin.namespace.id));
       webProviders.removeOwners(collected.map(entry => entry.plugin.namespace.id));

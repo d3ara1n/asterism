@@ -35,8 +35,10 @@ function setup() {
   const resource = { id: "d1", kind: "asterism.builtin/directory", title: "root", data: { path: root } } satisfies FoldedObject;
   const note: FoldedObject = { id: "n1", kind: "asterism.builtin/note", title: "Note", data: {} };
   let modules!: ReturnType<typeof runtimeModules.loadPlugins>;
+  let agentCatalog!: Parameters<typeof runtimeModules.loadPlugins>[1]["shared"]["agentCatalog"];
   const createModules = runtimeModules.loadPlugins;
   const capture = vi.spyOn(runtimeModules, "loadPlugins").mockImplementation((...args) => {
+    agentCatalog = args[1].shared.agentCatalog;
     modules = createModules(...args); return modules;
   });
   const service = new ApplicationService(join(base, "host")); services.push(service);
@@ -49,7 +51,7 @@ function setup() {
   const { resources, tools } = modules;
   const scope = (linked: readonly FoldedObject[] = [resource], policy: ToolPolicy = () => true) =>
     new AgentCapabilities(resources, tools, linked, policy, toolCaller);
-  return { root, outside, resource, note, resources, tools, scope, service, sessionId };
+  return { root, outside, resource, note, resources, tools, scope, service, sessionId, agentCatalog };
 }
 /** Successful model projections are JSON text serialized once; parse them for structural assertions while unsuccessful outcomes remain text. */
 const decode = (text: string): Json => { try { return JSON.parse(text) as Json; } catch { return text; } };
@@ -65,11 +67,14 @@ async function invoke(capabilities: AgentCapabilities, name: string, args: Json)
 
 describe("Tool/resource matching and authorization", () => {
   it("exposes linked directory .agents/skills directories only when present inside the directory root", async () => {
-    const { root, resource, resources } = setup();
-    expect(await resources.skills(resource)).toEqual([]);
+    const { root, resource, sessionId, agentCatalog } = setup();
+    const ref = { sessionId, id: resource.id, kind: resource.kind };
+    expect(await agentCatalog.forResources([ref], signal)).toEqual([]);
     const skillsDir = join(root, ".agents", "skills");
     mkdirSync(skillsDir, { recursive: true });
-    expect(await resources.skills(resource)).toEqual([{ directory: realpathSync(skillsDir) }]);
+    expect(await agentCatalog.forResources([ref], signal)).toMatchObject([
+      { directory: realpathSync(skillsDir), plugin: "asterism.builtin", resource: ref },
+    ]);
   });
 
   it("request-captured directories and notes remain inspectable and writable after removal during the request, with access revoked on later requests", async () => {
@@ -162,7 +167,7 @@ describe("Tool/resource matching and authorization", () => {
     await service.sessions.execute({ type: "link.set", sessionId, receiverId: agentId, resourceId: resource.id, linked: true });
     const first = await listSkills();
     expect(first.find(skill => skill.name === "deploy")).toMatchObject({
-      name: "deploy", description: "First version", "disable-model-invocation": true, source: { id: realpathSync(join(root, ".agents", "skills")), plugin: null },
+      name: "deploy", description: "First version", "disable-model-invocation": true, source: { id: realpathSync(join(root, ".agents", "skills")), plugin: "asterism.builtin" },
     });
     expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name: "deploy", path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
       .toMatchObject({ text: expect.stringContaining("Steps") });

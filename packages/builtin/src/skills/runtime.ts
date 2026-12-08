@@ -41,9 +41,8 @@ export function createSkillsModule(catalog: SkillCatalog) {
         ],
         argsSchema: skillReadArgsSchema, resultSchema: SkillRead.schema,
         effect: "read", execution: "parallel",
-        async execute(args, { caller, session, signal, recordUsage }) {
+        async execute(args, { linked, signal, recordUsage }) {
           try {
-            const linked = session.snapshot().resources.linkedTo(caller.ref).map(resource => resource.ref);
             return { kind: "succeeded", data: await catalog.read(args, signal, skill => recordUsage({
               kind: usageSubjectKinds.skill, id: skill.name, source: skill.source.id, relation: usageRelations.read, part: args.path,
             }), linked) };
@@ -67,10 +66,9 @@ export function createSkillsModule(catalog: SkillCatalog) {
         guidelines: ["The updated catalog is shared by all Agents and settings. Subsequent model requests receive its model-visible names and descriptions. The result reports the skill count and discovery issues."],
         argsSchema: z.strictObject({}).describe("Empty parameter object."),
         resultSchema: SkillRefresh.schema, effect: "write", execution: "sequential",
-        async execute(_args, { caller, session, signal }) {
+        async execute(_args, { linked, signal }) {
           signal.throwIfAborted();
           await catalog.refresh(signal);
-          const linked = session.snapshot().resources.linkedTo(caller.ref).map(resource => resource.ref);
           return { kind: "succeeded", data: await catalog.summaryFor(linked, signal) };
         },
       })],

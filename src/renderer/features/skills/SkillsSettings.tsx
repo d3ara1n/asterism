@@ -167,17 +167,15 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
   const group = catalog?.find(item => item.id === source);
   const skill = group?.skills.find(item => item.name === name);
   const [instructions, setInstructions] = useState<{ text: string } | { error: UiText } | null>(null);
-  const present = Boolean(skill);
-  const directory = skill?.directory;
   useEffect(() => {
-    if (!present) return;
+    if (!skill) return;
     const controller = new AbortController();
     setInstructions(null);
     calls.invoke(ReadSkillDocument, { source, name }, { signal: controller.signal }).then(
       value => { if (!controller.signal.aborted) setInstructions(value); },
       error => { if (!controller.signal.aborted) setInstructions({ error: failureDisplay(error, messages.documentFailed) }); });
     return () => controller.abort();
-  }, [calls, source, name, present, directory]);
+  }, [calls, source, name, skill]);
   const reveal = (path: string) => application.showLocalFile(path, true)
     .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); });
   const owner = group ? i18n.text(sourceTitle(group, names)) : undefined;

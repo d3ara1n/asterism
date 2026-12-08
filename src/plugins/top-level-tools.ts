@@ -15,6 +15,7 @@ export interface BoundTopLevelTool {
 export interface RegisteredTopLevelTool { tool: TopLevelTool; sdk: SdkContext; runs: RunGroup }
 export function bindTopLevelTools(entries: readonly RegisteredTopLevelTool[], caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], requestInteractive: boolean, resourceToolRestriction: (kind: string) => string | null): BoundTopLevelTool[] {
   const ref = caller.ref;
+  const capturedLinked = Object.freeze(linked.map(item => Object.freeze({ ...item })));
   return entries.filter(entry => policy(entry.tool.name)).map(({ tool, sdk, runs }) => ({
     tool,
     available: requestInteractive || !tool.requiresInteraction,
@@ -39,7 +40,7 @@ export function bindTopLevelTools(entries: readonly RegisteredTopLevelTool[], ca
           };
           try {
             const context: TopLevelToolContext = {
-              object: sdk.reader(ref, scope), caller, session: sdk.toolSession(ref, linked, scope, current), callId, signal: current, interactive: canInteract, resourceToolRestriction,
+              object: sdk.reader(ref, scope), caller, session: sdk.toolSession(ref, linked, scope, current), linked: capturedLinked, callId, signal: current, interactive: canInteract, resourceToolRestriction,
               publish(data) {
                 if (!scope.active) return;
                 latest = encode(data); publish?.(latest);

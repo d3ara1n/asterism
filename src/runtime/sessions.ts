@@ -166,45 +166,22 @@ export class SessionService {
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
       pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, languageModels, shared: this.shared });
     this.resources = modules.resources;
-    this.shared.agentCatalog.bindResources(async (refs, signal) => {
-      signal.throwIfAborted();
+    this.shared.agentCatalog.bindResources(refs => {
       const workbenches = new Map<string, ReturnType<SessionTree["workbench"]> | null>();
-      const foldedOf = (ref: ResourceRef) => {
+      const snapshots: import("@asterism-app/sdk/contracts").ResourceSnapshot[] = [];
+      for (const ref of refs) {
         const actual = this.tree.resourceRef(ref.id, ref.sessionId);
-        if (!actual || actual.sessionId !== ref.sessionId || actual.kind !== ref.kind) return undefined;
+        if (!actual || actual.sessionId !== ref.sessionId || actual.kind !== ref.kind) continue;
         let state = workbenches.get(ref.sessionId);
         if (state === undefined) {
           try { state = this.tree.workbench(ref.sessionId); }
           catch { state = null; }
           workbenches.set(ref.sessionId, state);
         }
-        return state?.objects.find(item => item.id === ref.id);
-      };
-      const resolved = refs.flatMap(ref => {
-        const folded = foldedOf(ref);
-        return folded ? [{ ref, folded }] : [];
-      });
-      const results = await Promise.allSettled(resolved.map(async ({ ref, folded }) => {
-        const contributions = await this.resources.skills(folded);
-        return contributions.map(contribution => ({ resource: ref, contribution }));
-      }));
-      const failure = results.find(result => result.status === "rejected");
-      if (failure?.status === "rejected") throw failure.reason;
-      const seen = new Set<string>();
-      const output: { resource: ResourceRef; contribution: import("@asterism-app/sdk/runtime").ResourceSkillContribution }[] = [];
-      for (const result of results) {
-        if (result.status !== "fulfilled") continue;
-        for (const item of result.value) {
-          const identity = "directory" in item.contribution
-            ? `dir:${item.contribution.id ?? ""}:${item.contribution.directory}`
-            : `provider:${item.contribution.id ?? ""}`;
-          const key = `${item.resource.sessionId}\u0000${item.resource.id}\u0000${identity}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          output.push(item);
-        }
+        const folded = state?.objects.find(item => item.id === ref.id);
+        if (folded) snapshots.push({ ref: { ...actual }, title: folded.title, data: structuredClone(folded.data) });
       }
-      return output;
+      return snapshots;
     });
     this.calls = modules.calls;
     this.channels = modules.channels;

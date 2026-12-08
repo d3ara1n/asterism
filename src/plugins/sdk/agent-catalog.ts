@@ -1,11 +1,20 @@
-import type { AgentCatalog } from "@asterism-app/sdk/runtime";
+import type { AgentCatalog, AgentSkillSource } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "../lifecycle.ts";
 
 /** Expose copied catalog values and scoped skill reads without applying a paradigm's selection policy. */
 export function bindAgentCatalog(catalog: AgentCatalog, sessionRuns: RunGroup, checkAvailable: () => void): AgentCatalog {
   const outside = { affectsHistory: false } as const;
+  let lastRaw: readonly AgentSkillSource[] | undefined;
+  let lastCopy: readonly AgentSkillSource[] | undefined;
+  const cached = (raw: readonly AgentSkillSource[]) => {
+    if (raw !== lastRaw) {
+      lastRaw = raw;
+      lastCopy = structuredClone(raw);
+    }
+    return lastCopy!;
+  };
   return {
-    skills() { checkAvailable(); return structuredClone(catalog.skills()); },
+    skills() { checkAvailable(); return cached(catalog.skills()); },
     forResources(resources, signal) {
       checkAvailable();
       const copied = structuredClone(resources);
@@ -14,7 +23,7 @@ export function bindAgentCatalog(catalog: AgentCatalog, sessionRuns: RunGroup, c
     instructions() { checkAvailable(); return structuredClone(catalog.instructions()); },
     refresh(signal) {
       checkAvailable();
-      return sessionRuns.start(async scope => structuredClone(await catalog.refresh(scope)), { ...outside, signal }).done;
+      return sessionRuns.start(async scope => cached(await catalog.refresh(scope)), { ...outside, signal }).done;
     },
     read(skill, path, signal) {
       checkAvailable();
@@ -27,7 +36,7 @@ export function bindAgentCatalog(catalog: AgentCatalog, sessionRuns: RunGroup, c
       const inner = catalog.directoryProvider(directory);
       return {
         list(signal) { checkAvailable(); return inner.list(signal); },
-        read(name, path, signal) { checkAvailable(); return inner.read(name, path, signal); },
+        read(skill, path, signal) { checkAvailable(); return inner.read(skill, path, signal); },
       };
     },
   };
