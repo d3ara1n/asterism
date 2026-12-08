@@ -57,7 +57,7 @@ const actions: readonly CoreAction[] = [
   { tool: ResourceScript,
     resolve(args, _capabilities, context) {
       const input = args as z.infer<typeof ResourceScript.argsSchema>;
-      return { effect: "write", execution: "parallel", implementation: reference(ResourceScriptResult), toModel: scriptToModel,
+      return { effect: "write", execution: "parallel", allowTerminalReports: true, implementation: reference(ResourceScriptResult), toModel: scriptToModel,
         execute: (signal, publish) => executeResourceScript({ ...input, ...context, signal, publish: publish ?? (() => {}) }) };
     } },
 ];
@@ -159,9 +159,10 @@ class ToolDispatcher {
 
   private async invoke({ call, result, info, resourceTool }: PreparedCall, signal: AbortSignal, observer: ToolObserver): Promise<ToolOutcome> {
     const subjects: UsageSubjectRecord[] = [];
+    const allowTerminalReports = "execute" in result && Boolean(result.allowTerminalReports);
     const complete = (completion: CallResult, latest: Json = null) => {
       const finishedAt = Date.now();
-      const outcome = finishToolResult(completion, { ...info, finishedAt }, latest, "execute" in result ? result.toModel : undefined);
+      const outcome = finishToolResult(completion, { ...info, finishedAt }, latest, "execute" in result ? result.toModel : undefined, allowTerminalReports);
       this.onToolSettled?.({ startedAt: info.startedAt ?? finishedAt, durationMs: info.startedAt === undefined ? null : finishedAt - info.startedAt,
         toolName: resourceTool ?? call.name, implementationId: info.implementation?.id ?? null, resourceKind: info.resource?.kind ?? null,
         outcome: outcome.kind, errorCode: "error" in outcome ? outcome.error.code : null, subjects });
@@ -185,7 +186,7 @@ class ToolDispatcher {
         observer.published?.(call, latest);
       }, this.handover, subject => { if (active) subjects.push(subject); });
       // Validate completion data at the execution boundary; schema failures must still finalize and retain prior valid output.
-      completion = resolveToolCompletion(completion, latest);
+      completion = resolveToolCompletion(completion, latest, allowTerminalReports);
     } catch {
       completion = result.effect === "write"
         ? { kind: "unknown", message: "The tool stopped with an unknown outcome." }

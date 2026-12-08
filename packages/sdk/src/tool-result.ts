@@ -35,13 +35,17 @@ export function toolCompletion<D>(result: ToolCompletion<D>): ToolCompletion<D> 
 }
 
 /** Model projection and user input share text | file parts; only success and partial success may carry files. */
-const saved = { ...toolInvocationSchema.shape, model: modelInputPartsSchema };
 /** Reports carry confirmed facts for history consumers and never form part of tool data or model output. */
-export const toolReportsSchema = z.array(presentationSchema);
-const reported = { ...saved, reports: toolReportsSchema.optional() };
+export const toolReportSchema = presentationSchema.extend({
+  resource: toolResourceSchema.optional(),
+  partial: z.boolean().optional(),
+});
+export type ToolReport = z.infer<typeof toolReportSchema>;
+export const toolReportsSchema = z.array(toolReportSchema);
+const saved = { ...toolInvocationSchema.shape, model: modelInputPartsSchema, reports: toolReportsSchema.optional() };
 const [succeeded, partial, rejected, failed, cancelled, unknown] = toolCompletionSchema.options;
 export const toolOutcomeSchema = z.discriminatedUnion("kind", [
-  succeeded.extend(reported), partial.extend(reported), rejected.extend(saved), failed.extend(saved),
+  succeeded.extend(saved), partial.extend(saved), rejected.extend(saved), failed.extend(saved),
   cancelled.extend(saved), unknown.extend(saved),
 ]).refine(outcome => outcome.kind === "succeeded" || outcome.kind === "partial" || outcome.model.every(part => part.kind === "text"),
   "Only succeeded or partial tool results can carry files.");

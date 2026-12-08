@@ -13,6 +13,8 @@ import type { CallResult } from "@asterism-app/sdk/runtime";
 export type PreparedResult = CallResult & ToolInvocationInfo;
 export interface Invocation extends ToolInvocationInfo {
   requiresNotice?: boolean;
+  /** Composite host operations such as resource_script may carry confirmed child reports even when the outer call fails or is cancelled. */
+  allowTerminalReports?: boolean;
   effect: "read" | "write";
   execution: "parallel" | "sequential";
   /** usage receives subjects the implementation declares while it runs; the dispatcher records them with the settled call. */

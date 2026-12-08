@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { defaultToolModel, modelInputText, toolCompletion, type Json, type ModelFilePart, type ToolModelOutput, type ToolOutcome } from "@asterism-app/sdk/contracts";
+import { defaultToolModel, modelInputText, toolCompletion, type Json, type ModelFilePart, type ToolModelOutput, type ToolOutcome, type ToolReport } from "@asterism-app/sdk/contracts";
 import type { CallResult } from "../tools/contract.ts";
 import { resourceToolName, ResourceScriptResult, scriptFileAnchor, type ScriptCall } from "../tools/core.ts";
 import type { PendingCall, ToolObserver } from "./core.ts";
@@ -34,6 +34,7 @@ function settledSummary(outcome: ToolOutcome): Partial<ScriptCall> {
 export async function executeResourceScript(options: ScriptOptions): Promise<CallResult> {
   const calls: ScriptCall[] = [];
   const logs: Json[] = [];
+  const reports: ToolReport[] = [];
   const controller = new AbortController();
   const signal = AbortSignal.any([options.signal, controller.signal]);
   const interrupt = new SharedArrayBuffer(4);
@@ -101,6 +102,15 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
               started(_call, info) { Object.assign(summary, defined(info), { kind: "running" }); publish(); },
             }, message.address);
             Object.assign(summary, settledSummary(outcome));
+            if ((outcome.kind === "succeeded" || outcome.kind === "partial") && outcome.reports?.length) {
+              for (const entry of outcome.reports) {
+                reports.push({
+                  ...entry,
+                  ...(entry.resource === undefined && outcome.resource ? { resource: outcome.resource } : {}),
+                  ...(entry.partial === undefined && outcome.kind === "partial" ? { partial: true } : {}),
+                });
+              }
+            }
             publish();
             if (!finished) {
               const childFiles: ScriptFileMeta[] = [];
@@ -149,7 +159,8 @@ export async function executeResourceScript(options: ScriptOptions): Promise<Cal
       ...(value === undefined ? {} : { value }),
       ...(completion.kind === "succeeded" && files.length ? { files } : {}),
     },
-  };
+    ...(reports.length ? { reports } : {}),
+  } as CallResult;
 }
 
 /** Project diagnostics from the settled summaries without exposing child data or changing the stored result. */

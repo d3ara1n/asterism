@@ -525,4 +525,37 @@ describe("Shared tool scheduling", () => {
     expect(starts).toEqual(["step:1", "parallel:3", "step:4", "step:2"]);
     expect(results.map(result => result.kind)).toEqual(["succeeded", "succeeded", "succeeded"]);
   });
+
+  it("aggregates confirmed child reports with resource attribution and retains them when the script later fails", async () => {
+    const reportA = { contract: { id: "test.report" }, data: "first" };
+    const reportB = { contract: { id: "test.report" }, data: "second" };
+    const first = { id: "r1", kind: "test", title: "One", data: {} };
+    const second = { id: "r2", kind: "test", title: "Two", data: {} };
+    const step = implement(contract, {
+      call: async (_state, _target, args) => args.value === 1
+        ? { kind: "succeeded", data: { value: 1 }, reports: [reportA] }
+        : { kind: "partial", data: { value: 2 }, message: "Partial.", reports: [reportB] },
+    });
+    const cap = new AgentCapabilities(new ResourceRegistry([]), new ToolRegistry([step]), [first, second], () => true, toolCaller);
+
+    const succeeded = await script(`
+      await resources.get("r1").step({ args: { value: 1 } });
+      await resources.get("r2").step({ args: { value: 2 } });
+      return "done";
+    `, cap);
+    expect(succeeded.kind).toBe("succeeded");
+    expect(succeeded.reports).toEqual([
+      { ...reportA, resource: { id: "r1", kind: "test", title: "One" } },
+      { ...reportB, resource: { id: "r2", kind: "test", title: "Two" }, partial: true },
+    ]);
+
+    const failed = await script(`
+      await resources.get("r1").step({ args: { value: 1 } });
+      throw new Error("boom");
+    `, cap);
+    expect(failed.kind).toBe("failed");
+    expect(failed.reports).toEqual([
+      { ...reportA, resource: { id: "r1", kind: "test", title: "One" } },
+    ]);
+  });
 });

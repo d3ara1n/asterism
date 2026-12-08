@@ -20,21 +20,26 @@ export function turnReports(blocks: readonly { record: RecordInfo; block: ModelB
   const calls = blocks.flatMap(({ record, block }) => block.kind === "toolcall" && block.outcome
     ? [{ record, block, outcome: block.outcome }] : []).sort((a, b) => a.record.sequence - b.record.sequence);
   for (const { record, block, outcome } of calls) {
-    if (outcome.kind !== "succeeded" && outcome.kind !== "partial") continue;
     const { reports, resource: target } = outcome;
-    for (const entry of reports ?? []) {
+    if (!reports?.length) continue;
+    for (const entry of reports) {
       if (entry.contract.id !== AgentToolReport.id) continue;
       const parsed = AgentToolReport.schema.safeParse(entry.data);
       if (!parsed.success) continue;
       const report = parsed.data;
-      const resource = report.resource ?? (target && {
-        ref: { sessionId: record.sessionId, id: target.id, kind: target.kind }, title: target.title,
+      const source = entry.resource ?? target;
+      const resource = report.resource ?? (source && {
+        ref: { sessionId: record.sessionId, id: source.id, kind: source.kind }, title: source.title,
       });
       if (!resource) continue;
       if (report.type === agentChangeReportType) changes.push({ resource, report });
       else if (report.type === agentSentReportType) {
         const { recipient, messageId } = report;
-        sent.push({ resource, recipient, messageId, partial: outcome.kind === "partial", preview: sentPreview(block, outcome) });
+        sent.push({
+          resource, recipient, messageId,
+          partial: entry.partial ?? (outcome.kind === "partial"),
+          preview: sentPreview(block, outcome),
+        });
       } else {
         const { nextAt, message } = report;
         scheduled.push({ resource, nextAt, message });

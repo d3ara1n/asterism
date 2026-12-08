@@ -127,3 +127,34 @@ it("keeps confirmed sends and scheduled triggers on their own turn, including pa
     inputId: "4", sent: [], scheduled: [{ resource: { title: "Follow-up" }, nextAt: scheduled.nextAt, message: "Review" }],
   });
 });
+
+it("aggregates child reports forwarded on a resource_script outcome, including failed scripts with committed child calls", () => {
+  const outcome: ToolOutcome = {
+    kind: "failed",
+    data: { calls: [], logs: [] },
+    error: { code: "script_failed", message: "boom" },
+    implementation: { id: "core.resource-script" },
+    model: [{ kind: "text", text: "failed (script_failed): boom" }],
+    reports: [
+      { ...present(AgentToolReport, report("old\n", "new\n", "a.txt")), resource: directory("dir-a") },
+      { ...present(AgentToolReport, { type: agentSentReportType, messageId: "m1" }), resource: { id: "chat", kind: "chat", title: "Project" }, partial: true },
+    ],
+  };
+  const scriptRecord = record(1, ToolExecution, ToolExecution.schema.parse({
+    input: { kind: "toolcall", responseId: "response-1", ordinal: 0, source: { model: "model", adapter: "adapter", scope: "scope" },
+      requestParentId: null, continuation: null, callId: "1", name: "resource_script",
+      draft: null, input: { kind: "structured", value: { code: "..." } }, completion: null, complete: false, phantom: false, outcome: null },
+    output: outcome,
+  }));
+  const decoded = decodeExecution(scriptRecord);
+  if (decoded?.status !== "known") throw new Error("Invalid tool fixture.");
+  const aggregated = turnReports([{ record: scriptRecord, block: decoded.data.block }]);
+  expect(aggregated.changes).toMatchObject({ files: 1, added: 1, removed: 1, partial: false });
+  expect(aggregated.changes?.groups[0]?.resource).toEqual({
+    ref: { sessionId: "session", id: "dir-a", kind: "directory" }, title: "dir-a",
+  });
+  expect(aggregated.sent).toEqual([{
+    resource: { ref: { sessionId: "session", id: "chat", kind: "chat" }, title: "Project" },
+    recipient: undefined, messageId: "m1", partial: true, preview: undefined,
+  }]);
+});

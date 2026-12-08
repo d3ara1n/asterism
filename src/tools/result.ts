@@ -8,7 +8,7 @@ export function interactionUnavailable(): CallResult {
 }
 
 /** Only unsuccessful outcomes may inherit intermediate output; previews cannot implicitly become successful results. */
-export function resolveToolCompletion(result: CallResult, latest: Json = null) {
+export function resolveToolCompletion(result: CallResult, latest: Json = null, allowTerminalReports = false) {
   if ((result.kind === "succeeded" || result.kind === "partial") && result.data === undefined) {
     throw new Error("A successful or partial tool result must explicitly provide final data.");
   }
@@ -18,7 +18,7 @@ export function resolveToolCompletion(result: CallResult, latest: Json = null) {
     ...("message" in result ? { message: result.message } : {}),
   });
   if (!("reports" in result) || result.reports === undefined) return completion;
-  if (completion.kind !== "succeeded" && completion.kind !== "partial") {
+  if (!allowTerminalReports && completion.kind !== "succeeded" && completion.kind !== "partial") {
     throw new Error("Only succeeded or partial tool results can carry reports.");
   }
   return { ...completion, reports: toolReportsSchema.parse(result.reports) };
@@ -31,8 +31,8 @@ function toolModelParts(output: ToolModelOutput): ModelInputPart[] {
 
 /** Finalize once, fixing model projections and GUI data together without depending on active objects afterward. */
 export function finishToolResult(result: CallResult, info: ToolInvocationInfo = {}, latest: Json = null,
-  toModel?: (data: Json) => ToolModelOutput): ToolOutcome {
-  const completion = resolveToolCompletion(result, latest);
+  toModel?: (data: Json) => ToolModelOutput, allowTerminalReports = false): ToolOutcome {
+  const completion = resolveToolCompletion(result, latest, allowTerminalReports);
   let projected: ModelInputPart[] | null;
   let projectionFailed = false;
   try {
