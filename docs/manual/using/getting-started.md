@@ -30,6 +30,8 @@ Press `Command+K` on macOS or `Alt+K` on Windows and Linux to open the applicati
 
 Type to search, use the arrow keys to highlight a command, and press `Enter` to activate it. On a nested page, use the back button or press `Backspace` with an empty search field to return to the previous page. Press `Esc` to close the palette.
 
+In a session, press `Command+\` on macOS or `Ctrl+\` on Windows and Linux to toggle canvas visibility. When an item in the titlebar island navigation bar has keyboard focus, press `Alt+Left` or `Alt+Right` to reorder it. Middle-click or `Alt+Click` a file, reference link, or object open action to open its island in the background without leaving your current view; middle-click an island tab in the titlebar to close it.
+
 A plugin can also provide shortcuts that work only when one of its views has focus. Look for a keyboard-shortcuts topic in that plugin’s Manual source if a shortcut works in one view but not in another.
 
 ## Leave a useful continuation

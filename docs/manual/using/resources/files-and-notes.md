@@ -32,9 +32,9 @@ A directory reference to a text file can point to a line. A link ending in `#17`
 
 System actions act on the current saved filesystem content. They neither export the editor's unsaved draft nor automatically save it. A virtual source, such as the Manual, can offer an internal view without offering system-file actions, even when its implementation stores material on disk.
 
-### Git views answer a particular comparison
+### Git views and repository actions
 
-The Changes view compares current files with HEAD. It is useful for reviewing the net result, not for distinguishing everything staged from everything unstaged. Opposing edits can cancel in the displayed diff while Git status still lists a change. Reviewing the diff does not stage, revert, or commit anything. File listings do not wait for Git, so the browser remains usable if Git is missing or its status cannot be read.
+The Changes view inspects working-tree and index differences across three scopes: **All** (`HEAD → Working tree`), **Staged** (`HEAD → Staged`), and **Unstaged** (`Staged → Working tree`). From the changes list or an open diff, you can stage, unstage, or discard individual files and hunks, and commit staged changes directly. When a Directory points to a subdirectory inside a larger Git repository, committing still commits all staged changes in that repository. File listings do not wait for Git, so the browser remains usable if Git is missing or its status cannot be read.
 
 ## Note: keep shared session material
 
@@ -44,7 +44,7 @@ A Note's text follows the session timeline. Its initial text belongs to creation
 
 ## Distinguish the editor draft from saved material
 
-File and Note editors hold a draft until it is saved. Agents operate on saved material, not on text you have only typed into an editor. Conversely, another participant can change saved material while your editor still shows the draft opened earlier. A later save replaces the current text rather than merging those changes.
+File and Note editors hold a draft until it is saved. Agents operate on saved material, not on text you have only typed into an editor. Conversely, another participant can change saved material while your editor is open. For a Note editor with no unsaved edits, external updates sync into the buffer automatically; if you have unsaved edits, the editor preserves your draft and shows a banner so you can reload the latest text or dismiss the notice and keep editing. A later save replaces the current text rather than merging those changes.
 
 This explains why the card, an open editor, and a previous Agent response can disagree without referring to the same version. Before saving over shared work, reconcile the draft with changes made elsewhere. Use the saved resource for current work and the recorded result for what was observed at that time.
 

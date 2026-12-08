@@ -97,7 +97,7 @@ Record-commit and cursor-change observers are distinct. Post-commit observer fai
 
 ## Creation and actions
 
-A plugin can prepare a complete session before committing it. Preparation produces resource tokens and can run action preparers against their reserved identities. The initializer synchronously commits session identity, resources, initial records, and the plugin-scoped retry receipt. It receives no implicit Agent or first-message requirement. A failed attempt leaves no persistent partial session; an accepted retry returns the existing identity.
+A plugin can prepare a complete session before committing it. Preparation produces resource tokens and can run action preparers against their reserved identities. The initializer synchronously commits session identity, resources, directed links (`link`), initial workbench layout (`setInitialLayout`), initial records, and the plugin-scoped retry receipt. It receives no implicit Agent or first-message requirement. A failed attempt leaves no persistent partial session; an accepted retry returns the existing identity.
 
 Shared contracts declare resource creation and object actions. Implementations bind the original declarations.
 

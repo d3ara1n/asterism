@@ -68,6 +68,8 @@ Keep the evidence snapshot separate from the caller's follow-up conversation. Ea
 
 Request preparation changes the skills and instruction blocks presented to an Agent. Use it for integration-specific context. Links still decide which resources an Agent sees; omitting information from a prompt does not remove a linked resource.
 
+To contribute linked-resource context files (such as a directory's `AGENTS.md`) to the built-in Agent without coupling the resource to a specific paradigm, register `defineResourceContext({ id, resource, resolve })` from `@asterism-app/builtin-api` in your backend module. Builtin collects these contributions via `readResourceContext` during request preparation for resources linked to the requesting Agent.
+
 Keep preparation deterministic within the captured request environment. Changes to configuration or catalogs belong to later requests rather than altering the meaning of a request already being assembled.
 
 ## Transform model context without rewriting history

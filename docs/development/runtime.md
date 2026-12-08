@@ -24,7 +24,7 @@ The first input in a turn carries `startsTurn`; subsequent inputs in the batch a
 
 Input submission is an Agent action. Retries retain the submission identity and complete input. An already accepted identity is ignored; preparation may still run before admission detects that duplicate.
 
-Agent creation establishes an empty resource and configuration independently of message submission. Builtin's Home entry composes creation with ordinary input acceptance in one transaction. It runs the same registered input preparers before committing the session, resource, and message together; failed preparation leaves no empty session. The initial title is derived from the accepted input. This atomic assembly introduces no separate first-message lifecycle or notification.
+Agent creation establishes an empty resource and configuration independently of message submission. Builtin's Home entry composes creation, optional initial resource assembly and links, initial workbench layout, and optional first-message acceptance in one transaction. It runs the same registered input preparers before committing the session, resources, links, and message together; failed preparation leaves no empty session. When an initial message is provided, the initial title is derived from the accepted input and the session opens on the focused Agent island with the canvas hidden; when opened without an initial message, the session lands on the canvas directly with no islands open. This atomic assembly introduces no separate first-message lifecycle or notification.
 
 Idle input commits before execution. While running, accepted inputs enter the persistent Agent drafts collection. Drafts retain full parts, sender, and mode, but are not model context until delivered.
 

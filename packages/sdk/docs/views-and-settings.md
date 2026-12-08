@@ -20,11 +20,11 @@ If a tool emits a growing report or log, bound that section’s height so update
 
 ## Give expanded views a meaningful identity
 
-An island is an expanded plugin surface with its own view lifetime. Choose its identity according to what users consider the same open work. A shared settings editor may need one instance; editors for different resources or sessions need distinct identities.
+An island is an expanded plugin surface with its own view lifetime. Choose its identity according to what users consider the same open work. A shared settings editor may need one instance; editors for different resources or sessions need distinct identities. Supply `icon` and `description` on `RendererIslandSpec` (and update them via `island.setMeta`) so the titlebar island navigation bar can render a clear icon, hover tooltip, and disambiguated label when multiple islands share a short title.
 
 Base a saved editor's identity on the saved object, not an unsaved identifier field. A creation draft and a persisted object have different identities even if a user names the object “new.” After saving, normalize the draft from the accepted result rather than continuing to display a merely proposed value.
 
-Opening a child view does not give it the source component's context or durable ownership. Pass the domain identity it needs explicitly and reconstruct its state from the appropriate owner. Protect unsaved edits when closing or navigating away; do not confuse a close guard with cancellation of independent backend work.
+Opening a child view does not give it the source component's context or durable ownership. Pass the domain identity it needs explicitly and reconstruct its state from the appropriate owner; when a shared component may render either inside or outside an object context, use `useOptionalRendererObject`. Protect unsaved edits when closing or navigating away; do not confuse a close guard with cancellation of independent backend work.
 
 Cancellation should mean something specific to the task. An editor can abandon a draft, while a running export may need to stop I/O. Decide that outcome rather than treating every dismissal gesture as permission to terminate a service.
 
@@ -42,7 +42,7 @@ Opening a file should preserve its meaning as file content. Text inside it does 
 
 Use immutable retained content when a preview and an export must refer to exactly the same bytes. A file reference is more appropriate when the intent is to resolve content at consumption time. Make that choice before presenting the transfer as a saved result.
 
-The view owns pending indicators and feedback for a transfer it starts. Its cancellation signal should stop that transfer, not unrelated readers or the resource's independent services. Treat an unavailable source or failed transfer as a failure, not as empty content.
+The view owns pending indicators and feedback for a transfer it starts. Its cancellation signal should stop that transfer, not unrelated readers or the resource's independent services. Treat an unavailable source or failed transfer as a failure, not as empty content. Gate desktop-only drop features (such as resolving local filesystem paths from dropped `File` objects) on host capabilities like `capabilities.pathForFile` so browser clients degrade cleanly to upload/attachment transfers.
 
 ## Separate settings drafts from shared configuration
 

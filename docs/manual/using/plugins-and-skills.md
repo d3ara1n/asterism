@@ -34,6 +34,8 @@ A skill is useful when you want to reuse a procedure, evaluation standard, or ha
 
 Choose methods that fit the task. You can ask for a particular skill explicitly, or let the Agent identify a relevant one from the available descriptions. Installing a skill makes a method available; it does not mean that every task should follow it.
 
+Skills can come from your personal `~/.agents/skills` directory, enabled plugins, or linked resources—such as `.agents/skills` inside a linked Directory. Linked resource skills apply only while that resource is linked to the Agent and take precedence over user and plugin skills with the same name. A skill package's `SKILL.md` frontmatter can declare standard metadata (`license`, `compatibility`, `metadata`, `allowed-tools`) as well as `disable-model-invocation: true`, which hides the skill from automatic model suggestions while keeping it readable when you request it explicitly.
+
 A skill supplies neither missing resources nor executable capabilities. It also does not grant approval for actions you have reserved. If a method calls for publication or an external change, the working agreement and available resources still matter.
 
 ## Make reusable instructions worth reusing

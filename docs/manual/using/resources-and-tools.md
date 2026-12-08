@@ -18,7 +18,7 @@ Relationships are directional. Giving one Agent access to another does not autom
 
 ## Treat resources as current reality
 
-Working files, notes, processes, and external services have lives beyond the conversation that mentions them. Recorded results describe what happened at a point in time; the resource may have changed since then. Returning to an earlier conversation position does not turn those current objects into their earlier versions.
+Working files, processes, and external services have lives beyond the conversation that mentions them. Recorded results describe what happened at a point in time; the resource may have changed since then. Returning to an earlier conversation position does not turn those external objects into their earlier versions. Timeline-backed resources such as Notes are the exception: their saved text follows the active history branch.
 
 This distinction matters when recovering from interruption or uncertain results. Decide what to do next from the affected resource's current state, not merely from whether the conversation contains a success message. Completed effects can survive a stopped or failed sequence, so repeating the entire sequence may repeat an effect rather than repair it.
 
