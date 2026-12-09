@@ -71,7 +71,7 @@ The built-in public API is a separate package associated with the built-in imple
 
 Public packages own design guidance and prototype examples for their domains. The Manual exposes both as reference material without loading the examples as plugins. Authors resolve implementation interfaces from the target SDK and public domain exports.
 
-Public history facts have contracts at the same ownership boundary as their meaning. The SDK owns host resource lifecycle and relationship records; paradigm and business records belong to their public domain packages. Host writers, reconstruction, presentation, and plugin readers share those declarations. Exporting a read contract does not transfer record ownership or permit plugins to write host-originated facts.
+Public history facts have contracts at the same ownership boundary as their meaning. The SDK owns host resource lifecycle and relationship records; paradigm and business records belong to their public domain packages. Host writers, reconstruction, presentation, and plugin readers share those declarations. A record contract may also declare its preview priority (`primary`, `detail`, or `omit`, statically or from decoded data) once at the contract boundary; frontend record renderers and backend history filtering and search consume that same declaration without interpreting domain payloads. Exporting a read contract does not transfer record ownership or permit plugins to write host-originated facts.
 
 Plugins and their declared public API libraries can declare manual directories in package metadata. Admission validates existing, non-overlapping subdirectories within each declaring package. The application exposes directories from successfully loaded providers under plugin-qualified paths; disabled plugins and plugins with loading or storage failures contribute none. Declarations follow the startup package snapshot, while file contents are read at operation time. Articles carry their own context and remain independently readable.
 
@@ -94,6 +94,8 @@ Single-record decoding and batch decoding share the same contract decoder. Batch
 Commits are synchronous. Nested same-session commits join the outer transaction; asynchronous commit callbacks fail. Append uses the current cursor at commit time.
 
 Record-commit and cursor-change observers are distinct. Post-commit observer failure is logged and does not roll back the original transaction. Title assignments append host records; continuing from another position restores the path's title without appending an assignment. Domain observers can request new assignments according to their own policy.
+
+Workspace session management exposes paradigm-independent session and folder catalogs, read-only historical inspection and JSON text search across running, sleeping, and archived sessions, and explicit session state updates (`completed`, `keepAwake`, folder membership, `archive`, and `restore`). Persisted history inspection and search read directly from storage without waking sleeping or archived sessions, attaching runtime objects, or refreshing inactivity baselines. State operations leave session history unchanged and exclude automatic sleep/wake transitions and title renames; archiving a running session with active work or live disposal warnings reports those warnings unless forced.
 
 ## Creation and actions
 

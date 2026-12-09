@@ -28,7 +28,7 @@ import type { WebServices, WebProviderServices, WebProviderDefinition } from "./
 import type { MessagingServices, MessagingProviderDefinition } from "./runtime-messaging.ts";
 import type { LanguageModelProviderPresetContribution } from "./model-provider.ts";
 import type { AgentCatalog, AgentSkillDeclaration, AgentInstructionDeclaration, ResourceSkillDeclaration } from "./runtime-agent-catalog.ts";
-import type { SessionCreation } from "./runtime-sessions.ts";
+import type { SessionCreation, SessionManagementServices } from "./runtime-sessions.ts";
 export type * from "./objects.ts";
 export type { ResourceRef, ResourceCreationResult, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
 
@@ -51,6 +51,7 @@ export interface PluginContext {
   /** Plugin-level lifecycle: lasts as long as the host runtime instance; shared plugin services such as connection pools, subscriptions, and public registrations belong here. */
   readonly lifetime: Lifetime;
   readonly sessions: SessionDirectory;
+  readonly sessionManagement: SessionManagementServices;
   readonly createSession: SessionCreation;
   readonly dir: string;
   /** Reconstructible data in the application data root, excluded from recovery points. */

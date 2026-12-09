@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { UiText } from "./i18n.ts";
 import type { Json } from "./json.ts";
 import { reference, type ContractReference } from "./presentation.ts";
-import type { RecordContract, SessionRecord } from "./records.ts";
+import type { RecordContract, RecordPreviewPriority, SessionRecord } from "./records.ts";
 
 /** Host-provided queries: records carry only identities, while the host resolves titles, type names, and tool labels. */
 export interface RecordRenderContext {
@@ -16,7 +16,6 @@ export interface RecordRenderContext {
   /** Contracts wrapping other records borrow the wrapped record's view; return null when unregistered or undecodable. */
   describe(record: SessionRecord): RecordView | null;
 }
-export type RecordPreviewPriority = "primary" | "detail" | "omit";
 export type RecordViewStatus = "incomplete";
 export interface RecordRendererDefinition<D> {
   /** Short event or action label naming what happened, rendered in the primary history slot. */
@@ -27,8 +26,6 @@ export interface RecordRendererDefinition<D> {
   copyText?(data: D, context: RecordRenderContext, record: SessionRecord): string | null | undefined;
   /** Event-level icon rendered by the host in the leading media slot. */
   icon?: ReactNode | ((data: D, record: SessionRecord) => ReactNode);
-  /** Role of this record in session list previews; defaults to "detail". */
-  preview?: RecordPreviewPriority | ((data: D, record: SessionRecord) => RecordPreviewPriority);
   /** Optional record state rendered uniformly by the host as a trailing indicator. */
   status?(data: D, record: SessionRecord): RecordViewStatus | null | undefined;
 }
@@ -52,10 +49,10 @@ export function recordRenderer<D extends Json>(contract: RecordContract<D>, defi
     const decoded = contract.decode(record);
     if (decoded?.status !== "known") return null;
     const { data } = decoded;
-    const { detail, copyText, icon, preview, status } = definition;
+    const { detail, copyText, icon, status } = definition;
     const resolvedDetail = detail?.(data, context, record);
     const resolvedCopyText = copyText?.(data, context, record);
-    const resolvedPreview = typeof preview === "function" ? preview(data, record) : preview;
+    const resolvedPreview = typeof contract.preview === "function" ? contract.preview(record) : contract.preview;
     const resolvedStatus = status?.(data, record);
     return {
       title: definition.title(data, context, record),

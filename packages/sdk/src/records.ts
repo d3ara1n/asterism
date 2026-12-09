@@ -22,12 +22,17 @@ export interface SessionRecord extends RecordInfo {
   readonly context: { readonly text: string; readonly recipient: string | null } | null;
   readonly data: Json;
 }
+export type RecordPreviewPriority = "primary" | "detail" | "omit";
+export type RecordPreview<D = Json> = RecordPreviewPriority | ((data: D, record: SessionRecord) => RecordPreviewPriority);
+export type ResolvedRecordPreview = RecordPreviewPriority | ((record: SessionRecord) => RecordPreviewPriority);
 export type Decoded<D> =
   | { readonly status: "known"; readonly record: SessionRecord; readonly data: D }
   | { readonly status: "unknown"; readonly record: SessionRecord; readonly reason: "invalid_data" };
 export interface RecordContract<D extends Json = Json> extends RecordRef {
   /** Decodes persisted JSON into D; record writers encode D through the same schema. */
   readonly schema: z.ZodType<D>;
+  /** Role of this record in previews and filtered history queries; omitted defaults to "detail". */
+  readonly preview?: ResolvedRecordPreview;
   /** Return null when the record does not belong to this contract; compatibility and transformations are determined by the schema, and failure preserves the raw record. */
   decode(record: SessionRecord): Decoded<D> | null;
   /** Decode a batch in its supplied order, omitting other contracts and retaining unknown matching records. */
@@ -35,8 +40,9 @@ export interface RecordContract<D extends Json = Json> extends RecordRef {
 }
 export function defineRecord<D extends Json>(id: string, definition: {
   schema: z.ZodType<D>;
+  preview?: RecordPreview<D>;
 }): RecordContract<D> {
-  const { schema } = definition;
+  const { schema, preview } = definition;
   const decode = (record: SessionRecord): Decoded<D> | null => {
     if (record.contract.id !== id) return null;
     const data = structuredClone(record.data);
@@ -45,8 +51,16 @@ export function defineRecord<D extends Json>(id: string, definition: {
       return parsed.success ? { status: "known", record, data: parsed.data } : { status: "unknown", record, reason: "invalid_data" };
     } catch { return { status: "unknown", record, reason: "invalid_data" }; }
   };
+  const resolvedPreview: ResolvedRecordPreview | undefined = preview === undefined ? undefined
+    : typeof preview === "string" ? preview
+      : (record: SessionRecord) => {
+        const decoded = decode(record);
+        if (decoded?.status !== "known") return "detail";
+        try { return preview(decoded.data, record); }
+        catch { return "detail"; }
+      };
   return {
-    id, schema, decode,
+    id, schema, ...(resolvedPreview === undefined ? {} : { preview: resolvedPreview }), decode,
     decodeAll(records) {
       return records.flatMap(record => {
         const value = decode(record);
@@ -54,6 +68,11 @@ export function defineRecord<D extends Json>(id: string, definition: {
       });
     },
   };
+}
+export function resolveRecordPreview(contract: RecordContract | undefined, record: SessionRecord): RecordPreviewPriority {
+  const preview = contract?.preview;
+  if (preview === undefined) return "detail";
+  return typeof preview === "string" ? preview : preview(record);
 }
 export type OperationData<I extends Json, O extends Json> = { input: I; output: O | null };
 export interface OperationRecordContract<I extends Json = Json, O extends Json = Json> extends RecordContract<OperationData<I, O>> {
@@ -63,8 +82,9 @@ export interface OperationRecordContract<I extends Json = Json, O extends Json =
 /** Publish input with begin, then fill output once with complete; identity and input remain fixed. */
 export function defineOperationRecord<I extends Json, O extends Json>(id: string, definition: {
   input: z.ZodType<I>; output: z.ZodType<O>;
+  preview?: RecordPreview<OperationData<I, O>>;
 }): OperationRecordContract<I, O> {
-  return { ...defineRecord(id, { schema: z.strictObject({ input: definition.input, output: definition.output.nullable() }) }),
+  return { ...defineRecord(id, { schema: z.strictObject({ input: definition.input, output: definition.output.nullable() }), preview: definition.preview }),
     inputSchema: definition.input, outputSchema: definition.output };
 }
 /** timeline reads the complete ancestor path to the snapshot tip; session reads all session records within the snapshot's upper bound in save order. */
