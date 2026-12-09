@@ -11,6 +11,7 @@ import { resourceValidationMessage, validationMessage } from "./tool-validation.
 import type { ToolCaller } from "./runtime-contracts.ts";
 import { encodeJson } from "./data-encoding.ts";
 import type { ResourceSnapshot } from "./workspace.ts";
+import type { UsageSubject } from "./usage-subjects.ts";
 
 function parse<T>(schema: z.ZodType<T>, input: unknown, subject: string): T {
   const result = schema.safeParse(input);
@@ -84,6 +85,11 @@ interface ResourceToolContext<D extends Json> {
   signal: AbortSignal;
   interactive: boolean;
   publish(data: D): void;
+  /**
+   * Declare a subject this call used. The host records declarations with this call when it settles,
+   * attributed to the declaring plugin and the calling request; declarations after the call settles are ignored. Invalid subjects are logged and omitted.
+   */
+  recordUsage(subject: UsageSubject): void;
 }
 interface StructuredToolHandler<S extends Json, T extends ToolInput, A extends ToolInput, D extends Json> {
   call(data: S, target: T, args: A, context: ResourceToolContext<NoInfer<D>>): Promise<CallResult<NoInfer<D>>>;
@@ -135,7 +141,7 @@ export function implementTool<S extends Json, T extends ToolInput, A extends Too
           const decoded = contract.schema.parse(data);
           return definition.toModel ? definition.toModel(decoded) : defaultToolModel(decoded);
         },
-        async execute(signal, publish) {
+        async execute(signal, publish, recordUsage) {
           let active = true;
           const snapshot = (data: Json) => {
             const encoded = encodeJson<Json>(contract.schema, data, contract.id);
@@ -145,7 +151,9 @@ export function implementTool<S extends Json, T extends ToolInput, A extends Too
           };
           try {
             const result = await invoke({ object, caller, signal, interactive,
-              publish(data) { if (active) publish?.(snapshot(data)); } });
+              publish(data) { if (active) publish?.(snapshot(data)); },
+              recordUsage(subject) { if (active) recordUsage?.(subject); },
+            });
             if (result.kind === "succeeded" || result.kind === "partial") {
               if (result.data === undefined) throw new PluginApiError("invalid_argument", "The tool did not provide final data.");
             } else if (result.data === undefined || result.data === null) return result;

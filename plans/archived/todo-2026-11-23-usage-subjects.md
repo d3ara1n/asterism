@@ -1,5 +1,10 @@
 # Usage subjects beyond skills
 
+Disposition on 2026-12-09: Closed and archived.
+- `recordUsage` on resource tool implementations (`implementTool`) is now implemented for parity with top-level tools (`defineTopLevelTool`).
+- `external_usage_events` (non-model metered/billed services) and `usage_subjects` (request/tool-scoped entity attribution) remain intentionally separate orthogonal tracks rather than migrating one into the other.
+- Candidate Dashboard views for MCP tools, subagent delegations, and instruction blocks remain unadded until there is a concrete product need, and host-level service-access auditing is declined because it conflicts with Asterism's principle of request-context attribution without a separate audit layer.
+
 Usage subjects landed with skill usage: top-level tools declare through their call context, and model requests declare through their request identity. The host records the declaring plugin, session, request, and call from context. The items below were deliberately left for later.
 
 ## Resource tool declarations

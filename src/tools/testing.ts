@@ -2,6 +2,7 @@
 import { implementTool, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
 import { reference, type Json, type StructuredImplementationContract, type ToolInput, type ToolModelOutput } from "@asterism-app/sdk/contracts";
 import { resourceSnapshot } from "../plugins/records.ts";
+import { declaredSubject } from "../telemetry/subjects.ts";
 import type { ToolImplementation } from "./contract.ts";
 
 export const toolCaller = { ref: { sessionId: "test", id: "caller", kind: "test/agent" }, title: "Caller" };
@@ -16,7 +17,12 @@ export function implement<S extends Json, T extends ToolInput, A extends ToolInp
     prepare(resource, target, args, caller, interactive = true) {
       const snapshot = resourceSnapshot({ sessionId: "test", id: resource.id, kind: resource.kind }, resource);
       // These pure execution test handlers do not use object capabilities; sdk-runtime.test.ts verifies real object binding.
-      return contribution.prepare(snapshot, undefined as unknown as ObjectExecutor, target, args, caller, interactive);
+      const prepared = contribution.prepare(snapshot, undefined as unknown as ObjectExecutor, target, args, caller, interactive);
+      return "execute" in prepared ? { ...prepared, execute: (signal, publish, _handover, usage) =>
+        prepared.execute(signal, publish, subject => {
+          const record = declaredSubject(subject, "test");
+          if (record) usage?.(record);
+        }) } : prepared;
     },
   };
 }

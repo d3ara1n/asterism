@@ -14,6 +14,7 @@ import type { ToolCompletion, ToolInvocationInfo, ToolModelOutput } from "./tool
 import type { PluginConfig, PluginLogger, PluginSecrets, PluginTasks } from "./runtime.ts";
 import type { ModelMediaModality } from "./model-catalog.ts";
 import type { LanguageModelServices } from "./models.ts";
+import type { UsageSubject } from "./usage-subjects.ts";
 import type { ResourceRef, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
 import type { ActionContract, CreationContract } from "./commands.ts";
 import type { ObjectReader, ObjectExecutor, SessionExecutor } from "./objects.ts";
@@ -173,7 +174,7 @@ export interface ToolInvocation extends ToolInvocationInfo {
   effect: "read" | "write";
   /** Sequential operations share submission order; parallel operations can overlap either lane. */
   execution: "parallel" | "sequential";
-  execute(signal: AbortSignal, publish?: (data: Json) => void): Promise<CallResult>;
+  execute(signal: AbortSignal, publish?: (data: Json) => void, recordUsage?: (subject: UsageSubject) => void): Promise<CallResult>;
   toModel?(data: Json): ToolModelOutput;
 }
 export interface ToolContribution {

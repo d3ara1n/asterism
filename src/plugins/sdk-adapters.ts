@@ -15,6 +15,7 @@ import type { ContentLease } from "../runtime/content-store.ts";
 import { contentReferences } from "../storage/content-references.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { encodePluginData } from "./data-encoding.ts";
+import { declaredSubject } from "../telemetry/subjects.ts";
 
 function address(host: PluginHostServices, resource: FoldedObject): ResourceRef {
   const ref = host.refOf(resource.id);
@@ -185,12 +186,16 @@ export function adaptTool(contribution: ToolContribution, sdk: SdkContext, host:
       const prepared = contribution.prepare(captured, sdk.object(captured.ref, scope, captured), target, args,
         Object.freeze({ ...caller, ref: Object.freeze({ ...caller.ref }) }), interactive);
       if (!("execute" in prepared)) return prepared;
-      return { ...prepared, async execute(signal, publish, handover?: ContentLease) {
+      return { ...prepared, async execute(signal, publish, handover?: ContentLease, usage?) {
         scope.active = true;
         scope.content = host.content?.scope();
         sdk.linkAbort(scope.content, signal);
         try {
-          const result = await prepared.execute(signal, publish);
+          const result = await prepared.execute(signal, publish, subject => {
+            if (!scope.active) return;
+            const record = declaredSubject(subject, sdk.context.id);
+            if (record) usage?.(record);
+          });
           // A result can expose content already owned by the resource, not only bytes staged in this call.
           if (scope.content && host.content)
             host.content.retain(scope.content, result.data ?? null, sdk.reader(captured.ref, scope, captured).content, sdk.context.id);

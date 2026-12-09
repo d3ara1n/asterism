@@ -645,6 +645,75 @@ describe("Host implementation of the workbench SDK", () => {
     expect(read("skill-catalog")).toMatchObject({ kind: "query", result: { rows: [{ id: "catalog", requests: 1, quantity: 120 }] } });
   });
 
+  it("records subjects declared by a resource tool with its call and drops invalid or late declarations", async () => {
+    const c = counter(), other = pluginNamespace("test.resource.usage");
+    using warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const Receiver = other.resource("receiver", z.strictObject({}));
+    const CreateReceiver = defineCreation(Receiver, { id: other.name("create-receiver"), schema: z.null() });
+    const tool = defineTool({ id: other.name("inspect_usage"), name: "inspect_usage", description: "Record usage.", guidelines: [],
+      argsSchema: z.strictObject({}).describe("No arguments.") });
+    const implementation = defineImplementation({
+      id: other.name("inspect_usage.impl"), resource: Counter, tool, targetSchema: z.null().describe("Whole counter."),
+      schema: z.null().describe("Nothing."), effect: "read", execution: "parallel",
+    });
+    let late: (() => void) | undefined;
+    let otherContext!: PluginContext;
+    const plugin = definePlugin({ namespace: other, modules: [defineModule(plugin => {
+      otherContext = plugin;
+      return {
+        resources: [implementResource(Receiver, View, {
+          links: { receive: true },
+          creation: implementCreation(CreateReceiver, { create: () => ({ title: "Receiver", data: {} }) }),
+          project: () => ({ value: 0 }),
+          inspect: async () => ({}),
+        })],
+        tools: [implementTool(implementation, {
+          async call(_data, _target, _args, context) {
+            context.recordUsage({ kind: "", id: "bad", relation: "call" });
+            context.recordUsage({ kind: "mcp-tool", id: "search", source: "docs", relation: "call" });
+            late = () => context.recordUsage({ kind: "mcp-tool", id: "late", source: "docs", relation: "call" });
+            return { kind: "succeeded", data: null };
+          },
+        })],
+      };
+    })] });
+    let calls = 0;
+    let counterId = "";
+    const { service, sessionId } = open([c.plugin, plugin], () => ({ format: () => "test/1", validate() {}, prepare() {
+      return { async *stream() {
+        if (calls++ === 0) {
+          yield { type: "part.start", part: { id: "rc", kind: "toolcall", inputKind: "structured", name: "resource_call", callId: "rc" } };
+          yield { type: "part.end", partId: "rc", input: { kind: "structured", value: { resource_id: counterId, tool: "inspect_usage", target: null, args: {} } } };
+          yield { type: "finish", reason: "tool-calls", usage: null };
+        } else {
+          yield { type: "part.start", part: { id: "t", kind: "text" } };
+          yield { type: "part.delta", partId: "t", delta: "done" };
+          yield { type: "part.end", partId: "t" };
+          yield { type: "finish", reason: "stop", usage: null };
+        }
+      } };
+    } }));
+    const target = await configureModel(service);
+    counterId = await create(service, sessionId);
+    await service.sessions.execute({ type: "resource.create", sessionId, kind: Receiver.kind, creation: { id: CreateReceiver.id }, input: null, position: { x: 1, y: 0 } });
+    const receiverId = service.sessions.current(sessionId).workbench.objects.find(object => object.kind === Receiver.kind)!.id;
+    await service.sessions.execute({ type: "link.set", sessionId, receiverId, resourceId: counterId, linked: true });
+    const run = () => otherContext.execution.run({
+      access: { id: receiverId, sessionId, kind: Receiver.kind }, interactive: true, target, requestParentId: null,
+      tools: { allow: ["inspect_usage"] }, signal: new AbortController().signal, observer: { event() {} }, system: { blocks: [] }, messages: [],
+    });
+    const first = await run();
+    expect(first.tools.map(item => item.kind)).toEqual(["succeeded"]);
+    late!();
+    expect((await run()).reason).toBe("completed");
+    expect(warning).toHaveBeenCalledTimes(1);
+    const read = (id: string) => service.telemetry.execute({
+      type: "query", filter: { from: null, to: null, utcOffsetMinutes: 0 }, query: { kind: "subjects", subject: { kind: "mcp-tool", id } },
+    });
+    expect(read("search")).toMatchObject({ kind: "query", result: { rows: [{ id: "search", source: "docs", requests: 1, successfulCalls: 1 }] } });
+    expect(read("late")).toMatchObject({ kind: "query", result: { rows: [] } });
+  });
+
   // Top-level tools override complete declarations in user-list order; failed contributions reserve no names, and model declarations and execution identities share the same winner.
   it.each(["loaded", "setup-failed", "validation-failed"] as const)("same-name top-level tools replace built-in ask_user when the latter's state is %s", async state => {
     const c = counter(), first = pluginNamespace("test.first"), last = pluginNamespace("test.last");
