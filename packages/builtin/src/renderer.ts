@@ -24,9 +24,10 @@ import subagents from "./subagents/renderer";
 import schedules from "./schedules/renderer";
 import todo from "./todo/renderer";
 import room from "./room/renderer";
+import board from "./board/renderer";
 import sessions from "./sessions/renderer";
 
-const builtinViews: readonly RendererModule[] = [agent, filesystem, manual, mcp, mesh, models, naming, notes, questions, resources, shell, skills, terminal, usage, web, subagents, messaging, schedules, todo, room, sessions];
+const builtinViews: readonly RendererModule[] = [agent, filesystem, manual, mcp, mesh, models, naming, notes, questions, resources, shell, skills, terminal, usage, web, subagents, messaging, schedules, todo, room, board, sessions];
 export default defineRendererPlugin({
   modules: builtinViews, settings: builtinSettingsPages, prepare: prepareHomeEntry,
   commands: [sessionCommands],

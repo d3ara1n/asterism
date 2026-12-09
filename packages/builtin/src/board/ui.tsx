@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { AlertTriangle, Ban, CheckCircle2, Circle, CircleDot, Eye } from "lucide-react";
+import type { z } from "zod";
+import type { UiText } from "@asterism-app/sdk/contracts";
+import { useI18n, useRendererObject, type CardStatusTone } from "@asterism-app/sdk/renderer";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
+import { cn } from "@asterism-app/ui/utils";
+import { boardMessages as messages } from "../messages/board";
+import { MutateBoard } from "./contract";
+import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";
+
+export type BoardMutationInput = z.input<typeof MutateBoard.schema>;
+
+export const statusLabels: Record<BoardStatus, UiText> = {
+  todo: messages.statusTodo,
+  in_progress: messages.statusInProgress,
+  review: messages.statusReview,
+  done: messages.statusDone,
+  cancelled: messages.statusCancelled,
+};
+
+export const statusHeaderTones: Record<BoardStatus, CardStatusTone> = {
+  todo: "neutral",
+  in_progress: "progress",
+  review: "warning",
+  done: "success",
+  cancelled: "neutral",
+};
+
+export function BoardStatusIcon({ status, blocked, className }: {
+  status: BoardStatus;
+  blocked?: boolean;
+  className?: string;
+}) {
+  if (blocked && status !== "done" && status !== "cancelled") {
+    return <AlertTriangle className={cn("size-3.5 shrink-0 text-warning", className)} aria-hidden />;
+  }
+  switch (status) {
+    case "todo":
+      return <Circle className={cn("size-3.5 shrink-0 text-muted-foreground", className)} aria-hidden />;
+    case "in_progress":
+      return <CircleDot className={cn("size-3.5 shrink-0 text-primary-text", className)} aria-hidden />;
+    case "review":
+      return <Eye className={cn("size-3.5 shrink-0 text-warning", className)} aria-hidden />;
+    case "done":
+      return <CheckCircle2 className={cn("size-3.5 shrink-0 text-success", className)} aria-hidden />;
+    case "cancelled":
+      return <Ban className={cn("size-3.5 shrink-0 text-muted-foreground/70", className)} aria-hidden />;
+  }
+}
+
+export function actorDisplayName(i18n: ReturnType<typeof useI18n>, actor: BoardActor | null, emptyLabel?: UiText): string {
+  if (!actor) return i18n.text(emptyLabel ?? messages.unassigned);
+  return actor.kind === "user" ? i18n.text(messages.you) : actor.title;
+}
+
+export function actorToValue(actor: BoardActor | null): string {
+  if (!actor) return "__none__";
+  return actor.kind === "user" ? "user" : actor.resourceId;
+}
+
+export function valueToActorSelector(value: string): string | null {
+  return value === "__none__" ? null : value;
+}
+
+export function ActorSelect({
+  value,
+  agents,
+  emptyLabel,
+  disabled,
+  onChange,
+  size = "sm",
+}: {
+  value: string;
+  agents: readonly BoardViewAgent[];
+  emptyLabel: UiText;
+  disabled?: boolean;
+  onChange(value: string): void;
+  size?: "sm" | "default";
+}) {
+  const i18n = useI18n();
+  return <Select value={value} onValueChange={onChange} disabled={disabled}>
+    <SelectTrigger size={size} className="w-full min-w-0 text-xs">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectItem value="__none__">{i18n.text(emptyLabel)}</SelectItem>
+      <SelectItem value="user">{i18n.text(messages.you)}</SelectItem>
+      {agents.map(agent => (
+        <SelectItem key={agent.resourceId} value={agent.resourceId}>
+          {agent.title}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>;
+}
+
+export function SegmentedPipelineBar({ counts, className }: { counts: BoardCounts; className?: string }) {
+  const activeTotal = counts.total - counts.cancelled;
+  if (activeTotal <= 0) {
+    return <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} />;
+  }
+  const pct = (value: number) => `${(value / activeTotal) * 100}%`;
+  return <div className={cn("flex h-1.5 w-full overflow-hidden rounded-full bg-muted/80", className)} aria-hidden>
+    {counts.done > 0 && <div className="h-full bg-success transition-[width] duration-200" style={{ width: pct(counts.done) }} />}
+    {counts.review > 0 && <div className="h-full bg-warning transition-[width] duration-200" style={{ width: pct(counts.review) }} />}
+    {counts.in_progress > 0 && <div className="h-full bg-primary transition-[width] duration-200" style={{ width: pct(counts.in_progress) }} />}
+    {counts.ready > 0 && <div className="h-full bg-foreground/25 transition-[width] duration-200" style={{ width: pct(counts.ready) }} />}
+  </div>;
+}
+
+export function useBoardMutation(onError?: (message: string) => void) {
+  const object = useRendererObject();
+  const i18n = useI18n();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (input: BoardMutationInput): Promise<boolean> => {
+    setPending(true);
+    setError(null);
+    try {
+      const receipt = await object.invoke(MutateBoard, input);
+      if (!receipt.ok) {
+        const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
+        setError(text);
+        onError?.(text);
+        return false;
+      }
+      return true;
+    } catch (failure) {
+      const text = failure instanceof Error ? failure.message : i18n.text(messages.failed);
+      setError(text);
+      onError?.(text);
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return { run, pending, error, clearError: () => setError(null) };
+}

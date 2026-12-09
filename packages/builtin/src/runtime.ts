@@ -10,6 +10,7 @@ import { CreateManual } from "./manual/contract.ts";
 import notes from "./notes/runtime.ts";
 import todo, { todoCreation } from "./todo/runtime.ts";
 import room, { roomCreation } from "./room/runtime.ts";
+import board, { boardCreation } from "./board/runtime.ts";
 import { BuiltinSettings } from "./settings/contract.ts";
 import { createNamingModule } from "./naming/runtime.ts";
 import questions from "./questions/runtime.ts";
@@ -56,7 +57,7 @@ export default definePlugin({ namespace: builtin,
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
         defineAgentSkills([{ id: "builtin", path: "skills" }]),
         providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
-        resourceOperations, mcp, web, mesh, todo, room, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
+        resourceOperations, mcp, web, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateWeb.id, creation: CreateWeb,
           description: "Create a Web resource for web searches and URL content retrieval through the application's configured web providers.",
@@ -86,6 +87,7 @@ export default definePlugin({ namespace: builtin,
           description: "Open a Session Manager to inspect current and workspace session states, browse and search read-only history across active, sleeping, and archived sessions, and update explicit state (completed, keepAwake, folder, archive, restore) for other sessions.",
           guidelines: ["Reading sleeping or archived sessions never wakes them. The current session is write-protected; renaming and manual sleep/wake are not supported."] }),
         roomCreation,
+        boardCreation,
         defineAgentCreation({ id: CreateMesh.id, creation: CreateMesh,
           description: "Create a Mesh resource without a selected channel. Once connected, Mesh provides list, send, peek, mesh_get_profile, and mesh_set_profile for its channel across sessions.",
           guidelines: ["The Mesh card selects its channel. Link direction independently controls use of the Mesh and exposure of Agents to its channel."] }),
