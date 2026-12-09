@@ -372,32 +372,54 @@ describe("Reasoning level and budget mappings", () => {
 
 describe("Explicit compatibility and target projection", () => {
   // Request identity contract: final HTTP headers follow model > provider > caller precedence, and the SDK must not append UA;
-  // explicit compatibility settings enable session headers, which remain stable across requests in a session; identity stays outside model text.
+  // explicit affinity headers and Responses prompt_cache_key use conversationId (never sessionId), while identity stays outside model text.
   it.each(["openai-responses", "openai-chat", "anthropic"] as const)("%s request identity takes effect at the final transport boundary", async protocol => {
     const current = input(protocol);
     current.userAgent = "ExampleAgent/1.0";
     current.sessionId = "session-a";
+    current.conversationId = "conv-a";
     const headers: Headers[] = [];
     const send = () => request(current, value => headers.push(value));
-    await send();
+    const initialBody = await send();
     expect(headers[0]!.get("user-agent")).toBe("ExampleAgent/1.0");
     expect(headers[0]!.has("x-opencode-session")).toBe(false);
+    if (protocol === "openai-responses") expect(initialBody.prompt_cache_key).toBe("conv-a");
+    else expect(initialBody).not.toHaveProperty("prompt_cache_key");
+
     current.settings.provider.compatibility = [
-      { id: "opencodeSession" }, { id: "customUserAgent", value: { userAgent: "ConnectionAgent/2.0" } },
+      { id: "affinityHeader", value: { header: "x-opencode-session" } },
+      { id: "customUserAgent", value: { userAgent: "ConnectionAgent/2.0" } },
     ];
     await send();
     expect(headers[1]!.get("user-agent")).toBe("ConnectionAgent/2.0");
-    current.settings.model.compatibility = [{ id: "customUserAgent", value: { userAgent: "ModelAgent/3.0" } }];
-    const body = await send();
+    expect(headers[1]!.get("x-opencode-session")).toBe("conv-a");
+
+    current.settings.model.compatibility = [
+      { id: "customUserAgent", value: { userAgent: "ModelAgent/3.0" } },
+      { id: "affinityHeader", value: { header: "x-session-affinity" } },
+      ...(protocol === "openai-responses" ? [{ id: "responsesOmitPromptCacheKey" }] : []),
+    ];
+    const overriddenBody = await send();
     expect(headers[2]!.get("user-agent")).toBe("ModelAgent/3.0");
-    expect(headers[1]!.get("x-opencode-session")).toBe("session-a");
-    expect(headers[2]!.get("x-opencode-session")).toBe("session-a");
-    expect(JSON.stringify(body)).not.toMatch(/session-a|ExampleAgent|ConnectionAgent|ModelAgent/);
-    current.sessionId = "session-b";
+    expect(headers[2]!.has("x-opencode-session")).toBe(false);
+    expect(headers[2]!.get("x-session-affinity")).toBe("conv-a");
+    expect(overriddenBody).not.toHaveProperty("prompt_cache_key");
+    expect(JSON.stringify(overriddenBody)).not.toMatch(/session-a|conv-a|ExampleAgent|ConnectionAgent|ModelAgent/);
+
+    current.conversationId = "conv-b";
     current.settings.model.compatibility = [];
-    await send();
-    expect(headers[3]!.get("x-opencode-session")).toBe("session-b");
+    const nextBody = await send();
+    expect(headers[3]!.get("x-opencode-session")).toBe("conv-b");
     expect(headers[3]!.get("user-agent")).toBe("ConnectionAgent/2.0");
+    if (protocol === "openai-responses") expect(nextBody.prompt_cache_key).toBe("conv-b");
+    else expect(nextBody).not.toHaveProperty("prompt_cache_key");
+    expect(JSON.stringify(nextBody)).not.toMatch(/session-a|ExampleAgent|ConnectionAgent|ModelAgent/);
+
+    delete current.conversationId;
+    const standaloneBody = await send();
+    expect(standaloneBody).not.toHaveProperty("prompt_cache_key");
+    expect(headers[4]!.get("x-opencode-session")).toBeTruthy();
+    expect(headers[4]!.get("x-opencode-session")).not.toBe("session-a");
   });
 
   // Public contract: summaries cannot fill full text; reusable origin ciphertext takes precedence and ciphertext with empty text must survive.

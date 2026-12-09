@@ -220,7 +220,7 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   {
     id: "opencode-plan", name: "OpenCode Go", iconId: "opencode", billing: "subscription",
     connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://opencode.ai/inference/go/v1", auth: "api_key", usage: "opencode-plan",
-      compatibility: [{ id: "opencodeSession" }] },
+      compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] },
     keyUrl: "https://opencode.ai/console",
     sources: ["https://opencode.ai/docs/go/"],
     verifiedOn: "2026-10-15", keywords: ["opencode", "go", "go plus", "console"],

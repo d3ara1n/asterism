@@ -10,7 +10,7 @@ export type ProviderPart = Awaited<ReturnType<ReturnType<typeof wrapLanguageMode
 export type ProtocolRequest =
   | { purpose: "probe" }
   /** `reasoning` is the resolved standard level sent as the SDK reasoning option, when the model reasons and a level is set. */
-  | { purpose: "execution"; system?: string; reasoning?: string };
+  | { purpose: "execution"; system?: string; reasoning?: string; conversationId?: string };
 
 /** Shared connection state for creating one SDK model; transport already carries identity, credentials, and redirect policy. */
 export interface ModelConnection { baseURL: string; apiKey: string; fetch: typeof fetch }

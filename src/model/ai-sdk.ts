@@ -111,7 +111,9 @@ export class AiSdkAdapter implements ModelAdapter {
   validate(input: ModelValidationInput): void {
     validateProviderTransport(input.settings.provider);
     validateRequestIdentity(input.settings, input);
-    requestOptions(input.settings.provider, input.settings.model, { purpose: "execution", thinking: input.settings.thinking, maxOutputTokens: input.maxOutputTokens });
+    requestOptions(input.settings.provider, input.settings.model, {
+      purpose: "execution", thinking: input.settings.thinking, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
+    });
   }
   prepare(input: ModelInput): PreparedModel {
     // Capture top-level request identity so waiting for credentials cannot observe values later replaced by the caller.
@@ -120,7 +122,7 @@ export class AiSdkAdapter implements ModelAdapter {
     const messages = sdkMessages(input);
     const system = projectSystemPrompt(input.system);
     const options = requestOptions(input.settings.provider, input.settings.model, {
-      purpose: "execution", thinking: input.settings.thinking, system, maxOutputTokens: input.maxOutputTokens,
+      purpose: "execution", thinking: input.settings.thinking, system, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
     });
     const protocol = languageModelProtocol(input.settings.provider.protocol);
     const tools = requestTools(input, protocol);

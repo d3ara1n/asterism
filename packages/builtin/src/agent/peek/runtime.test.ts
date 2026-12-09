@@ -104,9 +104,11 @@ describe("peek investigation stream", () => {
 
   it("Publishes the report before model finalization; subsequent retrieval rounds replace the draft while preserving protocol pairing and measurements", async () => {
     const { object, nodes } = target(), updates: PeekResult[] = [], targets: StreamRequest["target"][] = [];
+    const conversationIds: (string | undefined)[] = [];
     let request = 0;
     const stream: LanguageModelServices["stream"] = async function* (input) {
       targets.push({ ...input.target });
+      conversationIds.push(input.conversationId);
       request++;
       if (request === 1) {
         yield* text("Provisional report");
@@ -135,6 +137,11 @@ describe("peek investigation stream", () => {
     expect(updates.some(data => data.report === "" && data.phase === "reading")).toBe(true);
     expect(object.session.snapshot).toHaveBeenCalledTimes(1);
     expect(targets[0]).toEqual({ provider: "p", model: "m" });
+    expect(conversationIds[0]).toBeTruthy();
+    expect(conversationIds[0]).toBe(conversationIds[1]);
+    await investigateAgent(deps(stream), object, { question: "Another run" }, new AbortController().signal, () => {});
+    expect(conversationIds[2]).toBeTruthy();
+    expect(conversationIds[2]).not.toBe(conversationIds[0]);
   });
 
   it("Does not execute tool calls truncated by the output limit, and saves truncated reports as partial results", async () => {

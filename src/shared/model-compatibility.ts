@@ -52,6 +52,10 @@ const customThinkingBudgetsSchema = z.strictObject(Object.fromEntries(activeThin
 export type CustomThinkingLevels = z.infer<typeof customThinkingLevelsSchema>;
 export type CustomThinkingBudgets = z.infer<typeof customThinkingBudgetsSchema>;
 
+const reservedAffinityHeaders = new Set([
+  "authorization", "x-api-key", "user-agent", "host", "content-type", "content-length", "transfer-encoding", "connection", "accept",
+]);
+
 export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinition[] = [
   {
     id: "customThinkingLevels",
@@ -89,14 +93,18 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
     }),
   },
   {
-    id: "opencodeSession",
-    kind: "tag",
-    copy: { title: messages.opencodeSession, description: messages.opencodeSessionDescription },
-    appliesTo: {
-      protocols: languageModelProtocolIds,
-      endpoints: ["https://opencode.ai/inference/go/v1"],
-    },
-    schema: z.undefined(),
+    id: "affinityHeader",
+    kind: "options",
+    copy: { title: messages.affinityHeader, description: messages.affinityHeaderDescription },
+    initialValue: { header: "" },
+    appliesTo: { protocols: languageModelProtocolIds },
+    schema: z.strictObject({
+      header: z.string().trim().min(1).regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u)
+        .refine(name => !reservedAffinityHeaders.has(name.toLowerCase()), "Header name cannot override a reserved transport or authentication header.")
+        .register(fieldCopy, {
+          title: messages.affinityHeaderName, description: messages.affinityHeaderNameDescription,
+        }),
+    }),
   },
   {
     id: "systemMessageInMessages",
@@ -135,6 +143,13 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
     id: "responsesOmitStoredItems",
     kind: "tag",
     copy: { title: messages.responsesOmitStoredItems, description: messages.responsesOmitStoredItemsDescription },
+    appliesTo: { protocols: ["openai-responses"] },
+    schema: z.undefined(),
+  },
+  {
+    id: "responsesOmitPromptCacheKey",
+    kind: "tag",
+    copy: { title: messages.responsesOmitPromptCacheKey, description: messages.responsesOmitPromptCacheKeyDescription },
     appliesTo: { protocols: ["openai-responses"] },
     schema: z.undefined(),
   },

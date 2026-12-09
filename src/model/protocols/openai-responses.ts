@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createOpenAI, openai } from "@ai-sdk/openai";
 import { ModelFailure, type ModelEvent } from "../contract.ts";
 import { compatibility, thinkingMappings, type CompatibilityTarget } from "../compatibility.ts";
@@ -20,6 +21,7 @@ function responsesFields(target: CompatibilityTarget) {
     reasoningSummary: reasoning.summary ?? true,
     requireInputSummary: reasoning.requireInputSummary ?? false,
     omitStoredItems: entries.has("responsesOmitStoredItems"),
+    omitPromptCacheKey: entries.has("responsesOmitPromptCacheKey"),
   };
 }
 
@@ -84,14 +86,20 @@ export const openaiResponses: LanguageModelProtocol = {
     );
   },
   callOptions(target, request) {
-    if (request.purpose === "probe") return { providerOptions: { openai: { store: false } } };
     const fields = responsesFields(target);
+    if (request.purpose === "probe") {
+      return { providerOptions: { openai: {
+        store: false,
+        ...(!fields.omitPromptCacheKey ? { promptCacheKey: randomUUID() } : {}),
+      } } };
+    }
     const reasoning = target.model.capabilities.reasoning;
     return {
       ...(fields.systemRole ? { system: request.system } : {}),
       providerOptions: { openai: {
         // Explicit false matters too: otherwise the SDK automatically requests encrypted reasoning by model name.
         store: false, forceReasoning: reasoning, passThroughUnsupportedFiles: true,
+        ...(!fields.omitPromptCacheKey && request.conversationId !== undefined ? { promptCacheKey: request.conversationId } : {}),
         ...(reasoning && fields.encryptedContent ? { include: ["reasoning.encrypted_content"] } : {}),
         ...(reasoning && fields.reasoningSummary ? { reasoningSummary: "auto" } : {}),
         ...(fields.systemRole ? { systemMessageMode: fields.systemRole }

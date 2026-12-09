@@ -78,8 +78,9 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
       const excludedResources = new Set(request.resources?.exclude ?? []);
       const resourcePolicy = (kind: string) => (allowedResources === null || allowedResources.has(kind)) && !excludedResources.has(kind);
       const interactive = request.interactive;
-      const { target, messages, userAgent, requestParentId, purpose } = structuredClone({
-        target: request.target, messages: request.messages, userAgent: request.userAgent, requestParentId: request.requestParentId, purpose: request.purpose,
+      const { target, messages, userAgent, conversationId, requestParentId, purpose } = structuredClone({
+        target: request.target, messages: request.messages, userAgent: request.userAgent, conversationId: request.conversationId,
+        requestParentId: request.requestParentId, purpose: request.purpose,
       });
       const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(target))?.capabilities.inputModalities;
       const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
@@ -95,7 +96,7 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
           const boundTools = topLevelTools(caller, policy, linkedRefs, interactive, kind => capabilities.resourceToolRestriction(kind));
           const settledTools: ToolUsageRecord[] = [];
           return await host.languageModels.run({ target, system,
-            messages, userAgent, sessionId: ref.sessionId, requestParentId,
+            messages, userAgent, sessionId: ref.sessionId, conversationId, requestParentId,
             telemetry: { pluginId: owner, purposeId: purpose ?? null, subjects, tools: settledTools },
             signal, tools: bindModelTools(capabilities, boundTools, handover, () => {
               events.publish(ResourceNoticeRaised, { title: source.title, kind: "attention" }, { plugin: owner, resource: ref });

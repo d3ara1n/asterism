@@ -17,23 +17,29 @@ const responses = {
   anthropic: { id: "msg_1", type: "message", role: "assistant", model: "test-model", content: [{ type: "text", text: "OK" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } },
 };
 describe("Protocol connection tests", () => {
-  // Probes without an owning session cannot share a global session ID; they still carry the built-in client identity and honor UA overrides.
-  it("Go connection tests use independent temporary sessions and allow compatibility settings to override the UA", async () => {
-    const connection = { ...provider("openai-responses"), compatibility: [{ id: "opencodeSession" }] };
+  // Probes without an owning conversation cannot share a global ID; they still carry the built-in client identity and honor UA overrides.
+  it("affinity header connection tests use independent temporary IDs and allow compatibility settings to override the UA", async () => {
+    const connection = { ...provider("openai-responses"), compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] };
     const transport = vi.fn<typeof fetch>(async () => Response.json(responses["openai-responses"]));
     const probe = () => runConnectionProbe({ provider: connection, model, credential: { kind: "none" as const }, signal: new AbortController().signal }, transport);
     await probe();
     await probe();
     const first = new Headers(transport.mock.calls[0]![1]?.headers);
     const second = new Headers(transport.mock.calls[1]![1]?.headers);
+    const firstBody = JSON.parse(String(transport.mock.calls[0]![1]?.body));
+    const secondBody = JSON.parse(String(transport.mock.calls[1]![1]?.body));
     expect(first.get("user-agent")).toBe(applicationUserAgent);
     expect(first.get("x-opencode-session")).toBeTruthy();
     expect(second.get("x-opencode-session")).toBeTruthy();
     expect(first.get("x-opencode-session")).not.toBe(second.get("x-opencode-session"));
+    expect(typeof firstBody.prompt_cache_key).toBe("string");
+    expect(typeof secondBody.prompt_cache_key).toBe("string");
+    expect(firstBody.prompt_cache_key).not.toBe(secondBody.prompt_cache_key);
     await runConnectionProbe({ provider: connection, model: { ...model,
-      compatibility: [{ id: "customUserAgent", value: { userAgent: "CustomProbe/1.0" } }] },
+      compatibility: [{ id: "customUserAgent", value: { userAgent: "CustomProbe/1.0" } }, { id: "responsesOmitPromptCacheKey" }] },
       credential: { kind: "none" as const }, signal: new AbortController().signal }, transport);
     expect(new Headers(transport.mock.calls[2]![1]?.headers).get("user-agent")).toBe("CustomProbe/1.0");
+    expect(JSON.parse(String(transport.mock.calls[2]![1]?.body))).not.toHaveProperty("prompt_cache_key");
   });
   it("never sends API keys to remote plaintext HTTP endpoints", async () => {
     const transport = vi.fn<typeof fetch>();
@@ -68,8 +74,11 @@ describe("Protocol connection tests", () => {
     if (protocol === "anthropic") expect(body).not.toHaveProperty("cache_control");
     if (protocol === "openai-responses") {
       expect(body.store).toBe(false);
+      expect(typeof body.prompt_cache_key).toBe("string");
       expect(body).not.toHaveProperty("include");
       expect(body).not.toHaveProperty("instructions");
+    } else {
+      expect(body).not.toHaveProperty("prompt_cache_key");
     }
     expect(init?.redirect).toBe("error");
   });

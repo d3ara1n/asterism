@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { formatModelExpression, type ModelItem, type LanguageModelTarget } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type LanguageModelServices, type ObjectReader, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
 import { builtin, type PeekInput, type PeekOutcome, type PeekResult } from "@asterism-app/builtin-api/contracts";
@@ -82,6 +83,7 @@ ${peekOutline(records)}
     publishedAt = now;
     publish(structuredClone(data));
   };
+  const conversationId = randomUUID();
   try {
     for (let round = 1; round <= requestLimit; round++) {
       signal.throwIfAborted();
@@ -94,7 +96,7 @@ ${peekOutline(records)}
       data.round = round; update(round === 1 ? "investigating" : data.phase, "");
       const response = await collectPeekResponse(deps.models.stream({
         target, system: requestSystem, messages, tools: retrievalTools, signal, maxOutputTokens: outputLimit,
-        sessionId: object.ref.sessionId, userAgent: deps.userAgent, purpose: "peek",
+        sessionId: object.ref.sessionId, conversationId, userAgent: deps.userAgent, purpose: "peek",
       }), signal, {
         progress: update,
         finish(event) {

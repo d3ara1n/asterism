@@ -60,13 +60,13 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
   let termination: { reason: "completed" } | { reason: "cancelled" } | { reason: "failed"; code: string; details?: ErrorDetails; retryable?: boolean } = { reason: "completed" };
   try {
     // Consume preparation Promise rejections even after cancellation to avoid unhandled exceptions.
-    const { adapter, settings, system, messages, userAgent, sessionId, tools: suppliedTools } = await environment;
+    const { adapter, settings, system, messages, userAgent, sessionId, conversationId, tools: suppliedTools } = await environment;
     const execution = settings.model.capabilities.tools ? suppliedTools ?? unavailableTools : unavailableTools;
     signal.throwIfAborted();
     source = { model: modelExpression(settings), adapter: adapter.format(settings), scope: modelScope(settings) };
     responseId = randomUUID();
     const tools = [...execution.declarations];
-    const prepared = adapter.prepare({ settings, system, messages, userAgent, sessionId, tools });
+    const prepared = adapter.prepare({ settings, system, messages, userAgent, sessionId, conversationId, tools });
     const extendCompletion = request.completionExtensions;
     const extensions = presentationSchema.array().parse(extendCompletion
       ? synchronous(() => extendCompletion(structuredClone({ system, tools }))) : []);

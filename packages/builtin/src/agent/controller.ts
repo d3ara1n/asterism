@@ -224,7 +224,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
               const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, current) : projected;
               result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({ access: object.ref, interactive: true, requestParentId: snapshot.position.nodeId,
                 agent: agent.id, resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
-                userAgent: deps.userAgent, purpose: "conversation", contextPhantoms,
+                userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`, purpose: "conversation", contextPhantoms,
                 completionExtensions: context => agentRequestExtensions(prepared.blocks, context),
                 usage: [agentTurnUsage(agent.id, object.ref.id, turn), ...skillCatalogUsage(prepared.catalogBlock)],
                 target, system: prepared.system, messages, signal: current,

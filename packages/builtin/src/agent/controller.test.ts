@@ -258,6 +258,7 @@ it("automatic compaction resumes the original conversation with the summary and 
   await task;
 
   expect(f.execution.run).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(f.execution.run).mock.calls[0]![0]).toMatchObject({ conversationId: `${f.object.ref.sessionId}:${f.object.ref.id}` });
   const messages = vi.mocked(f.execution.run).mock.calls[0]![0].messages;
   expect(messages[0]).toMatchObject({ kind: "context", parts: [{ kind: "text", text: expect.stringContaining("Earlier goal and answer") }] });
   expect(messages.slice(1)).toEqual(retained);

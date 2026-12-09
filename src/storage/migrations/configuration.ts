@@ -22,6 +22,14 @@ function migrateConfiguration20(value: unknown): unknown {
     entry.id === "systemMessageInMessages" ? { ...entry, value: { role: "developer" } } : entry) } : layer;
   return { ...document, languageModelProviders: document.languageModelProviders.map(migrate), languageModels: document.languageModels.map(migrate) };
 }
+/** v21 stored OpenCode session header as a tag; v22 generalizes it to an affinityHeader option pack. */
+function migrateConfiguration21(value: unknown): unknown {
+  type Layer = { compatibility?: { id: string }[] };
+  const document = value as { languageModelProviders: Layer[]; languageModels: Layer[] };
+  const migrate = (layer: Layer) => layer.compatibility ? { ...layer, compatibility: layer.compatibility.map(entry =>
+    entry.id === "opencodeSession" ? { id: "affinityHeader", value: { header: "x-opencode-session" } } : entry) } : layer;
+  return { ...document, languageModelProviders: document.languageModelProviders.map(migrate), languageModels: document.languageModels.map(migrate) };
+}
 /** Append conversions for released formats here; business reads and writes always consume the current document. */
 export function configurationStorage(root: string, decrypt?: (ciphertext: string) => Promise<string>) {
   return jsonStorage({ id: "configuration", file: join(root, applicationStorage.configurationFile), version: configurationVersion,
@@ -42,5 +50,6 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
         return { ...document, languageModelProviders: document.languageModelProviders.map(provider =>
           provider.usage === "kimi-plan-cn" ? { ...provider, usage: "kimi-plan" } : provider) };
       },
-      20: migrateConfiguration20 } });
+      20: migrateConfiguration20,
+      21: migrateConfiguration21 } });
 }

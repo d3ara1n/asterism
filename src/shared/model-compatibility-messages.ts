@@ -33,10 +33,15 @@ export const modelCompatibilityMessages = pluginNamespace("asterism.host").messa
     id: "compatibility.customUserAgent.header.description",
     defaultMessage: "HTTP client identity. Overrides the identity supplied by the caller.",
   },
-  opencodeSession: { id: "compatibility.opencodeSession.title", defaultMessage: "OpenCode session header" },
-  opencodeSessionDescription: {
-    id: "compatibility.opencodeSession.description",
-    defaultMessage: "Send a stable conversation ID in x-opencode-session. Standalone calls use a temporary ID.",
+  affinityHeader: { id: "compatibility.affinityHeader.title", defaultMessage: "Affinity header" },
+  affinityHeaderDescription: {
+    id: "compatibility.affinityHeader.description",
+    defaultMessage: "Send a stable conversation ID in a custom HTTP header for routing and cache affinity. Standalone calls and connection tests use a temporary ID.",
+  },
+  affinityHeaderName: { id: "compatibility.affinityHeader.header.title", defaultMessage: "Header name" },
+  affinityHeaderNameDescription: {
+    id: "compatibility.affinityHeader.header.description",
+    defaultMessage: "HTTP header name (for example, x-opencode-session, x-grok-conv-id, or x-session-affinity).",
   },
   systemMessageInMessages: { id: "compatibility.systemMessageInMessages.title", defaultMessage: "System prompt in messages" },
   systemMessageInMessagesDescription: {
@@ -71,6 +76,11 @@ export const modelCompatibilityMessages = pluginNamespace("asterism.host").messa
   responsesOmitStoredItemsDescription: {
     id: "compatibility.responsesOmitStoredItems.description",
     defaultMessage: "Strip stored item IDs and references from stateless history. Tool call IDs are preserved.",
+  },
+  responsesOmitPromptCacheKey: { id: "compatibility.responsesOmitPromptCacheKey.title", defaultMessage: "Omit prompt cache key" },
+  responsesOmitPromptCacheKeyDescription: {
+    id: "compatibility.responsesOmitPromptCacheKey.description",
+    defaultMessage: "Do not send prompt_cache_key on Responses requests and connection tests.",
   },
   responsesWrapFreeformTools: { id: "compatibility.responsesWrapFreeformTools.title", defaultMessage: "Wrap freeform tools as functions" },
   responsesWrapFreeformToolsDescription: {

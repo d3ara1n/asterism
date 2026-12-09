@@ -119,15 +119,16 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     list: catalog.languageModels,
     async validate(request, options) {
       request.signal.throwIfAborted();
-      const { target, system, messages, userAgent, sessionId } = structuredClone({
-        target: request.target, system: request.system, messages: request.messages, userAgent: request.userAgent, sessionId: request.sessionId,
+      const { target, system, messages, userAgent, sessionId, conversationId } = structuredClone({
+        target: request.target, system: request.system, messages: request.messages,
+        userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       let content: ModelContent | undefined;
       try {
         content = capture(messages, options?.content);
         const { settings, adapter } = await resolve(target, false);
         request.signal.throwIfAborted();
-        adapter.validate({ settings, system, messages, userAgent, sessionId,
+        adapter.validate({ settings, system, messages, userAgent, sessionId, conversationId,
           tools: [] });
       } catch (error) {
         if (error instanceof PluginApiError) throw error;
@@ -138,9 +139,9 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     },
     async *stream(request, options) {
       request.signal.throwIfAborted();
-      const { target, system, messages, tools, maxOutputTokens, userAgent, sessionId } = structuredClone({
+      const { target, system, messages, tools, maxOutputTokens, userAgent, sessionId, conversationId } = structuredClone({
         target: request.target, system: request.system, messages: request.messages, tools: request.tools, maxOutputTokens: request.maxOutputTokens,
-        userAgent: request.userAgent, sessionId: request.sessionId,
+        userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       const startedAt = Date.now();
       const content = capture(messages, options?.content);
@@ -152,8 +153,10 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         settings = resolved.settings;
         const resolvedMessages = await resolveInput(messages, content, request.signal);
         const source = { model: modelExpression(resolved.settings), adapter: resolved.adapter.format(resolved.settings), scope: modelScope(resolved.settings) };
-        for await (const event of resolved.adapter.prepare({ settings: resolved.settings, system, messages: resolvedMessages, maxOutputTokens, userAgent, sessionId,
-          tools: resolved.settings.model.capabilities.tools ? tools ?? [] : [] }).stream(request.signal)) {
+        for await (const event of resolved.adapter.prepare({
+          settings: resolved.settings, system, messages: resolvedMessages, maxOutputTokens, userAgent, sessionId, conversationId,
+          tools: resolved.settings.model.capabilities.tools ? tools ?? [] : [],
+        }).stream(request.signal)) {
           request.signal.throwIfAborted();
           if (event.type === "finish") finish = event;
           yield event.type === "finish" ? { ...event, source } : event;
@@ -177,8 +180,9 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     },
     run(request) {
       const system = structuredClone(request.system);
-      const { messages, target, userAgent, sessionId } = structuredClone({
-        messages: request.messages, target: request.target, userAgent: request.userAgent, sessionId: request.sessionId,
+      const { messages, target, userAgent, sessionId, conversationId } = structuredClone({
+        messages: request.messages, target: request.target,
+        userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       const startedAt = Date.now();
       let settings: ModelSettings | null = null;
@@ -188,7 +192,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       catch (error) { captured = Promise.reject(error); }
       const preparation = [resolve(target, true, request.signal).then(resolved => { settings = resolved.settings; return resolved; }), Promise.resolve(system), captured] as const;
       const environment = Promise.all(preparation).then(async ([resolved, preparedSystem]) => ({
-        ...resolved, userAgent, sessionId, tools: request.tools,
+        ...resolved, userAgent, sessionId, conversationId, tools: request.tools,
         messages: await resolveInput(messages, content, request.signal),
         system: structuredClone(preparedSystem),
       })).catch(error => {

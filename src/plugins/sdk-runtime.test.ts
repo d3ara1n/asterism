@@ -127,6 +127,7 @@ describe("Host implementation of the workbench SDK", () => {
     const target = await configureModel(service);
     const events: ModelRunEvent[] = [];
     const result = await c.context().languageModels.run({ target, system: { blocks: [] }, messages: [], requestParentId: "temporary-position",
+      userAgent: "PluginAgent/1.0", conversationId: "conv-1",
       signal: new AbortController().signal, observer: { event(event) { events.push(event); } },
       tools: {
         declarations: [{ kind: "structured", name: "calculate", description: "Calculate a value.", parameters: { type: "object", properties: {} } }],
@@ -1621,14 +1622,15 @@ describe("Host implementation of the workbench SDK", () => {
     }]);
     const count = service.sessions.tree.nodes(sessionId).map(flat).length;
     await c.context().execution.run({ access: object.ref, interactive: true, requestParentId: object.session.snapshot().position.nodeId,
-      userAgent: "PluginAgent/1.0",
+      userAgent: "PluginAgent/1.0", conversationId: "agent-conv",
       target, system: { blocks: [] }, messages: [{ kind: "input", parts: [{ kind: "text", text: "Second projection" }] }], signal: new AbortController().signal,
       observer: { event() {} },
     });
     expect(inputs.map(input => input.messages)).toEqual([[{ kind: "input", parts: [{ kind: "text", text: "First projection" }] }], [{ kind: "input", parts: [{ kind: "text", text: "Second projection" }] }]]);
-    // run obtains session identity from validated objects; the host must preserve plugin UA and session IDs across subsequent rounds.
-    expect(inputs.map(({ userAgent, sessionId }) => ({ userAgent, sessionId }))).toEqual([
-      { userAgent: "PluginAgent/1.0", sessionId }, { userAgent: "PluginAgent/1.0", sessionId },
+    // run obtains session identity from validated objects; the host must preserve plugin UA, session IDs, and optional conversationId across rounds.
+    expect(inputs.map(({ userAgent, sessionId, conversationId }) => ({ userAgent, sessionId, conversationId }))).toEqual([
+      { userAgent: "PluginAgent/1.0", sessionId, conversationId: undefined },
+      { userAgent: "PluginAgent/1.0", sessionId, conversationId: "agent-conv" },
     ]);
     expect(service.sessions.tree.nodes(sessionId).map(flat)).toHaveLength(count);
   });
@@ -1641,7 +1643,7 @@ describe("Host implementation of the workbench SDK", () => {
     } }));
     const target = await configureModel(service), count = service.sessions.tree.nodes(sessionId).length;
     const streamRequest = {
-      userAgent: "PluginStream/1.0", sessionId,
+      userAgent: "PluginStream/1.0", sessionId, conversationId: "stream-conv",
       target, system: { blocks: [] }, messages: [{ kind: "input" as const, parts: [{ kind: "text" as const, text: "Generate a title" }] }], signal: new AbortController().signal,
     };
     const stream = [];
@@ -1650,11 +1652,12 @@ describe("Host implementation of the workbench SDK", () => {
     streamRequest.messages[0]!.parts[0]!.text = "Changed after the request began";
     streamRequest.userAgent = "Changed/2.0";
     streamRequest.sessionId = "changed-session";
+    streamRequest.conversationId = "changed-conv";
     const head = await first;
     if (!head.done) stream.push(head.value);
     for await (const event of iterable) stream.push(event);
     expect(inputs[0]!.tools).toEqual([]);
-    expect(inputs[0]).toMatchObject({ userAgent: "PluginStream/1.0", sessionId });
+    expect(inputs[0]).toMatchObject({ userAgent: "PluginStream/1.0", sessionId, conversationId: "stream-conv" });
     expect(inputs[0]!.messages).toEqual([{ kind: "input", parts: [{ kind: "text" as const, text: "Generate a title" }] }]);
     expect(stream.at(-1)).toMatchObject({ type: "finish", source: { adapter: "test-adapter" } });
     expect(service.sessions.tree.nodes(sessionId).map(flat)).toHaveLength(count);
