@@ -178,6 +178,41 @@ describe("Tool/resource matching and authorization", () => {
     expect((await listSkills()).find(skill => skill.name === "deploy")?.description).toBe("Updated version");
   });
 
+  it("contributes builtin workflow skills and lets linked directories override them", async () => {
+    const { root, resource, service, sessionId } = setup();
+    const agent = await service.sessions.execute({
+      type: "resource.create", sessionId, kind: "asterism.builtin/agent", creation: { id: "asterism.builtin/agent.create" },
+      input: { title: "Orchestrator", selection: { agent: "general", model: null, thinking: null } }, position: { x: 0, y: 0 },
+    });
+    const agentId = (agent as { objectId: string }).objectId;
+    const receiver = { sessionId, id: agentId, kind: "asterism.builtin/agent" };
+    await service.sessions.calls.invoke(RefreshSkills.id, {}, { signal }, null, RefreshSkills);
+    const listSkills = async () => SkillList.output.parse(await service.sessions.calls.invoke(SkillList.id, { receiver }, { signal }, null, SkillList));
+    const initial = await listSkills();
+    for (const [name, heading] of [
+      ["git-worktree", "# Git Worktree Workflow"],
+      ["parallel-research", "# Parallel Research Workflow"],
+      ["supervisor", "# Supervisor Workflow"],
+    ] as const) {
+      expect(initial.find(skill => skill.name === name)).toMatchObject({
+        name, source: { id: "asterism.builtin:builtin", plugin: "asterism.builtin" },
+      });
+      expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name, path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
+        .toMatchObject({ text: expect.stringContaining(heading) });
+    }
+
+    const overrideDir = join(root, ".agents", "skills", "git-worktree");
+    mkdirSync(overrideDir, { recursive: true });
+    writeFileSync(join(overrideDir, "SKILL.md"), "---\nname: git-worktree\ndescription: Custom override\n---\nProject custom workflow\n");
+    await service.sessions.execute({ type: "link.set", sessionId, receiverId: agentId, resourceId: resource.id, linked: true });
+    await service.sessions.calls.invoke(RefreshSkills.id, {}, { signal }, null, RefreshSkills);
+    expect((await listSkills()).find(skill => skill.name === "git-worktree")).toMatchObject({
+      name: "git-worktree", description: "Custom override", source: { id: realpathSync(join(root, ".agents", "skills")), plugin: "asterism.builtin" },
+    });
+    expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name: "git-worktree", path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
+      .toMatchObject({ text: expect.stringContaining("Project custom workflow") });
+  });
+
 
 
   it("external allowlists do not change support relationships; summaries, inspect, and calls share filtering results", async () => {

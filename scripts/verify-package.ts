@@ -6,6 +6,7 @@ import { pathWithin } from "../src/storage/paths.ts";
 import { packageName, walkRuntimeDependencies, type DistributionManifest, type RuntimeRoots } from "./release-dependencies.ts";
 
 interface PackageMetadata extends DistributionManifest {
+  files?: string[];
   asterism?: {
     id?: string;
     manual?: string[];
@@ -93,6 +94,13 @@ export function verifyPackagedPlugins(root: string, runtimeRoots?: readonly Runt
       for (const specifier of [...Object.keys(artifact.public.runtime), ...Object.keys(artifact.public.renderer)]) {
         const name = packageName(specifier);
         if (name !== metadata.name) publicPackages.add(name);
+      }
+      for (const entry of metadata.files ?? []) {
+        if (entry.includes("*") || entry.startsWith("!")) continue;
+        const normalized = entry.replace(/\/+$/, "");
+        if (!normalized) continue;
+        if (tree.kind(packagePath(directory, normalized)) === undefined)
+          throw new Error(`Packaged file entry is missing: ${metadata.name} -> ${entry}`);
       }
     }
     for (const path of declaration?.manual ?? []) {

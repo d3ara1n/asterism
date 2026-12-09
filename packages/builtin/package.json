@@ -104,6 +104,9 @@
   "scripts": {
     "build": "asterism-plugin-build"
   },
+  "files": [
+    "skills"
+  ],
   "devDependencies": {
     "@asterism-app/plugin-build": "*"
   }

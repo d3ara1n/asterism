@@ -1,0 +1,57 @@
+---
+name: supervisor
+description: Coordinate and verify another Workbench Agent's multi-turn work on the user's behalf—handling routine clarifications, inspecting actual deliverables against acceptance criteria, requesting corrections, and escalating reserved decisions. Do NOT use for tasks you can finish directly or bounded one-shot fan-out tasks (use a Subagent Pool instead).
+---
+
+# Supervisor Workflow
+
+Coordinate another Workbench `Agent` across multiple turns until agreed deliverables meet the user's acceptance criteria.
+
+## Decision gate
+
+Use this workflow when:
+- The user asks you to supervise, coordinate, or follow through with another Workbench `Agent` across multiple turns until agreed acceptance criteria are met.
+
+Do **NOT** use this workflow when:
+- You can complete the task directly without splitting execution onto another Agent.
+- The task is a bounded one-shot investigation or parallel fan-out better served by a `Subagent Pool` (use `parallel-research` instead).
+
+## Core rules
+
+1. **Supervision is an assigned workflow, not privileged control**: Being a supervisor does not grant implicit access to the worker's resources and does not turn your messages into user approval for reserved decisions (scope changes, destructive actions, commits/pushes, or external side effects).
+2. **Establish two-way communication**: Linking in one direction does not create a return route. Ensure you can reach the worker (`send`/`wait`/`peek` on the linked Agent, or a shared `Room` created via `asterism.builtin/room.create`) and the worker has a return link or shared `Room` to report back and ask questions when needed.
+3. **Verify real artifacts, not just self-reports**: A supervisor does not inherit the worker's linked resources. Ensure you are also linked to the underlying deliverable resources (`Directory`, `Note`, etc.) so you inspect actual files, diffs, or test outputs rather than relying solely on the worker's summary.
+4. **Separate delivery, settling, and acceptance**: `send` confirms input was accepted; `wait` returning `completed` confirms the turn stopped; acceptance requires verifying actual deliverables against agreed criteria.
+
+## Execution workflow
+
+### 1. Establish the supervision agreement
+
+Clarify and record the supervision boundaries (optionally in a shared `Note` created via `asterism.builtin/note.create`):
+- **Goal and acceptance evidence**: what result is required and what concrete evidence verifies it (files, tests, checks).
+- **Delegated scope**: which clarifications, follow-ups, and corrections you can handle autonomously.
+- **User-reserved decisions**: which choices (scope changes, commits/pushes, destructive operations, external actions) must return to the user.
+- **Stop and escalation conditions**: completion criteria, unresolved blocker handling, and a bounded correction cap (for example, escalate to the user after 2–3 failed correction cycles on the same issue).
+
+### 2. Verify or assemble the topology
+
+- Inspect your current links with `resource_list` and `resource_inspect`.
+- Verify the worker `Agent` has the resources required for its task. If multiple writers will modify the same Git repository concurrently, follow `git-worktree` before dispatching work.
+- Ensure communication routes exist in both directions (Agent links or a shared `Room`) and that you have direct read links to the deliverable resources you need to verify.
+- Send a clear initial assignment specifying the objective, deliverables, reporting format, and when to escalate blockers instead of guessing.
+
+### 3. Follow through and verify
+
+- Wait for the worker to settle (`wait` on the linked Agent, or incremental `read` with `since` in a shared `Room`) rather than interrupting an active turn unless requirements genuinely changed.
+- Inspect the worker's response and use `peek` when saved tool records, errors, or intermediate steps matter.
+- Check the actual deliverable resources (`Directory`, `Note`, diffs, test results) against the acceptance criteria.
+- When gaps fall within delegated scope, send concrete, evidence-backed corrections naming the exact discrepancy and expected outcome.
+
+### 4. Escalate or conclude
+
+Stop and report to the user when:
+- Acceptance criteria are verified against real artifacts.
+- A user-reserved decision or scope change is required.
+- A blocker or disagreement remains unresolved after the bounded correction cap.
+
+In your final report, clearly separate directly verified facts and evidence from any open items awaiting user decision.

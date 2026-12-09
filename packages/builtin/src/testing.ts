@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { ApplicationService } from "../../../src/runtime/service.ts";
 import builtin from "./runtime.ts";
 import storage from "./storage.ts";
@@ -9,6 +10,7 @@ export class BuiltinApplicationService extends ApplicationService {
     super(root, {
       ...options,
       plugins: [builtin, ...options.plugins ?? []],
+      packageRoots: new Map([[builtin.namespace.id, resolve(import.meta.dirname, "..")], ...options.packageRoots ?? []]),
       preparedStorage: {
         declarations: new Map([[builtin.namespace.id, storage], ...options.preparedStorage?.declarations ?? []]),
         failures: options.preparedStorage?.failures ?? new Map(),

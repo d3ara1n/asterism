@@ -1,7 +1,9 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { pluginDistributionFiles } from "./plugin-distribution.ts";
 import { verifyPackagedPlugins } from "./verify-package.ts";
 
 const roots: string[] = [];
@@ -54,5 +56,18 @@ describe("Packaged plugin assets", () => {
     file("node_modules/@example/api/package.json", JSON.stringify({ name: "@example/api" }));
     rmSync(join(root, "node_modules/private-lib"), { recursive: true });
     expect(() => verifyPackagedPlugins(root)).toThrow("Packaged dependency is missing: @example/plugin -> private-lib");
+  });
+
+  it("checks plugin files declarations and expands directory entries for distribution", () => {
+    const { root, file } = fixture();
+    file("node_modules/@example/api/package.json", JSON.stringify({ name: "@example/api" }));
+    file("packages/plugin/package.json", JSON.stringify({
+      name: "@example/plugin", dependencies: { "private-lib": "1.0.0" }, files: ["skills"], asterism: { id: "example.plugin" },
+    }));
+    expect(() => verifyPackagedPlugins(root)).toThrow("Packaged file entry is missing: @example/plugin -> skills");
+    file("packages/plugin/skills/demo/SKILL.md", "---\nname: demo\ndescription: Demo\n---\n");
+    expect(() => verifyPackagedPlugins(root)).not.toThrow();
+    expect(pluginDistributionFiles(join(root, "packages/plugin"))).toContain("skills/**");
+    expect(pluginDistributionFiles(resolve("packages/builtin"))).toContain("skills/**");
   });
 });

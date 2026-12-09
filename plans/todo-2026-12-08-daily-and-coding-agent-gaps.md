@@ -24,7 +24,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 - **Turn-level file checkpoints (P0)**: add opt-in `Directory` state snapshots (using an isolated shadow Git index or content-addressed storage without touching the user's `.git` history) so rewinding or branching the session history tree can optionally restore disk state with an automatic safety backup of current changes.
 - **Built-in `apply_patch` availability (P0)**: evaluate bundling `apply_patch` (currently in `asterism-plugins`) or enabling one-click installation for coding sessions.
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
-- **First-class Git Worktrees (P1)**: allow creating or binding a `Directory` resource to a new Git worktree so parallel Agents and sessions can work on the same repository without colliding on working-tree files.
+- **Git Worktree UI conveniences (P1)**: the multi-agent and parallel-`Subagent Pool` worktree isolation workflow is now delivered as the built-in `git-worktree` skill contributed by `packages/builtin`; remaining optional host/UI work covers lightweight human conveniences such as a Home quick-assembly worktree option, linked-worktree branch/status visibility on `Directory`, and explicit GUI listing/cleanup.
 
 ## 4. Workspace presets and Home assembly extensibility (P1)
 
