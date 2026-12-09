@@ -3,7 +3,7 @@ import Store from "electron-store";
 import { applicationBrand, applicationStorage, preferenceVersion } from "../shared/application.ts";
 import type { DesktopPlatform } from "../shared/desktop.ts";
 import { hostCatalog } from "../shared/host-catalog.ts";
-import { MessageFormatter } from "../shared/i18n.ts";
+import { MessageFormatter, type TranslationCatalog } from "../shared/i18n.ts";
 import {
   defaultNotificationPreference, notificationPreferenceSchema, notificationStatusMessages,
   notificationsChangedChannel, notificationsConsumeOpenSessionChannel, notificationsGetChannel,
@@ -32,6 +32,7 @@ export interface DesktopNotificationsOptions {
   iconPath?: string;
   createNotification?: (options: NotificationConstructorOptions) => NotificationHandle;
   storage?: NotificationPreferenceStorage;
+  catalogs?: readonly TranslationCatalog[];
 }
 
 export function noticeAllowed(mode: NotificationMode, kind: RuntimeNotice["noticeKind"]): boolean {
@@ -40,8 +41,7 @@ export function noticeAllowed(mode: NotificationMode, kind: RuntimeNotice["notic
   return true;
 }
 
-export function formatDesktopNotice(notice: RuntimeNotice, locale: string): { title: string; body: string } {
-  const formatter = new MessageFormatter(locale, [hostCatalog, ...(notice.translations ?? [])]);
+function formatNoticeWithFormatter(notice: RuntimeNotice, formatter: MessageFormatter): { title: string; body: string } {
   const title = notice.sessionTitle.trim() || applicationBrand.en;
   let resourceTitle: string;
   try {
@@ -51,6 +51,15 @@ export function formatDesktopNotice(notice: RuntimeNotice, locale: string): { ti
   }
   const statusLabel = formatter.text(notificationStatusMessages[notice.noticeKind]);
   return { title, body: resourceTitle ? `${resourceTitle} · ${statusLabel}` : statusLabel };
+}
+
+export function formatDesktopNotice(
+  notice: RuntimeNotice,
+  locale: string,
+  sharedCatalogs: readonly TranslationCatalog[] = [],
+): { title: string; body: string } {
+  const formatter = new MessageFormatter(locale, [hostCatalog, ...sharedCatalogs, ...(notice.translations ?? [])]);
+  return formatNoticeWithFormatter(notice, formatter);
 }
 
 export function desktopNotificationOptions(
@@ -113,7 +122,10 @@ export class DesktopNotifications {
   private readonly createNotification: (options: NotificationConstructorOptions) => NotificationHandle;
   private readonly storage: NotificationPreferenceStorage;
   private readonly active = new Map<string, { sessionId: string; handle: NotificationHandle }>();
+  private catalogs: readonly TranslationCatalog[];
+  private cachedFormatter: { locale: string; formatter: MessageFormatter } | null = null;
   private visibleSessionId: string | null = null;
+  private openingSessionId: string | null = null;
   private pendingOpenSession: string | null = null;
   private attachedWindow: Pick<BrowserWindow, "isDestroyed" | "webContents"> | null = null;
 
@@ -126,6 +138,22 @@ export class DesktopNotifications {
     this.iconPath = options.iconPath;
     this.createNotification = options.createNotification ?? defaultNotificationFactory;
     this.storage = options.storage ?? defaultPreferenceStorage();
+    this.catalogs = options.catalogs ?? [];
+  }
+
+  setCatalogs(catalogs: readonly TranslationCatalog[]): void {
+    this.catalogs = catalogs;
+    this.cachedFormatter = null;
+  }
+
+  private formatterFor(locale: string, extra?: readonly TranslationCatalog[]): MessageFormatter {
+    if (extra?.length) {
+      return new MessageFormatter(locale, [hostCatalog, ...this.catalogs, ...extra]);
+    }
+    if (this.cachedFormatter?.locale !== locale) {
+      this.cachedFormatter = { locale, formatter: new MessageFormatter(locale, [hostCatalog, ...this.catalogs]) };
+    }
+    return this.cachedFormatter.formatter;
   }
 
   get(): NotificationState {
@@ -143,7 +171,7 @@ export class DesktopNotifications {
     if (!this.isSupported()) return false;
     if (!noticeAllowed(this.storage.get().mode, notice.noticeKind)) return false;
     if (this.isWindowVisible()) return false;
-    const payload = formatDesktopNotice(notice, this.readLocale());
+    const payload = formatNoticeWithFormatter(notice, this.formatterFor(this.readLocale(), notice.translations));
     const options = desktopNotificationOptions(this.platform, payload, this.iconPath);
     const key = noticeKey(notice.sessionId, notice.resourceId);
     const previous = this.active.get(key);
@@ -178,11 +206,17 @@ export class DesktopNotifications {
   }
 
   setVisibleSession(sessionId: string | null): void {
+    if (sessionId === this.openingSessionId) this.openingSessionId = null;
     this.visibleSessionId = sessionId;
     if (sessionId !== null && this.isWindowVisible()) this.clearSession(sessionId);
   }
 
   windowFocused(): void {
+    if (this.openingSessionId !== null && this.openingSessionId !== this.visibleSessionId) {
+      this.openingSessionId = null;
+      return;
+    }
+    this.openingSessionId = null;
     if (this.visibleSessionId !== null) this.clearSession(this.visibleSessionId);
   }
 
@@ -211,9 +245,11 @@ export class DesktopNotifications {
   detachRenderer(): void {
     this.attachedWindow = null;
     this.visibleSessionId = null;
+    this.openingSessionId = null;
   }
 
   private requestOpenSession(sessionId: string): void {
+    this.openingSessionId = sessionId;
     if (this.attachedWindow && !this.attachedWindow.isDestroyed()) {
       this.pendingOpenSession = null;
       this.attachedWindow.webContents.send(notificationsOpenSessionChannel, sessionId);
@@ -249,16 +285,21 @@ export class DesktopNotifications {
     const contents = window.webContents;
     const onFocus = () => this.windowFocused();
     const onNavigate = () => this.detachRenderer();
+    const onCrash = () => this.detachRenderer();
     ipcMain.on(notificationsSessionVisibleChannel, onVisibleSession);
     window.on("focus", onFocus);
     contents.on("did-navigate", onNavigate);
+    contents.on("render-process-gone", onCrash);
     return () => {
       ipcMain.removeHandler(notificationsGetChannel);
       ipcMain.removeHandler(notificationsSetChannel);
       ipcMain.removeHandler(notificationsConsumeOpenSessionChannel);
       ipcMain.removeListener(notificationsSessionVisibleChannel, onVisibleSession);
       if (!window.isDestroyed()) window.off("focus", onFocus);
-      if (!contents.isDestroyed()) contents.off("did-navigate", onNavigate);
+      if (!contents.isDestroyed()) {
+        contents.off("did-navigate", onNavigate);
+        contents.off("render-process-gone", onCrash);
+      }
       this.detachRenderer();
     };
   }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { definePrefixedLocation } from "../shared/reference-location.ts";
 
 export const boardStatusSchema = z.enum(["todo", "in_progress", "review", "done", "cancelled"]);
 export type BoardStatus = z.infer<typeof boardStatusSchema>;
@@ -30,14 +31,14 @@ export const boardShortNoteSchema = z.string().trim().max(8000);
 
 export const boardGroupSchema = z.strictObject({
   id: z.string().min(1),
-  title: boardTitleSchema,
+  title: z.string().min(1),
   description: z.string().nullable(),
 });
 export type BoardGroup = z.infer<typeof boardGroupSchema>;
 
 export const boardTaskSchema = z.strictObject({
   id: z.string().min(1),
-  title: boardTitleSchema,
+  title: z.string().min(1),
   groupId: z.string().min(1).nullable(),
   status: boardStatusSchema,
   owner: boardActorSchema.nullable(),
@@ -163,12 +164,27 @@ export const boardListTargetSchema = z.strictObject({
 });
 export type BoardListTarget = z.infer<typeof boardListTargetSchema>;
 
+export const boardTaskPatchSchema = z.strictObject({
+  title: z.string().min(1).optional(),
+  groupId: z.string().min(1).nullable().optional(),
+  status: boardStatusSchema.optional(),
+  owner: boardActorSchema.nullable().optional(),
+  reviewer: boardActorSchema.nullable().optional(),
+  blockedBy: z.array(z.string().min(1)).optional(),
+  blocker: z.string().nullable().optional(),
+  description: z.string().optional(),
+  acceptance: z.string().nullable().optional(),
+  outcome: z.string().nullable().optional(),
+  reviewNote: z.string().nullable().optional(),
+  revision: z.number().int().nonnegative().optional(),
+});
+export type BoardTaskPatch = z.infer<typeof boardTaskPatchSchema>;
+
 export const boardOpSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("set_goal"), goal: z.string().nullable() }),
   z.strictObject({
     kind: z.literal("upsert_group"),
     group: boardGroupSchema,
-    orderIndex: z.number().int().nonnegative().optional(),
   }),
   z.strictObject({
     kind: z.literal("remove_group"),
@@ -176,7 +192,7 @@ export const boardOpSchema = z.discriminatedUnion("kind", [
     moveTasksTo: z.string().min(1).nullable(),
   }),
   z.strictObject({ kind: z.literal("create_task"), task: boardTaskSchema }),
-  z.strictObject({ kind: z.literal("replace_task"), task: boardTaskSchema }),
+  z.strictObject({ kind: z.literal("update_task"), id: z.string().min(1), patch: boardTaskPatchSchema, updatedBy: boardActorSchema, updatedAt: z.string() }),
   z.strictObject({ kind: z.literal("delete_task"), id: z.string().min(1) }),
 ]);
 export type BoardOp = z.infer<typeof boardOpSchema>;
@@ -197,22 +213,11 @@ export function normalizeOptionalText(value: string | null | undefined): string 
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function normalizeTaskId(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.startsWith("items/") ? trimmed.slice("items/".length) : trimmed;
-}
-
-export function boardItemLocation(id: string): string {
-  return `items/${id}`;
-}
-
+const boardItems = definePrefixedLocation("items");
+export const normalizeTaskId = boardItems.normalize;
+export const boardItemLocation = boardItems.format;
 /** Parse a Board reference location (`items/<id>` or a bare single-segment `<id>`) into its task ID. */
-export function parseBoardItemLocation(location: string): string | null {
-  const trimmed = location.trim();
-  if (!trimmed) return null;
-  const id = trimmed.startsWith("items/") ? trimmed.slice("items/".length) : trimmed;
-  return id.length > 0 && !id.includes("/") ? id : null;
-}
+export const parseBoardItemLocation = boardItems.parse;
 
 export function actorEquals(a: BoardActor | null, b: BoardActor | null): boolean {
   if (a === b) return true;
@@ -251,11 +256,12 @@ export function deriveTaskState(
   taskMap: ReadonlyMap<string, BoardTask>,
   blocks: ReadonlyMap<string, readonly string[]>,
 ): BoardTaskDerived {
-  const isDependencyBlocked = task.blockedBy.some(depId => {
+  const terminal = task.status === "done" || task.status === "cancelled";
+  const isDependencyBlocked = !terminal && task.blockedBy.some(depId => {
     const dep = taskMap.get(depId);
     return !dep || dep.status !== "done";
   });
-  const isBlocked = isDependencyBlocked || task.blocker !== null;
+  const isBlocked = !terminal && (isDependencyBlocked || task.blocker !== null);
   const isReady = task.status === "todo" && !isBlocked;
   return {
     isDependencyBlocked,
@@ -359,4 +365,35 @@ export function toModelTaskDetail(
     updatedBy: toModelActor(task.updatedBy)!,
     updatedAt: task.updatedAt,
   };
+}
+
+function formatBoardActorLabel(actor: BoardActor): string {
+  return actor.kind === "user" ? "User" : actor.title;
+}
+
+/** Format a Board task and its non-empty sections as portable Markdown for clipboard export. */
+export function formatBoardTaskMarkdown(
+  task: BoardTask,
+  context: { groupTitle?: string | null; blocks?: readonly string[] } = {},
+): string {
+  const lines: string[] = [`# ${task.id}: ${task.title}`, "", `- Status: ${task.status}`];
+  if (context.groupTitle) lines.push(`- Group: ${context.groupTitle}`);
+  if (task.owner) lines.push(`- Owner: ${formatBoardActorLabel(task.owner)}`);
+  if (task.reviewer) lines.push(`- Reviewer: ${formatBoardActorLabel(task.reviewer)}`);
+  if (task.revision > 0) lines.push(`- Revision: R${task.revision}`);
+  if (task.blockedBy.length) lines.push(`- Blocked by: ${task.blockedBy.join(", ")}`);
+  if (context.blocks?.length) lines.push(`- Blocks: ${context.blocks.join(", ")}`);
+
+  const sections: [string, string | null | undefined][] = [
+    ["Blocker", task.blocker],
+    ["Description", task.description.trim() ? task.description : null],
+    ["Acceptance", task.acceptance],
+    ["Outcome", task.outcome],
+    ["Review note", task.reviewNote],
+  ];
+  for (const [heading, body] of sections) {
+    if (!body) continue;
+    lines.push("", `## ${heading}`, "", body);
+  }
+  return lines.join("\n");
 }

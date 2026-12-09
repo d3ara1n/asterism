@@ -26,21 +26,29 @@ import { pathBasename } from "./open-file";
 
 const DirectoryDiff = lazy(() => import("./DirectoryDiff"));
 
-function gitBranchDisplay(git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
+function gitBranchDisplay(i18n: ReturnType<typeof useI18n>, git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
   const label = git.branch ?? (git.head ? `@${git.head}` : "HEAD");
-  const base = git.branch ?? (git.head ? `Detached HEAD (${git.head})` : "Detached HEAD");
-  return { label, tooltip: git.linkedWorktree ? `${base} · Worktree` : base };
+  const base = git.branch ?? (git.head
+    ? i18n.formatMessage(filesystemMessages.gitDetachedHeadWithCommit, { head: git.head })
+    : i18n.text(filesystemMessages.gitDetachedHead));
+  return {
+    label,
+    tooltip: git.linkedWorktree
+      ? i18n.formatMessage(filesystemMessages.gitWorktreeTooltip, { branch: base })
+      : base,
+  };
 }
 
 /** Compact passive Git branch + optional linked-worktree indicator for the Directory Git footer. */
 export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head" | "linkedWorktree"> }) {
-  const { label, tooltip } = gitBranchDisplay(git);
+  const i18n = useI18n();
+  const { label, tooltip } = gitBranchDisplay(i18n, git);
   return <TooltipHint content={tooltip}>
     <span aria-label={tooltip} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
       <GitBranch aria-hidden className="size-3 shrink-0" />
       <span className="min-w-0 truncate">{label}</span>
       {git.linkedWorktree && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] leading-tight font-medium text-secondary-foreground">
-        Worktree
+        {i18n.text(filesystemMessages.gitWorktreeBadge)}
       </span>}
     </span>
   </TooltipHint>;

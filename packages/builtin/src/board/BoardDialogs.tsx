@@ -209,7 +209,7 @@ export function GroupsDialog({
       <div className="space-y-4">
         <form className="flex flex-col gap-2 rounded-md border bg-muted/25 p-2.5" onSubmit={event => { void create(event); }}>
           <div className="flex items-center gap-2">
-            <Input value={title} onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
+            <Input maxLength={160} value={title} onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
               placeholder={i18n.text(messages.groupTitle)} disabled={pending} className="h-8 flex-1 text-xs" />
             <Button type="submit" size="sm" disabled={pending || !title.trim()}>
               {pending ? <Spinner /> : <Plus />}{i18n.text(messages.newGroup)}
@@ -228,7 +228,7 @@ export function GroupsDialog({
                 <li key={group.id} className="flex items-center gap-2 px-3 py-2">
                   {editingId === group.id ? (
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <Input value={editTitle} onChange={event => setEditTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
+                      <Input maxLength={160} value={editTitle} onChange={event => setEditTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
                         autoFocus disabled={pending} className="h-7 text-xs" />
                       <Input value={editDesc} onChange={event => setEditDesc(event.target.value)}
                         placeholder={i18n.text(messages.groupDescription)} disabled={pending} className="h-7 text-xs" />

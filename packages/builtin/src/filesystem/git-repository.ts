@@ -32,11 +32,11 @@ export async function discoverGitWorktree(root: string, signal: AbortSignal, run
   const [inside, top, gitDir, commonDir, prefix = ""] = output.split(/\r?\n/u);
   if (inside !== "true") return null;
   if (!top || !gitDir || !commonDir) throw new Error("Git did not report the worktree layout.");
-  const [worktree, metadata, shared] = await Promise.all([
-    realpath(resolve(root, top)), realpath(resolve(root, gitDir)), realpath(resolve(root, commonDir)),
+  const [base, worktree, metadata, shared] = await Promise.all([
+    realpath(root), realpath(resolve(root, top)), realpath(resolve(root, gitDir)), realpath(resolve(root, commonDir)),
   ]);
   signal.throwIfAborted();
-  if (!insideDirectory(worktree, root)) return null;
+  if (!insideDirectory(worktree, base)) return null;
   return { worktree, gitDir: metadata, commonDir: shared, prefix };
 }
 

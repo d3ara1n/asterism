@@ -16,28 +16,33 @@ type DecodedBoardChange = Decoded<typeof BoardChanged.schema._output>;
 
 interface CachedFold {
   readonly tipId: string;
-  readonly folded: FoldedBoard;
+  readonly baseGoal: string | null;
+  readonly folded: FoldedBoard | null;
 }
 
 const CACHE_LIMIT = 128;
 const foldedCache = new Map<string, CachedFold>();
 
-function remember(key: string, entry: CachedFold): FoldedBoard {
+function cloneFolded(folded: FoldedBoard | null): FoldedBoard | null {
+  return folded ? { ...folded, state: cloneBoardState(folded.state) } : null;
+}
+
+function remember(key: string, entry: CachedFold): FoldedBoard | null {
   foldedCache.delete(key);
   if (foldedCache.size >= CACHE_LIMIT) {
     const oldest = foldedCache.keys().next().value;
     if (oldest !== undefined) foldedCache.delete(oldest);
   }
   foldedCache.set(key, entry);
-  return entry.folded;
+  return cloneFolded(entry.folded);
 }
 
-function replay(records: readonly DecodedBoardChange[], startIndex: number, baseState: BoardState, tipId: string | null): FoldedBoard {
+function replay(records: readonly DecodedBoardChange[], startIndex: number, baseState: BoardState, tipId: string | null): FoldedBoard | null {
   let state = cloneBoardState(baseState);
   let deltaChain = 0;
   for (let i = startIndex; i < records.length; i++) {
     const entry = records[i]!;
-    if (entry.status !== "known") continue;
+    if (entry.status !== "known") return null;
     if (entry.data.kind === "snapshot") {
       state = cloneBoardState(entry.data.state);
       deltaChain = 0;
@@ -68,20 +73,21 @@ function lastSnapshot(records: readonly DecodedBoardChange[]): { index: number; 
 
 /**
  * Reconstruct a Board's state at the snapshot's timeline cursor from timeline-scoped BoardChanged records.
+ * Returns null if any BoardChanged record on the active path cannot be decoded.
  */
-export function foldBoardState(snapshot: SessionSnapshot, boardId: string): FoldedBoard {
+export function foldBoardState(baseGoal: string | null, snapshot: SessionSnapshot, boardId: string): FoldedBoard | null {
   const index = snapshot.records.index({ scope: "timeline", source: boardId, contracts: [BoardChanged.id] });
   if (!index.length) {
-    return { state: emptyBoardState(), deltaChain: 0, latestRecordId: null };
+    return { state: emptyBoardState(baseGoal), deltaChain: 0, latestRecordId: null };
   }
 
   const tipId = index.at(-1)!.id;
   const cacheKey = `${snapshot.id}:${boardId}`;
   const cached = foldedCache.get(cacheKey);
-  if (cached !== undefined && cached.tipId === tipId) {
+  if (cached !== undefined && cached.tipId === tipId && cached.baseGoal === baseGoal) {
     foldedCache.delete(cacheKey);
     foldedCache.set(cacheKey, cached);
-    return cached.folded;
+    return cloneFolded(cached.folded);
   }
 
   const windowLimit = BOARD_SNAPSHOT_INTERVAL + 1;
@@ -90,18 +96,18 @@ export function foldBoardState(snapshot: SessionSnapshot, boardId: string): Fold
   });
   const tailAnchor = lastSnapshot(tail);
   if (tailAnchor) {
-    return remember(cacheKey, { tipId, folded: replay(tail, tailAnchor.index + 1, tailAnchor.state, tipId) });
+    return remember(cacheKey, { tipId, baseGoal, folded: replay(tail, tailAnchor.index + 1, tailAnchor.state, tipId) });
   }
   if (tail.length === index.length) {
-    return remember(cacheKey, { tipId, folded: replay(tail, 0, emptyBoardState(), tipId) });
+    return remember(cacheKey, { tipId, baseGoal, folded: replay(tail, 0, emptyBoardState(baseGoal), tipId) });
   }
 
   const all = snapshot.records.query(BoardChanged, { scope: "timeline", source: boardId });
   const anchor = lastSnapshot(all);
   if (anchor) {
-    return remember(cacheKey, { tipId, folded: replay(all, anchor.index + 1, anchor.state, tipId) });
+    return remember(cacheKey, { tipId, baseGoal, folded: replay(all, anchor.index + 1, anchor.state, tipId) });
   }
-  return remember(cacheKey, { tipId, folded: replay(all, 0, emptyBoardState(), tipId) });
+  return remember(cacheKey, { tipId, baseGoal, folded: replay(all, 0, emptyBoardState(baseGoal), tipId) });
 }
 
 function eventHeadline(item: BoardNotificationItem): string {

@@ -2,7 +2,7 @@ import { parseAgentUrl, referenceLinks } from "@asterism-app/sdk/contracts";
 import { stripMarkdownCode } from "../room/mentions.ts";
 import {
   actorEquals, buildBlocksMap, buildTaskMap, deriveTaskState, emptyBoardState, normalizeOptionalText, normalizeTaskId,
-  type BoardActor, type BoardGroup, type BoardOp, type BoardState, type BoardStatus, type BoardTask,
+  type BoardActor, type BoardGroup, type BoardOp, type BoardState, type BoardStatus, type BoardTask, type BoardTaskPatch,
 } from "./model.ts";
 import type { BoardDeleteTarget, BoardPlanArgs, BoardUpdateArgs } from "./contract.ts";
 
@@ -64,8 +64,6 @@ export function applyBoardOp(state: BoardState, op: BoardOp): BoardState {
       const groups = [...state.groups];
       if (existing >= 0) {
         groups[existing] = { ...op.group };
-      } else if (op.orderIndex !== undefined && op.orderIndex >= 0 && op.orderIndex <= groups.length) {
-        groups.splice(op.orderIndex, 0, { ...op.group });
       } else {
         groups.push({ ...op.group });
       }
@@ -80,10 +78,28 @@ export function applyBoardOp(state: BoardState, op: BoardOp): BoardState {
     }
     case "create_task":
       return { ...state, tasks: [...state.tasks, { ...op.task, blockedBy: [...op.task.blockedBy] }] };
-    case "replace_task": {
-      const tasks = state.tasks.map(task =>
-        task.id === op.task.id ? { ...op.task, blockedBy: [...op.task.blockedBy] } : task,
-      );
+    case "update_task": {
+      const tasks = state.tasks.map(task => {
+        if (task.id !== op.id) return task;
+        const { patch } = op;
+        return {
+          ...task,
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.groupId !== undefined ? { groupId: patch.groupId } : {}),
+          ...(patch.status !== undefined ? { status: patch.status } : {}),
+          ...(patch.owner !== undefined ? { owner: patch.owner ? { ...patch.owner } : null } : {}),
+          ...(patch.reviewer !== undefined ? { reviewer: patch.reviewer ? { ...patch.reviewer } : null } : {}),
+          ...(patch.blockedBy !== undefined ? { blockedBy: [...patch.blockedBy] } : {}),
+          ...(patch.blocker !== undefined ? { blocker: patch.blocker } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.acceptance !== undefined ? { acceptance: patch.acceptance } : {}),
+          ...(patch.outcome !== undefined ? { outcome: patch.outcome } : {}),
+          ...(patch.reviewNote !== undefined ? { reviewNote: patch.reviewNote } : {}),
+          ...(patch.revision !== undefined ? { revision: patch.revision } : {}),
+          updatedBy: { ...op.updatedBy },
+          updatedAt: op.updatedAt,
+        };
+      });
       return { ...state, tasks };
     }
     case "delete_task": {
@@ -214,10 +230,12 @@ export function applyBoardPlan(
         title: groupOp.title ?? existing.title,
         description: groupOp.description !== undefined ? normalizeOptionalText(groupOp.description) : existing.description,
       };
-      const op: BoardOp = { kind: "upsert_group", group: updated };
-      state = applyBoardOp(state, op);
-      ops.push(op);
-      updatedGroups.push(updated.id);
+      if (updated.title !== existing.title || updated.description !== existing.description) {
+        const op: BoardOp = { kind: "upsert_group", group: updated };
+        state = applyBoardOp(state, op);
+        ops.push(op);
+        updatedGroups.push(updated.id);
+      }
       if (groupOp.key) groupKeyMap.set(groupOp.key, updated.id);
     } else {
       if (!groupOp.title) throw new BoardError("invalid_group", "Creating a new group requires a title.");
@@ -375,7 +393,7 @@ export function applyBoardUpdate(
   }
 
   let blocker = patch.blocker !== undefined ? normalizeOptionalText(patch.blocker) : existing.blocker;
-  if (nextStatus === "done" && patch.blocker === undefined) {
+  if (nextStatus === "done") {
     blocker = null;
   }
 
@@ -388,21 +406,24 @@ export function applyBoardUpdate(
   const isRefineTransition = existing.status === "review" && (nextStatus === "in_progress" || nextStatus === "todo");
   const revision = isRefineTransition ? existing.revision + 1 : existing.revision;
 
-  const changed = title !== existing.title
-    || groupId !== existing.groupId
-    || nextStatus !== existing.status
-    || !actorEquals(owner, existing.owner)
-    || !actorEquals(reviewer, existing.reviewer)
-    || blocker !== existing.blocker
-    || description !== existing.description
-    || acceptance !== existing.acceptance
-    || outcome !== existing.outcome
-    || reviewNote !== existing.reviewNote
-    || revision !== existing.revision
-    || blockedBy.length !== existing.blockedBy.length
+  const blockedByChanged = blockedBy.length !== existing.blockedBy.length
     || blockedBy.some((dep, i) => dep !== existing.blockedBy[i]);
+  const taskPatch: BoardTaskPatch = {
+    ...(title !== existing.title ? { title } : {}),
+    ...(groupId !== existing.groupId ? { groupId } : {}),
+    ...(nextStatus !== existing.status ? { status: nextStatus } : {}),
+    ...(!actorEquals(owner, existing.owner) ? { owner } : {}),
+    ...(!actorEquals(reviewer, existing.reviewer) ? { reviewer } : {}),
+    ...(blockedByChanged ? { blockedBy } : {}),
+    ...(blocker !== existing.blocker ? { blocker } : {}),
+    ...(description !== existing.description ? { description } : {}),
+    ...(acceptance !== existing.acceptance ? { acceptance } : {}),
+    ...(outcome !== existing.outcome ? { outcome } : {}),
+    ...(reviewNote !== existing.reviewNote ? { reviewNote } : {}),
+    ...(revision !== existing.revision ? { revision } : {}),
+  };
 
-  if (!changed) {
+  if (Object.keys(taskPatch).length === 0) {
     return {
       changed: false,
       state: current,
@@ -414,29 +435,12 @@ export function applyBoardUpdate(
     };
   }
 
-  const updated: BoardTask = {
-    ...existing,
-    title,
-    groupId,
-    status: nextStatus,
-    owner,
-    reviewer,
-    blockedBy,
-    blocker,
-    description,
-    acceptance,
-    outcome,
-    reviewNote,
-    revision,
-    updatedBy: actor,
-    updatedAt: now,
-  };
-
-  const op: BoardOp = { kind: "replace_task", task: updated };
+  const op: BoardOp = { kind: "update_task", id, patch: taskPatch, updatedBy: actor, updatedAt: now };
   const nextState = applyBoardOp(cloneBoardState(current), op);
   validateDag(nextState.tasks);
 
   const afterMap = buildTaskMap(nextState.tasks);
+  const updated = afterMap.get(id)!;
   const afterBlocks = buildBlocksMap(nextState.tasks);
   const unblockedTaskIds: string[] = [];
   for (const task of nextState.tasks) {
@@ -508,15 +512,15 @@ export function applyBoardClaim(
     throw new BoardError("task_blocked", `Task "${id}" is blocked (${reasons.join("; ")}).`);
   }
 
-  const claimed: BoardTask = {
-    ...existing,
-    status: "in_progress",
-    owner: actor,
+  const op: BoardOp = {
+    kind: "update_task",
+    id,
+    patch: { status: "in_progress", owner: actor },
     updatedBy: actor,
     updatedAt: now,
   };
-  const op: BoardOp = { kind: "replace_task", task: claimed };
   const nextState = applyBoardOp(cloneBoardState(current), op);
+  const claimed = buildTaskMap(nextState.tasks).get(id)!;
   return { changed: true, state: nextState, task: claimed, ops: [op], summary: `Claimed ${id}` };
 }
 
@@ -643,9 +647,18 @@ export function computeTargetedNotifications(input: {
       });
     }
 
-    // 2. Assigned: explicit owner newly set or changed while task is actionable.
+    // 2. Assigned: explicit owner newly set/changed while task is actionable,
+    //    or existing explicit owner when a task reopens or moves directly from blocked todo into in_progress.
     const ownerChanged = !actorEquals(prev?.owner ?? null, task.owner);
-    if (ownerChanged && task.owner?.kind === "agent" && afterActionable && !isRefine) {
+    const reopenedActionable = prev !== undefined
+      && (prev.status === "done" || prev.status === "cancelled")
+      && (task.status === "in_progress" || afterDerived.isReady);
+    const startedFromBlocked = prev !== undefined
+      && prev.status === "todo"
+      && prevDerived !== null
+      && !prevDerived.isReady
+      && task.status === "in_progress";
+    if ((ownerChanged || reopenedActionable || startedFromBlocked) && task.owner?.kind === "agent" && afterActionable && !isRefine) {
       push(task.owner.resourceId, {
         event: "board.assigned",
         taskId: task.id,

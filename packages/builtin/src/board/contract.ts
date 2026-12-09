@@ -7,7 +7,9 @@ import {
   boardStateSchema, boardStatusSchema, boardTaskSummarySchema, boardTextSchema, boardTitleSchema, boardViewAgentSchema,
 } from "./model.ts";
 
-export const Board = builtin.resource("board", z.strictObject({}));
+export const Board = builtin.resource("board", z.strictObject({
+  initialGoal: z.string().nullable().optional(),
+}));
 
 export const BoardChanged = defineRecord(builtin.name("board.changed"), {
   preview: "primary",
@@ -39,23 +41,12 @@ export const CreateBoard = defineCreation(Board, {
   schema: boardCreateSchema,
 });
 
-export const boardPreviewItemSchema = z.strictObject({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  status: boardStatusSchema,
-  ownerTitle: z.string().nullable(),
-  reviewerTitle: z.string().nullable(),
-  isBlocked: z.boolean(),
-  revision: z.number().int().nonnegative(),
-});
-export type BoardPreviewItem = z.infer<typeof boardPreviewItemSchema>;
-
 export const BoardView = builtin.data("board.card", z.strictObject({
-  goal: z.string().nullable(),
   counts: boardCountsSchema,
   groupCount: z.number().int().nonnegative(),
   latestRecordId: z.string().nullable(),
-  preview: z.array(boardPreviewItemSchema),
+  agentStamp: z.string(),
+  unavailable: z.boolean().optional(),
 }));
 export type BoardCardData = z.infer<typeof BoardView.schema>;
 
@@ -153,11 +144,6 @@ export const MutateBoard = defineAction(Board, {
     z.strictObject({ action: z.literal("delete_task"), id: z.string().trim().min(1) }),
   ]),
 });
-export const InvokeBoardMutation = defineCall(builtin.name("board.mutate-call"), {
-  scope: "object",
-  input: MutateBoard.schema,
-  output: z.null(),
-});
 
 const notifiedAgentSchema = z.strictObject({
   title: z.string().min(1),
@@ -212,7 +198,8 @@ export const BoardPlan = defineImplementation({
     guidelines: [
       "Use temporary intra-batch keys on groups and tasks so new tasks can reference each other in blockedBy and groupId within one call.",
       "Validation is atomic: unknown IDs, duplicate keys, or dependency cycles reject the entire batch without partial writes.",
-      "Only explicitly assigned owners of actionable tasks (and explicitly mentioned Agents) are notified when exposed via Board -> Agent links; unassigned tasks never broadcast.",
+      "Only explicitly assigned owners of actionable tasks (and explicitly mentioned Agents) are notified when exposed via Agent -> Board links (with spaces in multi-word titles percent-encoded as %20 in [Name](agent:<name>)); unassigned tasks never broadcast.",
+      "Explicit [Name](agent:<name>) mentions are scanned in blocker, outcome, and reviewNote text.",
     ],
     argsSchema: boardPlanArgsSchema,
   }),
@@ -296,7 +283,7 @@ export const BoardDelete = defineImplementation({
     name: "board_delete",
     description: "Delete a task or a group from this Board.",
     guidelines: [
-      "Deleting a task removes its ID from other tasks' blockedBy lists and reports affectedTaskIds.",
+      "Deleting a task removes its ID from other tasks' blockedBy lists, reports affectedTaskIds, and notifies any exposed explicit owners whose tasks become ready.",
       "Deleting a group reassigns its tasks to moveTasksTo (or null/ungrouped when omitted).",
     ],
     argsSchema: z.strictObject({}).describe("No parameters."),

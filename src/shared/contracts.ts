@@ -114,7 +114,7 @@ export const requestSchema = z.strictObject({ id, command: z.unknown() });
 export const responseSchema = z.strictObject({ kind: z.literal("response"), id, result: resultSchema });
 export const runtimeMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("startup"), stage: startupStageSchema, detail: z.string().optional() }),
-  z.strictObject({ kind: z.literal("ready") }),
+  z.strictObject({ kind: z.literal("ready"), translations: z.array(translationCatalogSchema).optional() }),
   runtimeNoticeSchema,
   responseSchema,
   // reason identifies startup failure categories and main selects prompts accordingly; extend categories when migration lands without changing message shapes.

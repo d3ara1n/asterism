@@ -1,11 +1,11 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AnimatePresence } from "motion/react";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { CircleSlash, Send, Square } from "lucide-react";
-import { CardHeader, IslandPanel, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import type { ResourceRef } from "@asterism-app/sdk/contracts";
+import { CardHeader, IslandPanel, useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { cn } from "@asterism-app/ui/utils";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -19,11 +19,12 @@ import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { Markdown } from "@asterism-app/ui/markdown";
 import { ResourceSource } from "@asterism-app/ui/reference-chip";
 import { Disclosure } from "../agent/conversation/Disclosure";
-import { notifyResourceChange, subscribeResourceChange } from "../shared/resource-sync";
 import { SlidePage } from "../shared/slide-page";
 import { SkillReferences } from "../skills/references";
 import { subagentMessages as messages } from "../messages/subagents";
-import { PoolChannel, CancelSubagent, ReadSubagentTask, SteerSubagent, type FinishedStatus, type TaskSnapshot, type TaskSummary, type ProcessFrame } from "./contract";
+import { DetailActionsMenu } from "../shared/detail-actions-menu";
+import { PoolChannel, CancelSubagent, SteerSubagent, subagentTaskLocation, type FinishedStatus, type TaskSnapshot, type TaskSummary, type ProcessFrame } from "./contract";
+import { formatSubagentTaskMarkdown } from "./format";
 import { ActivityList, InstructionList } from "./ActivityTail";
 import { TaskStatus, Usage, stateOf, stateTones } from "./task-parts";
 
@@ -55,16 +56,17 @@ function Section({ title, children, ref }: { title: string; children: ReactNode;
   return <section ref={ref} className="flex min-w-0 flex-col gap-2"><h3 className="type-label">{title}</h3>{children}</section>;
 }
 
-function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready = true, container }: {
+function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready = true, allowOpenInIsland = false, container }: {
   id: string;
   resource: ResourceRef;
   frame: ProcessFrame | null;
   disconnected: boolean;
   onReconnect?: () => void;
   ready?: boolean;
+  allowOpenInIsland?: boolean;
   container(props: { task: TaskSnapshot | undefined; cancelAction: ReactNode; body: ReactNode }): ReactNode;
 }) {
-  const calls = useRendererCalls(), i18n = useI18n();
+  const calls = useRendererCalls(), i18n = useI18n(), navigation = useRendererResourceNavigation();
   const [text, setText] = useState(""), [pending, setPending] = useState<"cancel" | "steer" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false), [backgroundOpen, setBackgroundOpen] = useState(false);
@@ -94,7 +96,6 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
         await calls.invoke(SteerSubagent, { id, message }, { object: resource });
         setText(current => current === message ? "" : current); pinned.current = true;
       }
-      notifyResourceChange(resource);
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { setPending(null); }
   };
@@ -102,7 +103,7 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
   const instructions = task?.status.phase === "finished"
     && (task.output.activity.some(entry => entry.kind === "steer") || task.output.undelivered.length > 0);
 
-  const cancelAction = working ? <Popover open={confirming} onOpenChange={setConfirming}>
+  const cancelButton = working ? <Popover open={confirming} onOpenChange={setConfirming}>
     <IconButton label={i18n.text(messages.cancel)} disabled={blocked} asChild>
       <PopoverTrigger><Square /></PopoverTrigger>
     </IconButton>
@@ -115,6 +116,18 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
       </div>
     </PopoverContent>
   </Popover> : null;
+  const headerMenu = task ? <DetailActionsMenu
+    onCopyReference={() => referenceMarkdown(
+      task.input.name ? `${id} · ${task.input.name}` : id,
+      resourceUrl(resource.id, subagentTaskLocation(id)),
+    )}
+    onCopyAll={() => formatSubagentTaskMarkdown(task)}
+    copyId={id}
+    onOpenInIsland={allowOpenInIsland ? () => { void navigation.open(resource, subagentTaskLocation(id)); } : undefined}
+  /> : null;
+  const cancelAction = (headerMenu || cancelButton)
+    ? <div className="flex items-center gap-0.5">{headerMenu}{cancelButton}</div>
+    : null;
 
   const body = <>
     <ScrollArea viewportRef={scroll} className="relative min-h-0 min-w-0 flex-1"
@@ -178,23 +191,37 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
   return container({ task, cancelAction, body });
 }
 
-function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: boolean }) {
-  const object = useRendererObject(), i18n = useI18n();
-  const openChannel = useRef(object.openChannel); openChannel.current = object.openChannel;
+function usePoolTaskFrame(
+  id: string,
+  resource: ResourceRef,
+  openChannel: RendererResourceOpenContext["openChannel"],
+) {
+  const openChannelRef = useRef(openChannel);
+  openChannelRef.current = openChannel;
   const [frame, setFrame] = useState<ProcessFrame | null>(null);
-  const [connection, setConnection] = useState(0), [disconnected, setDisconnected] = useState(false);
+  const [connection, setConnection] = useState(0);
+  const [disconnected, setDisconnected] = useState(false);
 
   useEffect(() => {
-    const channel = openChannel.current(PoolChannel);
+    setFrame(null);
+    setDisconnected(false);
+    const channel = openChannelRef.current(PoolChannel);
     let active = true;
     const unsubscribe = channel.onMessage(value => { if (active) setFrame(value); });
     channel.send({ id });
     void channel.closed.then(() => { if (active) setDisconnected(true); });
     return () => { active = false; unsubscribe(); channel.close(); };
-  }, [id, object.ref.id, object.ref.sessionId, connection]);
-  const reconnect = () => { setDisconnected(false); setConnection(value => value + 1); };
+  }, [id, resource.id, resource.sessionId, connection]);
 
-  return <TaskDetailView id={id} resource={object.ref} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={object.view.ready}
+  const reconnect = () => { setDisconnected(false); setConnection(value => value + 1); };
+  return { frame, disconnected, reconnect };
+}
+
+function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: boolean }) {
+  const object = useRendererObject(), i18n = useI18n();
+  const { frame, disconnected, reconnect } = usePoolTaskFrame(id, object.ref, object.openChannel);
+
+  return <TaskDetailView id={id} resource={object.ref} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={object.view.ready} allowOpenInIsland
     container={({ task, cancelAction, body }) => {
       const name = task?.input.name;
       return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
@@ -207,39 +234,26 @@ function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: bool
     }} />;
 }
 
-export function SubagentTaskIsland({ resource, id }: { resource: ResourceRef; id: string }) {
-  const calls = useRendererCalls();
-  const [frame, setFrame] = useState<ProcessFrame | null>(null);
-  const [version, setVersion] = useState(0);
-  const refresh = useCallback(() => { setVersion(value => value + 1); }, []);
-
-  useEffect(() => subscribeResourceChange(resource, refresh), [resource.sessionId, resource.id, refresh]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void calls.invoke(ReadSubagentTask, { id }, { object: resource, signal: controller.signal }).then(
-      next => { if (!controller.signal.aborted) setFrame(next); },
-      failure => {
-        if (!controller.signal.aborted) {
-          setFrame({ task: null, queued: [], error: failure instanceof Error ? failure.message : String(failure) });
-        }
-      },
-    );
-    return () => controller.abort();
-  }, [calls, resource, id, version]);
-
-  const active = frame?.task?.status.phase === "queued" || frame?.task?.status.phase === "running";
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(refresh, 500);
-    return () => clearInterval(timer);
-  }, [active, refresh]);
+export function SubagentTaskIsland({
+  resource,
+  id,
+  openChannel,
+}: {
+  resource: ResourceRef;
+  id: string;
+  openChannel: RendererResourceOpenContext["openChannel"];
+}) {
+  const i18n = useI18n();
+  const { frame, disconnected, reconnect } = usePoolTaskFrame(id, resource, openChannel);
 
   return <SkillReferences>
-    <TaskDetailView id={id} resource={resource} frame={frame} disconnected={false}
+    <TaskDetailView id={id} resource={resource} frame={frame} disconnected={disconnected} onReconnect={reconnect}
       container={({ task, cancelAction, body }) => {
         const title = task?.input.name ? `${id} · ${task.input.name}` : id;
-        return <IslandPanel title={title} source={<ResourceSource resource={resource} />} action={cancelAction} layout="fill">
+        const description = task
+          ? `${i18n.formatMessage(messages.state, { state: stateOf(task.status) })} · ${task.input.role}`
+          : undefined;
+        return <IslandPanel title={title} description={description} source={<ResourceSource resource={resource} />} action={cancelAction} layout="fill">
           {body}
         </IslandPanel>;
       }} />
@@ -259,7 +273,6 @@ export function PoolHeader({ data }: { data: { tasks: TaskSummary[] } }) {
 
 export function PoolCard({ data }: { data: { tasks: TaskSummary[] } }) {
   const object = useRendererObject(), i18n = useI18n();
-  useEffect(() => { notifyResourceChange(object.ref); }, [object.ref, data.tasks]);
   const retained = object.retained.get("asterism.builtin/subagent-selection", () => ({ id: null as string | null }));
   const [selected, setSelected] = useState(retained.id);
   /** Focus moves into the details only when the user opens them, not when a retained selection is restored. */

@@ -51,6 +51,7 @@ let unsavedTitles: string[] = [];
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
 let notifications: DesktopNotifications | null = null;
+let runtimeCatalogs: readonly import("../shared/i18n.ts").TranslationCatalog[] = [];
 let webServer: ApplicationWebServer | null = null;
 let notificationsDelivered = false;
 let recoveryPending = false;
@@ -67,6 +68,9 @@ const runtime = new RuntimeHost(status => {
     startup.publish({ status: "failed", reason: "runtime", detail: "The task runtime has stopped." });
 }, (stage, detail) => startup.stage(stage, detail), notice => {
   notifications?.notify(notice);
+}, catalogs => {
+  runtimeCatalogs = catalogs;
+  notifications?.setCatalogs(catalogs);
 });
 
 function unsavedPrompt(): Electron.MessageBoxOptions {
@@ -470,6 +474,7 @@ const startup = new StartupCoordinator({
       readLocale: () => readLanguage().locale,
       isWindowVisible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && window.isFocused(),
       openMainWindow,
+      catalogs: runtimeCatalogs,
       iconPath: process.platform === "win32" ? applicationIconFile("asterism.ico")
         : process.platform === "linux" ? applicationIconFile("asterism-full.png") : undefined,
     });

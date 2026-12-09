@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { AlertTriangle, Ban, CheckCircle2, Circle, CircleDot, Eye } from "lucide-react";
 import type { z } from "zod";
-import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
-import { useI18n, useOptionalRendererObject, useRendererCalls, type CardStatusTone } from "@asterism-app/sdk/renderer";
+import type { UiText } from "@asterism-app/sdk/contracts";
+import { useI18n, useOptionalRendererObject, type CardStatusTone, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { cn } from "@asterism-app/ui/utils";
 import { boardMessages as messages } from "../messages/board";
-import { InvokeBoardMutation, MutateBoard } from "./contract";
+import { MutateBoard } from "./contract";
 import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";
 
 export type BoardMutationInput = z.input<typeof MutateBoard.schema>;
@@ -67,6 +67,7 @@ export function ActorSelect({
   value,
   agents,
   emptyLabel,
+  fallbackLabel,
   disabled,
   onChange,
   size = "sm",
@@ -74,11 +75,13 @@ export function ActorSelect({
   value: string;
   agents: readonly BoardViewAgent[];
   emptyLabel: UiText;
+  fallbackLabel?: string | null;
   disabled?: boolean;
   onChange(value: string): void;
   size?: "sm" | "default";
 }) {
   const i18n = useI18n();
+  const hasKnownValue = value === "__none__" || value === "user" || agents.some(agent => agent.resourceId === value);
   return <Select value={value} onValueChange={onChange} disabled={disabled}>
     <SelectTrigger size={size} className="w-full min-w-0 text-xs">
       <SelectValue />
@@ -91,6 +94,11 @@ export function ActorSelect({
           {agent.title}
         </SelectItem>
       ))}
+      {!hasKnownValue && (
+        <SelectItem value={value}>
+          {fallbackLabel || value}
+        </SelectItem>
+      )}
     </SelectContent>
   </Select>;
 }
@@ -109,9 +117,8 @@ export function SegmentedPipelineBar({ counts, className }: { counts: BoardCount
   </div>;
 }
 
-export function useBoardMutation(onError?: (message: string) => void, options?: { resource?: ResourceRef; onSuccess?: () => void }) {
+export function useBoardMutation(onError?: (message: string) => void, options?: { invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void }) {
   const object = useOptionalRendererObject();
-  const calls = useRendererCalls();
   const i18n = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,18 +127,14 @@ export function useBoardMutation(onError?: (message: string) => void, options?: 
     setPending(true);
     setError(null);
     try {
-      if (object) {
-        const receipt = await object.invoke(MutateBoard, input);
-        if (!receipt.ok) {
-          const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
-          setError(text);
-          onError?.(text);
-          return false;
-        }
-      } else if (options?.resource) {
-        await calls.invoke(InvokeBoardMutation, input, { object: options.resource });
-      } else {
-        throw new Error("Board mutation requires a mounted object or resource reference.");
+      const execute = options?.invoke ?? object?.invoke;
+      if (!execute) throw new Error("Board mutation requires a mounted object or open-context invoke.");
+      const receipt = await execute(MutateBoard, input);
+      if (!receipt.ok) {
+        const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
+        setError(text);
+        onError?.(text);
+        return false;
       }
       options?.onSuccess?.();
       return true;

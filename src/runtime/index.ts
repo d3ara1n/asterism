@@ -1,8 +1,7 @@
 import { ApplicationService } from "./service.ts";
 import { dispatch } from "./dispatch.ts";
 import { systemResumeMessage } from "../shared/contracts.ts";
-import { ResourceNoticeRaised, SystemResumed, type UiText } from "@asterism-app/sdk/contracts";
-import type { TranslationCatalog } from "../shared/i18n.ts";
+import { ResourceNoticeRaised, SystemResumed } from "@asterism-app/sdk/contracts";
 import type { RuntimeNotice } from "../shared/notifications.ts";
 import { importPackages, packageCandidates, runtimeDependencies, rendererImportMap } from "../plugins/packages.ts";
 import { readPluginBuild } from "../plugins/artifacts.ts";
@@ -62,16 +61,6 @@ try {
     onSessionChanged: event => broadcast({ kind: "session", event }),
     onPluginConfigurationChanged: id => broadcast({ kind: "plugin-configuration.changed", id }),
     onTelemetryChanged: () => broadcast({ kind: "telemetry.changed" }) });
-  const translationsFor = (title: UiText): TranslationCatalog[] => {
-    if (typeof title === "string") return [];
-    const matched: TranslationCatalog[] = [];
-    for (const catalog of loadedCatalogs) {
-      if (catalog.owner !== title.owner) continue;
-      const text = catalog.messages[title.id];
-      if (typeof text === "string") matched.push({ ...catalog, messages: { [title.id]: text } });
-    }
-    return matched;
-  };
   const noticeQueue = service.sessions.events.listen(ResourceNoticeRaised, {}, ({ event }) => {
     const resource = event.source?.resource;
     if (!resource) return;
@@ -79,7 +68,6 @@ try {
     if (!data.success) return;
     let sessionTitle = "";
     try { sessionTitle = service.sessions.tree.title(resource.sessionId); } catch { /* Session may have been archived or removed. */ }
-    const translations = translationsFor(data.data.title);
     const message: RuntimeNotice = {
       kind: "notice",
       sessionId: resource.sessionId,
@@ -88,7 +76,6 @@ try {
       resourceKind: resource.kind,
       title: data.data.title,
       noticeKind: data.data.kind,
-      ...(translations.length ? { translations } : {}),
     };
     port.postMessage(message);
   });
@@ -128,7 +115,7 @@ try {
     if (response) port.postMessage(response);
   });
   console.info(`Task runtime initialization completed in ${Math.round(performance.now() - started)} ms.`);
-  port.postMessage({ kind: "ready" });
+  port.postMessage({ kind: "ready", translations: loadedCatalogs });
 } catch (error) {
   proxy.close();
   await network.close();

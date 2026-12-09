@@ -4,6 +4,7 @@ import {
   modelExpressionSchema, modelUsageSchema, modelBlockSchema, thinkingSchema, type ToolInput, type Json,
 } from "@asterism-app/sdk/contracts";
 import { builtin, configurationIdSchema, List } from "@asterism-app/builtin-api/contracts";
+import { definePrefixedLocation } from "../shared/reference-location.ts";
 
 export const SubagentPool = builtin.resource("subagent-pool", z.strictObject({}));
 export const subagentParallelism = 4;
@@ -14,19 +15,13 @@ export const CreateSubagentPool = defineCreation(SubagentPool, {
   schema: createPoolSchema,
 });
 export const taskIdSchema = z.string().regex(/^sub-[1-9]\d*$/u).describe("A task ID returned by this pool.");
-export const taskIdInputSchema = z.string().regex(/^(?:tasks\/)?sub-[1-9]\d*$/u)
+export const taskIdInputSchema = z.string().trim().regex(/^(?:tasks\/)?sub-[1-9]\d*$/u)
   .describe("A task ID returned by this pool (for example \"sub-1\", or \"tasks/sub-1\" from a resource reference).");
-export const subagentTaskLocation = (id: string) => `tasks/${id}`;
+const subagentTasksLocation = definePrefixedLocation("tasks", id => taskIdSchema.safeParse(id).success);
+export const subagentTaskLocation = subagentTasksLocation.format;
 /** Parse a Subagent Pool reference location (`tasks/sub-<n>` or bare `sub-<n>`) into its task ID. */
-export function parseSubagentTaskLocation(location: string): string | null {
-  const trimmed = location.trim();
-  const id = trimmed.startsWith("tasks/") ? trimmed.slice("tasks/".length) : trimmed;
-  return taskIdSchema.safeParse(id).success ? id : null;
-}
-export function normalizeSubagentTaskId(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.startsWith("tasks/") ? trimmed.slice("tasks/".length) : trimmed;
-}
+export const parseSubagentTaskLocation = subagentTasksLocation.parse;
+export const normalizeSubagentTaskId = subagentTasksLocation.normalize;
 export const modelOverrideSchema = z.strictObject({
   model: modelExpressionSchema.describe("Model as provider/model."),
   thinking: thinkingSchema.nullable().describe("Thinking level for this model. Null uses the provider default."),

@@ -107,6 +107,7 @@ function PlanHeader({ invocation, result }: PlanProps) {
   />;
 }
 function PlanBody({ result }: PlanProps) {
+  const i18n = useI18n();
   const data = result?.data;
   if (!data) return null;
   if (!data.createdTasks.length && !data.notified.length) return null;
@@ -118,7 +119,7 @@ function PlanBody({ result }: PlanProps) {
             <li key={task.id} className="flex items-center gap-2 rounded-md bg-card px-2 py-1 text-xs">
               <span className="font-mono text-[11px] text-muted-foreground">{task.id}</span>
               <span className="min-w-0 flex-1 truncate">{task.title}</span>
-              {task.isReady && <Badge variant="secondary" className="h-4 px-1 text-[10px]">ready</Badge>}
+              {task.isReady && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{i18n.text(messages.readySection)}</Badge>}
             </li>
           ))}
         </ul>
@@ -177,7 +178,7 @@ function DeleteHeader({ invocation, result }: DeleteProps) {
   return <ToolHeader
     label={i18n.text(messages.deleteTool)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={data ? `${data.kind} ${data.deletedId}` : undefined}
+    summary={data ? `${i18n.text(data.kind === "task" ? messages.entityTask : messages.entityGroup)} ${data.deletedId}` : undefined}
   />;
 }
 

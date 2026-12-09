@@ -57,3 +57,24 @@ export type TodoChange = { listIds: string[]; notification?: TodoNotification };
 export function actorKey(actor: ActorIdentity): string {
   return actor.kind === "user" ? "user" : JSON.stringify([actor.ref.sessionId, actor.ref.id, actor.ref.kind]);
 }
+
+function formatActorLabel(actor: Actor): string {
+  return actor.kind === "user" ? "User" : actor.title;
+}
+
+/** Format a Todo task, metadata, content, and completion note as portable Markdown. */
+export function formatTodoMarkdown(todo: Todo): string {
+  const lines: string[] = [`# ${todo.title}`, "", `- ID: ${todo.id}`, `- Status: ${todo.status}`];
+  if (todo.assignee) lines.push(`- Assignee: ${formatActorLabel(todo.assignee)}`);
+  lines.push(`- Created by: ${formatActorLabel(todo.createdBy)}`);
+  if (todo.completion) {
+    lines.push(`- Completed by: ${formatActorLabel(todo.completion.completedBy)}`);
+  }
+  if (todo.content.trim()) {
+    lines.push("", "## Content", "", todo.content);
+  }
+  if (todo.completion?.note && todo.completion.note.trim()) {
+    lines.push("", "## Completion note", "", todo.completion.note);
+  }
+  return lines.join("\n");
+}

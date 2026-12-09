@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowDownRight, ArrowUpLeft, Ban, Check, CheckCircle2, Eye, Pencil, Play,
   Plus, RotateCcw, Trash2, X,
 } from "lucide-react";
-import { agentUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject } from "@asterism-app/sdk/renderer";
+import { agentUrl, referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
+import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import { Markdown } from "@asterism-app/ui/markdown";
 import { ReferenceChip, ResourceSource } from "@asterism-app/ui/reference-chip";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -21,10 +21,11 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { cn } from "@asterism-app/ui/utils";
 import { boardMessages as messages } from "../messages/board";
+import { DetailActionsMenu } from "../shared/detail-actions-menu";
 import { SkillReferences } from "../skills/references";
 import type { BoardUpdateArgs } from "./contract";
 import {
-  buildBlocksMap, buildTaskMap, deriveTaskState,
+  boardItemLocation, buildBlocksMap, buildTaskMap, deriveTaskState, formatBoardTaskMarkdown,
   type BoardGroup, type BoardState, type BoardStatus, type BoardTask, type BoardViewAgent,
 } from "./model";
 import {
@@ -59,8 +60,10 @@ function MarkdownSection({
 }) {
   const i18n = useI18n();
   const [draft, setDraft] = useState(value ?? "");
+  const wasEditing = useRef(false);
   useEffect(() => {
-    if (editing) setDraft(value ?? "");
+    if (editing && !wasEditing.current) setDraft(value ?? "");
+    wasEditing.current = editing;
   }, [editing, value]);
 
   return <section className={cn(
@@ -114,6 +117,7 @@ export function TaskDetail({
   back,
   onSelectTask,
   resource,
+  invoke,
   onMutated,
 }: {
   taskId: string;
@@ -122,15 +126,17 @@ export function TaskDetail({
   focus: boolean;
   back(): void;
   onSelectTask(id: string): void;
-  /** When supplied outside a BoardCard (e.g. a resource island), renders inside IslandPanel and mutates via calls. */
+  /** When supplied outside a BoardCard (e.g. a resource island), renders inside IslandPanel and mutates via open-context invoke. */
   resource?: ResourceRef;
+  invoke?: RendererResourceOpenContext["invoke"];
   onMutated?: () => void;
 }) {
   const i18n = useI18n();
   const object = useOptionalRendererObject();
+  const navigation = useRendererResourceNavigation();
   const sessionId = resource?.sessionId ?? object?.ref.sessionId ?? "";
   const isIsland = !object && resource !== undefined;
-  const { run, pending, error } = useBoardMutation(undefined, { resource, onSuccess: onMutated });
+  const { run, pending, error } = useBoardMutation(undefined, { invoke, onSuccess: onMutated });
 
   const taskMap = useMemo(() => buildTaskMap(state.tasks), [state.tasks]);
   const blocksMap = useMemo(() => buildBlocksMap(state.tasks), [state.tasks]);
@@ -237,6 +243,23 @@ export function TaskDetail({
     </Popover>
   );
 
+  const targetResource = resource ?? object?.ref;
+  const headerActions = (
+    <div className="flex items-center gap-0.5">
+      <DetailActionsMenu
+        onCopyReference={targetResource
+          ? () => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(targetResource.id, boardItemLocation(task.id)))
+          : undefined}
+        onCopyAll={() => formatBoardTaskMarkdown(task, { groupTitle: currentGroup?.title ?? null, blocks: derived.blocks })}
+        copyId={task.id}
+        onOpenInIsland={!isIsland && targetResource
+          ? () => { void navigation.open(targetResource, boardItemLocation(task.id)); }
+          : undefined}
+      />
+      {deleteButton}
+    </div>
+  );
+
   const body = (
     <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-3 p-3">
@@ -246,7 +269,7 @@ export function TaskDetail({
           <div className="space-y-2.5 rounded-lg border bg-card p-3">
             {editingTitle ? (
               <form className="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
-                <Input autoFocus value={titleDraft} disabled={pending} className="h-7 flex-1 text-xs"
+                <Input autoFocus maxLength={160} value={titleDraft} disabled={pending} className="h-7 flex-1 text-xs"
                   onChange={event => setTitleDraft(event.target.value.replace(/[\r\n]+/gu, " "))}
                   onKeyDown={event => { if (event.key === "Escape") { setEditingTitle(false); setTitleDraft(task.title); } }} />
                 <IconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} disabled={pending || !titleDraft.trim()}>
@@ -353,7 +376,7 @@ export function TaskDetail({
                     {pending && <Spinner />}
                     {composer === "request_refine" ? i18n.text(messages.requestRefine)
                       : composer === "submit_review" ? i18n.text(messages.submitReview)
-                        : i18n.text(messages.approveDone)}
+                        : task.status === "review" ? i18n.text(messages.approveDone) : i18n.text(messages.markDone)}
                   </Button>
                 </div>
               </div>
@@ -365,6 +388,7 @@ export function TaskDetail({
             <div className="space-y-1">
               <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldOwner)}</span>
               <ActorSelect value={actorToValue(task.owner)} agents={agents} emptyLabel={messages.unassigned}
+                fallbackLabel={task.owner?.kind === "agent" ? task.owner.title : null}
                 disabled={pending} onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
               {task.owner?.kind === "agent" && (
                 <div className="pt-0.5">
@@ -378,6 +402,7 @@ export function TaskDetail({
             <div className="space-y-1">
               <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldReviewer)}</span>
               <ActorSelect value={actorToValue(task.reviewer)} agents={agents} emptyLabel={messages.none}
+                fallbackLabel={task.reviewer?.kind === "agent" ? task.reviewer.title : null}
                 disabled={pending} onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
               {task.reviewer?.kind === "agent" && (
                 <div className="pt-0.5">
@@ -581,7 +606,7 @@ export function TaskDetail({
   if (isIsland && resource) {
     return <SkillReferences>
       <IslandPanel title={`${task.id} · ${task.title}`} source={<ResourceSource resource={resource} />}
-        action={deleteButton} layout="fill">
+        action={headerActions} layout="fill">
         {body}
       </IslandPanel>
     </SkillReferences>;
@@ -592,7 +617,7 @@ export function TaskDetail({
       <CardHeader
         page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
         status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
-        actions={deleteButton}
+        actions={headerActions}
       />
       {body}
     </div>

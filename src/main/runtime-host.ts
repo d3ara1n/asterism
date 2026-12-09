@@ -2,6 +2,7 @@ import { utilityProcess, type MessagePortMain, type UtilityProcess } from "elect
 import { applicationBrand } from "../shared/application.ts";
 import { observeProcess } from "./logging.ts";
 import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "../shared/contracts.ts";
+import type { TranslationCatalog } from "../shared/i18n.ts";
 import type { RuntimeNotice } from "../shared/notifications.ts";
 import { RuntimeRequests } from "./requests.ts";
 import { handleProxyRequest } from "./proxy.ts";
@@ -19,7 +20,8 @@ export class RuntimeHost {
   private status: RuntimeStatus = "starting";
   constructor(private readonly onStatus: (status: RuntimeStatus) => void,
     private readonly onStage: (stage: StartupStage, detail?: string) => void = () => {},
-    private readonly onNotice: (notice: RuntimeNotice) => void = () => {}) {}
+    private readonly onNotice: (notice: RuntimeNotice) => void = () => {},
+    private readonly onTranslations: (catalogs: readonly TranslationCatalog[]) => void = () => {}) {}
   private setStatus(status: RuntimeStatus): void { this.status = status; this.onStatus(status); }
   get ready(): boolean { return this.status === "ready" && this.child !== null; }
 
@@ -69,6 +71,7 @@ export class RuntimeHost {
         } else if (parsed.data.kind === "ready") {
           clearTimeout(timeout);
           if (this.status !== "starting") return;
+          if (parsed.data.translations?.length) this.onTranslations(parsed.data.translations);
           this.setStatus("ready");
           resolve();
         } else if (parsed.data.kind === "notice") {

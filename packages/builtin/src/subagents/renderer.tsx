@@ -30,7 +30,7 @@ export default {
         }));
       },
     },
-    async open(location, { resource, calls, island, origin, focus }) {
+    async open(location, { resource, calls, island, origin, focus, openChannel }) {
       const taskId = parseSubagentTaskLocation(location);
       if (!taskId) return false;
       const task = await calls.invoke(ReadSubagentTask, { id: taskId }, { object: resource })
@@ -42,7 +42,7 @@ export default {
         icon: <Boxes className="size-4" />,
         size: "content",
         origin,
-        render: () => <SubagentTaskIsland resource={resource} id={taskId} />,
+        render: () => <SubagentTaskIsland resource={resource} id={taskId} openChannel={openChannel} />,
       }, { focus });
     },
   }],

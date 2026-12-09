@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { splitResourceEventText } from "@asterism-app/builtin-api/contracts";
-import type { Actor, Todo, TodoList } from "./model.ts";
+import { formatTodoMarkdown, type Actor, type Todo, type TodoList } from "./model.ts";
 import { mutationToModel, notificationText, pageToModel } from "./format.ts";
 
 const agent = (sessionId: string, title: string): Extract<Actor, { kind: "agent" }> => ({ kind: "agent", ref: { sessionId, id: "worker", kind: "asterism.builtin/agent" }, title });
@@ -41,5 +41,31 @@ describe("Todo model projections", () => {
     expect(parse(metadata!)).toEqual({ event: "todo.completed", list: "list", task: "t1", status: "done",
       assignee: { kind: "agent", ref: actor.ref, title: "Reviewer" }, actor: { kind: "agent", ref: actor.ref, title: "Reviewer" } });
     expect(body).toBe("Reviewer completed **Ship** in Release\n\nAll checks pass.");
+  });
+
+  it("formats Todo Markdown cleanly with metadata, content, and completion note", () => {
+    const actor = agent("a", "Worker");
+    const done = task(actor, {
+      content: "Verify build output.",
+      status: "done",
+      completion: { note: "All green.", completedBy: actor, completedAt: "2026-01-03T00:00:00.000Z" },
+    });
+    expect(formatTodoMarkdown(done)).toBe([
+      "# Ship",
+      "",
+      "- ID: t1",
+      "- Status: done",
+      "- Assignee: Worker",
+      "- Created by: User",
+      "- Completed by: Worker",
+      "",
+      "## Content",
+      "",
+      "Verify build output.",
+      "",
+      "## Completion note",
+      "",
+      "All green.",
+    ].join("\n"));
   });
 });

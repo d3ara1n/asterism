@@ -3,6 +3,7 @@ import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 export const sessionManagerMessages = pluginNamespace("asterism.builtin").messages("en", defineMessages({
   title: { id: "sessions.title", defaultMessage: "Session Manager" },
   refresh: { id: "sessions.refresh", defaultMessage: "Refresh session status" },
+  refreshFailed: { id: "sessions.refreshFailed", defaultMessage: "Session status could not be refreshed." },
   currentSession: { id: "sessions.currentSession", defaultMessage: "Current session" },
   active: { id: "sessions.active", defaultMessage: "Active" },
   sleeping: { id: "sessions.sleeping", defaultMessage: "Sleeping" },
@@ -31,6 +32,7 @@ export const sessionManagerMessages = pluginNamespace("asterism.builtin").messag
   noSessions: { id: "sessions.tool.noSessions", defaultMessage: "No matching sessions." },
   noRecords: { id: "sessions.tool.noRecords", defaultMessage: "No records in this range." },
   archiveBlocked: { id: "sessions.tool.archiveBlocked", defaultMessage: "Archive blocked by active work" },
+  archiveBusy: { id: "sessions.tool.archiveBusy", defaultMessage: "Session has active work in progress." },
   archivedDone: { id: "sessions.tool.archivedDone", defaultMessage: "Archived" },
   restoredDone: { id: "sessions.tool.restoredDone", defaultMessage: "Restored" },
   stateUpdated: { id: "sessions.tool.stateUpdated", defaultMessage: "State updated" },

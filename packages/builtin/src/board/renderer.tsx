@@ -45,7 +45,7 @@ export default {
         }));
       },
     },
-    async open(location, { resource, calls, island, origin, focus }) {
+    async open(location, { resource, calls, island, origin, focus, invoke, subscribe }) {
       const taskId = parseBoardItemLocation(location);
       if (!taskId) return false;
       const task = await calls.invoke(ReadBoardState, {}, { object: resource })
@@ -57,7 +57,7 @@ export default {
         icon: <FolderKanban className="size-4" />,
         size: "content",
         origin,
-        render: () => <BoardTaskIsland resource={resource} taskId={taskId} />,
+        render: () => <BoardTaskIsland resource={resource} taskId={taskId} invoke={invoke} subscribe={subscribe} />,
       }, { focus });
     },
   }],

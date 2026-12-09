@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -67,6 +67,9 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
     files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0, branch: "initial", head: null, scoped: true,
   });
   expect(await readGitIdentity(scoped, signal)).toEqual({ branch: "initial", head: null, linkedWorktree: false });
+  const linkDir = join(await tmp(), "symlink-repo");
+  await symlink(root, linkDir);
+  expect(await readGitIdentity(linkDir, signal)).toEqual({ branch: "initial", head: null, linkedWorktree: false });
   const rootRepository = (await discoverGitWorktree(root, signal))!;
   expect((await readDirectoryStatus(root, rootRepository, signal)).scoped).toBeUndefined();
   await run("-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "initial");

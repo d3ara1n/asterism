@@ -229,4 +229,20 @@ export const filesystemMessages = pluginNamespace("asterism.builtin").messages("
     id: "filesystem.directory.creationLabel",
     defaultMessage: "Directory",
   },
+  gitDetachedHead: {
+    id: "filesystem.git.detachedHead",
+    defaultMessage: "Detached HEAD",
+  },
+  gitDetachedHeadWithCommit: {
+    id: "filesystem.git.detachedHeadWithCommit",
+    defaultMessage: "Detached HEAD ({head})",
+  },
+  gitWorktreeBadge: {
+    id: "filesystem.git.worktreeBadge",
+    defaultMessage: "Worktree",
+  },
+  gitWorktreeTooltip: {
+    id: "filesystem.git.worktreeTooltip",
+    defaultMessage: "{branch} · Worktree",
+  },
 }));

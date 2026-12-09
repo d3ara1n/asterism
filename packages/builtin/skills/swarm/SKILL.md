@@ -34,13 +34,13 @@ Separate every unknown into three tiers so the user makes only high-leverage cal
 1. **Ground before asking**: Inspect linked `Directory`, `Note`, `Manual`, or `Web` context before asking the user questions.
 2. **Durable state over chat memory**: Freeze agreed specs, scripts, and contracts in `Note`s; track execution state, dependencies, owners, reviewers, and deliverables on a `Board`.
 3. **Verify real artifacts**: Acceptance requires inspecting actual files, diffs, builds, tests, or rendered outputs—never self-reports alone. Cap `review <-> refine` loops (typically 2–3 cycles per task) before re-planning or escalating.
-4. **Minimal visibility and explicit notification routing**: Give each Agent links only to the resources its role needs (`resource_link`). `Board` notifications are strictly targeted to explicit `owner`, `reviewer`, and `[Name](agent:<name>)` mentions over `Board -> Agent` links; omit `Board -> Agent` for any Agent that should remain muted.
+4. **Minimal visibility and explicit notification routing**: Give each Agent links only to the resources its role needs (`resource_link`). `Board` notifications are strictly targeted to explicit `owner`, `reviewer`, and `[Name](agent:<name>)` mentions (URL-encode spaces as `%20` when titles contain spaces) for Agents exposed to the Board (`Agent -> Board`, via `expose_self: true` or `resource_link`); omit `Agent -> Board` exposure for any Agent that should remain muted while keeping `Board -> Agent` links for tool access.
 
 ### Adaptive knobs (tailor to the project)
 - **Design `Room` toggle**: Use a design `Room` for ambiguous or creative briefs; skip directly to `Note` + `Board` when requirements are already well-specified.
 - **User gate density**: Default to **1 Tier-1 alignment + 1 Blueprint check**; drop mid-flight gates when the user explicitly requests end-to-end autonomy (rely on an internal Critic/Reviewer Agent instead); add a pre-integration gate for high-risk repo changes.
 - **Execution choreography** (mix and match per phase):
-  - *Pure `Board` direct-assign* (default for clear division of labor): Spawn focused Workers and optional Reviewers, assign explicit `owner`/`reviewer` on `Board` tasks, and let `Board -> Agent` targeted events (`board.assigned`, `board.unblocked`, `board.review_requested`, `board.refine_requested`) drive the pipeline with zero Room chatter.
+  - *Pure `Board` direct-assign* (default for clear division of labor): Spawn focused Workers and optional Reviewers, assign explicit `owner`/`reviewer` on `Board` tasks, and let `Agent -> Board` targeted events (`board.assigned`, `board.unblocked`, `board.review_requested`, `board.refine_requested`) drive the pipeline with zero Room chatter.
   - *Self-claiming worker pool*: For many homogeneous tasks (for example, 10 scenes or 12 screens), leave `owner` unassigned and have each Worker pull the next task via `list(view: "ready")` + `board_claim`.
   - *Hybrid `Board` + sync `Room`*: Keep a lightweight sync `Room` only when parallel Workers must negotiate evolving interfaces.
 - **Domain-adaptive roster**: Inspect `list_agent` and `list_models` and compose roles that fit the domain—do not force a fixed engineering template onto creative work:
@@ -80,7 +80,7 @@ Treat the move from design to execution as a clean phase boundary:
 4. **Assemble execution Workers (and optional dedicated Reviewer)**:
    - Choose models/roles deliberately across tiers (strong reasoning for planning/review, balanced execution for Workers, optional `Subagent Pool` linked to Workers for fast parallel sub-tasks).
    - Link each Worker only to the resources it needs (`Board`, spec `Note`, its `Directory`/`Terminal`/MCP tools). When multiple Workers edit the same Git repository concurrently, follow `git-worktree` to isolate each writer in its own mounted `Directory` and add an explicit integration task downstream on the `Board`.
-   - Wire `Board -> Agent` exposure links only for Agents that should receive targeted `Board` notifications.
+   - Wire `Agent -> Board` exposure links only for Agents that should receive targeted `Board` notifications (while keeping `Board -> Agent` links for tool access).
 
 ### Phase 3: Parallel pipeline execution (`Build <-> Review <-> Refine`)
 

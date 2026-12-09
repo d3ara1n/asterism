@@ -8,9 +8,9 @@ import type { Json, ResourceRef, ResourceSnapshot } from "@asterism-app/sdk/cont
 import { todoListCard } from "../shared/card-appearance.ts";
 import { TextError, readText, editText, textChange, editToModel, writeToModel } from "../shared/text.ts";
 import { FilesystemError } from "../filesystem/errors.ts";
-import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList, InvokeTodoMutation, MutateTodo,
+import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList, MutateTodo,
   ListTodoReferenceItems, ReadTodoItem, ReadTodoPage, TodoClaim, TodoComplete, TodoCreate, TodoDelete, TodoEdit, TodoGrep, TodoListItems,
-  TodoListResource, TodoListView, TodoRead, TodoRelease, TodoReopen, TodoWrite } from "./contract.ts";
+  TodoListResource, TodoListView, TodoRead, TodoRelease, TodoReopen, TodoWrite, normalizeTodoItemId } from "./contract.ts";
 import { actorKey, listCreationSchema, listDeletionSchema, todoListSchema, todoPageSchema,
   type Actor, type TodoChange } from "./model.ts";
 import { TodoStore } from "./store.ts";
@@ -101,12 +101,12 @@ export default defineModule(plugin => {
           const listId = binding(object);
           switch (input.action) {
             case "create": store.create(listId, input, user); break;
-            case "write": store.write(listId, input.id, input.content, user); break;
-            case "claim": store.claim(listId, input.id, user); break;
-            case "release": store.release(listId, input.id, user); break;
-            case "complete": store.complete(listId, input.id, input.note, user); break;
-            case "reopen": store.reopen(listId, input.id, user); break;
-            case "delete": store.delete(listId, input.id); break;
+            case "write": store.write(listId, normalizeTodoItemId(input.id), input.content, user); break;
+            case "claim": store.claim(listId, normalizeTodoItemId(input.id), user); break;
+            case "release": store.release(listId, normalizeTodoItemId(input.id), user); break;
+            case "complete": store.complete(listId, normalizeTodoItemId(input.id), input.note, user); break;
+            case "reopen": store.reopen(listId, normalizeTodoItemId(input.id), user); break;
+            case "delete": store.delete(listId, normalizeTodoItemId(input.id)); break;
           }
         },
       })],
@@ -118,10 +118,6 @@ export default defineModule(plugin => {
       implementCall(ListTodoReferenceItems, async (_input, { object, signal }) => { signal.throwIfAborted(); return store.referenceItems(binding(object)); }),
       implementCall(ReadTodoPage, async (input, { object, signal }) => { signal.throwIfAborted(); return store.page(binding(object), input, user); }),
       implementCall(ReadTodoItem, async ({ id }, { object, signal }) => { signal.throwIfAborted(); return store.get(binding(object), id); }),
-      implementCall(InvokeTodoMutation, async (input, { object, signal }) => {
-        await plugin.session(object.ref.sessionId).invoke(MutateTodo, object.ref, input, { signal });
-        return null;
-      }),
     ],
     topLevelTools: [
       defineTopLevelTool({
@@ -152,32 +148,34 @@ export default defineModule(plugin => {
       }),
       implementTool(TodoRead, {
         call: ({ listId }, { id, ...range }, _args, { signal }) => result(signal, () => {
-          const { content, ...todo } = store.get(listId, id);
+          const { content, ...todo } = store.get(listId, normalizeTodoItemId(id));
           return { todo, content: readText(content, range.anchored !== false, { offset: range.offset, limit: range.limit ?? 1000, maxBytes: 64 * 1024 }) };
         }),
         toModel: readTodoToModel,
       }),
       implementTool(TodoWrite, {
         call: ({ listId }, { id }, { content }, { caller, signal }) => result(signal, () => {
-          const before = store.get(listId, id);
+          const itemId = normalizeTodoItemId(id);
+          const before = store.get(listId, itemId);
           const data = textChange(before.content, content, before.title);
-          if (data.changed) store.write(listId, id, content, agent(caller));
+          if (data.changed) store.write(listId, itemId, content, agent(caller));
           return data;
         }), toModel: writeToModel,
       }),
       implementTool(TodoEdit, {
         call: ({ listId }, { id }, { edits }, { caller, signal }) => result(signal, () => {
-          const before = store.get(listId, id);
+          const itemId = normalizeTodoItemId(id);
+          const before = store.get(listId, itemId);
           const edited = editText(before.content, edits);
           const data = textChange(before.content, edited.text, before.title, edited.touchedLines);
-          if (data.changed) store.write(listId, id, edited.text, agent(caller));
+          if (data.changed) store.write(listId, itemId, edited.text, agent(caller));
           return data;
         }), toModel: editToModel,
       }),
       implementTool(TodoGrep, {
         call: ({ listId }, target, args, { caller, signal }) => result(signal, () => {
           const self = agent(caller);
-          const todos = target?.id ? [store.get(listId, target.id)].filter(todo => {
+          const todos = target?.id ? [store.get(listId, normalizeTodoItemId(target.id))].filter(todo => {
             if (target.status && !target.status.includes(todo.status)) return false;
             const assignee = target.assignee;
             if (assignee === undefined) return true;
@@ -188,11 +186,11 @@ export default defineModule(plugin => {
         }), toModel: todoGrepToModel,
       }),
       implementTool(TodoCreate, { call: ({ listId }, _target, input, { caller, signal }) => result(signal, () => store.create(listId, input, agent(caller))), toModel: mutationToModel("Created") }),
-      implementTool(TodoClaim, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.claim(listId, id, agent(caller))), toModel: mutationToModel("Claimed") }),
-      implementTool(TodoRelease, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.release(listId, id, agent(caller))), toModel: mutationToModel("Released") }),
-      implementTool(TodoComplete, { call: ({ listId }, { id }, { note }, { caller, signal }) => result(signal, () => store.complete(listId, id, note, agent(caller))), toModel: mutationToModel("Completed") }),
-      implementTool(TodoReopen, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.reopen(listId, id, agent(caller))), toModel: mutationToModel("Reopened") }),
-      implementTool(TodoDelete, { call: ({ listId }, { id }, _args, { signal }) => result(signal, () => store.delete(listId, id)), toModel: ({ deletedId }) => `Deleted ${deletedId}.` }),
+      implementTool(TodoClaim, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.claim(listId, normalizeTodoItemId(id), agent(caller))), toModel: mutationToModel("Claimed") }),
+      implementTool(TodoRelease, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.release(listId, normalizeTodoItemId(id), agent(caller))), toModel: mutationToModel("Released") }),
+      implementTool(TodoComplete, { call: ({ listId }, { id }, { note }, { caller, signal }) => result(signal, () => store.complete(listId, normalizeTodoItemId(id), note, agent(caller))), toModel: mutationToModel("Completed") }),
+      implementTool(TodoReopen, { call: ({ listId }, { id }, _args, { caller, signal }) => result(signal, () => store.reopen(listId, normalizeTodoItemId(id), agent(caller))), toModel: mutationToModel("Reopened") }),
+      implementTool(TodoDelete, { call: ({ listId }, { id }, _args, { signal }) => result(signal, () => store.delete(listId, normalizeTodoItemId(id))), toModel: ({ deletedId }) => `Deleted ${deletedId}.` }),
     ],
   };
 });

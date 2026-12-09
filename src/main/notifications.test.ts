@@ -96,6 +96,35 @@ describe("DesktopNotifications formatting and platform options", () => {
     });
   });
 
+  it("formats plugin UiMessage notices using startup-synced catalogs without per-notice translations and refreshes on locale change", () => {
+    let locale = "zh-Hans";
+    const shown: { title?: string; body?: string }[] = [];
+    const notifications = new DesktopNotifications({
+      readLocale: () => locale,
+      isWindowVisible: () => false,
+      isSupported: () => true,
+      openMainWindow: () => {},
+      createNotification: options => {
+        shown.push({ title: options.title, body: options.body });
+        return { show: () => {}, close: () => {}, onClick: () => {}, onClose: () => {} };
+      },
+      storage: { get: () => ({ mode: "all" }), set: () => {} },
+    });
+    notifications.setCatalogs([{ owner: "builtin", locale: "zh-Hans", revision: "1", messages: { "board.title": "项目看板" } }]);
+
+    const notice = sampleNotice({
+      noticeKind: "attention",
+      title: { kind: "message", sourceLocale: "en", id: "board.title", owner: "builtin", defaultMessage: "Project Board" },
+    });
+    expect(notifications.notify(notice)).toBe(true);
+    locale = "en";
+    expect(notifications.notify(notice)).toBe(true);
+    expect(shown).toEqual([
+      { title: "Refactor auth", body: "项目看板 · 需要你操作" },
+      { title: "Refactor auth", body: "Project Board · Needs your attention" },
+    ]);
+  });
+
   it("omits explicit icon on macOS, passes icon on Windows, and sets normal urgency plus icon on Linux", () => {
     const payload = { title: "Session", body: "Agent · Completed" };
     expect(desktopNotificationOptions("darwin", payload, "/app/icon.png")).toEqual(payload);
@@ -183,5 +212,43 @@ describe("DesktopNotifications delivery, replacement, dismissal, and navigation"
 
     expect(send).toHaveBeenCalledExactlyOnceWith(notificationsOpenSessionChannel, "s-warm");
     expect(harness.openMainWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves Session A's unread notifications when clicking Session B's notification focuses the window before routing completes", () => {
+    const harness = createHarness({ visible: false });
+    const send = vi.fn();
+    const fakeWindow = { isDestroyed: () => false, webContents: { send } as unknown as Electron.WebContents };
+    harness.notifications.attachRenderer(fakeWindow);
+    harness.notifications.setVisibleSession("s-A");
+
+    harness.notifications.notify(sampleNotice({ sessionId: "s-A", resourceId: "r-a" }));
+    harness.notifications.notify(sampleNotice({ sessionId: "s-B", resourceId: "r-b" }));
+
+    // Clicking Session B's notification clears B, sends open IPC, and focuses the window while visibleSessionId is still s-A.
+    harness.handles[1]!.triggerClick();
+    harness.setVisible(true);
+    harness.notifications.windowFocused();
+    expect(harness.handles[1]!.closed).toBe(0);
+    expect(harness.handles[0]!.closed).toBe(0);
+
+    // Once the renderer actually switches to Session A later, its notification dismisses.
+    harness.notifications.setVisibleSession("s-B");
+    expect(harness.handles[0]!.closed).toBe(0);
+    harness.notifications.setVisibleSession("s-A");
+    expect(harness.handles[0]!.closed).toBe(1);
+  });
+
+  it("queues pendingOpenSession after detachRenderer (for example on renderer crash)", () => {
+    const harness = createHarness({ visible: false });
+    const send = vi.fn();
+    const fakeWindow = { isDestroyed: () => false, webContents: { send } as unknown as Electron.WebContents };
+    harness.notifications.attachRenderer(fakeWindow);
+    harness.notifications.detachRenderer();
+
+    harness.notifications.notify(sampleNotice({ sessionId: "s-recovered" }));
+    harness.handles[0]!.triggerClick();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(harness.notifications.attachRenderer(fakeWindow)).toBe("s-recovered");
   });
 });

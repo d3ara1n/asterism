@@ -142,7 +142,7 @@ describe("Board runtime timeline, branching, and strictly targeted notifications
     const reviewer = await f.createAgent("Reviewer");
     const board = await f.createBoard({ title: "Sprint" });
 
-    // Expose only Neon and Reviewer to Board notifications (Board -> Agent). Muted has only Agent -> Board.
+    // Expose only Neon and Reviewer to Board notifications (Agent -> Board). Muted has only Board -> Agent.
     await f.link(board.ref.id, neon.ref.id);
     await f.link(board.ref.id, reviewer.ref.id);
     await f.link(carbon.ref.id, board.ref.id);
@@ -187,5 +187,51 @@ describe("Board runtime timeline, branching, and strictly targeted notifications
     });
     await waitFor(() => f.inputMessagesFor(neon.ref.id).length >= 2 ? true : undefined);
     expect(f.inputMessagesFor(mutedWorker.ref.id)).toHaveLength(0);
+  });
+
+  it("folds across snapshot rollover (>= 24 ops), resolves live renamed agent titles, and fails closed on unreadable records", async () => {
+    const f = await setup();
+    const carbon = await f.createAgent("Carbon");
+    const neon = await f.createAgent("Neon");
+    const board = await f.createBoard({ title: "Long Sprint", goal: "Initial goal" });
+    await f.link(carbon.ref.id, board.ref.id);
+    await f.link(board.ref.id, neon.ref.id);
+
+    const caller = { ref: carbon.ref, title: "Carbon" };
+    await f.tool(board, caller, "board_plan", null, {
+      tasks: [{ title: "Tracked task", owner: "Neon" }],
+    });
+    const checkpoint = f.app.sessions.tree.cursor(f.sessionId)!;
+
+    // Push past BOARD_SNAPSHOT_INTERVAL (24) so a snapshot record is emitted on the timeline.
+    for (let i = 1; i <= 26; i++) {
+      await f.tool(board, caller, "board_update", { id: "T-1" }, { outcome: `Iteration ${i}` });
+    }
+    const afterRollover = await f.readState(board);
+    expect(afterRollover.state.tasks[0]!.outcome).toBe("Iteration 26");
+
+    // Rename Neon -> Argon and verify live title hydration on Board reads.
+    await f.app.sessions.execute({ type: "object.rename", sessionId: f.sessionId, objectId: neon.ref.id, title: "Argon" });
+    const afterRename = await f.readState(board);
+    expect(afterRename.state.tasks[0]!.owner).toEqual({
+      kind: "agent",
+      resourceId: neon.ref.id,
+      title: "Argon",
+    });
+
+    // Rewinding before the snapshot rollover restores Iteration 0 state accurately.
+    f.app.sessions.tree.select(f.sessionId, checkpoint);
+    const rewound = await f.readState(board);
+    expect(rewound.state.tasks[0]!.outcome).toBeNull();
+
+    // Appending an undecodable BoardChanged record fails closed (unavailable) rather than silently skipping.
+    f.app.sessions.tree.appendToTimeline(f.sessionId, {
+      contract: "asterism.builtin/board.changed",
+      source: { plugin: "asterism.builtin", resource: board.ref },
+      data: { kind: "corrupt" },
+      model: null,
+      recipient: null,
+    });
+    await expect(f.readState(board)).rejects.toMatchObject({ code: "unavailable" });
   });
 });

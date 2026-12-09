@@ -3,7 +3,7 @@ import {
   applyBoardClaim, applyBoardDelete, applyBoardPlan, applyBoardUpdate, BoardError,
   computeTargetedNotifications, createInitialBoardState, type ActorResolver,
 } from "./engine.ts";
-import { buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, type BoardActor } from "./model.ts";
+import { buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, formatBoardTaskMarkdown, type BoardActor, type BoardTask } from "./model.ts";
 
 const carbon: BoardActor = { kind: "agent", resourceId: "agent-carbon", title: "Carbon" };
 const neon: BoardActor = { kind: "agent", resourceId: "agent-neon", title: "Neon" };
@@ -206,5 +206,126 @@ describe("Board DAG engine and targeted notifications", () => {
     expect(deleted.affectedTaskIds).toEqual(["T-2"]);
     expect(deleted.state.tasks).toHaveLength(1);
     expect(deleted.state.tasks[0]!.blockedBy).toEqual([]);
+  });
+
+  it("clears blocker and terminal isBlocked on done/cancelled, skips no-op group upserts, and notifies owner on reopen", () => {
+    const initial = applyBoardPlan(createInitialBoardState(), {
+      groups: [{ action: "upsert", key: "g", title: "Core", description: "Main track" }],
+      tasks: [
+        { key: "a", title: "Upstream" },
+        { key: "b", title: "Worker task", groupId: "g", owner: "Neon", blockedBy: ["a"], blocker: "Waiting on spec" },
+      ],
+    }, carbon, "2026-12-09T10:00:00Z", resolveActor).state;
+
+    // No-op group upsert emits zero ops.
+    const noopGroup = applyBoardPlan(initial, {
+      groups: [{ action: "upsert", id: "G-1", title: "Core", description: "Main track" }],
+    }, carbon, "2026-12-09T10:01:00Z", resolveActor);
+    expect(noopGroup.ops).toEqual([]);
+    expect(noopGroup.updatedGroups).toEqual([]);
+
+    // Moving to done clears explicit blocker (even if blocker is passed) and terminal state is never marked blocked.
+    const finished = applyBoardUpdate(initial, "T-2", {
+      status: "done",
+      blocker: "Stale blocker",
+    }, neon, "2026-12-09T10:02:00Z", resolveActor);
+    expect(finished.task.blocker).toBeNull();
+    const doneMap = buildTaskMap(finished.state.tasks);
+    const doneBlocks = buildBlocksMap(finished.state.tasks);
+    expect(deriveTaskState(finished.task, doneMap, doneBlocks)).toMatchObject({
+      isDependencyBlocked: false,
+      isBlocked: false,
+      isReady: false,
+    });
+
+    // Reopening a done task to in_progress notifies the existing explicit owner.
+    const reopened = applyBoardUpdate(finished.state, "T-2", {
+      status: "in_progress",
+    }, carbon, "2026-12-09T10:03:00Z", resolveActor);
+    const notes = computeTargetedNotifications({
+      before: finished.state,
+      after: reopened.state,
+      actor: carbon,
+      exposedAgents: exposedAll,
+    });
+    expect(notes.map(n => [n.recipient.title, n.items.map(i => i.event)])).toEqual([
+      ["Neon", ["board.assigned"]],
+    ]);
+  });
+
+  it("emits sparse atomic update_task ops without repeating unchanged fields", () => {
+    const longDescription = "Detailed architecture spec ".repeat(200);
+    const initial = applyBoardPlan(createInitialBoardState("Goal"), {
+      tasks: [{ key: "a", title: "Spec task", description: longDescription, acceptance: "Pass unit tests" }],
+    }, carbon, "2026-12-09T10:00:00Z", resolveActor).state;
+
+    const claimed = applyBoardClaim(initial, "T-1", neon, "2026-12-09T10:01:00Z");
+    expect(claimed.ops).toEqual([{
+      kind: "update_task",
+      id: "T-1",
+      patch: { status: "in_progress", owner: neon },
+      updatedBy: neon,
+      updatedAt: "2026-12-09T10:01:00Z",
+    }]);
+
+    const submitted = applyBoardUpdate(claimed.state, "T-1", {
+      status: "review",
+      outcome: "Done",
+    }, neon, "2026-12-09T10:02:00Z", resolveActor);
+    expect(submitted.ops).toEqual([{
+      kind: "update_task",
+      id: "T-1",
+      patch: { status: "review", outcome: "Done" },
+      updatedBy: neon,
+      updatedAt: "2026-12-09T10:02:00Z",
+    }]);
+    expect(submitted.task.description).toBe(longDescription);
+    expect(submitted.task.acceptance).toBe("Pass unit tests");
+    expect(submitted.task.owner).toEqual(neon);
+  });
+
+  it("formats Board task Markdown cleanly with non-empty sections only", () => {
+    const sample: BoardTask = {
+      id: "T-3",
+      title: "Harden SDK",
+      groupId: "G-1",
+      status: "review",
+      owner: neon,
+      reviewer,
+      blockedBy: ["T-1"],
+      blocker: null,
+      description: "Clean up sessions API.",
+      acceptance: "All tests green.",
+      outcome: "Refactored.",
+      reviewNote: null,
+      revision: 1,
+      createdBy: carbon,
+      createdAt: "2026-12-09T10:00:00Z",
+      updatedBy: neon,
+      updatedAt: "2026-12-09T10:05:00Z",
+    };
+    expect(formatBoardTaskMarkdown(sample, { groupTitle: "Core", blocks: ["T-4"] })).toBe([
+      "# T-3: Harden SDK",
+      "",
+      "- Status: review",
+      "- Group: Core",
+      "- Owner: Neon",
+      "- Reviewer: Reviewer",
+      "- Revision: R1",
+      "- Blocked by: T-1",
+      "- Blocks: T-4",
+      "",
+      "## Description",
+      "",
+      "Clean up sessions API.",
+      "",
+      "## Acceptance",
+      "",
+      "All tests green.",
+      "",
+      "## Outcome",
+      "",
+      "Refactored.",
+    ].join("\n"));
   });
 });

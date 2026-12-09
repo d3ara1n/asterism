@@ -22,7 +22,7 @@ export default {
         return tasks.map(task => ({ label: task.title, location: todoItemLocation(task.id), keywords: [task.id], detail: messages[task.status] }));
       },
     },
-    async open(location, { resource, calls, island, origin, focus }) {
+    async open(location, { resource, calls, island, origin, focus, invoke, subscribe }) {
       const taskId = parseTodoItemLocation(location);
       if (!taskId) return false;
       const title = await calls.invoke(ReadTodoItem, { id: taskId }, { object: resource })
@@ -33,7 +33,7 @@ export default {
         icon: <ListTodo className="size-4" />,
         size: "content",
         origin,
-        render: () => <TodoTaskIsland resource={resource} id={taskId} />,
+        render: () => <TodoTaskIsland resource={resource} id={taskId} invoke={invoke} subscribe={subscribe} />,
       }, { focus });
     },
   }],
