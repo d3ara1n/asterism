@@ -50,7 +50,7 @@ describe("shared provider usage", () => {
       expect(query).toHaveBeenCalledOnce();
     } finally { fixture.usage.close(); }
   });
-  it("shares a cached reading, doubles the lifetime across identical refreshes, and returns to a minute on change", async () => {
+  it("shares a cached reading, doubles the lifetime across identical refreshes, and returns to three minutes on change", async () => {
     const balance = { id: "balance", type: "balance", scope: "account", label: "Balance",
       unit: { type: "currency", code: "USD" }, remaining: 25 } as const;
     const two = [...items, balance];
@@ -59,16 +59,16 @@ describe("shared provider usage", () => {
     const fixture = setup({ id: "q", label: "Q", query });
     try {
       const first = await fixture.usage.query("p");
-      expect(first.expiresAt! - first.updatedAt!).toBe(60_000);
+      expect(first.expiresAt! - first.updatedAt!).toBe(180_000);
       expect(await fixture.usage.query("p")).toEqual(first);
       expect(query).toHaveBeenCalledOnce();
-      for (const minutes of [2, 4, 8, 16, 32, 64]) {
+      for (const minutes of [6, 12, 24, 48, 96, 192]) {
         const next = await fixture.usage.query("p", { refresh: true });
         expect(next.expiresAt! - next.updatedAt!).toBe(minutes * 60_000);
       }
       query.mockResolvedValueOnce([...items, { ...balance, remaining: 24 }]);
       const changed = await fixture.usage.query("p", { refresh: true });
-      expect(changed.expiresAt! - changed.updatedAt!).toBe(60_000);
+      expect(changed.expiresAt! - changed.updatedAt!).toBe(180_000);
     } finally { fixture.usage.close(); }
   });
   it("preserves the successful deadline through refresh failure without advancing the lifetime", async () => {
@@ -79,7 +79,27 @@ describe("shared provider usage", () => {
       query.mockRejectedValueOnce(new UsageQueryError("rate_limit"));
       expect(await fixture.usage.query("p", { refresh: true })).toEqual({ ...first, state: "error", error: "rate_limit" });
       const recovered = await fixture.usage.query("p", { refresh: true });
-      expect(recovered.expiresAt! - recovered.updatedAt!).toBe(120_000);
+      expect(recovered.expiresAt! - recovered.updatedAt!).toBe(360_000);
+    } finally { fixture.usage.close(); }
+  });
+  it("tolerates resetAt jitter within a minute during backoff and resets lifetime on larger window shifts", async () => {
+    const resetAt = 1_800_000_000_000;
+    const withReset = (ts: number): UsageItem[] => [{
+      id: "quota", label: "Quota", scope: "plan", type: "quota", category: "allowance",
+      value: { type: "ratio", remaining: 0.7 }, window: { mode: "rolling", periodSeconds: 18_000, resetAt: ts },
+    }];
+    const query = vi.fn(async () => withReset(resetAt))
+      .mockResolvedValueOnce(withReset(resetAt))
+      .mockResolvedValueOnce(withReset(resetAt + 45_000))
+      .mockResolvedValueOnce(withReset(resetAt + 120_000));
+    const fixture = setup({ id: "q", label: "Q", query });
+    try {
+      const first = await fixture.usage.query("p");
+      expect(first.expiresAt! - first.updatedAt!).toBe(180_000);
+      const jittered = await fixture.usage.query("p", { refresh: true });
+      expect(jittered.expiresAt! - jittered.updatedAt!).toBe(360_000);
+      const shifted = await fixture.usage.query("p", { refresh: true });
+      expect(shifted.expiresAt! - shifted.updatedAt!).toBe(180_000);
     } finally { fixture.usage.close(); }
   });
   // A remote failure is not a local transport rejection, and an unsupported operation retains its existing category.
@@ -140,5 +160,132 @@ describe("shared provider usage", () => {
       expect(parseHeaders).toHaveBeenCalledOnce();
       expect(await fixture.usage.query("p")).toMatchObject({ state: "ready", items });
     } finally { fixture.usage.close(); }
+  });
+  it("selectively invalidates only the changed provider config without clearing unrelated providers", async () => {
+    const queryA = vi.fn(async () => items);
+    const queryB = vi.fn(async () => items);
+    const connections: Record<string, LanguageModelProviderInfo> = {
+      a: { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "ua" },
+      b: { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "ub" },
+    };
+    const configListeners = new Set<(id: string | null) => void>();
+    const changed = vi.fn();
+    const providers: Record<string, UsageProvider> = {
+      ua: { id: "ua", label: "UA", query: queryA },
+      ub: { id: "ub", label: "UB", query: queryB },
+    };
+    const usage = new ProviderUsageService(
+      { list: () => Object.values(connections), get: id => connections[id] ?? null, presets: () => [], credential: async () => ({ kind: "api_key", key: "k" }), subscribe: () => () => {} },
+      { list: () => Object.values(providers).map(p => ({ id: p.id, label: p.label, owner: "test", source: "query" as const })), get: id => providers[id] ?? null, subscribe: () => () => {} },
+      changed, undefined, undefined,
+      listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; },
+    );
+    try {
+      await usage.query("a");
+      await usage.query("b");
+      expect(queryA).toHaveBeenCalledTimes(1);
+      expect(queryB).toHaveBeenCalledTimes(1);
+
+      for (const listener of configListeners) listener("a");
+      expect(changed).toHaveBeenCalledWith("a");
+      expect(changed).not.toHaveBeenCalledWith(null);
+
+      await usage.query("a");
+      await usage.query("b");
+      expect(queryA).toHaveBeenCalledTimes(2);
+      expect(queryB).toHaveBeenCalledTimes(1);
+    } finally { usage.close(); }
+  });
+  it("selectively invalidates only connections whose usage provider changed in the catalog", async () => {
+    const queryA = vi.fn(async () => items);
+    const queryB = vi.fn(async () => items);
+    const connections: LanguageModelProviderInfo[] = [
+      { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "ua" },
+      { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "ub" },
+    ];
+    let catalog = [
+      { id: "ua", label: "UA", owner: "p1", source: "query" as const },
+      { id: "ub", label: "UB", owner: "p2", source: "query" as const },
+    ];
+    const extListeners = new Set<() => void>();
+    const changed = vi.fn();
+    const providers: Record<string, UsageProvider> = {
+      ua: { id: "ua", label: "UA", query: queryA },
+      ub: { id: "ub", label: "UB", query: queryB },
+    };
+    const usage = new ProviderUsageService(
+      { list: () => connections, get: id => connections.find(c => c.id === id) ?? null, presets: () => [], credential: async () => ({ kind: "api_key", key: "k" }), subscribe: () => () => {} },
+      { list: () => catalog, get: id => providers[id] ?? null, subscribe: listener => { extListeners.add(listener); return () => { extListeners.delete(listener); }; } },
+      changed,
+    );
+    try {
+      await usage.query("a");
+      await usage.query("b");
+      // Preset-only or unrelated usage provider addition leaves existing caches intact.
+      catalog = [...catalog, { id: "uc", label: "UC", owner: "p3", source: "query" as const }];
+      for (const listener of extListeners) listener();
+      expect(changed).not.toHaveBeenCalled();
+
+      await usage.query("a");
+      await usage.query("b");
+      expect(queryA).toHaveBeenCalledTimes(1);
+      expect(queryB).toHaveBeenCalledTimes(1);
+
+      // Updating ua invalidates only connection a.
+      catalog = [{ id: "ua", label: "UA", owner: "p1-new", source: "query" as const }, catalog[1]!, catalog[2]!];
+      for (const listener of extListeners) listener();
+      expect(changed).toHaveBeenCalledWith("a");
+      expect(changed).not.toHaveBeenCalledWith("b");
+
+      await usage.query("a");
+      await usage.query("b");
+      expect(queryA).toHaveBeenCalledTimes(2);
+      expect(queryB).toHaveBeenCalledTimes(1);
+    } finally { usage.close(); }
+  });
+  it("seamlessly resolves the replacement query when an in-flight query is invalidated rather than surfacing unavailable", async () => {
+    let firstStarted!: () => void;
+    const began = new Promise<void>(resolve => { firstStarted = resolve; });
+    const secondItems: UsageItem[] = [{
+      id: "quota", label: "Quota", scope: "connection", type: "quota", category: "rate_limit",
+      value: { type: "ratio", remaining: 0.9 }, window: { mode: "unknown", periodSeconds: null, resetAt: null },
+    }];
+    let attempt = 0;
+    const configListeners = new Set<(id: string | null) => void>();
+    const usage = new ProviderUsageService(
+      {
+        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "q" }],
+        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "q" }),
+        presets: () => [],
+        credential: async () => ({ kind: "api_key", key: "k" }),
+        subscribe: () => () => {},
+      },
+      {
+        list: () => [{ id: "q", label: "Q", owner: "test", source: "query" }],
+        get: () => ({
+          id: "q", label: "Q",
+          query: ({ signal }) => {
+            if (++attempt === 1) {
+              firstStarted();
+              return new Promise<UsageItem[]>((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+              });
+            }
+            return Promise.resolve(secondItems);
+          },
+        }),
+        subscribe: () => () => {},
+      },
+      undefined, undefined, undefined,
+      listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; },
+    );
+    try {
+      const pending = usage.query("p");
+      await began;
+      for (const listener of configListeners) listener("p");
+      const result = await pending;
+      expect(result).toMatchObject({ state: "ready", items: secondItems, error: null });
+      expect(attempt).toBe(2);
+    } finally { usage.close(); }
   });
 });

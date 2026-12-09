@@ -3,10 +3,35 @@ import type { ModelCredential, ModelResponse, ProviderUsageState, UsageItem } fr
 import { UsageQueryError, type LanguageModelProviderInfo, type LanguageModelProviderServices, type UsageProviderServices } from "@asterism-app/sdk/runtime";
 import { ProviderTransportError, validateProviderTransport } from "../model/provider.ts";
 
-interface Entry { value: ProviderUsageState; attemptedAt: number; controller: AbortController; pending?: Promise<ProviderUsageState> }
+interface Entry { value: ProviderUsageState; attemptedAt: number; controller: AbortController; invalidated?: boolean; pending?: Promise<ProviderUsageState> }
 const byId = (a: UsageItem, b: UsageItem) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 // The only ceiling is the largest epoch millisecond JavaScript can represent as a Date.
 const latestDate = 8_640_000_000_000_000;
+const RESET_JITTER_MS = 60_000;
+
+function sameResetAt(a: number | null, b: number | null): boolean {
+  if (a === null || b === null) return a === b;
+  return Math.abs(a - b) <= RESET_JITTER_MS;
+}
+
+function sameUsageItem(a: UsageItem, b: UsageItem): boolean {
+  if (a.id !== b.id || a.type !== b.type || a.scope !== b.scope || !isDeepStrictEqual(a.label, b.label)) return false;
+  if (a.type === "balance") {
+    return b.type === "balance" && a.remaining === b.remaining && isDeepStrictEqual(a.unit, b.unit);
+  }
+  return b.type === "quota"
+    && a.category === b.category
+    && isDeepStrictEqual(a.value, b.value)
+    && a.window.mode === b.window.mode
+    && a.window.periodSeconds === b.window.periodSeconds
+    && sameResetAt(a.window.resetAt, b.window.resetAt);
+}
+
+function sameUsageItems(a: readonly UsageItem[], b: readonly UsageItem[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = a.toSorted(byId), right = b.toSorted(byId);
+  return left.every((item, index) => sameUsageItem(item, right[index]!));
+}
 /** Canceling a waiter does not end a query shared by other cards. */
 export function waitForUsage<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
@@ -22,11 +47,19 @@ export function waitForUsage<T>(work: Promise<T>, signal?: AbortSignal): Promise
 export class ProviderUsageService {
   private entries = new Map<string, Entry>();
   private closed = false;
+  private catalog: Map<string, string>;
   private readonly unsubscribe: (() => void)[];
   constructor(private readonly languageModelProviders: LanguageModelProviderServices, private readonly usageProviders: UsageProviderServices,
     private readonly changed: (providerId: string | null) => void = () => {},
-    private readonly timeout = 10_000, private readonly baseFreshness = 60_000) {
-    this.unsubscribe = [languageModelProviders.subscribe(() => this.clear()), usageProviders.subscribe(() => this.clear())];
+    private readonly timeout = 10_000, private readonly baseFreshness = 3 * 60_000,
+    subscribeProviderConfig?: (listener: (providerId: string | null) => void) => () => void) {
+    this.catalog = this.usageCatalog();
+    this.unsubscribe = [
+      subscribeProviderConfig
+        ? subscribeProviderConfig(id => this.invalidate(id))
+        : languageModelProviders.subscribe(() => this.invalidate(null)),
+      usageProviders.subscribe(() => this.onUsageProvidersChanged()),
+    ];
   }
   private empty(id: string, connection: LanguageModelProviderInfo | null, source?: "query" | "headers"): ProviderUsageState {
     return { providerId: id, usage: connection?.usage ?? null,
@@ -67,13 +100,18 @@ export class ProviderUsageService {
         catch { throw new UsageQueryError("credential"); }
         signal.throwIfAborted();
         const items = await waitForUsage(provider.query({ connection: { id, endpoint: connection.baseUrl }, credential, signal }), signal);
+        signal.throwIfAborted();
         const updatedAt = Date.now();
         const previous = current.value;
         const lifetime = previous.expiresAt !== null && previous.updatedAt !== null
-          && isDeepStrictEqual(previous.items.toSorted(byId), items.toSorted(byId))
+          && sameUsageItems(previous.items, items)
           ? 2 * (previous.expiresAt - previous.updatedAt) : this.baseFreshness;
         current.value = { ...empty, state: "ready", items, updatedAt, expiresAt: Math.min(latestDate, updatedAt + lifetime) };
       } catch (error) {
+        if (current.invalidated && !this.closed) {
+          current.pending = undefined;
+          return this.query(id, options);
+        }
         if (error instanceof ProviderTransportError) console.warn("Provider usage configuration rejected:", error.message);
         current.value = { ...current.value, state: "error", error: timeout.aborted ? "timeout"
           : controller.signal.aborted ? "unavailable" : error instanceof ProviderTransportError ? "configuration"
@@ -105,10 +143,54 @@ export class ProviderUsageService {
     this.entries.set(connection.id, { value: next, attemptedAt: response.receivedAt, controller: previous?.controller ?? new AbortController() });
     this.changed(connection.id);
   }
-  private clear() {
+  private usageCatalog(): Map<string, string> {
+    return new Map(this.usageProviders.list().map(info => [info.id, `${info.owner}:${info.source}`]));
+  }
+  private onUsageProvidersChanged(): void {
+    const next = this.usageCatalog();
+    const affected = new Set<string>();
+    for (const [id, signature] of this.catalog) {
+      if (next.get(id) !== signature) affected.add(id);
+    }
+    for (const id of next.keys()) {
+      if (!this.catalog.has(id)) affected.add(id);
+    }
+    this.catalog = next;
+    if (!affected.size) return;
+    const connectionIds = new Set<string>();
+    for (const [id, entry] of this.entries) {
+      if (entry.value.usage && affected.has(entry.value.usage)) connectionIds.add(id);
+    }
+    try {
+      for (const connection of this.languageModelProviders.list()) {
+        if (connection.usage && affected.has(connection.usage)) connectionIds.add(connection.id);
+      }
+    } catch {
+      // ConfigurationService may close concurrently before plugin teardown finishes during shutdown.
+    }
+    for (const id of connectionIds) this.invalidate(id);
+  }
+  private invalidate(providerId: string | null): void {
+    if (providerId === null) {
+      for (const entry of this.entries.values()) {
+        entry.invalidated = true;
+        entry.controller.abort();
+      }
+      this.entries.clear();
+    } else {
+      const entry = this.entries.get(providerId);
+      if (entry) {
+        entry.invalidated = true;
+        entry.controller.abort();
+        this.entries.delete(providerId);
+      }
+    }
+    if (!this.closed) this.changed(providerId);
+  }
+  close(): void {
+    this.closed = true;
+    for (const unsubscribe of this.unsubscribe) unsubscribe();
     for (const entry of this.entries.values()) entry.controller.abort();
     this.entries.clear();
-    if (!this.closed) this.changed(null);
   }
-  close(): void { this.closed = true; for (const unsubscribe of this.unsubscribe) unsubscribe(); this.clear(); }
 }

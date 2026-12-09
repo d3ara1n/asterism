@@ -45,13 +45,21 @@ export class ConfigurationService {
       catch (error) { throw signal.aborted ? error : new WebError("credential_unavailable", (error as Error).message); }
     },
   });
-  private readonly providerListeners = new Set<() => void>();
+  private readonly providerListeners = new Set<(providerId: string | null) => void>();
   subscribeProviders(listener: () => void): () => void {
-    this.providerListeners.add(listener);
+    const wrapped = () => listener();
+    this.providerListeners.add(wrapped);
     const release = this.extensions.subscribe(listener);
-    return () => { this.providerListeners.delete(listener); release(); };
+    return () => { this.providerListeners.delete(wrapped); release(); };
   }
-  private providersChanged() { for (const listener of this.providerListeners) listener(); }
+  /** Host-internal subscription to provider connection changes, distinct from plugin extension updates. */
+  subscribeProviderConfig(listener: (providerId: string | null) => void): () => void {
+    this.providerListeners.add(listener);
+    return () => { this.providerListeners.delete(listener); };
+  }
+  private providersChanged(providerId: string | null = null) {
+    for (const listener of this.providerListeners) listener(providerId);
+  }
   private readonly store: ConfigurationStore;
   private readonly resolver: CredentialResolver;
   private queue: Promise<unknown> = Promise.resolve();
@@ -80,7 +88,12 @@ export class ConfigurationService {
     return this.enqueue(async () => {
       this.assertOpen();
       const savedId = await this.perform(command);
-      if (command.type === "languageModelProvider.save" || command.type === "remove" && command.kind === "languageModelProvider") this.providersChanged();
+      if (command.type === "languageModelProvider.save") {
+        if (command.id && command.id !== savedId) this.providersChanged(command.id);
+        this.providersChanged(savedId ?? null);
+      } else if (command.type === "remove" && command.kind === "languageModelProvider") {
+        this.providersChanged(command.id);
+      }
       if (command.type === "webProvider.save" || command.type === "webProvider.reorder" || command.type === "remove" && command.kind === "webProvider") this.web.changed();
       if (command.type !== "read") this.onChanged();
       return { snapshot: this.snapshot(), savedId };
@@ -157,7 +170,7 @@ export class ConfigurationService {
         const current = this.store.get("languageModelProvider", provider.id);
         if (this.closed || !current || current.oauthProvider !== provider.oauthProvider || !isDeepStrictEqual(current.oauthCredential, credential)) return;
         this.store.save({ kind: "languageModelProvider", id: provider.id, value: { ...current, oauthCredential: { data, reauthorize } } });
-        if (reauthorize) { this.providersChanged(); this.onChanged(); }
+        if (reauthorize) { this.providersChanged(provider.id); this.onChanged(); }
       }, signal);
       return { kind: "oauth", provider: provider.oauthProvider, accessToken };
     }
