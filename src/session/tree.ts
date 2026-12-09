@@ -25,7 +25,7 @@ export interface StoredSessionCatalogEntry {
   readonly id: string;
   readonly title: string;
   readonly folderId: string | null;
-  readonly lifecycle: "running" | "sleeping" | "archived";
+  readonly lifecycle: "active" | "sleeping" | "archived";
   readonly completed: boolean;
   readonly keepAwake: boolean;
   readonly createdAt: string;
@@ -508,7 +508,7 @@ export class SessionTree {
       id: row.id,
       title: row.title,
       folderId: row.folder_id,
-      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "running",
+      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "active",
       completed: row.completed === 1,
       keepAwake: row.keep_awake === 1,
       createdAt: row.created_at,
@@ -531,7 +531,7 @@ export class SessionTree {
       id: row.id,
       title: row.title,
       folderId: row.folder_id,
-      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "running",
+      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "active",
       completed: row.completed === 1,
       keepAwake: row.keep_awake === 1,
       createdAt: row.created_at,

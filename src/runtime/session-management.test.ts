@@ -172,8 +172,8 @@ describe("SessionManager read-only inspection, search, and state management", ()
       kind: "succeeded",
       data: {
         state: {
-          currentSession: { id: current.id, title: "Control Room", lifecycle: "running" },
-          workspace: { running: 1, sleeping: 1, archived: 0 },
+          currentSession: { id: current.id, title: "Control Room", lifecycle: "active" },
+          workspace: { active: 1, sleeping: 1, archived: 0 },
         },
       },
     });
@@ -270,7 +270,7 @@ describe("SessionManager read-only inspection, search, and state management", ()
       kind: "succeeded",
       data: { archived: false, warnings: [{ title: "Guarded" }] },
     });
-    expect(app.sessions.tree.catalogEntry(target.id).lifecycle).toBe("running");
+    expect(app.sessions.tree.catalogEntry(target.id).lifecycle).toBe("active");
 
     const forced = await call(capabilities, manager, "session_archive", { sessionId: target.id }, { force: true });
     expect(forced).toMatchObject({
@@ -291,8 +291,8 @@ describe("SessionManager read-only inspection, search, and state management", ()
     const restored = await call(capabilities, manager, "session_restore", { sessionId: target.id }, {});
     expect(restored).toMatchObject({
       kind: "succeeded",
-      data: { session: { id: target.id, lifecycle: "running" } },
+      data: { session: { id: target.id, lifecycle: "active" } },
     });
-    expect(app.sessions.tree.catalogEntry(target.id).lifecycle).toBe("running");
+    expect(app.sessions.tree.catalogEntry(target.id).lifecycle).toBe("active");
   });
 });

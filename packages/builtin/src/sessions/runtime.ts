@@ -21,9 +21,9 @@ function buildCardData(management: SessionManagementServices, sessionId: string)
   const folderNames = new Map(folders.map(folder => [folder.id, folder.name]));
   const current = management.inspect(sessionId);
   const all = management.list();
-  let running = 0, sleeping = 0, archived = 0;
+  let active = 0, sleeping = 0, archived = 0;
   for (const item of all) {
-    if (item.lifecycle === "running") running++;
+    if (item.lifecycle === "active") active++;
     else if (item.lifecycle === "sleeping") sleeping++;
     else archived++;
   }
@@ -42,7 +42,7 @@ function buildCardData(management: SessionManagementServices, sessionId: string)
       rewound: current.rewound,
       resourceCount: current.resources.length,
     },
-    counts: { running, sleeping, archived, folders: folders.length },
+    counts: { active, sleeping, archived, folders: folders.length },
   };
 }
 
@@ -87,9 +87,9 @@ export default defineModule(plugin => {
         const folderNames = new Map(folders.map(folder => [folder.id, folder.name]));
         const current = management.inspect(object.ref.sessionId);
         const all = management.list();
-        let running = 0, sleeping = 0, archived = 0;
+        let active = 0, sleeping = 0, archived = 0;
         for (const item of all) {
-          if (item.lifecycle === "running") running++;
+          if (item.lifecycle === "active") active++;
           else if (item.lifecycle === "sleeping") sleeping++;
           else archived++;
         }
@@ -113,7 +113,7 @@ export default defineModule(plugin => {
             rewound: current.rewound,
             resourceCount: current.resources.length,
           },
-          workspace: { running, sleeping, archived, folders: folders.length },
+          workspace: { active, sleeping, archived, folders: folders.length },
           description: "Inspects session states and read-only history across the workspace without waking sleeping or archived sessions, and updates explicit state (completed, keepAwake, folderId, archive, restore) for other sessions. The current session is write-protected; renaming and manual sleep/wake are not supported.",
         };
       },

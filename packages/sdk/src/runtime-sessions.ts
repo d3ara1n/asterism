@@ -52,7 +52,7 @@ export interface SessionCreation {
   }): Promise<string>;
 }
 
-export type SessionLifecycleState = "running" | "sleeping" | "archived";
+export type SessionLifecycleState = "active" | "sleeping" | "archived";
 
 export interface WorkspaceFolder {
   readonly id: string;

@@ -8,7 +8,7 @@ export const CreateSessionManager = defineCreation(SessionManager, {
   schema: z.strictObject({}).describe("No parameters."),
 });
 
-export const sessionLifecycleSchema = z.enum(["running", "sleeping", "archived"]);
+export const sessionLifecycleSchema = z.enum(["active", "sleeping", "archived"]);
 export const recordLevelSchema = z.enum(["primary", "detail", "omit"]);
 
 export const workspaceFolderSchema = z.strictObject({
@@ -101,7 +101,7 @@ export const SessionManagerView = builtin.data("session-manager.card", z.strictO
     resourceCount: z.number().int().nonnegative(),
   }),
   counts: z.strictObject({
-    running: z.number().int().nonnegative(),
+    active: z.number().int().nonnegative(),
     sleeping: z.number().int().nonnegative(),
     archived: z.number().int().nonnegative(),
     folders: z.number().int().nonnegative(),
@@ -143,7 +143,7 @@ export const SessionList = defineImplementation({
       "Filter by lifecycles, folderId (pass null for sessions without a folder), completed, keepAwake, or title query.",
     ],
     argsSchema: z.strictObject({
-      lifecycles: z.array(sessionLifecycleSchema).min(1).optional().describe("Filter by lifecycle states: running, sleeping, or archived. Defaults to all."),
+      lifecycles: z.array(sessionLifecycleSchema).min(1).optional().describe("Filter by lifecycle states: active, sleeping, or archived. Defaults to all."),
       folderId: z.string().min(1).nullable().optional().describe("Filter by folder ID, or null for sessions with no folder. Omit for all folders."),
       completed: z.boolean().optional().describe("Filter by completion status."),
       keepAwake: z.boolean().optional().describe("Filter by keep-awake flag."),
@@ -360,20 +360,20 @@ export const SessionArchive = defineImplementation({
   tool: defineTool({
     id: builtin.name("session-manager.tool.archive"),
     name: "session_archive",
-    description: "Archive another running or sleeping session into the recycle bin without modifying its history.",
+    description: "Archive another active or sleeping session into the recycle bin without modifying its history.",
     guidelines: [
       "Rejects the current session and sessions that are already archived.",
-      "For a running session with active work or live resource disposal warnings, archive returns archived=false with the warnings unless force=true is explicitly passed.",
+      "For an active session with busy work or live resource disposal warnings, archive returns archived=false with the warnings unless force=true is explicitly passed.",
     ],
     argsSchema: z.strictObject({
-      force: z.boolean().optional().describe("Proceed with archiving a running session even when active work or live resource warnings are present. Defaults to false."),
+      force: z.boolean().optional().describe("Proceed with archiving an active session even when busy work or live resource warnings are present. Defaults to false."),
     }).describe("Optional force confirmation flag."),
   }),
 });
 
 export const SessionRestoreResult = builtin.data("session-manager.restore", z.strictObject({
   session: managedSessionSummarySchema,
-}).describe("Restored running session summary."));
+}).describe("Restored active session summary."));
 
 export const SessionRestore = defineImplementation({
   ...SessionRestoreResult,

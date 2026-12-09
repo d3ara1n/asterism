@@ -76,11 +76,11 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
   };
 
   const toSummary = (entry: StoredSessionCatalogEntry): ManagedSessionSummary => {
-    const running = entry.lifecycle === "running";
+    const active = entry.lifecycle === "active";
     return {
       ...entry,
-      busy: running ? deps.isBusy(entry.id) : false,
-      watching: running ? deps.isWatching(entry.id) : false,
+      busy: active ? deps.isBusy(entry.id) : false,
+      watching: active ? deps.isWatching(entry.id) : false,
     };
   };
 
@@ -394,7 +394,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       if (entry.lifecycle === "archived") {
         throw new PluginApiError("conflict", "Session is already archived.");
       }
-      if (entry.lifecycle === "running" && !options?.force) {
+      if (entry.lifecycle === "active" && !options?.force) {
         const warnings = deps.disposalWarnings(sessionId);
         const busy = deps.isBusy(sessionId);
         if (warnings.length > 0 || busy) {

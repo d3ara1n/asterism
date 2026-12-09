@@ -72,9 +72,11 @@ export function SessionManagerHeader({ data: initial }: { data: SessionManagerCa
     }
   };
 
-  const totalSessions = data.counts.running + data.counts.sleeping + data.counts.archived;
+  const totalSessions = data.counts.active + data.counts.sleeping + data.counts.archived;
   return <CardHeader
-    summary={i18n.formatMessage(messages.sessionCount, { count: totalSessions })}
+    summary={data.counts.folders > 0
+      ? i18n.formatMessage(messages.workspaceSummary, { sessions: totalSessions, folders: data.counts.folders })
+      : i18n.formatMessage(messages.sessionCount, { count: totalSessions })}
     status={data.current.keepAwake ? { tone: "neutral", label: i18n.text(messages.keepAwake) } : undefined}
     actions={<IconButton
       label={i18n.text(messages.refresh)}
@@ -129,14 +131,10 @@ export function SessionManagerCard({ data: initial }: { data: SessionManagerCard
       </section>
 
       <dl className="grid grid-cols-3 gap-1.5">
-        <Metric label={i18n.text(messages.running)} value={i18n.formatNumber(counts.running)} />
+        <Metric label={i18n.text(messages.active)} value={i18n.formatNumber(counts.active)} />
         <Metric label={i18n.text(messages.sleeping)} value={i18n.formatNumber(counts.sleeping)} />
         <Metric label={i18n.text(messages.archived)} value={i18n.formatNumber(counts.archived)} />
       </dl>
-
-      <p className="type-caption px-0.5 text-muted-foreground tabular-nums">
-        {i18n.text(messages.folders)}: {i18n.formatNumber(counts.folders)}
-      </p>
     </div>
   </ScrollArea>;
 }
