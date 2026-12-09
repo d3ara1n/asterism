@@ -120,9 +120,9 @@ export function SaveTemplate({ sessionId, title, folderId, templates, disabled, 
                 onKeyDown={event => {
                   if (event.key === "Enter" && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault();
                 }} />
-              {sameName && <FieldDescription className="flex flex-wrap items-center gap-x-2">
+              {sameName && <FieldDescription className="flex flex-wrap items-baseline gap-x-2">
                 <StatusText tone="neutral">{i18n.text(templateMessages.nameExists)}</StatusText>
-                <Button type="button" variant="link" size="xs" className="h-auto p-0" disabled={saving}
+                <Button type="button" variant="link" size="xs" className="h-auto p-0 leading-relaxed" disabled={saving}
                   onClick={() => { setTargetId(sameName.id); setMode("replace"); }}>
                   {i18n.text(templateMessages.replaceExisting)}
                 </Button>

@@ -190,33 +190,33 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
     {status ?? (skill && <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
         <p className="type-body text-pretty select-text">{skill.description}</p>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
-          <dt className="type-label">{i18n.text(messages.source)}</dt>
-          <TooltipHint content={source}><dd className="type-caption truncate font-mono select-text" translate="no">{source}</dd></TooltipHint>
+        <dl className="type-caption grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5">
+          <dt className="font-medium">{i18n.text(messages.source)}</dt>
+          <TooltipHint content={source}><dd className="min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-mono select-text" translate="no">{source}</dd></TooltipHint>
           {skill.directory && <>
-            <dt className="type-label">{i18n.text(messages.directory)}</dt>
-            <dd className="type-caption break-all font-mono select-text" translate="no">{skill.directory}</dd>
+            <dt className="font-medium">{i18n.text(messages.directory)}</dt>
+            <dd className="break-all font-mono select-text" translate="no">{skill.directory}</dd>
           </>}
           {skill["disable-model-invocation"] && <>
-            <dt className="type-label">{i18n.text(messages.modelInvocation)}</dt>
-            <dd className="type-caption">{i18n.text(messages.modelInvocationDisabled)}</dd>
+            <dt className="font-medium">{i18n.text(messages.modelInvocation)}</dt>
+            <dd>{i18n.text(messages.modelInvocationDisabled)}</dd>
           </>}
           {skill.license && <>
-            <dt className="type-label">{i18n.text(messages.license)}</dt>
-            <dd className="type-caption break-words select-text" translate="no">{skill.license}</dd>
+            <dt className="font-medium">{i18n.text(messages.license)}</dt>
+            <dd className="break-words select-text" translate="no">{skill.license}</dd>
           </>}
           {skill.compatibility && <>
-            <dt className="type-label">{i18n.text(messages.compatibility)}</dt>
-            <dd className="type-caption break-words select-text">{skill.compatibility}</dd>
+            <dt className="font-medium">{i18n.text(messages.compatibility)}</dt>
+            <dd className="break-words select-text">{skill.compatibility}</dd>
           </>}
           {skill["allowed-tools"] && <>
-            <dt className="type-label">{i18n.text(messages.allowedTools)}</dt>
-            <dd className="type-caption break-all font-mono select-text" translate="no">{skill["allowed-tools"]}</dd>
+            <dt className="font-medium">{i18n.text(messages.allowedTools)}</dt>
+            <dd className="break-all font-mono select-text" translate="no">{skill["allowed-tools"]}</dd>
           </>}
           {skill.metadata && <>
-            <dt className="type-label">{i18n.text(messages.metadata)}</dt>
+            <dt className="font-medium">{i18n.text(messages.metadata)}</dt>
             <dd className="flex min-w-0 flex-col gap-0.5">
-              {Object.entries(skill.metadata).map(([key, value]) => <span key={key} className="type-caption break-all select-text">
+              {Object.entries(skill.metadata).map(([key, value]) => <span key={key} className="break-all select-text">
                 <span className="font-mono text-foreground" translate="no">{key}</span>: <span className="font-mono" translate="no">{value}</span>
               </span>)}
             </dd>
@@ -259,10 +259,10 @@ function SkillUsageRow({ source, name }: { source: string; name: string }) {
     : i18n.formatMessage(messages.usageSummary, { time: new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" })
       .format(Math.round((usage.lastAt - Date.now()) / 86_400_000), "day"), sessions: usage.sessions });
   return <>
-    <dt className="type-label">{i18n.text(messages.usage)}</dt>
-    <dd className="type-caption flex min-w-0 items-center gap-2">
-      <span className="min-w-0 truncate">{summary}</span>
-      {navigation && <Button variant="link" size="xs" className="h-auto p-0" onClick={() => navigation.open({ id: name, source })}>{i18n.text(messages.usageOpen)}</Button>}
+    <dt className="font-medium">{i18n.text(messages.usage)}</dt>
+    <dd className="flex min-w-0 items-baseline gap-2">
+      <span className="min-w-0 overflow-clip text-ellipsis whitespace-nowrap">{summary}</span>
+      {navigation && <Button variant="link" size="xs" className="h-auto p-0 leading-relaxed" onClick={() => navigation.open({ id: name, source })}>{i18n.text(messages.usageOpen)}</Button>}
     </dd>
   </>;
 }
