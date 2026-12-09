@@ -13,7 +13,7 @@ All resource tools (including `Directory` read/grep/edit/exec and `Terminal`) cu
 
 `AgentRole` access control currently filters only by resource kind (`resources` / `excludeResources`), so built-in read-only roles (`explorer`, `reviewer`, `researcher`, `advisor`) rely solely on system prompt instructions to avoid mutating linked directories. In addition, Asterism currently has no execution confirmation gate or shell sandboxing option, which increases risk once coding commands, interactive browser sessions, external chat bridges, and desktop automation are used daily.
 
-- Extend `AgentRole` resource policy to filter by resource kind combined with tool `effect` (`read` vs `write`) or tool name, enforcing true read-only roles and enabling a first-class Plan / Build mode toggle.
+- Extend `AgentRole` resource policy to filter by resource kind combined with tool `effect` (`read` vs `write`) or tool name, enforcing true read-only roles; higher-level execution modes (previously framed as a first-class Plan / Build toggle) are now tracked as plugin-extensible Orchestrator modes in [todo-2026-12-09-orchestrator-mode-extensibility.md](todo-2026-12-09-orchestrator-mode-extensibility.md).
 - Add lightweight opt-in execution approval modes (`auto`, `confirm high-risk`, `read-only`) for shell execution, browser/desktop side effects, and external chat bridge triggers, reusing inline interactive confirmation.
 - Support optional OS-level sandboxing (for example, macOS Seatbelt, Linux bubblewrap, or containers) as configurable shell profiles rather than mandatory host restrictions.
 

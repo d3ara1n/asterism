@@ -190,6 +190,7 @@ describe("Tool/resource matching and authorization", () => {
     const listSkills = async () => SkillList.output.parse(await service.sessions.calls.invoke(SkillList.id, { receiver }, { signal }, null, SkillList));
     const initial = await listSkills();
     for (const [name, heading] of [
+      ["advisor", "# Advisor Workflow"],
       ["git-worktree", "# Git Worktree Workflow"],
       ["parallel-research", "# Parallel Research Workflow"],
       ["supervisor", "# Supervisor Workflow"],

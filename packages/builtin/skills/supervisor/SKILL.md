@@ -1,19 +1,23 @@
 ---
 name: supervisor
-description: Coordinate and verify another Workbench Agent's multi-turn work on the user's behalf—handling routine clarifications, inspecting actual deliverables against acceptance criteria, requesting corrections, and escalating reserved decisions. Do NOT use for tasks you can finish directly or bounded one-shot fan-out tasks (use a Subagent Pool instead).
+description: Planner-led coordination workflow — own user alignment, planning, and acceptance while delegating multi-turn execution to another Workbench Agent, handling routine clarifications, inspecting actual deliverables against acceptance criteria, requesting corrections, and escalating reserved decisions. Do NOT use when you are the executor directly implementing work and only need a second opinion (use advisor), for tasks you can finish directly, or for bounded one-shot fan-out tasks (use parallel-research).
 ---
 
 # Supervisor Workflow
 
 Coordinate another Workbench `Agent` across multiple turns until agreed deliverables meet the user's acceptance criteria.
 
-## Decision gate
+## Positioning and decision gate
+
+First determine whether you are acting as a **planner/supervisor** (`supervisor`) or as the **direct executor** (`advisor`). Consider the user's request, your linked topology (`resource_list`), and—when relevant—your effective role/model/thinking (`get_agent_state`) alongside available models and roles (`list_models`, `list_agent`).
 
 Use this workflow when:
 - The user asks you to supervise, coordinate, or follow through with another Workbench `Agent` across multiple turns until agreed acceptance criteria are met.
+- You are positioned as a high-judgment planner/coordinator (for example, running a stronger reasoning model while suitable execution roles or models are available in `list_agent` / `list_models`) facing a substantial, multi-turn, execution-heavy task where separating planning and verification from implementation keeps your main context focused and preserves high-tier capacity.
 
 Do **NOT** use this workflow when:
-- You can complete the task directly without splitting execution onto another Agent.
+- You can complete the task cleanly and directly without the overhead of splitting execution onto another Agent.
+- You are the **executor** owning direct implementation and only need plan validation, creative alternatives, or a high-judgment second opinion at a decision point (use `advisor` instead).
 - The task is a bounded one-shot investigation or parallel fan-out better served by a `Subagent Pool` (use `parallel-research` instead).
 
 ## Core rules
@@ -36,6 +40,7 @@ Clarify and record the supervision boundaries (optionally in a shared `Note` cre
 ### 2. Verify or assemble the topology
 
 - Inspect your current links with `resource_list` and `resource_inspect`.
+- If no worker `Agent` exists yet and you are intentionally setting up a Planner-led split, inspect `list_agent` and `list_models`, then create a worker via `resource_create` (`asterism.builtin/agent.create`) with an appropriate execution role/model and the required resources.
 - Verify the worker `Agent` has the resources required for its task. If multiple writers will modify the same Git repository concurrently, follow `git-worktree` before dispatching work.
 - Ensure communication routes exist in both directions (Agent links or a shared `Room`) and that you have direct read links to the deliverable resources you need to verify.
 - Send a clear initial assignment specifying the objective, deliverables, reporting format, and when to escalate blockers instead of guessing.
