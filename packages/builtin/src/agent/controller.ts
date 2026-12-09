@@ -12,7 +12,7 @@ import type { createAttachmentProjection } from "./attachments.ts";
 import type { createRequestAssembly } from "./preparation.ts";
 import { projectAgentContext, projectForAgent } from "./projection.ts";
 import type { WorkMessages } from "./work-projection.ts";
-import { compressContext, compressionDue, estimateContext, planCompression, type PreparedCompression } from "./compression.ts";
+import { compressContext, compressionDue, estimateContext, estimateSystemTokens, planCompression, type PreparedCompression } from "./compression.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { agentTurnUsage } from "./usage.ts";
@@ -103,7 +103,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     const selection = selectionOf(object).selection;
     const target = deps.selection.target(selection);
     const { system } = deps.prepareRequest.estimate(deps.selection.agent(selection));
-    const systemTokens = Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, 0) / 4);
+    const systemTokens = estimateSystemTokens(system);
     const context = projectAgentContext(object.session.snapshot(), object.ref.id);
     const tokensBefore = estimateContext(context, object.ref.id, formatModelExpression(target), systemTokens);
     return { target, context, tokensBefore };

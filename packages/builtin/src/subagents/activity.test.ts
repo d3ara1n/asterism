@@ -80,4 +80,18 @@ describe("Subagent activity log", () => {
       { kind: "text", preview: "Report" },
     ]);
   });
+
+  it("places compression entries at their block boundary after steering delivered at the same boundary", () => {
+    const blocks = [tool("r1", 0, "read", { path: "a.ts" }), text("r2", 0, "Done.")];
+    expect(activityOf(blocks, [], [{ at: 1, text: "Focus on errors" }], [
+      { at: 1, state: "done" },
+      { at: 2, state: "failed" },
+    ])).toEqual([
+      { kind: "tool", name: "read", implementation: null, subject: "a.ts", state: "succeeded" },
+      { kind: "steer", text: "Focus on errors" },
+      { kind: "compression", state: "done" },
+      { kind: "text", preview: "Done." },
+      { kind: "compression", state: "failed" },
+    ]);
+  });
 });

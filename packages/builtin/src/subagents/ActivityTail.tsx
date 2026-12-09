@@ -1,6 +1,6 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import type { ReactNode } from "react";
-import { Brain, Clock, MessageSquarePlus, TextQuote, Wrench, type LucideIcon } from "lucide-react";
+import { Brain, Clock, MessageSquarePlus, Minimize2, TextQuote, Wrench, type LucideIcon } from "lucide-react";
 import { useI18n, useRendererTools } from "@asterism-app/sdk/renderer";
 import { cn } from "@asterism-app/ui/utils";
 import { StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
@@ -9,6 +9,9 @@ import type { ActivityEntry } from "./contract";
 
 const toolTones: Record<Extract<ActivityEntry, { kind: "tool" }>["state"], StatusTone> = {
   running: "progress", succeeded: "success", partial: "warning", rejected: "error", failed: "error", cancelled: "neutral", unknown: "neutral",
+};
+const compressionTones: Record<Extract<ActivityEntry, { kind: "compression" }>["state"], StatusTone> = {
+  running: "progress", done: "neutral", failed: "error", cancelled: "neutral",
 };
 
 function Row({ tone, icon, children }: { tone: StatusTone; icon?: LucideIcon; children: ReactNode }) {
@@ -37,6 +40,11 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const i18n = useI18n(), tools = useRendererTools();
   switch (entry.kind) {
     case "steer": return <SteerRow text={entry.text} />;
+    case "compression": return <Row tone={compressionTones[entry.state]} icon={entry.state === "running" ? undefined : Minimize2}>
+      <span className={cn(entry.state === "done" || entry.state === "cancelled" ? "text-muted-foreground" : undefined)}>
+        {i18n.formatMessage(messages.compression, { state: entry.state })}
+      </span>
+    </Row>;
     case "text": return <Row tone="neutral" icon={TextQuote}><Quoted label={i18n.text(messages.output)} text={entry.preview} muted /></Row>;
     case "thinking": return <Row tone={entry.state === "running" ? "progress" : "neutral"} icon={Brain}><span>{i18n.text(messages.thinking)}</span></Row>;
     case "tool": {

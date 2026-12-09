@@ -69,7 +69,7 @@ export class SubagentPoolRuntime {
       const snapshot = structuredClone({ ...live.snapshot, createdAt: entry.record.createdAt });
       if (live.accepting && live.startedAt !== null) snapshot.output.usage.elapsedMs = Math.round(performance.now() - live.startedAt);
       // Finished jobs kept after a failed save already hold their final activity; buffers are released by then.
-      if (live.snapshot.status.phase !== "finished") snapshot.output.activity = activityOf(live.blocks, live.live, live.steers);
+      if (live.snapshot.status.phase !== "finished") snapshot.output.activity = activityOf(live.blocks, live.live, live.steers, live.compressions);
       return snapshot;
     }
     throw new PluginApiError("unavailable", `Task ${entry.input.id} has no live execution or saved result.`);
@@ -109,7 +109,7 @@ export class SubagentPoolRuntime {
     let resolve!: () => void;
     const job: Job = {
       snapshot: { input, status: { phase: "queued" }, output: emptyOutput(), createdAt: new Date().toISOString(), finishedAt: null },
-      recordId: "", controller: new AbortController(), queue: [], steers: [], accepting: true, startedAt: null, blocks: [], live: [],
+      recordId: "", controller: new AbortController(), queue: [], steers: [], compressions: [], accepting: true, startedAt: null, blocks: [], live: [],
       audit: this.deps.audit(input.runId), done: new Promise<void>(accept => { resolve = accept; }), resolve: () => resolve(),
     };
     job.audit.append({ type: "delegation", input });
@@ -213,7 +213,7 @@ export class SubagentPoolRuntime {
       this.deps.failed(error);
     } finally {
       this.changed(true);
-      job.blocks = []; job.live = []; job.queue = []; job.steers = [];
+      job.blocks = []; job.live = []; job.queue = []; job.steers = []; job.compressions = [];
       if (saved) this.jobs.delete(job.snapshot.input.runId);
       job.resolve();
     }

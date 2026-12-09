@@ -1,25 +1,42 @@
 import {
-  formatModelExpression, parseModelExpression, type ModelBlock, type ModelItem, type ModelLiveBlock,
+  formatModelExpression, parseModelExpression, type ModelBlock, type ModelLiveBlock,
   type ModelRunEvent, type LanguageModelTarget, type ResourceRef, type Usage,
 } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type ContentServices, type ExecutionServices, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type ContentServices, type ExecutionServices, type LanguageModelProviderUsage, type LanguageModelServices } from "@asterism-app/sdk/runtime";
 import { agentResponseBlockSchema, type AgentConfiguration, type AgentResponseBlock, type ModelRole } from "@asterism-app/builtin-api/contracts";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
 import type { createRequestAssembly } from "../agent/preparation.ts";
 import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
 import { contextPhantoms, responseMessages } from "../agent/response-messages.ts";
 import { agentRequestRetries } from "../agent/retry.ts";
+import { compressionDue, estimateSystemTokens, generateContextSummary } from "../agent/compression.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
-import { activityOf, toolCall, type DeliveredSteer } from "./activity.ts";
+import { activityOf, toolCall, type DeliveredSteer, type RecordedCompression } from "./activity.ts";
+import { activeSubagentMessages, estimateSubagentContext, planSubagentCompression, type SubagentContextState } from "./compression.ts";
 import { agentTurnUsage } from "../agent/usage.ts";
 import { skillCatalogUsage } from "../skills/usage.ts";
+
+/** Session-level resource topology/identity tools and Agent-only state tools excluded from pool-hosted subagents. */
+export const subagentExcludedTools = [
+  "creation_list",
+  "creation_inspect",
+  "resource_create",
+  "resource_link",
+  "resource_rename",
+  "resource_remove",
+  "session_name",
+  "session_rename",
+  "get_agent_state",
+] as const;
 
 export interface ActiveRun {
   snapshot: TaskSnapshot;
   queue: string[];
   /** Delivered steering with its position among finalized blocks, for the activity log. */
   steers: DeliveredSteer[];
+  /** Context compressions with their position among finalized blocks, for the activity log. */
+  compressions: RecordedCompression[];
   accepting: boolean;
   startedAt: number | null;
   blocks: ProcessBlock[];
@@ -30,6 +47,7 @@ export interface ExecutionDependencies {
   access: ResourceRef;
   configuration(): { agents: readonly AgentConfiguration[]; roles: readonly ModelRole[] };
   prepare: ReturnType<typeof createRequestAssembly>;
+  models: Pick<LanguageModelServices, "stream" | "list">;
   execution: ExecutionServices;
   content: ContentServices;
   usage: Pick<LanguageModelProviderUsage, "consume">;
@@ -107,24 +125,34 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
   const current = AbortSignal.any([signal, budget.signal]);
   return deps.content.withScope(async content => {
     run.audit.start(content);
-    const messages: ModelItem[] = [
-      ...(snapshot.input.context ? [{ kind: "context" as const, parts: [{ kind: "text" as const, text: snapshot.input.context }] }] : []),
-      { kind: "input", parts: [{ kind: "text", text: snapshot.input.task }] },
-    ];
-    run.audit.append({ type: "input", messages });
+    const context: SubagentContextState = {
+      groups: [
+        ...(snapshot.input.context ? [[{ kind: "context" as const, parts: [{ kind: "text" as const, text: snapshot.input.context }] }]] : []),
+        [{ kind: "input" as const, parts: [{ kind: "text" as const, text: snapshot.input.task }] }],
+      ],
+      summary: null,
+      anchor: null,
+    };
+    run.audit.append({ type: "input", messages: activeSubagentMessages(context) });
     const consume = () => {
       const inputs = run.queue.splice(0);
-      for (const text of inputs) messages.push({ kind: "input", parts: [{ kind: "text", text }] });
+      for (const text of inputs) context.groups.push([{ kind: "input", parts: [{ kind: "text", text }] }]);
       for (const text of inputs) run.steers.push({ at: run.blocks.length, text });
       if (inputs.length) run.audit.append({ type: "steering-delivered", messages: inputs });
       return inputs.length > 0;
+    };
+    let hasUsage = false;
+    const recordUsage = (next: Usage | null) => {
+      Object.assign(snapshot.output.usage, accumulateUsage(snapshot.output.usage, next, !hasUsage));
+      hasUsage = true;
     };
     let ending: RunEnding;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       current.throwIfAborted();
       const { agent, target } = resolveTask(deps.configuration(), snapshot.input);
-      snapshot.output.usage.model = formatModelExpression(target);
+      const modelExpression = formatModelExpression(target);
+      snapshot.output.usage.model = modelExpression;
       snapshot.status = { phase: "running", activity: "starting" };
       timer = setTimeout(() => { if (!current.aborted) { exhausted = true; budget.abort(); } }, agent.subagent.budget.maxDurationSeconds * 1000);
       consume(); deps.changed();
@@ -148,6 +176,61 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             currentAgent.systemPrompt,
             currentAgent.subagent.instructions,
           ].filter(text => text.trim()).join("\n\n") }, deps.access, current);
+          const window = deps.models.list().find(entry => entry.model === modelExpression)?.contextWindow;
+          const tokensBefore = estimateSubagentContext(context, estimateSystemTokens(prepared.system));
+          if (compressionDue(tokensBefore, window)) {
+            const plan = planSubagentCompression(context);
+            if (plan) {
+              const marker: RecordedCompression = { at: run.blocks.length, state: "running" };
+              run.compressions.push(marker);
+              if (snapshot.status.phase === "running") snapshot.status.activity = "compressing";
+              snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+              deps.changed();
+              try {
+                const generated = await generateContextSummary(target, plan, deps.models, current, {
+                  sessionId: deps.access.sessionId,
+                  userAgent: deps.userAgent,
+                  purpose: "compression",
+                  usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId)],
+                });
+                if (generated.ok) {
+                  marker.state = "done";
+                  context.summary = generated.value.summary;
+                  context.groups = context.groups.slice(plan.keptFrom);
+                  context.anchor = null;
+                  recordUsage(generated.value.completion.usage);
+                  if (generated.value.response) deps.usage.consume(generated.value.response);
+                  run.audit.append({
+                    type: "compression",
+                    status: "completed",
+                    tokensBefore,
+                    model: generated.value.model,
+                    summary: generated.value.summary,
+                    completion: generated.value.completion,
+                  });
+                } else {
+                  marker.state = "failed";
+                  run.audit.append({
+                    type: "compression",
+                    status: "failed",
+                    tokensBefore,
+                    model: modelExpression,
+                    error: generated.error,
+                  });
+                }
+              } catch (error) {
+                if (current.aborted) marker.state = "cancelled";
+                throw error;
+              } finally {
+                if (snapshot.status.phase === "running" && snapshot.status.activity === "compressing")
+                  snapshot.status.activity = "starting";
+                snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+                deps.changed();
+              }
+            }
+          }
+          const groupsBefore = context.groups.length;
+          const messages = activeSubagentMessages(context);
           snapshot.output.usage.requests++;
           const event = (event: ModelRunEvent): undefined => {
             if (event.type === "progress") {
@@ -177,15 +260,18 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             access: deps.access, interactive: false, target, signal: current, requestParentId: parent,
             agent: currentAgent.id, resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
             userAgent: deps.userAgent, purpose: "subagent", messages, contextPhantoms, observer: { event },
-            tools: { exclude: ["resource_create", "creation_list", "creation_inspect"] },
+            tools: { exclude: [...subagentExcludedTools] },
             usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId), ...skillCatalogUsage(prepared.catalogBlock)],
             system: prepared.system,
           }, { content, output: content });
           parent = response.responseId;
-          messages.push(...responseMessages(blocks, submitted));
+          const reportedInput = response.completion?.usage?.input;
+          if (reportedInput != null) context.anchor = { input: reportedInput, afterGroupCount: groupsBefore };
+          const appended = responseMessages(blocks, submitted);
+          if (appended.length) context.groups.push(appended);
           const last = [...blocks].sort((a, b) => a.ordinal - b.ordinal).findLast(block => block.kind === "text");
           if (last?.kind === "text") snapshot.output.result = last.text;
-          Object.assign(snapshot.output.usage, accumulateUsage(snapshot.output.usage, response.completion?.usage ?? null, index === 0));
+          recordUsage(response.completion?.usage ?? null);
           if (response.response) deps.usage.consume(response.response);
           if (response.reason === "failed" && !failure)
             failure = { code: response.code, message: response.details?.message ?? "The model request failed." };
@@ -206,7 +292,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
     }
     const interruption: RunInterruption = exhausted ? { kind: "time" } : signal.aborted ? { kind: "cancelled", reason: signal.reason } : null;
     snapshot.output.undelivered = run.queue.splice(0);
-    snapshot.output.activity = activityOf(run.blocks, [], run.steers);
+    snapshot.output.activity = activityOf(run.blocks, [], run.steers, run.compressions);
     const completion: TaskCompletion = { status: classify(ending, interruption), output: snapshot.output, finishedAt: new Date().toISOString() };
     run.audit.append({ type: "finished", completion });
     try { await run.audit.close(); }

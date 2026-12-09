@@ -14,7 +14,7 @@ export interface AgentContext {
   groups: ContextGroup[];
   summary: { record: SessionRecord; data: z.infer<typeof ContextSummary.schema> } | null;
 }
-function summaryItem(summary: string): ModelItem {
+export function summaryItem(summary: string): ModelItem {
   return { kind: "context", parts: [{ kind: "text", text: `The following summary describes earlier conversation. Recent messages follow it.\n<summary>\n${summary}\n</summary>` }] };
 }
 export function contextMessages(context: AgentContext): ModelItem[] {

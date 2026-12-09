@@ -424,4 +424,130 @@ describe("Shared Subagent Pool", () => {
     const audit = readFileSync(f.auditPath(running.input.runId), "utf8");
     expect(audit).toContain('"outcome":"cancelled"');
   });
+
+  it("excludes session-level and Agent-only top-level tools while retaining resource-domain and task progress tools", async () => {
+    let declared: string[] = [];
+    const f = await fixture(async function* (input) {
+      declared = input.tools?.map(tool => tool.name) ?? [];
+      yield* report("Catalog checked");
+    });
+    const pool = await f.createPool();
+    const task = await f.delegate(pool, "Check tools");
+    await f.invoke(pool, "wait", { ids: [task.input.id] });
+    for (const excluded of [
+      "ask_user", "creation_list", "creation_inspect", "resource_create",
+      "resource_link", "resource_rename", "resource_remove",
+      "session_name", "session_rename", "get_agent_state",
+    ]) expect(declared).not.toContain(excluded);
+    for (const kept of [
+      "resource_list", "resource_inspect", "resource_call", "resource_call_text", "resource_script",
+      "update_steps", "skill_read", "skill_refresh",
+      "todo_lists", "todo_create_list", "todo_delete_list",
+      "inspect_path", "list_agent", "list_models", "get_model", "shell_list_profile",
+    ]) expect(declared).toContain(kept);
+  });
+
+  it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
+    let noteId = "";
+    const seenWork: ModelInput[] = [];
+    const seenSummaries: string[] = [];
+    const f = await fixture(async function* (input) {
+      if (input.system.blocks.some(block => block.id === "context-summary")) {
+        seenSummaries.push(inputText(input).join("\n"));
+        yield { type: "part.start", part: { id: "s", kind: "text" } };
+        yield { type: "part.delta", partId: "s", delta: "## Goal\nFinish note audit\n## Progress\nStep 1 done" };
+        yield { type: "part.end", partId: "s" };
+        yield { type: "finish", reason: "stop", usage: { input: 300, output: 40, total: 340, reasoning: null, cacheRead: 0, cacheWrite: null } };
+        return;
+      }
+      seenWork.push(input);
+      if (seenWork.length === 1) {
+        yield { type: "part.start", part: { id: "steps", kind: "toolcall", inputKind: "structured", callId: "steps-1", name: "update_steps" } };
+        yield { type: "part.end", partId: "steps", input: { kind: "structured", value: { steps: [
+          { title: "Inspect large note", status: "in_progress" },
+          { title: "Write final report", status: "pending" },
+        ] } } };
+        yield { type: "finish", reason: "tool-calls", usage: { input: 1000, output: 30, total: 1030, reasoning: null, cacheRead: 0, cacheWrite: null } };
+      } else if (seenWork.length === 2 || seenWork.length === 3) {
+        yield* call(noteId, "read");
+      } else {
+        yield* report("Compacted final report");
+      }
+    });
+    await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
+      providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: 40_000, cost: null, compatibility: [],
+      capabilities: { tools: true, reasoning: false, thinkingLevels: [...thinkingLevels] },
+      generation: { temperature: null, topP: null, maxOutputTokens: null },
+    } });
+    await configureBuiltin(f.app, { type: "agent.save", id: "explorer", value: { id: "explorer", subagent: { budget: { maxRequests: 4 } } } });
+    const pool = await f.createPool();
+    const largeContent = Array.from({ length: 500 }, (_, i) => `Line ${i}: ${"x".repeat(90)}`).join("\n");
+    const note = await f.context.session(f.sessionId).create(CreateNote, { title: "Huge", content: largeContent });
+    noteId = note.id;
+    f.context.session(f.sessionId).link(pool, note);
+
+    const task = await f.delegate(pool, "Audit the note");
+    await f.invoke(pool, "wait", { ids: [task.input.id] });
+    const completed = await f.check(pool, task.input.id);
+
+    expect(completed.status).toMatchObject({ outcome: "succeeded" });
+    expect(completed.output.result).toBe("Compacted final report");
+    // 4 work requests fit within maxRequests=4 even though compression ran in between.
+    expect(completed.output.usage.requests).toBe(4);
+    expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
+    expect(seenSummaries).toHaveLength(1);
+    expect(seenSummaries[0]).toContain("update_steps");
+    expect(seenSummaries[0]).toContain("Inspect large note");
+    expect(inputText(seenWork[3]!)[0]).toContain("<summary>\n## Goal\nFinish note audit\n## Progress\nStep 1 done\n</summary>");
+
+    const auditEntries = readFileSync(f.auditPath(task.input.runId), "utf8").trim().split("\n").map(line => JSON.parse(line));
+    expect(auditEntries).toContainEqual(expect.objectContaining({
+      type: "compression",
+      status: "completed",
+      summary: "## Goal\nFinish note audit\n## Progress\nStep 1 done",
+    }));
+  });
+
+  it("compresses oversized initial context on the first request and preserves original messages when compression fails", async () => {
+    let failSummary = true;
+    const seenWork: ModelInput[] = [];
+    const f = await fixture(async function* (input) {
+      if (input.system.blocks.some(block => block.id === "context-summary")) {
+        if (failSummary) throw new Error("Summary upstream unavailable");
+        yield { type: "part.start", part: { id: "s", kind: "text" } };
+        yield { type: "part.delta", partId: "s", delta: "## Goal\nSummarized background" };
+        yield { type: "part.end", partId: "s" };
+        yield { type: "finish", reason: "stop", usage: { input: 200, output: 20, total: 220, reasoning: null, cacheRead: 0, cacheWrite: null } };
+        return;
+      }
+      seenWork.push(input);
+      yield* report(failSummary ? "Recovered after failure" : "Used initial summary");
+    });
+    await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
+      providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: 40_000, cost: null, compatibility: [],
+      capabilities: { tools: true, reasoning: false, thinkingLevels: [...thinkingLevels] },
+      generation: { temperature: null, topP: null, maxOutputTokens: null },
+    } });
+    const pool = await f.createPool();
+    const hugeBackground = "B".repeat(100_000);
+
+    const first = await f.delegate(pool, "First task", { context: hugeBackground });
+    await f.invoke(pool, "wait", { ids: [first.input.id] });
+    const firstDone = await f.check(pool, first.input.id);
+    expect(firstDone.status).toMatchObject({ outcome: "succeeded" });
+    expect(firstDone.output.result).toBe("Recovered after failure");
+    expect(firstDone.output.activity).toContainEqual({ kind: "compression", state: "failed" });
+    expect(inputText(seenWork[0]!)).toEqual([hugeBackground, "First task"]);
+
+    failSummary = false;
+    const second = await f.delegate(pool, "Second task", { context: hugeBackground });
+    await f.invoke(pool, "wait", { ids: [second.input.id] });
+    const secondDone = await f.check(pool, second.input.id);
+    expect(secondDone.status).toMatchObject({ outcome: "succeeded" });
+    expect(secondDone.output.result).toBe("Used initial summary");
+    expect(secondDone.output.activity).toContainEqual({ kind: "compression", state: "done" });
+    expect(secondDone.output.usage).toMatchObject({ requests: 1, input: 205, output: 22, total: 227 });
+    expect(inputText(seenWork[1]!)[0]).toContain("<summary>\n## Goal\nSummarized background\n</summary>");
+    expect(inputText(seenWork[1]!)[1]).toBe("Second task");
+  });
 });

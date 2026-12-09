@@ -71,7 +71,7 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
           const runtime = new SubagentPoolRuntime({
             object, session: plugin.session(reader.ref.sessionId),
             execute: (run, signal) => executeSubagent(run, signal, {
-              access: object.ref, configuration: () => builtinConfiguration(plugin), prepare,
+              access: object.ref, configuration: () => builtinConfiguration(plugin), prepare, models: plugin.languageModels,
               execution: plugin.execution, content: plugin.content, usage, userAgent: application.userAgent,
               changed: () => runtime.changed(),
               auditFailed: (runId, error) => plugin.log.warn(`Could not write subagent audit for ${runId}: ${String(error)}`),

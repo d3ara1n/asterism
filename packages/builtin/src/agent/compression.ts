@@ -1,4 +1,7 @@
-import { thinkingLevels, describeError, formatModelExpression, type ErrorDetails, type ModelItem, type LanguageModelTarget, type ModelEvent } from "@asterism-app/sdk/contracts";
+import {
+  thinkingLevels, describeError, formatModelExpression, type ErrorDetails, type ModelItem, type LanguageModelTarget,
+  type ModelEvent, type ModelRequestIdentity, type ModelResponse, type RequestTiming, type SystemPrompt, type Usage,
+} from "@asterism-app/sdk/contracts";
 import type { LanguageModelServices, ObjectExecutor } from "@asterism-app/sdk/runtime";
 import { decodeExecution, ContextSummary } from "@asterism-app/builtin-api/contracts";
 import { summaryPrompt, summarySystemPrompt } from "./compression-prompt.ts";
@@ -10,11 +13,14 @@ import { COMPRESSION_KEEP_RECENT, compressionReserve } from "./context-budget.ts
 export { COMPRESSION_KEEP_RECENT, compressionReserve } from "./context-budget.ts";
 
 /** Character-based estimates are used only for selection and triggering; they are not persisted as provider-reported measurements. */
-function estimateItems(items: readonly ModelItem[]): number {
+export function estimateItems(items: readonly ModelItem[]): number {
   return items.reduce((sum, item) => {
     const content = item.kind === "result" ? item.outcome.model : item.parts;
     return sum + 4 + Math.ceil(JSON.stringify(content).length / 4);
   }, 0);
+}
+export function estimateSystemTokens(system: SystemPrompt): number {
+  return Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, 0) / 4);
 }
 /** Reported input already includes cached tokens; add only output, results, and new messages after that request's starting point, without counting cacheRead again. */
 export function estimateContext(context: AgentContext, agentId: string, model: string, systemTokens: number): number {
@@ -86,19 +92,43 @@ export async function compressContext(
   }
 }
 
-/** Returns undefined only after the complete summary is saved; a generation failure returns its details and preserves the original model projection. */
-async function summarizeContext(
-  object: ObjectExecutor, target: LanguageModelTarget, model: string,
-  models: Pick<LanguageModelServices, "stream">, signal: AbortSignal,
-  plan: CompressionPlan, tokensBefore: number, userAgent?: string,
-): Promise<ErrorDetails | undefined> {
+export interface ContextSummaryCompletion {
+  usage: Usage | null;
+  finishReason: string;
+  rawFinishReason: string | null;
+  providerResponseId: string | null;
+  timing?: RequestTiming;
+}
+export interface GeneratedContextSummary {
+  summary: string;
+  model: string;
+  completion: ContextSummaryCompletion;
+  response: ModelResponse | null;
+}
+export type ContextSummaryOutcome =
+  | { ok: true; value: GeneratedContextSummary }
+  | { ok: false; error: ErrorDetails };
+
+/** Stream a structured context summary independently of timeline persistence; abort errors propagate to the caller. */
+export async function generateContextSummary(
+  target: LanguageModelTarget,
+  plan: Pick<CompressionPlan, "messages" | "previousSummary">,
+  models: Pick<LanguageModelServices, "stream">,
+  signal: AbortSignal,
+  identity: Pick<ModelRequestIdentity, "sessionId" | "userAgent" | "usage" | "purpose"> = {},
+): Promise<ContextSummaryOutcome> {
+  const model = formatModelExpression(target);
   let text = "";
   const parts = new Map<string, { kind: "text" | "thinking"; ended: boolean }>();
   let finish: Extract<ModelEvent, { type: "finish" }> | undefined;
   try {
     // Off omits reasoning parameters so models without a disabled mode use the upstream default; other levels encode like work requests.
-    for await (const event of models.stream({ target: target.thinking === "off" ? { provider: target.provider, model: target.model } : target,
-      userAgent, sessionId: object.ref.sessionId, purpose: "compression",
+    for await (const event of models.stream({
+      target: target.thinking === "off" ? { provider: target.provider, model: target.model } : target,
+      userAgent: identity.userAgent,
+      sessionId: identity.sessionId,
+      purpose: identity.purpose ?? "compression",
+      ...(identity.usage ? { usage: identity.usage } : {}),
       system: { blocks: [{ id: "context-summary", text: summarySystemPrompt }] },
       messages: [{ kind: "input", parts: [{ kind: "text", text: summaryPrompt(plan) }] }],
       signal,
@@ -123,13 +153,41 @@ async function summarizeContext(
       throw new Error("Context summarization did not produce a complete non-empty summary.");
   } catch (error) {
     signal.throwIfAborted();
-    return describeError(error);
+    return { ok: false, error: describeError(error) };
   }
+  return {
+    ok: true,
+    value: {
+      summary: text.trim(),
+      model: finish.source?.model ?? model,
+      completion: {
+        usage: finish.usage,
+        finishReason: finish.reason,
+        rawFinishReason: finish.rawFinishReason ?? null,
+        providerResponseId: finish.responseId ?? null,
+        ...(finish.timing ? { timing: finish.timing } : {}),
+      },
+      response: finish.response ?? null,
+    },
+  };
+}
+
+/** Returns undefined only after the complete summary is saved; a generation failure returns its details and preserves the original model projection. */
+async function summarizeContext(
+  object: ObjectExecutor, target: LanguageModelTarget, _model: string,
+  models: Pick<LanguageModelServices, "stream">, signal: AbortSignal,
+  plan: CompressionPlan, tokensBefore: number, userAgent?: string,
+): Promise<ErrorDetails | undefined> {
+  const generated = await generateContextSummary(target, plan, models, signal, {
+    sessionId: object.ref.sessionId,
+    userAgent,
+    purpose: "compression",
+  });
+  if (!generated.ok) return generated.error;
   // Let the agent loop report commit failures; persistence faults must not be disguised as recoverable summary failures.
   object.commit(writer => { writer.append(ContextSummary, {
-    summary: text.trim(), keptFrom: plan.keptFrom, model: finish.source?.model ?? model, tokensBefore,
-    completion: { usage: finish.usage, finishReason: finish.reason, rawFinishReason: finish.rawFinishReason ?? null, providerResponseId: finish.responseId ?? null,
-      ...(finish.timing ? { timing: finish.timing } : {}) },
+    summary: generated.value.summary, keptFrom: plan.keptFrom, model: generated.value.model, tokensBefore,
+    completion: generated.value.completion,
   }); });
   return undefined;
 }
