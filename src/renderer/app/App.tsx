@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/too
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
 
-import { host } from "../host";
+import { host, hostCapabilities } from "../host";
 
 
 import { WorkbenchSurface } from "../features/workbench/WorkbenchSurface";
@@ -220,6 +220,21 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const openSession = (sessionId: string) => {
     void navigate({ kind: "conversation", sessionId });
   };
+  const openSessionRef = useRef(openSession);
+  openSessionRef.current = openSession;
+  const visibleSessionId = page === "main" && view.kind === "conversation" ? view.sessionId : null;
+  useEffect(() => {
+    if (!hostCapabilities.notifications) return;
+    host.notifications.setVisibleSession(visibleSessionId);
+  }, [visibleSessionId]);
+  useEffect(() => {
+    if (!hostCapabilities.notifications) return;
+    const stop = host.notifications.onOpenSession(sessionId => openSessionRef.current(sessionId));
+    void host.notifications.consumeOpenSession().then(sessionId => {
+      if (sessionId) openSessionRef.current(sessionId);
+    }).catch(() => { /* Desktop notification handoff is best-effort. */ });
+    return stop;
+  }, []);
   const renameSession = (sessionId: string, title: string) => {
     const command = { type: "rename" as const, sessionId, title };
     return active?.sessionId === sessionId ? active.execute(command) : runtime.session.execute(command);

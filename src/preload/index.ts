@@ -13,6 +13,11 @@ import { recoveryActionSchema } from "../shared/recovery.ts";
 import { rendererFailureChannel } from "../shared/renderer-failure.ts";
 import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "../shared/updates.ts";
 import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "../shared/network.ts";
+import {
+  notificationsChangedChannel, notificationsConsumeOpenSessionChannel, notificationsGetChannel,
+  notificationsOpenSessionChannel, notificationsSessionVisibleChannel, notificationsSetChannel,
+  notificationPreferenceSchema, notificationStateSchema, visibleSessionSchema,
+} from "../shared/notifications.ts";
 import { webServerGetChannel, webServerSetChannel, webServerDisconnectChannel, webServerChangedChannel, webServerPreferenceSchema, webServerStateSchema } from "../shared/web-server.ts";
 import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "../shared/crash-reports.ts";
 import { userFeedbackChannel } from "../shared/user-feedback.ts";
@@ -43,6 +48,27 @@ const bridge: DesktopBridge = {
       ipcRenderer.on(networkChangedChannel, handler);
       return () => ipcRenderer.removeListener(networkChangedChannel, handler);
     },
+  },
+  notifications: {
+    async get() { return notificationStateSchema.parse(await ipcRenderer.invoke(notificationsGetChannel)); },
+    async set(value) { return notificationStateSchema.parse(await ipcRenderer.invoke(notificationsSetChannel, notificationPreferenceSchema.parse(value))); },
+    onChanged(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, raw: unknown) => {
+        const parsed = notificationStateSchema.safeParse(raw);
+        if (parsed.success) listener(parsed.data);
+      };
+      ipcRenderer.on(notificationsChangedChannel, handler);
+      return () => ipcRenderer.removeListener(notificationsChangedChannel, handler);
+    },
+    async consumeOpenSession() { return visibleSessionSchema.parse(await ipcRenderer.invoke(notificationsConsumeOpenSessionChannel)); },
+    onOpenSession(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, raw: unknown) => {
+        if (typeof raw === "string" && raw.length > 0) listener(raw);
+      };
+      ipcRenderer.on(notificationsOpenSessionChannel, handler);
+      return () => ipcRenderer.removeListener(notificationsOpenSessionChannel, handler);
+    },
+    setVisibleSession: sessionId => ipcRenderer.send(notificationsSessionVisibleChannel, visibleSessionSchema.parse(sessionId)),
   },
   webServer: {
     async get() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerGetChannel)); },

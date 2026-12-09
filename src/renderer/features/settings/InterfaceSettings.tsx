@@ -6,6 +6,7 @@ import { Switch } from "@asterism-app/ui/ui/switch";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import type { LanguageState } from "../../../shared/language";
+import type { NotificationMode, NotificationState } from "../../../shared/notifications";
 import { homeMessages } from "../../messages/home";
 import { settingsMessages } from "../../messages/settings";
 import { usePluginSettingsRegistry } from "../../modules/settings";
@@ -13,7 +14,7 @@ import { useI18n } from "../../shared/i18n";
 import { useConfigurationAction, useSettingsConfiguration } from "../configuration/state";
 import { ConfigurationActionError, ReadStatus } from "../configuration/forms";
 import { resolveSessionEntry, sessionEntryKey } from "../home/entries";
-import { host } from "../../host";
+import { host, hostCapabilities } from "../../host";
 
 /** Language preference owned by main; it reads and saves independently of the shared configuration. */
 function useLanguagePreference() {
@@ -35,10 +36,32 @@ function useLanguagePreference() {
   };
 }
 
-/** Interface preferences share one group: language, the Home session entry, and sidebar usage. */
+/** Desktop notification preference owned by main; hidden in Web Access clients. */
+function useNotificationPreference() {
+  const [state, setState] = useState<NotificationState | null>(null);
+  const [readError, setReadError] = useState<UiText | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { run, busy, error } = useSettingsAction(settingsMessages.notificationsSaveFailed);
+  useEffect(() => {
+    if (!hostCapabilities.notifications) return;
+    let active = true;
+    const accept = (value: NotificationState) => { if (active) { setState(value); setReadError(null); } };
+    const stop = host.notifications.onChanged(accept);
+    void host.notifications.get().then(accept).catch(() => { if (active) setReadError(settingsMessages.notificationsLoadFailed); });
+    return () => { active = false; stop(); };
+  }, [attempt]);
+  return {
+    state, readError, busy, error,
+    set: (mode: NotificationMode) => void run(async () => { setState(await host.notifications.set({ mode })); setReadError(null); }),
+    retry: () => { setReadError(null); setAttempt(value => value + 1); },
+  };
+}
+
+/** Interface preferences share one group: language, the Home session entry, sidebar usage, and desktop notifications. */
 export function InterfaceSettings() {
   const i18n = useI18n();
   const language = useLanguagePreference();
+  const notifications = useNotificationPreference();
   const { snapshot, readError, load } = useSettingsConfiguration();
   const { run, busy, error } = useConfigurationAction("inline");
   const { sessionEntries } = usePluginSettingsRegistry();
@@ -46,9 +69,13 @@ export function InterfaceSettings() {
   const entry = selected ? sessionEntryKey(selected) : snapshot?.sessionEntry
     ? JSON.stringify([snapshot.sessionEntry.pluginId, snapshot.sessionEntry.entryId]) : "";
   const preference = language.state?.preference;
+  const notificationsLoaded = !hostCapabilities.notifications || !!notifications.state;
+  const notificationsMode = notifications.state?.preference.mode ?? "all";
+  const notificationsUnsupported = notifications.state !== null && !notifications.state.supported;
   return <Section title={i18n.text(settingsMessages.interfaceTitle)}>
-    <ReadStatus loaded={!!language.state && !!snapshot} error={language.readError ?? readError} onRetry={() => {
+    <ReadStatus loaded={!!language.state && notificationsLoaded && !!snapshot} error={language.readError ?? notifications.readError ?? readError} onRetry={() => {
       if (language.readError) language.retry();
+      if (notifications.readError) notifications.retry();
       if (readError) void load();
     }} />
     <ItemGroup className="surface-group">
@@ -80,8 +107,23 @@ export function InterfaceSettings() {
         <Switch checked={snapshot?.showUsage ?? false} disabled={!snapshot || busy} aria-label={i18n.text(settingsMessages.showUsage)}
           onCheckedChange={value => { void run({ type: "showUsage.set", value }); }} />
       </Row>
+      {hostCapabilities.notifications && <>
+        <ItemSeparator />
+        <Row label={i18n.text(settingsMessages.notificationsLabel)}
+          hint={i18n.text(notificationsUnsupported ? settingsMessages.notificationsUnsupported : settingsMessages.notificationsSummary)}>
+          <Select value={notificationsMode} disabled={!notifications.state || notificationsUnsupported || notifications.busy}
+            onValueChange={value => notifications.set(value as NotificationMode)}>
+            <SelectTrigger className="w-48" aria-label={i18n.text(settingsMessages.notificationsLabel)}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{i18n.text(settingsMessages.notificationsAll)}</SelectItem>
+              <SelectItem value="attention">{i18n.text(settingsMessages.notificationsAttention)}</SelectItem>
+              <SelectItem value="off">{i18n.text(settingsMessages.notificationsOff)}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Row>
+      </>}
     </ItemGroup>
     {!sessionEntries.length && <p className="type-caption mt-2 px-1">{i18n.text(homeMessages.noEntry)}</p>}
-    <ConfigurationActionError error={language.error ?? error} />
+    <ConfigurationActionError error={language.error ?? notifications.error ?? error} />
   </Section>;
 }

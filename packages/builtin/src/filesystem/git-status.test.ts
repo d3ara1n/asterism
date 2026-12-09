@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { git, GitExit } from "./git.ts";
-import { discoverGitWorktree } from "./git-repository.ts";
+import { discoverGitWorktree, readGitIdentity } from "./git-repository.ts";
 import { parseStatus, readDirectoryStatus, sumNumstat } from "./git-status.ts";
 
 const head = "a".repeat(40);
@@ -26,7 +26,7 @@ it("reads porcelain headers and scopes paths without treating rename sources as 
     "1 A. N... 100644 100644 100644 hH hI other/outside.ts", "! app/ignored.log",
     "u DU N... 100644 000000 100644 100644 h1 h2 h3 app/gone.ts", "",
   ].join("\0");
-  expect(parseStatus(output, "app/")).toEqual({ head, files: [
+  expect(parseStatus(output, "app/")).toEqual({ head, branch: "topic", files: [
     { path: "src/main with\tspaces\n.ts", status: "modified", staged: null, unstaged: "modified" },
     { path: "new.ts", status: "renamed", staged: "renamed", unstaged: null },
     { path: "renamed.ts", oldPath: "original.ts", status: "renamed", staged: "renamed", unstaged: null },
@@ -34,6 +34,9 @@ it("reads porcelain headers and scopes paths without treating rename sources as 
     { path: " new.ts", status: "added", staged: "added", unstaged: null },
     { path: "gone.ts", status: "deleted", staged: "deleted", unstaged: "modified" },
   ] });
+  expect(parseStatus([`# branch.oid ${head}`, "# branch.head (detached)", ""].join("\0"), "")).toEqual({
+    head, branch: null, files: [],
+  });
 });
 
 it("sums text numstat counts without counting binary entries", () => {
@@ -61,17 +64,19 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   const repository = (await discoverGitWorktree(scoped, signal))!;
   expect(await discoverGitWorktree(join(root, ".git"), signal)).toBeNull();
   expect(await readDirectoryStatus(scoped, repository, signal)).toEqual({
-    files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0, scoped: true,
+    files: [{ path: "tracked.txt", status: "added", staged: "added", unstaged: null }], added: 2, removed: 0, branch: "initial", head: null, scoped: true,
   });
+  expect(await readGitIdentity(scoped, signal)).toEqual({ branch: "initial", head: null, linkedWorktree: false });
   const rootRepository = (await discoverGitWorktree(root, signal))!;
   expect((await readDirectoryStatus(root, rootRepository, signal)).scoped).toBeUndefined();
   await run("-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "initial");
+  const initialHead = (await run("rev-parse", "--short=7", "HEAD")).trim();
   // No extra diff or HEAD probe is needed for a clean repository.
   const summary = await readDirectoryStatus(scoped, repository, signal, (cwd, args, signal) => {
     if (args[0] !== "status") throw new Error(`Unexpected Git command: ${args[0]}`);
     return git(cwd, args, signal);
   });
-  expect(summary).toEqual({ files: [], added: 0, removed: 0, scoped: true });
+  expect(summary).toEqual({ files: [], added: 0, removed: 0, branch: "initial", head: initialHead, scoped: true });
   await writeFile(join(scoped, "tracked.txt"), "one\nthree\nfour\n");
   await run("add", "app area/tracked.txt");
   await writeFile(join(scoped, "tracked.txt"), "one\nthree\nfour\nfive\n");
@@ -81,7 +86,7 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
     files: [
       { path: "tracked.txt", status: "modified", staged: "modified", unstaged: "modified" },
       { path: "untracked.txt", status: "untracked", staged: null, unstaged: "untracked" },
-    ], added: 3, removed: 1, scoped: true,
+    ], added: 3, removed: 1, branch: "initial", head: initialHead, scoped: true,
   });
   await writeFile(join(scoped, "tracked.txt"), "one\ntwo\n");
   const cancelled = await readDirectoryStatus(scoped, repository, signal);
@@ -96,5 +101,14 @@ it("matches real Git status in a scoped subdirectory across staging and branch c
   await writeFile(join(checkout, "app area", "tracked.txt"), "new baseline\n");
   await git(checkout, ["add", "."], signal);
   await git(checkout, ["-c", "user.name=Directory Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "new baseline"], signal);
-  expect(await readDirectoryStatus(join(checkout, "app area"), linked, signal)).toEqual({ files: [], added: 0, removed: 0, scoped: true });
+  const linkedHead = (await git(checkout, ["rev-parse", "--short=7", "HEAD"], signal)).trim();
+  expect(await readDirectoryStatus(join(checkout, "app area"), linked, signal)).toEqual({
+    files: [], added: 0, removed: 0, branch: "other", head: linkedHead, linkedWorktree: true, scoped: true,
+  });
+  expect(await readGitIdentity(join(checkout, "app area"), signal)).toEqual({ branch: "other", head: linkedHead, linkedWorktree: true });
+  await git(checkout, ["checkout", "--detach", "-q", "HEAD"], signal);
+  expect(await readDirectoryStatus(join(checkout, "app area"), linked, signal)).toEqual({
+    files: [], added: 0, removed: 0, branch: null, head: linkedHead, linkedWorktree: true, scoped: true,
+  });
+  expect(await readGitIdentity(join(checkout, "app area"), signal)).toEqual({ branch: null, head: linkedHead, linkedWorktree: true });
 });

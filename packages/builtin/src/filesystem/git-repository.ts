@@ -4,6 +4,7 @@ import { git, GitExit } from "./git.ts";
 import { insideDirectory } from "./paths.ts";
 
 export type GitWorktree = { worktree: string; gitDir: string; commonDir: string; prefix: string };
+export type GitIdentity = { branch: string | null; head: string | null; linkedWorktree: boolean };
 
 /** A gitfile counts too. This is only a cheap negative check; Git interprets the marker. */
 async function hasGitMarker(root: string, signal: AbortSignal): Promise<boolean> {
@@ -37,4 +38,25 @@ export async function discoverGitWorktree(root: string, signal: AbortSignal, run
   signal.throwIfAborted();
   if (!insideDirectory(worktree, root)) return null;
   return { worktree, gitDir: metadata, commonDir: shared, prefix };
+}
+
+/** Lightweight Git branch and worktree identity without scanning the working tree. */
+export async function readGitIdentity(root: string, signal: AbortSignal, run = git): Promise<GitIdentity | null> {
+  const repository = await discoverGitWorktree(root, signal, run);
+  if (!repository) return null;
+  const readOptional = async (args: string[]): Promise<string | null> => {
+    try {
+      const value = (await run(root, args, signal)).trim();
+      return value || null;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof GitExit) return null;
+      throw error;
+    }
+  };
+  const [branch, head] = await Promise.all([
+    readOptional(["symbolic-ref", "--quiet", "--short", "HEAD"]),
+    readOptional(["rev-parse", "--verify", "--short=7", "HEAD"]),
+  ]);
+  return { branch, head, linkedWorktree: repository.gitDir !== repository.commonDir };
 }

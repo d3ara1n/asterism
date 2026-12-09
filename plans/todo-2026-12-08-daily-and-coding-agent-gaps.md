@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, and Directory Git staging/unstaging/discard/commit plus per-hunk diff actions have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit plus per-hunk diff actions, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection and reduced discovery indirection (P0)
 
@@ -24,7 +24,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 - **Turn-level file checkpoints (P0)**: add opt-in `Directory` state snapshots (using an isolated shadow Git index or content-addressed storage without touching the user's `.git` history) so rewinding or branching the session history tree can optionally restore disk state with an automatic safety backup of current changes.
 - **Built-in `apply_patch` availability (P0)**: evaluate bundling `apply_patch` (currently in `asterism-plugins`) or enabling one-click installation for coding sessions.
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
-- **Git Worktree UI conveniences (P1)**: the multi-agent and parallel-`Subagent Pool` worktree isolation workflow is now delivered as the built-in `git-worktree` skill contributed by `packages/builtin`; remaining optional host/UI work covers lightweight human conveniences such as a Home quick-assembly worktree option, linked-worktree branch/status visibility on `Directory`, and explicit GUI listing/cleanup.
+- **Git Worktree UI conveniences (P1)**: the multi-agent and parallel-`Subagent Pool` worktree isolation workflow is now delivered as the built-in `git-worktree` skill contributed by `packages/builtin`, and `Directory` now displays current branch and linked-worktree status (and exposes `git` identity in `Directory.inspect`); remaining optional host/UI work covers a Home quick-assembly worktree option and explicit GUI listing/cleanup.
 
 ## 4. Workspace presets and Home assembly extensibility (P1)
 
@@ -41,7 +41,6 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 - **Cross-session memory and global search (P1)**: add a persistent, Agent-writable/searchable memory or knowledge-base resource alongside global full-text search across sessions and branches.
 - **OS integration and schedule wake-up (P1)**:
   - Pair with `plans/todo-2026-11-30-quick-window.md` for global shortcut invocation, selection/clipboard capture, and voice input (STT).
-  - Send native OS desktop notifications for `ask_user` prompts and long-running task completion/failure when Asterism is unfocused.
   - Allow `Timer` and `Alarm` resources to optionally wake sleeping sessions so recurring personal automations do not silently stop unless `keep-awake` is manually enabled.
 - **Rich document processing (P2)**: provide built-in or official plugin support for paginated PDF reading, Office formats (docx, xlsx, pptx), and audio transcription.
 

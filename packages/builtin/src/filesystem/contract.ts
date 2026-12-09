@@ -160,7 +160,18 @@ export type GitChange = {
   unstaged?: GitChangeStatus | null;
 };
 /** Paths are relative to the resource root; untracked directory summaries end in '/'. */
-export type GitSummary = { files: GitChange[]; added: number; removed: number; scoped?: boolean };
+export type GitSummary = {
+  files: GitChange[];
+  added: number;
+  removed: number;
+  /** Current branch name, or null when HEAD is detached. */
+  branch?: string | null;
+  /** Short HEAD commit hash, or null on an unborn branch. */
+  head?: string | null;
+  /** True when the checkout is a linked Git worktree rather than the primary worktree. */
+  linkedWorktree?: boolean;
+  scoped?: boolean;
+};
 
 /** A view owns file invalidations and a Git snapshot independently of directory listing reads. */
 export type DirectoryWatchEvent =

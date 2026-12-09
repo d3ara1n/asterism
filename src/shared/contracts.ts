@@ -10,6 +10,7 @@ import { startupStageSchema, type StartupBridge } from "./startup.ts";
 import type { UpdatesBridge } from "./updates.ts";
 import type { CrashReportsBridge } from "./crash-reports.ts";
 import type { NetworkBridge } from "./network.ts";
+import { runtimeNoticeSchema, type NotificationsBridge } from "./notifications.ts";
 import type { WebServerBridge } from "./web-server.ts";
 import type { RendererFailure } from "./renderer-failure.ts";
 import { pluginDiagnosticSchema } from "./plugin-startup.ts";
@@ -114,6 +115,7 @@ export const responseSchema = z.strictObject({ kind: z.literal("response"), id, 
 export const runtimeMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("startup"), stage: startupStageSchema, detail: z.string().optional() }),
   z.strictObject({ kind: z.literal("ready") }),
+  runtimeNoticeSchema,
   responseSchema,
   // reason identifies startup failure categories and main selects prompts accordingly; extend categories when migration lands without changing message shapes.
   z.strictObject({ kind: z.literal("fatal"), message: z.string(), reason: z.enum(["database_version", "unknown"]), directory: z.string().optional() }),
@@ -126,6 +128,7 @@ export interface DesktopBridge {
   crashReports: CrashReportsBridge;
   sendUserFeedback(message: string, contactEmail?: string): Promise<void>;
   network: NetworkBridge;
+  notifications: NotificationsBridge;
   webServer: WebServerBridge;
   language: LanguageBridge;
   appearance: AppearanceBridge;

@@ -1,7 +1,9 @@
 import { ApplicationService } from "./service.ts";
 import { dispatch } from "./dispatch.ts";
 import { systemResumeMessage } from "../shared/contracts.ts";
-import { SystemResumed } from "@asterism-app/sdk/contracts";
+import { ResourceNoticeRaised, SystemResumed, type UiText } from "@asterism-app/sdk/contracts";
+import type { TranslationCatalog } from "../shared/i18n.ts";
+import type { RuntimeNotice } from "../shared/notifications.ts";
 import { importPackages, packageCandidates, runtimeDependencies, rendererImportMap } from "../plugins/packages.ts";
 import { readPluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
@@ -45,7 +47,8 @@ try {
   console.info(`Plugin package preparation completed in ${Math.round(performance.now() - started)} ms.`);
   for (const item of packages) if (item.diagnostic) console.error(`Plugin package ${item.root} failed during ${item.diagnostic.stage}: ${item.diagnostic.message}`);
   port.postMessage({ kind: "startup", stage: "workspace" });
-  service = new ApplicationService(root, { catalogs: packages.flatMap(item => item.catalogs ?? []),
+  const loadedCatalogs = packages.flatMap(item => item.catalogs ?? []);
+  service = new ApplicationService(root, { catalogs: loadedCatalogs,
     packages: packageCandidates(packages), rendererImportMap: rendererImportMap(packages), packageEntries: packages.map(item => item.entry),
     skillDirectories: [userSkillDirectory()],
     packageRoots: new Map(packages.flatMap(item => item.manifest ? [[item.manifest.id, item.root] as const] : [])),
@@ -59,9 +62,40 @@ try {
     onSessionChanged: event => broadcast({ kind: "session", event }),
     onPluginConfigurationChanged: id => broadcast({ kind: "plugin-configuration.changed", id }),
     onTelemetryChanged: () => broadcast({ kind: "telemetry.changed" }) });
+  const translationsFor = (title: UiText): TranslationCatalog[] => {
+    if (typeof title === "string") return [];
+    const matched: TranslationCatalog[] = [];
+    for (const catalog of loadedCatalogs) {
+      if (catalog.owner !== title.owner) continue;
+      const text = catalog.messages[title.id];
+      if (typeof text === "string") matched.push({ ...catalog, messages: { [title.id]: text } });
+    }
+    return matched;
+  };
+  const noticeQueue = service.sessions.events.listen(ResourceNoticeRaised, {}, ({ event }) => {
+    const resource = event.source?.resource;
+    if (!resource) return;
+    const data = ResourceNoticeRaised.schema.safeParse(event.data);
+    if (!data.success) return;
+    let sessionTitle = "";
+    try { sessionTitle = service.sessions.tree.title(resource.sessionId); } catch { /* Session may have been archived or removed. */ }
+    const translations = translationsFor(data.data.title);
+    const message: RuntimeNotice = {
+      kind: "notice",
+      sessionId: resource.sessionId,
+      sessionTitle,
+      resourceId: resource.id,
+      resourceKind: resource.kind,
+      title: data.data.title,
+      noticeKind: data.data.kind,
+      ...(translations.length ? { translations } : {}),
+    };
+    port.postMessage(message);
+  });
   const disconnect = (id: string) => { const connection = connections.get(id); connections.delete(id); connection?.close(); };
   port.on("message", ({ data, ports }) => {
     if (data?.kind === "shutdown") {
+      noticeQueue.end({ reason: "closed" });
       for (const id of [...connections.keys()]) disconnect(id);
       void (async () => {
         let exitCode = 0;

@@ -29,6 +29,7 @@ import { closeApplicationLog, initializeApplicationLog, recordRendererFailure } 
 import { rendererFailureChannel, rendererFailureSchema } from "../shared/renderer-failure.ts";
 import { ApplicationUpdates } from "./updates.ts";
 import { ApplicationNetwork } from "./network.ts";
+import { DesktopNotifications } from "./notifications.ts";
 import { ApplicationWebServer } from "./web-server.ts";
 import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "../shared/startup.ts";
 import { recoveryActionSchema } from "../shared/recovery.ts";
@@ -49,6 +50,7 @@ let publishDesktopWindow: (() => void) | null = null;
 let unsavedTitles: string[] = [];
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
+let notifications: DesktopNotifications | null = null;
 let webServer: ApplicationWebServer | null = null;
 let notificationsDelivered = false;
 let recoveryPending = false;
@@ -63,7 +65,9 @@ const runtime = new RuntimeHost(status => {
   if (status === "ready") startup.publish({ status: "ready" });
   else if (status === "unavailable" && startup.state.status === "ready")
     startup.publish({ status: "failed", reason: "runtime", detail: "The task runtime has stopped." });
-}, (stage, detail) => startup.stage(stage, detail));
+}, (stage, detail) => startup.stage(stage, detail), notice => {
+  notifications?.notify(notice);
+});
 
 function unsavedPrompt(): Electron.MessageBoxOptions {
   const locale = () => readLanguage().locale;
@@ -103,6 +107,7 @@ function requestQuit(restart = false, installUpdate = false): Promise<boolean> {
       })) return false;
     }
     quitting = true;
+    notifications?.closeAll();
     await Promise.all([startup.stop(), webServer?.stop(), runtime.stop()]);
     console.info(`Application exit cleanup completed. elapsedMs=${Math.round(performance.now() - started)}`);
     quitAllowed = true;
@@ -145,6 +150,8 @@ function openMainWindow(): void {
   if (!app.isReady() || quitting || quitRequest) return;
   if (!window) { createWindow(); return; }
   if (window.isMinimized()) window.restore();
+  if (!window.isVisible()) window.show();
+  if (process.platform === "darwin") app.focus({ steal: true });
   window.focus();
 }
 
@@ -325,6 +332,7 @@ function createWindow(): void {
   const stopLanguage = serveLanguage(current, trusted, refreshTrayMenu);
   let stopUpdates = () => {};
   let stopNetwork = () => {};
+  let stopNotifications = () => {};
   let stopWebServer = () => {};
   // Reapply settings and notify loaded pages if host storage becomes ready after the window appears.
   connectSettings = () => {
@@ -333,6 +341,8 @@ function createWindow(): void {
     stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
     stopNetwork();
     stopNetwork = network?.serve(current, trusted) ?? (() => {});
+    stopNotifications();
+    stopNotifications = notifications?.serve(current, trusted) ?? (() => {});
     stopWebServer();
     stopWebServer = webServer?.serve(current, trusted) ?? (() => {});
     applyThemeSource();
@@ -342,6 +352,7 @@ function createWindow(): void {
   };
   stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
   stopNetwork = network?.serve(current, trusted) ?? (() => {});
+  stopNotifications = notifications?.serve(current, trusted) ?? (() => {});
   stopWebServer = webServer?.serve(current, trusted) ?? (() => {});
   current.webContents.on("render-process-gone", (_event, details) => {
     unsavedTitles = [];
@@ -405,7 +416,7 @@ function createWindow(): void {
     connectSettings = null;
     closeConnection();
     window = null; ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
-    stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopWebServer(); stopCrashReports();
+    stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopNotifications(); stopWebServer(); stopCrashReports();
     stopUserFeedback();
   });
   const loading = current.loadURL(developmentURL ?? applicationRendererUrl);
@@ -455,6 +466,13 @@ const startup = new StartupCoordinator({
     enableSettings();
     refreshTrayMenu();
     network = new ApplicationNetwork();
+    notifications = new DesktopNotifications({
+      readLocale: () => readLanguage().locale,
+      isWindowVisible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && window.isFocused(),
+      openMainWindow,
+      iconPath: process.platform === "win32" ? applicationIconFile("asterism.ico")
+        : process.platform === "linux" ? applicationIconFile("asterism-full.png") : undefined,
+    });
     webServer = new ApplicationWebServer({
       rendererRoot: resolve(here, "../renderer"),
       developmentUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined,

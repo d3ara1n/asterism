@@ -26,6 +26,7 @@ import { searchTools } from "./search.ts";
 import { listFiles, readMetadata, readFileContent, readChildren } from "./read.ts";
 import { listToModel } from "./list-entries.ts";
 import { watchDirectory } from "./watch.ts";
+import { readGitIdentity } from "./git-repository.ts";
 import { fileFailure } from "./file-io.ts";
 import { editorCalls } from "./editor-runtime.ts";
 import { directoryCreation } from "./creation-runtime.ts";
@@ -77,8 +78,9 @@ export function createFilesystemModule(shell: ShellServices) {
       const base = { type: Directory.kind, title: resource.title, path: directory.path };
       try {
         const info = await stat(directory.path);
-        return info.isDirectory() ? { ...base, exists: true }
-          : { ...base, exists: false, error: failed("resource_not_directory", "The resource root requires an existing directory.").error };
+        if (!info.isDirectory()) return { ...base, exists: false, error: failed("resource_not_directory", "The resource root requires an existing directory.").error };
+        const git = await readGitIdentity(directory.path, AbortSignal.timeout(2_000)).catch(() => null);
+        return git ? { ...base, exists: true, git } : { ...base, exists: true };
       } catch (error) {
         const failure = filesystemFailure(error, "Inspect resource root", true);
         return { ...base, exists: failure.error.code === "resource_not_found" || failure.error.code === "resource_not_directory" ? false : null, error: failure.error };

@@ -17,17 +17,23 @@ function classify(x: string, y: string): GitChange["status"] {
   return "modified";
 }
 
-/** Read the HEAD OID from the same porcelain snapshot as the files. Paths are repository-relative. */
-export function parseStatus(output: string, prefix: string): { head: string | null; files: GitChange[] } {
+/** Read HEAD OID and branch name from the same porcelain snapshot as the files. Paths are repository-relative. */
+export function parseStatus(output: string, prefix: string): { head: string | null; branch: string | null; files: GitChange[] } {
   const records = output.split("\0");
   const files: GitChange[] = [];
   let head: string | null | undefined;
+  let branch: string | null | undefined;
   for (let i = 0; i < records.length; i++) {
     const record = records[i]!;
     if (record.startsWith("# branch.oid ")) {
       const oid = record.slice("# branch.oid ".length);
       if (oid === "(initial)") head = null;
       else if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(oid)) head = oid;
+      continue;
+    }
+    if (record.startsWith("# branch.head ")) {
+      const name = record.slice("# branch.head ".length);
+      branch = name === "(detached)" ? null : name;
       continue;
     }
     const type = record[0];
@@ -56,7 +62,7 @@ export function parseStatus(output: string, prefix: string): { head: string | nu
     }
   }
   if (head === undefined) throw new Error("Git status did not report HEAD.");
-  return { head, files };
+  return { head, branch: branch ?? null, files };
 }
 
 /** Sum `git diff --numstat -z --no-renames`; binary files report '-' and contribute no lines. */
@@ -74,11 +80,16 @@ export function sumNumstat(output: string): { added: number; removed: number } {
 /** Staged and unstaged changes against HEAD within the resource, without requiring another repository probe. */
 export async function readDirectoryStatus(root: string, repository: GitWorktree, signal: AbortSignal, run = git): Promise<GitSummary> {
   const status = await run(root, ["status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=normal", "--", "."], signal);
-  const { files, head } = parseStatus(status, repository.prefix);
-  const scope = repository.prefix ? { scoped: true as const } : {};
-  if (files.every(file => file.status === "untracked")) return { files, added: 0, removed: 0, ...scope };
+  const { files, head, branch } = parseStatus(status, repository.prefix);
+  const meta = {
+    branch,
+    head: head ? head.slice(0, 7) : null,
+    ...(repository.gitDir !== repository.commonDir ? { linkedWorktree: true as const } : {}),
+    ...(repository.prefix ? { scoped: true as const } : {}),
+  };
+  if (files.every(file => file.status === "untracked")) return { files, added: 0, removed: 0, ...meta };
   // An unborn branch compares against the empty tree of the repository's object format.
   const base = head ?? (await run(root, ["hash-object", "-t", "tree", "--stdin"], signal)).trim();
   const numstat = await run(root, ["diff", base, "--numstat", "-z", "--no-renames", "--", "."], signal);
-  return { files, ...sumNumstat(numstat), ...scope };
+  return { files, ...sumNumstat(numstat), ...meta };
 }

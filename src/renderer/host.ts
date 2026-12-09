@@ -6,6 +6,7 @@ import type { DesktopPlatform, DesktopWindowState } from "../shared/desktop";
 import { resolveLanguage } from "../shared/i18n";
 import { languagePreferenceSchema, type LanguageState } from "../shared/language";
 import { defaultNetworkPreference } from "../shared/network";
+import { defaultNotificationPreference } from "../shared/notifications";
 import { appearancePatchSchema, defaultAppearance, parseAppearance, type Appearance } from "../shared/theme";
 import { preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state";
 import { defaultWebServerPreference } from "../shared/web-server";
@@ -23,6 +24,7 @@ export const hostCapabilities = {
   showLocalFile: isDesktopHost,
   oauth: isDesktopHost,
   network: isDesktopHost,
+  notifications: isDesktopHost,
   webServer: isDesktopHost,
   updates: isDesktopHost,
   crashReports: isDesktopHost,
@@ -138,6 +140,14 @@ function createWebHostBridge(): DesktopBridge {
       async get() { return { preference: defaultNetworkPreference, restartRequired: false }; },
       async set() { return { preference: defaultNetworkPreference, restartRequired: false }; },
       onChanged() { return () => {}; },
+    },
+    notifications: {
+      async get() { return { preference: defaultNotificationPreference, supported: false }; },
+      async set() { return { preference: defaultNotificationPreference, supported: false }; },
+      onChanged() { return () => {}; },
+      async consumeOpenSession() { return null; },
+      onOpenSession() { return () => {}; },
+      setVisibleSession() {},
     },
     webServer: {
       async get() {

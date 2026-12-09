@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland, IslandPanel } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
-import { Check, CircleCheck, GitCompare, Minus, Plus, RefreshCw } from "lucide-react";
+import { Check, CircleCheck, GitBranch, GitCompare, Minus, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -18,11 +19,32 @@ import { filesystemMessages } from "../messages/filesystem";
 import { CommitDirectoryChanges, DiscardDirectoryChanges, StageDirectoryChanges, UnstageDirectoryChanges } from "./editor-contract";
 import { FileTreeMenu } from "./FileTreeMenu";
 import { referenceDragPayload } from "./tree-model";
+import type { GitSummary } from "./contract";
 import type { TreeState, TreeStore } from "./tree-store";
 import type { DirectoryDiffScope } from "./diff-hunks";
 import { pathBasename } from "./open-file";
 
 const DirectoryDiff = lazy(() => import("./DirectoryDiff"));
+
+function gitBranchDisplay(git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
+  const label = git.branch ?? (git.head ? `@${git.head}` : "HEAD");
+  const base = git.branch ?? (git.head ? `Detached HEAD (${git.head})` : "Detached HEAD");
+  return { label, tooltip: git.linkedWorktree ? `${base} · Worktree` : base };
+}
+
+/** Compact passive Git branch + optional linked-worktree indicator for the Directory Git footer. */
+export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head" | "linkedWorktree"> }) {
+  const { label, tooltip } = gitBranchDisplay(git);
+  return <TooltipHint content={tooltip}>
+    <span aria-label={tooltip} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+      <GitBranch aria-hidden className="size-3 shrink-0" />
+      <span className="min-w-0 truncate">{label}</span>
+      {git.linkedWorktree && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] leading-tight font-medium text-secondary-foreground">
+        Worktree
+      </span>}
+    </span>
+  </TooltipHint>;
+}
 
 /** Header summary: working-tree line changes against HEAD, when any. */
 export function FileTreeChanges({ state }: { state: TreeState }) {
@@ -338,6 +360,9 @@ export function FileTreeBody({ store, state, rowMenu = false }: {
       {blank && <EmptyState className="pointer-events-none absolute inset-0 p-6" icon={blank.icon} label={blank.label} />}
       {notice && <p className={cn("type-caption absolute inset-x-0 top-0 px-2 py-2", state.error && "text-destructive")}>{notice}</p>}
     </div>
+    {state.git && <div className="type-caption flex h-6 shrink-0 items-center gap-2 border-t px-2.5">
+      <GitBranchBadge git={state.git} />
+    </div>}
     <AlertDialog open={discardTarget !== null} onOpenChange={open => { if (!open) setDiscardTarget(null); }}>
       <AlertDialogContent>
         <AlertDialogHeader>
