@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly (automatically surfacing parameterless `defineAgentCreation` entries from both built-in and external plugins alongside local folder drag-and-drop), collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection (P0)
 
@@ -23,10 +23,9 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
 - **Git Worktree UI conveniences (P1)**: the multi-agent and parallel-`Subagent Pool` worktree isolation workflow is now delivered as the built-in `git-worktree` skill contributed by `packages/builtin`, and `Directory` now displays current branch and linked-worktree status (and exposes `git` identity in `Directory.inspect`); remaining optional host/UI work covers a Home quick-assembly worktree option and explicit GUI listing/cleanup.
 
-## 4. Workspace presets and Home assembly extensibility (P1)
+## 4. Workspace layout presets (P1)
 
 - **Optional coding layout presets (P1)**: side-by-side islands with unified titlebar island navigation remain the single window abstraction for multi-file editing alongside Agent chat. Follow-up work can add optional layout presets or host-level island pinning/grouping if needed for large multi-file workflows.
-- **Home assembly extensibility (P1)**: expose a contribution point in `@asterism-app/builtin-api` so external plugins (such as Browser Use or Memory) can register quick-assembly toggles on Home. Local folder drag-and-drop on Home has already landed.
 
 ## 5. Browser Use and Desktop Computer Use (P1–P2)
 

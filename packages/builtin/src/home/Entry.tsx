@@ -1,8 +1,11 @@
-import { ArrowRight, ArrowUp, Bot, ChevronDown, Folder, FolderOpen, FolderPlus, Globe, Layers, Paperclip, Plug, Settings, Terminal, Users, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
-import { StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
-import { useI18n, useRendererApplication, useRendererCalls, useRendererSettings, type RendererPrepareContext, type SessionEntryProps } from "@asterism-app/sdk/renderer";
-import type { ThinkingLevel, UiText } from "@asterism-app/sdk/contracts";
+import { ArrowRight, ArrowUp, Bot, ChevronDown, Folder, FolderOpen, FolderPlus, Layers, Paperclip, Settings, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
+import { builtin, StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
+import {
+  useI18n, useRendererApplication, useRendererCalls, useRendererResources, useRendererSettings,
+  type RendererPrepareContext, type SessionEntryProps,
+} from "@asterism-app/sdk/renderer";
+import { belongsTo, type ThinkingLevel, type UiText } from "@asterism-app/sdk/contracts";
 import { createMessageDraft, type MessageDraft } from "../agent/conversation/draft";
 import { SubmissionIdentity } from "../agent/conversation/submission";
 import { AttachFiles, DraftFiles, DraftFileError, fileInputEvents } from "../agent/conversation/Files";
@@ -30,9 +33,9 @@ import { StatusText } from "@asterism-app/ui/ui/status";
 import { InputGroup, InputGroupTextarea, InputGroupAddon } from "@asterism-app/ui/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { cn } from "@asterism-app/ui/utils";
+import { useCreationDirectory } from "../resources/directory";
 import {
-  directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, writeHomeAssemblyPreferences,
-  type HomeToolKey,
+  directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, toggleCreation, writeHomeAssemblyPreferences,
 } from "./assembly-state";
 
 let entry: { draft: MessageDraft; identity: SubmissionIdentity } | undefined;
@@ -43,15 +46,17 @@ export async function prepareHomeEntry(context: RendererPrepareContext) {
   context.signal.addEventListener("abort", () => { void current.draft.close(); if (entry === current) entry = undefined; }, { once: true });
 }
 
-const toolItems: readonly { key: HomeToolKey; label: typeof homeMessages.toolWeb; icon: typeof Globe }[] = [
-  { key: "web", label: homeMessages.toolWeb, icon: Globe },
-  { key: "terminal", label: homeMessages.toolTerminal, icon: Terminal },
-  { key: "mcp", label: homeMessages.toolMcp, icon: Plug },
-  { key: "subagents", label: homeMessages.toolSubagents, icon: Users },
-];
+interface QuickResourceItem {
+  readonly id: string;
+  readonly label: UiText;
+  readonly icon: ReactNode;
+  readonly isBuiltin: boolean;
+}
 
 export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   const i18n = useI18n(), calls = useRendererCalls(), settings = useRendererSettings(), application = useRendererApplication();
+  const rendererResources = useRendererResources();
+  const creationDirectory = useCreationDirectory();
   if (!entry) throw new Error("The conversation entry has not been prepared.");
   const { draft, identity } = entry;
   const input = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
@@ -78,10 +83,30 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   const pending = useRef(false);
   const supportsLocalPaths = application.capabilities?.pathForFile !== false;
   const pasteEvents = fileInputEvents(draft, busy || !ready, setError);
+  const quickResources = useMemo<readonly QuickResourceItem[]>(() => {
+    const descriptions = new Map(rendererResources.list().map(item => [item.kind, item]));
+    const builtinItems: QuickResourceItem[] = [];
+    const externalItems: QuickResourceItem[] = [];
+    for (const item of creationDirectory.entries) {
+      if (!item.acceptsEmptyInput) continue;
+      const description = descriptions.get(item.resourceKind);
+      const entry: QuickResourceItem = {
+        id: item.id,
+        label: description?.label ?? item.id,
+        icon: description?.icon ?? <Layers />,
+        isBuiltin: belongsTo(builtin.id, item.id),
+      };
+      if (entry.isBuiltin) builtinItems.push(entry);
+      else externalItems.push(entry);
+    }
+    return [...builtinItems, ...externalItems];
+  }, [creationDirectory.entries, rendererResources]);
+  const hasBuiltinResources = quickResources.some(item => item.isBuiltin);
+  const hasExternalResources = quickResources.some(item => !item.isBuiltin);
   const agent = snapshot?.agents.find(agent => agent.id === agentId && agent.enabled);
   const hasMessage = !!input.text.trim() || !!input.files.length;
-  const enabledTools = toolItems.filter(item => preferences.tools[item.key]);
-  const hasResources = directories.length > 0 || enabledTools.length > 0;
+  const enabledResources = quickResources.filter(item => preferences.creations.includes(item.id));
+  const hasResources = directories.length > 0 || enabledResources.length > 0;
   const canStart = ready && !busy && !input.uploading && !!agent;
   const canSend = canStart && hasMessage;
   const guidance = !snapshot ? null
@@ -137,8 +162,8 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
     }
     if (dropped.files.length > 0 && !uploading) void draft.add(dropped.files, setError);
   };
-  const toggleTool = (key: HomeToolKey) => {
-    updatePreferences(current => ({ ...current, tools: { ...current.tools, [key]: !current.tools[key] } }));
+  const toggleResource = (id: string) => {
+    updatePreferences(current => ({ ...current, creations: toggleCreation(current.creations, id) }));
   };
   const pickDirectory = async () => {
     if (browsing || busy) return;
@@ -158,12 +183,10 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
   };
 
   const buildResources = (): SessionResources | undefined => {
+    const creations = enabledResources.map(item => item.id);
     const assembled: SessionResources = {
       ...(directories.length ? { directories } : {}),
-      ...(preferences.tools.web ? { web: true } : {}),
-      ...(preferences.tools.terminal ? { terminal: true } : {}),
-      ...(preferences.tools.mcp ? { mcp: true } : {}),
-      ...(preferences.tools.subagents ? { subagents: true } : {}),
+      ...(creations.length ? { creations } : {}),
     };
     return Object.keys(assembled).length ? assembled : undefined;
   };
@@ -198,11 +221,11 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
       ? directoryBaseName(directories[0]!)
       : `${directoryBaseName(directories[0]!)} +${directories.length - 1}`;
   const toolsLabel = i18n.text(homeMessages.tools);
-  const toolsSummary = enabledTools.length === 0
+  const toolsSummary = enabledResources.length === 0
     ? toolsLabel
-    : enabledTools.length === 1
-      ? i18n.text(enabledTools[0]!.label)
-      : `${i18n.text(enabledTools[0]!.label)} +${enabledTools.length - 1}`;
+    : enabledResources.length === 1
+      ? i18n.text(enabledResources[0]!.label)
+      : `${i18n.text(enabledResources[0]!.label)} +${enabledResources.length - 1}`;
 
   return <>
     <form onPaste={pasteEvents.onPaste} onDragEnterCapture={onFileDrag} onDragOverCapture={onFileDrag} onDropCapture={onFileDrop}
@@ -255,14 +278,14 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
             </AttachmentAction></TooltipHint></AttachmentActions>
           </Attachment>;
         })}
-        {enabledTools.map(({ key, label, icon: Icon }) => {
+        {enabledResources.map(({ id, label, icon }) => {
           const text = i18n.text(label);
           const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name: text });
-          return <Attachment key={key} size="xs" className="h-6 min-w-0 flex-nowrap has-data-[slot=attachment-content]:py-0">
-            <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          return <Attachment key={id} size="xs" className="h-6 min-w-0 flex-nowrap has-data-[slot=attachment-content]:py-0">
+            <span className="flex shrink-0 items-center text-muted-foreground [&>svg]:size-3.5" aria-hidden="true">{icon}</span>
             <AttachmentContent><AttachmentTitle>{text}</AttachmentTitle></AttachmentContent>
             <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
-              aria-label={removeLabel} onClick={() => toggleTool(key)}>
+              aria-label={removeLabel} onClick={() => toggleResource(id)}>
               <X />
             </AttachmentAction></TooltipHint></AttachmentActions>
           </Attachment>;
@@ -309,22 +332,26 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         </DropdownMenu>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="xs" disabled={busy || !ready}
-              aria-label={enabledTools.length ? `${toolsLabel}: ${toolsSummary}` : toolsLabel}
-              className={cn("max-w-44 hover:text-foreground", enabledTools.length ? "text-foreground" : "text-muted-foreground")}>
+            <Button type="button" variant="ghost" size="xs" disabled={busy || !ready || quickResources.length === 0}
+              aria-label={enabledResources.length ? `${toolsLabel}: ${toolsSummary}` : toolsLabel}
+              className={cn("max-w-44 hover:text-foreground", enabledResources.length ? "text-foreground" : "text-muted-foreground")}>
               <Layers /><span className="truncate">{toolsSummary}</span><ChevronDown className="opacity-60" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44">
+          <DropdownMenuContent align="start" className="max-h-72 min-w-44 overflow-y-auto">
             <DropdownMenuLabel className="text-xs text-muted-foreground">{toolsLabel}</DropdownMenuLabel>
-            {toolItems.map(({ key, label, icon: Icon }) => {
-              const selected = preferences.tools[key];
-              return <DropdownMenuCheckboxItem key={key} checked={selected}
-                onSelect={event => event.preventDefault()}
-                onCheckedChange={() => toggleTool(key)}>
-                <Icon className="shrink-0 text-muted-foreground" />
-                <span className="flex-1 truncate">{i18n.text(label)}</span>
-              </DropdownMenuCheckboxItem>;
+            {quickResources.map(({ id, label, icon, isBuiltin }, index) => {
+              const selected = preferences.creations.includes(id);
+              const showSeparator = hasBuiltinResources && hasExternalResources && !isBuiltin && quickResources[index - 1]?.isBuiltin;
+              return <Fragment key={id}>
+                {showSeparator && <DropdownMenuSeparator />}
+                <DropdownMenuCheckboxItem checked={selected}
+                  onSelect={event => event.preventDefault()}
+                  onCheckedChange={() => toggleResource(id)}>
+                  <span className="flex shrink-0 items-center text-muted-foreground [&>svg]:size-4" aria-hidden="true">{icon}</span>
+                  <span className="flex-1 truncate">{i18n.text(label)}</span>
+                </DropdownMenuCheckboxItem>
+              </Fragment>;
             })}
           </DropdownMenuContent>
         </DropdownMenu>

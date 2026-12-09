@@ -2,8 +2,17 @@ import { useSyncExternalStore } from "react";
 import type { RendererPrepareContext } from "@asterism-app/sdk/renderer";
 import { ReadAgentCreations } from "@asterism-app/builtin-api/contracts";
 
-interface CreationDirectory { readonly kinds: ReadonlyMap<string, string>; readonly failed: boolean }
-let directory: CreationDirectory = { kinds: new Map(), failed: false };
+export interface CreationDirectoryEntry {
+  readonly id: string;
+  readonly resourceKind: string;
+  readonly acceptsEmptyInput: boolean;
+}
+interface CreationDirectory {
+  readonly entries: readonly CreationDirectoryEntry[];
+  readonly kinds: ReadonlyMap<string, string>;
+  readonly failed: boolean;
+}
+let directory: CreationDirectory = { entries: [], kinds: new Map(), failed: false };
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const snapshot = () => directory;
@@ -13,10 +22,10 @@ export async function prepareCreationDirectory({ calls, signal }: RendererPrepar
   try {
     const entries = await calls.invoke(ReadAgentCreations, {}, { signal });
     signal.throwIfAborted();
-    directory = { kinds: new Map(entries.map(entry => [entry.id, entry.resourceKind])), failed: false };
+    directory = { entries, kinds: new Map(entries.map(entry => [entry.id, entry.resourceKind])), failed: false };
   } catch (error) {
     if (signal.aborted) throw error;
-    directory = { kinds: new Map(), failed: true };
+    directory = { entries: [], kinds: new Map(), failed: true };
     console.error("Resource creation directory could not be loaded.", error);
   }
   listeners.forEach(listener => listener());

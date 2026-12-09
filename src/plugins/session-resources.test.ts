@@ -1367,8 +1367,8 @@ describe("Agent resource operation entries", () => {
     expect(agentCreations.inspect(first.plugin, ns.name("new")).input).toMatchObject({ type: "object", properties: { initial: { type: "number" } } });
     // Public presentation queries use real catalogs; resource types remain available when entry IDs differ from creation contract IDs.
     const directory = await first.app.sessions.calls.invoke(ReadAgentCreations.id, {}, {}, null);
-    expect(directory).toEqual(agentCreations.list(first.plugin).map(({ id, resourceKind }) => ({ id, resourceKind })));
-    expect(directory).toContainEqual({ id: ns.name("new"), resourceKind: Item.kind });
+    expect(directory).toEqual(agentCreations.list(first.plugin).map(({ id, resourceKind, acceptsEmptyInput }) => ({ id, resourceKind, acceptsEmptyInput })));
+    expect(directory).toContainEqual({ id: ns.name("new"), resourceKind: Item.kind, acceptsEmptyInput: false });
     expect(await first.plugin.ipc.calls.invoke(ReadAgentCreations, {}, {})).toEqual(directory);
   });
 });

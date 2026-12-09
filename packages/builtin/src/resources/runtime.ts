@@ -19,7 +19,7 @@ const id = z.string().min(1).describe("Stable resource creation entry ID. creati
 
 export default defineModule(plugin => ({
   calls: [implementCall(ReadAgentCreations, async () =>
-    agentCreations.list(plugin).map(({ id, resourceKind }) => ({ id, resourceKind })))],
+    agentCreations.list(plugin).map(({ id, resourceKind, acceptsEmptyInput }) => ({ id, resourceKind, acceptsEmptyInput })))],
   topLevelTools: [
     defineTopLevelTool({
       id: AgentListResult.id, name: "list_agent",
@@ -44,9 +44,9 @@ export default defineModule(plugin => ({
       resultSchema: CreationListResult.schema,
       effect: "read", execution: "parallel",
       execute(_args, { signal, resourceToolRestriction }) {
-        return attempt(signal, () => agentCreations.list(plugin).map(entry => {
-          const notice = resourceToolRestriction(entry.resourceKind);
-          return { ...entry, ...(notice ? { notice } : {}) };
+        return attempt(signal, () => agentCreations.list(plugin).map(({ id: creationId, resourceKind, description }) => {
+          const notice = resourceToolRestriction(resourceKind);
+          return { id: creationId, resourceKind, description, ...(notice ? { notice } : {}) };
         }));
       },
     }),

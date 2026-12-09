@@ -3,6 +3,7 @@ import {
   directoryBaseName,
   readHomeAssemblyPreferences,
   rememberDirectories,
+  toggleCreation,
   writeHomeAssemblyPreferences,
 } from "./assembly-state.ts";
 
@@ -43,6 +44,14 @@ describe("rememberDirectories", () => {
   });
 });
 
+describe("toggleCreation", () => {
+  it("adds absent IDs, removes present IDs, and ignores blank values", () => {
+    expect(toggleCreation([], "asterism.builtin/web.create")).toEqual(["asterism.builtin/web.create"]);
+    expect(toggleCreation(["asterism.builtin/web.create"], "asterism.builtin/web.create")).toEqual([]);
+    expect(toggleCreation(["asterism.builtin/web.create"], "   ")).toEqual(["asterism.builtin/web.create"]);
+  });
+});
+
 describe("readHomeAssemblyPreferences", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", memoryStorage());
@@ -54,34 +63,34 @@ describe("readHomeAssemblyPreferences", () => {
   it("returns defaults when storage is absent or contains invalid JSON", () => {
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: [],
-      tools: { web: false, terminal: false, mcp: false, subagents: false },
+      creations: [],
     });
     localStorage.setItem(storageKey, "{not-valid-json");
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: [],
-      tools: { web: false, terminal: false, mcp: false, subagents: false },
+      creations: [],
     });
   });
 
-  it("filters invalid entries, coerces tool booleans strictly, and caps recent directories", () => {
+  it("filters invalid entries, deduplicates creations, and caps recent directories", () => {
     localStorage.setItem(storageKey, JSON.stringify({
       recentDirectories: ["/1", "", "   ", 42, "/2", "/3", "/4", "/5", "/6", "/7", "/8", "/9"],
-      tools: { web: true, terminal: "yes", mcp: 1, subagents: true },
+      creations: [" asterism.builtin/web.create ", "", 42, "asterism.builtin/web.create", "acme.browser/browser.create"],
     }));
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: ["/1", "/2", "/3", "/4", "/5", "/6", "/7", "/8"],
-      tools: { web: true, terminal: false, mcp: false, subagents: true },
+      creations: ["asterism.builtin/web.create", "acme.browser/browser.create"],
     });
   });
 
   it("round-trips saved preferences through writeHomeAssemblyPreferences", () => {
     writeHomeAssemblyPreferences({
       recentDirectories: ["/work/a", "/work/b"],
-      tools: { web: true, terminal: true, mcp: false, subagents: false },
+      creations: ["asterism.builtin/web.create", "acme.memory/memory.create"],
     });
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: ["/work/a", "/work/b"],
-      tools: { web: true, terminal: true, mcp: false, subagents: false },
+      creations: ["asterism.builtin/web.create", "acme.memory/memory.create"],
     });
   });
 });

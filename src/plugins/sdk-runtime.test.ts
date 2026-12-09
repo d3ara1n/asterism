@@ -15,6 +15,7 @@ import type { ToolRegistry } from "../tools/registry.ts";
 import { foldWorkbench } from "../session/fold.ts";
 import type { ModelAdapter, ModelInput } from "../model/contract.ts";
 import { SubmitAgentInput, StartAgentSession, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution } from "@asterism-app/builtin-api/contracts";
+import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { AttachAgentDirectories } from "../../packages/builtin/src/agent/data.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { flat } from "../session/test-nodes.ts";
@@ -923,10 +924,38 @@ describe("Host implementation of the workbench SDK", () => {
     });
   });
 
-  it("assembles resources and links atomically from Home, landing on canvas without an initial message and on the Agent island with one", async () => {
+  it("assembles built-in and external parameterless creations atomically from Home, rejecting invalid entries without leaving empty sessions", async () => {
     const projectDir = mkdtempSync(join(tmpdir(), "asterism-home-assembly-"));
+    const ext = pluginNamespace("test.home-ext");
+    const Memory = ext.resource("memory", z.strictObject({}));
+    const MemoryView = ext.data("memory.view", z.strictObject({}));
+    const CreateMemory = defineCreation(Memory, { id: ext.name("memory.create"), schema: z.strictObject({}) });
+    const Vault = ext.resource("vault", z.strictObject({}));
+    const VaultView = ext.data("vault.view", z.strictObject({}));
+    const CreateVault = defineCreation(Vault, { id: ext.name("vault.create"), schema: z.strictObject({ name: z.string().min(1) }) });
+    const extPlugin = definePlugin({
+      namespace: ext,
+      modules: [
+        defineModule(() => ({
+          resources: [
+            implementResource(Memory, MemoryView, {
+              creation: implementCreation(CreateMemory, { create: () => ({ title: "Memory", data: {} }) }),
+              project: () => ({}),
+              inspect: async () => ({}),
+            }),
+            implementResource(Vault, VaultView, {
+              creation: implementCreation(CreateVault, { create: input => ({ title: input.name, data: {} }) }),
+              project: () => ({}),
+              inspect: async () => ({}),
+            }),
+          ],
+        })),
+        defineAgentCreation({ id: CreateMemory.id, creation: CreateMemory, description: "Attach a session memory resource." }),
+        defineAgentCreation({ id: CreateVault.id, creation: CreateVault, description: "Attach a named vault resource." }),
+      ],
+    });
     try {
-      const { service } = open([], () => ({
+      const { service } = open([extPlugin], () => ({
         format: () => "test", validate() {},
         prepare: () => ({ async *stream() { yield { type: "finish" as const, reason: "stop" as const, usage: null }; } }),
       }));
@@ -936,15 +965,36 @@ describe("Host implementation of the workbench SDK", () => {
       await expect(service.sessions.calls.invoke(StartAgentSession.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
-        resources: { directories: [join(projectDir, "does-not-exist")], web: true },
+        resources: { directories: [join(projectDir, "does-not-exist")], creations: ["asterism.builtin/web.create"] },
         folderId: null,
       }, {}, null)).rejects.toMatchObject({ code: "invalid_request" });
+      // A creation entry requiring parameters or an unknown ID also fails atomically during preparation.
+      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: null, thinking: null },
+        resources: { creations: [CreateVault.id] },
+        folderId: null,
+      }, {}, null)).rejects.toMatchObject({ code: "invalid_argument" });
+      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+        submissionId: nanoid(16),
+        selection: { agent: "general", model: null, thinking: null },
+        resources: { creations: ["missing.plugin/unknown.create"] },
+        folderId: null,
+      }, {}, null)).rejects.toMatchObject({ code: "not_found" });
       expect(service.sessions.tree.list()).toEqual(before);
 
       const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
-        resources: { directories: [projectDir], web: true, mcp: true, subagents: true },
+        resources: {
+          directories: [projectDir],
+          creations: [
+            "asterism.builtin/web.create",
+            "asterism.builtin/mcp.create",
+            "asterism.builtin/subagent-pool.create",
+            CreateMemory.id,
+          ],
+        },
         folderId: null,
       }, {}, null) as { sessionId: string };
       const view = service.sessions.current(sessionId);
@@ -954,12 +1004,14 @@ describe("Host implementation of the workbench SDK", () => {
       const web = byKind("asterism.builtin/web");
       const mcp = byKind("asterism.builtin/mcp");
       const pool = byKind("asterism.builtin/subagent-pool");
-      expect(agent && dir && web && mcp && pool).toBeTruthy();
+      const memory = byKind(Memory.kind);
+      expect(agent && dir && web && mcp && pool && memory).toBeTruthy();
       expect(view.workbench.links).toEqual(expect.arrayContaining([
         { receiverId: agent!.id, resourceId: dir!.id },
         { receiverId: agent!.id, resourceId: web!.id },
         { receiverId: agent!.id, resourceId: mcp!.id },
         { receiverId: agent!.id, resourceId: pool!.id },
+        { receiverId: agent!.id, resourceId: memory!.id },
         { receiverId: pool!.id, resourceId: dir!.id },
         { receiverId: pool!.id, resourceId: web!.id },
         { receiverId: pool!.id, resourceId: mcp!.id },
