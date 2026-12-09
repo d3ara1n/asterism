@@ -13,6 +13,7 @@ export const MeshProfiles = builtin.data("mesh.profiles", z.record(z.string(), z
 const agentSwitchSetting = z.strictObject({ allowAgentSwitch: z.boolean() });
 export const MeshConnectionSettings = builtin.data("mesh.connection-settings", agentSwitchSetting);
 export const MeshChannelChanged = defineRecord(builtin.name("mesh.channel-changed"), {
+  preview: "detail",
   schema: z.union([
     z.strictObject({ from: channelIdentity.nullable(), to: channelIdentity }),
     z.strictObject({ from: channelIdentity, to: z.null() }),

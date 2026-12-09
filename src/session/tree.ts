@@ -21,6 +21,32 @@ export type CursorSelection = {
   recordedAt: string;
 };
 
+export interface StoredSessionCatalogEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly folderId: string | null;
+  readonly lifecycle: "running" | "sleeping" | "archived";
+  readonly completed: boolean;
+  readonly keepAwake: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lastOpenedAt: string;
+  readonly archivedAt: string | null;
+}
+
+export interface StoredSessionStructure {
+  readonly sessionId: string;
+  readonly cursor: string | null;
+  readonly all: readonly SessionNodeInfo[];
+  readonly timeline: readonly SessionNodeInfo[];
+  readonly branchCount: number;
+  readonly rewound: boolean;
+  readonly resources: readonly { readonly id: string; readonly kind: string; readonly title: string }[];
+  readonly links: readonly { readonly resourceId: string; readonly receiverId: string }[];
+  readonly resourceTitles: Readonly<Record<string, string>>;
+  readonly contracts: readonly { readonly id: string; readonly timelineCount: number; readonly totalCount: number }[];
+}
+
 const structureColumns = `id, parent_id AS parentId, seq, contract, session_id AS sessionId,
   json_extract(payload, '$.createdAt') AS createdAt, json_extract(payload, '$.source') AS sourceJson,
   json_extract(payload, '$.pending') AS pending`;
@@ -468,5 +494,136 @@ export class SessionTree {
       branchCount,
       rewound: extended.has(session.cursor),
     };
+  }
+
+  /** Complete catalog metadata across running, sleeping, and archived sessions without reading contents or waking runtime objects. */
+  catalogAll(): StoredSessionCatalogEntry[] {
+    const rows = this.db.prepare(`SELECT id, title, folder_id, created_at, completed, sleeping_at, keep_awake, last_opened_at, archived_at,
+      COALESCE((SELECT json_extract(payload, '$.createdAt') FROM session_nodes WHERE session_id = sessions.id ORDER BY seq DESC LIMIT 1), created_at) AS updated_at
+      FROM sessions ORDER BY CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END, COALESCE(archived_at, created_at) DESC, rowid DESC`).all() as {
+      id: string; title: string; folder_id: string | null; created_at: string; updated_at: string;
+      completed: number; sleeping_at: string | null; keep_awake: number; last_opened_at: string; archived_at: string | null;
+    }[];
+    return rows.map(row => ({
+      id: row.id,
+      title: row.title,
+      folderId: row.folder_id,
+      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "running",
+      completed: row.completed === 1,
+      keepAwake: row.keep_awake === 1,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      lastOpenedAt: row.last_opened_at,
+      archivedAt: row.archived_at,
+    }));
+  }
+
+  /** Single session metadata across any lifecycle state without waking runtime objects. */
+  catalogEntry(sessionId: string): StoredSessionCatalogEntry {
+    const row = this.db.prepare(`SELECT id, title, folder_id, created_at, completed, sleeping_at, keep_awake, last_opened_at, archived_at,
+      COALESCE((SELECT json_extract(payload, '$.createdAt') FROM session_nodes WHERE session_id = sessions.id ORDER BY seq DESC LIMIT 1), created_at) AS updated_at
+      FROM sessions WHERE id = ?`).get(sessionId) as {
+      id: string; title: string; folder_id: string | null; created_at: string; updated_at: string;
+      completed: number; sleeping_at: string | null; keep_awake: number; last_opened_at: string; archived_at: string | null;
+    } | undefined;
+    if (!row) throw new SessionError("not_found", "Session not found.");
+    return {
+      id: row.id,
+      title: row.title,
+      folderId: row.folder_id,
+      lifecycle: row.archived_at !== null ? "archived" : row.sleeping_at !== null ? "sleeping" : "running",
+      completed: row.completed === 1,
+      keepAwake: row.keep_awake === 1,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      lastOpenedAt: row.last_opened_at,
+      archivedAt: row.archived_at,
+    };
+  }
+
+  /** Read-only persisted tree, workbench topology, resource titles, and contract counts for any lifecycle state without waking or caching. */
+  inspectStored(sessionId: string): StoredSessionStructure {
+    const session = this.db.prepare("SELECT cursor FROM sessions WHERE id = ?").get(sessionId) as { cursor: string | null } | undefined;
+    if (!session) throw new SessionError("not_found", "Session not found.");
+    const rows = (this.db.prepare(`SELECT ${structureColumns} FROM session_nodes WHERE session_id = ? ORDER BY seq`)
+      .all(sessionId) as unknown as StructureRow[]).map(structureNode);
+    const all: SessionNodeInfo[] = rows.map(({ seq: _seq, ...node }, index) => ({ ...node, sequence: index + 1 }));
+    if (!all.length) {
+      return {
+        sessionId, cursor: session.cursor, all: [], timeline: [], branchCount: 0, rewound: false,
+        resources: [], links: [], resourceTitles: {}, contracts: [],
+      };
+    }
+    const byId = new Map<string, SessionNodeInfo>();
+    const extended = new Set<string | null>();
+    let branchCount = 1;
+    const contractCounts = new Map<string, { timelineCount: number; totalCount: number }>();
+    for (const node of all) {
+      byId.set(node.id, node);
+      if (extended.has(node.parentId)) branchCount++;
+      extended.add(node.parentId);
+      const count = contractCounts.get(node.contract) ?? { timelineCount: 0, totalCount: 0 };
+      count.totalCount++;
+      contractCounts.set(node.contract, count);
+    }
+    const timeline: SessionNodeInfo[] = [];
+    for (let id = session.cursor; id !== null;) {
+      const node = byId.get(id);
+      if (!node) throw new SessionError("not_found", "Session node not found.");
+      if (timeline.length >= byId.size) throw new SessionError("conflict", "Session tree contains a cycle.");
+      timeline.push(node);
+      id = node.parentId;
+    }
+    timeline.reverse();
+    for (const node of timeline) {
+      const count = contractCounts.get(node.contract)!;
+      count.timelineCount++;
+    }
+    const workbenchContracts = new Set(workbenchRecordIds);
+    const timelineWorkbench = this.readNodes(timeline.filter(node => workbenchContracts.has(node.contract)));
+    const folded = foldWorkbench(timelineWorkbench);
+    const titleEntries = all.filter(node => node.contract === ResourceCreated.id || node.contract === ResourceRenamed.id);
+    const titleNodes = this.readNodes(titleEntries);
+    const resourceTitles: Record<string, string> = {};
+    for (const node of titleNodes) {
+      if (node.contract === ResourceCreated.id) {
+        const parsed = ResourceCreated.schema.safeParse(node.data);
+        if (parsed.success) resourceTitles[parsed.data.id] = parsed.data.title;
+      } else if (node.contract === ResourceRenamed.id) {
+        const parsed = ResourceRenamed.schema.safeParse(node.data);
+        if (parsed.success) resourceTitles[parsed.data.id] = parsed.data.title;
+      }
+    }
+    for (const object of folded.objects) resourceTitles[object.id] = object.title;
+    const contracts = [...contractCounts.entries()]
+      .map(([id, counts]) => ({ id, ...counts }))
+      .sort((a, b) => b.timelineCount - a.timelineCount || b.totalCount - a.totalCount || a.id.localeCompare(b.id));
+    return {
+      sessionId,
+      cursor: session.cursor,
+      all,
+      timeline,
+      branchCount,
+      rewound: extended.has(session.cursor),
+      resources: folded.objects.map(({ id, kind, title }) => ({ id, kind, title })),
+      links: folded.links.map(({ resourceId, receiverId }) => ({ resourceId, receiverId })),
+      resourceTitles,
+      contracts,
+    };
+  }
+
+  /** Read persisted record bodies by identity across any lifecycle state without waking runtime objects. */
+  readStoredNodes(sessionId: string, ids: readonly string[]): Map<string, SessionNode> {
+    if (!this.db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(sessionId))
+      throw new SessionError("not_found", "Session not found.");
+    const read = this.db.prepare("SELECT payload FROM session_nodes WHERE session_id = ? AND id = ?");
+    const result = new Map<string, SessionNode>();
+    for (const id of ids) {
+      if (result.has(id)) continue;
+      const row = read.get(sessionId, id) as { payload: string } | undefined;
+      if (!row) throw new SessionError("not_found", "Session record not found.");
+      result.set(id, sessionNodeSchema.parse(JSON.parse(row.payload)));
+    }
+    return result;
   }
 }

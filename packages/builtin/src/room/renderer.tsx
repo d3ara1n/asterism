@@ -535,14 +535,12 @@ export default {
   records: [
     recordRenderer(RoomMessage, {
       icon: <MessagesSquare className="size-4" />,
-      preview: "primary",
       title: () => messages.messageRecord,
       detail: data => inputSummary(data.parts),
       copyText: data => roomMessageText(data.parts) || undefined,
     }),
     recordRenderer(RoomTopicChanged, {
       icon: <PenLine className="size-4" />,
-      preview: "detail",
       title: data => data.topic ? messages.topicSetRecord : messages.topicClearedRecord,
       detail: data => data.topic ?? undefined,
       copyText: data => data.topic ?? undefined,

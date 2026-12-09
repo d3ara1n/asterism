@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { UiText } from "@asterism-app/sdk/contracts";
-import type { RecordPreviewPriority, RecordRenderContext } from "@asterism-app/sdk/renderer";
+import type { RecordPreviewPriority, UiText } from "@asterism-app/sdk/contracts";
+import type { RecordRenderContext } from "@asterism-app/sdk/renderer";
 import type { SessionPreview, SessionPreviewObject } from "../../shared/session";
 import type { ViewRegistry } from "../modules/registry";
 import { resolveToolLabel } from "../modules/tool-label";

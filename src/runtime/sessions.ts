@@ -18,8 +18,10 @@ import { createLanguageModelServices } from "../plugins/models.ts";
 import { createResourceId } from "../resources/id.ts";
 import type { ResourceRegistry } from "../resources/registry.ts";
 import { SessionDataStore } from "../session/data.ts";
+import { FolderStore } from "../session/folders.ts";
 import { workbenchRecordIds, type FoldedObject } from "../session/fold.ts";
 import { SessionError, SessionTree } from "../session/tree.ts";
+import { createSessionManagement } from "./session-management.ts";
 import type { ModelSettings } from "../shared/model.ts";
 import { sessionCommandSchema, type SessionChanged, type SessionCommand, type SessionData, type SessionProgress, type SessionReply, type SessionNode } from "../shared/session.ts";
 import { diffLive } from "../shared/live-patch.ts";
@@ -163,9 +165,38 @@ export class SessionService {
     const ledger = options.usageLedger ?? noUsageRecorder;
     const languageModels = createLanguageModelServices(configuration, options.adapterFactory, record => ledger.recordModelUsage(record),
       () => modules.transformers.capture(ModelProviderExchange));
-    const modules: LoadedPlugins = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
+    const folders = new FolderStore(db);
+    let modules!: LoadedPlugins;
+    const sessionManagement = createSessionManagement({
+      tree: this.tree,
+      folders,
+      recordContract: id => modules?.recordContract(id),
+      isBusy: sessionId => !this.settled(sessionId),
+      isWatching: sessionId => this.watching.has(sessionId),
+      disposalWarnings: sessionId => this.disposalWarnings({ sessionId }).map(({ resource, title, warning }) => ({
+        objectId: resource.id, title, warning,
+      })),
+      archiveSession: async sessionId => {
+        await this.deactivate(sessionId, "archive");
+        this.refreshSleep();
+      },
+      restoreSession: sessionId => {
+        this.tree.restore(sessionId);
+        this.restorePlugins(sessionId);
+        this.refreshSleep();
+        this.changed({ kind: "session.lifecycle", sessionId });
+      },
+      stateChanged: (sessionId, opts) => {
+        if (opts?.refreshSleep) this.refreshSleep();
+        this.changed({ kind: "session.lifecycle", sessionId });
+      },
+      checkOpen: () => {
+        if (this.writesClosed) throw new PluginApiError("unavailable", "The session service is closed.");
+      },
+    });
+    modules = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
-      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, languageModels, shared: this.shared });
+      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, sessionManagement, languageModels, shared: this.shared });
     this.resources = modules.resources;
     this.shared.agentCatalog.bindResources(refs => {
       const workbenches = new Map<string, ReturnType<SessionTree["workbench"]> | null>();

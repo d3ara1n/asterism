@@ -14,7 +14,6 @@ export default {
     group: "resources", triggers: { menu: { initialInput: {} } } })],
   records: [recordRenderer(Delegation, {
     icon: <Boxes className="size-4" />,
-    preview: "primary",
     title: () => messages.delegationRecord,
     detail: data => data.input.task,
     copyText: data => data.input.task,

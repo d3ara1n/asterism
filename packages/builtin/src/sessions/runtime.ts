@@ -1,0 +1,270 @@
+import {
+  defineModule, implementCall, implementCreation, implementResource, implementTool, PluginApiError,
+  type ObjectReader, type SessionManagementServices,
+} from "@asterism-app/sdk/runtime";
+import { sessionManagerCard } from "../shared/card-appearance.ts";
+import { sessionManagerMessages as messages } from "../messages/sessions.ts";
+import {
+  CreateSessionManager, RefreshSessionManager, SessionArchive, SessionHistory, SessionInspect,
+  SessionList, SessionManager, SessionManagerView, SessionReadRecords, SessionRestore,
+  SessionSearch, SessionSetState, type SessionManagerCardData,
+} from "./contract.ts";
+
+function requireManager(object: ObjectReader) {
+  if (object.ref.kind !== SessionManager.kind || !object.snapshot()) {
+    throw new PluginApiError("unavailable", "The Session Manager is not available on this session path.");
+  }
+}
+
+function buildCardData(management: SessionManagementServices, sessionId: string): SessionManagerCardData {
+  const folders = management.folders();
+  const folderNames = new Map(folders.map(folder => [folder.id, folder.name]));
+  const current = management.inspect(sessionId);
+  const all = management.list();
+  let running = 0, sleeping = 0, archived = 0;
+  for (const item of all) {
+    if (item.lifecycle === "running") running++;
+    else if (item.lifecycle === "sleeping") sleeping++;
+    else archived++;
+  }
+  return {
+    current: {
+      id: current.id,
+      title: current.title,
+      folderName: current.folderId ? (folderNames.get(current.folderId) ?? null) : null,
+      lifecycle: current.lifecycle,
+      completed: current.completed,
+      keepAwake: current.keepAwake,
+      busy: current.busy,
+      timelineCount: current.timelineCount,
+      totalCount: current.totalCount,
+      branchCount: current.branchCount,
+      rewound: current.rewound,
+      resourceCount: current.resources.length,
+    },
+    counts: { running, sleeping, archived, folders: folders.length },
+  };
+}
+
+function protectedCurrentSession() {
+  return {
+    kind: "rejected" as const,
+    error: {
+      code: "current_session_protected",
+      message: "The current session is protected and cannot be modified through its own Session Manager.",
+      display: messages.protectedCurrentSession,
+    },
+  };
+}
+
+function mapPluginError(error: unknown) {
+  if (error instanceof PluginApiError) {
+    return {
+      kind: error.code === "conflict" || error.code === "rejected" ? "rejected" as const : "failed" as const,
+      error: {
+        code: error.reason ?? error.code,
+        message: error.message,
+        ...(error.display ? { display: error.display } : {}),
+      },
+    };
+  }
+  throw error;
+}
+
+export default defineModule(plugin => {
+  const management = plugin.sessionManagement;
+
+  return {
+    resources: [implementResource(SessionManager, SessionManagerView, {
+      card: sessionManagerCard,
+      template: { current: [] },
+      creation: implementCreation(CreateSessionManager, {
+        create: () => ({ title: "Session Manager", data: {} }),
+      }),
+      project: (_data, object) => buildCardData(management, object.ref.sessionId),
+      inspect: async (_data, object) => {
+        const folders = management.folders();
+        const folderNames = new Map(folders.map(folder => [folder.id, folder.name]));
+        const current = management.inspect(object.ref.sessionId);
+        const all = management.list();
+        let running = 0, sleeping = 0, archived = 0;
+        for (const item of all) {
+          if (item.lifecycle === "running") running++;
+          else if (item.lifecycle === "sleeping") sleeping++;
+          else archived++;
+        }
+        return {
+          currentSession: {
+            id: current.id,
+            title: current.title,
+            folderId: current.folderId,
+            folderName: current.folderId ? (folderNames.get(current.folderId) ?? null) : null,
+            lifecycle: current.lifecycle,
+            completed: current.completed,
+            keepAwake: current.keepAwake,
+            createdAt: current.createdAt,
+            updatedAt: current.updatedAt,
+            lastOpenedAt: current.lastOpenedAt,
+            busy: current.busy,
+            watching: current.watching,
+            timelineCount: current.timelineCount,
+            totalCount: current.totalCount,
+            branchCount: current.branchCount,
+            rewound: current.rewound,
+            resourceCount: current.resources.length,
+          },
+          workspace: { running, sleeping, archived, folders: folders.length },
+          description: "Inspects session states and read-only history across the workspace without waking sleeping or archived sessions, and updates explicit state (completed, keepAwake, folderId, archive, restore) for other sessions. The current session is write-protected; renaming and manual sleep/wake are not supported.",
+        };
+      },
+    })],
+    calls: [
+      implementCall(RefreshSessionManager, async (_input, { object }) => {
+        requireManager(object);
+        return buildCardData(management, object.ref.sessionId);
+      }),
+    ],
+    tools: [
+      implementTool(SessionList, {
+        async call(_data, _target, args, { object }) {
+          try {
+            return {
+              kind: "succeeded",
+              data: {
+                currentSessionId: object.ref.sessionId,
+                folders: [...management.folders()],
+                sessions: [...management.list({ ...args, limit: args.limit ?? 50 })],
+              },
+            };
+          } catch (error) { return mapPluginError(error); }
+        },
+      }),
+      implementTool(SessionInspect, {
+        async call(_data, target, _args, { object }) {
+          const sessionId = target?.sessionId ?? object.ref.sessionId;
+          try {
+            const session = management.inspect(sessionId);
+            const folder = session.folderId ? management.folders().find(item => item.id === session.folderId) ?? null : null;
+            return {
+              kind: "succeeded",
+              data: {
+                isCurrentSession: sessionId === object.ref.sessionId,
+                folderName: folder?.name ?? null,
+                session: {
+                  ...session,
+                  resources: [...session.resources],
+                  links: [...session.links],
+                  contracts: [...session.contracts],
+                },
+              },
+            };
+          } catch (error) { return mapPluginError(error); }
+        },
+      }),
+      implementTool(SessionHistory, {
+        async call(_data, target, args, { object }) {
+          const sessionId = target?.sessionId ?? object.ref.sessionId;
+          try {
+            const page = management.history(sessionId, {
+              scope: args.scope,
+              levels: args.levels ?? ["primary", "detail"],
+              contracts: args.contracts,
+              source: args.source,
+              from: args.from,
+              before: args.before,
+              edge: args.edge,
+              limit: args.limit,
+            });
+            return { kind: "succeeded", data: { ...page, items: [...page.items] } };
+          } catch (error) { return mapPluginError(error); }
+        },
+      }),
+      implementTool(SessionReadRecords, {
+        async call(_data, target, args, { object }) {
+          const sessionId = target?.sessionId ?? object.ref.sessionId;
+          try {
+            if (args.recordId !== undefined && args.fieldPath !== undefined) {
+              const slice = management.readRecordField(sessionId, args.recordId, args.fieldPath, {
+                offset: args.offset,
+                limit: args.limit,
+              });
+              return { kind: "succeeded", data: { mode: "field" as const, slice } };
+            }
+            const records = management.readRecords(sessionId, args.recordIds!, {
+              maxStringLength: args.maxStringLength,
+              maxTotalChars: args.maxTotalChars,
+            });
+            return {
+              kind: "succeeded",
+              data: {
+                mode: "records" as const,
+                sessionId,
+                records: records.map(record => ({ ...record, truncatedPaths: [...record.truncatedPaths] })),
+              },
+            };
+          } catch (error) { return mapPluginError(error); }
+        },
+      }),
+      implementTool(SessionSearch, {
+        async call(_data, _target, args) {
+          try {
+            const result = management.search({
+              query: args.query,
+              sessionIds: args.sessionIds,
+              lifecycles: args.lifecycles,
+              folderId: args.folderId,
+              scope: args.scope,
+              levels: args.levels ?? ["primary"],
+              contracts: args.contracts,
+              source: args.source,
+              caseSensitive: args.caseSensitive,
+              regex: args.regex,
+              limit: args.limit,
+            });
+            return { kind: "succeeded", data: { ...result, matches: [...result.matches] } };
+          } catch (error) { return mapPluginError(error); }
+        },
+      }),
+      implementTool(SessionSetState, {
+        async call(_data, target, args, { object }) {
+          if (target.sessionId === object.ref.sessionId) return protectedCurrentSession();
+          try {
+            let session;
+            if (args.folderId !== undefined) session = management.moveToFolder(target.sessionId, args.folderId);
+            if (args.completed !== undefined) session = management.setCompleted(target.sessionId, args.completed);
+            if (args.keepAwake !== undefined) session = management.setKeepAwake(target.sessionId, args.keepAwake);
+            return { kind: "succeeded", data: { session: session! } };
+          } catch (error) { return mapPluginError(error); }
+        },
+        toModel: ({ session }) =>
+          `Updated session ${session.id} (${session.title}): lifecycle=${session.lifecycle}, completed=${session.completed}, keepAwake=${session.keepAwake}, folderId=${session.folderId ?? "null"}.`,
+      }),
+      implementTool(SessionArchive, {
+        async call(_data, target, args, { object }) {
+          if (target.sessionId === object.ref.sessionId) return protectedCurrentSession();
+          try {
+            const result = await management.archive(target.sessionId, { force: args.force });
+            return {
+              kind: "succeeded",
+              data: result.archived ? result : { ...result, warnings: [...result.warnings] },
+            };
+          } catch (error) { return mapPluginError(error); }
+        },
+        toModel: data => data.archived
+          ? `Archived session ${data.session.id} (${data.session.title}) at ${data.session.archivedAt ?? "now"}.`
+          : `Archive skipped for active session: busy=${data.busy}, watching=${data.watching}, warnings=${data.warnings.length}${data.warnings.length ? ` (${data.warnings.map(item => item.title).join(", ")})` : ""}. Pass force=true to confirm archiving.`,
+      }),
+      implementTool(SessionRestore, {
+        async call(_data, target, _args, { object }) {
+          if (target.sessionId === object.ref.sessionId) return protectedCurrentSession();
+          try {
+            const session = management.restore(target.sessionId);
+            return { kind: "succeeded", data: { session } };
+          } catch (error) { return mapPluginError(error); }
+        },
+        toModel: ({ session }) =>
+          `Restored session ${session.id} (${session.title}): lifecycle=${session.lifecycle}, folderId=${session.folderId ?? "null"}.`,
+      }),
+    ],
+  };
+});

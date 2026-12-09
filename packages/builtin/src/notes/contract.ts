@@ -19,6 +19,7 @@ export const noteDeltaOpSchema = z.tuple([
   z.string(),
 ]).refine(([, del, ins]) => del > 0 || ins.length > 0, "Each note delta operation must delete or insert text.");
 export const NoteChanged = defineRecord(builtin.name("note.changed"), {
+  preview: "detail",
   schema: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("snapshot"), text: noteTextSchema }),
     z.strictObject({ kind: z.literal("delta"), ops: z.array(noteDeltaOpSchema).min(1) }),

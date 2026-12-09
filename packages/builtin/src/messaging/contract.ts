@@ -22,7 +22,7 @@ export const chatImageSchema = chatFileLocatorSchema.extend({
   file: contentRefSchema, ref: fileRefSchema, mediaType: z.string(), filename: z.string().optional(), size: z.number().int().nonnegative(),
 });
 export type ChatImage = z.infer<typeof chatImageSchema>;
-export const ChatMessageSent = defineRecord(builtin.name("chat.message-sent"), { schema: chatMessageSchema });
+export const ChatMessageSent = defineRecord(builtin.name("chat.message-sent"), { preview: "primary", schema: chatMessageSchema });
 export const CreateConversations = defineCreation(Conversations, {
   id: builtin.name("conversations.create"), schema: z.strictObject({}).describe("Create a list of configured messaging connections and their conversations."),
 });
@@ -34,7 +34,7 @@ export const subscriptionTargetSchema = z.strictObject({
 }).refine(value => !value.threadId || !!value.conversationId, "A thread belongs to a conversation.");
 /** title is the display name of the target when the change was made; matching uses only the target. */
 export const subscriptionSchema = z.strictObject({ target: subscriptionTargetSchema, enabled: z.boolean(), title: z.string().optional() });
-export const SubscriptionChanged = defineRecord(builtin.name("messaging.subscription-changed"), { schema: subscriptionSchema });
+export const SubscriptionChanged = defineRecord(builtin.name("messaging.subscription-changed"), { preview: "detail", schema: subscriptionSchema });
 export const ConfigureSubscription = defineAction(Conversations, {
   id: builtin.name("conversations.subscribe"), schema: subscriptionSchema,
 });

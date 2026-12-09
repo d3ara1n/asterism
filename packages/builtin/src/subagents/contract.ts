@@ -57,6 +57,7 @@ export const delegationInputSchema = z.strictObject({
 });
 export const completionSchema = z.strictObject({ status: finishedSchema, output: outputSchema, finishedAt: z.string() });
 export const Delegation = defineOperationRecord(builtin.name("subagent.delegation"), {
+  preview: "primary",
   input: delegationInputSchema, output: completionSchema,
 });
 export const snapshotSchema = z.strictObject({

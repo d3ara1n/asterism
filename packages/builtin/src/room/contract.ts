@@ -24,10 +24,12 @@ export const roomPartSchema = z.union([
 export type RoomPart = z.infer<typeof roomPartSchema>;
 
 export const RoomTopicChanged = defineRecord(builtin.name("room.topic-changed"), {
+  preview: "detail",
   schema: z.strictObject({ topic: z.string().nullable() }),
 });
 
 export const RoomMessage = defineRecord(builtin.name("room.message"), {
+  preview: "primary",
   schema: z.strictObject({
     sender: roomRecordSenderSchema,
     parts: z.array(roomPartSchema).min(1),

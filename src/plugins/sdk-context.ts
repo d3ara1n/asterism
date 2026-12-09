@@ -18,6 +18,7 @@ import { bindUsage } from "./sdk/usage.ts";
 import { bindAgentCatalog } from "./sdk/agent-catalog.ts";
 import { bindShellServices } from "./sdk/shell.ts";
 import { bindFiles } from "./sdk/files.ts";
+import { bindSessionManagement } from "./sdk/session-management.ts";
 import type { ResourceRegistry } from "../resources/registry.ts";
 
 type PluginServices = Pick<PluginContext, "id" | "dir" | "cacheDir" | "tempDir" | "log" | "config" | "secrets" | "db" | "tasks" | "lifetime">;
@@ -84,7 +85,19 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     application: Object.freeze({ name: applicationBrand.en, userAgent: applicationUserAgent }),
     manual: { sources() { checkAvailable(); return structuredClone(shared.manualSources()); } },
     ipc: { events: eventScope.api, calls },
-    id: internal.id, lifetime: internal.lifetime, sessions: directory, dir: internal.dir, cacheDir: internal.cacheDir, tempDir: internal.tempDir, log: internal.log,
+    id: internal.id, lifetime: internal.lifetime, sessions: directory,
+    sessionManagement: host.sessionManagement
+      ? bindSessionManagement(host.sessionManagement, sessionRuns, checkAvailable)
+      : (() => {
+        const unavailable = (): never => { throw new PluginApiError("unavailable", "Session management is unavailable."); };
+        return {
+          folders: unavailable, list: unavailable, inspect: unavailable, history: unavailable,
+          readRecords: unavailable, readRecordField: unavailable, search: unavailable,
+          setCompleted: unavailable, setKeepAwake: unavailable, moveToFolder: unavailable,
+          archive: async () => unavailable(), restore: unavailable,
+        };
+      })(),
+    dir: internal.dir, cacheDir: internal.cacheDir, tempDir: internal.tempDir, log: internal.log,
     createSession: objects.createSession,
     assets: { path(relativePath) {
       checkAvailable();

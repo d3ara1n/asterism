@@ -37,6 +37,8 @@ import { createSubagentPoolModule } from "./subagents/runtime.ts";
 import { CreateSubagentPool, createPoolSchema } from "./subagents/contract.ts";
 import schedules from "./schedules/runtime.ts";
 import { CreateAlarm, CreateTimer } from "./schedules/contract.ts";
+import sessions from "./sessions/runtime.ts";
+import { CreateSessionManager } from "./sessions/contract.ts";
 
 /** Composes only plugin business logic; the application owns loading, host services, and external plugin dependencies. */
 export default definePlugin({ namespace: builtin,
@@ -54,7 +56,7 @@ export default definePlugin({ namespace: builtin,
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
         defineAgentSkills([{ id: "builtin", path: "skills" }]),
         providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
-        resourceOperations, mcp, web, mesh, todo, room, schedules, messaging, createSubagentPoolModule(application, usage, skills),
+        resourceOperations, mcp, web, mesh, todo, room, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateWeb.id, creation: CreateWeb,
           description: "Create a Web resource for web searches and URL content retrieval through the application's configured web providers.",
@@ -80,6 +82,9 @@ export default definePlugin({ namespace: builtin,
         defineAgentCreation({ id: CreateManual.id, creation: CreateManual,
           description: "Open the Asterism manual for software use and plugin development. Provides list, find, grep, and read over application guides, public package examples, and documentation exposed by loaded plugins.",
           guidelines: [] }),
+        defineAgentCreation({ id: CreateSessionManager.id, creation: CreateSessionManager,
+          description: "Open a Session Manager to inspect current and workspace session states, browse and search read-only history across running, sleeping, and archived sessions, and update explicit state (completed, keepAwake, folder, archive, restore) for other sessions.",
+          guidelines: ["Reading sleeping or archived sessions never wakes them. The current session is write-protected; renaming and manual sleep/wake are not supported."] }),
         roomCreation,
         defineAgentCreation({ id: CreateMesh.id, creation: CreateMesh,
           description: "Create a Mesh resource without a selected channel. Once connected, Mesh provides list, send, peek, mesh_get_profile, and mesh_set_profile for its channel across sessions.",

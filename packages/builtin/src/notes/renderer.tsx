@@ -54,7 +54,6 @@ export default {
   records: [
     recordRenderer(NoteChanged, {
       icon: <FilePenLine className="size-4" />,
-      preview: "detail",
       title: () => textMessages.noteUpdatedRecord,
       detail: data => {
         if (data.kind === "snapshot") {

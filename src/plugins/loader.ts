@@ -2,8 +2,8 @@ import { TransformerRegistry } from "./transformers.ts";
 import { dirname, join } from "node:path";
 import { applicationTempRoot } from "../storage/temporary.ts";
 import { applicationStorage } from "../shared/application.ts";
-import { belongsTo, ModelProviderExchange, McpToolExchange, type TransformerContract, type TransformerDirectory, type TransformerContribution, ResourcePresenceChanged, type ActionContract, type ResourceCall, type ResourceSnapshot, type SessionRecord, type SessionSnapshot, type ToolContract } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type PluginDefinition, type PluginLogger, type PluginTasks,
+import { belongsTo, ModelProviderExchange, McpToolExchange, type TransformerContract, type TransformerDirectory, type TransformerContribution, ResourcePresenceChanged, type ActionContract, type RecordContract, type ResourceCall, type ResourceSnapshot, type SessionRecord, type SessionSnapshot, type ToolContract } from "@asterism-app/sdk/contracts";
+import { PluginApiError, type PluginDefinition, type PluginLogger, type PluginTasks, type SessionManagementServices,
   type ResourceRef, type SessionObserver, type CommandPreparer, type ModuleContribution } from "@asterism-app/sdk/runtime";
 import type { ResourceBackend } from "../resources/contract.ts";
 import { ResourceRegistry } from "../resources/registry.ts";
@@ -52,6 +52,7 @@ export interface PluginHostServices {
   content?: ContentStore;
   refOf(objectId: string, sessionId?: string): ResourceRef | null;
   sessions: SessionHost;
+  sessionManagement?: SessionManagementServices;
   languageModels: HostLanguageModels;
   /** Plugin configuration changes: settings saves, default restoration, and backend updates all notify here. */
   configurationChanged?: (pluginId: string) => void;
@@ -74,6 +75,7 @@ export interface LoadedPlugins {
   retiring(sessionId: string): readonly ResourceSnapshot[];
   resources: ResourceRegistry;
   tools: ToolRegistry;
+  recordContract(id: string): RecordContract | undefined;
   manifest: readonly PluginManifest[];
   packages: readonly PluginOutcome[];
   initialize(): void;
@@ -91,6 +93,7 @@ interface Collected {
   plugin: PluginDefinition; resources: ResourceBackend[]; tools: ToolImplementation[];
   topLevelTools: RegisteredTopLevelTool[];
   actions: readonly ActionContract<unknown>[];
+  recordContracts: readonly RecordContract[];
   observers: readonly SessionObserver[]; preparers: readonly CommandPreparer[];
   transformerContracts: TransformerContract[]; transformers: TransformerContribution[];
   sdk: SdkContext; tasks: TaskHost; storage: PluginStorage; lifecycle: RunLifecycle; preparations: RunGroup; lifetime: LifetimeScope;
@@ -202,7 +205,8 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
         () => resourceRegistry, directoryOfTransforms);
       const resources: ResourceBackend[] = [], tools: ToolImplementation[] = [], observers: SessionObserver[] = [], preparers: CommandPreparer[] = [];
       const transformerContracts: TransformerContract[] = [], transformers: TransformerContribution[] = [], actions: ActionContract<unknown>[] = [];
-      entry = { plugin, resources, tools, topLevelTools: [], actions, observers, preparers, transformerContracts, transformers, sdk, tasks: taskHost, storage, lifecycle, events: eventScope, preparations: lifecycle.group("prepare"), lifetime };
+      const recordContracts: RecordContract[] = [];
+      entry = { plugin, resources, tools, topLevelTools: [], actions, recordContracts, observers, preparers, transformerContracts, transformers, sdk, tasks: taskHost, storage, lifecycle, events: eventScope, preparations: lifecycle.group("prepare"), lifetime };
       initialized.push(entry);
       const commandIds = new Set<string>();
       const pluginTools = entry.topLevelTools;
@@ -236,14 +240,14 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
           pluginTools.push({ tool, sdk, runs: lifecycle.group("tool") });
         }
         for (const contract of contribution.events ?? []) events.declare(id, contract);
-        for (const record of contribution.records ?? []) sdk.declare(record);
+        for (const record of contribution.records ?? []) { sdk.declare(record); recordContracts.push(record); }
         for (const resource of contribution.resources ?? []) {
           const current = resource.template?.current ?? [];
           if (current.some(contract => !belongsTo(id, contract.id)))
             throw new Error(`Template data contracts must belong to resource plugin ${id}.`);
           if (new Set(current.map(contract => contract.id)).size !== current.length)
             throw new Error(`Duplicate template data contracts for ${resource.resource.kind}.`);
-          for (const record of resource.records) sdk.declare(record);
+          for (const record of resource.records) { sdk.declare(record); recordContracts.push(record); }
           const calls = [...(resource.creation ? [resource.creation.contract] : []), ...(resource.actions ?? []).map(action => action.contract)];
           actions.push(...(resource.actions ?? []).map(action => action.contract));
           if (new Set(calls.map(call => call.id)).size !== calls.length) throw new Error(`Duplicate command contracts for ${resource.resource.kind}.`);
@@ -422,10 +426,14 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   let dispatching = false;
   let closed = false;
   let closing: Promise<void> | undefined;
+  const registeredRecords = new Map<string, RecordContract>(
+    collected.flatMap(entry => entry.recordContracts.map(contract => [contract.id, contract] as const)),
+  );
   return {
     calls, channels,
     transformers: directoryOfTransforms,
     events,
+    recordContract: id => registeredRecords.get(id),
     configure(command) {
       if (closed) throw new PluginApiError("unavailable", "Plugins are closing.");
       if (command.type !== "read") {

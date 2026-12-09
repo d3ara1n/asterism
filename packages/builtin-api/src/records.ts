@@ -7,15 +7,18 @@ import { agentInputPartSchema } from "./input.ts";
 
 /** The record source of an input message is the receiving agent; the communication sender is represented independently by sender. */
 export const AgentInputMessage = defineRecord(builtin.name("agent.input-message"), {
+  preview: "primary",
   schema: z.object({ parts: z.array(agentInputPartSchema).min(1), startsTurn: z.boolean(), sender: agentMessageSenderSchema }),
 });
 export const agentResponseBlockSchema = modelBlockSchema.and(z.object({ phantom: z.boolean() }));
 export type AgentResponseBlock = z.infer<typeof agentResponseBlockSchema>;
 export const Execution = defineRecord(builtin.name("agent.execution"), {
+  preview: data => data.block.kind === "text" ? "primary" : data.block.kind === "thinking" ? "omit" : "detail",
   schema: z.strictObject({ type: z.literal("block"), block: agentResponseBlockSchema }),
 });
 /** Tool inputs keep their model-order position; execution fills the outcome once. */
 export const ToolExecution = defineOperationRecord(builtin.name("agent.tool-execution"), {
+  preview: "detail",
   input: modelToolCallBlockSchema.extend({ phantom: z.boolean() }).refine(block => !block.complete && block.outcome === null && block.input !== null && block.draft === null,
     "Tool operation input must have complete input and a pending outcome."),
   output: toolOutcomeSchema,
@@ -34,6 +37,7 @@ export function decodeExecution(record: SessionRecord): Decoded<{ type: "block";
 }
 /** A summary replaces only the prefix of model input; keptFrom points to the first history node retained unchanged. */
 export const ContextSummary = defineRecord(builtin.name("agent.context-summary"), {
+  preview: "primary",
   schema: z.strictObject({
     summary: z.string().trim().min(1),
     keptFrom: z.string().min(1),

@@ -33,14 +33,12 @@ function inputCopyText(parts: readonly AgentInputPart[]): string | undefined {
 export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(ToolExecution, {
     icon: <Wrench className="size-4" />,
-    preview: "detail",
     title: () => conversationMessages.recordToolCall,
     detail: (data, context) => toolCallDetail(data.input, data.output, context),
     status: data => data.output === null ? "incomplete" : undefined,
   }),
   recordRenderer(ContextSummary, {
     icon: <Info className="size-4" />,
-    preview: "primary",
     title: () => conversationMessages.recordContextSummary,
     detail: data => data.summary,
     copyText: data => data.summary,
@@ -50,7 +48,6 @@ export const agentRecordViews: RecordRenderer[] = [
       const { Icon } = messageAppearance[data.sender.kind];
       return <Icon className={data.sender.kind === "user" ? "size-4 text-primary-text" : "size-4"} />;
     },
-    preview: "primary",
     title: data => data.sender.kind === "user" ? conversationMessages.recordUserMessage
       : data.sender.kind === "agent" ? conversationMessages.recordAgentMessage
         : conversationMessages.recordResourceEvent,
@@ -60,7 +57,6 @@ export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(Execution, {
     icon: data => data.block.kind === "thinking" ? <Brain className="size-4" />
       : data.block.kind === "toolcall" ? <Wrench className="size-4" /> : <MessageSquareText className="size-4" />,
-    preview: data => data.block.kind === "text" ? "primary" : data.block.kind === "thinking" ? "omit" : "detail",
     title: data => data.block.kind === "thinking" ? conversationMessages.recordThinking
       : data.block.kind === "toolcall" ? conversationMessages.recordToolCall : conversationMessages.recordModelReply,
     detail: (data, context) => {

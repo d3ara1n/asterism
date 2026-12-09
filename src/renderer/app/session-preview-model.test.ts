@@ -6,17 +6,17 @@ import { ViewRegistry } from "../modules/registry.ts";
 import type { SessionNode, SessionPreview } from "../../shared/session.ts";
 import { selectPreviewHistory, summarizePreviewObjects } from "./session-preview-model.ts";
 
-const Primary = defineRecord("test.preview/primary", { schema: z.object({ text: z.string() }) });
-const Detail = defineRecord("test.preview/detail", { schema: z.object({ step: z.string() }) });
-const Omitted = defineRecord("test.preview/omitted", { schema: z.object({ note: z.string() }) });
+const Primary = defineRecord("test.preview/primary", { preview: "primary", schema: z.object({ text: z.string() }) });
+const Detail = defineRecord("test.preview/detail", { preview: "detail", schema: z.object({ step: z.string() }) });
+const Omitted = defineRecord("test.preview/omitted", { preview: "omit", schema: z.object({ note: z.string() }) });
 const DefaultPriority = defineRecord("test.preview/default", { schema: z.object({ text: z.string() }) });
 
 const views = new ViewRegistry([{
   resources: [], cards: [], tools: [],
   records: [
-    recordRenderer(Primary, { preview: "primary", title: () => "Message", detail: data => data.text }),
-    recordRenderer(Detail, { preview: "detail", title: () => "Tool call", detail: data => data.step }),
-    recordRenderer(Omitted, { preview: "omit", title: () => "Thinking", detail: data => data.note }),
+    recordRenderer(Primary, { title: () => "Message", detail: data => data.text }),
+    recordRenderer(Detail, { title: () => "Tool call", detail: data => data.step }),
+    recordRenderer(Omitted, { title: () => "Thinking", detail: data => data.note }),
     recordRenderer(DefaultPriority, { title: data => data.text }),
   ],
 }]);

@@ -15,3 +15,4 @@ export const subagentPoolCard = { width: 420, height: 420, minWidth: 320, minHei
 export const scheduleCard = { width: 320, height: 380, minWidth: 280, minHeight: 340 } satisfies CardAppearance;
 export const todoListCard = { width: 460, height: 460, minWidth: 360, minHeight: 280 } satisfies CardAppearance;
 export const roomCard = { width: 420, height: 500, minWidth: 320, minHeight: 300 } satisfies CardAppearance;
+export const sessionManagerCard = { width: 340, height: 280, minWidth: 280, minHeight: 200 } satisfies CardAppearance;
