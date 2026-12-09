@@ -1,28 +1,25 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit plus per-hunk diff actions, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly, collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
 
-## 1. Direct tool projection and reduced discovery indirection (P0)
+## 1. Direct tool projection (P0)
 
 All resource tools (including `Directory` read/grep/edit/exec and `Terminal`) currently execute through the static meta-tools `resource_list`, `resource_inspect`, `resource_call`, and `resource_call_text`. While this keeps top-level declarations stable, it adds cold-start discovery turns and nests arguments under generic `target` and `args` schemas that weaken provider-native strict schema constraints and diverge from flat tool-calling post-training distributions.
 
-- Explore a direct tool projection mode that preserves link-based visibility while projecting high-frequency linked tools (such as primary `Directory` operations) as flat protocol tools with strict parameter schemas, keeping `resource_call` and `resource_script` for dynamic/long-tail resources and multi-step orchestration.
-- Alternatively or in parallel, inline concise summaries and common tool signatures for linked resources in the request context to avoid spending initial turns on `resource_list` and `resource_inspect`.
+- Tracked in [todo-2026-11-20-model-tool-call-projection.md](todo-2026-11-20-model-tool-call-projection.md): project eligible linked resource tools as flat protocol tools with strict parameter schemas while preserving link-based visibility and keeping `resource_call` / `resource_script` for dynamic/long-tail resources and multi-step orchestration. Request-context inlining is superseded by that projection approach.
 
-## 2. Policy granularity, execution approvals, and optional sandboxing (P0)
+## 2. Execution approvals and optional sandboxing (P0)
 
-`AgentRole` access control currently filters only by resource kind (`resources` / `excludeResources`), so built-in read-only roles (`explorer`, `reviewer`, `researcher`, `advisor`) rely solely on system prompt instructions to avoid mutating linked directories. In addition, Asterism currently has no execution confirmation gate or shell sandboxing option, which increases risk once coding commands, interactive browser sessions, external chat bridges, and desktop automation are used daily.
+Tool `effect` (`read` vs `write`) role enforcement and plugin-extensible execution modes are tracked in [todo-2026-12-09-orchestrator-mode-extensibility.md](todo-2026-12-09-orchestrator-mode-extensibility.md). Remaining execution-safety items as coding commands, interactive browser sessions, external chat bridges, and desktop automation see daily use:
 
-- Extend `AgentRole` resource policy to filter by resource kind combined with tool `effect` (`read` vs `write`) or tool name, enforcing true read-only roles; higher-level execution modes (previously framed as a first-class Plan / Build toggle) are now tracked as plugin-extensible Orchestrator modes in [todo-2026-12-09-orchestrator-mode-extensibility.md](todo-2026-12-09-orchestrator-mode-extensibility.md).
 - Add lightweight opt-in execution approval modes (`auto`, `confirm high-risk`, `read-only`) for shell execution, browser/desktop side effects, and external chat bridge triggers, reusing inline interactive confirmation.
 - Support optional OS-level sandboxing (for example, macOS Seatbelt, Linux bubblewrap, or containers) as configurable shell profiles rather than mandatory host restrictions.
 
-## 3. Coding workflow: checkpoints, Git review, worktrees, and LSP (P0–P1)
+## 3. Coding workflow: checkpoints, worktrees, and LSP (P0–P1)
 
-Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Move`/`Copy`, Directory Git staging/unstaging/discard/commit with per-hunk diff actions, editor/file-tree "Copy as reference" (with Composer paste-to-chip), and turn change summaries. Remaining work for the primary coding workbench:
+Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Move`/`Copy`, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, editor/file-tree "Copy as reference" (with Composer paste-to-chip), and turn change summaries. `apply_patch` overlaps with built-in `read`/`edit` and intentionally remains an optional companion plugin in `asterism-plugins` rather than a built-in tool. Remaining work for the primary coding workbench:
 
 - **Turn-level file checkpoints (P0)**: add opt-in `Directory` state snapshots (using an isolated shadow Git index or content-addressed storage without touching the user's `.git` history) so rewinding or branching the session history tree can optionally restore disk state with an automatic safety backup of current changes.
-- **Built-in `apply_patch` availability (P0)**: evaluate bundling `apply_patch` (currently in `asterism-plugins`) or enabling one-click installation for coding sessions.
 - **LSP code intelligence (P1)**: integrate Language Server Protocol support to expose real-time diagnostics, go-to-definition, find-references, hover types, and workspace symbols to both models and the code editor.
 - **Git Worktree UI conveniences (P1)**: the multi-agent and parallel-`Subagent Pool` worktree isolation workflow is now delivered as the built-in `git-worktree` skill contributed by `packages/builtin`, and `Directory` now displays current branch and linked-worktree status (and exposes `git` identity in `Directory.inspect`); remaining optional host/UI work covers a Home quick-assembly worktree option and explicit GUI listing/cleanup.
 
@@ -39,9 +36,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 ## 6. Daily-driver personal agent capabilities (P1–P2)
 
 - **Cross-session memory and global search (P1)**: add a persistent, Agent-writable/searchable memory or knowledge-base resource alongside global full-text search across sessions and branches.
-- **OS integration and schedule wake-up (P1)**:
-  - Pair with `plans/todo-2026-11-30-quick-window.md` for global shortcut invocation, selection/clipboard capture, and voice input (STT).
-  - Allow `Timer` and `Alarm` resources to optionally wake sleeping sessions so recurring personal automations do not silently stop unless `keep-awake` is manually enabled.
+- **OS integration (P1)**: pair with `plans/todo-2026-11-30-quick-window.md` for global shortcut invocation, selection/clipboard capture, and voice input (STT). Sleeping sessions intentionally pause `Timer` and `Alarm` resources so unattended sessions do not keep waking up; ongoing schedules opt in via `keep-awake`.
 - **Rich document processing (P2)**: provide built-in or official plugin support for paginated PDF reading, Office formats (docx, xlsx, pptx), and audio transcription.
 
 ## 7. Model protocols and plugin distribution (P2)

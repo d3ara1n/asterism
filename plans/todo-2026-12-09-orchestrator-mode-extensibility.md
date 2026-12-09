@@ -28,7 +28,7 @@ An Orchestrator plugin built on `builtin` extension points can evaluate and choo
 
 ## Prerequisites
 
-- [ ] **Tool `effect` and tool-name policy filtering** ([todo-2026-12-08-daily-and-coding-agent-gaps.md](todo-2026-12-08-daily-and-coding-agent-gaps.md#2-policy-granularity-execution-approvals-and-optional-sandboxing-p0)): enforce true read-only planning phases (`effect: read`) independently of prompt instructions.
+- [ ] **Tool `effect` and tool-name policy filtering**: extend `AgentRole` / execution policy beyond resource `kind` to filter by tool `effect` (`read` vs `write`) or tool name, enforcing true read-only roles (`explorer`, `reviewer`, `researcher`, `advisor`) and read-only planning phases independently of prompt instructions.
 
 ## Proposed extension surface in `@asterism-app/builtin` / `@asterism-app/builtin-api`
 
