@@ -206,6 +206,14 @@ export function boardItemLocation(id: string): string {
   return `items/${id}`;
 }
 
+/** Parse a Board reference location (`items/<id>` or a bare single-segment `<id>`) into its task ID. */
+export function parseBoardItemLocation(location: string): string | null {
+  const trimmed = location.trim();
+  if (!trimmed) return null;
+  const id = trimmed.startsWith("items/") ? trimmed.slice("items/".length) : trimmed;
+  return id.length > 0 && !id.includes("/") ? id : null;
+}
+
 export function actorEquals(a: BoardActor | null, b: BoardActor | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;

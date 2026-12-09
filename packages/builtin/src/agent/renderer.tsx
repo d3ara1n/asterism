@@ -19,11 +19,26 @@ import { peekToolRenderer } from "./peek/view";
 import { sendToolRenderer } from "./send/view";
 import { waitToolRenderer } from "./wait/view";
 import { SkillReferences } from "../skills/references";
+import { clearResourceJump, requestResourceJump } from "../shared/resource-jump";
+import { parseAgentTurnLocation } from "./reference";
 
 import { agentCard as appearance } from "../shared/card-appearance.ts";
 
 export default {
-  resources: [{ kind: Agent.kind, label: commonMessages.kindAgent, icon: <Bot className="size-4" />, card: appearance }],
+  resources: [{
+    kind: Agent.kind,
+    label: commonMessages.kindAgent,
+    icon: <Bot className="size-4" />,
+    card: appearance,
+    async open(location, { resource, locate, focus }) {
+      const turnId = parseAgentTurnLocation(location);
+      if (!turnId) return false;
+      const token = requestResourceJump(resource, turnId);
+      const ok = await locate({ focus });
+      if (!ok) clearResourceJump(resource, token);
+      return ok;
+    },
+  }],
   cards: [cardRenderer(AgentView, {
     ...appearance,
     Body: AgentBody,

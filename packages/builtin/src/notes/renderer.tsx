@@ -8,17 +8,28 @@ import { textMessages } from "../messages/text";
 import { filesystemMessages } from "../messages/filesystem";
 import { prepareCodeView } from "@asterism-app/ui/code-view";
 import { textReadViews, textWriteViews, textEditViews, textReplaceViews } from "../text-view";
-import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace } from "./contract";
+import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText } from "./contract";
 import { noteGrepViews } from "./search-view";
 import { NoteInput } from "./creation";
 import { NoteActions } from "./NoteActions";
+import { openNoteEditor } from "./open-note";
 import { SkillReferences } from "../skills/references";
 
 import { noteCard as appearance } from "../shared/card-appearance.ts";
 
 export default {
   prepare: prepareCodeView,
-  resources: [{ kind: Note.kind, label: commonMessages.kindNote, icon: <FileText className="size-4" />, card: appearance }],
+  resources: [{
+    kind: Note.kind,
+    label: commonMessages.kindNote,
+    icon: <FileText className="size-4" />,
+    card: appearance,
+    async open(location, { resource, calls, island, origin, fragment, focus }) {
+      if (location !== "") return false;
+      const title = await calls.invoke(ReadNoteText, {}, { object: resource }).then(result => result.title, () => undefined);
+      return openNoteEditor(resource, island, { title, origin, fragment, focus });
+    },
+  }],
   cards: [cardRenderer(NoteView, {
     ...appearance,
     Header: ({ data }) => <CardHeader actions={<NoteActions data={data} />} />,

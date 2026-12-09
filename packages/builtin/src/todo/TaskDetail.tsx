@@ -1,9 +1,11 @@
+import type { z } from "zod";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, FilePenLine, NotebookPen, Pencil, Trash2, Undo2, UserRoundCheck } from "lucide-react";
-import { CardHeader, IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererObject } from "@asterism-app/sdk/renderer";
-import type { UiText } from "@asterism-app/sdk/contracts";
+import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland } from "@asterism-app/sdk/renderer";
+import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { Markdown } from "@asterism-app/ui/markdown";
+import { ResourceSource } from "@asterism-app/ui/reference-chip";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
@@ -12,20 +14,21 @@ import { Separator } from "@asterism-app/ui/ui/separator";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { todoMessages as messages } from "../messages/todo";
+import { subscribeResourceChange } from "../shared/resource-sync";
 import { SkillReferences } from "../skills/references";
-import { MutateTodo, ReadTodoItem } from "./contract";
+import { InvokeTodoMutation, MutateTodo, ReadTodoItem } from "./contract";
 import type { Todo } from "./model";
 import { ConfirmButton, TodoError, actorName, formatMoment, isNotFound, todoFailure, todoTones, useTodoMutation } from "./ui";
 
 const EditorIsland = lazy(() => import("../editor/EditorIsland").then(module => ({ default: module.EditorIsland })));
 
 /** The current task, refreshed on list changes while the previous value stays on screen. */
-function useTodo(id: string, latest: number) {
-  const calls = useRendererCalls(), object = useRendererObject();
+function useTodo(resource: ResourceRef, id: string, latest: number) {
+  const calls = useRendererCalls();
   const [state, setState] = useState<{ id: string; todo: Todo | null; gone: boolean; error: UiText | null }>({ id, todo: null, gone: false, error: null });
   useEffect(() => {
     const controller = new AbortController();
-    void calls.invoke(ReadTodoItem, { id }, { object: object.ref, signal: controller.signal }).then(todo => {
+    void calls.invoke(ReadTodoItem, { id }, { object: resource, signal: controller.signal }).then(todo => {
       if (!controller.signal.aborted) setState({ id, todo, gone: false, error: null });
     }, failure => {
       if (controller.signal.aborted) return;
@@ -33,15 +36,15 @@ function useTodo(id: string, latest: number) {
         : { id, todo: current.id === id ? current.todo : null, gone: false, error: todoFailure(failure) });
     });
     return () => controller.abort();
-  }, [calls, object.ref, id, latest]);
+  }, [calls, resource, id, latest]);
   return state.id === id ? state : { id, todo: null, gone: false, error: null };
 }
 
 /** Completion note composer that replaces the action bar; Cmd/Ctrl+Enter completes the task and Escape returns to the actions. */
-function CompletionComposer({ todo, onDone }: { todo: Todo; onDone(): void }) {
+function CompletionComposer({ todo, resource, onSuccess, onDone }: { todo: Todo; resource?: ResourceRef; onSuccess?: () => void; onDone(): void }) {
   const i18n = useI18n();
   const [note, setNote] = useState("");
-  const { run, pending, error } = useTodoMutation();
+  const { run, pending, error } = useTodoMutation(undefined, { resource, onSuccess });
   const submit = async () => {
     if (await run({ action: "complete", id: todo.id, ...(note.trim() ? { note } : {}) })) onDone();
   };
@@ -68,9 +71,9 @@ function CompletionComposer({ todo, onDone }: { todo: Todo; onDone(): void }) {
   </form>;
 }
 
-function ActionBar({ todo, onComplete }: { todo: Todo; onComplete(): void }) {
+function ActionBar({ todo, resource, onSuccess, onComplete }: { todo: Todo; resource?: ResourceRef; onSuccess?: () => void; onComplete(): void }) {
   const i18n = useI18n();
-  const { run, pending, error } = useTodoMutation();
+  const { run, pending, error } = useTodoMutation(undefined, { resource, onSuccess });
   const act = (action: "claim" | "release" | "reopen") => { void run({ action, id: todo.id }); };
   return <div className="flex flex-col gap-2 border-t p-2">
     <TodoError error={error} />
@@ -84,84 +87,116 @@ function ActionBar({ todo, onComplete }: { todo: Todo; onComplete(): void }) {
   </div>;
 }
 
-export function TaskDetail({ id, latest, focus, back }: { id: string; latest: number; focus: boolean; back(): void }) {
-  const i18n = useI18n(), object = useRendererObject(), island = useRendererIsland();
-  const { todo, gone, error } = useTodo(id, latest);
+export function TaskDetail({ id, latest, focus, back, resource: providedResource, onMutated }: {
+  id: string; latest: number; focus: boolean; back(): void; resource?: ResourceRef; onMutated?: () => void;
+}) {
+  const i18n = useI18n(), object = useOptionalRendererObject(), calls = useRendererCalls(), island = useRendererIsland();
+  const resource = providedResource ?? object?.ref;
+  if (!resource) throw new Error("Todo TaskDetail requires a mounted object or resource reference.");
+  const isIsland = !object && providedResource !== undefined;
+  const { todo, gone, error } = useTodo(resource, id, latest);
   const [completing, setCompleting] = useState(false), [confirming, setConfirming] = useState(false);
   const [opening, setOpening] = useState<"content" | "completion" | null>(null), [openError, setOpenError] = useState<UiText | null>(null);
-  const removal = useTodoMutation();
+  const removal = useTodoMutation(undefined, { resource: providedResource, onSuccess: onMutated });
   /** The description and the completion note open in the same Markdown editor island, each saving through its own mutation. */
   const openEditor = async (origin: HTMLElement, field: "content" | "completion") => {
     if (!todo || opening) return;
     setOpening(field); setOpenError(null);
     const title = field === "content" ? todo.title : `${todo.title} · ${i18n.text(messages.completionNoteTitle)}`;
     try {
-      await island.open({ key: `todo-${field}:${object.ref.sessionId}:${object.ref.id}:${todo.id}`, label: title, size: "content", origin,
+      await island.open({ key: `todo-${field}:${resource.sessionId}:${resource.id}:${todo.id}`, label: title, size: "content", origin,
         render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
           <EditorIsland title={title} filename={field === "content" ? "task.md" : "completion.md"}
             text={field === "content" ? todo.content : todo.completion?.note ?? ""} onSave={async text => {
-              const receipt = await object.invoke(MutateTodo, field === "content" ? { action: "write", id: todo.id, content: text }
-                : { action: "complete", id: todo.id, ...(text.trim() ? { note: text } : {}) });
-              if (!receipt.ok) throw receipt.error;
+              const input: z.input<typeof MutateTodo.schema> = field === "content"
+                ? { action: "write", id: todo.id, content: text }
+                : { action: "complete", id: todo.id, ...(text.trim() ? { note: text } : {}) };
+              if (object) {
+                const receipt = await object.invoke(MutateTodo, input);
+                if (!receipt.ok) throw receipt.error;
+              } else {
+                await calls.invoke(InvokeTodoMutation, input, { object: resource });
+              }
+              onMutated?.();
             }} />
         </Suspense> });
     } catch (failure) { setOpenError(todoFailure(failure)); }
     finally { setOpening(null); }
   };
   const edit = (origin: HTMLElement) => openEditor(origin, "content");
-  return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
-      <CardHeader page={{ title: todo?.title ?? "", backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
-        status={todo && !gone ? { tone: todoTones[todo.status], label: i18n.text(messages[todo.status]), still: true } : undefined}
-        actions={todo && !gone && <>
-          <IconButton label={i18n.text(messages.editContent)} disabled={!!opening}
-            onClick={event => { void edit(event.currentTarget); }}>{opening === "content" ? <Spinner /> : <Pencil />}</IconButton>
-          {todo.status === "done" && <IconButton label={i18n.text(messages.editCompletion)} disabled={!!opening}
-            onClick={event => { void openEditor(event.currentTarget, "completion"); }}>{opening === "completion" ? <Spinner /> : <NotebookPen />}</IconButton>}
-          <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={confirming}
-            onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>
-            <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
-            <TodoError error={removal.error} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" disabled={removal.pending} onClick={() => setConfirming(false)}>{i18n.text(commonMessages.cancel)}</Button>
-              <Button size="sm" variant="destructive" disabled={removal.pending} aria-busy={removal.pending} onClick={async () => {
-                if (await removal.run({ action: "delete", id: todo.id })) { setConfirming(false); back(); }
-              }}>{removal.pending && <Spinner />}{i18n.text(messages.deleteTask)}</Button>
+  const actions = todo && !gone && <>
+    <IconButton label={i18n.text(messages.editContent)} disabled={!!opening}
+      onClick={event => { void edit(event.currentTarget); }}>{opening === "content" ? <Spinner /> : <Pencil />}</IconButton>
+    {todo.status === "done" && <IconButton label={i18n.text(messages.editCompletion)} disabled={!!opening}
+      onClick={event => { void openEditor(event.currentTarget, "completion"); }}>{opening === "completion" ? <Spinner /> : <NotebookPen />}</IconButton>}
+    <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={confirming}
+      onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>
+      <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
+      <TodoError error={removal.error} />
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" disabled={removal.pending} onClick={() => setConfirming(false)}>{i18n.text(commonMessages.cancel)}</Button>
+        <Button size="sm" variant="destructive" disabled={removal.pending} aria-busy={removal.pending} onClick={async () => {
+          if (await removal.run({ action: "delete", id: todo.id })) { setConfirming(false); back(); }
+        }}>{removal.pending && <Spinner />}{i18n.text(messages.deleteTask)}</Button>
+      </div>
+    </ConfirmButton>
+  </>;
+
+  const content = <>
+    <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-3 p-3">
+      {gone ? <div className="flex flex-col items-center gap-3 py-6 text-center">
+        <p className="type-caption">{i18n.text(messages.taskGone)}</p>
+        {!isIsland && <Button size="sm" variant="outline" onClick={back}><ArrowLeft />{i18n.text(messages.back)}</Button>}
+      </div>
+        : !todo ? !error && <div className="flex justify-center py-6"><Spinner className="text-muted-foreground" /></div>
+          : <>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h3 className="type-section select-text break-words">{todo.title}</h3>
+              <p className="type-caption">{[
+                todo.assignee && i18n.formatMessage(messages.assignedTo, { actor: actorName(i18n, todo.assignee) }),
+                i18n.formatMessage(messages.createdBy, { actor: actorName(i18n, todo.createdBy) }),
+                formatMoment(i18n, todo.createdAt),
+              ].filter(Boolean).join(" · ")}</p>
             </div>
-          </ConfirmButton>
-        </>} />
-
-      <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-3 p-3">
-        {gone ? <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <p className="type-caption">{i18n.text(messages.taskGone)}</p>
-          <Button size="sm" variant="outline" onClick={back}><ArrowLeft />{i18n.text(messages.back)}</Button>
-        </div>
-          : !todo ? !error && <div className="flex justify-center py-6"><Spinner className="text-muted-foreground" /></div>
-            : <>
-              <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="type-section select-text break-words">{todo.title}</h3>
-                <p className="type-caption">{[
-                  todo.assignee && i18n.formatMessage(messages.assignedTo, { actor: actorName(i18n, todo.assignee) }),
-                  i18n.formatMessage(messages.createdBy, { actor: actorName(i18n, todo.createdBy) }),
-                  formatMoment(i18n, todo.createdAt),
-                ].filter(Boolean).join(" · ")}</p>
-              </div>
-              {todo.content.trim()
-                ? <div className="select-text"><SkillReferences><Markdown>{todo.content}</Markdown></SkillReferences></div>
-                : <Button size="sm" variant="ghost" className="self-start text-muted-foreground" disabled={!!opening}
-                  onClick={event => { void edit(event.currentTarget); }}><FilePenLine />{i18n.text(messages.noContent)}</Button>}
-              {todo.completion && <>
-                <Separator />
-                <section className="flex flex-col gap-1.5">
-                  <p className="type-label">{i18n.formatMessage(messages.completedBy, { actor: actorName(i18n, todo.completion.completedBy) })} · {formatMoment(i18n, todo.completion.completedAt)}</p>
-                  {todo.completion.note !== null && <div className="select-text"><SkillReferences><Markdown>{todo.completion.note}</Markdown></SkillReferences></div>}
-                </section>
-              </>}
+            {todo.content.trim()
+              ? <div className="select-text"><SkillReferences><Markdown>{todo.content}</Markdown></SkillReferences></div>
+              : <Button size="sm" variant="ghost" className="self-start text-muted-foreground" disabled={!!opening}
+                onClick={event => { void edit(event.currentTarget); }}><FilePenLine />{i18n.text(messages.noContent)}</Button>}
+            {todo.completion && <>
+              <Separator />
+              <section className="flex flex-col gap-1.5">
+                <p className="type-label">{i18n.formatMessage(messages.completedBy, { actor: actorName(i18n, todo.completion.completedBy) })} · {formatMoment(i18n, todo.completion.completedAt)}</p>
+                {todo.completion.note !== null && <div className="select-text"><SkillReferences><Markdown>{todo.completion.note}</Markdown></SkillReferences></div>}
+              </section>
             </>}
-        <TodoError error={error ?? openError} />
-      </ScrollArea>
+          </>}
+      <TodoError error={error ?? openError} />
+    </ScrollArea>
 
-      {todo && !gone && (completing
-        ? <CompletionComposer todo={todo} onDone={() => setCompleting(false)} />
-        : <ActionBar todo={todo} onComplete={() => setCompleting(true)} />)}
-    </div>;
+    {todo && !gone && (completing
+      ? <CompletionComposer todo={todo} resource={providedResource} onSuccess={onMutated} onDone={() => setCompleting(false)} />
+      : <ActionBar todo={todo} resource={providedResource} onSuccess={onMutated} onComplete={() => setCompleting(true)} />)}
+  </>;
+
+  if (isIsland) {
+    return <IslandPanel title={todo?.title ?? id} source={<ResourceSource resource={resource} />} action={actions} layout="fill">
+      {content}
+    </IslandPanel>;
+  }
+
+  return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+    <CardHeader page={{ title: todo?.title ?? "", backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
+      status={todo && !gone ? { tone: todoTones[todo.status], label: i18n.text(messages[todo.status]), still: true } : undefined}
+      actions={actions} />
+    {content}
+  </div>;
+}
+
+export function TodoTaskIsland({ resource, id }: { resource: ResourceRef; id: string }) {
+  const island = useRendererIsland();
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => { setVersion(value => value + 1); }, []);
+  useEffect(() => subscribeResourceChange(resource, refresh), [resource.sessionId, resource.id, refresh]);
+  return <TaskDetail id={id} latest={version} focus={false} resource={resource} onMutated={refresh}
+    back={() => { void island.close(); }} />;
 }

@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { Bell, BellOff, CornerUpLeft, Hash, List, MessageSquare, RefreshCw, Send, Settings, X } from "lucide-react";
+import { Bell, BellOff, CornerUpLeft, Hash, Link2, List, MessageSquare, RefreshCw, Send, Settings, X } from "lucide-react";
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererCalls, useRendererObject, useRendererSettings,
   type CreationInputProps, type I18n, type RendererModule, type RendererReceipt } from "@asterism-app/sdk/renderer";
-import { messagingText, type MessagingConversation, type MessagingConnectionInfo, type MessagingMessage } from "@asterism-app/sdk/contracts";
+import { messagingText, referenceMarkdown, resourceUrl, type MessagingConversation, type MessagingConnectionInfo, type MessagingMessage } from "@asterism-app/sdk/contracts";
 import { MessageAttachments } from "../shared/attachments";
 import { Message, MessageContent, MessageHeader } from "@asterism-app/ui/ui/message";
 import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
@@ -29,10 +29,13 @@ import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { ChoiceField, TextField } from "@asterism-app/ui/configuration-forms";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
+import { clearResourceJump, requestResourceJump, usePendingResourceJump } from "../shared/resource-jump";
 import { conversationsCard, chatCard } from "../shared/card-appearance";
+import { editorMessages } from "../messages/editor";
 import { messagingMessages as messages } from "../messages/messaging";
 import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema, ConversationsView, ChatView,
   BrowseConversations, ReadChat, SendChat, ChatMessageSent, ConfigureSubscription, SubscriptionChanged,
+  chatMessageLocation, parseChatMessageLocation,
   type SubscriptionTarget, type ViewConnection, type ChatMessage } from "./contract";
 import { subscriptionKey } from "./subscriptions";
 import { chatEntries, chatEntryKey, chatReadingAnchorIndex } from "./timeline";
@@ -233,23 +236,32 @@ const entrance = { duration: 0.22, ease: [0.23, 1, 0.32, 1] } as const;
 
 function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
   const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n(), operations = useOperations(), reducedMotion = useReducedMotion();
-  const [items, setItems] = useState<ChatMessage[] | null>(null), [loadError, setLoadError] = useState<string | null>(null);
+  const [items, setItems] = useState<ChatMessage[] | null>(null), [truncated, setTruncated] = useState(false), [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState(""), [replyTo, setReplyTo] = useState<MessagingMessage | null>(null);
   // Each successful send asks the timeline to return to the newest message, which it then follows as the reload arrives.
   const [follow, setFollow] = useState(0);
+  const [externalJump, setExternalJump] = useState<{ id: string; token: number } | null>(null);
+  const jumpToken = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
   const status = data.connection?.status ?? "unavailable";
   const usable = !!data.connection?.enabled && status !== "unavailable";
   // Reload on mount, on each observed event for this conversation, and when the connection becomes usable.
   useEffect(() => {
     setLoadError(null);
-    if (!usable) { setItems(null); setReplyTo(null); return; }
+    if (!usable) { setItems(null); setTruncated(false); setReplyTo(null); return; }
     const controller = new AbortController();
     calls.invoke(ReadChat, null, { object: object.ref, signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setItems(result.messages);
+      if (!controller.signal.aborted) { setItems(result.messages); setTruncated(result.truncated); }
     }, error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : i18n.text(messages.failed)); });
     return () => controller.abort();
   }, [calls, object.ref.id, data.connectionId, data.latest, status === "connected", usable]);
+  usePendingResourceJump(object.ref, !usable || items !== null || loadError !== null, id => {
+    if (!usable || items === null) {
+      toast.info(i18n.text(messages.jumpNotFound));
+      return;
+    }
+    setExternalJump({ id, token: ++jumpToken.current });
+  });
   const nameOf = (message: MessagingMessage) => message.sender.role === "self" ? i18n.text(messages.you) : message.sender.name;
   // Sending keeps the composer in place: the draft is read-only and repeated submits are ignored, without dimming the card.
   const sending = operations.pending("send");
@@ -265,7 +277,7 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
   return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
     <div className="relative min-h-0 flex-1">
       {items ? <MessageScrollerProvider autoScroll defaultScrollPosition="end" scrollEdgeThreshold={liveEdgeThreshold}>
-        <ChatTimeline items={items} follow={follow} usable={usable} nameOf={nameOf} onReply={reply} />
+        <ChatTimeline items={items} truncated={truncated} externalJump={externalJump} follow={follow} usable={usable} nameOf={nameOf} onReply={reply} />
       </MessageScrollerProvider>
         : usable && !loadError && <div className="flex h-full items-center justify-center"><Spinner aria-hidden="true" /></div>}
     </div>
@@ -303,9 +315,9 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
 }
 
 /** Mounted with loaded messages; only visible rows, focus, the jump target, and the last message stay mounted. */
-function ChatTimeline({ items, follow, usable, nameOf, onReply }: {
-  items: readonly ChatMessage[]; follow: number; usable: boolean;
-  nameOf(message: MessagingMessage): string; onReply(message: MessagingMessage): void;
+function ChatTimeline({ items, truncated, externalJump, follow, usable, nameOf, onReply }: {
+  items: readonly ChatMessage[]; truncated: boolean; externalJump: { id: string; token: number } | null;
+  follow: number; usable: boolean; nameOf(message: MessagingMessage): string; onReply(message: MessagingMessage): void;
 }) {
   const i18n = useI18n(), { scrollToEnd, scrollToMessage } = useMessageScroller(), reducedMotion = useReducedMotion();
   const viewport = useRef<HTMLDivElement>(null), virtual = useRef<VirtualizerHandle>(null);
@@ -370,6 +382,21 @@ function ChatTimeline({ items, follow, usable, nameOf, onReply }: {
   }, [jumpTarget, reducedMotion]);
   const jump = (id: string) => { if (byId.has(id)) setJumpTarget({ id, follow }); };
   const clearJump = () => setJumpTarget(null);
+  const handledExternal = useRef(0);
+  useEffect(() => {
+    if (!externalJump || externalJump.token === handledExternal.current) return;
+    handledExternal.current = externalJump.token;
+    if (byId.has(externalJump.id)) {
+      setJumpTarget({ id: externalJump.id, follow });
+      return;
+    }
+    if (truncated) {
+      if (entries.length > 0) virtual.current?.scrollToIndex(0, { align: "start", smooth: !reducedMotion });
+      toast.info(i18n.text(messages.jumpTruncated));
+    } else {
+      toast.info(i18n.text(messages.jumpNotFound));
+    }
+  }, [externalJump, byId, follow, truncated, entries.length, reducedMotion, i18n]);
   return <MessageScroller className="absolute inset-0"
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
     <VirtualMessageList ref={virtual} viewportRef={viewport} data={entries}
@@ -428,6 +455,15 @@ function ChatRow({ message, first, fresh, usable, quoted, nameOf, onReply, onJum
             <TooltipHint content={i18n.formatDate(sentAt, { dateStyle: "full", timeStyle: "medium" })}><time dateTime={message.sentAt}
               className="type-caption px-0.5 tabular-nums">{i18n.formatDate(sentAt, { hour: "2-digit", minute: "2-digit" })}</time></TooltipHint>
             {usable && <IconButton size="icon-xs" label={i18n.text(messages.reply)} onClick={() => onReply(message)}><CornerUpLeft /></IconButton>}
+            <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} onClick={() => {
+              const snippet = messagingText(message).replace(/\s+/gu, " ").trim();
+              const label = snippet ? `${nameOf(message)}: ${snippet.length > 36 ? `${snippet.slice(0, 36)}…` : snippet}` : nameOf(message);
+              const markdown = referenceMarkdown(label, resourceUrl(object.ref.id, chatMessageLocation(message.id)));
+              void navigator.clipboard.writeText(markdown).then(
+                () => { toast.success(i18n.text(editorMessages.referenceCopied)); },
+                () => { toast.error(i18n.text(editorMessages.referenceCopyFailed)); },
+              );
+            }}><Link2 /></IconButton>
           </div>
         </div>
       </MessageContent>
@@ -515,7 +551,17 @@ function ChatInput({ initialInput, busy, resolve, cancel }: CreationInputProps<z
 export default {
   resources: [
     { kind: Conversations.kind, label: messages.conversations, icon: <List className="size-4" />, card: conversationsCard },
-    { kind: Chat.kind, label: messages.chat, icon: <MessageSquare className="size-4" />, card: chatCard },
+    {
+      kind: Chat.kind, label: messages.chat, icon: <MessageSquare className="size-4" />, card: chatCard,
+      async open(location, { resource, locate, focus }) {
+        const messageId = parseChatMessageLocation(location);
+        if (!messageId) return false;
+        const token = requestResourceJump(resource, messageId);
+        const ok = await locate({ focus });
+        if (!ok) clearResourceJump(resource, token);
+        return ok;
+      },
+    },
   ],
   cards: [
     cardRenderer(ConversationsView, { ...conversationsCard, Body: ConversationsCard }),

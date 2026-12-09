@@ -1,8 +1,8 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
-import { useI18n, useRendererObject, type I18n } from "@asterism-app/sdk/renderer";
-import type { UiText } from "@asterism-app/sdk/contracts";
+import { useI18n, useOptionalRendererObject, useRendererCalls, type I18n } from "@asterism-app/sdk/renderer";
+import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { cn } from "@asterism-app/ui/utils";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/pop
 import { StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { todoMessages as messages } from "../messages/todo";
-import { MutateTodo } from "./contract";
+import { InvokeTodoMutation, MutateTodo } from "./contract";
 import type { Actor, Todo } from "./model";
 
 export function todoFailure(error: unknown): UiText {
@@ -42,8 +42,9 @@ export function TodoStatusIcon({ status, tooltip = true }: { status: Todo["statu
 }
 
 /** Each mounted entry gates only its own submission. */
-export function useTodoMutation(onError?: (error: UiText) => void) {
-  const object = useRendererObject();
+export function useTodoMutation(onError?: (error: UiText) => void, options?: { resource?: ResourceRef; onSuccess?: () => void }) {
+  const object = useOptionalRendererObject();
+  const calls = useRendererCalls();
   const gate = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<UiText | null>(null);
@@ -52,8 +53,15 @@ export function useTodoMutation(onError?: (error: UiText) => void) {
     if (gate.current) return false;
     gate.current = true; setPending(true); setError(null);
     try {
-      const result = await object.invoke(MutateTodo, input);
-      if (!result.ok) { fail(todoFailure(result.error)); return false; }
+      if (object) {
+        const result = await object.invoke(MutateTodo, input);
+        if (!result.ok) { fail(todoFailure(result.error)); return false; }
+      } else if (options?.resource) {
+        await calls.invoke(InvokeTodoMutation, input, { object: options.resource });
+      } else {
+        throw new Error("Todo mutation requires a mounted object or resource reference.");
+      }
+      options?.onSuccess?.();
       return true;
     } catch (failure) { fail(todoFailure(failure)); return false; }
     finally { gate.current = false; setPending(false); }

@@ -1,23 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, useRendererCalls, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { CircleAlert, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@asterism-app/ui/ui/button";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { EditorIsland, type EditorIslandHandle } from "../editor/EditorIsland";
+import type { TextEditorLineRange, TextEditorNavigation } from "../editor/navigation";
 import { parseEditorText, serializeEditorText, type TextFormat } from "../editor/text-format";
 import { editorMessages as messages } from "../messages/editor";
-import { ReadNoteText } from "./contract";
+import { ReadNoteText, SaveNoteCall } from "./contract";
 import { hasLiveNoteObserver, reconcileExternalNote, subscribeNoteObserver } from "./editor-sync";
+import { formatNoteReference } from "./reference";
 
 const FALLBACK_SYNC_DEBOUNCE_MS = 150;
 
-export default function NoteEditor({ resource, title, text, save, subscribe }: {
+export default function NoteEditor({ resource, title, text, source, navigation, save, subscribe }: {
   resource: ResourceRef;
   title: string;
   text: string;
-  save(text: string): Promise<RendererReceipt>;
-  subscribe(listener: () => void): () => void;
+  source?: ReactNode;
+  navigation?: TextEditorNavigation;
+  save?(text: string): Promise<RendererReceipt>;
+  subscribe?(listener: () => void): () => void;
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
@@ -105,7 +110,7 @@ export default function NoteEditor({ resource, title, text, save, subscribe }: {
     };
 
     const unsubscribeObserver = subscribeNoteObserver(resource, sync);
-    const unsubscribeSession = subscribe(scheduleFallbackSync);
+    const unsubscribeSession = subscribe?.(scheduleFallbackSync);
     // Sync once on mount in case the note changed between opening and lazy mount.
     sync();
 
@@ -114,7 +119,7 @@ export default function NoteEditor({ resource, title, text, save, subscribe }: {
       clearTimer();
       controller?.abort();
       unsubscribeObserver();
-      unsubscribeSession();
+      unsubscribeSession?.();
     };
   }, [calls, resource, subscribe]);
 
@@ -155,11 +160,22 @@ export default function NoteEditor({ resource, title, text, save, subscribe }: {
       </div>
       : null;
 
+  const copyReference = (range: TextEditorLineRange) => {
+    const markdown = formatNoteReference(resource.id, currentTitle, range);
+    void navigator.clipboard.writeText(markdown).then(
+      () => { toast.success(i18n.text(messages.referenceCopied)); },
+      () => { toast.error(i18n.text(messages.referenceCopyFailed)); },
+    );
+  };
+
   return <EditorIsland
     ref={editorRef}
     title={currentTitle}
+    source={source}
     filename="note.md"
     text={initial.content}
+    navigation={navigation}
+    onCopyReference={copyReference}
     banner={banner}
     saveDisabled={unavailable}
     onChange={next => { bufferRef.current = next; }}
@@ -168,8 +184,12 @@ export default function NoteEditor({ resource, title, text, save, subscribe }: {
       const serialized = serializeEditorText(content, formatRef.current);
       pendingSaveRef.current = serialized;
       try {
-        const receipt = await save(serialized);
-        if (!receipt.ok) throw Object.assign(new Error(receipt.error.message), receipt.error);
+        if (save) {
+          const receipt = await save(serialized);
+          if (!receipt.ok) throw Object.assign(new Error(receipt.error.message), receipt.error);
+        } else {
+          await calls.invoke(SaveNoteCall, { text: serialized }, { object: resource });
+        }
         savedTextRef.current = serialized;
         externalBannerRef.current = null;
         dismissedExternalRef.current = null;

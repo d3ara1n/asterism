@@ -35,6 +35,11 @@ export const SaveNoteText = defineAction(Note, {
   id: builtin.name("note.editor.save"),
   schema: z.strictObject({ text: noteTextSchema }),
 });
+export const SaveNoteCall = defineCall(builtin.name("note.editor.save-text"), {
+  scope: "object",
+  input: z.strictObject({ text: noteTextSchema }),
+  output: z.null(),
+});
 const targetSchema = z.null().describe("Pass null to select this note's complete current text. Notes have no internal path. Content is limited to 100,000 UTF-16 code units; edits must keep the final text within that limit.");
 export const NoteRead = defineImplementation({
   ...builtin.data("note.read", textReadSchema),

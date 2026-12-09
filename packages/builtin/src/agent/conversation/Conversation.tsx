@@ -17,6 +17,7 @@ import { CardHeader, useI18n, useRendererCalls, useRendererObject, useRendererMo
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
+import { usePendingResourceJump } from "../../shared/resource-jump";
 
 import { useOutputFollow } from "./output-follow";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -89,6 +90,16 @@ export function Conversation({ feedback, compressions, activity = null, executio
   const navigation = useRef<ConversationNavigationHandle>(null);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
+
+  usePendingResourceJump(object.ref, read.status === "ready", id => {
+    if (navigation.current?.jumpToTurn(id)) return;
+    if (read.data?.earlier) {
+      scroll.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+      toast.info(i18n.text(conversationMessages.jumpEarlier));
+    } else {
+      toast.info(i18n.text(conversationMessages.jumpNotFound));
+    }
+  });
   // The share of the execution status row inside the viewport; the composer edge light takes over as it scrolls out.
   // It starts visible so a run starting at the end shows no edge light before the row is first measured.
   const statusVisible = useMotionValue(1);

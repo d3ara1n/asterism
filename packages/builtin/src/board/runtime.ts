@@ -10,7 +10,7 @@ import { agentServices, defineAgentCreation } from "@asterism-app/builtin-api/ru
 import { boardCard } from "../shared/card-appearance.ts";
 import {
   Board, BoardChanged, BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate, BoardView,
-  CreateBoard, ListBoardReferenceItems, MutateBoard, ReadBoardState, boardCreateSchema,
+  CreateBoard, InvokeBoardMutation, ListBoardReferenceItems, MutateBoard, ReadBoardState, boardCreateSchema,
   type BoardCardData, type BoardPreviewItem,
 } from "./contract.ts";
 import {
@@ -274,6 +274,10 @@ export default defineModule(plugin => {
         const folded = foldBoardState(snapshot, context.object.ref.id);
         return folded.state.tasks.map(task => ({ id: task.id, title: task.title, status: task.status }));
       }),
+      implementCall(InvokeBoardMutation, async (input, { object, signal }) => {
+        await plugin.session(object.ref.sessionId).invoke(MutateBoard, object.ref, input, { signal });
+        return null;
+      }),
     ],
     resources: [implementResource(Board, BoardView, {
       card: boardCard,
@@ -308,7 +312,7 @@ export default defineModule(plugin => {
           counts: computeCounts(folded.state.tasks),
           groupCount: folded.state.groups.length,
           exposedAgentCount: exposed.length,
-          description: "Timeline-backed project Board for structured goals, parallel groups, DAG task dependencies, and review/refine tracking. Notifications are strictly targeted to exposed owners, reviewers, and explicit [Name](agent:<name>) mentions; unassigned tasks never broadcast.",
+          description: "Timeline-backed project Board for structured goals, parallel groups, DAG task dependencies, and review/refine tracking. Notifications are strictly targeted to exposed owners, reviewers, and explicit [Name](agent:<name>) mentions; unassigned tasks never broadcast. Task reference URLs use location items/<task_id>.",
         };
       },
       actions: [

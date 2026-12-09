@@ -14,6 +14,19 @@ export const CreateSubagentPool = defineCreation(SubagentPool, {
   schema: createPoolSchema,
 });
 export const taskIdSchema = z.string().regex(/^sub-[1-9]\d*$/u).describe("A task ID returned by this pool.");
+export const taskIdInputSchema = z.string().regex(/^(?:tasks\/)?sub-[1-9]\d*$/u)
+  .describe("A task ID returned by this pool (for example \"sub-1\", or \"tasks/sub-1\" from a resource reference).");
+export const subagentTaskLocation = (id: string) => `tasks/${id}`;
+/** Parse a Subagent Pool reference location (`tasks/sub-<n>` or bare `sub-<n>`) into its task ID. */
+export function parseSubagentTaskLocation(location: string): string | null {
+  const trimmed = location.trim();
+  const id = trimmed.startsWith("tasks/") ? trimmed.slice("tasks/".length) : trimmed;
+  return taskIdSchema.safeParse(id).success ? id : null;
+}
+export function normalizeSubagentTaskId(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.startsWith("tasks/") ? trimmed.slice("tasks/".length) : trimmed;
+}
 export const modelOverrideSchema = z.strictObject({
   model: modelExpressionSchema.describe("Model as provider/model."),
   thinking: thinkingSchema.nullable().describe("Thinking level for this model. Null uses the provider default."),
@@ -80,7 +93,7 @@ export const PoolList = defineImplementation({
   effect: "read", execution: "parallel",
 });
 
-const taskTargetSchema = z.strictObject({ id: taskIdSchema }).describe('Select one task by ID.');
+const taskTargetSchema = z.strictObject({ id: taskIdInputSchema }).describe('Select one task by ID.');
 const empty = z.strictObject({}).describe("No operation parameters.");
 const define = <T extends ToolInput, A extends ToolInput, D extends Json>(
   name: string, description: string, guidelines: string[], target: z.ZodType<T>, args: z.ZodType<A>, result: z.ZodType<D>, effect: "read" | "write",
@@ -108,7 +121,7 @@ export const Wait = define("wait",
   [
     "Reports are returned by subagent_check after the wait.",
   ],
-  z.strictObject({ ids: z.array(taskIdSchema).min(1) }).describe('Select tasks to wait for by ID.'), empty,
+  z.strictObject({ ids: z.array(taskIdInputSchema).min(1) }).describe('Select tasks to wait for by ID.'), empty,
   z.strictObject({ tasks: z.array(waitEntrySchema) }).describe("Status, recent process steps, and usage for each selected task."), "read");
 export const Steer = define("steer",
   "Append instructions or background to a queued or running task. The task receives its whole input queue at the next request boundary and keeps its progress. Steering that arrives after the final response began is returned as undelivered with the result.",
@@ -131,6 +144,17 @@ export const CancelSubagent = defineCall(builtin.name("subagent.cancel"), {
 });
 export const SteerSubagent = defineCall(builtin.name("subagent.steer"), {
   scope: "object", input: z.strictObject({ id: taskIdSchema, message: z.string().min(1) }), output: z.null(),
+});
+export const ListSubagentReferenceItems = defineCall(builtin.name("subagent.reference-items"), {
+  scope: "object", input: z.strictObject({}), output: z.array(summarySchema),
+});
+export const processFrameSchema = z.strictObject({
+  task: snapshotSchema.nullable(),
+  queued: z.array(z.string()),
+  error: z.string().nullable(),
+});
+export const ReadSubagentTask = defineCall(builtin.name("subagent.task"), {
+  scope: "object", input: z.strictObject({ id: taskIdSchema }), output: processFrameSchema,
 });
 export type DelegateInput = z.infer<typeof delegateSchema>;
 export type ModelOverride = z.infer<typeof modelOverrideSchema>;

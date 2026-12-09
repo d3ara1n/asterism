@@ -153,6 +153,11 @@ export const MutateBoard = defineAction(Board, {
     z.strictObject({ action: z.literal("delete_task"), id: z.string().trim().min(1) }),
   ]),
 });
+export const InvokeBoardMutation = defineCall(builtin.name("board.mutate-call"), {
+  scope: "object",
+  input: MutateBoard.schema,
+  output: z.null(),
+});
 
 const notifiedAgentSchema = z.strictObject({
   title: z.string().min(1),

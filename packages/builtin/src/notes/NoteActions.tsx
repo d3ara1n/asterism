@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useEffect, useRef, useState } from "react";
+import { useI18n, useRendererCalls, useRendererIsland, useRendererObject } from "@asterism-app/sdk/renderer";
 import { Copy, FilePenLine } from "lucide-react";
 import { toast } from "sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -8,8 +8,7 @@ import { failureDisplay } from "@asterism-app/ui/error-display";
 import { textMessages } from "../messages/text";
 import { ReadNoteText, SaveNoteText } from "./contract";
 import { mountNoteObserver, noteSyncFingerprint, updateNoteObserver } from "./editor-sync";
-
-const NoteEditor = lazy(() => import("./NoteEditor"));
+import { openNoteEditor } from "./open-note";
 
 export function NoteActions({ data }: { data: { text: string | null } }) {
   const i18n = useI18n();
@@ -30,16 +29,12 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
     pending.current = true;
     setOpening(true);
     try {
-      const { title, text } = await calls.invoke(ReadNoteText, {}, { object: resource });
-      // Reopening the same note starts a fresh buffer after the island's close guards accept.
-      const editorKey = crypto.randomUUID();
-      await island.open({
-        key: `note:${resource.sessionId}:${resource.id}`, label: title, icon: <FilePenLine className="size-4" />, size: "content", origin,
-        render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
-          <NoteEditor key={editorKey} resource={resource} title={title} text={text}
-            save={next => object.invoke(SaveNoteText, { text: next })}
-            subscribe={object.session.subscribe} />
-        </Suspense>,
+      const { title } = await calls.invoke(ReadNoteText, {}, { object: resource });
+      await openNoteEditor(resource, island, {
+        title,
+        origin,
+        save: next => object.invoke(SaveNoteText, { text: next }),
+        subscribe: object.session.subscribe,
       });
     } catch (error) {
       console.error("Note editor could not be opened.", error);

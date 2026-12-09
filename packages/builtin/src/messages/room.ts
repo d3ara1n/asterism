@@ -24,6 +24,8 @@ export const roomMessages = pluginNamespace("asterism.builtin").messages("en", d
   cancelReply: { id: "room.cancelReply", defaultMessage: "Cancel reply" },
   failed: { id: "room.failed", defaultMessage: "Room action failed." },
   truncatedHint: { id: "room.truncatedHint", defaultMessage: "Showing the latest {count} messages." },
+  jumpTruncated: { id: "room.jump.truncated", defaultMessage: "Referenced message is earlier than the loaded messages." },
+  jumpNotFound: { id: "room.jump.notFound", defaultMessage: "Referenced message was not found." },
   listTool: { id: "room.tool.list", defaultMessage: "List room members" },
   readTool: { id: "room.tool.read", defaultMessage: "Read room messages" },
   sendTool: { id: "room.tool.send", defaultMessage: "Post to room" },

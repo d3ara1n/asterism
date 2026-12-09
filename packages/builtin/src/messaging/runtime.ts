@@ -7,7 +7,7 @@ import { Agent, AgentToolReport, agentSentReportType, SubmitAgentInput, resource
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema, ConversationsView, ChatView,
   ConversationsList, ConversationsSubscribe, ConfigureSubscription, SubscriptionChanged, ChatRead, ChatSend,
-  BrowseConversations, listResultSchema, ReadChat, SendChat, ChatMessageSent, chatReadDefaultLimit,
+  BrowseConversations, listResultSchema, ReadChat, SendChat, ChatMessageSent, chatReadDefaultLimit, normalizeChatMessageId,
   ChatSee, type ChatMessage, type SubscriptionTarget, type ViewConnection } from "./contract.ts";
 import { captureImage, chatFileRef, chatMessage, chatMessageParts, chatMessagesToModel, chatSendToModel, messageInputParts, openChatFile } from "./content.ts";
 import { inputPartsToModel } from "../shared/file-parts.ts";
@@ -195,7 +195,7 @@ export default defineModule(plugin => {
         },
         creation: implementCreation(CreateChat, { create: ({ title, ...data }) => ({ title, data }) }),
         project: (data, object) => chatView(data, object.ref),
-        inspect: async (data, object) => chatView(data, object.ref),
+        inspect: async (data, object) => ({ ...chatView(data, object.ref), reference: "Message reference URLs use location messages/<message_id>." }),
         actions: [implementAction(SendChat, { execute: ({ text, replyTo }, object, signal) => messagingUiCall(signal, async () => {
           const { connectionId, ...address } = binding(object);
           const message = chatMessage(object.ref, await (await capture().get(connectionId)).sendMessage(
@@ -219,7 +219,9 @@ export default defineModule(plugin => {
         call(data, target, _args, { signal, object }) {
           const { connectionId, ...address } = data;
           return messagingOutcome("read", signal, async () => {
-            const query = target && "messageIds" in target ? target : { limit: chatReadDefaultLimit, ...target };
+            const query = target && "messageIds" in target
+              ? { messageIds: target.messageIds.map(normalizeChatMessageId) }
+              : { limit: chatReadDefaultLimit, ...target };
             const result = await (await captured().get(connectionId)).readMessages({ ...address, ...query }, { signal });
             return { ...result, messages: result.messages.map(message => chatMessage(object.ref, message)) };
           });
@@ -229,9 +231,10 @@ export default defineModule(plugin => {
       capturedTool(captured => implementTool(ChatSee, {
         call(data, target, _args, { object, signal }) {
           return messagingOutcome("read", signal, async () => {
-            const source = openChatFile(await captured().get(data.connectionId), data, target, signal);
+            const messageId = normalizeChatMessageId(target.messageId);
+            const source = openChatFile(await captured().get(data.connectionId), data, { ...target, messageId }, signal);
             const image = await captureImage(object.content, source, signal);
-            return { ...target, ...image, ref: chatFileRef(object.ref, target.messageId, target.fileId) };
+            return { ...target, messageId, ...image, ref: chatFileRef(object.ref, messageId, target.fileId) };
           });
         },
         toModel: image => inputPartsToModel([{ kind: "file", file: image.file, ref: image.ref, mediaType: image.mediaType, size: image.size }]),
@@ -241,7 +244,8 @@ export default defineModule(plugin => {
           const { connectionId, ...address } = data;
           try {
             signal.throwIfAborted();
-            const message = chatMessage(object.ref, await (await captured().get(connectionId)).sendMessage({ ...address, ...target, parts }, { signal }));
+            const replyTo = target?.replyTo ? normalizeChatMessageId(target.replyTo) : undefined;
+            const message = chatMessage(object.ref, await (await captured().get(connectionId)).sendMessage({ ...address, ...(replyTo ? { replyTo } : {}), parts }, { signal }));
             sent(connectionId, address, message);
             return { kind: "succeeded", ...sendReceipt(message) };
           } catch (error) {

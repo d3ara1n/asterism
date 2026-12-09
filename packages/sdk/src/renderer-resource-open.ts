@@ -18,6 +18,8 @@ export interface RendererResourceOpenContext extends RendererResourceOpenOptions
   readonly resource: ResourceRef;
   readonly calls: RendererCalls;
   readonly island: RendererIsland;
+  /** Locate and reveal the resource's own card (expanding it if collapsed) or object island in the workbench. */
+  locate(options?: { readonly focus?: boolean }): Promise<boolean>;
 }
 
 export type RendererResourceOpener = (location: string, context: RendererResourceOpenContext) => boolean | Promise<boolean>;

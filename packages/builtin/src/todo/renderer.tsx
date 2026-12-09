@@ -5,8 +5,9 @@ import { todoMessages as messages } from "../messages/todo";
 import { todoListCard as appearance } from "../shared/card-appearance";
 import { textWriteViews, textEditViews } from "../text-view";
 import { BrowseTodoLists, CreateSharedTodoList, DeleteSharedTodoList, TodoListResource, TodoListView, CreateTodoListResource, TodoListItems, TodoRead, TodoGrep, TodoWrite, TodoEdit,
-  ListTodoReferenceItems, todoItemLocation, TodoCreate, TodoClaim, TodoRelease, TodoComplete, TodoReopen, TodoDelete } from "./contract";
+  ListTodoReferenceItems, ReadTodoItem, parseTodoItemLocation, todoItemLocation, TodoCreate, TodoClaim, TodoRelease, TodoComplete, TodoReopen, TodoDelete } from "./contract";
 import { TodoListCard, TodoListHeader } from "./TodoListCard";
+import { TodoTaskIsland } from "./TaskDetail";
 import { TodoListInput } from "./creation";
 import { claimViews, completeViews, createListViews, createViews, deleteListViews, deleteViews, grepViews, listsViews, pageViews,
   readViews, releaseViews, reopenViews } from "./tool-views";
@@ -20,6 +21,20 @@ export default {
         const tasks = await calls.invoke(ListTodoReferenceItems, {}, { object: resource, signal });
         return tasks.map(task => ({ label: task.title, location: todoItemLocation(task.id), keywords: [task.id], detail: messages[task.status] }));
       },
+    },
+    async open(location, { resource, calls, island, origin, focus }) {
+      const taskId = parseTodoItemLocation(location);
+      if (!taskId) return false;
+      const title = await calls.invoke(ReadTodoItem, { id: taskId }, { object: resource })
+        .then(task => task.title, () => taskId);
+      return island.open({
+        key: `todo-task:${resource.sessionId}:${resource.id}:${taskId}`,
+        label: title,
+        icon: <ListTodo className="size-4" />,
+        size: "content",
+        origin,
+        render: () => <TodoTaskIsland resource={resource} id={taskId} />,
+      }, { focus });
     },
   }],
   cards: [cardRenderer(TodoListView, { ...appearance, Body: TodoListCard, Header: TodoListHeader })],

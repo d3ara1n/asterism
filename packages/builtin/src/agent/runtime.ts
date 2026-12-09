@@ -252,6 +252,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             ...(profile.model ? { model: profile.model } : {}),
             ...(profile.thinking ? { thinking: profile.thinking } : {}),
             state: profile.state,
+            reference: "Turn reference URLs use location turns/<input_record_id>.",
           };
         },
         actions: [

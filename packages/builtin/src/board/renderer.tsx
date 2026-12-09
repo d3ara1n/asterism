@@ -6,9 +6,10 @@ import { TextField } from "@asterism-app/ui/configuration-forms";
 import { CreationForm } from "../shared/creation-form";
 import { boardCard as appearance } from "../shared/card-appearance";
 import { boardMessages as messages } from "../messages/board";
-import { Board, BoardChanged, BoardView, CreateBoard, ListBoardReferenceItems, boardCreateSchema } from "./contract";
-import { boardItemLocation } from "./model";
+import { Board, BoardChanged, BoardView, CreateBoard, ListBoardReferenceItems, ReadBoardState, boardCreateSchema } from "./contract";
+import { boardItemLocation, parseBoardItemLocation } from "./model";
 import { BoardCard, BoardHeader } from "./BoardCard";
+import { BoardTaskIsland } from "./BoardTaskIsland";
 import { boardToolRenderers } from "./tool-views";
 import { statusLabels } from "./ui";
 
@@ -43,6 +44,21 @@ export default {
           detail: statusLabels[item.status],
         }));
       },
+    },
+    async open(location, { resource, calls, island, origin, focus }) {
+      const taskId = parseBoardItemLocation(location);
+      if (!taskId) return false;
+      const task = await calls.invoke(ReadBoardState, {}, { object: resource })
+        .then(result => result.state.tasks.find(item => item.id === taskId) ?? null, () => null);
+      const label = task ? `${task.id} · ${task.title}` : taskId;
+      return island.open({
+        key: `board-task:${resource.sessionId}:${resource.id}:${taskId}`,
+        label,
+        icon: <FolderKanban className="size-4" />,
+        size: "content",
+        origin,
+        render: () => <BoardTaskIsland resource={resource} taskId={taskId} />,
+      }, { focus });
     },
   }],
   cards: [cardRenderer(BoardView, { ...appearance, Body: BoardCard, Header: BoardHeader })],

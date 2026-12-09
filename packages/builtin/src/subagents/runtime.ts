@@ -12,7 +12,7 @@ import { subagentPoolCard } from "../shared/card-appearance.ts";
 import { subagentMessages } from "../messages/subagents.ts";
 import {
   SubagentPool, CreateSubagentPool, PoolView, PoolList, Delegation, Delegate, Wait, Check, Steer, Cancel,
-  CancelSubagent, SteerSubagent, PoolChannel, subagentParallelism, type TaskOutput,
+  CancelSubagent, ListSubagentReferenceItems, ReadSubagentTask, SteerSubagent, PoolChannel, normalizeSubagentTaskId, subagentParallelism, type TaskOutput,
 } from "./contract.ts";
 import { SubagentPoolRuntime } from "./service.ts";
 import { executeSubagent } from "./execution.ts";
@@ -97,6 +97,7 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
         inspect: async (_data, object) => ({
           tasks: pool(object.ref).taskCount,
           parallelism: subagentParallelism,
+          reference: "Task reference URLs use location tasks/<task_id>.",
           audit: {
             path: subagentAuditFile(auditRoot, "{runId}"),
             description: "Temporary diagnostic JSONL for an executed task. {runId} is the run ID returned by subagent_check. Copied attachments are in the adjacent attachments directory. Audit files may be missing or incomplete; this is normal and independent of the saved task result.",
@@ -114,7 +115,7 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
         } }),
         { ...delegate(), capture: () => delegate(builtinConfiguration(plugin).agents) },
         implementTool(Check, { call(_data, target, _args, { object, signal }) {
-          return operation(signal, () => pool(object.ref).check(target.id));
+          return operation(signal, () => pool(object.ref).check(normalizeSubagentTaskId(target.id)));
         }, toModel: task => {
           const current = currentActivity(task);
           const { id, name, role, runId } = task.input;
@@ -126,21 +127,27 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
           });
         } }),
         implementTool(Wait, { call(_data, targets, _args, { object, signal, publish }) {
-          return operation(signal, async () => ({ tasks: await pool(object.ref).wait(targets.ids, signal, tasks => publish({ tasks })) }));
+          return operation(signal, async () => ({ tasks: await pool(object.ref).wait(targets.ids.map(normalizeSubagentTaskId), signal, tasks => publish({ tasks })) }));
         }, toModel: ({ tasks }) => JSON.stringify({ tasks: tasks.map(task => ({
           id: task.id, name: task.name, role: task.role,
           status: task.status.phase === "running" ? { phase: task.status.phase } : task.status,
         })) }) }),
         implementTool(Steer, { call(_data, target, args, { object, signal }) {
-          return operation(signal, () => { pool(object.ref).steer(target.id, args.message); return { id: target.id, accepted: true as const }; });
+          const id = normalizeSubagentTaskId(target.id);
+          return operation(signal, () => { pool(object.ref).steer(id, args.message); return { id, accepted: true as const }; });
         } }),
         implementTool(Cancel, { call(_data, target, args, { object, signal }) {
-          return operation(signal, () => pool(object.ref).cancel(target.id, args.reason));
+          return operation(signal, () => pool(object.ref).cancel(normalizeSubagentTaskId(target.id), args.reason));
         } }),
       ],
       calls: [
         implementCall(CancelSubagent, async ({ id }, { object }) => { await pool(object.ref).cancel(id); return null; }),
         implementCall(SteerSubagent, async ({ id, message }, { object }) => { pool(object.ref).steer(id, message); return null; }),
+        implementCall(ListSubagentReferenceItems, async (_input, { object }) => pool(object.ref).list()),
+        implementCall(ReadSubagentTask, async ({ id }, { object }) => {
+          try { return pool(object.ref).process(id); }
+          catch (error) { return { task: null, queued: [], error: error instanceof Error ? error.message : String(error) }; }
+        }),
       ],
       channels: [implementChannel(PoolChannel, channel => {
         const runtime = pool(channel.object.ref);

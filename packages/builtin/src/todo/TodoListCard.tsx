@@ -1,5 +1,5 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import type { VirtualizerHandle } from "virtua";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
@@ -14,6 +14,7 @@ import { ItemGroup } from "@asterism-app/ui/ui/item";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { todoMessages as messages } from "../messages/todo";
 import { SlidePage } from "../shared/slide-page";
+import { notifyResourceChange } from "../shared/resource-sync";
 import type { TodoListCardData } from "./contract";
 import type { TodoList, TodoSummary } from "./model";
 import { DeleteListConfirm } from "./DeleteListConfirm";
@@ -96,6 +97,7 @@ export function TodoListHeader({ data }: { data: TodoListCardData }) {
 
 export function TodoListCard({ data }: { data: TodoListCardData }) {
   const object = useRendererObject(), i18n = useI18n();
+  useEffect(() => { notifyResourceChange(object.ref); }, [object.ref, data.latest, data.list]);
   const retained = object.retained.get("asterism.builtin/todo-view", () => ({ id: null as string | null, filter: "open" as TodoFilterKey }));
   const [selected, setSelected] = useState(retained.id), [filter, setFilter] = useState(retained.filter);
   /** Focus moves into the details only when the user opens them, not when a retained selection is restored. */

@@ -8,7 +8,7 @@ import type { Json, ResourceRef, ResourceSnapshot } from "@asterism-app/sdk/cont
 import { todoListCard } from "../shared/card-appearance.ts";
 import { TextError, readText, editText, textChange, editToModel, writeToModel } from "../shared/text.ts";
 import { FilesystemError } from "../filesystem/errors.ts";
-import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList, MutateTodo,
+import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList, InvokeTodoMutation, MutateTodo,
   ListTodoReferenceItems, ReadTodoItem, ReadTodoPage, TodoClaim, TodoComplete, TodoCreate, TodoDelete, TodoEdit, TodoGrep, TodoListItems,
   TodoListResource, TodoListView, TodoRead, TodoRelease, TodoReopen, TodoWrite } from "./contract.ts";
 import { actorKey, listCreationSchema, listDeletionSchema, todoListSchema, todoPageSchema,
@@ -92,7 +92,7 @@ export default defineModule(plugin => {
         const list = store.getList(listId);
         return { listId, available: list !== null, list,
           notifications: ["created", "completed", "reopened"],
-          description: "This resource is permanently bound to a shared list outside sessions. Resource links grant tool access; Agents exposed to an attached entry receive list notifications. Entries for the same list share data across active sessions. Content edits, claims, releases, deletion, and retention update views without Agent notifications. Removing an entry leaves the list intact; deleting the list leaves entries unavailable.",
+          description: "This resource is permanently bound to a shared list outside sessions. Resource links grant tool access; Agents exposed to an attached entry receive list notifications. Entries for the same list share data across active sessions. Content edits, claims, releases, deletion, and retention update views without Agent notifications. Removing an entry leaves the list intact; deleting the list leaves entries unavailable. Task reference URLs use location items/<task_id>.",
         };
       },
       actions: [implementAction(MutateTodo, {
@@ -118,6 +118,10 @@ export default defineModule(plugin => {
       implementCall(ListTodoReferenceItems, async (_input, { object, signal }) => { signal.throwIfAborted(); return store.referenceItems(binding(object)); }),
       implementCall(ReadTodoPage, async (input, { object, signal }) => { signal.throwIfAborted(); return store.page(binding(object), input, user); }),
       implementCall(ReadTodoItem, async ({ id }, { object, signal }) => { signal.throwIfAborted(); return store.get(binding(object), id); }),
+      implementCall(InvokeTodoMutation, async (input, { object, signal }) => {
+        await plugin.session(object.ref.sessionId).invoke(MutateTodo, object.ref, input, { signal });
+        return null;
+      }),
     ],
     topLevelTools: [
       defineTopLevelTool({

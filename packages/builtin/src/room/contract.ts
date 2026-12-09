@@ -4,6 +4,19 @@ import { builtin, List, Read, Send } from "@asterism-app/builtin-api/contracts";
 
 export const Room = builtin.resource("room", z.strictObject({}));
 
+export const roomMessageLocation = (id: string) => `messages/${id}`;
+/** Parse a Room reference location (`messages/<id>` or a bare single-segment `<id>`) into its message ID. */
+export function parseRoomMessageLocation(location: string): string | null {
+  const trimmed = location.trim();
+  if (!trimmed) return null;
+  const id = trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
+  return id.length > 0 && !id.includes("/") ? id : null;
+}
+export function normalizeRoomMessageId(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
+}
+
 export const roomTopicSchema = z.string().trim().max(500);
 export const roomRecordSenderSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("user") }),
@@ -114,7 +127,7 @@ export const roomReadDefaultLimit = 50;
 export const roomReadTargetSchema = z.strictObject({
   since: z.string().min(1).optional().describe("Message ID cursor returned by an earlier read, send, or room notification. Returns only messages posted after that position on the current timeline path."),
   limit: z.number().int().positive().max(200).optional().describe(`Maximum messages to return (default ${roomReadDefaultLimit}, max 200).`),
-  messageIds: z.array(z.string().min(1)).min(1).max(50).optional().describe("Specific message IDs on the current timeline path to retrieve. Cannot be combined with since or limit."),
+  messageIds: z.array(z.string().min(1)).min(1).max(50).optional().describe("Specific message IDs on the current timeline path to retrieve (also accepts 'messages/<id>' from a resource reference). Cannot be combined with since or limit."),
 }).refine(value => !value.messageIds || (value.since === undefined && value.limit === undefined), "messageIds cannot be combined with since or limit.");
 export type RoomReadTarget = z.infer<typeof roomReadTargetSchema>;
 

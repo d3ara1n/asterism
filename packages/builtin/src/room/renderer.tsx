@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AtSign, Check, CornerUpLeft, MessagesSquare, Paperclip, PenLine, Send, Users, X } from "lucide-react";
-import { agentUrl, referenceMarkdown, type FileRef } from "@asterism-app/sdk/contracts";
+import { AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Send, Users, X } from "lucide-react";
+import { toast } from "sonner";
+import { agentUrl, referenceMarkdown, resourceUrl, type FileRef } from "@asterism-app/sdk/contracts";
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererCalls, useRendererObject,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
 import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
@@ -25,12 +26,15 @@ import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
 import { TextField } from "@asterism-app/ui/configuration-forms";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
+import { clearResourceJump, requestResourceJump, usePendingResourceJump } from "../shared/resource-jump";
 import { roomCard as appearance } from "../shared/card-appearance";
 import { SkillReferences } from "../skills/references";
+import { editorMessages } from "../messages/editor";
 import { roomMessages as messages } from "../messages/room";
 import {
   CreateRoom, ReadRoomMessages, Room, RoomMessage, RoomTopicChanged, RoomView, SendRoomMessage, SetRoomTopic,
-  roomCreateSchema, type RoomCardData, type RoomRecordEntry, type RoomRecordSender, type RoomViewMember,
+  parseRoomMessageLocation, roomCreateSchema, roomMessageLocation,
+  type RoomCardData, type RoomRecordEntry, type RoomRecordSender, type RoomViewMember,
 } from "./contract";
 import { roomMessageText } from "./timeline";
 import { roomToolRenderers } from "./tool-views";
@@ -95,7 +99,13 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const [sending, setSending] = useState(false);
   const [replyTo, setReplyTo] = useState<RoomRecordEntry | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [externalJump, setExternalJump] = useState<{ id: string; token: number } | null>(null);
+  const jumpToken = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
+
+  usePendingResourceJump(object.ref, !loading, id => {
+    setExternalJump({ id, token: ++jumpToken.current });
+  });
 
   useEffect(() => {
     if (!editingTopic) setTopicDraft(data.topic ?? "");
@@ -250,7 +260,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
           <div className="flex h-full items-center justify-center"><Spinner /></div>
         ) : (
           <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-            <RoomTimeline items={items} follow={follow} nameOf={nameOf}
+            <RoomTimeline items={items} truncated={truncated} externalJump={externalJump} follow={follow} nameOf={nameOf}
               onReply={entry => { setReplyTo(entry); composer.current?.focus(); }} />
           </MessageScrollerProvider>
         )}
@@ -319,8 +329,9 @@ function RoomCard({ data }: { data: RoomCardData }) {
   </SkillReferences>;
 }
 
-function RoomTimeline({ items, follow, nameOf, onReply }: {
-  items: readonly RoomRecordEntry[]; follow: number; nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void;
+function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply }: {
+  items: readonly RoomRecordEntry[]; truncated: boolean; externalJump: { id: string; token: number } | null;
+  follow: number; nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void;
 }) {
   const i18n = useI18n();
   const { scrollToEnd, scrollToMessage } = useMessageScroller();
@@ -392,6 +403,22 @@ function RoomTimeline({ items, follow, nameOf, onReply }: {
 
   const jump = (id: string) => { if (byId.has(id)) setJumpTarget({ id, follow }); };
   const clearJump = () => setJumpTarget(null);
+  const handledExternal = useRef(0);
+
+  useEffect(() => {
+    if (!externalJump || externalJump.token === handledExternal.current) return;
+    handledExternal.current = externalJump.token;
+    if (byId.has(externalJump.id)) {
+      setJumpTarget({ id: externalJump.id, follow });
+      return;
+    }
+    if (truncated) {
+      if (rows.length > 0) virtual.current?.scrollToIndex(0, { align: "start", smooth: !reducedMotion });
+      toast.info(i18n.text(messages.jumpTruncated));
+    } else {
+      toast.info(i18n.text(messages.jumpNotFound));
+    }
+  }, [externalJump, byId, follow, truncated, rows.length, reducedMotion, i18n]);
 
   return <MessageScroller className="absolute inset-0"
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
@@ -484,6 +511,17 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
             <IconButton size="icon-xs" label={i18n.text(messages.reply)} onClick={() => onReply(entry)}>
               <CornerUpLeft />
             </IconButton>
+            <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} onClick={() => {
+              const snippet = text.replace(/\s+/gu, " ").trim();
+              const label = snippet ? `${nameOf(entry.sender)}: ${snippet.length > 36 ? `${snippet.slice(0, 36)}…` : snippet}` : nameOf(entry.sender);
+              const markdown = referenceMarkdown(label, resourceUrl(object.ref.id, roomMessageLocation(entry.id)));
+              void navigator.clipboard.writeText(markdown).then(
+                () => { toast.success(i18n.text(editorMessages.referenceCopied)); },
+                () => { toast.error(i18n.text(editorMessages.referenceCopyFailed)); },
+              );
+            }}>
+              <Link2 />
+            </IconButton>
           </div>
         </div>
       </MessageContent>
@@ -526,7 +564,20 @@ function RoomInput({ initialInput, busy, resolve, cancel }: CreationInputProps<z
 }
 
 export default {
-  resources: [{ kind: Room.kind, label: messages.room, icon: <MessagesSquare className="size-4" />, card: appearance }],
+  resources: [{
+    kind: Room.kind,
+    label: messages.room,
+    icon: <MessagesSquare className="size-4" />,
+    card: appearance,
+    async open(location, { resource, locate, focus }) {
+      const messageId = parseRoomMessageLocation(location);
+      if (!messageId) return false;
+      const token = requestResourceJump(resource, messageId);
+      const ok = await locate({ focus });
+      if (!ok) clearResourceJump(resource, token);
+      return ok;
+    },
+  }],
   cards: [cardRenderer(RoomView, { ...appearance, Body: RoomCard, Header: RoomHeader })],
   creations: [creationEntry(CreateRoom, {
     id: CreateRoom.id, label: messages.room, icon: <MessagesSquare className="size-4" />,

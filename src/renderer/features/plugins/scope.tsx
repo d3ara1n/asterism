@@ -64,7 +64,7 @@ export async function resolveResourceIsland(registry: ViewRegistry, calls: Rende
     close: async () => false, closeOwned: async () => true, guard: () => () => {}, onCancel: () => () => {},
   };
   try {
-    await descriptor.open(view.location, { resource: { sessionId, id: object.id, kind: object.kind }, calls, island: capture });
+    await descriptor.open(view.location, { resource: { sessionId, id: object.id, kind: object.kind }, calls, island: capture, locate: async () => false });
   } catch (error) {
     console.error("Restored resource island could not be opened.", error);
     return null;
@@ -127,7 +127,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const owned = page ? opened.current : undefined;
   const adapter = useMemo(() => pluginIsland(island, pluginId, undefined, owned), [island, pluginId, owned]);
   const navigation = useMemo<RendererResourceNavigation>(() => {
-    const locateResource = async (target: { sessionId: string; id: string }, focus?: boolean): Promise<boolean> => {
+    const locateResource = async (target: { sessionId: string; id: string }, options?: { focus?: boolean; expand?: boolean }): Promise<boolean> => {
       try {
         const read = await readResource(target);
         if (!read.ok) { operationSucceeded(read); return false; }
@@ -135,9 +135,9 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         // The current workbench at handling time; a workbench showing another session cannot frame this card.
         const workbench = workbenches?.get();
         if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
-        if (focus === false) workbench.islands.openObject(target.id, null, { focus: false });
-        else if (workbench.islands.canvasVisible) await workbench.canvas.locateObjects([target.id], { select: true });
-        else workbench.islands.openObject(target.id, null);
+        if (options?.focus === false) workbench.islands.openObject(target.id, null, { focus: false });
+        else if (workbench.islands.openObjects.has(target.id) || !workbench.islands.canvasVisible) workbench.islands.openObject(target.id, null);
+        else await workbench.canvas.locateObjects([target.id], { select: true, expand: options?.expand });
         return true;
       } catch (error) {
         console.error("Resource could not be located.", error);
@@ -167,7 +167,13 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
         if (hostPath && application.capabilities?.showLocalFile !== false)
           actions.push({ id: "show-in-folder", label: commonMessages.showInFileManager, icon: <FolderOpen />, run: () => application.showLocalFile(hostPath.path, hostPath.directory) });
       }
-      if (location === "") actions.unshift({ id: "open", label: objectsMessages.locateResource, icon: <LocateFixed />, run: () => navigation.locate(target) });
+      if (location === "" && options?.fragment !== undefined && descriptor.open) {
+        actions.unshift(
+          { id: "open", label: commonMessages.openInApp, icon: <AppWindow />,
+            run: activation => navigation.open(target, location, { ...options, ...activation }) },
+          { id: "locate", label: objectsMessages.locateResource, icon: <LocateFixed />, run: () => navigation.locate(target) },
+        );
+      } else if (location === "") actions.unshift({ id: "open", label: objectsMessages.locateResource, icon: <LocateFixed />, run: () => navigation.locate(target) });
       else if (descriptor.open) actions.unshift({ id: "open", label: commonMessages.openInApp, icon: <AppWindow />,
         run: activation => navigation.open(target, location, { ...options, ...activation }) });
       return actions.map(action => ({ ...action, async run(options) {
@@ -180,15 +186,20 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
       } }));
     },
     async open(target, location, options): Promise<boolean> {
-      if (location === "") return locateResource(target, options?.focus);
+      if (location === "" && options?.fragment === undefined) return locateResource(target, { focus: options?.focus });
       try {
         const read = await readResource(target);
         if (!read.ok) { operationSucceeded(read); return false; }
         if (!read.resource) { toast.error(i18n.text(objectsMessages.resourceMissing)); return false; }
         const { ref: resource } = read.resource;
         const descriptor = registry.resource(resource.kind);
-        if (!descriptor.open) { toast.error(i18n.text(objectsMessages.resourceOpenUnsupported)); return false; }
+        if (!descriptor.open) {
+          if (location === "") return locateResource(target, { focus: options?.focus });
+          toast.error(i18n.text(objectsMessages.resourceOpenUnsupported));
+          return false;
+        }
         return await descriptor.open(location, { ...options, resource, calls,
+          locate: locateOptions => locateResource(target, { focus: locateOptions?.focus ?? options?.focus, expand: true }),
           island: pluginIsland(island, pluginOf(resource.kind)!, { kind: "resource", resourceId: resource.id, location }, owned) });
       } catch (error) {
         console.error("Resource location could not be opened.", error);

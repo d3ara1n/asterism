@@ -18,6 +18,13 @@ export const CreateSharedTodoList = defineCall(builtin.name("todo.create-list"),
 export const DeleteSharedTodoList = defineCall(builtin.name("todo.delete-list"), { scope: "plugin", input: listDeletionSchema, output: z.strictObject({ deletedListId: z.string(), transferred: z.number().int().nonnegative() }) });
 export const ReadTodoPage = defineCall(builtin.name("todo.page"), { scope: "object", input: todoPageSchema, output: todoPageResultSchema });
 export const todoItemLocation = (id: string) => `items/${id}`;
+/** Parse a Todo reference location (`items/<id>` or a bare single-segment `<id>`) into its task ID. */
+export function parseTodoItemLocation(location: string): string | null {
+  const trimmed = location.trim();
+  if (!trimmed) return null;
+  const id = trimmed.startsWith("items/") ? trimmed.slice("items/".length) : trimmed;
+  return id.length > 0 && !id.includes("/") ? id : null;
+}
 export const ListTodoReferenceItems = defineCall(builtin.name("todo.reference-items"), {
   scope: "object", input: z.strictObject({}),
   output: z.array(z.strictObject({ id: z.string(), title: z.string(), status: todoStatusSchema })),
@@ -29,6 +36,11 @@ export const MutateTodo = defineAction(TodoListResource, { id: builtin.name("tod
   z.strictObject({ action: z.enum(["claim", "release", "reopen", "delete"]), id: z.string().min(1) }),
   z.strictObject({ action: z.literal("complete"), id: z.string().min(1), note: z.string().optional() }),
 ]) });
+export const InvokeTodoMutation = defineCall(builtin.name("todo.mutate-call"), {
+  scope: "object",
+  input: MutateTodo.schema,
+  output: z.null(),
+});
 const itemTarget = z.strictObject({ id: z.string().min(1).describe("Task ID returned by list, read, grep, or todo_create within this resource's bound list. For a resource reference with location 'items/<id>', pass <id> as id.") }).describe("Select an existing task in this resource's bound shared list.");
 export const TodoListItems = defineImplementation({
   ...builtin.data("todo.list", todoPageResultSchema.describe("Task summaries ordered by creation time then ID, with total matching count and nextOffset for another page.")),

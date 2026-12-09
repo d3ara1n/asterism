@@ -1,7 +1,7 @@
 import { textChangeResult } from "../shared/text-report.ts";
 import { noteCard } from "../shared/card-appearance.ts";
 import { defineModule, implementAction, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
-import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, MAX_NOTE_LENGTH, type NoteState } from "./contract.ts";
+import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, SaveNoteCall, MAX_NOTE_LENGTH, type NoteState } from "./contract.ts";
 import { buildNoteChange } from "./delta.ts";
 import { foldNoteState, type FoldedNote } from "./timeline.ts";
 import { grepText, textGrepToModel } from "../shared/text-search.ts";
@@ -71,7 +71,8 @@ export default defineModule(plugin => ({
     async inspect(data, object) {
       const state = currentState(data, object);
       return { type: Note.kind, title: titleOf(object), available: state !== null,
-        length: state?.text.length ?? null, maxLength: MAX_NOTE_LENGTH };
+        length: state?.text.length ?? null, maxLength: MAX_NOTE_LENGTH,
+        reference: "Append #<line> or #<start>-<end> to resource:<resource_id>/ to open the editor at one-based lines." };
     },
     actions: [
       implementAction(SaveNoteText, {
@@ -96,6 +97,10 @@ export default defineModule(plugin => ({
       const state = currentState(base, note);
       if (state === null) throw new PluginApiError("unavailable", "This note's current content is unavailable.");
       return { title: titleOf(note), text: state.text };
+    }),
+    implementCall(SaveNoteCall, async ({ text }, { object, signal }) => {
+      await plugin.session(object.ref.sessionId).invoke(SaveNoteText, object.ref, { text }, { signal });
+      return null;
     }),
   ],
   tools: [

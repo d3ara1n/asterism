@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { AlertTriangle, Ban, CheckCircle2, Circle, CircleDot, Eye } from "lucide-react";
 import type { z } from "zod";
-import type { UiText } from "@asterism-app/sdk/contracts";
-import { useI18n, useRendererObject, type CardStatusTone } from "@asterism-app/sdk/renderer";
+import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
+import { useI18n, useOptionalRendererObject, useRendererCalls, type CardStatusTone } from "@asterism-app/sdk/renderer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { cn } from "@asterism-app/ui/utils";
 import { boardMessages as messages } from "../messages/board";
-import { MutateBoard } from "./contract";
+import { InvokeBoardMutation, MutateBoard } from "./contract";
 import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";
 
 export type BoardMutationInput = z.input<typeof MutateBoard.schema>;
@@ -109,8 +109,9 @@ export function SegmentedPipelineBar({ counts, className }: { counts: BoardCount
   </div>;
 }
 
-export function useBoardMutation(onError?: (message: string) => void) {
-  const object = useRendererObject();
+export function useBoardMutation(onError?: (message: string) => void, options?: { resource?: ResourceRef; onSuccess?: () => void }) {
+  const object = useOptionalRendererObject();
+  const calls = useRendererCalls();
   const i18n = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,13 +120,20 @@ export function useBoardMutation(onError?: (message: string) => void) {
     setPending(true);
     setError(null);
     try {
-      const receipt = await object.invoke(MutateBoard, input);
-      if (!receipt.ok) {
-        const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
-        setError(text);
-        onError?.(text);
-        return false;
+      if (object) {
+        const receipt = await object.invoke(MutateBoard, input);
+        if (!receipt.ok) {
+          const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
+          setError(text);
+          onError?.(text);
+          return false;
+        }
+      } else if (options?.resource) {
+        await calls.invoke(InvokeBoardMutation, input, { object: options.resource });
+      } else {
+        throw new Error("Board mutation requires a mounted object or resource reference.");
       }
+      options?.onSuccess?.();
       return true;
     } catch (failure) {
       const text = failure instanceof Error ? failure.message : i18n.text(messages.failed);

@@ -17,6 +17,7 @@ import { cn } from "@asterism-app/ui/utils";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { SlidePage } from "../shared/slide-page";
+import { notifyResourceChange } from "../shared/resource-sync";
 import { ReadBoardState, type BoardCardData, type BoardFullView } from "./contract";
 import {
   buildBlocksMap, buildTaskMap, deriveTaskState,
@@ -944,6 +945,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
   };
 
   useEffect(() => {
+    notifyResourceChange(object.ref);
     const controller = new AbortController();
     void calls.invoke(ReadBoardState, {}, { object: object.ref, signal: controller.signal }).then(
       result => {

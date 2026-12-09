@@ -7,6 +7,18 @@ import { builtin, List, Read, Send, See } from "@asterism-app/builtin-api/contra
 export const Conversations = builtin.resource("conversations", z.strictObject({}));
 export const chatBindingSchema = conversationAddressSchema.extend({ connectionId: z.string().min(1) });
 export const Chat = builtin.resource("chat", chatBindingSchema);
+export const chatMessageLocation = (id: string) => `messages/${id}`;
+/** Parse a Chat reference location (`messages/<id>` or a bare single-segment `<id>`) into its message ID. */
+export function parseChatMessageLocation(location: string): string | null {
+  const trimmed = location.trim();
+  if (!trimmed) return null;
+  const id = trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
+  return id.length > 0 && !id.includes("/") ? id : null;
+}
+export function normalizeChatMessageId(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
+}
 /** A platform attachment addressed through this Chat; the Chat's file provider fetches it when consumed. */
 export const chatFilePartSchema = messagingFilePartSchema.extend({ ref: fileRefSchema });
 const chatPartsSchema = z.array(z.discriminatedUnion("kind", [messagingTextPartSchema, chatFilePartSchema]));
@@ -66,7 +78,7 @@ export const chatReadDefaultLimit = 10;
 export const ChatRead = defineImplementation({
   ...builtin.data("chat.read", chatMessageListSchema.describe("Messages with attachment file references and any quoted content supplied with a reply. Quoted files belong to the enclosing reply's messageId. ID queries return found messages in requested order, once per resolved message, and missingIds. Page queries return a reusable cursor.")),
   resource: Chat, tool: Read, targetSchema: chatReadTargetSchema.describe(
-    `Null or a page without since reads the latest observed messages each time. Page limit defaults to ${chatReadDefaultLimit}. Pass the returned cursor as since to read only messages observed after that position in this Chat. For an incremental page with truncated=true, pass its cursor as since to continue reading remaining changes. messageIds instead selects specific retained messages in this Chat's conversation and thread.`),
+    `Null or a page without since reads the latest observed messages each time. Page limit defaults to ${chatReadDefaultLimit}. Pass the returned cursor as since to read only messages observed after that position in this Chat. For an incremental page with truncated=true, pass its cursor as since to continue reading remaining changes. messageIds instead selects specific retained messages in this Chat's conversation and thread (also accepts 'messages/<id>' from a resource reference).`),
   effect: "read", execution: "parallel",
 });
 export const ChatSend = defineImplementation({

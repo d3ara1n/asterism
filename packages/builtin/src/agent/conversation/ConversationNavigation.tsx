@@ -17,7 +17,11 @@ import { conversationTransition, immediateTransition } from "./motion";
 import type { TimelineItem } from "./timeline";
 import { readingPosition } from "./navigation";
 
-export interface ConversationNavigationHandle { update(): void }
+export interface ConversationNavigationHandle {
+  update(): void;
+  /** Scroll to a loaded turn by its input record ID and flash its landing ring. Returns false when not loaded. */
+  jumpToTurn(id: string): boolean;
+}
 
 /** Navigation lands inputs this far below the viewport top so the floating pill does not cover them. */
 const readingInset = 32;
@@ -109,12 +113,8 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
     setActiveId(chapters[position.chapter]!.id);
     setPast(position.past);
   }, [chapters, scroll, list, startMargin]);
-  // The owner of the scroll container forwards scroll and measurement events; this effect covers chapter changes.
-  useImperativeHandle(ref, () => ({ update }), [update]);
-  useLayoutEffect(update, [update]);
-
   // The landed input's bubble briefly rings so the eye finds it after the jump; it waits for the virtual list to mount the item.
-  const highlightLanding = (id: string) => {
+  const highlightLanding = useCallback((id: string) => {
     cancelAnimationFrame(landing.current);
     const attempt = (remaining: number) => {
       const surface = scroll.current?.querySelector<HTMLElement>(`[data-conversation-message="${CSS.escape(id)}"] [data-message-surface]`);
@@ -129,7 +129,20 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
       ], { duration: 900, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     };
     landing.current = requestAnimationFrame(() => attempt(landingAttempts));
-  };
+  }, [scroll, reducedMotion]);
+
+  const jumpToTurn = useCallback((id: string) => {
+    const chapter = chapters.find(item => item.id === id);
+    if (!chapter) return false;
+    setOpen(false);
+    onSelect(chapter.index, readingInset);
+    highlightLanding(chapter.id);
+    return true;
+  }, [chapters, onSelect, highlightLanding]);
+
+  // The owner of the scroll container forwards scroll and measurement events; this effect covers chapter changes.
+  useImperativeHandle(ref, () => ({ update, jumpToTurn }), [update, jumpToTurn]);
+  useLayoutEffect(update, [update]);
 
   const current = chapters.find(chapter => chapter.id === activeId) ?? chapters[0];
   if (!current) return null;

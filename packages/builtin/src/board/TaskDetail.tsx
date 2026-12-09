@@ -3,10 +3,10 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpLeft, Ban, Check, CheckCircle2, Eye, Pencil, Play,
   Plus, RotateCcw, Trash2, X,
 } from "lucide-react";
-import { agentUrl } from "@asterism-app/sdk/contracts";
-import { CardHeader, useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import { agentUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
+import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject } from "@asterism-app/sdk/renderer";
 import { Markdown } from "@asterism-app/ui/markdown";
-import { ReferenceChip } from "@asterism-app/ui/reference-chip";
+import { ReferenceChip, ResourceSource } from "@asterism-app/ui/reference-chip";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
@@ -113,6 +113,8 @@ export function TaskDetail({
   focus,
   back,
   onSelectTask,
+  resource,
+  onMutated,
 }: {
   taskId: string;
   state: BoardState;
@@ -120,10 +122,15 @@ export function TaskDetail({
   focus: boolean;
   back(): void;
   onSelectTask(id: string): void;
+  /** When supplied outside a BoardCard (e.g. a resource island), renders inside IslandPanel and mutates via calls. */
+  resource?: ResourceRef;
+  onMutated?: () => void;
 }) {
   const i18n = useI18n();
-  const object = useRendererObject();
-  const { run, pending, error } = useBoardMutation();
+  const object = useOptionalRendererObject();
+  const sessionId = resource?.sessionId ?? object?.ref.sessionId ?? "";
+  const isIsland = !object && resource !== undefined;
+  const { run, pending, error } = useBoardMutation(undefined, { resource, onSuccess: onMutated });
 
   const taskMap = useMemo(() => buildTaskMap(state.tasks), [state.tasks]);
   const blocksMap = useMemo(() => buildBlocksMap(state.tasks), [state.tasks]);
@@ -150,6 +157,11 @@ export function TaskDetail({
   }, [task, editingTitle]);
 
   if (!task || !derived) {
+    if (isIsland && resource) {
+      return <IslandPanel title={taskId} source={<ResourceSource resource={resource} />} layout="fill">
+        <EmptyState className="p-6" icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
+      </IslandPanel>;
+    }
     return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
       <CardHeader page={{ title: taskId, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }} />
       <EmptyState className="p-6" icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
@@ -199,39 +211,34 @@ export function TaskDetail({
   const groupById = new Map<string, BoardGroup>(state.groups.map(group => [group.id, group]));
   const currentGroup = task.groupId ? groupById.get(task.groupId) : null;
 
-  return <SkillReferences>
-    <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
-      <CardHeader
-        page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
-        status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
-        actions={
-          <Popover open={deleteOpen} onOpenChange={setDeleteOpen}>
-            <PopoverTrigger asChild>
-              <IconButton className="text-destructive hover:text-destructive" label={i18n.text(messages.deleteTask)} disabled={pending}>
-                <Trash2 />
-              </IconButton>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-64 space-y-2.5 p-3">
-              <PopoverDescription className="text-xs">{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
-              <div className="flex justify-end gap-1.5">
-                <Button size="xs" variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>
-                  {i18n.text(commonMessages.cancel)}
-                </Button>
-                <Button size="xs" variant="destructive" disabled={pending} onClick={async () => {
-                  if (await run({ action: "delete_task", id: task.id })) {
-                    setDeleteOpen(false);
-                    back();
-                  }
-                }}>
-                  {pending && <Spinner />}{i18n.text(messages.deleteTask)}
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        }
-      />
+  const deleteButton = (
+    <Popover open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <PopoverTrigger asChild>
+        <IconButton className="text-destructive hover:text-destructive" label={i18n.text(messages.deleteTask)} disabled={pending}>
+          <Trash2 />
+        </IconButton>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 space-y-2.5 p-3">
+        <PopoverDescription className="text-xs">{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
+        <div className="flex justify-end gap-1.5">
+          <Button size="xs" variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>
+            {i18n.text(commonMessages.cancel)}
+          </Button>
+          <Button size="xs" variant="destructive" disabled={pending} onClick={async () => {
+            if (await run({ action: "delete_task", id: task.id })) {
+              setDeleteOpen(false);
+              back();
+            }
+          }}>
+            {pending && <Spinner />}{i18n.text(messages.deleteTask)}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 
-      <ScrollArea className="min-h-0 flex-1">
+  const body = (
+    <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-3 p-3">
           {error && <p className="type-caption rounded-md bg-destructive/10 px-2.5 py-1.5 text-destructive">{error}</p>}
 
@@ -361,7 +368,7 @@ export function TaskDetail({
                 disabled={pending} onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
               {task.owner?.kind === "agent" && (
                 <div className="pt-0.5">
-                  <ReferenceChip href={agentUrl(task.owner.title)} sessionId={object.ref.sessionId} appearance="link" openable>
+                  <ReferenceChip href={agentUrl(task.owner.title)} sessionId={sessionId} appearance="link" openable>
                     {task.owner.title}
                   </ReferenceChip>
                 </div>
@@ -374,7 +381,7 @@ export function TaskDetail({
                 disabled={pending} onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
               {task.reviewer?.kind === "agent" && (
                 <div className="pt-0.5">
-                  <ReferenceChip href={agentUrl(task.reviewer.title)} sessionId={object.ref.sessionId} appearance="link" openable>
+                  <ReferenceChip href={agentUrl(task.reviewer.title)} sessionId={sessionId} appearance="link" openable>
                     {task.reviewer.title}
                   </ReferenceChip>
                 </div>
@@ -569,6 +576,25 @@ export function TaskDetail({
           )}
         </div>
       </ScrollArea>
+  );
+
+  if (isIsland && resource) {
+    return <SkillReferences>
+      <IslandPanel title={`${task.id} · ${task.title}`} source={<ResourceSource resource={resource} />}
+        action={deleteButton} layout="fill">
+        {body}
+      </IslandPanel>
+    </SkillReferences>;
+  }
+
+  return <SkillReferences>
+    <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+      <CardHeader
+        page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
+        status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
+        actions={deleteButton}
+      />
+      {body}
     </div>
   </SkillReferences>;
 }

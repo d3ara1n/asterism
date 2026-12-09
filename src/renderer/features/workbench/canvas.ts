@@ -21,7 +21,7 @@ export interface WorkbenchCanvas {
   /** Frame the new card with the sole selected card, if any, without changing selection. */
   locateCreatedObject: (objectId: string) => Promise<void>;
   /** Open hidden objects, wait for projection and measurement, then frame them together; empty lists or invalid objects do not move the viewport. */
-  locateObjects: (objectIds: readonly string[], options?: { select?: boolean }) => Promise<void>;
+  locateObjects: (objectIds: readonly string[], options?: { select?: boolean; expand?: boolean }) => Promise<void>;
   /** Explicitly arrange currently visible cards, save all positions, then frame them together. */
   arrange: () => Promise<void>;
 }
@@ -90,9 +90,18 @@ export function useWorkbenchCanvas(nodes: ObjectNodeType[], setNodes: Dispatch<S
         && !current.navigating;
     };
     const hidden = new Set(workbench.views.filter(view => view.hidden).map(view => view.objectId));
+    const collapsed = options?.expand
+      ? new Set(workbench.views.filter(view => view.collapsed).map(view => view.objectId))
+      : new Set<string>();
     for (const objectId of objectIds) {
-      if (!hidden.has(objectId)) continue;
-      if (!valid() || !operationSucceeded(await controller.execute({ type: "view.set", sessionId: controller.sessionId, objectId, hidden: false }))) return;
+      const revealHidden = hidden.has(objectId);
+      const revealCollapsed = collapsed.has(objectId);
+      if (!revealHidden && !revealCollapsed) continue;
+      if (!valid() || !operationSucceeded(await controller.execute({
+        type: "view.set", sessionId: controller.sessionId, objectId,
+        ...(revealHidden ? { hidden: false } : {}),
+        ...(revealCollapsed ? { collapsed: false } : {}),
+      }))) return;
     }
     // Acceptance is separate from node projection; the canvas waits for all targets to be measured instead of guessing that a particular frame has finished rendering.
     if (valid()) setLocating({ objectIds, select: options?.select ?? false, token });

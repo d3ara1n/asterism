@@ -7,7 +7,7 @@ import { agentServices, defineAgentCreation } from "@asterism-app/builtin-api/ru
 import { roomCard } from "../shared/card-appearance.ts";
 import {
   CreateRoom, ReadRoomMessages, Room, RoomList, RoomMessage, RoomRead, RoomSend, RoomSetTopic, RoomTopicChanged, RoomView,
-  SendRoomMessage, SetRoomTopic, roomCreateSchema, type RoomMember, type RoomPart, type RoomRecordSender, type RoomViewMember,
+  SendRoomMessage, SetRoomTopic, normalizeRoomMessageId, roomCreateSchema, type RoomMember, type RoomPart, type RoomRecordSender, type RoomViewMember,
 } from "./contract.ts";
 import { extractAgentReferences } from "./mentions.ts";
 import { foldRoomTopic, formatRoomMentionNotification, hasRoomMessage, normalizeTopic, readRoomPage, roomMessageText, toModelRoomEntry } from "./timeline.ts";
@@ -145,7 +145,7 @@ export default defineModule(plugin => {
           memberCount: current.members.length,
           messageCount: current.messageCount,
           latestId: current.latestId,
-          description: "Timeline-backed discussion room for this session. All linked Agents can read messages; exposed members referenced with [Name](agent:<name>) in send text are notified.",
+          description: "Timeline-backed discussion room for this session. All linked Agents can read messages; exposed members referenced with [Name](agent:<name>) in send text are notified. Message reference URLs use location messages/<message_id>.",
         };
       },
       actions: [
@@ -176,7 +176,12 @@ export default defineModule(plugin => {
       implementTool(RoomRead, {
         async call(_state, target, _args, context) {
           const snapshot = context.object.session.snapshot();
-          const page = readRoomPage(snapshot, context.object.ref.id, target);
+          const normalized = target ? {
+            ...target,
+            ...(target.since !== undefined ? { since: normalizeRoomMessageId(target.since) } : {}),
+            ...(target.messageIds !== undefined ? { messageIds: target.messageIds.map(normalizeRoomMessageId) } : {}),
+          } : null;
+          const page = readRoomPage(snapshot, context.object.ref.id, normalized);
           if (page.kind === "invalid_cursor") {
             return {
               kind: "rejected",
@@ -196,7 +201,7 @@ export default defineModule(plugin => {
         async call(_state, target, args, context) {
           const sender: RoomRecordSender = { kind: "agent", resourceId: context.caller.ref.id, title: context.caller.title };
           try {
-            const result = postMessage(context.object, sender, args.parts, target?.replyTo);
+            const result = postMessage(context.object, sender, args.parts, target?.replyTo ? normalizeRoomMessageId(target.replyTo) : undefined);
             return { kind: "succeeded", data: result };
           } catch (error) {
             if (error instanceof PluginApiError) {

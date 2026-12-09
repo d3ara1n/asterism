@@ -45,6 +45,8 @@ export const messagingMessages = builtin.messages("en", defineMessages({
   replyingTo: { id: "messaging.replyingTo", defaultMessage: "Replying to {name}" },
   cancelReply: { id: "messaging.cancelReply", defaultMessage: "Cancel reply" },
   inReplyTo: { id: "messaging.inReplyTo", defaultMessage: "In reply to {name}" },
+  jumpTruncated: { id: "messaging.jump.truncated", defaultMessage: "Referenced message is outside the loaded messages." },
+  jumpNotFound: { id: "messaging.jump.notFound", defaultMessage: "Referenced message was not found." },
   you: { id: "messaging.you", defaultMessage: "You" },
   connected: { id: "messaging.connected", defaultMessage: "Connected" },
   connecting: { id: "messaging.connecting", defaultMessage: "Connecting" },
