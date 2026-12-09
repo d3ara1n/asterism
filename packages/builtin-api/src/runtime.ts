@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { belongsTo, jsonSchema, type CreationContract, type Json, type JsonObject, type SessionDirectory } from "@asterism-app/sdk/contracts";
+import { belongsTo, jsonSchema, type CreationContract, type Json, type JsonObject, type TransformerDirectory } from "@asterism-app/sdk/contracts";
 import { defineModule, PluginApiError, type PluginContext, type PluginModule, type ObjectReader, type PreparedCreation, type SessionPreparation, type TopLevelToolContext } from "@asterism-app/sdk/runtime";
 
 export { agentServices, registerAgentServices, type AgentServices } from "./agent-services.ts";
@@ -26,11 +26,11 @@ interface Entry {
 }
 type CreationOptions = Parameters<TopLevelToolContext["session"]["create"]>[2];
 /** Catalogs are isolated by host runtime instance; shared public exports do not mix plugin registrations from different hosts. */
-const directories = new WeakMap<SessionDirectory, Map<string, Entry>>();
+const directories = new WeakMap<TransformerDirectory, Map<string, Entry>>();
 function directory(plugin: PluginContext): Map<string, Entry> {
   plugin.lifetime.signal.throwIfAborted();
-  let entries = directories.get(plugin.sessions);
-  if (!entries) { entries = new Map(); directories.set(plugin.sessions, entries); }
+  let entries = directories.get(plugin.transformers);
+  if (!entries) { entries = new Map(); directories.set(plugin.transformers, entries); }
   return entries;
 }
 function entry(plugin: PluginContext, id: string): Entry {
@@ -70,6 +70,19 @@ export const agentCreations = {
   },
 };
 
+function acceptsEmptyObject(schema: z.ZodType): boolean {
+  try { return schema.safeParse({}).success; }
+  catch { return false; }
+}
+
+function parseCreationInput<T>(schema: z.ZodType<T>, raw: unknown): T {
+  let parsed: ReturnType<z.ZodType<T>["safeParse"]>;
+  try { parsed = schema.safeParse(raw); }
+  catch (error) { throw new PluginApiError("invalid_argument", error instanceof Error ? error.message : "Invalid creation input."); }
+  if (!parsed.success) throw new PluginApiError("invalid_argument", parsed.error.message);
+  return parsed.data;
+}
+
 /** Agent creation entries accept objects. Use an adapter if the underlying creation takes a different input shape. */
 export function defineAgentCreation<I, S extends Json, O extends Json, A extends Json = Json>(definition: {
   id: string;
@@ -90,7 +103,8 @@ export function defineAgentCreation<I, S extends Json, O extends Json, A extends
     if (!describesObject(projected)) throw new PluginApiError("invalid_argument",
       `Agent creation entry ${definition.id} needs an object input schema. Use inputSchema and toInput to adapt other creation inputs.`);
     const input = jsonSchema.parse(projected);
-    const acceptsEmptyInput = definition.creation.schema.safeParse({}).success;
+    const acceptsEmptyInput = acceptsEmptyObject(definition.inputSchema ?? definition.creation.schema)
+      && acceptsEmptyObject(definition.creation.schema);
     const value: Entry = {
       description: { id: definition.id, resourceKind: definition.creation.resource.kind,
         description: definition.description, guidelines: [...definition.guidelines ?? []], input },
@@ -107,11 +121,11 @@ export function defineAgentCreation<I, S extends Json, O extends Json, A extends
         } else converted = raw as I & Json;
         return context.session.create(definition.creation, converted, options);
       },
-      prepare(preparation, raw = {}) {
+      async prepare(preparation, raw = {}) {
         plugin.lifetime.signal.throwIfAborted(); preparation.signal.throwIfAborted();
-        const parsed = definition.creation.schema.safeParse(raw);
-        if (!parsed.success) throw new PluginApiError("invalid_argument", parsed.error.message);
-        return preparation.prepare(definition.creation, raw as I & Json);
+        if (definition.inputSchema) parseCreationInput(definition.inputSchema, raw);
+        parseCreationInput(definition.creation.schema, raw);
+        return preparation.prepare(definition.creation, raw as unknown as I & Json);
       },
     };
     entries.set(definition.id, value);

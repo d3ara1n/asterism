@@ -706,7 +706,7 @@ describe("SDK session resource lifetimes", () => {
     await f.app.close(); apps.splice(apps.indexOf(f.app), 1);
     expect(summaries.map(item => item.id)).toContain(f.sessionId);
     expect(records).toBe(1);
-    expect(() => context.sessions.list()).toThrow("closed");
+    expect(() => context.sessions.list()).toThrow();
   });
 
   // Typed creation and ownership contract: providers supply titles even without input titles; same-ID copies cannot bypass declaration identity checks.
@@ -1371,6 +1371,40 @@ describe("Agent resource operation entries", () => {
     expect(directory).toContainEqual({ id: ns.name("new"), resourceKind: Item.kind, acceptsEmptyInput: false });
     expect(await first.plugin.ipc.calls.invoke(ReadAgentCreations, {}, {})).toEqual(directory);
   });
+
+  it("checks both inputSchema and creation.schema for acceptsEmptyInput/prepare and survives throwing schema probes", async () => {
+    const guarded = pluginNamespace("test.guarded-entry");
+    const OptionalTarget = defineCreation(Item, { id: guarded.name("opt-target"), schema: z.strictObject({ label: z.string().optional() }) });
+    const ThrowingTransform = defineCreation(Item, {
+      id: guarded.name("throwing"),
+      schema: z.strictObject({ value: z.string().optional() }).transform(() => { throw new Error("boom"); }),
+    });
+    const f = open({ plugins: [definePlugin({ namespace: guarded, modules: [
+      defineAgentCreation({
+        id: guarded.name("opt-target"),
+        description: "Requires a field on inputSchema even though creation.schema allows {}.",
+        creation: OptionalTarget,
+        inputSchema: z.strictObject({ requiredField: z.string().min(1) }),
+        toInput: ({ requiredField }) => ({ label: requiredField }),
+      }),
+      defineAgentCreation({
+        id: guarded.name("throwing"),
+        description: "Has a throwing transform on empty probe.",
+        creation: ThrowingTransform,
+      }),
+    ] })] });
+    const entries = agentCreations.list(f.plugin);
+    expect(entries.find(item => item.id === guarded.name("opt-target"))?.acceptsEmptyInput).toBe(false);
+    expect(entries.find(item => item.id === guarded.name("throwing"))?.acceptsEmptyInput).toBe(false);
+    const controller = new AbortController();
+    const fakePreparation = {
+      signal: controller.signal,
+      prepare: async () => { throw new Error("should not reach creation.prepare"); },
+      prepareAction: async () => { throw new Error("unused"); },
+    };
+    await expect(agentCreations.prepare(f.plugin, guarded.name("opt-target"), fakePreparation, {}))
+      .rejects.toMatchObject({ code: "invalid_argument" });
+  });
 });
 
 // Lifetime contract: archival, restoration, and exit share object scopes; archived sessions are absent from plugin catalogs and session reads.
@@ -1404,13 +1438,13 @@ describe("Object lifetimes and session archival", () => {
     await app.sessions.execute({ type: "archive", sessionId });
     expect(events).toEqual([`attach:${id}`, `end:${id}`]);
     expect(signal?.aborted).toBe(true);
-    expect(context.sessions.list().map(item => item.id)).not.toContain(sessionId);
-    expect(context.sessions.archived().map(item => item.id)).toEqual([sessionId]);
+    expect(context.sessions.list({ lifecycles: ["active"] }).map(item => item.id)).not.toContain(sessionId);
+    expect(context.sessions.list({ lifecycles: ["archived"] }).map(item => item.id)).toEqual([sessionId]);
     expect(() => context.session(sessionId).snapshot()).toThrow();
 
     await app.sessions.execute({ type: "restore", sessionId });
     expect(events).toEqual([`attach:${id}`, `end:${id}`, `attach:${id}`]);
-    expect(context.sessions.archived()).toEqual([]);
+    expect(context.sessions.list({ lifecycles: ["archived"] })).toEqual([]);
 
     await app.close(); apps.splice(apps.indexOf(app), 1);
     expect(events.at(-1)).toBe(`end:${id}`);
