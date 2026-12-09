@@ -136,7 +136,7 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     branches={branchesByFork.get(nodeId) ?? []}
     onNavigate={target => navigate(target, nodeId, true)}
   />;
-  return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="island-panel min-w-0 gap-0">
+  return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="panel min-w-0 gap-0">
     <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} directory={directory.data} />} toolbar={<>
       <ScrollArea orientation="horizontal" className="h-10 shrink-0" viewportRef={tabs} viewportClassName="pb-1"><TabsList variant="line" aria-label={i18n.formatMessage(historyMessages.historyBranches)}>
         {tree.branches.map(item => <Tooltip key={item.id}><TabsTrigger asChild value={item.id}><TooltipTrigger>

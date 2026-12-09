@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import type { SessionIsland, WorkbenchSnapshot } from "../../../shared/workbench";
 import { useModuleViews } from "../../modules/views";
 import { restoreIslands } from "../../shared/weave/model";
-import { useIsland, useIslandStrip, type IslandSpec, type IslandStrip, type StripIsland, type StripScope, type StripState } from "../../shared/weave/Screen";
+import { useIsland, useIslandStrip, type IslandSpec, type IslandStrip, type StripIsland, type StripScope, type StripState } from "../../shared/weave/Weave";
 import { resolveResourceIsland } from "../plugins/scope";
 import type { WorkbenchOperation } from "../session/controller";
 import type { WorkbenchStore } from "./context";

@@ -4,7 +4,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import type { CallRank, LabeledCallRank, TelemetryGroup } from "../../../shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { IslandPanel } from "../../shared/weave/IslandPanel";
-import { useIsland } from "../../shared/weave/Screen";
+import { useIsland } from "../../shared/weave/Weave";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import { DetailIsland, detailKey, detailWidth, type DetailSubject } from "./DetailIsland";
 import { formatInteger, formatRelative, groupColor, groupLabel } from "./format";

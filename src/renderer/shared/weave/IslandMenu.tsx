@@ -5,7 +5,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ActionMenu, ActionMenuTarget, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuSeparator, ActionMenuSub, ActionMenuSubContent, ActionMenuSubTrigger, ActionMenuTrigger } from "@asterism-app/ui/ui/action-menu";
 import { islandsMessages } from "../../messages/islands";
 import { useI18n } from "../i18n";
-import { useIsland, type IslandArrangement } from "./Screen";
+import { useIsland, type IslandArrangement } from "./Weave";
 
 /** Size presets as scales of the island's medium width. */
 const sizePresets = [

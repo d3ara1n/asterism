@@ -15,7 +15,7 @@ import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
 import { operationSucceeded } from "../../shared/toast";
 import { openIsland } from "../../shared/weave/model";
-import { useIsland, useIslandStrip } from "../../shared/weave/Screen";
+import { useIsland, useIslandStrip } from "../../shared/weave/Weave";
 import { easeOut, fastDuration } from "../../shared/weave/motion";
 import { useAppearance, useScheme } from "../appearance/state";
 import { dropCandidates, type DragKind, type DropStatus } from "../creation/routing";

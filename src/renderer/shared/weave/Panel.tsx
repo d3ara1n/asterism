@@ -26,8 +26,8 @@ export interface PanelProps {
 export function Panel({ title, description, source, action, toolbar, tools, renderHeader, compact, contentRef, layout = "padded", onClose, children }: PanelProps) {
   const i18n = useI18n();
   const wrapHeader = renderHeader ?? ((header: ReactElement) => header);
-  return <div className="island-panel">
-    {wrapHeader(<header className="island-panel-header surface-header">
+  return <div className="panel">
+    {wrapHeader(<header className="panel-header surface-header">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {source && <span className="flex min-w-0 shrink-[2]">{source}</span>}
@@ -42,12 +42,12 @@ export function Panel({ title, description, source, action, toolbar, tools, rend
         <IconButton label={i18n.formatMessage(commonMessages.close)} onClick={onClose}><X /></IconButton>
       </div>
     </header>)}
-    {toolbar && <div className="island-panel-toolbar">{toolbar}</div>}
-    <div className="island-panel-sheet">
+    {toolbar && <div className="panel-toolbar">{toolbar}</div>}
+    <div className="panel-sheet">
       {layout === "fill"
-        ? <div ref={contentRef} data-layout="fill" className="island-panel-content">{children}</div>
+        ? <div ref={contentRef} data-layout="fill" className="panel-content">{children}</div>
         : <ScrollArea className="min-h-0 flex-1 basis-0" viewportRef={contentRef}
-            contentClassName={cn("island-panel-content", compact && "px-2 py-2")}>
+            contentClassName={cn("panel-content", compact && "px-2 py-2")}>
             {children}
           </ScrollArea>}
     </div>

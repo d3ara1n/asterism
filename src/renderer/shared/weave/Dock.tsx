@@ -18,14 +18,14 @@ export function Dock({ label, className, autoFocus, contentKey, children, ref }:
     className={cn("dock", className)}
     initial={{ opacity: 0, x: -16, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }}
     exit={{ opacity: 0, scale: 0.98, transition: fadeTransition }} transition={islandTransition}>
-    <div className="island-backdrop" aria-hidden="true" />
+    <div className="surface-backdrop" aria-hidden="true" />
     <div className="dock-body"><AnimatePresence initial={false}>
       <DockContent key={contentKey}>{children}</DockContent>
     </AnimatePresence></div>
   </motion.section>;
 }
 
-/** Replacing auxiliary content keeps one surface and slot; the outgoing content stops receiving input. */
+/** Replacing docked content keeps one surface and slot; the outgoing content stops receiving input. */
 function DockContent({ children }: { children: ReactNode }) {
   const present = useIsPresent();
   return <motion.div className="absolute inset-0" inert={!present} aria-hidden={!present || undefined}

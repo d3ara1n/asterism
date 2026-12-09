@@ -486,27 +486,20 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
     padding-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + var(--window-gap) - var(--window-gutter)));
   }
 
-  /* Managed space alone owns the window relationship; screens tile left to right and translate as a whole, shallower left and deeper right. */
+  /* Managed space alone owns the window relationship; pages tile left to right and translate as a whole, shallower left and deeper right. */
   .space {
     /* Use clip rather than hidden: focus/scrollIntoView can still scroll hidden programmatically and disrupt translation direction. */
     @apply relative min-h-0 min-w-0 overflow-clip;
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
-  .space-strip {
+  .space-track {
     @apply flex h-full;
     gap: var(--window-gap);
-    transform: translateX(calc(var(--screen-index) * -1 * (100% + var(--window-gap))));
+    transform: translateX(calc(var(--page-index) * -1 * (100% + var(--window-gap))));
     transition: transform var(--motion-page) var(--ease-page);
   }
-  .space-screen { @apply relative isolate h-full min-h-0 w-full shrink-0 overflow-hidden rounded-lg outline-none; }
-  /* Screens fill Space to window edges; internal scroll containers reserve --space-inset. Screens with surfaces supply their own margins. */
-  .space-screen[data-surface] {
-    @apply surface bg-canvas;
-    margin: 0 var(--space-inset) var(--space-inset);
-    width: calc(100% - 2 * var(--space-inset));
-    height: calc(100% - var(--space-inset));
-  }
+  .space-page { @apply relative isolate h-full min-h-0 w-full shrink-0 overflow-hidden rounded-lg outline-none; }
 
   .skip-link {
     @apply sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-20 focus:z-30 focus:rounded-md focus:bg-card focus:p-3;
@@ -520,17 +513,17 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   }
   [data-slot$="-content"] * { window-drag: initial; }
 
-  /* The main page docks navigation and auxiliary panels beside the Island viewport. Screen owns the gaps next to its contents and its overflow indicator. */
+  /* The main page docks navigation and docked panels beside the Weave. Weave owns the gaps next to its contents and its overflow indicator. */
   .main-page { @apply relative flex h-full min-h-0 min-w-0 overflow-clip; }
   .main-sidebar { --dock-width: 272px; }
-  .main-panel { --dock-width: 320px; }
-  /* Only the slot changes width; its fixed-size surface cannot cover the neighboring Screen. */
+  .main-dock { --dock-width: 320px; }
+  /* Only the slot changes width; its fixed-size surface cannot cover the neighboring Weave. */
   .dock-slot { @apply relative min-h-0 shrink-0 overflow-clip; transition: width var(--motion-layout) var(--ease-out); }
   .dock-slot > .dock { position: absolute; top: 0; bottom: var(--space-inset); width: var(--dock-width); }
   .dock-slot[data-side="left"] > .dock { left: var(--space-inset); }
   .dock-slot[data-side="right"] > .dock { right: var(--space-inset); }
   .dock { @apply relative min-h-0 min-w-0 outline-none; }
-  .dock:focus-within > .island-backdrop { border-color: var(--ring); }
+  .dock:focus-within > .surface-backdrop { border-color: var(--ring); }
   .dock-body { position: absolute; inset: 1px; overflow: hidden; border-radius: calc(var(--radius) - 1px); }
   /* Home inputs and template cards form surfaces while the rest expose window material. */
   .app-sidebar { @apply flex h-full min-h-0 flex-col p-3; }
@@ -544,30 +537,30 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .weave-viewport { @apply relative min-h-0 min-w-0 overflow-clip; margin-inline: var(--space-inset); }
   .weave-strip { position: absolute; inset: 0 0 var(--space-inset); }
   .island { @apply absolute top-0 left-0 h-full outline-none; }
-  .island-backdrop {
+  .surface-backdrop {
     @apply surface pointer-events-none absolute inset-0;
     transition: border-color var(--motion-fast) var(--ease-out);
   }
   /* Content such as the canvas paints its own background, including during enter and exit transitions. */
-  .island[data-surface="transparent"] > .island-backdrop { background-color: transparent; }
-  .island[data-focused] > .island-backdrop { border-color: var(--ring); }
+  .island[data-surface="transparent"] > .surface-backdrop { background-color: transparent; }
+  .island[data-focused] > .surface-backdrop { border-color: var(--ring); }
   /* Islands scroll vertically only; horizontal position belongs to the strip and its segment navigation. */
   .island-body { @apply relative h-full overflow-x-hidden overflow-y-auto; }
   /* Surfaced islands inset content by one border width and clip to inner radii, keeping borders and focus highlights visible without corner leakage. */
   .island[data-surface] > .island-body { position: absolute; inset: 1px; height: auto; border-radius: calc(var(--radius) - 1px); }
   /* Panels in docks and Islands: the titlebar and toolbar sit on the shell, content scrolls on one inset sheet.
      The header's 24px start inset lines its title up with sheet content (4px sheet inset + 20px content padding). */
-  .island-body:has(> .island-panel) { overflow: hidden; }
-  .island-panel { @apply flex h-full min-h-0 flex-col bg-card-shell; }
-  .island-panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-6; }
-  .island-panel-toolbar { @apply flex shrink-0 flex-col gap-2 px-3 pb-2; }
-  .island-panel-sheet {
+  .island-body:has(> .panel) { overflow: hidden; }
+  .panel { @apply flex h-full min-h-0 flex-col bg-card-shell; }
+  .panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-6; }
+  .panel-toolbar { @apply flex shrink-0 flex-col gap-2 px-3 pb-2; }
+  .panel-sheet {
     @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card;
     border-radius: var(--radius-inset);
     box-shadow: var(--shadow-sheet);
   }
-  .island-panel-content { @apply min-h-0 flex-1 px-5 py-5; }
-  .island-panel-content[data-layout="fill"] { @apply flex flex-col overflow-hidden p-0; }
+  .panel-content { @apply min-h-0 flex-1 px-5 py-5; }
+  .panel-content[data-layout="fill"] { @apply flex flex-col overflow-hidden p-0; }
   .island[data-peek] { cursor: pointer; }
   .island[data-peek] > .island-body { opacity: 0.6; transition: opacity var(--motion-fast); }
   /* Overflow segmented navigation fills bottom spacing with its hit area and centers visible bars; visible islands darken and focused islands are darkest. */

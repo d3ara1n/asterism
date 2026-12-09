@@ -19,7 +19,7 @@ const settledTransition = { ...islandTransition, x: { duration: 0 }, width: { du
 
 /** Island declaration: width, accessible name, and content. origin is the element that opened it, used for expansion animation and focus restoration. */
 export interface IslandSpec {
-  /** Initial content lookup key within the screen; opening an existing key locates that island. */
+  /** Initial content lookup key within the weave; opening an existing key locates that island. */
   key: string;
   width: IslandWidth;
   label: UiText;
@@ -69,16 +69,16 @@ export interface StripState { islands: readonly StripIsland[]; focus: string | n
 /** settle: remaining islands jump to their new layout, for closes that accompany replacing the root's content. */
 export interface CloseOptions { settle?: boolean }
 
-interface ScreenHandlers {
+interface WeaveHandlers {
   close: (id: string, force: boolean) => Promise<boolean>;
   closeMany: (ids: readonly string[]) => Promise<boolean>;
   focus: (id: string) => void;
 }
 
-/** Ordinary island strip of one screen: an external store so cards and persistence can observe open identities without rerendering the screen's owner. */
+/** Ordinary island strip of one weave: an external store so cards and persistence can observe open identities without rerendering the weave's owner. */
 export class IslandStrip {
   private state: StripState = { islands: [], focus: null, scope: null, settle: false, rootVisible: true, reveal: 0 };
-  private screen: ScreenHandlers | null = null;
+  private weave: WeaveHandlers | null = null;
   private readonly listeners = new Set<() => void>();
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   readonly getSnapshot = () => this.state;
@@ -89,17 +89,17 @@ export class IslandStrip {
     this.state = { ...this.state, settle: false, ...next };
     for (const listener of this.listeners) listener();
   }
-  /** Focus an island (or the root) and reveal it in the viewport; no-op when no screen shows this strip. */
+  /** Focus an island (or the root) and reveal it in the viewport; no-op when no weave shows this strip. */
   focus(id: string): void {
-    this.screen?.focus(id);
+    this.weave?.focus(id);
   }
-  /** Close an island and the islands it opened through the mounted screen; false when no screen shows this strip. */
+  /** Close an island and the islands it opened through the mounted weave; false when no weave shows this strip. */
   close(id: string, options?: { force?: boolean }): Promise<boolean> {
-    return this.screen ? this.screen.close(id, options?.force ?? false) : Promise.resolve(false);
+    return this.weave ? this.weave.close(id, options?.force ?? false) : Promise.resolve(false);
   }
-  /** Close several islands and the islands they opened, consulting their guards once; any refusal keeps them all. False when declined or no screen shows this strip. */
+  /** Close several islands and the islands they opened, consulting their guards once; any refusal keeps them all. False when declined or no weave shows this strip. */
   closeMany(ids: readonly string[]): Promise<boolean> {
-    return this.screen ? this.screen.closeMany(ids) : Promise.resolve(false);
+    return this.weave ? this.weave.closeMany(ids) : Promise.resolve(false);
   }
   /** Move an ordinary island to an index of the order and make it the focus; the viewport follows. */
   move(id: string, index: number): void {
@@ -115,10 +115,10 @@ export class IslandStrip {
     const island = this.findByKey(key);
     return island ? this.close(island.id, options) : Promise.resolve(true);
   }
-  /** Called by the screen showing this strip. */
-  attach(handlers: ScreenHandlers): () => void {
-    this.screen = handlers;
-    return () => { if (this.screen === handlers) this.screen = null; };
+  /** Called by the weave showing this strip. */
+  attach(handlers: WeaveHandlers): () => void {
+    this.weave = handlers;
+    return () => { if (this.weave === handlers) this.weave = null; };
   }
 }
 
@@ -144,7 +144,7 @@ export interface IslandApi {
   readonly id: string;
   /** Current ordinary content key; null for the host-managed root. */
   readonly key: string | null;
-  /** Whether an ordinary island with this content key is open in the screen. */
+  /** Whether an ordinary island with this content key is open in the weave. */
   has: (key: string) => boolean;
   /** Rebind this instance in place. An occupied key is reported and leaves the binding unchanged; absent instances return false. */
   bindKey: (key: string) => boolean;
@@ -165,10 +165,10 @@ export interface IslandApi {
 }
 const IslandContext = createContext<IslandApi | null>(null);
 const StripContext = createContext<IslandStrip | null>(null);
-export interface ScreenHandle {
+export interface WeaveHandle {
   /** Close every ordinary island. When replacing root content, optionally check its guards last without removing the root. */
   closeAll(options?: CloseOptions & { guardRoot?: boolean }): Promise<boolean>;
-  /** Close an island of this screen as if through its own controls. */
+  /** Close an island of this weave as if through its own controls. */
   close(id: string, options?: CloseOptions): Promise<boolean>;
   /** Focus an island (or the root, expanding it if collapsed) and reveal it in the viewport. */
   focus(id: string): void;
@@ -176,19 +176,19 @@ export interface ScreenHandle {
 /** Use within island content. */
 export function useIsland(): IslandApi {
   const api = useContext(IslandContext);
-  if (!api) throw new Error("useIsland must be used inside a Screen island.");
+  if (!api) throw new Error("useIsland must be used inside a Weave island.");
   return api;
 }
-/** The ordinary island strip of the containing screen, for owners that restore and persist its arrangement. */
+/** The ordinary island strip of the containing weave, for owners that restore and persist its arrangement. */
 export function useIslandStrip(): IslandStrip {
   const strip = useContext(StripContext);
-  if (!strip) throw new Error("useIslandStrip must be used inside a Screen.");
+  if (!strip) throw new Error("useIslandStrip must be used inside a Weave.");
   return strip;
 }
-/** Subscribe to whether an ordinary island is open in the containing screen; usable in memoized content that does not rerender with the screen. */
+/** Subscribe to whether an ordinary island is open in the containing weave; usable in memoized content that does not rerender with the weave. */
 export function useIslandOpen(key: string): boolean {
   const strip = useContext(StripContext);
-  if (!strip) throw new Error("useIslandOpen must be used inside a Screen.");
+  if (!strip) throw new Error("useIslandOpen must be used inside a Weave.");
   return useSyncExternalStore(strip.subscribe, () => strip.has(key));
 }
 
@@ -232,13 +232,13 @@ export function mediumWidth(width: IslandWidth): number {
  * Ordinary islands open at the right end, swap through the island menu, and close with the islands they opened.
  * When all min widths fit, distribute by grow and center without translation; otherwise fall back to min and let the viewport follow focus.
  */
-export function Screen({ label, root, strip: external, className, collapsibleRoot = false, ref }: {
+export function Weave({ label, root, strip: external, className, collapsibleRoot = false, ref }: {
   label: string; root: IslandSpec; className?: string;
-  /** Owner-provided strip for persistence and outside observation; otherwise the screen keeps its own. */
+  /** Owner-provided strip for persistence and outside observation; otherwise the weave keeps its own. */
   strip?: IslandStrip;
   /** When true, the root (canvas) can be hidden while ordinary islands are open, or shown side by side with them. */
   collapsibleRoot?: boolean;
-  ref?: Ref<ScreenHandle>;
+  ref?: Ref<WeaveHandle>;
 }) {
   const i18n = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
@@ -393,7 +393,7 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     if (removed.length) remove(removed);
     return true;
   };
-  const closeAll: ScreenHandle["closeAll"] = async options => {
+  const closeAll: WeaveHandle["closeAll"] = async options => {
     const ids = closure(strip.getSnapshot().islands);
     if (options?.guardRoot) ids.push(latest.current.root.key);
     if (!(await release(ids))) return false;
@@ -428,7 +428,7 @@ export function Screen({ label, root, strip: external, className, collapsibleRoo
     focusElement(id);
   };
   const has = (id: string) => strip.has(id);
-  // An identity absent from the screen has nothing to close.
+  // An identity absent from the weave has nothing to close.
   useImperativeHandle(ref, () => ({
     closeAll,
     close: (id, options) => known(id) ? close(id, false, options?.settle) : Promise.resolve(true),
@@ -561,7 +561,7 @@ function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden
     style={parked ? { pointerEvents: "none", zIndex: 0 } : { zIndex: 1 }}
     className="island"
     onFocusCapture={focusSelf} onPointerDownCapture={focusSelf}>
-    {surface && <div className="island-backdrop" aria-hidden="true" />}
+    {surface && <div className="surface-backdrop" aria-hidden="true" />}
     <div className="island-body"><IslandContext.Provider value={stable}>{spec.render(navigation)}</IslandContext.Provider></div>
   </motion.section>;
 }

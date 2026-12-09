@@ -27,7 +27,7 @@ export type WorkbenchView = WorkbenchEnvironment & {
 };
 
 /**
- * Object islands and the docked auxiliary panel live outside the workbench's React subtree;
+ * Object islands and the docked panel live outside the workbench's React subtree;
  * the application holds a store, the current workbench writes its latest environment into it, and consumers subscribe through WorkbenchScope.
  */
 export class WorkbenchStore {

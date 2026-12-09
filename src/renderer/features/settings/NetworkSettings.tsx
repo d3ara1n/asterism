@@ -14,7 +14,7 @@ import { failureDisplay } from "@asterism-app/ui/error-display";
 import { networkPreferenceSchema, proxyAddress, type NetworkPreference, type NetworkState } from "../../../shared/network";
 import { networkMessages as messages } from "../../messages/network";
 import { useI18n } from "../../shared/i18n";
-import { useIsland, useIslandCancel } from "../../shared/weave/Screen";
+import { useIsland, useIslandCancel } from "../../shared/weave/Weave";
 import { Fold, FoldPresence } from "../../shared/fold";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Editor, ReadStatus } from "../configuration/forms";

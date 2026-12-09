@@ -44,7 +44,7 @@ import { SessionArchiveContext } from "../features/settings/SessionsSettings";
 import { SkillUsageContext } from "../features/skills/usage-navigation";
 import { settingsPageKey, usePluginSettingsRegistry } from "../modules/settings";
 import { RendererCatalogProvider } from "../modules/object-context";
-import { IslandStrip, Screen, type IslandSpec, type ScreenHandle } from "../shared/weave/Screen";
+import { IslandStrip, Weave, type IslandSpec, type WeaveHandle } from "../shared/weave/Weave";
 import { Toaster } from "../shared/ui/sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { operationSucceeded, toast, useStateToast } from "../shared/toast";
@@ -74,11 +74,11 @@ import { DashboardModel } from "../features/dashboard/model";
 const DashboardPage = lazy(() => import("../features/dashboard/DashboardPage").then(module => ({ default: module.DashboardPage })));
 const DashboardActions = lazy(() => import("../features/dashboard/DashboardActions").then(module => ({ default: module.DashboardActions })));
 
-/** Space switches the whole main page, including its docked sidebars, together; only the central Screen coordinates Islands. */
+/** Space switches the whole main page, including its docked panels, together; only the central Weave coordinates Islands. */
 type MainView = { kind: "home" } | { kind: "dashboard" } | { kind: "conversation"; sessionId: string; overview?: boolean }
   | { kind: "plugin"; entry: RegisteredMainView };
 type PageId = "settings" | "main";
-/** Workbench sidebars opened from the titlebar: one at a time, docked beside the central Screen. */
+/** Workbench panels opened from the titlebar: one at a time, docked beside the central Weave. */
 type PanelKind = "objects" | "history" | "access";
 const idleSubscribe = () => () => {};
 const noSession = () => null;
@@ -105,9 +105,9 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const { exiting } = useDesktopWindow();
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const workbench = useRef<WorkbenchHandle>(null);
-  const mainScreen = useRef<ScreenHandle>(null);
-  const settingsScreen = useRef<ScreenHandle>(null);
-  // Ordinary islands of the main screen; the current workbench restores and persists them while the strip's scope is its session.
+  const mainWeave = useRef<WeaveHandle>(null);
+  const settingsWeave = useRef<WeaveHandle>(null);
+  // Ordinary islands of the main page; the current workbench restores and persists them while the strip's scope is its session.
   const [mainStrip] = useState(() => new IslandStrip());
   const navigating = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -135,7 +135,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   }, [collapsedGroups]);
   // Usage view state lives for the whole run, so its titlebar actions, page, and detail islands share it across navigation.
   const [dashboard] = useState(() => new DashboardModel());
-  // Environment outlet for the current workbench: object islands and the auxiliary panel obtain the session environment through it.
+  // Environment outlet for the current workbench: object islands and the docked panel obtain the session environment through it.
   const [workbenchStore] = useState(() => new WorkbenchStore());
   const [panel, setPanel] = useState<{ kind: PanelKind; origin: HTMLElement | null } | null>(null);
   // Increment on each navigation; when asynchronous creation completes, use this to determine whether the user has left, without taking over the current view.
@@ -160,21 +160,21 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     : view.kind === "plugin" ? i18n.text(view.entry.title)
     : session?.title ?? snapshot?.sessions.find(item => item.id === view.sessionId)?.title ?? i18n.formatMessage(commonMessages.conversation);
 
-  const focusMain = () => requestAnimationFrame(() => document.getElementById("screen-main")?.focus({ preventScroll: true }));
+  const focusMain = () => requestAnimationFrame(() => document.getElementById("page-main")?.focus({ preventScroll: true }));
   const go = async (next: PageId) => {
     if (next === "settings") setSettingsTarget(null);
     if (next === page || navigating.current) return;
     navigating.current = true;
     try {
-      if (page === "settings" && !(await settingsScreen.current?.closeAll())) return;
+      if (page === "settings" && !(await settingsWeave.current?.closeAll())) return;
       if (next === "settings") returnFocus.current = document.activeElement as HTMLElement | null;
       controller.setVisibleSession(next === "main" && view.kind === "conversation" ? view.sessionId : null);
       setPage(next);
       requestAnimationFrame(() => {
         if (next === "main" && returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
         else {
-          const screen = document.getElementById(`screen-${next}`);
-          (screen?.querySelector<HTMLElement>("[data-island]") ?? screen)?.focus({ preventScroll: true });
+          const targetPage = document.getElementById(`page-${next}`);
+          (targetPage?.querySelector<HTMLElement>("[data-island]") ?? targetPage)?.focus({ preventScroll: true });
         }
       });
     } finally { navigating.current = false; }
@@ -183,16 +183,16 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     if (navigating.current) return false;
     navigating.current = true;
     try {
-      if (page === "settings" && !(await settingsScreen.current?.closeAll())) return false;
+      if (page === "settings" && !(await settingsWeave.current?.closeAll())) return false;
       const changingView = next.kind !== view.kind
         || next.kind === "conversation" && view.kind === "conversation" && next.sessionId !== view.sessionId
         || next.kind === "plugin" && view.kind === "plugin" && next.entry.key !== view.entry.key;
-      if (changingView && mainScreen.current) {
+      if (changingView && mainWeave.current) {
         // Leaving a session clears its islands from view, not from its saved arrangement; a cancelled close resumes persistence.
         const scope = mainStrip.getSnapshot().scope;
         mainStrip.set({ scope: null });
         // The root's content is replaced at the same time, so the root takes its new width at once instead of reflowing the incoming view.
-        const closed = await mainScreen.current.closeAll({ settle: true, guardRoot: view.kind === "plugin" });
+        const closed = await mainWeave.current.closeAll({ settle: true, guardRoot: view.kind === "plugin" });
         if (!closed) { mainStrip.set({ scope }); return false; }
       }
       if (changingView) setPanel(null);
@@ -449,8 +449,8 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     collapsed={collapsedGroups} onToggleGroup={toggleGroup}
     onHome={goHome} onDashboard={goDashboard} onSession={openSession} onHide={hideSidebar}
     onRetry={() => { void controller.refresh(); }} />;
-  // Docked beside Screen, but still inside the main page and bound to the current session.
-  const auxiliaryPanel = panel && view.kind === "conversation" && active ? <Dock key="auxiliary" contentKey={panel.kind}
+  // Docked beside Weave, inside the main page and bound to the current session.
+  const dockedPanel = panel && view.kind === "conversation" && active ? <Dock key="docked" contentKey={panel.kind}
     label={{ objects: i18n.formatMessage(objectsMessages.objects), history: i18n.formatMessage(historyMessages.history), access: i18n.formatMessage(accessMessages.accessLabel) }[panel.kind]}
     autoFocus={!!panel.origin}>
     <WorkbenchScope store={workbenchStore} sessionId={view.sessionId}>
@@ -506,18 +506,18 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     go("settings");
     setSettingsTarget({ category, sequence: ++navigation.current });
   } }}>
-    <Window skipTarget={`screen-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
-      <Space active={page} screens={[
-        { id: "settings", label: i18n.formatMessage(settingsMessages.settings), surface: false, content:
-          <SessionArchiveContext.Provider value={{ snapshot, restore: restoreSession }}><SkillUsageContext.Provider value={skillUsage}><SettingsPage screenRef={settingsScreen} active={inSettings} target={settingsTarget} onCancel={() => { void go("main"); }} /></SkillUsageContext.Provider></SessionArchiveContext.Provider> },
-        { id: "main", label: mainTitle, surface: false,
-          // Docked sidebars reserve width; Island overflow and focus following stay inside Screen.
+    <Window skipTarget={`page-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
+      <Space active={page} pages={[
+        { id: "settings", label: i18n.formatMessage(settingsMessages.settings), content:
+          <SessionArchiveContext.Provider value={{ snapshot, restore: restoreSession }}><SkillUsageContext.Provider value={skillUsage}><SettingsPage weaveRef={settingsWeave} active={inSettings} target={settingsTarget} onCancel={() => { void go("main"); }} /></SkillUsageContext.Provider></SessionArchiveContext.Provider> },
+        { id: "main", label: mainTitle,
+          // Docked panels reserve width; Island overflow and focus following stay inside Weave.
           content: <div className="main-page">
             <DockSlot side="left" className="main-sidebar">
               {sidebarVisible ? <Dock key="navigation" label={i18n.formatMessage(appMessages.appNavigation)}>{sidebar}</Dock> : null}
             </DockSlot>
-            <Screen ref={mainScreen} strip={mainStrip} label={mainTitle} root={main} collapsibleRoot={view.kind === "conversation"} className="h-full flex-1" />
-            <DockSlot side="right" className="main-panel">{auxiliaryPanel}</DockSlot>
+            <Weave ref={mainWeave} strip={mainStrip} label={mainTitle} root={main} collapsibleRoot={view.kind === "conversation"} className="h-full flex-1" />
+            <DockSlot side="right" className="main-dock">{dockedPanel}</DockSlot>
           </div> },
       ]} />
     </Window>

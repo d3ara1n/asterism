@@ -9,7 +9,7 @@ import type { TelemetryGroup } from "../../../shared/telemetry";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { exitTransition, fadeTransition } from "../../shared/weave/motion";
-import { useIsland, useIslandStrip } from "../../shared/weave/Screen";
+import { useIsland, useIslandStrip } from "../../shared/weave/Weave";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import { DetailIsland, detailKey, detailPrefix, detailWidth, type DetailSubject } from "./DetailIsland";
 import { groupLabel } from "./format";

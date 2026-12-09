@@ -11,7 +11,7 @@ import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
 import { Switch } from "@asterism-app/ui/ui/switch";
 import { useI18n } from "../../shared/i18n";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
-import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Screen";
+import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Section } from "@asterism-app/ui/settings-layout";
 import { Editor, TextField } from "./forms";

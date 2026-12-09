@@ -5,7 +5,7 @@ import type { AppSnapshot } from "../../../shared/contracts";
 import type { SessionResult } from "../../../shared/session";
 import { settingsMessages } from "../../messages/settings";
 import { useI18n } from "../../shared/i18n";
-import { useIsland } from "../../shared/weave/Screen";
+import { useIsland } from "../../shared/weave/Weave";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";

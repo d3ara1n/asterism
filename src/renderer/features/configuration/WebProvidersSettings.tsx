@@ -7,7 +7,7 @@ import { webProviderMessages as messages } from "../../messages/web-providers";
 import { providersMessages } from "../../messages/providers";
 import { useI18n } from "../../shared/i18n";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
-import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Screen";
+import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";

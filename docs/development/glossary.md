@@ -23,6 +23,9 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Item view state | Per-conversation-item choices retained across virtualization |
 | Object island | Ordinary island presenting an object outside its canvas card; one per object |
 | Auxiliary panel | Supplemental view inside an object surface |
+| Space | Top-level switcher that translates whole pages (main page and settings) as units |
+| Weave | Central coordinator for a root and its ordinary islands |
+| Docked panel | Page-level side panel reserving width beside the central Weave |
 | Workbench template | Static resource data, links, and arrangement used to create a new session |
 | Archive | End session resource lifetimes and move the session out of normal lookup |
 | Recovery point | Saved application data used for storage recovery, separate from resource history |

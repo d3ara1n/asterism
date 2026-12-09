@@ -5,7 +5,7 @@ import { formsMessages } from "@asterism-app/ui/messages/forms";
 import { useI18n } from "../i18n";
 import { IslandMenu } from "./IslandMenu";
 import { Panel, type PanelProps } from "./Panel";
-import { useCloseGuard, useIsland } from "./Screen";
+import { useCloseGuard, useIsland } from "./Weave";
 import type { IslandWidth } from "./model";
 import { useUnsavedChanges } from "./unsaved";
 

@@ -1,10 +1,10 @@
 /**
- * In-screen layout model for island weaving (weave); pure functions independent of React and DOM.
+ * Island layout model for weaving (weave); pure functions independent of React and DOM.
  *
- * Within a Screen, the root and ordinary islands run left to right; page-level sidebars are outside this layout.
+ * Within a Weave, the root and ordinary islands run left to right; page-level sidebars are outside this layout.
  * Ordinary islands are independent windows: they open at the right end, keep their positions until the user swaps them, and close together with the islands they opened.
  * When the sum of all island min widths fits, distribute width by grow without translation; otherwise each falls back to min,
- * forming an overflowing strip within the screen, with the viewport smoothly following the focused island.
+ * forming an overflowing strip within the weave, with the viewport smoothly following the focused island.
  */
 
 /** Width declaration: min is the lower limit for shrinking, grow is the share of remaining space, and max is the upper limit. */
@@ -19,10 +19,10 @@ export interface OwnedIsland { id: string; owner: string | null }
 export interface KeyedIsland extends OwnedIsland { key: string }
 
 export interface Span { left: number; width: number }
-export interface ScreenLayout { spans: Span[]; total: number; overflow: boolean }
+export interface WeaveLayout { spans: Span[]; total: number; overflow: boolean }
 
-/** In-screen layout: distribute by grow when it fits (subject to max), otherwise fall back to min and overflow. */
-export function layout(islands: IslandSlot[], viewport: number, gap: number): ScreenLayout {
+/** Weave layout: distribute by grow when it fits (subject to max), otherwise fall back to min and overflow. */
+export function layout(islands: IslandSlot[], viewport: number, gap: number): WeaveLayout {
   const gaps = Math.max(0, islands.length - 1) * gap;
   const mins = islands.map(island => island.width.min);
   const overflow = mins.reduce((sum, min) => sum + min, 0) + gaps > viewport;

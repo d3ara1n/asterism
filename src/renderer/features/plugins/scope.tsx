@@ -15,7 +15,7 @@ import { channels, runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { operationSucceeded, toast } from "../../shared/toast";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
-import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Screen";
+import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Weave";
 import { contentCommand } from "../creation/content";
 import { WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
 import type { IslandView } from "../../../shared/workbench";

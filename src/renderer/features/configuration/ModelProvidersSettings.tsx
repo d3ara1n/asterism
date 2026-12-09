@@ -19,7 +19,7 @@ import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { Separator } from "@asterism-app/ui/ui/separator";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Switch } from "@asterism-app/ui/ui/switch";
-import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Screen";
+import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Section } from "@asterism-app/ui/settings-layout";
 import { ConfigurationActionError, Editor, EditorSection, TextField, NumberField } from "./forms";

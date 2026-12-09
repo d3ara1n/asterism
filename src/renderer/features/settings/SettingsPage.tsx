@@ -28,7 +28,7 @@ import { cn } from "@asterism-app/ui/utils";
 import { ArrowLeft, Globe, Info, SlidersHorizontal, Palette, PlugZap, Puzzle, BookOpen, Terminal, Network } from "lucide-react";
 import { ConfigurationReadStatus } from "../configuration/forms";
 import { ConfigurationContext, useConfiguration } from "../configuration/state";
-import { Screen, useIsland, useIslandCancel, type IslandSpec, type ScreenHandle } from "../../shared/weave/Screen";
+import { Weave, useIsland, useIslandCancel, type IslandSpec, type WeaveHandle } from "../../shared/weave/Weave";
 import { exitTransition, fadeTransition } from "../../shared/weave/motion";
 import { indicatorItem, SelectionIndicator } from "../../shared/selection-indicator";
 import { settingsMessages } from "../../messages/settings";
@@ -230,7 +230,7 @@ function PageTitle({ ref, text }: { ref: RefObject<HTMLHeadingElement | null>; t
 const pageMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0
   : parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-page")) || 380;
 
-export function SettingsPage({ active, target, onCancel, screenRef }: { active: boolean; target: SettingsTarget | null; onCancel: () => void; screenRef: Ref<ScreenHandle> }) {
+export function SettingsPage({ active, target, onCancel, weaveRef }: { active: boolean; target: SettingsTarget | null; onCancel: () => void; weaveRef: Ref<WeaveHandle> }) {
   const i18n = useI18n();
   const configuration = useConfiguration(active);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -251,8 +251,8 @@ export function SettingsPage({ active, target, onCancel, screenRef }: { active: 
   useEffect(() => {
     if (openId?.startsWith("plugin:") && !registry.pages.has(openId)) setOpenId(null);
   }, [openId, registry.pages]);
-  // Return to the first page when leaving settings (recreate the screen and clear its islands).
-  // Reset after the page strip finishes sliding and settings leave the viewport, avoiding visible reconstruction during exit.
+  // Return to the first page when leaving settings (recreate the weave and clear its islands).
+  // Reset after the page track finishes sliding and settings leave the viewport, avoiding visible reconstruction during exit.
   useEffect(() => {
     if (active) return;
     const timer = window.setTimeout(() => { setOpenId(null); setGeneration(g => g + 1); }, pageMotion());
@@ -268,6 +268,6 @@ export function SettingsPage({ active, target, onCancel, screenRef }: { active: 
   // Plugin management islands render beside the root, so they read the manager and settings navigation from this provider.
   const plugins = { manager, openPage: (key: string) => { setLocation(undefined); setOpenId(key); } };
   return <ConfigurationContext.Provider value={configuration}><PluginsProvider value={plugins}>
-    <Screen ref={screenRef} key={generation} label={i18n.formatMessage(settingsMessages.settings)} root={root} className="h-full" />
+    <Weave ref={weaveRef} key={generation} label={i18n.formatMessage(settingsMessages.settings)} root={root} className="h-full" />
   </PluginsProvider></ConfigurationContext.Provider>;
 }

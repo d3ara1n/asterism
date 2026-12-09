@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IslandView, SessionIsland } from "../../../shared/workbench";
-import { IslandStrip, type IslandSpec, type StripIsland } from "../../shared/weave/Screen";
+import { IslandStrip, type IslandSpec, type StripIsland } from "../../shared/weave/Weave";
 import { bindSessionIslands, persistedArrangement, type PersistedIslands } from "./session-islands";
 
 const root = "main-view";

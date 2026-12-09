@@ -13,7 +13,7 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { toast } from "../../shared/toast";
 import { IslandPanel } from "../../shared/weave/IslandPanel";
-import { useIslandCancel } from "../../shared/weave/Screen";
+import { useIslandCancel } from "../../shared/weave/Weave";
 import { ConfigurationActionError } from "./forms";
 import { useConfigurationAction, useSettingsConfiguration } from "./state";
 

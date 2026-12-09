@@ -16,7 +16,7 @@ import { workbenchMessages } from "../../messages/workbench";
 import { useI18n } from "../../shared/i18n";
 import { IslandArrangementItems } from "../../shared/weave/IslandMenu";
 import { batchCloseTargets, closure, closureOf, ownerChain } from "../../shared/weave/model";
-import { mediumWidth, type StripIsland } from "../../shared/weave/Screen";
+import { mediumWidth, type StripIsland } from "../../shared/weave/Weave";
 import { countHiddenIslands, islandDisplayLabels, type NavItemBox } from "./island-navigation";
 
 const navItemSelector = '[data-slot="island-nav-item"]';

@@ -1,6 +1,13 @@
 # Unify layout concepts and names
 
-Filed on 2026-11-06. Deferred terminology work. The docked layout is implemented; concept and naming unification remains open.
+Filed on 2026-11-06. Completed and archived on 2026-12-09.
+
+Agreed vocabulary applied across renderer components, CSS hooks, and maintained docs (`docs/development/workbench.md`, `docs/development/telemetry.md`, `docs/development/glossary.md`):
+- `Space` switches whole **Pages** (`PageSpec`, `.space-track`, `.space-page`, `--page-index`, `#page-<id>`).
+- Whole-page composition uses plain flex composition (no extra page-container coordinator).
+- `Weave` (`Weave.tsx`, `WeaveHandle`, `WeaveLayout`) coordinates the central root and ordinary Islands; `IslandStrip` remains its imperative store.
+- Page-level side regions are **Docked panels** (`Dock` / `DockSlot`), while **Auxiliary panel** is reserved strictly for object-internal supplemental views (`ObjectSurface`).
+- Shared panel chrome and backdrop hooks use `.panel*` and `.surface-backdrop`; `surface` stays strictly a visual treatment property (unused `PageSpec.surface` removed).
 
 ## Problem
 
@@ -21,10 +28,10 @@ The layout was implemented after this task was filed. Visual acceptance remains 
 
 ## Deferred work
 
-- [ ] Review layout terminology across implementation and maintained documentation, including existing uses of Screen, Space, Surface, Island, and panel.
-- [ ] Propose a consistent vocabulary that distinguishes whole pages, page composition, Island coordination, and visual treatment; obtain agreement before changing domain terminology.
-- [ ] Apply the agreed names consistently to relevant components, types, styling hooks, comments, and maintained documentation without incidental behavior changes.
-- [ ] Verify that the resulting terminology describes actual responsibilities and does not imply an additional page-container coordinator.
+- [x] Review layout terminology across implementation and maintained documentation, including existing uses of Screen, Space, Surface, Island, and panel.
+- [x] Propose a consistent vocabulary that distinguishes whole pages, page composition, Island coordination, and visual treatment; obtain agreement before changing domain terminology.
+- [x] Apply the agreed names consistently to relevant components, types, styling hooks, comments, and maintained documentation without incidental behavior changes.
+- [x] Verify that the resulting terminology describes actual responsibilities and does not imply an additional page-container coordinator.
 
 ## Validation
 

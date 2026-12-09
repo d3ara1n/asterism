@@ -10,7 +10,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { defaultConnectionPorts, type ConnectionPort } from "./connections";
 import { useWorkbench } from "./context";
-import { useIslandOpen } from "../../shared/weave/Screen";
+import { useIslandOpen } from "../../shared/weave/Weave";
 import { minimumCardHeight, minimumCardWidth } from "./layout";
 import { ObjectActions } from "./ObjectActions";
 import { ObjectCard, type ViewPatch } from "./ObjectCard";

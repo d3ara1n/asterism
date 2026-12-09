@@ -7,7 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import type { TelemetryDimension, TelemetryEvent, TelemetryFilter, TelemetryGroup } from "../../../shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { IslandPanel } from "../../shared/weave/IslandPanel";
-import { useIsland } from "../../shared/weave/Screen";
+import { useIsland } from "../../shared/weave/Weave";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import { formatDuration, formatInteger, formatPercent, formatTokens, formatUsd, groupDetail, groupLabel } from "./format";
 import { cacheHitRate, outputSpeed } from "./metrics";
