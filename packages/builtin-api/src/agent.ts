@@ -15,10 +15,7 @@ export const agentInputModeSchema = z.enum(["steer", "follow"]);
 export const submissionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/u);
 export const sessionResourcesSchema = z.strictObject({
   directories: z.array(z.string().min(1).max(4096)).max(16).optional(),
-  web: z.boolean().optional(),
-  terminal: z.boolean().optional(),
-  mcp: z.boolean().optional(),
-  subagents: z.boolean().optional(),
+  creations: z.array(z.string().min(1).max(128)).max(32).optional(),
 });
 export type SessionResources = z.infer<typeof sessionResourcesSchema>;
 export const StartAgentSession = defineCall(builtin.name("session.start"), {

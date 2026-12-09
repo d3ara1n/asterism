@@ -6,5 +6,5 @@ import { builtin } from "./identity.ts";
 export const ReadAgentCreations = defineCall(builtin.name("creations.read"), {
   scope: "plugin",
   input: z.strictObject({}),
-  output: z.array(z.strictObject({ id: z.string(), resourceKind: z.string() })),
+  output: z.array(z.strictObject({ id: z.string(), resourceKind: z.string(), acceptsEmptyInput: z.boolean() })),
 });

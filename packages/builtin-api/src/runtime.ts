@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { belongsTo, jsonSchema, type CreationContract, type Json, type JsonObject, type SessionDirectory } from "@asterism-app/sdk/contracts";
-import { defineModule, PluginApiError, type PluginContext, type PluginModule, type ObjectReader, type TopLevelToolContext } from "@asterism-app/sdk/runtime";
+import { defineModule, PluginApiError, type PluginContext, type PluginModule, type ObjectReader, type PreparedCreation, type SessionPreparation, type TopLevelToolContext } from "@asterism-app/sdk/runtime";
 
 export { agentServices, registerAgentServices, type AgentServices } from "./agent-services.ts";
 export { defineAgentPreparer, captureAgentPreparers, type AgentPreparation, type AgentPromptBlock } from "./preparation.ts";
@@ -20,7 +20,9 @@ export interface AgentCreationDescription {
 }
 interface Entry {
   readonly description: AgentCreationDescription;
+  readonly acceptsEmptyInput: boolean;
   create(input: JsonObject, context: TopLevelToolContext): ReturnType<TopLevelToolContext["session"]["create"]>;
+  prepare(preparation: SessionPreparation, input?: JsonObject): Promise<PreparedCreation>;
 }
 type CreationOptions = Parameters<TopLevelToolContext["session"]["create"]>[2];
 /** Catalogs are isolated by host runtime instance; shared public exports do not mix plugin registrations from different hosts. */
@@ -55,11 +57,16 @@ function describesObject(root: z.core.JSONSchema.BaseSchema): boolean {
 /** The domain service shared by built-in creation tools and plugins; querying is not a prerequisite for creation. */
 export const agentCreations = {
   list(plugin: PluginContext) {
-    return [...directory(plugin).values()].map(({ description: { id, resourceKind, description } }) => ({ id, resourceKind, description }));
+    return [...directory(plugin).values()].map(({ description: { id, resourceKind, description }, acceptsEmptyInput }) => ({
+      id, resourceKind, description, acceptsEmptyInput,
+    }));
   },
   inspect(plugin: PluginContext, id: string): AgentCreationDescription { return structuredClone(entry(plugin, id).description); },
   create(plugin: PluginContext, id: string, input: JsonObject, context: TopLevelToolContext) {
     return entry(plugin, id).create(input, context);
+  },
+  prepare(plugin: PluginContext, id: string, preparation: SessionPreparation, input: JsonObject = {}) {
+    return entry(plugin, id).prepare(preparation, input);
   },
 };
 
@@ -83,9 +90,11 @@ export function defineAgentCreation<I, S extends Json, O extends Json, A extends
     if (!describesObject(projected)) throw new PluginApiError("invalid_argument",
       `Agent creation entry ${definition.id} needs an object input schema. Use inputSchema and toInput to adapt other creation inputs.`);
     const input = jsonSchema.parse(projected);
+    const acceptsEmptyInput = definition.creation.schema.safeParse({}).success;
     const value: Entry = {
       description: { id: definition.id, resourceKind: definition.creation.resource.kind,
         description: definition.description, guidelines: [...definition.guidelines ?? []], input },
+      acceptsEmptyInput,
       create(raw, context) {
         plugin.lifetime.signal.throwIfAborted(); context.signal.throwIfAborted();
         let converted: I & Json;
@@ -97,6 +106,12 @@ export function defineAgentCreation<I, S extends Json, O extends Json, A extends
           options = definition.toOptions?.(parsed.data, { object: context.object });
         } else converted = raw as I & Json;
         return context.session.create(definition.creation, converted, options);
+      },
+      prepare(preparation, raw = {}) {
+        plugin.lifetime.signal.throwIfAborted(); preparation.signal.throwIfAborted();
+        const parsed = definition.creation.schema.safeParse(raw);
+        if (!parsed.success) throw new PluginApiError("invalid_argument", parsed.error.message);
+        return preparation.prepare(definition.creation, raw as I & Json);
       },
     };
     entries.set(definition.id, value);
