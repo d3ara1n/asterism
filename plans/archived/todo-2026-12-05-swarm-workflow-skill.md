@@ -1,6 +1,6 @@
 # Swarm and multi-Agent goal workflow skill
 
-Filed on 2026-12-05. Status: deferred until the `Board` resource and supporting workflow primitives are in place.
+Filed on 2026-12-05. Status: implemented in `packages/builtin/skills/swarm/SKILL.md`.
 
 ## Goal
 
@@ -19,7 +19,7 @@ The user converses primarily with one orchestrating Agent. Guided by the Skill, 
 - [x] **Canvas orchestration tools:** `resource_link` for delegated linking/unlinking within captured scope and `resource_inspect` filtered one-hop links (`774c5c60`).
 - [x] **Session discussion primitive:** `Room` resource backed by session timeline records, timeline-reconstructed `topic`, and selective `agent:` mention notifications with YAML frontmatter (`35ebd10d`).
 - [x] **Workspace isolation skill:** Built-in `git-worktree` skill (`be157855`) and `Directory` Git branch/linked-worktree status (`d481175c`).
-- [x] **Project-state synchronization primitive:** `Board` resource — implemented from [archived/todo-2026-12-05-project-board.md](archived/todo-2026-12-05-project-board.md) (timeline-backed `Goal` / `Groups` / `Tasks` DAG, `review`/`refine` loop, strictly targeted notifications, and adaptive pipeline Kanban UI).
+- [x] **Project-state synchronization primitive:** `Board` resource — implemented from [todo-2026-12-05-project-board.md](todo-2026-12-05-project-board.md) (timeline-backed `Goal` / `Groups` / `Tasks` DAG, `review`/`refine` loop, strictly targeted notifications, and adaptive pipeline Kanban UI).
 
 ## Topics to design when revisiting
 

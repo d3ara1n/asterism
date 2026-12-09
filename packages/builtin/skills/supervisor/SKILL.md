@@ -1,6 +1,6 @@
 ---
 name: supervisor
-description: Planner-led coordination workflow — own user alignment, planning, and acceptance while delegating multi-turn execution to another Workbench Agent, handling routine clarifications, inspecting actual deliverables against acceptance criteria, requesting corrections, and escalating reserved decisions. Do NOT use when you are the executor directly implementing work and only need a second opinion (use advisor), for tasks you can finish directly, or for bounded one-shot fan-out tasks (use parallel-research).
+description: Planner-led 1-to-1 coordination workflow — own user alignment, planning, and acceptance while delegating multi-turn execution to another Workbench Agent, handling routine clarifications, inspecting actual deliverables against acceptance criteria, requesting corrections, and escalating reserved decisions. Do NOT use when you are the executor directly implementing work and only need a second opinion (use advisor), for large ambiguous multi-Agent/multi-track projects needing Board task topology and phase transitions (use swarm), for tasks you can finish directly, or for bounded one-shot fan-out tasks (use parallel-research).
 ---
 
 # Supervisor Workflow
@@ -18,6 +18,7 @@ Use this workflow when:
 Do **NOT** use this workflow when:
 - You can complete the task cleanly and directly without the overhead of splitting execution onto another Agent.
 - You are the **executor** owning direct implementation and only need plan validation, creative alternatives, or a high-judgment second opinion at a decision point (use `advisor` instead).
+- The work is a **large, under-specified, multi-track project** requiring creative/design convergence, a `Board` task DAG, and multiple parallel workers or reviewers (use `swarm` instead).
 - The task is a bounded one-shot investigation or parallel fan-out better served by a `Subagent Pool` (use `parallel-research` instead).
 
 ## Core rules
