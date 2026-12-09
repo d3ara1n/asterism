@@ -89,7 +89,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
 export function agentAttachmentProjection(plugin: PluginContext) {
   const root = join(plugin.cacheDir, "attachments");
   // Session expiry happens at startup. Only remove derived data for absent sessions, not live tool paths.
-  const retained = new Set([...plugin.sessions.list(), ...plugin.sessions.sleeping(), ...plugin.sessions.archived()].map(session => key(session.id)));
+  const retained = new Set(plugin.sessions.list().map(session => key(session.id)));
   const ready = readdir(root, { withFileTypes: true }).then(async entries => {
     for (const entry of entries) if (entry.isDirectory() && /^[a-f0-9]{64}$/u.test(entry.name) && !retained.has(entry.name))
       await rm(join(root, entry.name), { recursive: true, force: true });

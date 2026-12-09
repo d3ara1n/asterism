@@ -1,25 +1,27 @@
+import { z } from "zod";
 import {
-  resolveRecordPreview,
+  defineRecord, resolveRecordPreview,
   ResourceAttached, ResourceCreated, ResourceDetached, ResourceRemoved, ResourceRenamed, SessionTitleAssigned,
   type RecordContract, type RecordPreviewPriority,
 } from "@asterism-app/sdk/contracts";
 import {
   PluginApiError,
-  type ManagedHistoryPage, type ManagedHistoryQuery, type ManagedHistorySearchMatch,
-  type ManagedHistorySearchQuery, type ManagedHistorySearchResult,
-  type ManagedRecordDetail, type ManagedRecordFieldSlice, type ManagedRecordSummary,
-  type ManagedSessionDetails, type ManagedSessionListFilter, type ManagedSessionSummary,
-  type SessionArchiveResult, type SessionArchiveWarning, type SessionManagementServices,
-  type WorkspaceFolder,
+  type SessionArchiveResult, type SessionArchiveWarning, type SessionDetails,
+  type SessionHistoryPage, type SessionHistoryQuery, type SessionHistorySearchMatch,
+  type SessionHistorySearchQuery, type SessionHistorySearchResult, type SessionListFilter,
+  type SessionRecordDetail, type SessionRecordSummary, type SessionServices,
+  type SessionSummary, type WorkspaceFolder,
 } from "@asterism-app/sdk/runtime";
 import type { SessionNode, SessionNodeInfo } from "../shared/session.ts";
 import { SessionError, type SessionTree, type StoredSessionCatalogEntry } from "../session/tree.ts";
 import type { FolderStore } from "../session/folders.ts";
-import { createSearchMatcher, searchRecordData, sliceRecordField, truncateRecordData } from "../session/inspection.ts";
+import { createSearchMatcher, searchRecordData } from "../session/inspection.ts";
 import { toRecord, toRecordInfo } from "../plugins/records.ts";
 
+const ObjectAdded = defineRecord("object_added", { preview: "omit", schema: z.object({ id: z.string() }) });
+
 const hostRecordContracts = new Map<string, RecordContract>(
-  [SessionTitleAssigned, ResourceCreated, ResourceRenamed, ResourceRemoved, ResourceAttached, ResourceDetached]
+  [SessionTitleAssigned, ResourceCreated, ResourceRenamed, ResourceRemoved, ResourceAttached, ResourceDetached, ObjectAdded]
     .map(contract => [contract.id, contract]),
 );
 
@@ -29,6 +31,7 @@ const MAX_HISTORY_LIMIT = 200;
 const DEFAULT_SEARCH_LIMIT = 20;
 const MAX_SEARCH_LIMIT = 100;
 const MAX_READ_RECORDS = 20;
+const SEARCH_READ_BATCH = 64;
 const DEFAULT_SEARCH_LEVELS: readonly RecordPreviewPriority[] = ["primary"];
 
 export interface SessionManagementDeps {
@@ -58,7 +61,15 @@ function mapSessionError(error: unknown): never {
   throw error;
 }
 
-export function createSessionManagement(deps: SessionManagementDeps): SessionManagementServices {
+function parsePositiveLimit(limit: number | undefined, fallback: number | null, max: number): number | null {
+  if (limit === undefined) return fallback;
+  if (!Number.isFinite(limit) || limit <= 0) {
+    throw new PluginApiError("invalid_argument", "Limit must be a positive number.");
+  }
+  return Math.max(1, Math.min(Math.floor(limit), max));
+}
+
+export function createSessionManagement(deps: SessionManagementDeps): Omit<SessionServices, "create"> {
   const contractOf = (id: string): RecordContract | undefined =>
     hostRecordContracts.get(id) ?? deps.recordContract(id);
 
@@ -75,7 +86,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
     return resolveRecordPreview(contractOf(info.contract), toRecord(node, info.sequence));
   };
 
-  const toSummary = (entry: StoredSessionCatalogEntry): ManagedSessionSummary => {
+  const toSummary = (entry: StoredSessionCatalogEntry): SessionSummary => {
     const active = entry.lifecycle === "active";
     return {
       ...entry,
@@ -84,7 +95,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
     };
   };
 
-  const summaryOf = (sessionId: string): ManagedSessionSummary => {
+  const summaryOf = (sessionId: string): SessionSummary => {
     try { return toSummary(deps.tree.catalogEntry(sessionId)); }
     catch (error) { mapSessionError(error); }
   };
@@ -107,7 +118,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
   const sourceTitleOf = (info: SessionNodeInfo, titles: Readonly<Record<string, string>>): string | null =>
     info.source?.resource ? (titles[info.source.resource.id] ?? null) : null;
 
-  const toRecordSummary = (info: SessionNodeInfo, level: RecordPreviewPriority, titles: Readonly<Record<string, string>>): ManagedRecordSummary => ({
+  const toRecordSummary = (info: SessionNodeInfo, level: RecordPreviewPriority, titles: Readonly<Record<string, string>>): SessionRecordSummary => ({
     ...toRecordInfo(info),
     level,
     sourceTitle: sourceTitleOf(info, titles),
@@ -129,13 +140,13 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       return deps.folders.list().map(folder => ({ ...folder }));
     },
 
-    list(filter?: ManagedSessionListFilter): readonly ManagedSessionSummary[] {
+    list(filter?: SessionListFilter): readonly SessionSummary[] {
       deps.checkOpen();
-      const lifecycles = filter?.lifecycles?.length ? new Set(filter.lifecycles) : null;
+      const lifecycles = filter?.lifecycles !== undefined ? new Set(filter.lifecycles) : null;
       const needle = filter?.query?.trim().toLowerCase() ?? "";
-      const limit = filter?.limit !== undefined ? Math.max(1, Math.min(filter.limit, MAX_LIST_LIMIT)) : null;
+      const limit = parsePositiveLimit(filter?.limit, null, MAX_LIST_LIMIT);
       const all = deps.tree.catalogAll();
-      const results: ManagedSessionSummary[] = [];
+      const results: SessionSummary[] = [];
       for (const entry of all) {
         if (lifecycles && !lifecycles.has(entry.lifecycle)) continue;
         if (filter?.folderId !== undefined && entry.folderId !== filter.folderId) continue;
@@ -148,7 +159,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       return results;
     },
 
-    inspect(sessionId: string): ManagedSessionDetails {
+    inspect(sessionId: string): SessionDetails {
       deps.checkOpen();
       try {
         const summary = toSummary(deps.tree.catalogEntry(sessionId));
@@ -169,7 +180,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       }
     },
 
-    history(sessionId: string, query: ManagedHistoryQuery): ManagedHistoryPage {
+    history(sessionId: string, query: SessionHistoryQuery): SessionHistoryPage {
       deps.checkOpen();
       try {
         const stored = deps.tree.inspectStored(sessionId);
@@ -185,8 +196,8 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
           if (end < 0) throw new PluginApiError("invalid_argument", "The 'before' record is outside the selected scope.");
         }
         if (start > end) throw new PluginApiError("invalid_argument", "The 'from' record must not come after 'before'.");
-        const contractFilter = query.contracts?.length ? new Set(query.contracts) : null;
-        const levelFilter = query.levels?.length ? new Set(query.levels) : null;
+        const contractFilter = query.contracts !== undefined ? new Set(query.contracts) : null;
+        const levelFilter = query.levels !== undefined ? new Set(query.levels) : null;
         let candidates = scoped.slice(start, end);
         if (contractFilter) candidates = candidates.filter(item => contractFilter.has(item.contract));
         if (query.source !== undefined) {
@@ -204,7 +215,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
         const matched = levelFilter
           ? candidates.filter(item => levelFilter.has(levels.get(item.id) ?? "detail"))
           : candidates;
-        const limit = Math.max(1, Math.min(query.limit ?? DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT));
+        const limit = parsePositiveLimit(query.limit, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT)!;
         const edge = query.edge ?? "last";
         const selected = matched.length <= limit
           ? matched
@@ -221,7 +232,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       }
     },
 
-    readRecords(sessionId: string, ids: readonly string[], options?: { readonly maxStringLength?: number; readonly maxTotalChars?: number }): readonly ManagedRecordDetail[] {
+    readRecords(sessionId: string, ids: readonly string[]): readonly SessionRecordDetail[] {
       deps.checkOpen();
       if (ids.length === 0) throw new PluginApiError("invalid_argument", "At least one record ID is required.");
       if (ids.length > MAX_READ_RECORDS) throw new PluginApiError("invalid_argument", `At most ${MAX_READ_RECORDS} records may be read at once.`);
@@ -233,22 +244,14 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
           if (!byId.has(id)) throw new PluginApiError("not_found", `Session record not found: ${id}`);
         }
         const nodes = deps.tree.readStoredNodes(sessionId, uniqueIds);
-        const perRecordBudget = options?.maxTotalChars !== undefined
-          ? Math.max(256, Math.floor(options.maxTotalChars / uniqueIds.length))
-          : undefined;
         return uniqueIds.map(id => {
           const info = byId.get(id)!;
           const node = nodes.get(id)!;
           const level = levelOf(info, node);
-          const { data, truncatedPaths } = truncateRecordData(node.data, {
-            maxStringLength: options?.maxStringLength,
-            maxTotalChars: perRecordBudget,
-          });
           return {
             ...toRecordSummary(info, level, stored.resourceTitles),
             context: node.model === null ? null : { text: node.model, recipient: node.recipient },
-            data,
-            truncatedPaths,
+            data: structuredClone(node.data),
           };
         });
       } catch (error) {
@@ -256,36 +259,20 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       }
     },
 
-    readRecordField(sessionId: string, recordId: string, path: string, options?: { readonly offset?: number; readonly limit?: number }): ManagedRecordFieldSlice {
-      deps.checkOpen();
-      try {
-        const nodes = deps.tree.readStoredNodes(sessionId, [recordId]);
-        const node = nodes.get(recordId)!;
-        const slice = sliceRecordField(node.data, path, options);
-        return { sessionId, recordId, path, ...slice };
-      } catch (error) {
-        if (error instanceof RangeError) throw new PluginApiError("invalid_argument", error.message);
-        if (error instanceof Error && error.message.startsWith("Field path not found:")) {
-          throw new PluginApiError("not_found", error.message);
-        }
-        mapSessionError(error);
-      }
-    },
-
-    search(query: ManagedHistorySearchQuery): ManagedHistorySearchResult {
+    search(query: SessionHistorySearchQuery): SessionHistorySearchResult {
       deps.checkOpen();
       let matcher;
       try { matcher = createSearchMatcher(query.query, { caseSensitive: query.caseSensitive, regex: query.regex }); }
       catch (error) { throw new PluginApiError("invalid_argument", error instanceof Error ? error.message : String(error)); }
-      const limit = Math.max(1, Math.min(query.limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT));
+      const limit = parsePositiveLimit(query.limit, DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT)!;
       const scope = query.scope ?? "timeline";
-      const levels = new Set(query.levels?.length ? query.levels : DEFAULT_SEARCH_LEVELS);
-      const contractFilter = query.contracts?.length ? new Set(query.contracts) : null;
-      const lifecycleFilter = query.lifecycles?.length ? new Set(query.lifecycles) : null;
+      const levels = new Set(query.levels !== undefined ? query.levels : DEFAULT_SEARCH_LEVELS);
+      const contractFilter = query.contracts !== undefined ? new Set(query.contracts) : null;
+      const lifecycleFilter = query.lifecycles !== undefined ? new Set(query.lifecycles) : null;
 
       let sessions: StoredSessionCatalogEntry[];
       try {
-        if (query.sessionIds?.length) {
+        if (query.sessionIds !== undefined) {
           sessions = [...new Set(query.sessionIds)].map(id => deps.tree.catalogEntry(id));
         } else {
           sessions = deps.tree.catalogAll();
@@ -302,64 +289,71 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
-      const matches: ManagedHistorySearchMatch[] = [];
+      const matches: SessionHistorySearchMatch[] = [];
       let sessionsSearched = 0;
       let recordsScanned = 0;
       let truncated = false;
 
-      for (const session of sessions) {
-        if (truncated) break;
-        sessionsSearched++;
-        const stored = deps.tree.inspectStored(session.id);
-        const scoped = scope === "timeline" ? stored.timeline : stored.all;
-        const candidates = scoped.filter(info => {
-          if (contractFilter && !contractFilter.has(info.contract)) return false;
-          if (query.source !== undefined) {
-            const matchesSource = query.source === null ? info.source?.resource == null : info.source?.resource?.id === query.source;
-            if (!matchesSource) return false;
-          }
-          const fixed = staticLevelOf(info.contract);
-          return fixed === null || levels.has(fixed);
-        });
-        if (!candidates.length) continue;
-        // Scan newest records first within each session so recent discussions surface first.
-        const ordered = [...candidates].reverse();
-        const nodes = deps.tree.readStoredNodes(session.id, ordered.map(item => item.id));
-        for (const info of ordered) {
-          const node = nodes.get(info.id);
-          if (!node) continue;
-          const level = levelOf(info, node);
-          if (!levels.has(level)) continue;
-          recordsScanned++;
-          const hits = searchRecordData(node.data, matcher, { maxMatchesPerRecord: 2 });
-          for (const hit of hits) {
-            if (matches.length >= limit) {
-              truncated = true;
-              break;
-            }
-            matches.push({
-              sessionId: session.id,
-              sessionTitle: session.title,
-              lifecycle: session.lifecycle,
-              recordId: info.id,
-              sequence: info.sequence,
-              createdAt: info.createdAt,
-              contract: info.contract,
-              level,
-              source: structuredClone(info.source),
-              sourceTitle: sourceTitleOf(info, stored.resourceTitles),
-              jsonPath: hit.jsonPath,
-              snippet: hit.snippet,
-            });
-          }
+      try {
+        for (const session of sessions) {
           if (truncated) break;
+          sessionsSearched++;
+          const stored = deps.tree.inspectStored(session.id);
+          const scoped = scope === "timeline" ? stored.timeline : stored.all;
+          const candidates = scoped.filter(info => {
+            if (contractFilter && !contractFilter.has(info.contract)) return false;
+            if (query.source !== undefined) {
+              const matchesSource = query.source === null ? info.source?.resource == null : info.source?.resource?.id === query.source;
+              if (!matchesSource) return false;
+            }
+            const fixed = staticLevelOf(info.contract);
+            return fixed === null || levels.has(fixed);
+          });
+          if (!candidates.length) continue;
+          // Scan newest records first within each session in bounded batches so early-stop avoids loading full history.
+          const ordered = [...candidates].reverse();
+          for (let offset = 0; offset < ordered.length && !truncated; offset += SEARCH_READ_BATCH) {
+            const batch = ordered.slice(offset, offset + SEARCH_READ_BATCH);
+            const nodes = deps.tree.readStoredNodes(session.id, batch.map(item => item.id));
+            for (const info of batch) {
+              const node = nodes.get(info.id);
+              if (!node) continue;
+              const level = levelOf(info, node);
+              if (!levels.has(level)) continue;
+              recordsScanned++;
+              const hits = searchRecordData(node.data, matcher, { maxMatchesPerRecord: 2 });
+              for (const hit of hits) {
+                if (matches.length >= limit) {
+                  truncated = true;
+                  break;
+                }
+                matches.push({
+                  sessionId: session.id,
+                  sessionTitle: session.title,
+                  lifecycle: session.lifecycle,
+                  recordId: info.id,
+                  sequence: info.sequence,
+                  createdAt: info.createdAt,
+                  contract: { id: info.contract },
+                  level,
+                  source: structuredClone(info.source),
+                  sourceTitle: sourceTitleOf(info, stored.resourceTitles),
+                  jsonPath: hit.jsonPath,
+                  snippet: hit.snippet,
+                });
+              }
+              if (truncated) break;
+            }
+          }
         }
+      } catch (error) {
+        mapSessionError(error);
       }
 
       return { matches, sessionsSearched, recordsScanned, truncated };
     },
 
-    setCompleted(sessionId: string, completed: boolean): ManagedSessionSummary {
+    setCompleted(sessionId: string, completed: boolean): SessionSummary {
       deps.checkOpen();
       requireNonArchived(sessionId);
       try { deps.tree.setCompleted(sessionId, completed); }
@@ -368,7 +362,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       return summaryOf(sessionId);
     },
 
-    setKeepAwake(sessionId: string, keepAwake: boolean): ManagedSessionSummary {
+    setKeepAwake(sessionId: string, keepAwake: boolean): SessionSummary {
       deps.checkOpen();
       requireNonArchived(sessionId);
       try { deps.tree.setKeepAwake(sessionId, keepAwake); }
@@ -377,7 +371,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       return summaryOf(sessionId);
     },
 
-    moveToFolder(sessionId: string, folderId: string | null): ManagedSessionSummary {
+    moveToFolder(sessionId: string, folderId: string | null): SessionSummary {
       deps.checkOpen();
       requireNonArchived(sessionId);
       try { deps.folders.moveSession(sessionId, folderId); }
@@ -411,7 +405,7 @@ export function createSessionManagement(deps: SessionManagementDeps): SessionMan
       return { archived: true, session: summaryOf(sessionId) };
     },
 
-    restore(sessionId: string): ManagedSessionSummary {
+    restore(sessionId: string): SessionSummary {
       deps.checkOpen();
       let entry: StoredSessionCatalogEntry;
       try { entry = deps.tree.catalogEntry(sessionId); }

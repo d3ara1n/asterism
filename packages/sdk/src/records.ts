@@ -38,6 +38,8 @@ export interface RecordContract<D extends Json = Json> extends RecordRef {
   /** Decode a batch in its supplied order, omitting other contracts and retaining unknown matching records. */
   decodeAll(records: readonly SessionRecord[]): Decoded<D>[];
 }
+const decodedPreviewHandlers = new WeakMap<(record: SessionRecord) => RecordPreviewPriority, (data: unknown, record: SessionRecord) => RecordPreviewPriority>();
+
 export function defineRecord<D extends Json>(id: string, definition: {
   schema: z.ZodType<D>;
   preview?: RecordPreview<D>;
@@ -59,6 +61,12 @@ export function defineRecord<D extends Json>(id: string, definition: {
         try { return preview(decoded.data, record); }
         catch { return "detail"; }
       };
+  if (typeof resolvedPreview === "function" && typeof preview === "function") {
+    decodedPreviewHandlers.set(resolvedPreview, (data, record) => {
+      try { return preview(data as D, record); }
+      catch { return "detail"; }
+    });
+  }
   return {
     id, schema, ...(resolvedPreview === undefined ? {} : { preview: resolvedPreview }), decode,
     decodeAll(records) {
@@ -73,6 +81,13 @@ export function resolveRecordPreview(contract: RecordContract | undefined, recor
   const preview = contract?.preview;
   if (preview === undefined) return "detail";
   return typeof preview === "string" ? preview : preview(record);
+}
+export function resolveDecodedRecordPreview<D extends Json>(contract: RecordContract<D>, data: D, record: SessionRecord): RecordPreviewPriority | undefined {
+  const preview = contract.preview;
+  if (preview === undefined) return undefined;
+  if (typeof preview === "string") return preview;
+  const handler = decodedPreviewHandlers.get(preview);
+  return handler ? handler(data, record) : preview(record);
 }
 export type OperationData<I extends Json, O extends Json> = { input: I; output: O | null };
 export interface OperationRecordContract<I extends Json = Json, O extends Json = Json> extends RecordContract<OperationData<I, O>> {

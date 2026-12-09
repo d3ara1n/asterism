@@ -258,7 +258,7 @@ it("preserves a structural archive failure, attempts independent cleanup, and cl
   expect(() => service.sessions.tree.list()).toThrow("database is not open");
   const reopened = new ApplicationService(roots.at(-1)!);
   services.push(reopened);
-  expect(reopened.sessions.tree.lifecycle(sessionId)).toBe("running");
+  expect(reopened.sessions.tree.lifecycle(sessionId)).toBe("active");
   sharedClose.mockRestore();
 });
 

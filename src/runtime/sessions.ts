@@ -256,7 +256,7 @@ export class SessionService {
   disposalWarnings(scope?: { sessionId: string; objectIds?: readonly string[] }) {
     return this.resources.disposalWarnings(scope).flatMap(({ resource, warning }) => {
       // Instances awaiting lifetime cleanup may already have left the current workbench.
-      if (this.tree.lifecycle(resource.sessionId) !== "running") return [];
+      if (this.tree.lifecycle(resource.sessionId) !== "active") return [];
       const object = this.tree.workbench(resource.sessionId).objects.find(object => object.id === resource.id && object.kind === resource.kind);
       return object ? [{ resource, title: object.title, warning }] : [];
     });
@@ -332,6 +332,7 @@ export class SessionService {
   }
   /** History movement waits for timeline-dependent work and retirement; captured requests retain resources independently. */
   private settled(sessionId: string): boolean {
+    if (!this.pluginActivity || !this.retiring || !this.resources) return true;
     const activity = this.pluginActivity(sessionId);
     return ![...this.pendingCreations.values()].some(value => value.sessionId === sessionId)
       && ![...this.pendingActions.values()].some(ref => ref.sessionId === sessionId)

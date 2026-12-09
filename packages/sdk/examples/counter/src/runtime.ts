@@ -16,7 +16,7 @@ export default definePlugin({
     return {
       calls: [
         implementCall(ReadStep, async () => settings.get().step),
-        implementCall(StartSession, async ({ key }, { signal }) => plugin.createSession(key, async preparation => {
+        implementCall(StartSession, async ({ key }, { signal }) => plugin.sessions.create(key, async preparation => {
           const counter = await preparation.prepare(Create, null);
           return { title: "Counter workspace", initialize(session) { session.create(counter); } };
         }, { signal })),

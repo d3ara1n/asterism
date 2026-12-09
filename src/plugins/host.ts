@@ -1,4 +1,4 @@
-import type { ActionContract, CreationContract, Presentation, Source, DataContract, Json, ResourceRef, ResourceCreationResult, SessionDirectory } from "@asterism-app/sdk/contracts";
+import type { ActionContract, CreationContract, Presentation, Source, DataContract, Json, ResourceRef, ResourceCreationResult } from "@asterism-app/sdk/contracts";
 import type { CallContribution, ContentReader, InitialSessionLayout, ManualSource, LanguageModelProviderServices, LanguageModelProviderUsage, ResourceActionOptions, ResourceCreationOptions, ToolCaller, SessionPreparation, PreparedCreation, UsageProviderServices } from "@asterism-app/sdk/runtime";
 import type { NewNode, SessionNode } from "../shared/session.ts";
 import type { FoldedObject, FoldedState } from "../session/fold.ts";
@@ -34,6 +34,13 @@ export interface SharedServices {
 }
 
 /** Host-internal storage and execution interfaces; plugins receive SDK facades only. */
+export interface HostSessionSummary { readonly id: string; readonly title: string; readonly createdAt: string }
+export interface HostArchivedSessionSummary extends HostSessionSummary { readonly archivedAt: string }
+export interface HostSessionDirectory {
+  list(): readonly HostSessionSummary[];
+  sleeping(): readonly HostSessionSummary[];
+  archived(): readonly HostArchivedSessionSummary[];
+}
 export interface SessionHostWriter {
   append(node: NewNode): string;
   complete(id: string, finish: (record: SessionNode) => Json): void;
@@ -45,9 +52,9 @@ export interface SessionInitializationControls {
   setInitialLayout(layout: InitialSessionLayout): void;
 }
 export interface SessionHost {
-  list: SessionDirectory["list"];
-  sleeping: SessionDirectory["sleeping"];
-  archived: SessionDirectory["archived"];
+  list: HostSessionDirectory["list"];
+  sleeping: HostSessionDirectory["sleeping"];
+  archived: HostSessionDirectory["archived"];
   initialize(owner: string, key: string, prepare: (context: SessionPreparation) => Promise<{
     title: string;
     initialize(sessionId: string, controls: SessionInitializationControls, content: ContentLease): undefined;

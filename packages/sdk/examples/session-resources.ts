@@ -13,9 +13,9 @@ export function removeCounter(plugin: PluginContext, resource: ResourceRef) {
   plugin.session(resource.sessionId).remove(resource);
 }
 
-/** Enumerating summaries neither switches the current view nor loads history. */
+/** Enumerating active summaries neither switches the current view nor loads history. */
 export function sessions(plugin: PluginContext) {
-  return plugin.sessions.list();
+  return plugin.sessions.list({ lifecycles: ["active"] });
 }
 
 /** Read a fresh snapshot for each external event to follow the receiver's current direct links. */

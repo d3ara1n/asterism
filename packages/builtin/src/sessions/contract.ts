@@ -324,7 +324,7 @@ export const SessionSetState = defineImplementation({
     name: "session_set_state",
     description: "Update explicit state flags or folder membership for another non-archived session without writing to its history.",
     guidelines: [
-      "Supports completed, keepAwake, and folderId (pass null to remove from its folder). Does not rename sessions or sleep/wake them.",
+      "Supports completed, keepAwake, and folderId (pass null to remove from its folder).",
       "Rejects the current session and archived sessions.",
     ],
     argsSchema: z.strictObject({

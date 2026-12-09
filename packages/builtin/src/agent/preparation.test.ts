@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { defineAgentPreparer, defineResourceContext, readResourceContext } from "@asterism-app/builtin-api/runtime";
 import type { AgentCatalog, PluginContext } from "@asterism-app/sdk/runtime";
-import { pluginNamespace, type ResourceRef, type ResourceSnapshot, type SessionDirectory } from "@asterism-app/sdk/contracts";
+import { pluginNamespace, type ResourceRef, type ResourceSnapshot, type TransformerDirectory } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { createRequestAssembly } from "./preparation.ts";
 import { SkillCatalog } from "../skills/catalog.ts";
 import { Directory } from "../filesystem/contract.ts";
 import { directoryContext } from "../filesystem/runtime.ts";
 
-function context(id: string, sessions: SessionDirectory, catalog: AgentCatalog, controller: AbortController,
+const sharedTransformers: TransformerDirectory = {
+  capture() { throw new Error("Unused in agent preparation test"); },
+};
+function context(id: string, _sessions: unknown, catalog: AgentCatalog, controller: AbortController,
   linked: readonly ResourceSnapshot[] = []): PluginContext {
   return {
-    id, sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
+    id, transformers: sharedTransformers, agentCatalog: catalog, lifetime: { signal: controller.signal },
     session: () => ({ snapshot: () => ({ resources: { linkedTo: () => linked } }) }),
   } as unknown as PluginContext;
 }
@@ -35,7 +38,7 @@ const agentRef: ResourceRef = { sessionId: "s1", id: "agent-1", kind: "asterism.
 
 describe("Agent request preparation", () => {
   it.each(["", " \n "])("omits an empty role without losing resource context, and includes user-written instructions: %j", async systemPrompt => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -63,7 +66,7 @@ describe("Agent request preparation", () => {
   });
 
   it("reads global and linked directory AGENTS.md anew without caching and deduplicates identical paths", async () => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -82,7 +85,7 @@ describe("Agent request preparation", () => {
         { ref: { sessionId: "s1", id: "dir-project", kind: Directory.kind }, title: "Project", data: { path: project } },
       ];
       const plugin = {
-        id: "asterism.builtin", sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
+        id: "asterism.builtin", transformers: sharedTransformers, sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
         session: () => ({ snapshot: () => ({ resources: { linkedTo: () => linked } }) }),
       } as unknown as PluginContext;
       directoryContext.setup(plugin);
@@ -110,7 +113,7 @@ describe("Agent request preparation", () => {
   });
 
   it("starts every resource context provider even when another throws synchronously", async () => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const ns = pluginNamespace("test.context");
     const Failing = ns.resource("failing", z.object({}));
@@ -134,7 +137,7 @@ describe("Agent request preparation", () => {
   });
 
   it("composes preparers in registration order, keeps provenance, and isolates prepared results", () => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const source = { id: "example.skills:main", plugin: "example.skills", directory: "/skills" };
     const catalog = emptyCatalog({
       skills: () => [{ ...source, issues: [], skills: ["keep", "remove"].map(name => ({ name, description: name, directory: `/skills/${name}`, source })) }],
@@ -163,7 +166,7 @@ describe("Agent request preparation", () => {
   });
 
   it("exposes the full catalog (including linked resource skills) to preparers and omits disable-model-invocation skills only during prompt projection", async () => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const source = { id: "/user", plugin: null, directory: "/user" };
     const dirRef: ResourceRef = { sessionId: "s1", id: "dir-1", kind: Directory.kind };
     const dirSource = { id: "/project/.agents/skills", plugin: null, directory: "/project/.agents/skills", resource: dirRef };
@@ -214,7 +217,7 @@ describe("Agent request preparation", () => {
   });
 
   it("deduplicates identical AGENTS.md paths across multiple linked directories and reuses an explicit session snapshot", async () => {
-    const sessions: SessionDirectory = { list: () => [], sleeping: () => [], archived: () => [] };
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -227,7 +230,7 @@ describe("Agent request preparation", () => {
       const dirTwo: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-2", kind: Directory.kind }, title: "Two", data: { path: project } };
       let liveSessionReads = 0;
       const plugin = {
-        id: "asterism.builtin", sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
+        id: "asterism.builtin", transformers: sharedTransformers, sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
         session: () => ({ snapshot: () => { liveSessionReads++; return { resources: { linkedTo: () => [] } }; } }),
       } as unknown as PluginContext;
       directoryContext.setup(plugin);

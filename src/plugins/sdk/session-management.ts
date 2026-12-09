@@ -1,19 +1,18 @@
-import type { SessionManagementServices } from "@asterism-app/sdk/runtime";
+import type { SessionServices } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "../lifecycle.ts";
 
 /** Bind host session management to one plugin lifecycle scope. */
 export function bindSessionManagement(
-  service: SessionManagementServices,
+  service: Omit<SessionServices, "create">,
   runs: RunGroup,
   checkAvailable: () => void,
-): SessionManagementServices {
+): Omit<SessionServices, "create"> {
   return {
     folders() { checkAvailable(); return service.folders(); },
     list(filter) { checkAvailable(); return service.list(filter); },
     inspect(sessionId) { checkAvailable(); return service.inspect(sessionId); },
     history(sessionId, query) { checkAvailable(); return service.history(sessionId, query); },
-    readRecords(sessionId, ids, options) { checkAvailable(); return service.readRecords(sessionId, ids, options); },
-    readRecordField(sessionId, recordId, path, options) { checkAvailable(); return service.readRecordField(sessionId, recordId, path, options); },
+    readRecords(sessionId, ids) { checkAvailable(); return service.readRecords(sessionId, ids); },
     search(query) { checkAvailable(); return service.search(query); },
     setCompleted(sessionId, completed) { checkAvailable(); return service.setCompleted(sessionId, completed); },
     setKeepAwake(sessionId, keepAwake) { checkAvailable(); return service.setKeepAwake(sessionId, keepAwake); },

@@ -1,10 +1,15 @@
-import { createContext, useContext, type ReactNode } from "react";
+import type { ActionContract } from "./commands.ts";
+import type { ChannelContract, ChannelValue } from "./channels.ts";
 import type { UiText } from "./i18n.ts";
+import type { Json } from "./json.ts";
 import type { RendererApplicationServices } from "./renderer-services.ts";
 import type { ResourceRef } from "./workspace.ts";
 import type { RendererCalls } from "./renderer-calls.ts";
+import type { RendererInputOptions } from "./renderer-content.ts";
 import type { RendererIsland } from "./renderer-island.ts";
+import type { RendererChannel, RendererReceipt } from "./renderer.ts";
 
+import { createContext, useContext, type ReactNode } from "react";
 export interface RendererResourceOpenOptions {
   readonly origin?: HTMLElement | null;
   /** A decoded URL fragment for in-app navigation, separate from the resource location. */
@@ -18,8 +23,14 @@ export interface RendererResourceOpenContext extends RendererResourceOpenOptions
   readonly resource: ResourceRef;
   readonly calls: RendererCalls;
   readonly island: RendererIsland;
+  /** Invoke a typed action directly on this resource without leaving the island context. */
+  invoke<I, O extends Json>(contract: ActionContract<I, O>, input: NoInfer<I> & Json, options?: RendererInputOptions): Promise<RendererReceipt>;
+  /** Open a duplex channel scoped to this resource, independent of canvas card mounting. */
+  openChannel<Up extends ChannelValue, Down extends ChannelValue>(contract: ChannelContract<Up, Down>): RendererChannel<Up, Down>;
   /** Locate and reveal the resource's own card (expanding it if collapsed) or object island in the workbench. */
   locate(options?: { readonly focus?: boolean }): Promise<boolean>;
+  /** Subscribe to workbench projection or timeline cursor changes for this resource, independent of canvas card mounting. */
+  subscribe(listener: () => void): () => void;
 }
 
 export type RendererResourceOpener = (location: string, context: RendererResourceOpenContext) => boolean | Promise<boolean>;
@@ -46,18 +57,20 @@ export interface RendererResourceNavigation {
   /** Read the resource's current identity and title at call time; null when the session or resource is absent. Other failures reject. */
   resolve(resource: Pick<ResourceRef, "sessionId" | "id">): Promise<RendererResourceIdentity | null>;
   /**
-   * Resolve current presence and available location actions. The host supplies "open" for the empty location and, for other locations, when the resource has an in-app opener;
+   * Resolve current presence and available location actions. The host supplies "open" for the empty location (and both "open" and "locate"
+   * when an empty location carries a URL fragment and the resource registers an opener) and for non-empty locations when the resource has an opener;
    * resource actions retain their declared IDs. Lookup failures reject; action execution reports failures through the host.
    */
   actions(resource: Pick<ResourceRef, "sessionId" | "id">, location: string, options?: Pick<RendererResourceOpenOptions, "fragment">): Promise<readonly RendererResourceLocationAction[]>;
   /**
-   * Resolve current presence without model-request authorization. The empty location names the resource itself and locates it as locate does;
-   * other locations go to the resource's opener. Failures are shown by the host; a cancelled open returns false.
+   * Resolve current presence without model-request authorization. An empty location without a fragment locates the resource;
+   * non-empty locations and empty locations carrying a fragment delegate to the resource's opener (falling back to locate if the opener returns false for an empty location).
+   * Failures are shown by the host; an unsupported or cancelled open returns false.
    */
   open(resource: Pick<ResourceRef, "sessionId" | "id">, location: string, options?: RendererResourceOpenOptions): Promise<boolean>;
   /**
-   * Show the resource's card in the workbench displaying its session: a hidden card is shown, then framed and selected.
-   * Returns false when the resource is absent or no workbench displays its session; failures are shown by the host.
+   * Show the resource's card or object island in the workbench displaying its session: an already-open island is focused, an unmounted canvas opens an object island,
+   * and a hidden canvas card is shown, framed, and selected. Returns false when the resource is absent or no workbench displays its session; failures are shown by the host.
    */
   locate(resource: Pick<ResourceRef, "sessionId" | "id">): Promise<boolean>;
 }

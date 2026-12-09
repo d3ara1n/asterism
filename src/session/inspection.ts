@@ -1,5 +1,4 @@
 import type { Json } from "@asterism-app/sdk/contracts";
-import type { TruncatedFieldInfo } from "@asterism-app/sdk/runtime";
 
 export type PathSegment = string | number;
 
@@ -18,132 +17,6 @@ export function formatJsonPath(segments: readonly PathSegment[]): string {
     }
   }
   return result;
-}
-
-/** Parse a path produced by formatJsonPath (optional leading "$"). Throws RangeError on invalid syntax. */
-export function parseJsonPath(path: string): PathSegment[] {
-  const input = path.trim();
-  if (!input || input === "$") return [];
-  const segments: PathSegment[] = [];
-  let index = input.startsWith("$") ? 1 : 0;
-  while (index < input.length) {
-    const ch = input[index]!;
-    if (ch === ".") {
-      index++;
-      const start = index;
-      while (index < input.length && input[index] !== "." && input[index] !== "[") index++;
-      if (index === start) throw new RangeError(`Invalid JSON path: ${path}`);
-      segments.push(input.slice(start, index));
-    } else if (ch === "[") {
-      index++;
-      if (index >= input.length) throw new RangeError(`Invalid JSON path: ${path}`);
-      if (input[index] === "\"") {
-        const start = index;
-        index++;
-        let escaped = false;
-        while (index < input.length) {
-          const current = input[index]!;
-          index++;
-          if (escaped) escaped = false;
-          else if (current === "\\") escaped = true;
-          else if (current === "\"") break;
-        }
-        if (input[index] !== "]") throw new RangeError(`Invalid JSON path: ${path}`);
-        let key: unknown;
-        try { key = JSON.parse(input.slice(start, index)); }
-        catch { throw new RangeError(`Invalid JSON path: ${path}`); }
-        if (typeof key !== "string") throw new RangeError(`Invalid JSON path: ${path}`);
-        segments.push(key);
-        index++;
-      } else {
-        const start = index;
-        while (index < input.length && input[index] !== "]") index++;
-        if (index >= input.length) throw new RangeError(`Invalid JSON path: ${path}`);
-        const raw = input.slice(start, index);
-        if (!/^\d+$/u.test(raw)) throw new RangeError(`Invalid JSON path: ${path}`);
-        segments.push(Number(raw));
-        index++;
-      }
-    } else {
-      if (segments.length > 0) throw new RangeError(`Invalid JSON path: ${path}`);
-      const start = index;
-      while (index < input.length && input[index] !== "." && input[index] !== "[") index++;
-      segments.push(input.slice(start, index));
-    }
-  }
-  return segments;
-}
-
-export function getAtJsonPath(root: Json, path: string): { found: true; value: Json } | { found: false } {
-  const segments = parseJsonPath(path);
-  let current: Json = root;
-  for (const segment of segments) {
-    if (typeof segment === "number") {
-      if (!Array.isArray(current) || segment < 0 || segment >= current.length) return { found: false };
-      current = current[segment]!;
-    } else {
-      if (current === null || typeof current !== "object" || Array.isArray(current) || !Object.hasOwn(current, segment)) return { found: false };
-      current = current[segment]!;
-    }
-  }
-  return { found: true, value: current };
-}
-
-export const DEFAULT_MAX_STRING_LENGTH = 2_000;
-export const DEFAULT_MAX_TOTAL_CHARS = 16_000;
-export const DEFAULT_FIELD_SLICE_LIMIT = 4_000;
-export const MAX_FIELD_SLICE_LIMIT = 32_000;
-
-export function truncateRecordData(
-  data: Json,
-  options?: { readonly maxStringLength?: number; readonly maxTotalChars?: number },
-): { data: Json; truncatedPaths: TruncatedFieldInfo[] } {
-  const maxStringLength = Math.max(32, Math.min(options?.maxStringLength ?? DEFAULT_MAX_STRING_LENGTH, MAX_FIELD_SLICE_LIMIT));
-  const maxTotalChars = Math.max(maxStringLength, Math.min(options?.maxTotalChars ?? DEFAULT_MAX_TOTAL_CHARS, 128_000));
-  const truncatedPaths: TruncatedFieldInfo[] = [];
-  let remaining = maxTotalChars;
-
-  const visit = (value: Json, segments: PathSegment[]): Json => {
-    if (typeof value === "string") {
-      const budget = Math.min(maxStringLength, Math.max(0, remaining));
-      if (value.length <= budget) {
-        remaining -= value.length;
-        return value;
-      }
-      const shown = sliceUnicodeSafe(value, 0, budget).length;
-      remaining = Math.max(0, remaining - shown);
-      truncatedPaths.push({ path: formatJsonPath(segments), length: value.length, shown });
-      const prefix = value.slice(0, shown);
-      return `${prefix}… [truncated ${value.length - shown} of ${value.length} chars]`;
-    }
-    if (value === null || typeof value !== "object") return value;
-    if (Array.isArray(value)) {
-      return value.map((item, index) => visit(item, [...segments, index]));
-    }
-    const copy: Record<string, Json> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      copy[key] = visit(entry, [...segments, key]);
-    }
-    return copy;
-  };
-
-  return { data: visit(data, []), truncatedPaths };
-}
-
-export function sliceRecordField(
-  data: Json,
-  path: string,
-  options?: { readonly offset?: number; readonly limit?: number },
-): { totalLength: number; offset: number; text: string; hasMore: boolean; nextOffset: number | null } {
-  const resolved = getAtJsonPath(data, path);
-  if (!resolved.found) throw new Error(`Field path not found: ${path}`);
-  const full = typeof resolved.value === "string" ? resolved.value : JSON.stringify(resolved.value, null, 2);
-  const offset = Math.max(0, Math.min(options?.offset ?? 0, full.length));
-  const limit = Math.max(1, Math.min(options?.limit ?? DEFAULT_FIELD_SLICE_LIMIT, MAX_FIELD_SLICE_LIMIT));
-  const text = sliceUnicodeSafe(full, offset, limit);
-  const next = offset + text.length;
-  const hasMore = next < full.length;
-  return { totalLength: full.length, offset, text, hasMore, nextOffset: hasMore ? next : null };
 }
 
 export interface SearchMatcher {
@@ -223,15 +96,6 @@ export function buildSnippet(text: string, matchStart: number, matchLength: numb
   const end = adjustSurrogateEnd(text, Math.min(text.length, matchStart + Math.max(1, matchLength) + radius));
   const collapsed = text.slice(start, end).replace(/\s+/gu, " ").trim();
   return `${start > 0 ? "…" : ""}${collapsed}${end < text.length ? "…" : ""}`;
-}
-
-function sliceUnicodeSafe(text: string, start: number, maxLength: number): string {
-  if (maxLength <= 0 || start >= text.length) return "";
-  let end = Math.min(text.length, start + maxLength);
-  if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1)) && isLowSurrogate(text.charCodeAt(end))) {
-    end = Math.max(start, end - 1);
-  }
-  return text.slice(start, end);
 }
 
 function adjustSurrogateStart(text: string, index: number): number {

@@ -111,7 +111,7 @@ export function useSessionIslands({ session, run, store, onHome }: {
           return object ? objectIslandSpec({ store, sessionId, object, icon: registry.resource(object.kind).icon, origin: null, onHome: () => latest.current.onHome() }) : null;
         }
         const resourceId = entry.view.resourceId;
-        return resolveResourceIsland(registry, calls, session.objects.find(item => item.id === resourceId && !item.retiring), sessionId, entry.view);
+        return resolveResourceIsland(registry, calls, session.objects.find(item => item.id === resourceId && !item.retiring), sessionId, entry.view, store);
       },
       save: arrangement => { void latest.current.run({ type: "islands.set", sessionId, ...arrangement }); },
     });

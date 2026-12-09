@@ -3,22 +3,16 @@ import { defineAction, defineCall, defineCreation, defineImplementation, defineR
   conversationAddressSchema, conversationListSchema, messageListSchema, messagingConnectionInfoSchema,
   messageSchema, messageReadTargetSchema, uiTextSchema, messagingFilePartSchema, messagingTextPartSchema, contentRefSchema, fileRefSchema } from "@asterism-app/sdk/contracts";
 import { builtin, List, Read, Send, See } from "@asterism-app/builtin-api/contracts";
+import { definePrefixedLocation } from "../shared/reference-location.ts";
 
 export const Conversations = builtin.resource("conversations", z.strictObject({}));
 export const chatBindingSchema = conversationAddressSchema.extend({ connectionId: z.string().min(1) });
 export const Chat = builtin.resource("chat", chatBindingSchema);
-export const chatMessageLocation = (id: string) => `messages/${id}`;
+const chatMessagesLocation = definePrefixedLocation("messages");
+export const chatMessageLocation = chatMessagesLocation.format;
 /** Parse a Chat reference location (`messages/<id>` or a bare single-segment `<id>`) into its message ID. */
-export function parseChatMessageLocation(location: string): string | null {
-  const trimmed = location.trim();
-  if (!trimmed) return null;
-  const id = trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
-  return id.length > 0 && !id.includes("/") ? id : null;
-}
-export function normalizeChatMessageId(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
-}
+export const parseChatMessageLocation = chatMessagesLocation.parse;
+export const normalizeChatMessageId = chatMessagesLocation.normalize;
 /** A platform attachment addressed through this Chat; the Chat's file provider fetches it when consumed. */
 export const chatFilePartSchema = messagingFilePartSchema.extend({ ref: fileRefSchema });
 const chatPartsSchema = z.array(z.discriminatedUnion("kind", [messagingTextPartSchema, chatFilePartSchema]));

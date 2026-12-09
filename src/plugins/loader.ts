@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { applicationTempRoot } from "../storage/temporary.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { belongsTo, ModelProviderExchange, McpToolExchange, type TransformerContract, type TransformerDirectory, type TransformerContribution, ResourcePresenceChanged, type ActionContract, type RecordContract, type ResourceCall, type ResourceSnapshot, type SessionRecord, type SessionSnapshot, type ToolContract } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type PluginDefinition, type PluginLogger, type PluginTasks, type SessionManagementServices,
+import { PluginApiError, type PluginDefinition, type PluginLogger, type PluginTasks, type SessionServices,
   type ResourceRef, type SessionObserver, type CommandPreparer, type ModuleContribution } from "@asterism-app/sdk/runtime";
 import type { ResourceBackend } from "../resources/contract.ts";
 import { ResourceRegistry } from "../resources/registry.ts";
@@ -52,7 +52,7 @@ export interface PluginHostServices {
   content?: ContentStore;
   refOf(objectId: string, sessionId?: string): ResourceRef | null;
   sessions: SessionHost;
-  sessionManagement?: SessionManagementServices;
+  sessionManagement?: Omit<SessionServices, "create">;
   languageModels: HostLanguageModels;
   /** Plugin configuration changes: settings saves, default restoration, and backend updates all notify here. */
   configurationChanged?: (pluginId: string) => void;

@@ -7,7 +7,8 @@ import { parseLineFragment } from "../filesystem/line-fragment.ts";
 import { normalizeChatMessageId, parseChatMessageLocation } from "../messaging/contract.ts";
 import { normalizeRoomMessageId, parseRoomMessageLocation } from "../room/contract.ts";
 import { normalizeSubagentTaskId, parseSubagentTaskLocation } from "../subagents/contract.ts";
-import { parseTodoItemLocation } from "../todo/contract.ts";
+import { normalizeTodoItemId, parseTodoItemLocation } from "../todo/contract.ts";
+import { sliceSnippet } from "./reference-location.ts";
 
 describe("resource reference locations", () => {
   it("formats Note references with round-trippable line fragments and escaped labels", () => {
@@ -40,6 +41,8 @@ describe("resource reference locations", () => {
     expect(parseTodoItemLocation("items/")).toBeNull();
     expect(parseTodoItemLocation("other/task-42")).toBeNull();
     expect(parseTodoItemLocation("items/task-42/sub")).toBeNull();
+    expect(normalizeTodoItemId("items/task-42")).toBe("task-42");
+    expect(normalizeTodoItemId("task-42")).toBe("task-42");
   });
 
   it("parses and normalizes SubagentPool task locations", () => {
@@ -81,5 +84,8 @@ describe("resource reference locations", () => {
       .toBe("[Reviewer: Check parser edge cases](resource:agent-1/turns/rec-1)");
     expect(formatAgentTurnReference("agent-1", "rec-1", "Reviewer"))
       .toBe("[Reviewer](resource:agent-1/turns/rec-1)");
+
+    const emojiBoundary = `${"a".repeat(35)}😀tail`;
+    expect(sliceSnippet(emojiBoundary)).toBe(`${"a".repeat(35)}…`);
   });
 });

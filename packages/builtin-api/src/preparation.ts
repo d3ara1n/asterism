@@ -1,4 +1,4 @@
-import type { SessionDirectory } from "@asterism-app/sdk/contracts";
+import type { TransformerDirectory } from "@asterism-app/sdk/contracts";
 import { defineModule, PluginApiError, type AgentSkill, type PluginContext } from "@asterism-app/sdk/runtime";
 
 import type { AgentPromptBlock } from "./prompt.ts";
@@ -8,10 +8,10 @@ export interface AgentPreparation {
   blocks: AgentPromptBlock[];
 }
 interface Preparer { id: string; prepare(value: AgentPreparation): void }
-const directories = new WeakMap<SessionDirectory, Map<string, Preparer>>();
+const directories = new WeakMap<TransformerDirectory, Map<string, Preparer>>();
 function entries(plugin: PluginContext) {
-  let value = directories.get(plugin.sessions);
-  if (!value) { value = new Map(); directories.set(plugin.sessions, value); }
+  let value = directories.get(plugin.transformers);
+  if (!value) { value = new Map(); directories.set(plugin.transformers, value); }
   return value;
 }
 /** Synchronous pure transformations run in plugin initialization order and retain entry provenance. */

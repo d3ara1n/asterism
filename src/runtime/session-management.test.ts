@@ -263,7 +263,7 @@ describe("SessionManager read-only inspection, search, and state management", ()
     });
     expect(app.sessions.tree.inspectStored(target.id).all.length).toBe(countBefore);
 
-    // Archiving a running session with disposal warnings returns archived=false unless force=true.
+    // Archiving an active session with disposal warnings returns archived=false unless force=true.
     warnedSessions.add(target.id);
     const blocked = await call(capabilities, manager, "session_archive", { sessionId: target.id }, {});
     expect(blocked).toMatchObject({
@@ -287,12 +287,51 @@ describe("SessionManager read-only inspection, search, and state management", ()
     const editArchived = await call(capabilities, manager, "session_set_state", { sessionId: target.id }, { completed: false });
     expect(editArchived).toMatchObject({ kind: "rejected", error: { code: "conflict" } });
 
-    // Restoring returns the session to running state.
+    // Restoring returns the session to active state.
     const restored = await call(capabilities, manager, "session_restore", { sessionId: target.id }, {});
     expect(restored).toMatchObject({
       kind: "succeeded",
       data: { session: { id: target.id, lifecycle: "active" } },
     });
     expect(app.sessions.tree.catalogEntry(target.id).lifecycle).toBe("active");
+  });
+
+  it("enforces empty-array filters, invalid limits, raw host readRecords, RecordRef search matches, and chunked early stop", async () => {
+    const { app, plugin, createSession } = setup();
+    const s = createSession("Bulk Session");
+    const ids: string[] = [];
+    s.executor.commit(writer => {
+      for (let i = 0; i < 80; i++) {
+        ids.push(writer.append(PrimaryNote, { text: `Record ${i} needle-token-${i}` }));
+      }
+    });
+
+    const mgmt = plugin.sessions;
+    // Host readRecords returns unmutated JSON payloads.
+    const raw = mgmt.readRecords(s.id, [ids[0]!]);
+    expect(raw[0]!.data).toEqual({ text: "Record 0 needle-token-0" });
+
+    // Empty-array filters match nothing rather than falling back to unfiltered.
+    expect(mgmt.list({ lifecycles: [] })).toEqual([]);
+    expect(mgmt.history(s.id, { scope: "timeline", levels: [] }).items).toEqual([]);
+    expect(mgmt.history(s.id, { scope: "timeline", contracts: [] }).items).toEqual([]);
+    expect(mgmt.search({ query: "needle-token", sessionIds: [] }).matches).toEqual([]);
+    expect(mgmt.search({ query: "needle-token", levels: [] }).matches).toEqual([]);
+
+    // Invalid / NaN limits reject with invalid_argument.
+    expect(() => mgmt.list({ limit: Number.NaN })).toThrowError("Limit must be a positive number.");
+    expect(() => mgmt.history(s.id, { scope: "timeline", limit: 0 })).toThrowError("Limit must be a positive number.");
+    expect(() => mgmt.search({ query: "needle-token", limit: Number.NaN })).toThrowError("Limit must be a positive number.");
+
+    // Search returns RecordRef contracts and stops early without scanning all 80 records.
+    const found = mgmt.search({ query: "needle-token", limit: 2 });
+    expect(found.matches).toHaveLength(2);
+    expect(found.matches[0]!.contract).toEqual({ id: PrimaryNote.id });
+    expect(found.truncated).toBe(true);
+    expect(found.recordsScanned).toBeLessThan(80);
+
+    // Unknown session ID in search maps SessionError to PluginApiError("not_found").
+    expect(() => mgmt.search({ query: "needle-token", sessionIds: ["missing-session"] })).toThrowError(/not found/i);
+    expect(app.sessions.tree.lifecycle(s.id)).toBe("active");
   });
 });

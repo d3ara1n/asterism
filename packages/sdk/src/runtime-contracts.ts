@@ -14,7 +14,7 @@ import type { ToolCompletion, ToolInvocationInfo, ToolModelOutput } from "./tool
 import type { PluginConfig, PluginLogger, PluginSecrets, PluginTasks } from "./runtime.ts";
 import type { ModelMediaModality } from "./model-catalog.ts";
 import type { LanguageModelServices } from "./models.ts";
-import type { ResourceRef, ResourceSnapshot, SessionSnapshot, SessionDirectory } from "./workspace.ts";
+import type { ResourceRef, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
 import type { ActionContract, CreationContract } from "./commands.ts";
 import type { ObjectReader, ObjectExecutor, SessionExecutor } from "./objects.ts";
 import type { ContentReader, ContentScope } from "./content-runtime.ts";
@@ -28,7 +28,7 @@ import type { WebServices, WebProviderServices, WebProviderDefinition } from "./
 import type { MessagingServices, MessagingProviderDefinition } from "./runtime-messaging.ts";
 import type { LanguageModelProviderPresetContribution } from "./model-provider.ts";
 import type { AgentCatalog, AgentSkillDeclaration, AgentInstructionDeclaration, ResourceSkillDeclaration } from "./runtime-agent-catalog.ts";
-import type { SessionCreation, SessionManagementServices } from "./runtime-sessions.ts";
+import type { SessionServices } from "./runtime-sessions.ts";
 export type * from "./objects.ts";
 export type { ResourceRef, ResourceCreationResult, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
 
@@ -50,9 +50,7 @@ export interface PluginContext {
   readonly id: string;
   /** Plugin-level lifecycle: lasts as long as the host runtime instance; shared plugin services such as connection pools, subscriptions, and public registrations belong here. */
   readonly lifetime: Lifetime;
-  readonly sessions: SessionDirectory;
-  readonly sessionManagement: SessionManagementServices;
-  readonly createSession: SessionCreation;
+  readonly sessions: SessionServices;
   readonly dir: string;
   /** Reconstructible data in the application data root, excluded from recovery points. */
   readonly cacheDir: string;

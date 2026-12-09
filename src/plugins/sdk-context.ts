@@ -1,6 +1,7 @@
 import { applicationBrand, applicationUserAgent } from "../shared/application.ts";
-import type { TransformerDirectory, SessionDirectory, PluginCalls } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type PluginContext, type ResourceRef, type ToolCaller } from "@asterism-app/sdk/runtime";
+import type { TransformerDirectory, PluginCalls } from "@asterism-app/sdk/contracts";
+import { PluginApiError, type PluginContext, type ResourceRef, type SessionLifecycleState, type SessionSummary, type ToolCaller } from "@asterism-app/sdk/runtime";
+import type { HostSessionDirectory } from "./host.ts";
 import type { RunGroup } from "./lifecycle.ts";
 import type { PluginHostServices } from "./loader.ts";
 import type { PluginEventScope } from "./event-scope.ts";
@@ -23,7 +24,7 @@ import type { ResourceRegistry } from "../resources/registry.ts";
 
 type PluginServices = Pick<PluginContext, "id" | "dir" | "cacheDir" | "tempDir" | "log" | "config" | "secrets" | "db" | "tasks" | "lifetime">;
 /** Assemble plugin-facing capabilities; each domain adapter owns its data and execution boundaries. */
-export function createSdkContext(internal: PluginServices, host: PluginHostServices, modelRuns: RunGroup, sessionRuns: RunGroup, directory: SessionDirectory, eventScope: PluginEventScope,
+export function createSdkContext(internal: PluginServices, host: PluginHostServices, modelRuns: RunGroup, sessionRuns: RunGroup, directory: HostSessionDirectory, eventScope: PluginEventScope,
   calls: PluginCalls, topLevelTools: (caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], interactive: boolean, resourceToolRestriction: (kind: string) => string | null) => BoundTopLevelTool[],
   resources: () => ResourceRegistry, transformers: TransformerDirectory) {
   const scope = createSdkScope(internal.lifetime), { checkAvailable } = scope;
@@ -85,20 +86,64 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     application: Object.freeze({ name: applicationBrand.en, userAgent: applicationUserAgent }),
     manual: { sources() { checkAvailable(); return structuredClone(shared.manualSources()); } },
     ipc: { events: eventScope.api, calls },
-    id: internal.id, lifetime: internal.lifetime, sessions: directory,
-    sessionManagement: host.sessionManagement
-      ? bindSessionManagement(host.sessionManagement, sessionRuns, checkAvailable)
-      : (() => {
-        const unavailable = (): never => { throw new PluginApiError("unavailable", "Session management is unavailable."); };
-        return {
-          folders: unavailable, list: unavailable, inspect: unavailable, history: unavailable,
-          readRecords: unavailable, readRecordField: unavailable, search: unavailable,
-          setCompleted: unavailable, setKeepAwake: unavailable, moveToFolder: unavailable,
-          archive: async () => unavailable(), restore: unavailable,
-        };
-      })(),
+    id: internal.id, lifetime: internal.lifetime,
+    sessions: {
+      create: objects.createSession,
+      ...(host.sessionManagement
+        ? bindSessionManagement(host.sessionManagement, sessionRuns, checkAvailable)
+        : (() => {
+          const unavailable = (): never => { throw new PluginApiError("unavailable", "Session management is unavailable."); };
+          const toFallbackSummary = (entry: { id: string; title: string; createdAt: string; archivedAt?: string }, lifecycle: SessionLifecycleState): SessionSummary => ({
+            id: entry.id,
+            title: entry.title,
+            folderId: null,
+            lifecycle,
+            completed: false,
+            keepAwake: false,
+            createdAt: entry.createdAt,
+            updatedAt: entry.createdAt,
+            lastOpenedAt: entry.createdAt,
+            archivedAt: entry.archivedAt ?? null,
+            busy: false,
+            watching: false,
+          });
+          return {
+            folders: () => { checkAvailable(); return []; },
+            list: filter => {
+              checkAvailable();
+              const lifecycles = filter?.lifecycles !== undefined ? new Set(filter.lifecycles) : null;
+              const needle = filter?.query?.trim().toLowerCase() ?? "";
+              const limit = filter?.limit !== undefined ? Math.max(0, Math.floor(filter.limit)) : null;
+              const all: SessionSummary[] = [
+                ...directory.list().map(s => toFallbackSummary(s, "active")),
+                ...directory.sleeping().map(s => toFallbackSummary(s, "sleeping")),
+                ...directory.archived().map(s => toFallbackSummary(s, "archived")),
+              ];
+              const results: SessionSummary[] = [];
+              for (const entry of all) {
+                if (lifecycles && !lifecycles.has(entry.lifecycle)) continue;
+                if (filter?.folderId !== undefined && entry.folderId !== filter.folderId) continue;
+                if (filter?.completed !== undefined && entry.completed !== filter.completed) continue;
+                if (filter?.keepAwake !== undefined && entry.keepAwake !== filter.keepAwake) continue;
+                if (needle && !entry.title.toLowerCase().includes(needle)) continue;
+                results.push(entry);
+                if (limit !== null && results.length >= limit) break;
+              }
+              return results;
+            },
+            inspect: unavailable,
+            history: unavailable,
+            readRecords: unavailable,
+            search: unavailable,
+            setCompleted: unavailable,
+            setKeepAwake: unavailable,
+            moveToFolder: unavailable,
+            archive: async () => unavailable(),
+            restore: unavailable,
+          };
+        })()),
+    },
     dir: internal.dir, cacheDir: internal.cacheDir, tempDir: internal.tempDir, log: internal.log,
-    createSession: objects.createSession,
     assets: { path(relativePath) {
       checkAvailable();
       const root = shared.packageRoots.get(internal.id);

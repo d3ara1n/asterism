@@ -21,7 +21,7 @@ function fixture() {
     plugin = context;
     return { resources: [implementResource(Resource, ns.data("view", z.null()), { records: [Saved],
       creation: implementCreation(Create, { create: () => ({ title: "Terminal", data: {} }) }), project: () => null, inspect: async () => null })],
-      calls: [implementCall(Start, async (input, call) => plugin.createSession(input.key, async preparation => {
+      calls: [implementCall(Start, async (input, call) => plugin.sessions.create(input.key, async preparation => {
         if (input.file) await call.content.read(input.file);
         const resource = await preparation.prepare(Create, {});
         return { title: input.text, initialize(session) {

@@ -1,9 +1,9 @@
 import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication,
-  type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
+  type RendererInputOptions, type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
-import { pluginOf } from "@asterism-app/sdk/contracts";
+import { pluginOf, resourceCall, type ActionContract, type Json } from "@asterism-app/sdk/contracts";
 import { AppWindow, ExternalLink, FileDown, FolderOpen, LocateFixed } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
@@ -11,12 +11,13 @@ import { failureDisplay } from "@asterism-app/ui/error-display";
 import { objectsMessages } from "../../messages/objects";
 import { pluginsMessages as messages } from "../../messages/plugins";
 import { useModuleViews } from "../../modules/views";
-import { runtime } from "../../runtime";
+import { channels, runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { operationSucceeded, toast } from "../../shared/toast";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Screen";
-import { WorkbenchStoreContext } from "../workbench/context";
+import { contentCommand } from "../creation/content";
+import { WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
 import type { IslandView } from "../../../shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { pluginPreferences } from "../creation/preferences";
@@ -48,12 +49,85 @@ function pluginIsland(island: IslandApi, pluginId: string, restore?: IslandView,
   };
 }
 
+function subscribeWorkbenchResource(
+  workbenches: WorkbenchStore | null | undefined,
+  target: { sessionId: string; id: string },
+  listener: () => void,
+): () => void {
+  if (!workbenches) return () => {};
+  const snapshotOf = () => {
+    const view = workbenches.get();
+    if (view?.session.id !== target.sessionId) return null;
+    const cursor = view.controller.getSnapshot().data?.cursor ?? null;
+    const object = view.session.objects.find(item => item.id === target.id && !item.retiring) ?? null;
+    return { cursor, object };
+  };
+  let prev = snapshotOf();
+  let controller = workbenches.get()?.controller ?? null;
+  let unsubscribeController = () => {};
+  const notify = () => {
+    const next = snapshotOf();
+    if (!next) {
+      prev = null;
+      return;
+    }
+    if (!prev || prev.cursor !== next.cursor || prev.object !== next.object) {
+      prev = next;
+      listener();
+    }
+  };
+  const syncController = () => {
+    const nextController = workbenches.get()?.controller ?? null;
+    if (nextController === controller) return;
+    unsubscribeController();
+    controller = nextController;
+    unsubscribeController = controller ? controller.subscribe(notify) : () => {};
+  };
+  if (controller) unsubscribeController = controller.subscribe(notify);
+  const unsubscribeWorkbench = workbenches.subscribe(() => {
+    syncController();
+    notify();
+  });
+  return () => {
+    unsubscribeWorkbench();
+    unsubscribeController();
+  };
+}
+
+async function invokeWorkbenchAction<I, O extends Json>(
+  workbenches: WorkbenchStore | null | undefined,
+  target: { sessionId: string; id: string },
+  contract: ActionContract<I, O>,
+  input: NoInfer<I> & Json,
+  options?: RendererInputOptions,
+): Promise<RendererReceipt> {
+  const workbench = workbenches?.get();
+  if (workbench?.session.id !== target.sessionId) {
+    return {
+      ok: false,
+      error: { code: "unavailable", message: "The session is no longer open." },
+    };
+  }
+  return contentCommand(
+    options?.content,
+    { kind: "resource", sessionId: target.sessionId, objectId: target.id, resourceKind: contract.resource.kind, contractId: contract.id },
+    contentScopeId => workbench.controller.execute({
+      type: "resource.command",
+      sessionId: target.sessionId,
+      objectId: target.id,
+      command: resourceCall(contract, input),
+      contentScopeId,
+    }),
+  );
+}
+
 /**
  * Rebuild a restored resource island: run the resource's opener against a capturing island and take the island it opens.
  * Null when the resource is absent, cannot open locations, or opens nothing.
  */
 export async function resolveResourceIsland(registry: ViewRegistry, calls: RendererCalls,
-  object: { id: string; kind: string } | undefined, sessionId: string, view: Extract<IslandView, { kind: "resource" }>): Promise<IslandSpec | null> {
+  object: { id: string; kind: string } | undefined, sessionId: string, view: Extract<IslandView, { kind: "resource" }>,
+  workbenches?: WorkbenchStore | null): Promise<IslandSpec | null> {
   const descriptor = object && registry.resource(object.kind);
   if (!object || !descriptor?.open) return null;
   const pluginId = pluginOf(object.kind)!;
@@ -63,8 +137,17 @@ export async function resolveResourceIsland(registry: ViewRegistry, calls: Rende
     open: async spec => { captured ??= pluginIslandSpec(pluginId, spec, view); return true; },
     close: async () => false, closeOwned: async () => true, guard: () => () => {}, onCancel: () => () => {},
   };
+  const resource = { sessionId, id: object.id, kind: object.kind };
   try {
-    await descriptor.open(view.location, { resource: { sessionId, id: object.id, kind: object.kind }, calls, island: capture, locate: async () => false });
+    await descriptor.open(view.location, {
+      resource,
+      calls,
+      island: capture,
+      invoke: (contract, input, openOptions) => invokeWorkbenchAction(workbenches, resource, contract, input, openOptions),
+      openChannel: contract => channels.open(contract, resource),
+      locate: async () => false,
+      subscribe: listener => subscribeWorkbenchResource(workbenches, { sessionId, id: object.id }, listener),
+    });
   } catch (error) {
     console.error("Restored resource island could not be opened.", error);
     return null;
@@ -198,9 +281,17 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
           toast.error(i18n.text(objectsMessages.resourceOpenUnsupported));
           return false;
         }
-        return await descriptor.open(location, { ...options, resource, calls,
+        const opened = await descriptor.open(location, { ...options, resource, calls,
+          invoke: (contract, input, openOptions) => invokeWorkbenchAction(workbenches, resource, contract, input, openOptions),
+          openChannel: contract => channels.open(contract, resource),
           locate: locateOptions => locateResource(target, { focus: locateOptions?.focus ?? options?.focus, expand: true }),
+          subscribe: listener => subscribeWorkbenchResource(workbenches, target, listener),
           island: pluginIsland(island, pluginOf(resource.kind)!, { kind: "resource", resourceId: resource.id, location }, owned) });
+        if (!opened) {
+          if (location === "") return locateResource(target, { focus: options?.focus });
+          toast.error(i18n.text(objectsMessages.resourceOpenFailed));
+        }
+        return opened;
       } catch (error) {
         console.error("Resource location could not be opened.", error);
         toast.error(i18n.text(failureDisplay(error, objectsMessages.resourceOpenFailed)));

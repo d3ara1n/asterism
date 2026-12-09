@@ -1,48 +1,59 @@
 import { useState, useSyncExternalStore } from "react";
 import { RefreshCw, Folder, CheckCircle2, Flame } from "lucide-react";
+import { toast } from "sonner";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { failureDisplay } from "@asterism-app/ui/error-display";
 import { RefreshSessionManager, type SessionManagerCardData } from "./contract";
 import { sessionManagerMessages as messages } from "../messages/sessions";
 
 type SnapshotStore = {
-  value: SessionManagerCardData | null;
+  base: SessionManagerCardData;
+  value: SessionManagerCardData;
   listeners: Set<() => void>;
 };
 
 const refreshed = new Map<string, SnapshotStore>();
 
-function storeOf(objectId: string): SnapshotStore {
-  let store = refreshed.get(objectId);
-  if (!store) {
-    store = { value: null, listeners: new Set() };
-    refreshed.set(objectId, store);
-  }
-  return store;
+function storeKey(sessionId: string, objectId: string): string {
+  return `${sessionId}:${objectId}`;
 }
 
 function useLiveCardData(initial: SessionManagerCardData): SessionManagerCardData {
   const { ref } = useRendererObject();
+  const key = storeKey(ref.sessionId, ref.id);
   const latest = useSyncExternalStore(
     listener => {
-      const store = storeOf(ref.id);
+      let store = refreshed.get(key);
+      if (!store) {
+        store = { base: initial, value: initial, listeners: new Set() };
+        refreshed.set(key, store);
+      }
       store.listeners.add(listener);
       return () => {
         store.listeners.delete(listener);
-        if (store.listeners.size === 0) refreshed.delete(ref.id);
+        if (store.listeners.size === 0) refreshed.delete(key);
       };
     },
-    () => storeOf(ref.id).value,
+    () => {
+      const store = refreshed.get(key);
+      return store && store.base === initial ? store.value : null;
+    },
   );
   return latest ?? initial;
 }
 
-function publishCardData(objectId: string, value: SessionManagerCardData): void {
-  const store = refreshed.get(objectId);
-  if (!store) return;
-  store.value = value;
-  for (const listener of store.listeners) listener();
+function publishCardData(sessionId: string, objectId: string, base: SessionManagerCardData, value: SessionManagerCardData): void {
+  const key = storeKey(sessionId, objectId);
+  const existing = refreshed.get(key);
+  if (!existing) {
+    refreshed.set(key, { base, value, listeners: new Set() });
+    return;
+  }
+  existing.base = base;
+  existing.value = value;
+  for (const listener of existing.listeners) listener();
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -64,9 +75,9 @@ export function SessionManagerHeader({ data: initial }: { data: SessionManagerCa
     setRefreshing(true);
     try {
       const next = await calls.invoke(RefreshSessionManager, {}, { object: ref });
-      publishCardData(ref.id, next);
-    } catch {
-      // Leave the previous snapshot visible if refresh fails.
+      publishCardData(ref.sessionId, ref.id, initial, next);
+    } catch (error) {
+      toast.error(i18n.text(failureDisplay(error, messages.refreshFailed)));
     } finally {
       setRefreshing(false);
     }

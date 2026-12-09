@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
+import type { RendererResourceOpener } from "@asterism-app/sdk/renderer";
 
 interface PendingJump {
   readonly id: string;
@@ -26,6 +27,20 @@ export function requestResourceJump(ref: Pick<ResourceRef, "sessionId" | "id">, 
 export function clearResourceJump(ref: Pick<ResourceRef, "sessionId" | "id">, token: number): void {
   const key = keyOf(ref);
   if (pending.get(key)?.token === token) pending.delete(key);
+}
+
+/**
+ * Open a resource reference targeting an item inside its card or object island.
+ * Locates/reveals the target view BEFORE queueing the jump so background island opens (focus: false) do not get consumed by an unmounting canvas card.
+ */
+export function createJumpOpener(parseLocation: (location: string) => string | null): RendererResourceOpener {
+  return async (location, { resource, locate, focus }) => {
+    const id = parseLocation(location);
+    if (!id) return false;
+    const ok = await locate({ focus });
+    if (ok) requestResourceJump(resource, id);
+    return ok;
+  };
 }
 
 /** Consume queued in-card jumps once the card's data is ready to resolve the target. */

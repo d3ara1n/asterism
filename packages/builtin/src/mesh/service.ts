@@ -71,7 +71,7 @@ export class MeshService {
     if (this.plugin.lifetime.signal.aborted) return;
     const sources: Membership[] = [], meshes: ObjectReader[] = [];
     const channelIds = new Set(this.channels().map(channel => channel.id));
-    for (const session of this.plugin.sessions.list()) {
+    for (const session of this.plugin.sessions.list({ lifecycles: ["active"] })) {
       const snapshot = this.plugin.session(session.id).snapshot();
       for (const resource of snapshot.resources.all()) {
         if (resource.ref.kind !== Mesh.kind || this.detached.has(resource.ref.id)) continue;

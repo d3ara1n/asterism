@@ -29,7 +29,8 @@ import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { ChoiceField, TextField } from "@asterism-app/ui/configuration-forms";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
-import { clearResourceJump, requestResourceJump, usePendingResourceJump } from "../shared/resource-jump";
+import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
+import { sliceSnippet } from "../shared/reference-location";
 import { conversationsCard, chatCard } from "../shared/card-appearance";
 import { editorMessages } from "../messages/editor";
 import { messagingMessages as messages } from "../messages/messaging";
@@ -255,7 +256,7 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
     }, error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : i18n.text(messages.failed)); });
     return () => controller.abort();
   }, [calls, object.ref.id, data.connectionId, data.latest, status === "connected", usable]);
-  usePendingResourceJump(object.ref, !usable || items !== null || loadError !== null, id => {
+  usePendingResourceJump(object.ref, !usable || (items !== null && loadError === null), id => {
     if (!usable || items === null) {
       toast.info(i18n.text(messages.jumpNotFound));
       return;
@@ -456,8 +457,8 @@ function ChatRow({ message, first, fresh, usable, quoted, nameOf, onReply, onJum
               className="type-caption px-0.5 tabular-nums">{i18n.formatDate(sentAt, { hour: "2-digit", minute: "2-digit" })}</time></TooltipHint>
             {usable && <IconButton size="icon-xs" label={i18n.text(messages.reply)} onClick={() => onReply(message)}><CornerUpLeft /></IconButton>}
             <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} onClick={() => {
-              const snippet = messagingText(message).replace(/\s+/gu, " ").trim();
-              const label = snippet ? `${nameOf(message)}: ${snippet.length > 36 ? `${snippet.slice(0, 36)}…` : snippet}` : nameOf(message);
+              const snippet = sliceSnippet(messagingText(message));
+              const label = snippet ? `${nameOf(message)}: ${snippet}` : nameOf(message);
               const markdown = referenceMarkdown(label, resourceUrl(object.ref.id, chatMessageLocation(message.id)));
               void navigator.clipboard.writeText(markdown).then(
                 () => { toast.success(i18n.text(editorMessages.referenceCopied)); },
@@ -553,14 +554,7 @@ export default {
     { kind: Conversations.kind, label: messages.conversations, icon: <List className="size-4" />, card: conversationsCard },
     {
       kind: Chat.kind, label: messages.chat, icon: <MessageSquare className="size-4" />, card: chatCard,
-      async open(location, { resource, locate, focus }) {
-        const messageId = parseChatMessageLocation(location);
-        if (!messageId) return false;
-        const token = requestResourceJump(resource, messageId);
-        const ok = await locate({ focus });
-        if (!ok) clearResourceJump(resource, token);
-        return ok;
-      },
+      open: createJumpOpener(parseChatMessageLocation),
     },
   ],
   cards: [

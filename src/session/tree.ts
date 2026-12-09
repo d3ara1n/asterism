@@ -125,13 +125,13 @@ export class SessionTree {
       .map(r => ({ id: r.id, title: r.title, createdAt: r.created_at, updatedAt: r.updated_at, completed: r.completed === 1,
         sleeping: r.sleeping_at !== null, keepAwake: r.keep_awake === 1, lastOpenedAt: r.last_opened_at }));
   }
-  /** Running sessions: the runtime catalog. */
+  /** Active sessions: the runtime catalog. */
   active(): ReturnType<SessionTree["list"]> { return this.list().filter(session => !session.sleeping); }
   sleeping(): ReturnType<SessionTree["list"]> { return this.list().filter(session => session.sleeping); }
   /** Lifecycle of a nonarchived session; null when archived or absent. Reads catalog metadata only. */
-  lifecycle(sessionId: string): "running" | "sleeping" | null {
+  lifecycle(sessionId: string): "active" | "sleeping" | null {
     const row = this.db.prepare("SELECT sleeping_at FROM sessions WHERE id = ? AND archived_at IS NULL").get(sessionId) as { sleeping_at: string | null } | undefined;
-    return row ? row.sleeping_at === null ? "running" : "sleeping" : null;
+    return row ? row.sleeping_at === null ? "active" : "sleeping" : null;
   }
   /** Enter sleep without changing saved history or cursor. The caller settles runtime objects first. */
   sleep(sessionId: string, at = new Date().toISOString()): void {
@@ -275,7 +275,7 @@ export class SessionTree {
     const creations = nodes.filter(node => node.contract === ResourceCreated.id && node.pending !== true);
     // Learn identities from committed records already read for reconstruction.
     // Captured reads after sleep or archival cannot restore resource availability.
-    if (creations.length && !this.db.isTransaction && this.lifecycle(sessionId) === "running") {
+    if (creations.length && !this.db.isTransaction && this.lifecycle(sessionId) === "active") {
       for (const node of creations) {
         const created = ResourceCreated.schema.safeParse(node.data);
         if (created.success) this.identities.set(created.data.id, { sessionId, id: created.data.id, kind: created.data.type });
@@ -496,7 +496,7 @@ export class SessionTree {
     };
   }
 
-  /** Complete catalog metadata across running, sleeping, and archived sessions without reading contents or waking runtime objects. */
+  /** Complete catalog metadata across active, sleeping, and archived sessions without reading contents or waking runtime objects. */
   catalogAll(): StoredSessionCatalogEntry[] {
     const rows = this.db.prepare(`SELECT id, title, folder_id, created_at, completed, sleeping_at, keep_awake, last_opened_at, archived_at,
       COALESCE((SELECT json_extract(payload, '$.createdAt') FROM session_nodes WHERE session_id = sessions.id ORDER BY seq DESC LIMIT 1), created_at) AS updated_at

@@ -15,11 +15,14 @@ export function fileOpener<Navigation>(
   FileView: ComponentType<{ resource: ResourceRef; path: string; navigation?: Navigation }>,
   navigationTarget?: (fragment: string | undefined) => Navigation | undefined,
 ): RendererResourceOpener {
-  return (path, { resource, island, origin, fragment, focus }) => island.open({
-    key: `file:${resource.sessionId}:${resource.id}:${path}`, label: pathBasename(path), description: path,
-    icon: <FileText className="size-4" />, size: "content", origin,
-    render: navigation => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
-      <FileView key={path} resource={resource} path={path} navigation={navigation?.target as Navigation | undefined} />
-    </Suspense>,
-  }, { navigation: navigationTarget?.(fragment), focus });
+  return (path, { resource, island, origin, fragment, focus }) => {
+    if (!path) return false;
+    return island.open({
+      key: `file:${resource.sessionId}:${resource.id}:${path}`, label: pathBasename(path), description: path,
+      icon: <FileText className="size-4" />, size: "content", origin,
+      render: navigation => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
+        <FileView key={path} resource={resource} path={path} navigation={navigation?.target as Navigation | undefined} />
+      </Suspense>,
+    }, { navigation: navigationTarget?.(fragment), focus });
+  };
 }

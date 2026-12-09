@@ -1,21 +1,15 @@
 import { z } from "zod";
 import { defineAction, defineCall, defineCreation, defineImplementation, defineRecord, defineTool, fileReferencePartSchema, resourceTitleSchema } from "@asterism-app/sdk/contracts";
 import { builtin, List, Read, Send } from "@asterism-app/builtin-api/contracts";
+import { definePrefixedLocation } from "../shared/reference-location.ts";
 
 export const Room = builtin.resource("room", z.strictObject({}));
 
-export const roomMessageLocation = (id: string) => `messages/${id}`;
+const roomMessagesLocation = definePrefixedLocation("messages");
+export const roomMessageLocation = roomMessagesLocation.format;
 /** Parse a Room reference location (`messages/<id>` or a bare single-segment `<id>`) into its message ID. */
-export function parseRoomMessageLocation(location: string): string | null {
-  const trimmed = location.trim();
-  if (!trimmed) return null;
-  const id = trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
-  return id.length > 0 && !id.includes("/") ? id : null;
-}
-export function normalizeRoomMessageId(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.startsWith("messages/") ? trimmed.slice("messages/".length) : trimmed;
-}
+export const parseRoomMessageLocation = roomMessagesLocation.parse;
+export const normalizeRoomMessageId = roomMessagesLocation.normalize;
 
 export const roomTopicSchema = z.string().trim().max(500);
 export const roomRecordSenderSchema = z.discriminatedUnion("kind", [

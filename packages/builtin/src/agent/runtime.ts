@@ -155,7 +155,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         const submission = input.parts
           ? { submissionId: input.submissionId, parts: input.parts, mode: "follow" as const, sender: { kind: "user" as const } }
           : null;
-        const sessionId = await plugin.createSession(`home:${input.submissionId}`, async preparation => {
+        const sessionId = await plugin.sessions.create(`home:${input.submissionId}`, async preparation => {
           const preparedAgent = await preparation.prepare(CreateAgent, { selection: input.selection });
           const acceptedInput = submission ? await preparation.prepareAction(preparedAgent, SubmitAgentInput, submission) : null;
           const preparedDirectories = await Promise.all(directories.map(path =>

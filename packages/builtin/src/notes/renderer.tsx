@@ -24,10 +24,10 @@ export default {
     label: commonMessages.kindNote,
     icon: <FileText className="size-4" />,
     card: appearance,
-    async open(location, { resource, calls, island, origin, fragment, focus }) {
+    async open(location, { resource, calls, island, origin, fragment, focus, subscribe }) {
       if (location !== "") return false;
       const title = await calls.invoke(ReadNoteText, {}, { object: resource }).then(result => result.title, () => undefined);
-      return openNoteEditor(resource, island, { title, origin, fragment, focus });
+      return openNoteEditor(resource, island, { title, origin, fragment, focus, subscribe });
     },
   }],
   cards: [cardRenderer(NoteView, {

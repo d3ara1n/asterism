@@ -26,7 +26,8 @@ import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
 import { TextField } from "@asterism-app/ui/configuration-forms";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
-import { clearResourceJump, requestResourceJump, usePendingResourceJump } from "../shared/resource-jump";
+import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
+import { sliceSnippet } from "../shared/reference-location";
 import { roomCard as appearance } from "../shared/card-appearance";
 import { SkillReferences } from "../skills/references";
 import { editorMessages } from "../messages/editor";
@@ -103,7 +104,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const jumpToken = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
 
-  usePendingResourceJump(object.ref, !loading, id => {
+  usePendingResourceJump(object.ref, !loading && error === null, id => {
     setExternalJump({ id, token: ++jumpToken.current });
   });
 
@@ -512,8 +513,8 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
               <CornerUpLeft />
             </IconButton>
             <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} onClick={() => {
-              const snippet = text.replace(/\s+/gu, " ").trim();
-              const label = snippet ? `${nameOf(entry.sender)}: ${snippet.length > 36 ? `${snippet.slice(0, 36)}…` : snippet}` : nameOf(entry.sender);
+              const snippet = sliceSnippet(text);
+              const label = snippet ? `${nameOf(entry.sender)}: ${snippet}` : nameOf(entry.sender);
               const markdown = referenceMarkdown(label, resourceUrl(object.ref.id, roomMessageLocation(entry.id)));
               void navigator.clipboard.writeText(markdown).then(
                 () => { toast.success(i18n.text(editorMessages.referenceCopied)); },
@@ -569,14 +570,7 @@ export default {
     label: messages.room,
     icon: <MessagesSquare className="size-4" />,
     card: appearance,
-    async open(location, { resource, locate, focus }) {
-      const messageId = parseRoomMessageLocation(location);
-      if (!messageId) return false;
-      const token = requestResourceJump(resource, messageId);
-      const ok = await locate({ focus });
-      if (!ok) clearResourceJump(resource, token);
-      return ok;
-    },
+    open: createJumpOpener(parseRoomMessageLocation),
   }],
   cards: [cardRenderer(RoomView, { ...appearance, Body: RoomCard, Header: RoomHeader })],
   creations: [creationEntry(CreateRoom, {

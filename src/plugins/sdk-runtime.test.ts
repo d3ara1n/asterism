@@ -1875,19 +1875,19 @@ describe("Session sleep", () => {
     services.push(restarted);
     const context = c.context();
     expect(lifetimes).toHaveLength(3); // Only the keep-awake resource reattached.
-    expect(context.sessions.list().map(item => item.id)).toEqual([awake]);
-    expect(context.sessions.sleeping().map(item => item.id)).toEqual([sessionId]);
+    expect(context.sessions.list({ lifecycles: ["active"] }).map(item => item.id)).toEqual([awake]);
+    expect(context.sessions.list({ lifecycles: ["sleeping"] }).map(item => item.id)).toEqual([sessionId]);
     expect(() => context.session(sessionId)).toThrow();
     expect(() => context.object(sessionId, Counter, id).get(State)).toThrow();
 
     await restarted.sessions.execute({ type: "watch", sessionId });
     expect(lifetimes).toHaveLength(4);
     expect(context.object(sessionId, Counter, id).get(State)).toBe(3);
-    expect(context.sessions.sleeping()).toEqual([]);
+    expect(context.sessions.list({ lifecycles: ["sleeping"] })).toEqual([]);
 
     await restarted.sessions.execute({ type: "archive", sessionId });
     expect(lifetimes[3]!.aborted).toBe(true);
-    expect(context.sessions.archived().map(item => item.id)).toEqual([sessionId]);
+    expect(context.sessions.list({ lifecycles: ["archived"] }).map(item => item.id)).toEqual([sessionId]);
     await expect(restarted.sessions.execute({ type: "watch", sessionId })).rejects.toMatchObject({ code: "not_found" });
   });
 });

@@ -1,4 +1,4 @@
-import type { Json, ResourceContract, ResourceSnapshot, SessionDirectory } from "@asterism-app/sdk/contracts";
+import type { Json, ResourceContract, ResourceSnapshot, TransformerDirectory } from "@asterism-app/sdk/contracts";
 import { defineModule, PluginApiError, type PluginContext } from "@asterism-app/sdk/runtime";
 import type { AgentContextFile } from "./prompt.ts";
 
@@ -14,10 +14,10 @@ interface Entry {
   read(resource: ResourceSnapshot, signal: AbortSignal): Promise<readonly AgentContextFile[]> | readonly AgentContextFile[];
 }
 
-const directories = new WeakMap<SessionDirectory, Map<string, Entry>>();
+const directories = new WeakMap<TransformerDirectory, Map<string, Entry>>();
 function entries(plugin: PluginContext) {
-  let value = directories.get(plugin.sessions);
-  if (!value) { value = new Map(); directories.set(plugin.sessions, value); }
+  let value = directories.get(plugin.transformers);
+  if (!value) { value = new Map(); directories.set(plugin.transformers, value); }
   return value;
 }
 

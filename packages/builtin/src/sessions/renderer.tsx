@@ -43,7 +43,7 @@ function ListBody({ result }: ToolRenderProps) {
           <span className="type-label truncate text-foreground" translate="no">
             {session.title}{session.id === currentSessionId ? ` (${i18n.text(messages.currentSession)})` : ""}
           </span>
-          <span className="type-caption shrink-0 text-muted-foreground">{session.lifecycle}</span>
+          <span className="type-caption shrink-0 text-muted-foreground">{i18n.text(messages[session.lifecycle])}</span>
         </div>
         <p className="type-caption truncate text-muted-foreground tabular-nums">
           {[
@@ -65,7 +65,7 @@ function InspectHeader({ target, invocation, result }: ToolRenderProps) {
     label={i18n.text(messages.toolInspect)}
     subject={useToolResourceSubject(invocation.resource)}
     summary={parsed?.success ? parsed.data.session.title : stringField(target, "sessionId")}
-    meta={parsed?.success ? parsed.data.session.lifecycle : undefined}
+    meta={parsed?.success ? i18n.text(messages[parsed.data.session.lifecycle]) : undefined}
   />;
 }
 
@@ -216,6 +216,9 @@ function ArchiveBody({ result }: ToolRenderProps) {
   const i18n = useI18n();
   const parsed = result?.data ? SessionArchiveResult.schema.safeParse(result.data) : null;
   if (!parsed?.success || parsed.data.archived) return null;
+  if (parsed.data.warnings.length === 0) {
+    return <p className="type-caption text-muted-foreground">{i18n.text(messages.archiveBusy)}</p>;
+  }
   return <div className="flex flex-col gap-1 select-text">
     {parsed.data.warnings.map(item => <p key={item.objectId} className="type-caption text-muted-foreground">
       <span className="font-medium text-foreground" translate="no">{item.title}</span>: {i18n.text(item.warning)}

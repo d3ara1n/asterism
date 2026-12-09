@@ -4,7 +4,7 @@ import type { ActionContract, CreationContract } from "./commands.ts";
 import type { ResourceContract } from "./module-contract.ts";
 import type { ContentReader } from "./content-runtime.ts";
 import type { ObjectReader, ObjectWriter, SessionReader } from "./objects.ts";
-import type { RecordInfo, RecordPreviewPriority } from "./records.ts";
+import type { RecordInfo, RecordPreviewPriority, RecordRef } from "./records.ts";
 import type { ResourceCreationResult, Source } from "./workspace.ts";
 
 declare const prepared: unique symbol;
@@ -61,7 +61,7 @@ export interface WorkspaceFolder {
   readonly createdAt: string;
 }
 
-export interface ManagedSessionSummary {
+export interface SessionSummary {
   readonly id: string;
   readonly title: string;
   readonly folderId: string | null;
@@ -76,40 +76,40 @@ export interface ManagedSessionSummary {
   readonly watching: boolean;
 }
 
-export interface ManagedSessionResource {
+export interface SessionResourceSummary {
   readonly id: string;
   readonly kind: string;
   readonly title: string;
 }
 
-export interface ManagedSessionLink {
+export interface SessionLinkSummary {
   readonly resourceId: string;
   readonly receiverId: string;
 }
 
-export interface ManagedSessionContractCount {
+export interface SessionContractCount {
   readonly id: string;
   readonly timelineCount: number;
   readonly totalCount: number;
 }
 
-export interface ManagedSessionDetails extends ManagedSessionSummary {
+export interface SessionDetails extends SessionSummary {
   readonly cursor: string | null;
   readonly timelineCount: number;
   readonly totalCount: number;
   readonly branchCount: number;
   readonly rewound: boolean;
-  readonly resources: readonly ManagedSessionResource[];
-  readonly links: readonly ManagedSessionLink[];
-  readonly contracts: readonly ManagedSessionContractCount[];
+  readonly resources: readonly SessionResourceSummary[];
+  readonly links: readonly SessionLinkSummary[];
+  readonly contracts: readonly SessionContractCount[];
 }
 
-export interface ManagedRecordSummary extends RecordInfo {
+export interface SessionRecordSummary extends RecordInfo {
   readonly level: RecordPreviewPriority;
   readonly sourceTitle: string | null;
 }
 
-export interface ManagedHistoryQuery {
+export interface SessionHistoryQuery {
   readonly scope: "timeline" | "session";
   readonly levels?: readonly RecordPreviewPriority[];
   readonly contracts?: readonly string[];
@@ -120,38 +120,20 @@ export interface ManagedHistoryQuery {
   readonly limit?: number;
 }
 
-export interface ManagedHistoryPage {
+export interface SessionHistoryPage {
   readonly sessionId: string;
   readonly cursor: string | null;
-  readonly items: readonly ManagedRecordSummary[];
+  readonly items: readonly SessionRecordSummary[];
   readonly totalMatched: number;
   readonly truncated: boolean;
 }
 
-export interface TruncatedFieldInfo {
-  readonly path: string;
-  readonly length: number;
-  readonly shown: number;
-}
-
-export interface ManagedRecordDetail extends ManagedRecordSummary {
+export interface SessionRecordDetail extends SessionRecordSummary {
   readonly context: { readonly text: string; readonly recipient: string | null } | null;
   readonly data: Json;
-  readonly truncatedPaths: readonly TruncatedFieldInfo[];
 }
 
-export interface ManagedRecordFieldSlice {
-  readonly sessionId: string;
-  readonly recordId: string;
-  readonly path: string;
-  readonly totalLength: number;
-  readonly offset: number;
-  readonly text: string;
-  readonly hasMore: boolean;
-  readonly nextOffset: number | null;
-}
-
-export interface ManagedSessionListFilter {
+export interface SessionListFilter {
   readonly lifecycles?: readonly SessionLifecycleState[];
   readonly folderId?: string | null;
   readonly completed?: boolean;
@@ -160,7 +142,7 @@ export interface ManagedSessionListFilter {
   readonly limit?: number;
 }
 
-export interface ManagedHistorySearchQuery {
+export interface SessionHistorySearchQuery {
   readonly query: string;
   readonly sessionIds?: readonly string[];
   readonly lifecycles?: readonly SessionLifecycleState[];
@@ -174,14 +156,14 @@ export interface ManagedHistorySearchQuery {
   readonly limit?: number;
 }
 
-export interface ManagedHistorySearchMatch {
+export interface SessionHistorySearchMatch {
   readonly sessionId: string;
   readonly sessionTitle: string;
   readonly lifecycle: SessionLifecycleState;
   readonly recordId: string;
   readonly sequence: number;
   readonly createdAt: string;
-  readonly contract: string;
+  readonly contract: RecordRef;
   readonly level: RecordPreviewPriority;
   readonly source: Source;
   readonly sourceTitle: string | null;
@@ -189,8 +171,8 @@ export interface ManagedHistorySearchMatch {
   readonly snippet: string;
 }
 
-export interface ManagedHistorySearchResult {
-  readonly matches: readonly ManagedHistorySearchMatch[];
+export interface SessionHistorySearchResult {
+  readonly matches: readonly SessionHistorySearchMatch[];
   readonly sessionsSearched: number;
   readonly recordsScanned: number;
   readonly truncated: boolean;
@@ -203,24 +185,26 @@ export interface SessionArchiveWarning {
 }
 
 export type SessionArchiveResult =
-  | { readonly archived: true; readonly session: ManagedSessionSummary }
+  | { readonly archived: true; readonly session: SessionSummary }
   | { readonly archived: false; readonly warnings: readonly SessionArchiveWarning[]; readonly busy: boolean; readonly watching: boolean };
 
 /**
- * Paradigm-independent session catalog, read-only history inspection/search, and explicit session state controls.
+ * Workspace session catalog, atomic session creation, read-only history inspection/search, and explicit session state controls.
+ * `list()` enumerates all non-deleted sessions by default (pass `{ lifecycles: ["active"] }` for active sessions only).
  * Reading sleeping or archived sessions accesses persisted history without waking runtime objects or refreshing inactivity timers.
  */
-export interface SessionManagementServices {
+export interface SessionServices {
+  readonly create: SessionCreation;
   folders(): readonly WorkspaceFolder[];
-  list(filter?: ManagedSessionListFilter): readonly ManagedSessionSummary[];
-  inspect(sessionId: string): ManagedSessionDetails;
-  history(sessionId: string, query: ManagedHistoryQuery): ManagedHistoryPage;
-  readRecords(sessionId: string, ids: readonly string[], options?: { readonly maxStringLength?: number; readonly maxTotalChars?: number }): readonly ManagedRecordDetail[];
-  readRecordField(sessionId: string, recordId: string, path: string, options?: { readonly offset?: number; readonly limit?: number }): ManagedRecordFieldSlice;
-  search(query: ManagedHistorySearchQuery): ManagedHistorySearchResult;
-  setCompleted(sessionId: string, completed: boolean): ManagedSessionSummary;
-  setKeepAwake(sessionId: string, keepAwake: boolean): ManagedSessionSummary;
-  moveToFolder(sessionId: string, folderId: string | null): ManagedSessionSummary;
+  list(filter?: SessionListFilter): readonly SessionSummary[];
+  inspect(sessionId: string): SessionDetails;
+  history(sessionId: string, query: SessionHistoryQuery): SessionHistoryPage;
+  readRecords(sessionId: string, ids: readonly string[]): readonly SessionRecordDetail[];
+  search(query: SessionHistorySearchQuery): SessionHistorySearchResult;
+  setCompleted(sessionId: string, completed: boolean): SessionSummary;
+  setKeepAwake(sessionId: string, keepAwake: boolean): SessionSummary;
+  moveToFolder(sessionId: string, folderId: string | null): SessionSummary;
+  /** Archive a session. Must not be called with force=true from inside an execution hold belonging to the same sessionId. */
   archive(sessionId: string, options?: { readonly force?: boolean }): Promise<SessionArchiveResult>;
-  restore(sessionId: string): ManagedSessionSummary;
+  restore(sessionId: string): SessionSummary;
 }

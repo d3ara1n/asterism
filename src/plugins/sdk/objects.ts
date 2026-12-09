@@ -1,6 +1,6 @@
 import { belongsTo, jsonSchema, type DataContract, type Json, type RecordContract } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ContentReader, type ContentScope, type ObjectReader, type ObjectExecutor, type PluginContext,
-  type ResourceRef, type ResourceSnapshot, type SessionExecutor, type ObjectWriter, type ToolSession } from "@asterism-app/sdk/runtime";
+  type ResourceRef, type ResourceSnapshot, type SessionCreation, type SessionExecutor, type ObjectWriter, type ToolSession } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "../lifecycle.ts";
 import type { ObjectScope } from "../host.ts";
 import type { PluginHostServices } from "../loader.ts";
@@ -276,7 +276,7 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
         title: Object.freeze({ get: session.title.get }) }),
     });
   };
-  const createSession: PluginContext["createSession"] = (key, prepare, options = {}) => {
+  const createSession: SessionCreation = (key, prepare, options = {}) => {
     checkAvailable();
     return sessionRuns.start(signal => host.sessions.initialize(owner, key, async preparation => {
       const initialization = await prepare(preparation);

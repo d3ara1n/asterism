@@ -98,7 +98,7 @@ export interface ResourceDescription {
   icon: ReactNode;
   /** Default card dimensions available before creation, sharing a declaration with the card renderer. */
   card?: CardAppearance;
-  /** Open a non-empty opaque location using this resource's own operation or content surface. The host handles the empty location, which names the resource itself. */
+  /** Open an opaque location using this resource's own operation or content surface. The empty location is handled by the host unless a URL fragment is present; returning false for an empty location falls back to locating the resource. */
   open?: RendererResourceOpener;
   /** Selectable internal reference targets. A resource root needs no provider. */
   referenceTargets?: ReferenceTargetProvider;
