@@ -102,8 +102,10 @@ export interface ModelRunObserver { event(event: ModelRunEvent): undefined }
 /** Request identity for HTTP and the usage ledger; does not enter model messages, history, or resource authorization. */
 export interface ModelRequestIdentity {
   userAgent?: string;
-  /** Stable within a session; may be omitted for a one-off call without a session. */
+  /** Stable within an Asterism workspace session for usage attribution; may be omitted outside a session. */
   sessionId?: string;
+  /** Stable identifier for one prompt-prefix conversation (used for cache and routing affinity); omit for one-off calls. */
+  conversationId?: string;
   /** Optional plugin-defined purpose identifier (e.g. `naming`). The host groups usage by plugin and purpose, and shows this value verbatim. */
   purpose?: string;
   /** Subjects this request used, such as prompt sections; recorded with the request when it settles. Invalid subjects are logged and omitted. */
@@ -171,7 +173,7 @@ export interface StreamRequest extends ModelRequestIdentity {
 export interface ModelInputOptions { content?: ContentReader }
 export interface LanguageModelServices {
   /** Check explicit request input and target without sending a model request or saving state. */
-  validate(request: Pick<StreamRequest, "target" | "system" | "messages" | "signal" | "userAgent" | "sessionId">, options?: ModelInputOptions): Promise<void>;
+  validate(request: Pick<StreamRequest, "target" | "system" | "messages" | "signal" | "userAgent" | "sessionId" | "conversationId">, options?: ModelInputOptions): Promise<void>;
   stream(request: StreamRequest, options?: ModelInputOptions): AsyncIterable<ModelEvent>;
   /** One request and its tool batch; neither saves history nor drives the next request. */
   run(request: ModelRunRequest, options?: ModelInputOptions): Promise<ModelRunResult>;
