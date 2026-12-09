@@ -98,7 +98,7 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
     arrange: async () => { await canvasRef.current?.arrange(); },
   }), [ensureCanvasFocused]);
   const stripState = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
-  const canvasVisible = stripState.scope === session.id
+  const canvasVisible = stripState.scope?.id === session.id
     ? (stripState.rootVisible || stripState.islands.length === 0)
     : (session.canvasVisible || session.islands.length === 0);
   useEffect(() => {
@@ -115,13 +115,13 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
     pendingLocate.current = null;
   }, []);
   const openObjectIds = useMemo(() => {
-    if (stripState.scope !== session.id) return "";
+    if (stripState.scope?.id !== session.id) return "";
     const ids: string[] = [];
     for (const item of stripState.islands) {
       if (item.spec.restore?.kind === "object") ids.push(item.spec.restore.objectId);
     }
     return ids.join("\0");
-  }, [stripState.scope, stripState.islands, session.id]);
+  }, [stripState.scope?.id, stripState.islands, session.id]);
   const openObjects = useMemo<ReadonlySet<string>>(() => new Set(openObjectIds ? openObjectIds.split("\0") : []), [openObjectIds]);
   const latest = useRef({ session, onHome });
   latest.current = { session, onHome };

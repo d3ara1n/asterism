@@ -55,12 +55,17 @@ export interface StripIsland {
   navigation?: RendererIslandNavigation;
 }
 /**
- * focus null means the root. scope names the context the islands belong to, such as a session;
- * an owner persists the arrangement only while the scope is its own, so clearing islands for navigation is not recorded.
+ * Ownership of the strip by one mounted context (such as a session workbench): id identifies the context,
+ * while owner distinguishes overlapping mounts of the same context during transitions.
+ */
+export interface StripScope { readonly id: string; readonly owner: symbol }
+/**
+ * focus null means the root. scope names the context and mount that currently own the strip;
+ * an owner persists the arrangement only while it holds scope, so clearing islands for navigation or overlapping exit transitions is not recorded.
  * settle marks the latest change as a replacement of the root's content: remaining islands take their new place at once instead of moving.
  * reveal increments on explicit navigation/open requests so the viewport scrolls back to an already-focused island if manually scrolled away.
  */
-export interface StripState { islands: readonly StripIsland[]; focus: string | null; scope: string | null; settle: boolean; rootVisible: boolean; reveal: number }
+export interface StripState { islands: readonly StripIsland[]; focus: string | null; scope: StripScope | null; settle: boolean; rootVisible: boolean; reveal: number }
 /** settle: remaining islands jump to their new layout, for closes that accompany replacing the root's content. */
 export interface CloseOptions { settle?: boolean }
 

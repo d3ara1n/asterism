@@ -2,17 +2,19 @@ import { clientUuid } from "../../../shared/client-uuid.ts";
 import { useRendererCalls } from "@asterism-app/sdk/renderer";
 import { useEffect, useRef } from "react";
 
-import type { WorkbenchSnapshot } from "../../../shared/workbench";
+import type { SessionIsland, WorkbenchSnapshot } from "../../../shared/workbench";
 import { useModuleViews } from "../../modules/views";
 import { restoreIslands } from "../../shared/weave/model";
-import { useIsland, useIslandStrip, type IslandSpec, type StripIsland, type StripState } from "../../shared/weave/Screen";
+import { useIsland, useIslandStrip, type IslandSpec, type IslandStrip, type StripIsland, type StripScope, type StripState } from "../../shared/weave/Screen";
 import { resolveResourceIsland } from "../plugins/scope";
 import type { WorkbenchOperation } from "../session/controller";
 import type { WorkbenchStore } from "./context";
 import { objectIslandSpec } from "./ObjectIsland";
 
+export type PersistedIslands = Pick<WorkbenchSnapshot, "islands" | "focusedIslandId" | "canvasVisible">;
+
 /** Temporary islands cannot be recorded as owners or focus of the restorable arrangement. */
-function persistedArrangement(state: Pick<StripState, "islands" | "focus" | "rootVisible">, root: string): Pick<WorkbenchSnapshot, "islands" | "focusedIslandId" | "canvasVisible"> {
+export function persistedArrangement(state: Pick<StripState, "islands" | "focus" | "rootVisible">, root: string): PersistedIslands {
   const persisted = state.islands.filter(island => island.spec.restore);
   const ids = new Set(persisted.map(island => island.id));
   return {
@@ -23,6 +25,63 @@ function persistedArrangement(state: Pick<StripState, "islands" | "focus" | "roo
     focusedIslandId: state.focus !== null && ids.has(state.focus) ? state.focus : null,
     canvasVisible: persisted.length === 0 ? true : state.rootVisible,
   };
+}
+
+/**
+ * Bind one mounted session workbench to the shared strip: restore its saved arrangement, claim strip ownership under
+ * a mount-unique token, and persist arrangement changes only while this mount still owns the strip.
+ */
+export function bindSessionIslands({ strip, root, sessionId, initial, resolve, save }: {
+  strip: Pick<IslandStrip, "subscribe" | "getSnapshot" | "set">;
+  root: string;
+  sessionId: string;
+  initial: PersistedIslands;
+  resolve: (entry: SessionIsland) => Promise<IslandSpec | null>;
+  save: (arrangement: PersistedIslands) => void;
+}): () => void {
+  let cancelled = false;
+  const scope: StripScope = { id: sessionId, owner: Symbol(sessionId) };
+  let saved = JSON.stringify(initial);
+  const unsubscribe = strip.subscribe(() => {
+    const state = strip.getSnapshot();
+    if (state.scope?.owner !== scope.owner) return;
+    const arrangement = persistedArrangement(state, root);
+    const serialized = JSON.stringify(arrangement);
+    if (serialized === saved) return;
+    saved = serialized;
+    save(arrangement);
+  });
+
+  void (async () => {
+    const restored: StripIsland[] = [];
+    const renamed = new Map<string, string>();
+    for (const entry of initial.islands) {
+      const spec = await resolve(entry);
+      if (cancelled) return;
+      if (!spec) continue;
+      const { key, ...content } = spec;
+      const id = clientUuid();
+      renamed.set(entry.id, id);
+      restored.push({ id, key, owner: entry.owner, size: entry.size, spec: { ...content, origin: null } });
+    }
+    if (cancelled) return;
+    // Islands opened while restoring stay after the restored arrangement and keep their live focus.
+    const current = strip.getSnapshot();
+    const rebuilt = restored.map(island => ({ ...island,
+      owner: island.owner === null ? null : renamed.get(island.owner) ?? island.owner,
+    }));
+    const arrangement = restoreIslands(rebuilt, {
+      keep: new Set([root]), current: current.islands,
+      focus: current.islands.some(island => island.id === current.focus)
+        ? current.focus : initial.focusedIslandId === null ? null : renamed.get(initial.focusedIslandId) ?? null,
+    });
+    const rootVisible = arrangement.islands.length === 0 ? true : (current.islands.length > 0 ? current.rootVisible : initial.canvasVisible);
+    // Fresh instance IDs alone do not change the saved arrangement.
+    if (!current.islands.length) saved = JSON.stringify(persistedArrangement({ ...arrangement, rootVisible }, root));
+    strip.set({ ...arrangement, rootVisible, scope });
+  })();
+
+  return () => { cancelled = true; unsubscribe(); };
 }
 
 /**
@@ -40,57 +99,22 @@ export function useSessionIslands({ session, run, store, onHome }: {
   latest.current = { session, run, onHome };
 
   useEffect(() => {
-    let cancelled = false;
-    const { id: sessionId, islands: entries, focusedIslandId, canvasVisible } = latest.current.session;
-    let saved = JSON.stringify({ islands: entries, focusedIslandId, canvasVisible });
-    const unsubscribe = strip.subscribe(() => {
-      const state = strip.getSnapshot();
-      if (state.scope !== sessionId) return;
-      const arrangement = persistedArrangement(state, root);
-      const serialized = JSON.stringify(arrangement);
-      if (serialized === saved) return;
-      saved = serialized;
-      void latest.current.run({ type: "islands.set", sessionId, ...arrangement });
-    });
-
-    void (async () => {
-      const restored: StripIsland[] = [];
-      const renamed = new Map<string, string>();
-      for (const entry of entries) {
+    const { id: sessionId, islands, focusedIslandId, canvasVisible } = latest.current.session;
+    return bindSessionIslands({
+      strip, root, sessionId,
+      initial: { islands, focusedIslandId, canvasVisible },
+      resolve: async entry => {
         const { session } = latest.current;
-        let spec: IslandSpec | null = null;
         if (entry.view.kind === "object") {
           const objectId = entry.view.objectId;
           const object = session.objects.find(item => item.id === objectId && !item.retiring);
-          spec = object ? objectIslandSpec({ store, sessionId, object, icon: registry.resource(object.kind).icon, origin: null, onHome: () => latest.current.onHome() }) : null;
-        } else {
-          const resourceId = entry.view.resourceId;
-          spec = await resolveResourceIsland(registry, calls, session.objects.find(item => item.id === resourceId && !item.retiring), sessionId, entry.view);
-          if (cancelled) return;
+          return object ? objectIslandSpec({ store, sessionId, object, icon: registry.resource(object.kind).icon, origin: null, onHome: () => latest.current.onHome() }) : null;
         }
-        if (!spec) continue;
-        const { key, ...content } = spec;
-        const id = clientUuid();
-        renamed.set(entry.id, id);
-        restored.push({ id, key, owner: entry.owner, size: entry.size, spec: { ...content, origin: null } });
-      }
-      if (cancelled) return;
-      // Islands opened while restoring stay after the restored arrangement and keep their live focus.
-      const current = strip.getSnapshot();
-      const rebuilt = restored.map(island => ({ ...island,
-        owner: island.owner === null ? null : renamed.get(island.owner) ?? island.owner,
-      }));
-      const arrangement = restoreIslands(rebuilt, {
-        keep: new Set([root]), current: current.islands,
-        focus: current.islands.some(island => island.id === current.focus)
-          ? current.focus : focusedIslandId === null ? null : renamed.get(focusedIslandId) ?? null,
-      });
-      const rootVisible = arrangement.islands.length === 0 ? true : (current.islands.length > 0 ? current.rootVisible : canvasVisible);
-      // Fresh instance IDs alone do not change the saved arrangement.
-      if (!current.islands.length) saved = JSON.stringify(persistedArrangement({ ...arrangement, rootVisible }, root));
-      strip.set({ ...arrangement, rootVisible, scope: sessionId });
-    })();
-    return () => { cancelled = true; unsubscribe(); };
+        const resourceId = entry.view.resourceId;
+        return resolveResourceIsland(registry, calls, session.objects.find(item => item.id === resourceId && !item.retiring), sessionId, entry.view);
+      },
+      save: arrangement => { void latest.current.run({ type: "islands.set", sessionId, ...arrangement }); },
+    });
   }, [strip, root, registry, calls, store]);
 
   // Removed or retiring content invalidates its island and the islands it opened; their guards no longer protect live content.

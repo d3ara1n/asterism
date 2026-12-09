@@ -253,9 +253,9 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     return null;
   };
   const liveObjects = useMemo(() => session?.objects.filter(object => !object.retiring) ?? [], [session]);
-  const sessionIslands = session && stripState.scope === session.id ? stripState.islands : [];
+  const sessionIslands = session && stripState.scope?.id === session.id ? stripState.islands : [];
   const canvasShown = !session ? true
-    : stripState.scope === session.id ? (stripState.rootVisible || stripState.islands.length === 0)
+    : stripState.scope?.id === session.id ? (stripState.rootVisible || stripState.islands.length === 0)
     : (session.canvasVisible || session.islands.length === 0);
   const focusedIslandId = sessionIslands.length === 0 ? null
     : stripState.focus !== null && sessionIslands.some(island => island.id === stripState.focus) ? stripState.focus
