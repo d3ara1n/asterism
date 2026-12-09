@@ -3,6 +3,7 @@ import { applicationBrand, applicationId, applicationRepository } from "./src/sh
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { verifyPackagedPlugins } from "./scripts/verify-package.ts";
+import { finalizeAppImageUpdateMetadata } from "./scripts/appimage-update-info.ts";
 import { pluginDistributionFiles } from "./scripts/plugin-distribution.ts";
 import { testFileGlob } from "./src/shared/runtime-modules.ts";
 import { runtimeImportsFile } from "./scripts/bundle-runtime-imports.ts";
@@ -26,6 +27,9 @@ const config: Configuration = {
     for (const path of layout.physicalInputs)
       if (!existsSync(join(resources, "app.asar.unpacked", path))) throw new Error(`Missing unpacked runtime input: ${path}`);
   },
+  async artifactBuildCompleted(event) {
+    await finalizeAppImageUpdateMetadata(event, applicationRepository);
+  },
   extraResources: [{ from: "assets/icon/asterism-full.png", to: "asterism-full.png" }],
   artifactName: "Asterism-${os}-${arch}.${ext}",
   publish: { provider: "github", owner: applicationRepository.owner, repo: applicationRepository.name, channel: "latest" },
@@ -46,6 +50,8 @@ const config: Configuration = {
     extraResources: [{ from: "assets/icon/asterism.ico", to: "asterism.ico" }],
   },
   nsis: { oneClick: false, allowToChangeInstallationDirectory: true, perMachine: false, differentialPackage: false, include: "scripts/windows/installer.nsh" },
+  // Use the static FUSE3 Type 2 runtime instead of the legacy dynamic FUSE2 runtime.
+  toolsets: { appimage: "1.0.3" },
   linux: { target: ["AppImage"], icon: "assets/icon/asterism.png", category: "Utility" },
 };
 
