@@ -16,7 +16,7 @@ Software-use and plugin-development guidance is maintained as English Markdown i
 
 Asterism owns the history of work independently of any provider or agent framework. Browsing history leaves current reality unchanged. Continuing from another position changes the active path and reconstructs recorded object relationships.
 
-Resource state restoration is a separate capability. External directories do not promise filesystem rollback or isolated branches. Current note data is not a versioned resource history.
+Resource state restoration is a separate capability. External directories do not promise filesystem rollback or isolated branches. Timeline-backed resources such as Notes and Project Boards restore their projected state along the session cursor, whereas non-timeline state remains independent of cursor movement.
 
 Directory resources validate interaction with external mutable data. Resources that explicitly record their state can validate reconstruction and restoration. Current resource examples do not define a final catalog.
 

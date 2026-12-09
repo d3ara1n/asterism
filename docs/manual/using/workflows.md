@@ -74,4 +74,16 @@ Builtin resources support different organizational models without requiring a ne
 - **Planner and executor:** one Agent proposes or maintains a plan while another performs approved steps, with user-defined boundaries for replanning.
 - **Peer collaboration:** Agents exchange findings directly without a permanent coordinator, using agreed responsibilities and a way to resolve open decisions.
 
-A Router–Worker arrangement gives one participant responsibility for dispatch and synthesis. Define assignment and reporting in user instructions or skills, and give each participant the resources its work requires. This changes the organization of the work without inherently requiring another implementation. Additional plugins become useful when the arrangement needs additional capabilities, such as enforced execution dependencies, rather than merely a different division of responsibility.
+A Router–Worker arrangement gives one participant responsibility for dispatch and synthesis. Define assignment and reporting in user instructions or skills, and give each participant the resources its work requires. This changes the organization of the work without inherently requiring another implementation. For structured multi-task dependency tracking inside a session, builtin's [Project Board](resources/project-boards.md) tracks task prerequisites and targeted handoffs directly; additional plugins become useful when the arrangement needs runtime-enforced graph execution rather than conversational coordination.
+
+## Built-in workflow skills
+
+The bundled `builtin` plugin ships five ready-to-use workflow skills in `packages/builtin/skills/`. These are optional methods—not mandatory harness rules—that you can request explicitly, let an Agent select when appropriate, or override with your own skill of the same name:
+
+| Skill | Best fit | How responsibility is divided |
+| --- | --- | --- |
+| `advisor` | Hard architectural or high-leverage decisions during direct work | Primary Agent keeps ownership and consults an `advisor` subagent (or advisory Workbench Agent) at key decision points |
+| `supervisor` | 1-to-1 multi-turn delegation with ongoing follow-through | One planner/coordinator Agent directs another Workbench Agent and verifies actual deliverables |
+| `swarm` | Large, under-specified, multi-track projects | Aligns hard constraints upfront, freezes blueprints in a `Note` (with optional design `Room`), orchestrates a `Board` DAG with parallel Workers and Reviewers |
+| `parallel-research` | Bounded, read-only multi-angle investigation or review | Fans out independent read-only tasks across a `Subagent Pool`, cross-checks findings, and synthesizes one answer |
+| `git-worktree` | Two or more concurrent writers editing the same Git repository | Isolates each writer in its own linked Git worktree mounted as a separate `Directory` resource |

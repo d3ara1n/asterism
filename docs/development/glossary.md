@@ -9,6 +9,8 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Workspace | Persistent ownership of application configuration, folders, sessions, and templates |
 | Folder | Optional named, colored grouping of sessions and templates |
 | Session | A piece of ongoing work with one record tree and execution cursor |
+| Active session | A non-sleeping, non-archived session eligible to attach runtime resources |
+| Sleeping session | A paused session retained in the sidebar whose runtime lifetimes are ended until opened again |
 | Agent configuration | Reusable instructions, model defaults, and execution budgets |
 | Agent | Execution resource whose conversation projects session history |
 | Resource | Stable object identity, type, state, and lifecycle |
@@ -94,7 +96,7 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Model target | Provider/model pair; the consuming service or selector supplies the model category |
 | Provider preset | One-time template for a model connection |
 | Model expression | Provider identity plus full service model ID |
-| Model target | Role with optional model and thinking overrides |
+| Role model target | Role with optional model and thinking overrides |
 | Model role | Reusable model selection |
 | Thinking level | Shared explicit selection mapped into protocol effort or budget |
 | Compatibility pack | Finite declared adaptation, explicitly enabled |

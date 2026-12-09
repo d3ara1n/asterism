@@ -6,7 +6,7 @@ A plugin can make its resource available through builtin's model-facing creation
 
 Build on the original public creation contract rather than creating a parallel initialization path. Give the Agent the choices that express the user's intent; adapt them when the domain needs a different representation or can derive remaining values. For example, a short note can be enough input to create a titled document.
 
-Keep that adaptation explainable. It should translate intent into the same domain creation operation, not bypass validation or hide unrelated effects. Descriptions and schemas should make the resulting object's purpose understandable without a manual recipe.
+Keep that adaptation explainable. It should translate intent into the same domain creation operation, not bypass validation or hide unrelated effects. Descriptions and schemas should make the resulting object's purpose understandable without a manual recipe. When a creation contract accepts empty input under both its input schema and the underlying creation schema, the paradigm can also offer it as a parameterless quick-assembly action (such as from the workbench home screen) and prepare its defaults through the shared creation entry before attaching links.
 
 ## Choose relationships explicitly
 

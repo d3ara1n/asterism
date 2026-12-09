@@ -12,7 +12,7 @@ A model connection makes conversation possible. Choose a model suited to the tas
 
 ## Give the Agent the right material
 
-Use a session to keep a coherent piece of work together. Link the resources the Agent needs rather than treating the session as a collection of everything you might eventually use. A note can hold an agreed brief; a directory can provide access to working files.
+Use a session to keep a coherent piece of work together. From Home, you can attach folders and toggle any parameterless resource creation—including both built-in resources and parameterless resources added by enabled external plugins—so the Agent starts with the right workspace. Pairing a Terminal with attached folders starts it in the first folder, and including a Subagent Pool automatically shares attached Directories, Web, and MCP Host resources with both the Agent and the pool. Link only the resources an Agent needs rather than treating the session as a collection of everything you might eventually use. A note can hold an agreed brief; a directory can provide access to working files.
 
 A mention of a path or a reference to an object tells the Agent what you mean. It does not by itself give the Agent access. Likewise, objects visible to you on the workbench are not necessarily available to every Agent there.
 
@@ -30,7 +30,7 @@ Press `Command+K` on macOS or `Alt+K` on Windows and Linux to open the applicati
 
 Type to search, use the arrow keys to highlight a command, and press `Enter` to activate it. On a nested page, use the back button or press `Backspace` with an empty search field to return to the previous page. Press `Esc` to close the palette.
 
-In a session, press `Command+\` on macOS or `Ctrl+\` on Windows and Linux to toggle canvas visibility. When an item in the titlebar island navigation bar has keyboard focus, press `Alt+Left` or `Alt+Right` to reorder it. Middle-click or `Alt+Click` a file, reference link, or object open action to open its island in the background without leaving your current view; middle-click an island tab in the titlebar to close it.
+In a session, press `Command+\` on macOS or `Ctrl+\` on Windows and Linux to toggle canvas visibility. When an item in the titlebar island navigation bar has keyboard focus, press `Alt+Left` or `Alt+Right` to reorder it. Clicking an internal resource reference opens its target directly—either in a live detail island (for files, Notes, Board tasks, Todo items, or Subagent Pool tasks) or by focusing and jumping to the referenced message or turn inside its card. Middle-click or `Alt+Click` a file, reference link, or object open action to open its island in the background without leaving your current view; middle-click an island tab in the titlebar to close it. Most cards and editors also offer **Copy as reference** to capture a clickable link to a specific file line, Note line range, message, or turn.
 
 A plugin can also provide shortcuts that work only when one of its views has focus. Look for a keyboard-shortcuts topic in that plugin’s Manual source if a shortcut works in one view but not in another.
 
@@ -40,4 +40,4 @@ Before setting work aside, make the current decision, unresolved questions, and 
 
 Navigating away from a session is not a stop instruction. Decide explicitly whether work should continue unattended. When returning, distinguish the saved conversation from the current state of files and services, especially if they may have changed elsewhere.
 
-Closing the main window does not quit Asterism on macOS or when the system tray is available on Windows or Linux. The window is released while the background runtime stays active. On macOS, reopen the window from the Dock. On Windows and Linux, choose **Open Main Window** from the tray menu or launch Asterism again from the desktop launcher. Some Linux desktops do not display tray icons; the launcher still reopens the window if the application is running. To stop the background runtime, explicitly quit Asterism.
+Closing the main window does not quit Asterism on macOS or when the system tray is available on Windows or Linux. The window is released while the background runtime stays active, and desktop notifications (configurable under **Settings → Interface → Desktop notifications**) can alert you when background sessions finish or need attention. On macOS, reopen the window from the Dock. On Windows and Linux, choose **Open Main Window** from the tray menu or launch Asterism again from the desktop launcher. Some Linux desktops do not display tray icons; the launcher still reopens the window if the application is running. To stop the background runtime, explicitly quit Asterism.

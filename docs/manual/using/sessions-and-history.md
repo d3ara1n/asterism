@@ -22,7 +22,7 @@ When resuming older work, ask what may have changed since the last observation. 
 
 Browsing an earlier point lets you inspect it without changing the current work. Explicitly continuing from that point and adding work creates another continuation while preserving the previous one.
 
-Use branching to explore a different approach or return to an earlier decision. It changes the history path used for continuing work and reconstructs the session arrangement recorded there. Timeline-backed resources such as Notes and Rooms reconstruct their contents along the selected branch, while external files, shared Todo lists, and external services retain their current values.
+Use branching to explore a different approach or return to an earlier decision. It changes the history path used for continuing work and reconstructs the session arrangement recorded there. Timeline-backed resources such as Notes, Rooms, and Project Boards reconstruct their contents along the selected branch, while external files, shared Todo lists, and external services retain their current values.
 
 Before continuing an old approach, reconcile its assumptions with the present material. If comparing alternatives requires isolated files or reversible external actions, arrange that explicitly; a history branch alone does not provide it.
 
@@ -46,7 +46,13 @@ Viewing a session consumes its reminders, not its work or unresolved interaction
 
 Activity reflects live work rather than saved history. Returning after a connection loss can recover activity that is still running, but notices missed while disconnected are not replayed. Neither notices nor running indicators are restored from history after an application restart. Use the conversation and affected resources when you need a durable account of results.
 
+In the desktop application, **Settings → Interface → Desktop notifications** controls operating-system notifications when the main window is hidden or unfocused—including when closed to the Dock or system tray while the background runtime stays active. Choose **All** (the default), **Needs attention & errors**, or **Off** (this setting is hidden in Web Access browser clients). Newer notifications replace earlier ones for the same resource, focusing the session dismisses its active notifications, and clicking a desktop notification brings you straight to that session without disturbing its open island layout. Like in-app reminders, clicking or dismissing an OS notification does not answer a pending question or stop running work.
+
+To browse, search, or manage sessions across the workspace from within an Agent conversation—including inspecting sleeping or archived history without waking those sessions—see [Session Manager](resources/session-manager.md).
+
 ## Decide what should remain active
+
+A session has one of three lifecycle states: **active** (its live resources can continue running in the background even when viewing another session), **sleeping** (saved work is retained while live resource instances are ended), or **archived** (moved to the recycle bin with live resources ended). An **active session** indicates session liveness and is distinct from whether a resource or Agent inside it is currently **busy** running work.
 
 Switching sessions does not stop their work. Use an explicit stop when the intent is to stop execution, and distinguish that from merely putting a conversation out of sight.
 

@@ -57,3 +57,5 @@ QQ delivers each attachment as a separate message and preserves its position rel
 An attachment may be visible now but depend on an external service for later retrieval. Passing its reference preserves an address, not permanent possession of the content. Preserve a stable copy when the work needs evidence or a deliverable that outlives the conversation's platform access.
 
 External acceptance and local observation can also diverge. A message or file may have reached the platform even when the integration cannot retrieve its final receipt. When an outcome is uncertain, establish what the destination received before deciding whether to send it again.
+
+Chat messages support **Copy as reference** (producing `messages/<id>` links). Opening a message reference focuses the Chat card and scrolls to highlight that message; if the message is outside the loaded message window or unavailable, Asterism displays a notice instead of scrolling.

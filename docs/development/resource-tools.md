@@ -20,7 +20,7 @@ Directories also implement the shared delete, move, and copy contracts for files
 
 Filesystem text operations validate UTF-8 and their size budget. Resolve the path within the directory’s real root at operation start. Write through a same-directory temporary file and rename; replacement failure preserves the target. External concurrent writes follow actual processing order rather than revision locks.
 
-Notes store current text in object data. Saving does not append a note-content history or make cursor movement restore earlier text.
+Notes record initial text in creation data and append changes as timeline events so cursor movement restores earlier text (similarly, Project Boards fold task state from creation and change records).
 
 ## Directory search
 

@@ -54,4 +54,4 @@ Treat interrupted execution as something to assess, not automatically resume or 
 
 The pool owns queued and running tasks. Removing the pool, sleeping or archiving its session, or exiting Asterism ends that execution and saves available outcomes during cleanup. Merely hiding its card or switching sessions does not stop it. A coordinator ending its wait is not the same as ending the pool.
 
-Completed reports survive application restart, but running task conversations do not resume. A pending delegation with no surviving execution is marked interrupted. A task ID belongs to its pool, so keep the pool identity with any report reference.
+Completed reports survive application restart, but running task conversations do not resume. A pending delegation with no surviving execution is marked interrupted. A task ID belongs to its pool, so keep the pool identity with any report reference; references targeting `tasks/<id>` open directly into a live task detail island.

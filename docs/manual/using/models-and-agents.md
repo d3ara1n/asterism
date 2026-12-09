@@ -26,7 +26,7 @@ These choices apply to subsequent requests, not an already-running response. Ada
 
 A model role is a named, reusable choice of model and thinking level. Open **Roles** in the builtin plugin settings and assign a model to each role you use. Changing a role changes the model for later requests that use it. You do not have to update each Agent that shares the role or choose a model again when you use a feature that already has a role.
 
-An Agent role defines what the Agent does. Its **Default model role** determines which model and thinking level it normally uses. Agent conversations and delegated subagent tasks can share a model role even when their responsibilities differ. For example, exploration and research both use `fast` in builtin's supplied Agent roles. An explicit choice of model can still override the default for a particular conversation or delegated task.
+An Agent role defines what the Agent does. Its **Default model role** determines which model and thinking level it normally uses. Agent conversations and delegated subagent tasks can share a model role even when their responsibilities differ. For example, exploration and research both use `fast` in builtin's supplied Agent roles, while the `advisor` consultation role uses `smart`. An explicit choice of model can still override the default for a particular conversation or delegated task.
 
 Session title generation and Peek use builtin's `utility` role directly, not the Agent's default model role. Peek lets you ask questions about a conversation without adding them to it. If you use Peek, choose a `utility` model that supports tool calling. If `utility` is unavailable, title generation leaves the title unchanged rather than falling back to the conversation model.
 
@@ -48,7 +48,7 @@ The **Skills** view counts each successful read as one use. The total includes r
 
 ## Put lasting responsibility in Agent instructions
 
-An Agent configuration can leave its role instructions empty. The factory conversation default does so: it adds no role prompt or identity to the model context. Shared environment instructions, selected skills, and linked resource context still apply. Add role instructions when you want expertise, standards, and responsibilities that should survive individual tasks. Put the current goal, permitted scope, acceptance criteria, and reserved decisions in the task. This avoids turning a reusable role into a collection of stale project instructions.
+An Agent configuration can leave its role instructions empty, though the factory conversation default (`general`) ships with brief guidance to reuse linked resources and check the creation catalog for missing ones. Shared environment instructions, selected skills, and linked resource context still apply. Add custom role instructions when you want expertise, standards, and responsibilities that should survive individual tasks. Put the current goal, permitted scope, acceptance criteria, and reserved decisions in the task. This avoids turning a reusable role into a collection of stale project instructions.
 
 For example, a reviewer role can define how to assess evidence and report findings. The task can identify which change to review and which risks matter this time. The role name alone does not make the review independent or give the reviewer access to the result.
 

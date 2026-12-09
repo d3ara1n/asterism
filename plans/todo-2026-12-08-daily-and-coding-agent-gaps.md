@@ -1,6 +1,6 @@
 # Daily-driver and coding agent roadmap
 
-Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly (automatically surfacing parameterless `defineAgentCreation` entries from both built-in and external plugins alongside local folder drag-and-drop), collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
+Deferred capability and design work identified when evaluating Asterism as a daily-driver personal agent and primary coding workbench. Home quick resource assembly (automatically surfacing parameterless `defineAgentCreation` entries from both built-in and external plugins alongside local folder drag-and-drop), collapsible Canvas alongside horizontal islands with a unified titlebar island navigation bar, capability-gated composer drag-and-drop (Home folder attachment and Agent dual-zone attach/link-folder/insert-path drop), paradigm-agnostic editor/file-tree "Copy as reference" with Composer paste-to-chip, Directory Git staging/unstaging/discard/commit with per-hunk diff actions and branch/linked-worktree status, the timeline-backed `Board` collaboration resource with the built-in `swarm` orchestration skill, the `SessionManager` cross-session history/search resource, in-workbench resource reference fragment navigation (including `Board`, `TodoList`, `SubagentPool`, `Room`, and chat history targets), and cross-platform OS desktop notifications for `ResourceNoticeRaised` while unfocused have already landed; the remaining items are grouped below by theme and priority.
 
 ## 1. Direct tool projection (P0)
 
@@ -34,7 +34,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 
 ## 6. Daily-driver personal agent capabilities (P1–P2)
 
-- **Cross-session memory and global search (P1)**: add a persistent, Agent-writable/searchable memory or knowledge-base resource alongside global full-text search across sessions and branches.
+- **Cross-session memory (P1)**: cross-session record inspection and JSON text search across active, sleeping, and archived sessions now ship via `SessionManager` and host `sessionManagement`; remaining work covers a persistent, Agent-writable semantic memory or knowledge-base resource.
 - **OS integration (P1)**: pair with `plans/todo-2026-11-30-quick-window.md` for global shortcut invocation, selection/clipboard capture, and voice input (STT). Sleeping sessions intentionally pause `Timer` and `Alarm` resources so unattended sessions do not keep waking up; ongoing schedules opt in via `keep-awake`.
 - **Rich document processing (P2)**: provide built-in or official plugin support for paginated PDF reading, Office formats (docx, xlsx, pptx), and audio transcription.
 

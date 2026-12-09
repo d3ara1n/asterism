@@ -24,7 +24,7 @@ A running Agent receives the scheduled input at a request boundary rather than h
 
 ## Availability determines when a reminder can run
 
-Schedules can operate in the background while their session is running, even when another session is open or their cards are hidden. Session sleep and archival end that session's running resources. A deadline cannot wake a sleeping session, and no reminder executes while Asterism is shut down or the computer cannot run it.
+Schedules can operate in the background while their session is active, even when another session is open or their cards are hidden. Session sleep and archival end that session's running resources. A deadline cannot wake a sleeping session, and no reminder executes while Asterism is shut down or the computer cannot run it.
 
 Use the session's Keep awake setting when reminders must remain available instead of allowing automatic session sleep. This setting does not keep the computer awake or keep Asterism running after it is quit. Restoring a saved session is also not a replay of all the work that might have happened during its absence.
 

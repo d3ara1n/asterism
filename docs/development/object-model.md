@@ -10,7 +10,7 @@ A session is the time and space of ongoing work: its history and workbench. Its 
 
 Each session owns one history tree and an execution cursor. Builtin conversations project that tree's current timeline rather than storing an independent message array. Other paradigms own their conversation representation. A session can exist without an agent.
 
-A session can be running, sleeping, or archived. Sleep and archive use the same resource-unavailability boundary with separate lifecycle reasons. Both end resource runtime lifetimes, including subscriptions, Mesh membership, background jobs, and deadline registrations, while retaining saved state, history, configuration, and links. Runtime resource reads and calls reject sleeping and archived sessions; management metadata remains separately available. The plugin session directory's normal list contains only running sessions, with sleeping and archived sessions in separate saved-session directories.
+A session can be active, sleeping, or archived. Sleep and archive use the same resource-unavailability boundary with separate lifecycle reasons. Both end resource runtime lifetimes, including subscriptions, Mesh membership, background jobs, and deadline registrations, while retaining saved state, history, configuration, and links. Runtime resource reads and calls (`session(id)`) reject sleeping and archived sessions; catalog listing (`sessions.list()`) and persisted inspection metadata remain separately available without waking runtime objects.
 
 Automatic sleep starts a fresh inactivity interval at creation or explicit restoration; subsequent user opens renew it. Runtime messages and Agent work do not renew user attention. The currently viewed session is excluded, and overdue sessions wait until settled. A user open resets the inactivity timer before waking and reattaching resources; background access cannot wake them. The session's keep-awake flag prevents automatic sleep only.
 
@@ -62,7 +62,7 @@ Resource categories differ in what Asterism owns:
 
 Current session and object data is scoped by typed data contracts. Saving it does not append a historical event. Cursor changes and branches do not copy or restore these values.
 
-Notes store their creation text and timeline-recorded changes, so branching and rewinding reconstruct their text along the selected path. External files remain external. A URL is input to a capable resource, such as the built-in Web resource, rather than an implicit new object.
+Notes store their creation text and timeline-recorded changes, and Project Boards fold task state from creation and change records, so branching and rewinding reconstruct their state along the selected path. External files remain external. A URL is input to a capable resource, such as the built-in Web resource, rather than an implicit new object.
 
 ## Cohesive state and behavior
 

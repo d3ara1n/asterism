@@ -1,6 +1,8 @@
 # Coordinate work with shared Todo lists
 
-A Todo List resource connects a session to a shared task list. Choose it when users and Agents need to maintain the same tasks, including across sessions. A list holds task state; it does not assign a workflow, start execution, or decide whether a result deserves acceptance.
+A Todo List resource connects a session to a shared task list. Choose it when users and Agents need to maintain flat tasks across sessions or retain tasks independently of history branches. A list holds task state; it does not assign a workflow, start execution, or decide whether a result deserves acceptance.
+
+**Todo List vs. Project Board:** Choose a **Todo List** for flat, cross-session checklists that persist outside session branches, support completed-task retention limits or cross-list transfers, and broadcast creation, completion, and reopening notices to active listeners. Choose a [Project Board](project-boards.md) for structured, single-session execution with a shared goal, parallel groups, `blockedBy` dependencies, `review <-> refine` loops, timeline branch fidelity, and strictly targeted notifications. References targeting a Todo item (`items/<id>`) open directly into a live task detail island.
 
 ## A resource is an entrance to a list
 

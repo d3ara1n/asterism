@@ -91,17 +91,17 @@ Fatal interface initialization and rendering errors report their JavaScript and 
 
 ## Plugin build artifacts and native tools
 
-Each application startup discovers the configured packages and resolves their current sources with the compiler. Content-addressed build artifacts and a serializable package graph capture that startup's entries, dependency relationships, catalogs, and manual declarations. Storage preparation and the task runtime consume this same build; the runtime imports its captured entries without rediscovering or recompiling packages. Every renderer, including a recreated window, uses the runtime's captured loaded plugin composition. Plugin management edits describe the next startup and do not change the active renderer composition.
+Each application startup discovers the configured packages, validates their prebuilt native ESM `dist/artifact.json` descriptors and dependency graph, and writes `startup.json` during preparation without compiling plugin source at runtime. Storage preparation and the task runtime consume this same captured selection; the runtime imports its captured entries without rediscovering packages. Every renderer, including a recreated window, uses the runtime's captured loaded plugin composition. Plugin management edits describe the next startup and do not change the active renderer composition.
 
-Bundled packages use the ordinary package list, validation, compilation, and enablement mechanisms. A plugin can provide its own public export or declare separate public API libraries. Package-name ownership is unique across both mechanisms, and the enabled provider supplies the shared module instance in each environment.
+Bundled packages use the ordinary package list, artifact validation, and enablement mechanisms. A plugin can provide its own public export or declare separate public API libraries. Package-name ownership is unique across both mechanisms, and the enabled provider supplies the shared module instance in each environment.
 
-Shared third-party renderer modules, such as React, Motion, and Radix through `radix-ui`, have one host instance so application-wide state such as context, motion configuration, and the overlay layer stack stays single; the builder owns their specifier list. The host's shared UI module table is generated from the package's existing exports, including subpath patterns. Discovery enumerates files without evaluating them and generates imports only for public entries. Test files use the reserved `.test.` filename marker; discovery and distribution exclude them, while compilation rejects explicit runtime imports of tests or the test runner.
+Shared third-party renderer modules, such as React, Motion, and Radix through `radix-ui`, have one host instance so application-wide state such as context, motion configuration, and the overlay layer stack stays single; the standalone builder (`@asterism-app/plugin-build`) consumes that shared host specifier list when bundling renderer entries. The host's shared UI module table is generated from the package's existing exports, including subpath patterns.
 
-Artifact reuse is scoped to the current startup. A later startup resolves sources and dependencies again, including newly installed packages and changed resolution candidates. Before the task runtime starts, preparation removes older artifact directories that the current build no longer references. Build artifacts contain neither running instances nor service state.
+Startup captures descriptor paths and public bindings once per launch; a later startup re-discovers installed packages and updated selection candidates and refreshes `startup.json`. Build artifacts contain neither running instances nor service state.
 
 Native helpers such as ripgrep and PTY binaries ship for the target platform outside asar. Runtime execution uses packaged binaries rather than downloading or finding an arbitrary system replacement. Packaging must retain target-specific optional dependencies.
 
-Runtime dependencies with native binaries or package-relative assets can remain external to a plugin bundle. Their resolved installed paths remain intact. Bundled source packages and their compilation dependencies are available at physical installed paths, independently of the writable plugin cache.
+Runtime dependencies with native binaries or package-relative assets stay external to backend plugin bundles and resolve from their physical installed package paths in `node_modules`.
 
 ## Storage ownership
 
@@ -111,7 +111,7 @@ Application identity and data layout are centralized. Development and installed 
 | --- | --- |
 | Global model, provider, and other paradigm-neutral shared configuration | Host configuration services |
 | Roles, Agent configurations, and other paradigm-specific configuration | Owning plugin through generic plugin storage facilities |
-| Appearance, language, update and network preferences, window cache | Main process |
+| Appearance, language, notifications, web server, crash reports, update and network preferences, window cache | Main process |
 | Credentials and credential-command expressions | Saved with their owning entry: host configuration or plugin storage |
 | Session tree, current data, templates, view state, content roots | Runtime SQLite database |
 | Immutable bytes | Runtime content store |
@@ -180,7 +180,7 @@ Retained frontend interaction state owns drafts and presentation intent, not mou
 
 Conversation pages count only the reading Agent’s conversation records. The reader retains session metadata anchors across the selected range for feedback and compression boundaries, without loading unrelated record bodies. A completed read keeps display values and aggregate turn measurements rather than both raw history and decoded presentation. Provider continuation and request-context diagnostics remain in historical records, outside the retained conversation projection. Tool inputs and results needed by renderers remain display data; the conversation reading window still determines their residency.
 
-Backend and frontend history readers use the same scope, range, identity, provenance, and paging semantics. Backend reads are synchronous within the runtime; frontend body reads are asynchronous and expose loading and failure separately from empty results. Pending observations belong to their captured snapshot and never share a finalized body's cache entry. Reconstructible backend indexes can be released when a session is neither observed nor running, independently of resource attachment and external processes.
+Backend and frontend history readers use the same scope, range, identity, provenance, and paging semantics. Backend reads are synchronous within the runtime; frontend body reads are asynchronous and expose loading and failure separately from empty results. Pending observations belong to their captured snapshot and never share a finalized body's cache entry. Reconstructible backend indexes can be released when a session is neither observed nor active, independently of resource attachment and external processes. OS desktop notifications are likewise driven from the main process: plugin translation catalogs sync once when the runtime becomes ready, and main-process coordination listens to runtime `ResourceNoticeRaised` events and decides visibility against window focus and desktop-notification preferences so background or unfocused sessions still surface localized notifications even when minimized, routing clicks back to focus the target session.
 
 Query selection has one implementation shared by storage and memory readers. Paradigms own their history selection and projection flows; local and remote execution of those flows differ only in how bodies are obtained. A session's record owner applies appended and completed records, captures observations, and shares cached bodies. Views own reading windows and presentation continuity.
 

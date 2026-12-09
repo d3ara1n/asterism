@@ -64,7 +64,7 @@ Plugins extend the available primitives when a desired arrangement needs capabil
 
 Work becomes eligible according to explicit dependencies or state transitions. A node or state can invoke a model, perform an operation, collect user input, or wait for a result. A plugin could provide dependency evaluation, transition state, and a graph or state-oriented interface.
 
-The user supplies the task graph, branching conditions, and acceptance rules. Conversational Agents can also follow user-defined plans and handoffs with existing resources; runtime-enforced graph execution is an additional capability. Workbench resource links establish visibility, not execution dependencies.
+The user supplies the task graph, branching conditions, and acceptance rules. Conversational Agents can also track structured task dependencies and handoffs with builtin's Project Board; runtime-enforced automatic graph execution is an additional capability. Workbench resource links establish visibility, not execution dependencies.
 
 ### Actor-style systems
 

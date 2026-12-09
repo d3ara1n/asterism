@@ -36,7 +36,7 @@ The image is laid out independently of the Agent card, so a narrow workbench vie
 
 ### A default role is a starting choice
 
-The default role selected in Agent settings is the starting choice for a new conversation on the home page, not a policy for every Agent. Choosing a different role for one conversation does not change that preference, and changing the default does not reconfigure existing Agents. The selected role supplies its instructions and model role; the default preference does not maintain a separate copy of those settings. The factory default has no role instructions and is reserved for user-created conversations unless you allow assistant use.
+The default role selected in Agent settings is the starting choice for a new conversation on the home page, not a policy for every Agent. Choosing a different role for one conversation does not change that preference, and changing the default does not reconfigure existing Agents. The selected role supplies its instructions and model role; the default preference does not maintain a separate copy of those settings. The factory default (`general`) includes brief guidance to reuse linked resources and check the creation catalog, and is reserved for user-created conversations unless you allow assistant use; custom configurations can still leave role instructions empty.
 
 Disabling the selected role, or deleting or renaming a selected custom role, leaves its default reference unavailable rather than silently switching to another role. Choose a new default in settings, or select an available role for the conversation before sending.
 
@@ -73,3 +73,7 @@ A Room belongs to one session and stores both its messages and topic changes as 
 Access to a Room and membership in it are independent link directions. Making a Room available to an Agent lets it read the full conversation, list members, post messages, and update the topic. Exposing an Agent to a Room registers it as a member that can be discovered and woken by mention.
 
 Posting to a Room never broadcasts to every member. All Agents with access can read every message incrementally, while notifications are delivered only to exposed member Agents whose title matches an `[Name](agent:<name>)` reference outside Markdown code blocks or inline code spans. If multiple exposed members share that title, all of them are notified; referencing yourself or an Agent that is not exposed to the Room leaves the message posted without sending a wakeup notification. Templates copy the Room resource and its links without copying its conversation history.
+
+### Jump to a specific turn or Room message
+
+Agent messages and Room messages offer **Copy as reference**, producing links targeting `turns/<recordId>` (Agent) or `messages/<id>` (Room). Clicking one focuses the card (expanding it if collapsed or focusing its open island) and scrolls to highlight the target. If the referenced turn or message lies outside the currently loaded message window or belongs to another timeline branch, Asterism shows a notice instead of scrolling; for Agent conversations, load earlier messages to jump to older turns.
