@@ -8,7 +8,8 @@ import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { useI18n } from "../../shared/i18n";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
 import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
@@ -59,15 +60,15 @@ export function MessagingSettings() {
           selected={island.has(messagingIslandKey(connection.id))} onOpen={origin => open(connection.id, origin)}
           trailing={<StatusText tone={tone}>{i18n.text(messages[status])}</StatusText>}
           actions={<>
-            {restartable.has(status) && <IconButton variant="ghost" size="icon-sm" disabled={action.busy}
+            {restartable.has(status) && <StatefulIconButton variant="ghost" size="icon-sm" busy={action.busy}
               label={i18n.text(messages.restart)}
               onClick={() => void action.run({ type: "messaging.restart", id: connection.id })}>
               <RotateCcw />
-            </IconButton>}
+            </StatefulIconButton>}
             {/* Saving validates against the platform declaration, so connections of an unavailable platform cannot be toggled. */}
-            <Switch aria-label={i18n.formatMessage(messages.enableConnection, { connection: connection.name })} checked={connection.enabled}
-              disabled={action.busy || !type}
-              onCheckedChange={enabled => void action.run({ type: "messaging.save", id: connection.id, value: {
+            <OptimisticSwitch aria-label={i18n.formatMessage(messages.enableConnection, { connection: connection.name })} checked={connection.enabled}
+              disabled={!type}
+              onCommit={enabled => action.commit({ type: "messaging.save", id: connection.id, value: {
                 providerId: connection.providerId, name: connection.name, enabled, settings: connection.settings } })} />
           </>} />
       </div>;

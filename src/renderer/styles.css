@@ -63,6 +63,9 @@
   --motion-fast: 200ms;
   --motion-layout: 420ms;
   --motion-page: 560ms;
+  --motion-busy-delay: 150ms;
+  --motion-busy-min: 300ms;
+  --motion-success-hold: 1000ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Screen transitions: exponential ease-out, fast initially with a slow settling tail and no overshoot. */
   --ease-page: cubic-bezier(0.16, 1, 0.3, 1);

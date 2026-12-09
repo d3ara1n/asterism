@@ -12,7 +12,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { ColorSwatch, SwatchGroup } from "@asterism-app/ui/ui/swatch";
 import { useFolders } from "./context";
 import { nextFolderColor } from "./grouping";
@@ -67,9 +67,10 @@ export function FolderDialog({ folder, onSaved, onClose, onRestoreFocus }: {
         {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={saving} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
-          <Button type="submit" disabled={saving || !ready || !name.trim()}>
-            {saving && <Spinner />}{i18n.text(saving ? formsMessages.saving : formsMessages.save)}
-          </Button>
+          <StatefulButton type="submit" busy={saving} disabled={!ready || !name.trim()}
+            busyLabel={i18n.text(formsMessages.saving)}>
+            {i18n.text(formsMessages.save)}
+          </StatefulButton>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -98,9 +99,11 @@ export function DeleteFolder({ folder, onClose, onRestoreFocus }: { folder: Fold
       {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
       <AlertDialogFooter>
         <AlertDialogCancel disabled={busy}>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" disabled={busy || !ready} aria-busy={busy}
-          onClick={event => { event.preventDefault(); void remove(); }}>
-          {busy && <Spinner />}{i18n.text(folderMessages.delete)}
+        <AlertDialogAction asChild>
+          <StatefulButton variant="destructive" busy={busy} disabled={!ready}
+            onClick={event => { event.preventDefault(); void remove(); }}>
+            {i18n.text(folderMessages.delete)}
+          </StatefulButton>
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

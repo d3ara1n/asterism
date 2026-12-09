@@ -2,10 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useI18n, useRendererCalls } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
 import { PopoverDescription } from "@asterism-app/ui/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { todoMessages as messages } from "../messages/todo";
 import { BrowseTodoLists, DeleteSharedTodoList } from "./contract";
@@ -47,7 +47,7 @@ export function DeleteListConfirm({ list, onClose }: { list: TodoList; onClose()
     <TodoError error={error} />
     <div className="flex justify-end gap-2">
       <Button size="sm" variant="ghost" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
-      <Button size="sm" variant="destructive" disabled={pending || lists === null} aria-busy={pending} onClick={async () => {
+      <StatefulButton size="sm" variant="destructive" busy={pending} disabled={lists === null} onClick={async () => {
         if (gate.current) return;
         gate.current = true; setPending(true); setError(null);
         try {
@@ -55,7 +55,7 @@ export function DeleteListConfirm({ list, onClose }: { list: TodoList; onClose()
           onClose();
         } catch (failure) { setError(todoFailure(failure)); }
         finally { gate.current = false; setPending(false); }
-      }}>{pending && <Spinner />}{i18n.text(messages.deleteList)}</Button>
+      }}>{i18n.text(messages.deleteList)}</StatefulButton>
     </div>
   </>;
 }

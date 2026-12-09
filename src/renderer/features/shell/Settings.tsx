@@ -9,7 +9,8 @@ import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Label } from "@asterism-app/ui/ui/label";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { StatusBadge } from "@asterism-app/ui/ui/status";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
+import { StatefulButton, StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
@@ -84,6 +85,7 @@ export function ShellSettings({ value, disabled, save }: {
   };
 
   const selectedLabel = i18n.text(messages.selected);
+  const [selected, setSelected] = useOptimisticValue(value.selected, next => commit({ ...value, selected: next }));
   return <div className="flex flex-col gap-4">
     <p className="type-caption">{i18n.text(messages.description)}</p>
     {discoveryFailed && <Alert variant="destructive"><AlertDescription>{i18n.text(messages.checkFailed)}</AlertDescription></Alert>}
@@ -94,7 +96,7 @@ export function ShellSettings({ value, disabled, save }: {
           <ItemDescription>{i18n.text(messages.selectedDescription)}</ItemDescription>
         </ItemContent>
         <ItemActions>
-          <Select value={value.selected} disabled={disabled} onValueChange={selected => { void commit({ ...value, selected }); }}>
+          <Select value={selected} onValueChange={setSelected}>
             <SelectTrigger aria-label={selectedLabel} className="min-w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectGroup>
@@ -110,8 +112,8 @@ export function ShellSettings({ value, disabled, save }: {
       <div className="flex items-center justify-between gap-2">
         <h4 className="type-label">{i18n.text(messages.profiles)}</h4>
         <div className="flex items-center gap-2">
-          <IconButton label={i18n.text(messages.refreshAvailability)} disabled={checking} aria-busy={checking}
-            onClick={() => setAttempt(current => current + 1)}>{checking ? <Spinner /> : <RefreshCw />}</IconButton>
+          <StatefulIconButton label={i18n.text(messages.refreshAvailability)} busy={checking}
+            onClick={() => setAttempt(current => current + 1)}><RefreshCw /></StatefulIconButton>
           <Select value="" disabled={disabled} onValueChange={preset => { void append(shellPresets.find(item => item.id === preset)!, presetTrigger.current); }}>
             <SelectTrigger ref={presetTrigger} size="sm" aria-label={i18n.text(messages.preset)}><SelectValue placeholder={i18n.text(messages.preset)} /></SelectTrigger>
             <SelectContent align="end"><SelectGroup>{shellPresets.map(item => <SelectItem key={item.id} value={item.id}>{item.id}</SelectItem>)}</SelectGroup></SelectContent>
@@ -188,7 +190,8 @@ function ShellProfileEditor({ id: initialId, initial }: { id: string; initial: S
   };
   const form = `${fieldId}-form`;
   return <IslandPanel title={(saved ?? initial).id} description={i18n.text(messages.profile)} dirty={dirty}
-    action={<Button type="submit" form={form} size="sm" disabled={disabled || !dirty} aria-busy={config.busy}>{config.busy && <Spinner />}{i18n.text(messages.save)}</Button>}>
+    action={<StatefulButton type="submit" form={form} size="sm" busy={config.busy} showSuccess failed={invalid || config.error !== null || dirty}
+      interrupt={dirty} disabled={!dirty}>{i18n.text(messages.save)}</StatefulButton>}>
     <form id={form} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
       {field("id")}{field("executable")}{field("args")}{field("commandArgs")}
       <div className="flex flex-col gap-2">

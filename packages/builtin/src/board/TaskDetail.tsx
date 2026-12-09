@@ -17,7 +17,7 @@ import { Input } from "@asterism-app/ui/ui/input";
 import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { cn } from "@asterism-app/ui/utils";
 import { boardMessages as messages } from "../messages/board";
@@ -96,9 +96,9 @@ function MarkdownSection({
           <Button type="button" size="xs" variant="outline" disabled={busy} onClick={onCancel}>
             {i18n.text(commonMessages.cancel)}
           </Button>
-          <Button type="button" size="xs" disabled={busy} onClick={() => { void onSave(draft); }}>
-            {busy ? <Spinner /> : <Check />}{i18n.text(messages.save)}
-          </Button>
+          <StatefulButton type="button" size="xs" busy={busy} onClick={() => { void onSave(draft); }}>
+            <Check />{i18n.text(messages.save)}
+          </StatefulButton>
         </div>
       </div>
     ) : value && value.trim() ? (
@@ -230,14 +230,14 @@ export function TaskDetail({
           <Button size="xs" variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>
             {i18n.text(commonMessages.cancel)}
           </Button>
-          <Button size="xs" variant="destructive" disabled={pending} onClick={async () => {
+          <StatefulButton size="xs" variant="destructive" busy={pending} onClick={async () => {
             if (await run({ action: "delete_task", id: task.id })) {
               setDeleteOpen(false);
               back();
             }
           }}>
-            {pending && <Spinner />}{i18n.text(messages.deleteTask)}
-          </Button>
+            {i18n.text(messages.deleteTask)}
+          </StatefulButton>
         </div>
       </PopoverContent>
     </Popover>
@@ -372,12 +372,11 @@ export function TaskDetail({
                   <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => setComposer(null)}>
                     {i18n.text(commonMessages.cancel)}
                   </Button>
-                  <Button type="button" size="xs" disabled={pending} onClick={() => { void submitComposer(); }}>
-                    {pending && <Spinner />}
+                  <StatefulButton type="button" size="xs" busy={pending} onClick={() => { void submitComposer(); }}>
                     {composer === "request_refine" ? i18n.text(messages.requestRefine)
                       : composer === "submit_review" ? i18n.text(messages.submitReview)
                         : task.status === "review" ? i18n.text(messages.approveDone) : i18n.text(messages.markDone)}
-                  </Button>
+                  </StatefulButton>
                 </div>
               </div>
             )}

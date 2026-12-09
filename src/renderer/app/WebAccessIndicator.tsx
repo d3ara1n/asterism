@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Radio } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { formatServerUrl } from "../../shared/web-server";
@@ -70,11 +70,10 @@ function WebAccessIndicatorContent({ onSettings }: { onSettings: () => void }) {
         <div className="flex items-center justify-between gap-2">
           <p className="type-caption">{i18n.formatMessage(messages.connections, { count: state.clientCount })}</p>
           {state.clientCount > 0 && (
-            <Button variant="ghost" size="xs" disabled={busy} aria-busy={disconnecting}
+            <StatefulButton variant="ghost" size="xs" busy={disconnecting} disabled={saving}
               onClick={() => { void disconnectClients(); }}>
-              {disconnecting && <Spinner data-icon="inline-start" />}
               {i18n.text(messages.disconnectAll)}
-            </Button>
+            </StatefulButton>
           )}
         </div>
         <WebAccessEndpointList endpoints={state.endpoints} compact />
@@ -100,22 +99,19 @@ function WebAccessIndicatorContent({ onSettings }: { onSettings: () => void }) {
           onSettings();
         }}>{i18n.text(messages.settings)}</Button>
         {state.status === "running" && (
-          <Button variant="outline" size="sm" disabled={busy} aria-busy={saving} onClick={() => { void toggle(false); }}>
-            {saving && <Spinner data-icon="inline-start" />}
+          <StatefulButton variant="outline" size="sm" busy={saving} disabled={disconnecting} onClick={() => { void toggle(false); }}>
             {i18n.text(messages.stop)}
-          </Button>
+          </StatefulButton>
         )}
         {state.status === "stopped" && (
-          <Button size="sm" disabled={busy} aria-busy={saving} onClick={() => { void toggle(true); }}>
-            {saving && <Spinner data-icon="inline-start" />}
+          <StatefulButton size="sm" busy={saving} disabled={disconnecting} onClick={() => { void toggle(true); }}>
             {i18n.text(messages.start)}
-          </Button>
+          </StatefulButton>
         )}
         {state.status === "error" && (
-          <Button variant="outline" size="sm" disabled={busy} aria-busy={saving} onClick={() => { void retryStart(); }}>
-            {saving && <Spinner data-icon="inline-start" />}
+          <StatefulButton variant="outline" size="sm" busy={saving} disabled={disconnecting} onClick={() => { void retryStart(); }}>
             {i18n.text(messages.retry)}
-          </Button>
+          </StatefulButton>
         )}
       </div>
     </PopoverContent>

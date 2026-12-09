@@ -8,7 +8,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Field, FieldDescription, FieldLabel } from "@asterism-app/ui/ui/field";
 import { StatusText } from "@asterism-app/ui/ui/status";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { questionMessages as messages } from "../messages/questions";
 import { answerIssue } from "./answers";
 import { AnswerSummary } from "./answer-summary";
@@ -103,9 +103,9 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
             </Button>}
             {!review ? <Button type="button" size="sm" onClick={() => navigate(draft.page + 1)}>
               {i18n.text(draft.page === questions.length - 1 ? messages.review : messages.next)}<ArrowRight />
-            </Button> : <TooltipHint content="⌘ / Ctrl + Enter"><Button type="button" size="sm" onClick={() => submit()}>
-              {busy ? <Spinner /> : <Send />}{i18n.text(messages.answer)}
-            </Button></TooltipHint>}
+            </Button> : <TooltipHint content="⌘ / Ctrl + Enter"><StatefulButton type="button" size="sm" busy={busy} onClick={() => submit()}>
+              <Send />{i18n.text(messages.answer)}
+            </StatefulButton></TooltipHint>}
           </div>
         </div>
       </fieldset>

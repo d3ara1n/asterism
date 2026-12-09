@@ -14,6 +14,7 @@ import { Item } from "@asterism-app/ui/ui/item";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
@@ -216,9 +217,11 @@ function TemplateCard({ template, ready, onStart, onChanged }: {
         {error && <p role="alert"><StatusText tone="error">{i18n.text(error)}</StatusText></p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy || !ready}
-            onClick={event => { event.preventDefault(); void run(remove, () => { setDeleting(false); onChanged(); }); }}>
-            {busy && <Spinner />}{i18n.text(templateMessages.delete)}
+          <AlertDialogAction asChild>
+            <StatefulButton variant="destructive" busy={busy} disabled={!ready}
+              onClick={event => { event.preventDefault(); void run(remove, () => { setDeleting(false); onChanged(); }); }}>
+              {i18n.text(templateMessages.delete)}
+            </StatefulButton>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

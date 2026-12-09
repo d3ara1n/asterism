@@ -13,6 +13,8 @@
     "./error-display": "./src/error-display.ts",
     "./mcp-status": "./src/mcp-status.tsx",
     "./use-settings-action": "./src/use-settings-action.ts",
+    "./async-control": "./src/async-control.ts",
+    "./optimistic-value": "./src/optimistic-value.ts",
     "./use-lifetime": "./src/use-lifetime.ts",
     "./usage-level": "./src/usage-level.ts",
     "./usage-reading-status": "./src/usage-reading-status.tsx",

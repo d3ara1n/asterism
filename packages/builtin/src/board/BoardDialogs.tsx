@@ -11,7 +11,7 @@ import { Input } from "@asterism-app/ui/ui/input";
 import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { boardMessages as messages } from "../messages/board";
 import { boardStatuses, type BoardGroup, type BoardStatus, type BoardTask, type BoardViewAgent } from "./model";
@@ -150,9 +150,9 @@ export function NewTaskDialog({
 
         <DialogFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
-          <Button type="submit" disabled={pending || !valid} aria-busy={pending}>
-            {pending && <Spinner />}{i18n.text(commonMessages.create)}
-          </Button>
+          <StatefulButton type="submit" busy={pending} disabled={!valid}>
+            {i18n.text(commonMessages.create)}
+          </StatefulButton>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -211,9 +211,9 @@ export function GroupsDialog({
           <div className="flex items-center gap-2">
             <Input maxLength={160} value={title} onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
               placeholder={i18n.text(messages.groupTitle)} disabled={pending} className="h-8 flex-1 text-xs" />
-            <Button type="submit" size="sm" disabled={pending || !title.trim()}>
-              {pending ? <Spinner /> : <Plus />}{i18n.text(messages.newGroup)}
-            </Button>
+            <StatefulButton type="submit" size="sm" busy={pending} disabled={!title.trim()}>
+              <Plus />{i18n.text(messages.newGroup)}
+            </StatefulButton>
           </div>
           <Input value={description} onChange={event => setDescription(event.target.value)}
             placeholder={i18n.text(messages.groupDescription)} disabled={pending} className="h-8 text-xs" />

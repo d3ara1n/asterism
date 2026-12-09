@@ -8,6 +8,7 @@ import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { cn } from "@asterism-app/ui/utils";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
@@ -281,9 +282,9 @@ function BoardMainPage({
           <Input autoFocus value={goalDraft} onChange={event => setGoalDraft(event.target.value)}
             placeholder={i18n.text(messages.goalPlaceholder)} disabled={pending} className="h-7 flex-1 text-xs"
             onKeyDown={event => { if (event.key === "Escape") { setEditingGoal(false); setGoalDraft(state.goal ?? ""); } }} />
-          <IconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} disabled={pending}>
-            {pending ? <Spinner className="size-3" /> : <Check />}
-          </IconButton>
+          <StatefulIconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} busy={pending}>
+            <Check />
+          </StatefulIconButton>
           <IconButton type="button" size="icon-xs" label={i18n.text(commonMessages.cancel)} disabled={pending}
             onClick={() => { setEditingGoal(false); setGoalDraft(state.goal ?? ""); }}>
             <X />

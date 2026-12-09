@@ -2,7 +2,7 @@ import { FieldSet, FieldGroup } from "@asterism-app/ui/ui/field";
 
 import { DialogFooter } from "@asterism-app/ui/ui/dialog";
 import { Button } from "@asterism-app/ui/ui/button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 
@@ -42,9 +42,10 @@ export function CreationForm({ busy, disabled, validate, onSubmit, onCancel, sub
     </FieldSet>
     <DialogFooter>
       <Button type="button" variant="outline" onClick={onCancel}>{i18n.formatMessage(commonMessages.cancel)}</Button>
-      <Button disabled={blocked || disabled} aria-busy={blocked}>
-        {blocked && <Spinner aria-hidden="true" />}{blocked ? i18n.formatMessage(commonMessages.creating) : i18n.text(submitLabel ?? commonMessages.create)}
-      </Button>
+      <StatefulButton type="submit" busy={blocked} disabled={disabled}
+        busyLabel={i18n.formatMessage(commonMessages.creating)}>
+        {i18n.text(submitLabel ?? commonMessages.create)}
+      </StatefulButton>
     </DialogFooter>
   </form>;
 }

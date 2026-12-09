@@ -4,10 +4,10 @@ import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererI
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Switch } from "@asterism-app/ui/ui/switch";
 import { Badge } from "@asterism-app/ui/ui/badge";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@asterism-app/ui/ui/field";
@@ -87,10 +87,10 @@ function McpSettingsBody() {
       () => { void run(server.id, signal => calls.invoke(contract, { serverId: server.id }, { signal })); };
     switch (state.connection) {
       case "awaiting_auth": return <>
-        <Button variant="outline" size="sm" disabled={busy || !hostCapabilities.oauth} onClick={() => { void run(server.id, async signal => {
+        <StatefulButton variant="outline" size="sm" busy={busy} disabled={!hostCapabilities.oauth} onClick={() => { void run(server.id, async signal => {
           const { url } = await calls.invoke(AuthorizeMcpServer, { serverId: server.id }, { signal });
           if (!signal.aborted) openAuthorizationBrowser(url);
-        }); }}>{busy && <Spinner data-icon="inline-start" />}{i18n.text(messages.authorize)}</Button>
+        }); }}>{i18n.text(messages.authorize)}</StatefulButton>
         <Button variant="ghost" size="sm" disabled={busy} onClick={invoke(DisconnectMcpServer)}>{i18n.text(messages.cancel)}</Button>
       </>;
       case "authorizing": return <OAuthBrowserActions url={state.authorizationUrl} onCancel={invoke(DisconnectMcpServer)} disabled={busy} />;
@@ -125,8 +125,8 @@ function McpSettingsBody() {
             </>}
             actions={<>
               {connection(server, state, busy)}
-              <Switch checked={server.enabled} disabled={busy} aria-label={i18n.text(messages.enabled)}
-                onCheckedChange={enabled => { void run(server.id, signal => calls.invoke(SetMcpServerEnabled, { serverId: server.id, enabled }, { signal })); }} />
+              <OptimisticSwitch checked={server.enabled} aria-label={i18n.text(messages.enabled)}
+                onCommit={enabled => run(server.id, signal => calls.invoke(SetMcpServerEnabled, { serverId: server.id, enabled }, { signal }))} />
               <ActionMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={i18n.text(messages.actions)}><MoreHorizontal /></Button>
               </ActionMenuTrigger>
@@ -227,7 +227,8 @@ function McpServerEditor({ initialId }: { initialId: string | null }) {
   const form = `${id}-form`;
   const title = create ? server.name || i18n.text(messages.add) : saved?.name ?? server.name;
   return <IslandPanel title={title} description={create ? i18n.text(messages.server) : serverId ?? undefined} dirty={dirty}
-    action={<Button type="submit" form={form} size="sm" disabled={disabled || !dirty} aria-busy={saving}>{saving && <Spinner />}{i18n.text(messages.save)}</Button>}>
+    action={<StatefulButton type="submit" form={form} size="sm" busy={saving} showSuccess failed={failure !== null || dirty}
+      interrupt={dirty} disabled={!dirty}>{i18n.text(messages.save)}</StatefulButton>}>
     <form id={form} className="flex flex-col gap-6" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <FieldSet>
         <FieldLegend variant="label">{i18n.text(messages.general)}</FieldLegend>
@@ -274,10 +275,12 @@ function RemoveServer({ server, remove, onClose }: { server: McpServerConfig; re
     </AlertDialogHeader>
     <AlertDialogFooter>
       <AlertDialogCancel disabled={saving}>{i18n.text(messages.cancel)}</AlertDialogCancel>
-      <AlertDialogAction variant="destructive" disabled={saving} aria-busy={saving} onClick={event => {
-        event.preventDefault(); setSaving(true);
-        void remove().then(removed => { if (removed) onClose(); else setSaving(false); });
-      }}>{saving && <Spinner />}{i18n.text(messages.remove)}</AlertDialogAction>
+      <AlertDialogAction asChild>
+        <StatefulButton variant="destructive" busy={saving} onClick={event => {
+          event.preventDefault(); setSaving(true);
+          void remove().then(removed => { if (removed) onClose(); else setSaving(false); });
+        }}>{i18n.text(messages.remove)}</StatefulButton>
+      </AlertDialogAction>
     </AlertDialogFooter>
   </AlertDialogContent></AlertDialog>;
 }

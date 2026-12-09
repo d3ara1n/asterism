@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@asterism-app/ui/ui/alert-dialog";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
 import { Field, FieldLabel, FieldDescription } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -122,7 +123,11 @@ export function Editor({ title, description, form, dirty, busy, error, disabled 
     action={<>
       {restore && <IconButton type="button" label={i18n.formatMessage(formsMessages.restoreAll)} tooltip={i18n.formatMessage(formsMessages.restoreAllLabel)} disabled={busy || disabled} onClick={restore}><RotateCcw /></IconButton>}
       {remove && <IconButton type="button" className="text-destructive" label={i18n.formatMessage(formsMessages.deleteLabel)} tooltip={i18n.formatMessage(formsMessages.deleteButton)} disabled={busy || disabled} onClick={() => setRemoving(true)}><Trash2 /></IconButton>}
-      <Button type="submit" form={form} size="sm" disabled={busy || disabled || saveDisabled || dirty === false}>{busy ? i18n.formatMessage(formsMessages.saving) : i18n.formatMessage(formsMessages.save)}</Button>
+      <StatefulButton type="submit" form={form} size="sm" busy={busy} showSuccess failed={error !== null || dirty === true}
+        interrupt={dirty === true} disabled={disabled || saveDisabled || dirty === false}
+        busyLabel={i18n.formatMessage(formsMessages.saving)}>
+        {i18n.formatMessage(formsMessages.save)}
+      </StatefulButton>
     </>}>
     <ConfigurationActionError error={error} />{children}
     {remove && <AlertDialog open={removing} onOpenChange={setRemoving}>

@@ -18,7 +18,7 @@ import { ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, Act
 import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@asterism-app/ui/ui/tabs";
 import { Panel } from "../../shared/weave/Panel";
 import type { SessionController } from "./controller";
@@ -323,9 +323,9 @@ function ContinueAction({ controller, nodeId, createdAt, directory }: { controll
         {leaving.status === "ready" && <DisposalWarningsNotice state={warnings} />}
         {unsettled && <p className="type-caption">{wait}</p>}
       </ScrollArea>
-      <AlertDialogFooter className="shrink-0"><AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel><AlertDialogAction disabled={disabled} aria-busy={saving} onClick={event => {
+      <AlertDialogFooter className="shrink-0"><AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel><AlertDialogAction asChild><StatefulButton busy={saving} disabled={disabled && !saving} onClick={event => {
         event.preventDefault(); if (!target) return; setSaving(true);
         void controller.branchFrom(target.id).then(result => { if (operationSucceeded(result)) setTarget(null); }).finally(() => setSaving(false));
-      }}>{saving && <Spinner />}{i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : historyMessages.continueConfirm)}</AlertDialogAction></AlertDialogFooter>
+      }}>{i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : historyMessages.continueConfirm)}</StatefulButton></AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog></>;
 }

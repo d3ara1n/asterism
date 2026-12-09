@@ -16,11 +16,12 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusBadge, StatusIcon, StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
-import { Switch } from "@asterism-app/ui/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { cn } from "@asterism-app/ui/utils";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -204,7 +205,7 @@ function RestartBanner({ count }: { count: number }) {
   return <div role="status" className="surface-group flex items-center gap-3 py-2.5 pr-2.5 pl-4">
     <RotateCw className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
     <p className="type-body min-w-0 flex-1">{count ? i18n.formatMessage(messages.pendingChanges, { count }) : i18n.text(messages.restartHint)}</p>
-    {hostCapabilities.restart && <Button size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>{restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}</Button>}
+    {hostCapabilities.restart && <StatefulButton size="sm" busy={restarting} onClick={restart}>{i18n.text(messages.restartNow)}</StatefulButton>}
   </div>;
 }
 
@@ -248,8 +249,8 @@ function PluginRow({ view, selected, onOpen, onAct }: { view: PluginView; select
     details={[version, i18n.text(originLabels[entry.origin.kind])].filter(Boolean).join(" · ")}
     trailing={view.issue ? <StatusBadge tone={condition.tone}>{i18n.text(condition.label)}</StatusBadge> : view.change && <ChangeBadge change={view.change} />}
     actions={entry.selection
-      ? <Switch checked={entry.selection.enabled} disabled={manager.busy} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
-        onCheckedChange={enabled => { void onAct({ type: "plugin.enable", source: entry.source, enabled }); }} />
+      ? <OptimisticSwitch checked={entry.selection.enabled} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
+        onCommit={enabled => onAct({ type: "plugin.enable", source: entry.source, enabled })} />
       : view.installed
         ? <Button variant="ghost" size="sm" disabled={manager.busy} aria-label={i18n.formatMessage(messages.undoRemoveLabel, { plugin_name: name })} onClick={restore}>
           <Undo2 data-icon="inline-start" />{i18n.text(messages.undoRemove)}
@@ -318,9 +319,9 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
       {view.change && <div className="flex items-center gap-3 rounded-lg bg-muted/60 py-2 pr-2 pl-3">
         <p className="type-caption min-w-0 flex-1">{i18n.text(messages.restartHint)}</p>
-        {hostCapabilities.restart && <Button variant="outline" size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>
-          {restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}
-        </Button>}
+        {hostCapabilities.restart && <StatefulButton variant="outline" size="sm" busy={restarting} onClick={restart}>
+          {i18n.text(messages.restartNow)}
+        </StatefulButton>}
       </div>}
 
       {diagnostics.length > 0 && <Alert variant={view.condition === "interfacePartial" ? "default" : "destructive"}>
@@ -330,8 +331,8 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
       {entry.selection && <ItemGroup className="surface-group">
         <Row label={i18n.text(messages.enabled)} hint={i18n.text(messages.enabledHint)}>
-          <Switch checked={entry.selection.enabled} disabled={manager.busy} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
-            onCheckedChange={enabled => { void act({ type: "plugin.enable", source: entry.source, enabled }); }} />
+          <OptimisticSwitch checked={entry.selection.enabled} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
+            onCommit={enabled => act({ type: "plugin.enable", source: entry.source, enabled })} />
         </Row>
       </ItemGroup>}
 
@@ -444,9 +445,9 @@ function NpmInstallerPanel({ target }: { target: InstallTarget }) {
           <Input id={id} value={spec} disabled={pending || manager.busy} placeholder="@publisher/plugin@latest" spellCheck={false} autoComplete="off"
             autoFocus={!spec} className="font-mono text-xs" translate="no"
             onChange={event => setSpec(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !pending && spec.trim()) inspect(); }} />
-          <Button variant={preview && !changed ? "outline" : "default"} disabled={!spec.trim() || pending || manager.busy} onClick={inspect}>
-            {states.version === "busy" && <Spinner data-icon="inline-start" />}{i18n.text(messages.inspectPackage)}
-          </Button>
+          <StatefulButton variant={preview && !changed ? "outline" : "default"} busy={states.version === "busy"} disabled={!spec.trim() || (pending && states.version !== "busy") || manager.busy} onClick={inspect}>
+            {i18n.text(messages.inspectPackage)}
+          </StatefulButton>
         </div>
         <FieldDescription>{i18n.text(messages.packageSpecHint)}</FieldDescription>
         {pending && !matching && <StatusText tone="progress">{i18n.text(messages.otherOperation)}</StatusText>}
@@ -488,7 +489,7 @@ function NpmInstallerPanel({ target }: { target: InstallTarget }) {
       {current?.phase === "succeeded" && <div role="status" className="surface-group flex items-center gap-3 py-2.5 pr-2.5 pl-4">
         <StatusIcon tone="success" className="size-4 shrink-0" />
         <p className="type-body min-w-0 flex-1">{i18n.text(messages.installSucceeded)}</p>
-        <Button size="sm" disabled={restarting} aria-busy={restarting} onClick={restart}>{restarting && <Spinner data-icon="inline-start" />}{i18n.text(messages.restartNow)}</Button>
+        <StatefulButton size="sm" busy={restarting} onClick={restart}>{i18n.text(messages.restartNow)}</StatefulButton>
       </div>}
 
       {current?.error && <Alert variant="destructive"><AlertDescription className="select-text whitespace-pre-wrap wrap-anywhere">{current.error}</AlertDescription></Alert>}

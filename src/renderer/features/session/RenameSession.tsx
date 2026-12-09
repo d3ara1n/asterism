@@ -8,6 +8,7 @@ import { formsMessages } from "@asterism-app/ui/messages/forms";
 import { useI18n } from "../../shared/i18n";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -53,7 +54,8 @@ export function RenameSession({ title, disabled, onSave, onClose, onRestoreFocus
         {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={saving} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
-          <Button type="submit" disabled={saving || disabled || !draft.trim()}>{i18n.text(saving ? formsMessages.saving : formsMessages.save)}</Button>
+          <StatefulButton type="submit" busy={saving} disabled={disabled || !draft.trim()}
+            busyLabel={i18n.text(formsMessages.saving)}>{i18n.text(formsMessages.save)}</StatefulButton>
         </DialogFooter>
       </form>
     </DialogContent>

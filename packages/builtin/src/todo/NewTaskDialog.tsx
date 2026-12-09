@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Field, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { todoMessages as messages } from "../messages/todo";
 import { todoCreationSchema } from "./model";
@@ -49,7 +49,7 @@ export function NewTaskDialog({ onClose, onCreated }: { onClose(): void; onCreat
         <TodoError error={error} />
         <DialogFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
-          <Button disabled={pending || !valid} aria-busy={pending}>{pending && <Spinner />}{i18n.text(commonMessages.create)}</Button>
+          <StatefulButton type="submit" busy={pending} disabled={!valid}>{i18n.text(commonMessages.create)}</StatefulButton>
         </DialogFooter>
       </form>
     </DialogContent>

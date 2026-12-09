@@ -8,7 +8,9 @@ import { useI18n } from "../../shared/i18n";
 import { useIsland } from "../../shared/weave/Weave";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
 import { PanelList, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
@@ -38,12 +40,12 @@ export function SessionsSettings() {
   const island = useIsland();
   const { snapshot } = useSessionArchive();
   const { snapshot: configuration, readError, load } = useSettingsConfiguration();
-  const { run, busy, error } = useConfigurationAction("inline");
+  const { commit, error } = useConfigurationAction("inline");
   const lifecycle = configuration?.sessionLifecycle;
-  const save = (key: keyof SessionLifecycle, value: string) => {
+  const save = async (key: keyof SessionLifecycle, value: string) => {
     if (!lifecycle) return;
     const days = sessionLifecycleDaysSchema.parse(value === "never" ? null : Number(value));
-    void run({ type: "sessionLifecycle.set", value: { ...lifecycle, [key]: days } });
+    await commit({ type: "sessionLifecycle.set", value: { ...lifecycle, [key]: days } });
   };
   const archived = snapshot?.archivedSessions.length ?? 0;
   return <Section title={i18n.text(settingsMessages.conversationsTitle)}>
@@ -51,8 +53,8 @@ export function SessionsSettings() {
     <ItemGroup className="surface-group">
       {(["sleepDays", "archiveDays", "retentionDays"] as const).map(key => <Fragment key={key}>
         <Row label={i18n.text(settingsMessages[key])}>
-          <LifecycleSelect value={lifecycle?.[key]} disabled={!lifecycle || busy}
-            label={i18n.text(settingsMessages[key])} onChange={value => save(key, value)} />
+          <LifecycleSelect value={lifecycle?.[key]} disabled={!lifecycle}
+            label={i18n.text(settingsMessages[key])} onCommit={value => save(key, value)} />
         </Row>
         <ItemSeparator />
       </Fragment>)}
@@ -69,11 +71,13 @@ export function SessionsSettings() {
   </Section>;
 }
 
-function LifecycleSelect({ value, disabled, label, onChange }: {
-  value: SessionLifecycle["sleepDays"] | undefined; disabled: boolean; label: string; onChange: (value: string) => void;
+function LifecycleSelect({ value, disabled, label, onCommit }: {
+  value: SessionLifecycle["sleepDays"] | undefined; disabled: boolean; label: string; onCommit: (value: string) => Promise<unknown>;
 }) {
   const i18n = useI18n();
-  return <Select value={value === undefined ? "" : value === null ? "never" : String(value)} disabled={disabled} onValueChange={onChange}>
+  const serialized = value === undefined ? "" : value === null ? "never" : String(value);
+  const [optimistic, setOptimistic] = useOptimisticValue(serialized, onCommit);
+  return <Select value={optimistic} disabled={disabled} onValueChange={setOptimistic}>
     <SelectTrigger className="w-36" aria-label={label}><SelectValue /></SelectTrigger>
     <SelectContent><SelectGroup>
       {sessionLifecycleDays.map(days => <SelectItem key={days} value={String(days)}>
@@ -105,11 +109,11 @@ function RecycleBin() {
               { date: i18n.formatDate(Date.parse(session.archived_at), { dateStyle: "medium", timeStyle: "short" }) })}</ItemDescription>
           </ItemContent>
           <ItemActions>
-            <Button size="sm" variant="ghost" disabled={pending !== null} aria-busy={pending === session.id}
+            <StatefulButton size="sm" variant="ghost" busy={pending === session.id} disabled={pending !== null && pending !== session.id}
               aria-label={i18n.formatMessage(settingsMessages.restoreConversationLabel, { title: session.title })}
               onClick={() => { setPending(session.id); void restore(session.id).finally(() => setPending(null)); }}>
-              {pending === session.id ? <Spinner /> : <ArchiveRestore />}{i18n.text(settingsMessages.restoreConversation)}
-            </Button>
+              <ArchiveRestore />{i18n.text(settingsMessages.restoreConversation)}
+            </StatefulButton>
           </ItemActions>
         </Item>;
       }} />

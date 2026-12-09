@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Download } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@asterism-app/ui/ui/dialog";
-import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { mediaMessages as messages } from "../messages/media";
 
@@ -26,9 +26,9 @@ export function PdfPreviewDialog({ onOpenChange, name, details, openFile, saving
           <PdfPreview openFile={openFile} />
         </Suspense>
       </PreviewBoundary>
-      <div className="flex justify-end"><Button variant="outline" disabled={saving} onClick={save}>
-        {saving ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}{i18n.text(messages.saveAs)}
-      </Button></div>
+      <div className="flex justify-end"><StatefulButton variant="outline" busy={saving} onClick={save}>
+        <Download data-icon="inline-start" />{i18n.text(messages.saveAs)}
+      </StatefulButton></div>
     </DialogContent>
   </Dialog>;
 }

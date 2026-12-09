@@ -14,7 +14,8 @@ import { FieldGroup, Field, FieldLabel, FieldDescription } from "@asterism-app/u
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectSeparator, SelectLabel } from "@asterism-app/ui/ui/select";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
 import { cn } from "@asterism-app/ui/utils";
 import { useRendererIsland as useIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
 import { Section } from "@asterism-app/ui/settings-layout";
@@ -29,16 +30,17 @@ const UNSET = "__unset";
 const toOverride = <T,>(next: T, inherited: T): T | undefined => next === inherited ? undefined : next;
 
 /** Inline model selection: unset means null; invalid references receive a separate warning. */
-function ModelSelect({ value, onChange, disabled }: { value: string | null; onChange: (value: string | null) => void; disabled?: boolean }) {
+function ModelSelect({ value, onCommit, disabled }: { value: string | null; onCommit: (value: string | null) => Promise<unknown>; disabled?: boolean }) {
   const i18n = useI18n();
   const { snapshot } = useSettingsConfiguration();
+  const [optimistic, setOptimistic] = useOptimisticValue(value, onCommit);
   if (!snapshot) return null;
-  const missing = value !== null && !snapshot.languageModels.some(model => modelReference(model) === value);
-  return <Select value={value ?? UNSET} disabled={disabled} onValueChange={next => onChange(next === UNSET ? null : next)}>
+  const missing = optimistic !== null && !snapshot.languageModels.some(model => modelReference(model) === optimistic);
+  return <Select value={optimistic ?? UNSET} disabled={disabled} onValueChange={next => setOptimistic(next === UNSET ? null : next)}>
     <SelectTrigger size="sm" className="w-48" aria-invalid={missing || undefined} aria-label={i18n.formatMessage(rolesMessages.model)}><SelectValue /></SelectTrigger>
     <SelectContent>
       <SelectItem value={UNSET}>{i18n.formatMessage(rolesMessages.noModel)}</SelectItem>
-      {missing && <SelectItem value={value} disabled>{i18n.formatMessage(rolesMessages.unavailableModel)}</SelectItem>}
+      {missing && <SelectItem value={optimistic} disabled>{i18n.formatMessage(rolesMessages.unavailableModel)}</SelectItem>}
       {snapshot.languageModelProviders.map(provider => {
         const models = snapshot.languageModels.filter(model => model.providerId === provider.id);
         if (!models.length) return null;
@@ -50,14 +52,15 @@ function ModelSelect({ value, onChange, disabled }: { value: string | null; onCh
     </SelectContent>
   </Select>;
 }
-function ThinkingSelect({ value, model, onChange, disabled }: { value: ThinkingLevel | null; model: ProviderModel | null; onChange: (value: ThinkingLevel | null) => void; disabled?: boolean }) {
+function ThinkingSelect({ value, model, onCommit, disabled }: { value: ThinkingLevel | null; model: ProviderModel | null; onCommit: (value: ThinkingLevel | null) => Promise<unknown>; disabled?: boolean }) {
   const i18n = useI18n();
+  const [optimistic, setOptimistic] = useOptimisticValue(value, onCommit);
   const levels = availableThinkingLevels(model);
   const unsupported = model?.capabilities.reasoning === false;
-  return <Select value={value ?? UNSET} disabled={disabled || unsupported} onValueChange={next => onChange(next === UNSET ? null : next as ThinkingLevel)}>
+  return <Select value={optimistic ?? UNSET} disabled={disabled || unsupported} onValueChange={next => setOptimistic(next === UNSET ? null : next as ThinkingLevel)}>
     <SelectTrigger size="sm" className="w-32" aria-label={i18n.formatMessage(rolesMessages.thinkingLevel)}>
       <SelectValue>{unsupported ? i18n.text(modelSelectionMessages.thinkingUnsupported)
-        : value === null ? i18n.text(modelSelectionMessages.providerDefault) : i18n.text(thinkingLabels[value])}</SelectValue>
+        : optimistic === null ? i18n.text(modelSelectionMessages.providerDefault) : i18n.text(thinkingLabels[optimistic])}</SelectValue>
     </SelectTrigger>
     <SelectContent>
       <SelectItem value={UNSET}>{i18n.text(modelSelectionMessages.providerDefault)}</SelectItem>
@@ -91,23 +94,23 @@ function RoleRow({ role, snapshot, selected, onOpen }: {
   role: ModelRole; snapshot: ConfigurationSnapshot; selected: boolean; onOpen: (origin: HTMLElement) => void;
 }) {
   const i18n = useI18n();
-  const { run, busy } = useConfigurationAction("toast");
+  const { commit } = useConfigurationAction("toast");
   // Inline changes save immediately: replace a single field in existing overrides, removing it when it matches the built-in value.
   const patch = <K extends keyof ModelRoleOverrides>(field: K, next: ModelRoleOverrides[K]) => {
     const base = snapshot.defaults.roles[roleBaseId(role)]!;
     const overrides = { ...snapshot.overrides.roles[role.id] };
     const value = toOverride(next, base[field as keyof typeof base] as ModelRoleOverrides[K]);
     if (value === undefined) delete overrides[field]; else overrides[field] = value;
-    void run({ type: "role.save", id: role.id, value: { ...overrides, id: role.id } });
+    return commit({ type: "role.save", id: role.id, value: { ...overrides, id: role.id } });
   };
   return <ListRow buttonProps={{ className: "min-w-48" }} selected={selected} inactive={!role.enabled} onOpen={onOpen}
     title={role.id}
     description={role.description}
     actions={<>
-      <ModelSelect value={role.model} disabled={busy} onChange={next => patch("model", next)} />
+      <ModelSelect value={role.model} onCommit={next => patch("model", next)} />
       <ThinkingSelect value={role.thinking} model={snapshot.languageModels.find(model => modelReference(model) === role.model) ?? null}
-        disabled={busy} onChange={next => patch("thinking", next)} />
-      <Switch aria-label={i18n.formatMessage(rolesMessages.enableRole, { role_name: role.id })} checked={role.enabled} disabled={busy} onCheckedChange={next => patch("enabled", next)} />
+        onCommit={next => patch("thinking", next)} />
+      <OptimisticSwitch aria-label={i18n.formatMessage(rolesMessages.enableRole, { role_name: role.id })} checked={role.enabled} onCommit={next => patch("enabled", next)} />
     </>} />;
 }
 /** Details contain only infrequent fields; model, thinking, and enabling are immediate inline actions excluded from the draft to prevent mutual overwrites. */

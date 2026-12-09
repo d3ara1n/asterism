@@ -13,6 +13,7 @@ import { PanelList, type PanelListEntry } from "@asterism-app/ui/ui/panel-list";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { Markdown } from "@asterism-app/ui/markdown";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
@@ -81,8 +82,8 @@ function SkillSettingsBody({ names }: { names: PluginNames }) {
           description={catalog ? i18n.formatMessage(messages.count, { count: total })
             : !failed && <span className="inline-flex items-center gap-2"><Spinner />{i18n.text(messages.loading)}</span>}
           trailing={issues > 0 && <Badge variant="warning"><TriangleAlert />{i18n.formatMessage(messages.issueCount, { count: issues })}</Badge>}
-          actions={<IconButton label={i18n.text(messages.refresh)} disabled={!catalog || refreshing} aria-busy={refreshing}
-            onClick={() => { void refresh(); }}>{refreshing ? <Spinner /> : <RefreshCw />}</IconButton>} />
+          actions={<StatefulIconButton label={i18n.text(messages.refresh)} busy={refreshing} disabled={!catalog}
+            onClick={() => { void refresh(); }}><RefreshCw /></StatefulIconButton>} />
       </div>
     </ItemGroup>
     {catalog && catalog.length > 0 && <Section title={i18n.text(messages.sources)} hint={i18n.text(messages.composition)}>

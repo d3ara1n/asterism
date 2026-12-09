@@ -3,10 +3,10 @@ import type { Text } from "@codemirror/state";
 import { IslandPanel, useI18n, useRendererCloseGuard } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Link2, Save, Search, WrapText } from "lucide-react";
-import { Button } from "@asterism-app/ui/ui/button";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
@@ -44,6 +44,7 @@ export function EditorIsland({ ref, title, source, actions, banner, filename, te
   const [saving, setSaving] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(false);
   const pending = useRef(false);
+  const showSaving = useDelayedBusy(saving);
   const [error, setError] = useState<UiText | null>(null);
   const [position, setPosition] = useState({ line: 1, column: 1 });
   const editor = useRef<TextEditorHandle>(null);
@@ -77,9 +78,10 @@ export function EditorIsland({ ref, title, source, actions, banner, filename, te
     {onCopyReference && <IconButton label={i18n.text(messages.copyReference)} onClick={() => {
       onCopyReference(editor.current?.selectionRange() ?? { startLine: position.line, endLine: position.line });
     }}><Link2 /></IconButton>}
-    <Button size="sm" disabled={!dirty || saving || saveDisabled} aria-busy={saving} onClick={() => void save()}>
-      {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}{i18n.text(messages.save)}
-    </Button>
+    <StatefulButton size="sm" busy={saving} showSuccess failed={error !== null || dirty} interrupt={dirty}
+      disabled={!dirty || saveDisabled} busyLabel={i18n.text(commonMessages.statusBusy)} onClick={() => void save()}>
+      <Save data-icon="inline-start" />{i18n.text(messages.save)}
+    </StatefulButton>
     {actions}
   </>}>
     {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
@@ -91,7 +93,7 @@ export function EditorIsland({ ref, title, source, actions, banner, filename, te
         setError(messages.languageFailed);
       }} />
     <footer className="type-caption flex shrink-0 items-center justify-between gap-3 border-t px-3 py-1.5 text-muted-foreground">
-      <span role="status">{i18n.text(saving ? commonMessages.statusBusy : dirty ? messages.unsaved : messages.saved)}
+      <span role="status">{i18n.text(showSaving ? commonMessages.statusBusy : dirty ? messages.unsaved : messages.saved)}
         {status && <> · {status}</>}</span>
       <span>{i18n.formatMessage(messages.position, position)}{format && <> · {format}</>}</span>
     </footer>

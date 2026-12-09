@@ -12,7 +12,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
 import { Input } from "@asterism-app/ui/ui/input";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 
 export function RenameTemplate({ template, disabled, onSaved, onClose, onRestoreFocus }: {
   template: TemplateSummary; disabled: boolean;
@@ -54,9 +54,10 @@ export function RenameTemplate({ template, disabled, onSaved, onClose, onRestore
           {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
-            <Button type="submit" disabled={saving || disabled || !name.trim()} aria-busy={saving}>
-              {saving && <Spinner data-icon="inline-start" />}{i18n.text(saving ? formsMessages.saving : formsMessages.save)}
-            </Button>
+            <StatefulButton type="submit" busy={saving} disabled={disabled || !name.trim()}
+              busyLabel={i18n.text(formsMessages.saving)}>
+              {i18n.text(formsMessages.save)}
+            </StatefulButton>
           </DialogFooter>
         </FieldGroup>
       </form>

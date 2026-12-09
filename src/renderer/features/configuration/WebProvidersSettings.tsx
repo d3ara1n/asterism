@@ -14,7 +14,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Field, FieldDescription, FieldLabel } from "@asterism-app/ui/ui/field";
 import { StatusBadge, type StatusTone } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
@@ -111,8 +111,8 @@ export function WebProvidersSettings() {
                   <ListRowAction disabled={busy || index === ordered.length - 1} aria-label={moveDownLabel} onClick={() => move(index, 1)}><ArrowDown /></ListRowAction>
                 </>}
                 {/* Saving validates against the type declaration, so unavailable types cannot be toggled. */}
-                <Switch aria-label={i18n.formatMessage(messages.enableProvider, { provider: label })} checked={state.enabled} disabled={busy || !type}
-                  onCheckedChange={enabled => void action.run({ type: "webProvider.save", id: state.id, enabled,
+                <OptimisticSwitch aria-label={i18n.formatMessage(messages.enableProvider, { provider: label })} checked={state.enabled} disabled={dragging || !type}
+                  onCommit={enabled => action.commit({ type: "webProvider.save", id: state.id, enabled,
                     settings: settingValues(type?.settings, state.settings) })} />
               </>} />
           </>}

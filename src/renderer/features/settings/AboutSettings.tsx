@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from "react";
 import { Copy, ExternalLink, Globe } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import appIcon from "../../../../assets/icon/asterism.svg";
@@ -125,36 +126,34 @@ function GitHubMark() {
 function CrashReportsRows() {
   const i18n = useI18n();
   const [state, setState] = useState<CrashReportsState>();
-  const [saving, setSaving] = useState(false);
   useEffect(() => {
     let mounted = true;
     void host.crashReports.get().then(value => { if (mounted) setState(value); }, error => console.error("Crash reporting preference could not be loaded.", error));
     return () => { mounted = false; };
   }, []);
   const change = async (change: CrashReportsChange) => {
-    setSaving(true);
     try { setState(await host.crashReports.set(change)); }
     catch (error) {
       console.error("Crash reporting preference could not be saved.", error);
       toast.error(i18n.text(settingsMessages.crashReportsSaveFailed));
-    } finally { setSaving(false); }
+    }
   };
   const restart = i18n.text(settingsMessages.crashReportsRestart);
   return <>
     <CrashReportToggle label={i18n.text(settingsMessages.crashReports)} hint={i18n.text(settingsMessages.crashReportsHint)}
       status={state?.enabled && state.restartRequired ? restart : undefined}
-      checked={state?.enabled ?? false} disabled={!state || saving}
-      onChange={enabled => { void change({ setting: "enabled", enabled }); }} />
+      checked={state?.enabled ?? false} disabled={!state}
+      onCommit={enabled => change({ setting: "enabled", enabled })} />
     <ItemSeparator />
     <CrashReportToggle label={i18n.text(settingsMessages.crashReportsMinidumps)} hint={i18n.text(settingsMessages.crashReportsMinidumpsHint)}
       status={state?.minidumpsRestartRequired ? state.minidumps ? restart : i18n.text(settingsMessages.crashReportsMinidumpsStop) : undefined}
-      checked={state?.minidumps ?? false} disabled={!state?.enabled || saving}
-      onChange={enabled => { void change({ setting: "minidumps", enabled }); }} />
+      checked={state?.minidumps ?? false} disabled={!state?.enabled}
+      onCommit={enabled => change({ setting: "minidumps", enabled })} />
   </>;
 }
 
-function CrashReportToggle({ label, hint, status, checked, disabled, onChange }: {
-  label: string; hint: string; status?: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void;
+function CrashReportToggle({ label, hint, status, checked, disabled, onCommit }: {
+  label: string; hint: string; status?: string; checked: boolean; disabled: boolean; onCommit: (checked: boolean) => Promise<unknown>;
 }) {
   const descriptionId = useId();
   const statusId = useId();
@@ -165,8 +164,8 @@ function CrashReportToggle({ label, hint, status, checked, disabled, onChange }:
       {status && <p id={statusId} className="type-caption">{status}</p>}
     </ItemContent>
     <ItemActions>
-      <Switch aria-label={label} aria-describedby={status ? `${descriptionId} ${statusId}` : descriptionId}
-        checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <OptimisticSwitch aria-label={label} aria-describedby={status ? `${descriptionId} ${statusId}` : descriptionId}
+        checked={checked} disabled={disabled} onCommit={onCommit} />
     </ItemActions>
   </Item>;
 }
@@ -190,12 +189,13 @@ function UpdatePanel() {
 /** Update channel: stable releases or including prereleases; takes effect immediately. */
 function ChannelRow() {
   const i18n = useI18n();
-  const { state, saving, installing, set } = useUpdates();
-  const prerelease = state?.includePrerelease ?? false;
+  const { state, installing, set } = useUpdates();
+  const channel = state ? (state.includePrerelease ? "prerelease" : "stable") : "";
+  const [optimistic, setChannel] = useOptimisticValue(channel, value => set(value === "prerelease"));
   return <Row label={i18n.text(messages.channel)}>
     <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.text(messages.channel)}
-      value={state ? (prerelease ? "prerelease" : "stable") : ""} disabled={!state || saving || installing}
-      onValueChange={value => { if (value) void set(value === "prerelease"); }}>
+      value={optimistic} disabled={!state || installing}
+      onValueChange={value => { if (value) setChannel(value); }}>
       <ToggleGroupItem value="stable">{i18n.text(messages.channelStable)}</ToggleGroupItem>
       <ToggleGroupItem value="prerelease">{i18n.text(messages.channelPrerelease)}</ToggleGroupItem>
     </ToggleGroup>

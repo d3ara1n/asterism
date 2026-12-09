@@ -959,6 +959,7 @@
   "appearance.palette.coral": "珊瑚",
   "appearance.palette.rose": "蔷薇",
   "common.status.loading": "正在加载",
+  "common.status.saved": "已保存",
   "common.scroll.toEnd": "滚动到最新",
   "common.scroll.toStart": "滚动到开头",
   "common.text.wordWrap": "自动换行",

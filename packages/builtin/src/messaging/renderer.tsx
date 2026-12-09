@@ -16,6 +16,7 @@ import { MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScr
   useMessageScroller, useMessageScrollerScrollable } from "@asterism-app/ui/ui/message-scroller";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { Toggle } from "@asterism-app/ui/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
@@ -204,10 +205,10 @@ function ConnectionConversations({ connection, back, notify, error }: {
     <CardHeader page={{ title: connection.name, backLabel: i18n.text(messages.back), onBack: back }}
       status={connection.status === "connected" ? undefined : { tone: statusTone[connection.status], label: connectionStatusText(i18n, connection) }}
       summary={connection.identity ?? undefined} actions={<>
-      <IconButton label={i18n.text(messages.refresh)} aria-busy={loading || undefined} disabled={!usable}
+      <StatefulIconButton label={i18n.text(messages.refresh)} busy={loading && !!dialogs} disabled={!usable}
         onClick={() => { if (!loading) setRevision(revision + 1); }}>
-        {loading && dialogs ? <Spinner aria-hidden="true" /> : <RefreshCw />}
-      </IconButton>
+        <RefreshCw />
+      </StatefulIconButton>
       {notify({ connectionId: connection.id }, connection.name, i18n.formatMessage(messages.subscribeConnection, { name: connection.name }))}
     </>} />
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
@@ -306,10 +307,10 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault(); send();
           }} />
-        <IconButton type="submit" variant="default" size="icon" label={i18n.text(messages.send)} aria-busy={sending || undefined}
+        <StatefulIconButton type="submit" variant="default" size="icon" label={i18n.text(messages.send)} busy={sending}
           disabled={!usable || !text.trim()}>
-          {sending ? <Spinner aria-hidden="true" /> : <Send />}
-        </IconButton>
+          <Send />
+        </StatefulIconButton>
       </div>
     </form>
   </div>;

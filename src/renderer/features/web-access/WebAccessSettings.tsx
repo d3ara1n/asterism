@@ -1,16 +1,16 @@
 import { useEffect, useId, useState } from "react";
 import { Radio, RotateCcw } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import {
   Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet, FieldTitle,
 } from "@asterism-app/ui/ui/field";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatusText } from "@asterism-app/ui/ui/status";
-import { Switch } from "@asterism-app/ui/ui/switch";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import {
   bindHostScope, defaultWebServerPreference, isLoopbackHost, normalizeBindHost, webServerPreferenceSchema,
@@ -118,8 +118,8 @@ export function WebAccessSettings() {
       <div className="mt-2">
         <ItemGroup className="surface-group">
           <Row label={i18n.text(messages.enable)} hint={i18n.text(messages.enableHint)}>
-            <Switch checked={state.preference.enabled} disabled={busy} aria-label={i18n.text(messages.enable)}
-              onCheckedChange={value => { void toggle(value); }} />
+            <OptimisticSwitch checked={state.preference.enabled} aria-label={i18n.text(messages.enable)}
+              onCommit={value => toggle(value)} />
           </Row>
           <FoldPresence>{state.status !== "stopped" && <Fold key="runtime">
             <ItemSeparator />
@@ -136,16 +136,15 @@ export function WebAccessSettings() {
               </ItemContent>
               <ItemActions>
                 {state.status === "running" && state.clientCount > 0 && (
-                  <Button size="sm" variant="outline" disabled={busy} aria-busy={disconnecting}
+                  <StatefulButton size="sm" variant="outline" busy={disconnecting} disabled={saving}
                     onClick={() => { void disconnectClients(); }}>
-                    {disconnecting && <Spinner data-icon="inline-start" />}
                     {i18n.text(messages.disconnectAll)}
-                  </Button>
+                  </StatefulButton>
                 )}
                 {state.status === "error" && (
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => { void retryStart(); }}>
+                  <StatefulButton size="sm" variant="outline" busy={saving} disabled={disconnecting} onClick={() => { void retryStart(); }}>
                     {i18n.text(messages.retry)}
-                  </Button>
+                  </StatefulButton>
                 )}
               </ItemActions>
             </Item>
@@ -166,10 +165,9 @@ export function WebAccessSettings() {
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={resetConnection}>
             {i18n.text(messages.reset)}
           </Button>
-          <Button type="submit" form={formId} size="sm" disabled={busy} aria-busy={saving}>
-            {saving && <Spinner data-icon="inline-start" />}
+          <StatefulButton type="submit" form={formId} size="sm" busy={saving} disabled={disconnecting}>
             {i18n.text(messages.apply)}
-          </Button>
+          </StatefulButton>
         </div>
       )}>
         <form id={formId} onSubmit={event => { event.preventDefault(); void applyConnection(); }}>

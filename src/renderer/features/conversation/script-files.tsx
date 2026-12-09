@@ -6,7 +6,8 @@ import { useRendererApplication, useRendererObject, type ContentReader } from "@
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
-import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
@@ -76,6 +77,7 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
   const details = [part.mediaType, part.size === undefined ? undefined : formatFileSize(i18n, part.size)].filter(Boolean).join(" · ");
   const preview = useFileImage(part, content);
   const { saving, save } = useSaveFile(downloadName, () => content.open(part.file));
+  const showSaving = useDelayedBusy(saving);
   const failure = preview?.failed ? i18n.text(messages.toolScriptFileUnavailable) : null;
   const canPreview = !!preview?.url;
   return <>
@@ -105,8 +107,8 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
       </Tooltip>}
       <AttachmentActions>
         <TooltipHint content={i18n.text(messages.toolScriptFileSaveAs)}>
-          <AttachmentAction aria-label={i18n.text(messages.toolScriptFileSaveAs)} disabled={saving} aria-busy={saving || undefined} onClick={() => void save()}>
-            {saving ? <Spinner /> : <Download />}
+          <AttachmentAction aria-label={i18n.text(messages.toolScriptFileSaveAs)} aria-busy={saving || undefined} onClick={() => { if (!saving) void save(); }}>
+            {showSaving ? <Spinner /> : <Download />}
           </AttachmentAction>
         </TooltipHint>
       </AttachmentActions>
@@ -119,10 +121,10 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
         </DialogHeader>
         <img src={preview.url} alt={label} className="max-h-[75vh] w-full object-contain" onError={preview.fail} />
         <div className="flex justify-end">
-          <Button variant="outline" disabled={saving} onClick={() => void save()}>
-            {saving ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+          <StatefulButton variant="outline" busy={saving} onClick={() => void save()}>
+            <Download data-icon="inline-start" />
             {i18n.text(messages.toolScriptFileSaveAs)}
-          </Button>
+          </StatefulButton>
         </div>
       </DialogContent>
     </Dialog>}

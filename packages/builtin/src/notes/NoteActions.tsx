@@ -3,7 +3,7 @@ import { useI18n, useRendererCalls, useRendererIsland, useRendererObject } from 
 import { Copy, FilePenLine } from "lucide-react";
 import { toast } from "sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { textMessages } from "../messages/text";
 import { ReadNoteText, SaveNoteText } from "./contract";
@@ -58,10 +58,10 @@ export function NoteActions({ data }: { data: { text: string | null } }) {
     }
   };
   return <>
-    <IconButton label={i18n.text(textMessages.editNote)}
-      disabled={data.text === null || opening} onClick={event => { void edit(event.currentTarget); }}>
-      {opening ? <Spinner /> : <FilePenLine />}
-    </IconButton>
+    <StatefulIconButton label={i18n.text(textMessages.editNote)}
+      busy={opening} disabled={data.text === null} onClick={event => { void edit(event.currentTarget); }}>
+      <FilePenLine />
+    </StatefulIconButton>
     <IconButton label={i18n.text(textMessages.copyNoteMarkdown)}
       disabled={data.text === null || copying} onClick={() => { void copy(); }}>
       <Copy />

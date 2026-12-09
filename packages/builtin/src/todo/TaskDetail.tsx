@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { PopoverDescription } from "@asterism-app/ui/ui/popover";
 import { Separator } from "@asterism-app/ui/ui/separator";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton, StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { todoMessages as messages } from "../messages/todo";
 import { DetailActionsMenu } from "../shared/detail-actions-menu";
@@ -128,19 +129,19 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
       onCopyAll={() => formatTodoMarkdown(todo)}
       onOpenInIsland={!isIsland ? () => { void navigation.open(resource, todoItemLocation(todo.id)); } : undefined}
     />
-    <IconButton label={i18n.text(messages.editContent)} disabled={!!opening}
-      onClick={event => { void edit(event.currentTarget); }}>{opening === "content" ? <Spinner /> : <Pencil />}</IconButton>
-    {todo.status === "done" && <IconButton label={i18n.text(messages.editCompletion)} disabled={!!opening}
-      onClick={event => { void openEditor(event.currentTarget, "completion"); }}>{opening === "completion" ? <Spinner /> : <NotebookPen />}</IconButton>}
+    <StatefulIconButton label={i18n.text(messages.editContent)} busy={opening === "content"} disabled={opening !== null && opening !== "content"}
+      onClick={event => { void edit(event.currentTarget); }}><Pencil /></StatefulIconButton>
+    {todo.status === "done" && <StatefulIconButton label={i18n.text(messages.editCompletion)} busy={opening === "completion"} disabled={opening !== null && opening !== "completion"}
+      onClick={event => { void openEditor(event.currentTarget, "completion"); }}><NotebookPen /></StatefulIconButton>}
     <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={confirming}
       onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>
       <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
       <TodoError error={removal.error} />
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={removal.pending} onClick={() => setConfirming(false)}>{i18n.text(commonMessages.cancel)}</Button>
-        <Button size="sm" variant="destructive" disabled={removal.pending} aria-busy={removal.pending} onClick={async () => {
+        <StatefulButton size="sm" variant="destructive" busy={removal.pending} onClick={async () => {
           if (await removal.run({ action: "delete", id: todo.id })) { setConfirming(false); back(); }
-        }}>{removal.pending && <Spinner />}{i18n.text(messages.deleteTask)}</Button>
+        }}>{i18n.text(messages.deleteTask)}</StatefulButton>
       </div>
     </ConfirmButton>
   </>;

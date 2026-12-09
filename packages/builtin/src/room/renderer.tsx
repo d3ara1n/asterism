@@ -14,6 +14,7 @@ import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Marker, MarkerContent } from "@asterism-app/ui/ui/marker";
 import { Message, MessageContent, MessageHeader } from "@asterism-app/ui/ui/message";
@@ -201,9 +202,9 @@ function RoomCard({ data }: { data: RoomCardData }) {
               placeholder={i18n.text(messages.topicPlaceholder)} autoFocus disabled={savingTopic}
               className="h-7 flex-1 text-xs"
               onKeyDown={event => { if (event.key === "Escape") { setEditingTopic(false); setTopicDraft(data.topic ?? ""); } }} />
-            <IconButton type="submit" size="icon-xs" label={i18n.text(messages.saveTopic)} disabled={savingTopic}>
-              {savingTopic ? <Spinner className="size-3" /> : <Check />}
-            </IconButton>
+            <StatefulIconButton type="submit" size="icon-xs" label={i18n.text(messages.saveTopic)} busy={savingTopic}>
+              <Check />
+            </StatefulIconButton>
             <IconButton type="button" size="icon-xs" label={i18n.text(messages.cancelTopic)} disabled={savingTopic}
               onClick={() => { setEditingTopic(false); setTopicDraft(data.topic ?? ""); }}>
               <X />
@@ -320,10 +321,10 @@ function RoomCard({ data }: { data: RoomCardData }) {
               event.preventDefault();
               void send();
             }} />
-          <IconButton type="submit" variant="default" size="icon" label={i18n.text(messages.send)}
-            aria-busy={sending || undefined} disabled={!text.trim() || sending}>
-            {sending ? <Spinner aria-hidden="true" /> : <Send />}
-          </IconButton>
+          <StatefulIconButton type="submit" variant="default" size="icon" label={i18n.text(messages.send)}
+            busy={sending} disabled={!text.trim()}>
+            <Send />
+          </StatefulIconButton>
         </div>
       </form>
     </div>

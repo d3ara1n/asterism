@@ -58,15 +58,20 @@ export function useConfigurationAction(feedback: "inline" | "toast") {
   const { execute } = useConfigurationContext();
   const action = useSettingsAction(errorMessages.unavailable,
     feedback === "toast" ? message => toast.error(getI18n().text(message)) : undefined);
+  const invoke = async (command: ConfigurationOperation): Promise<ConfigurationSuccess> => {
+    const result = await execute(command);
+    if (!result.ok) throw Object.assign(new Error(result.error.message), { display: errorDisplay(result.error) });
+    return result;
+  };
   const run = async (command: ConfigurationOperation): Promise<ConfigurationSuccess | null> => {
-    const receipt = await action.run(async () => {
-      const result = await execute(command);
-      if (!result.ok) throw Object.assign(new Error(result.error.message), { display: errorDisplay(result.error) });
-      return result;
-    });
+    const receipt = await action.run(() => invoke(command));
     return receipt?.value ?? null;
   };
-  return { ...action, run };
+  const commit = async (command: ConfigurationOperation): Promise<ConfigurationSuccess | null> => {
+    const receipt = await action.commit(() => invoke(command));
+    return receipt?.value ?? null;
+  };
+  return { ...action, run, commit };
 }
 
 /** Domain projections share the host transport without exposing unrelated configuration to their consumers. */

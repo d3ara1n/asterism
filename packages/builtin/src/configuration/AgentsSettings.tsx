@@ -13,7 +13,8 @@ import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { StatusBadge } from "@asterism-app/ui/ui/status";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem, SelectSeparator } from "@asterism-app/ui/ui/select";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { useRendererIsland as useIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
@@ -91,15 +92,16 @@ export function AgentsSettings() {
 
 function DefaultAgentSetting({ snapshot }: { snapshot: ConfigurationSnapshot }) {
   const i18n = useI18n();
-  const { run, busy } = useConfigurationAction("toast");
+  const { commit } = useConfigurationAction("toast");
+  const [defaultAgentId, setDefaultAgentId] = useOptimisticValue(snapshot.defaultAgentId, id => commit({ type: "agent.default", id }));
   const label = i18n.text(agentsMessages.defaultAgentLabel);
   const available = snapshot.agents.filter(agent => agent.enabled);
-  const unavailable = !available.some(agent => agent.id === snapshot.defaultAgentId);
+  const unavailable = !available.some(agent => agent.id === defaultAgentId);
   return <Section title={i18n.text(agentsMessages.defaultAgent)}><ItemGroup className="surface-group"><Row label={label} hint={i18n.text(agentsMessages.defaultAgentHint)}>
-    <Select value={snapshot.defaultAgentId} disabled={busy} onValueChange={id => { void run({ type: "agent.default", id }); }}>
+    <Select value={defaultAgentId} onValueChange={setDefaultAgentId}>
       <SelectTrigger aria-label={label} className="w-40" aria-invalid={unavailable || undefined}><SelectValue /></SelectTrigger>
       <SelectContent><SelectGroup>
-        {unavailable && <SelectItem value={snapshot.defaultAgentId} disabled>{snapshot.defaultAgentId} · {i18n.text(agentsMessages.unavailableAgent)}</SelectItem>}
+        {unavailable && <SelectItem value={defaultAgentId} disabled>{defaultAgentId} · {i18n.text(agentsMessages.unavailableAgent)}</SelectItem>}
         {available.map(agent => <SelectItem key={agent.id} value={agent.id}>{agent.id}</SelectItem>)}
       </SelectGroup></SelectContent>
     </Select>
@@ -110,10 +112,10 @@ function AgentRow({ agent, snapshot, selected, onOpen }: {
   agent: AgentConfiguration; snapshot: ConfigurationSnapshot; selected: boolean; onOpen: (origin: HTMLElement) => void;
 }) {
   const i18n = useI18n();
-  const { run, busy } = useConfigurationAction("toast");
+  const { commit } = useConfigurationAction("toast");
   const setEnabled = (enabled: boolean) => {
     const stored = snapshot.overrides.agents[agent.id] ?? {};
-    void run({ type: "agent.save", id: agent.id, value: { ...normalize({ ...stored, enabled }, baseOf(snapshot, agent)), id: agent.id } });
+    return commit({ type: "agent.save", id: agent.id, value: { ...normalize({ ...stored, enabled }, baseOf(snapshot, agent)), id: agent.id } });
   };
   const role = agent.modelRole === null ? null : snapshot.roles.find(item => item.id === agent.modelRole);
   return <ListRow selected={selected} inactive={!agent.enabled} onOpen={onOpen}
@@ -125,7 +127,7 @@ function AgentRow({ agent, snapshot, selected, onOpen }: {
     trailing={agent.modelRole !== null && !role
       ? <StatusBadge tone="error">{i18n.formatMessage(agentsMessages.unavailableRole)}</StatusBadge>
       : <Badge variant="secondary">{role ? role.id : i18n.formatMessage(agentsMessages.noRole)}</Badge>}
-    actions={<Switch aria-label={i18n.formatMessage(agentsMessages.enableAgent, { agent_name: agent.id })} checked={agent.enabled} disabled={busy} onCheckedChange={setEnabled} />} />;
+    actions={<OptimisticSwitch aria-label={i18n.formatMessage(agentsMessages.enableAgent, { agent_name: agent.id })} checked={agent.enabled} onCommit={setEnabled} />} />;
 }
 
 /* ---------- Shared editor components ---------- */

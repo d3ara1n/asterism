@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n, useRendererResourceNavigation, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
+import { useDelayedBusy } from "./async-control";
 import { failureDisplay } from "./error-display";
 import { commonMessages } from "./messages/common";
-import { IconButton } from "./ui/icon-button";
+import { StatefulIconButton } from "./ui/stateful-button";
 import { Spinner } from "./ui/spinner";
 
 /** Resolve capabilities when the surface opens; actions resolve their actual targets when clicked. */
@@ -39,10 +40,11 @@ export function useResourceLocationActions(resource: Pick<ResourceRef, "sessionI
 export function ResourceLocationActions({ resource, location }: { resource: ResourceRef; location: string }) {
   const i18n = useI18n();
   const { actions, loading, error, pending, run } = useResourceLocationActions(resource, location);
-  if (loading) return <Spinner aria-label={i18n.text(commonMessages.loading)} />;
+  const showLoading = useDelayedBusy(loading);
+  if (loading) return showLoading ? <Spinner aria-label={i18n.text(commonMessages.loading)} /> : null;
   if (error) return <span className="type-caption text-destructive" role="alert">{i18n.text(error)}</span>;
-  return <>{actions.filter(action => action.id !== "open").map(action => <IconButton key={action.id} label={i18n.text(action.label)}
-    disabled={pending !== null} aria-busy={pending === action.id} onClick={() => void run(action)}>
-    {pending === action.id ? <Spinner /> : action.icon}
-  </IconButton>)}</>;
+  return <>{actions.filter(action => action.id !== "open").map(action => <StatefulIconButton key={action.id} label={i18n.text(action.label)}
+    busy={pending === action.id} onClick={() => void run(action)}>
+    {action.icon}
+  </StatefulIconButton>)}</>;
 }

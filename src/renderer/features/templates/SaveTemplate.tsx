@@ -9,6 +9,7 @@ import { useI18n } from "../../shared/i18n";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { formsMessages } from "@asterism-app/ui/messages/forms";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
@@ -164,11 +165,10 @@ export function SaveTemplate({ sessionId, title, folderId, templates, disabled, 
           </Alert>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
-            <Button type="submit" disabled={saving || cannotSave}>
-              {saving && <Spinner />}{i18n.text(replacing
-                ? saving ? templateMessages.replacing : templateMessages.replace
-                : saving ? formsMessages.saving : formsMessages.save)}
-            </Button>
+            <StatefulButton type="submit" busy={saving} disabled={cannotSave}
+              busyLabel={i18n.text(replacing ? templateMessages.replacing : formsMessages.saving)}>
+              {i18n.text(replacing ? templateMessages.replace : formsMessages.save)}
+            </StatefulButton>
           </DialogFooter>
         </FieldGroup>
       </form>

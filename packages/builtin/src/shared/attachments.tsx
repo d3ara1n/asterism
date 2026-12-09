@@ -1,7 +1,8 @@
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { StatefulButton, StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
@@ -10,7 +11,6 @@ import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/co
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon, ImageOff } from "lucide-react";
 import { Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@asterism-app/ui/ui/dialog";
-import { Button } from "@asterism-app/ui/ui/button";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
 import { PdfPreviewDialog } from "./pdf-preview-dialog";
@@ -108,9 +108,9 @@ function PreviewDialog({ open, onOpenChange, name, details, url, onError, saving
     <DialogContent className="max-w-[min(90vw,80rem)] sm:max-w-[min(90vw,80rem)]">
       <DialogHeader><DialogTitle className="break-all">{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
       <img src={url} alt={name} className="max-h-[75vh] w-full object-contain" onError={onError} />
-      <div className="flex justify-end"><Button variant="outline" disabled={saving} onClick={save}>
-        {saving ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}{i18n.text(messages.saveAs)}
-      </Button></div>
+      <div className="flex justify-end"><StatefulButton variant="outline" busy={saving} onClick={save}>
+        <Download data-icon="inline-start" />{i18n.text(messages.saveAs)}
+      </StatefulButton></div>
     </DialogContent>
   </Dialog>;
 }
@@ -135,6 +135,7 @@ export function FilePreview({ part, content }: { part: InputFile; content: Conte
   const name = inputFileName(part), details = fileDetails(i18n, part);
   const openFile = useOpener(part, content);
   const { saving, save } = useSave(name, openFile);
+  const showSaving = useDelayedBusy(saving);
   const failure = preview?.failed ? i18n.text(messages.unavailable) : null;
   const pdf = !preview && previewsAsPdf(part);
   const canPreview = !!preview?.url || pdf;
@@ -151,7 +152,7 @@ export function FilePreview({ part, content }: { part: InputFile; content: Conte
       {canPreview && <FilePreviewTrigger name={name} details={failure ?? details}
         label={i18n.text(pdf ? messages.pdfPreview : messages.preview)} onOpen={() => setOpen(true)} />}
       <AttachmentActions><TooltipHint content={i18n.text(messages.saveAs)}><AttachmentAction aria-label={i18n.text(messages.saveAs)}
-        disabled={saving} aria-busy={saving || undefined} onClick={() => void save()}>{saving ? <Spinner /> : <Download />}</AttachmentAction></TooltipHint></AttachmentActions>
+        aria-busy={saving || undefined} onClick={() => { if (!saving) void save(); }}>{showSaving ? <Spinner /> : <Download />}</AttachmentAction></TooltipHint></AttachmentActions>
     </Attachment>
     {preview?.url && <PreviewDialog open={open} onOpenChange={setOpen} name={name} details={details} url={preview.url} onError={preview.fail}
       saving={saving} save={() => void save()} />}
@@ -194,12 +195,12 @@ function ImageTile({ part, content, single }: { part: InputFile; content: Conten
         : preview.failed ? <ImageOff className="size-5" aria-label={i18n.text(messages.unavailable)} />
         : <span className="size-full animate-pulse bg-foreground/5" aria-hidden="true" />}
     </button></TooltipHint>
-    <IconButton type="button" variant="secondary" size="icon-xs" label={`${i18n.text(messages.saveAs)}: ${name}`} tooltip={i18n.text(messages.saveAs)}
-      disabled={saving} aria-busy={saving || undefined} onClick={() => void save()}
+    <StatefulIconButton type="button" variant="secondary" size="icon-xs" label={`${i18n.text(messages.saveAs)}: ${name}`} tooltip={i18n.text(messages.saveAs)}
+      busy={saving} onClick={() => void save()}
       className={cn("absolute top-1 right-1 bg-background/85 shadow-sm backdrop-blur-sm transition-opacity hover:bg-background focus-visible:opacity-100",
         saving ? "opacity-100" : "opacity-0 group-hover/tile:opacity-100")}>
-      {saving ? <Spinner /> : <Download />}
-    </IconButton>
+      <Download />
+    </StatefulIconButton>
     {shown && <PreviewDialog open={open} onOpenChange={setOpen} name={name} details={details} url={preview.url!} onError={preview.fail}
       saving={saving} save={() => void save()} />}
   </div>;
@@ -211,6 +212,7 @@ function FileRow({ part, content }: { part: InputFile; content: ContentReader })
   const name = inputFileName(part), details = fileDetails(i18n, part), pdf = previewsAsPdf(part);
   const openFile = useOpener(part, content);
   const { saving, save } = useSave(name, openFile);
+  const showSaving = useDelayedBusy(saving);
   return <>
     <Attachment size="sm" className="w-52 min-w-0 max-w-full">
       <AttachmentMedia variant="icon"><FileTypeIcon mediaType={part.mediaType} /></AttachmentMedia>
@@ -221,7 +223,7 @@ function FileRow({ part, content }: { part: InputFile; content: ContentReader })
       {pdf && <FilePreviewTrigger name={name} details={details}
         label={`${i18n.text(messages.pdfPreview)}: ${name}`} onOpen={() => setOpen(true)} />}
       <AttachmentActions><TooltipHint content={i18n.text(messages.saveAs)}><AttachmentAction aria-label={`${i18n.text(messages.saveAs)}: ${name}`}
-        disabled={saving} aria-busy={saving || undefined} onClick={() => void save()}>{saving ? <Spinner /> : <Download />}</AttachmentAction></TooltipHint></AttachmentActions>
+        aria-busy={saving || undefined} onClick={() => { if (!saving) void save(); }}>{showSaving ? <Spinner /> : <Download />}</AttachmentAction></TooltipHint></AttachmentActions>
     </Attachment>
     {pdf && open && <PdfPreviewDialog key={partKey(part, 0)} onOpenChange={setOpen} name={name} details={details} openFile={openFile}
       saving={saving} save={() => void save()} />}

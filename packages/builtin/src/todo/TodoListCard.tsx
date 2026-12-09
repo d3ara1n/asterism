@@ -8,6 +8,7 @@ import { CardHeader, useI18n, useRendererObject } from "@asterism-app/sdk/render
 import { toast } from "sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { ItemGroup } from "@asterism-app/ui/ui/item";
@@ -26,12 +27,13 @@ import { useTodoPages, type TodoFilterKey } from "./use-todo-pages";
 function QuickAction({ todo }: { todo: TodoSummary }) {
   const i18n = useI18n();
   const { run, pending } = useTodoMutation(error => { toast.error(i18n.text(error)); });
+  const showPending = useDelayedBusy(pending);
   const [label, Icon, input] = todo.status === "pending" ? [messages.claim, UserRoundCheck, { action: "claim", id: todo.id } as const]
     : todo.status === "in_progress" ? [messages.complete, Check, { action: "complete", id: todo.id } as const]
       : [messages.reopen, Undo2, { action: "reopen", id: todo.id } as const];
-  return <TooltipHint content={i18n.text(label)}><ListRowAction aria-label={i18n.text(label)} disabled={pending} aria-busy={pending}
-    onClick={() => { void run(input); }}>
-    {pending ? <Spinner /> : <Icon />}
+  return <TooltipHint content={i18n.text(label)}><ListRowAction aria-label={i18n.text(label)} aria-busy={pending || undefined}
+    onClick={() => { if (!pending) void run(input); }}>
+    {showPending ? <Spinner /> : <Icon />}
   </ListRowAction></TooltipHint>;
 }
 

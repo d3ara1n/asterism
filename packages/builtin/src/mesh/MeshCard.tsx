@@ -12,9 +12,10 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { ItemGroup } from "@asterism-app/ui/ui/item";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
 import { ConfigureMeshConnection, CreateMeshChannel, DeleteMeshChannel, RenameMeshChannel, SelectMeshChannel, type MeshCardData } from "./contract";
 import { meshMessages as messages } from "../messages/mesh";
@@ -70,7 +71,7 @@ function ChannelNameForm({ initial, submitLabel, pending, error, onSubmit, onCan
     <ChannelError error={error} />
     <div className="flex justify-end gap-2">
       <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={onCancel}>{i18n.text(commonMessages.cancel)}</Button>
-      <Button type="submit" size="sm" disabled={pending || unchanged} aria-busy={pending}>{pending && <Spinner />}{submitLabel}</Button>
+      <StatefulButton type="submit" size="sm" busy={pending} disabled={unchanged}>{submitLabel}</StatefulButton>
     </div>
   </form>;
 }
@@ -104,8 +105,8 @@ function ConnectionSettings({ allowed }: { allowed: boolean }) {
       </PopoverHeader>
       <Field orientation="horizontal">
         <FieldLabel htmlFor={id}>{i18n.text(messages.allowAgentSwitch)}</FieldLabel>
-        <Switch id={id} size="sm" aria-describedby={`${id}-description`} checked={allowed} disabled={!action.ready || action.pending}
-          onCheckedChange={allowAgentSwitch => void action.run(() => action.object.invoke(ConfigureMeshConnection, { allowAgentSwitch }))} />
+        <OptimisticSwitch id={id} size="sm" aria-describedby={`${id}-description`} checked={allowed} disabled={!action.ready}
+          onCommit={allowAgentSwitch => action.run(() => action.object.invoke(ConfigureMeshConnection, { allowAgentSwitch }))} />
       </Field>
       <ChannelError error={action.error} />
     </PopoverContent>
@@ -176,9 +177,9 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
           <ChannelError error={edit.error} />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" disabled={edit.pending} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
-            <Button size="sm" variant="destructive" disabled={edit.pending} aria-busy={edit.pending} onClick={async () => {
+            <StatefulButton size="sm" variant="destructive" busy={edit.pending} onClick={async () => {
               if (await edit.run(() => edit.object.invoke(DeleteMeshChannel, { channelId: channel.id }))) setOpen(false);
-            }}>{edit.pending && <Spinner />}{i18n.text(messages.delete)}</Button>
+            }}>{i18n.text(messages.delete)}</StatefulButton>
           </div>
         </>}
     </PopoverContent>

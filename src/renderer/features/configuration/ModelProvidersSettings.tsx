@@ -18,6 +18,7 @@ import { FieldGroup, Field, FieldContent, FieldLabel, FieldDescription, FieldSet
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { Separator } from "@asterism-app/ui/ui/separator";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Switch } from "@asterism-app/ui/ui/switch";
 import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
@@ -72,12 +73,12 @@ const discoveryIslandKey = (providerId: string) => `model-discovery:item:${provi
 
 function useQuickActions() {
   const { snapshot } = useSettingsConfiguration();
-  const { run, busy } = useConfigurationAction("toast");
+  const { run, commit, busy } = useConfigurationAction("toast");
   return {
     busy,
-    setProviderEnabled: (provider: ModelProvider, enabled: boolean) => run({ type: "languageModelProvider.save", id: provider.id,
+    setProviderEnabled: (provider: ModelProvider, enabled: boolean) => commit({ type: "languageModelProvider.save", id: provider.id,
       value: { ...providerValue(provider), enabled } }),
-    setModelEnabled: (model: ProviderModel, enabled: boolean) => run({ type: "languageModel.save", id: modelReference(model), value: { ...modelValue(model), enabled } }),
+    setModelEnabled: (model: ProviderModel, enabled: boolean) => commit({ type: "languageModel.save", id: modelReference(model), value: { ...modelValue(model), enabled } }),
     test: (model: ProviderModel) => {
       const running = snapshot && latestTest(snapshot, modelReference(model));
       return running?.state === "running" ? run({ type: "languageModel.test.cancel", id: running.id }) : run({ type: "languageModel.test.start", model: modelReference(model) });
@@ -127,8 +128,8 @@ function ProviderRow({ provider, snapshot, selected, onOpen }: {
     description={<>{canEditModelProviderField(provider, "protocol") && <>{protocolLabel(provider.protocol)} · </>}{i18n.formatMessage(providersMessages.modelCount, { count: models.length, enabled })}</>}
     actions={<>
       {provider.enabled && provider.usage && <ProviderUsageButton key={provider.usage} providerId={provider.id} />}
-      <Switch aria-label={i18n.formatMessage(providersMessages.enableProvider, { provider_name: provider.name })} checked={provider.enabled} disabled={quick.busy}
-        onCheckedChange={next => void quick.setProviderEnabled(provider, next)} />
+      <OptimisticSwitch aria-label={i18n.formatMessage(providersMessages.enableProvider, { provider_name: provider.name })} checked={provider.enabled}
+        onCommit={next => quick.setProviderEnabled(provider, next)} />
     </>} />;
 }
 
@@ -311,7 +312,7 @@ function ModelRow({ model, provider, selected, onOpen }: { model: ProviderModel;
     actions={<>
       <Button size="sm" variant="ghost" disabled={busy || (!running && (!model.enabled || !provider.enabled))} onClick={() => void quick.test(model)}>
         {running ? i18n.formatMessage(providersMessages.cancelTestRequest) : i18n.formatMessage(providersMessages.test)}</Button>
-      <Switch aria-label={i18n.formatMessage(providersMessages.enableModel, { model_name: model.name })} checked={model.enabled} disabled={busy} onCheckedChange={next => void quick.setModelEnabled(model, next)} />
+      <OptimisticSwitch aria-label={i18n.formatMessage(providersMessages.enableModel, { model_name: model.name })} checked={model.enabled} onCommit={next => quick.setModelEnabled(model, next)} />
     </>} />;
 }
 

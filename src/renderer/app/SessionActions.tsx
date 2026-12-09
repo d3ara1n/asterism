@@ -12,7 +12,7 @@ import { appMessages } from "../messages/app";
 import { useI18n } from "../shared/i18n";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { ListRowAction } from "@asterism-app/ui/ui/list-row";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useFolders } from "../features/folders/context";
 import { FolderDialog } from "../features/folders/FolderDialog";
 import { MoveToFolderMenu } from "../features/folders/menus";
@@ -108,9 +108,11 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
         <DisposalWarningsNotice state={warnings} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={archiving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={disabled || archiving || warnings.status === "loading"} aria-busy={archiving}
-            onClick={event => { event.preventDefault(); void archive(); }}>
-            {archiving && <Spinner />}{i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : appMessages.archiveConfirm)}
+          <AlertDialogAction asChild>
+            <StatefulButton variant="destructive" busy={archiving} disabled={disabled || warnings.status === "loading"}
+              onClick={event => { event.preventDefault(); void archive(); }}>
+              {i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : appMessages.archiveConfirm)}
+            </StatefulButton>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -17,14 +17,24 @@ export function useSettingsConfiguration() {
     ? { ...models, ...resolveParadigmConfiguration(config.value.paradigm) } : null, [config.ready, config.value.paradigm, models]);
   return { snapshot, readError: config.error ?? catalogs.error, load: config.refresh };
 }
-/** Each editor owns pending and feedback; the backend applies edits to the latest configuration. */
+/** Each editor owns pending and feedback; the backend applies edits to the latest configuration and refreshes the snapshot before settling. */
 export function useConfigurationAction(feedback: "inline" | "toast") {
-  const calls = useRendererCalls(), i18n = useI18n();
+  const calls = useRendererCalls(), config = useRendererConfiguration(BuiltinSettings), i18n = useI18n();
   const action = useSettingsAction(settingsMessages.saveFailed,
     feedback === "toast" ? message => toast.error(i18n.text(message)) : undefined);
+  const execute = async (command: ConfigurationOperation) => {
+    const result = await calls.invoke(UpdateParadigmConfiguration, command, {});
+    // Keep the operation pending until the updated configuration snapshot is visible to this view.
+    await config.refresh().catch(() => {});
+    return result;
+  };
   const run = async (command: ConfigurationOperation) => {
-    const receipt = await action.run(() => calls.invoke(UpdateParadigmConfiguration, command, {}));
+    const receipt = await action.run(() => execute(command));
     return receipt ? { ok: true as const, ...receipt.value } : null;
   };
-  return { ...action, run };
+  const commit = async (command: ConfigurationOperation) => {
+    const receipt = await action.commit(() => execute(command));
+    return receipt ? { ok: true as const, ...receipt.value } : null;
+  };
+  return { ...action, run, commit };
 }

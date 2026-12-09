@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
+import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { Switch } from "@asterism-app/ui/ui/switch";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import type { LanguageState } from "../../../shared/language";
@@ -21,7 +22,7 @@ function useLanguagePreference() {
   const [state, setState] = useState<LanguageState | null>(null);
   const [readError, setReadError] = useState<UiText | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { run, busy, error } = useSettingsAction(settingsMessages.languageSaveFailed);
+  const { commit, error } = useSettingsAction(settingsMessages.languageSaveFailed);
   useEffect(() => {
     let active = true;
     const accept = (value: LanguageState) => { if (active) { setState(value); setReadError(null); } };
@@ -30,8 +31,8 @@ function useLanguagePreference() {
     return () => { active = false; stop(); };
   }, [attempt]);
   return {
-    state, readError, busy, error,
-    set: (preference: string) => void run(async () => { setState(await host.language.set(preference)); setReadError(null); }),
+    state, readError, error,
+    set: (preference: string) => commit(async () => { setState(await host.language.set(preference)); setReadError(null); }),
     retry: () => { setReadError(null); setAttempt(value => value + 1); },
   };
 }
@@ -41,7 +42,7 @@ function useNotificationPreference() {
   const [state, setState] = useState<NotificationState | null>(null);
   const [readError, setReadError] = useState<UiText | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { run, busy, error } = useSettingsAction(settingsMessages.notificationsSaveFailed);
+  const { commit, error } = useSettingsAction(settingsMessages.notificationsSaveFailed);
   useEffect(() => {
     if (!hostCapabilities.notifications) return;
     let active = true;
@@ -51,8 +52,8 @@ function useNotificationPreference() {
     return () => { active = false; stop(); };
   }, [attempt]);
   return {
-    state, readError, busy, error,
-    set: (mode: NotificationMode) => void run(async () => { setState(await host.notifications.set({ mode })); setReadError(null); }),
+    state, readError, error,
+    set: (mode: NotificationMode) => commit(async () => { setState(await host.notifications.set({ mode })); setReadError(null); }),
     retry: () => { setReadError(null); setAttempt(value => value + 1); },
   };
 }
@@ -63,7 +64,7 @@ export function InterfaceSettings() {
   const language = useLanguagePreference();
   const notifications = useNotificationPreference();
   const { snapshot, readError, load } = useSettingsConfiguration();
-  const { run, busy, error } = useConfigurationAction("inline");
+  const { commit, error } = useConfigurationAction("inline");
   const { sessionEntries } = usePluginSettingsRegistry();
   const selected = snapshot ? resolveSessionEntry(sessionEntries, snapshot.sessionEntry) : null;
   const entry = selected ? sessionEntryKey(selected) : snapshot?.sessionEntry
@@ -72,6 +73,12 @@ export function InterfaceSettings() {
   const notificationsLoaded = !hostCapabilities.notifications || !!notifications.state;
   const notificationsMode = notifications.state?.preference.mode ?? "all";
   const notificationsUnsupported = notifications.state !== null && !notifications.state.supported;
+  const [optimisticLanguage, setLanguage] = useOptimisticValue(preference ?? "system", language.set);
+  const [optimisticEntry, setEntry] = useOptimisticValue(entry, async key => {
+    const next = sessionEntries.find(item => sessionEntryKey(item) === key);
+    if (next) await commit({ type: "sessionEntry.set", value: { pluginId: next.pluginId, entryId: next.id } });
+  });
+  const [optimisticNotifications, setNotifications] = useOptimisticValue<NotificationMode>(notificationsMode, notifications.set);
   return <Section title={i18n.text(settingsMessages.interfaceTitle)}>
     <ReadStatus loaded={!!language.state && notificationsLoaded && !!snapshot} error={language.readError ?? notifications.readError ?? readError} onRetry={() => {
       if (language.readError) language.retry();
@@ -80,7 +87,7 @@ export function InterfaceSettings() {
     }} />
     <ItemGroup className="surface-group">
       <Row label={i18n.text(settingsMessages.languageLabel)} hint={i18n.text(settingsMessages.languageSummary)}>
-        <Select value={preference ?? "system"} disabled={!language.state || language.busy} onValueChange={language.set}>
+        <Select value={optimisticLanguage} disabled={!language.state} onValueChange={setLanguage}>
           <SelectTrigger className="w-40" aria-label={i18n.text(settingsMessages.languageLabel)}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="system">{i18n.text(settingsMessages.languageSystem)}</SelectItem>
@@ -91,10 +98,7 @@ export function InterfaceSettings() {
       </Row>
       <ItemSeparator />
       <Row label={i18n.text(homeMessages.entryTitle)} hint={i18n.text(homeMessages.entrySummary)}>
-        <Select value={entry} disabled={!snapshot || busy || !sessionEntries.length} onValueChange={key => {
-          const next = sessionEntries.find(item => sessionEntryKey(item) === key);
-          if (next) void run({ type: "sessionEntry.set", value: { pluginId: next.pluginId, entryId: next.id } });
-        }}>
+        <Select value={optimisticEntry} disabled={!snapshot || !sessionEntries.length} onValueChange={setEntry}>
           <SelectTrigger className="w-52" aria-label={i18n.text(homeMessages.entryTitle)}><SelectValue placeholder={i18n.text(homeMessages.chooseEntry)} /></SelectTrigger>
           <SelectContent><SelectGroup>
             {entry && !selected && <SelectItem value={entry} disabled>{i18n.text(homeMessages.entryUnavailable)}</SelectItem>}
@@ -104,15 +108,15 @@ export function InterfaceSettings() {
       </Row>
       <ItemSeparator />
       <Row label={i18n.text(settingsMessages.showUsage)}>
-        <Switch checked={snapshot?.showUsage ?? false} disabled={!snapshot || busy} aria-label={i18n.text(settingsMessages.showUsage)}
-          onCheckedChange={value => { void run({ type: "showUsage.set", value }); }} />
+        <OptimisticSwitch checked={snapshot?.showUsage ?? false} disabled={!snapshot} aria-label={i18n.text(settingsMessages.showUsage)}
+          onCommit={value => commit({ type: "showUsage.set", value })} />
       </Row>
       {hostCapabilities.notifications && <>
         <ItemSeparator />
         <Row label={i18n.text(settingsMessages.notificationsLabel)}
           hint={i18n.text(notificationsUnsupported ? settingsMessages.notificationsUnsupported : settingsMessages.notificationsSummary)}>
-          <Select value={notificationsMode} disabled={!notifications.state || notificationsUnsupported || notifications.busy}
-            onValueChange={value => notifications.set(value as NotificationMode)}>
+          <Select value={optimisticNotifications} disabled={!notifications.state || notificationsUnsupported}
+            onValueChange={value => setNotifications(value as NotificationMode)}>
             <SelectTrigger className="w-48" aria-label={i18n.text(settingsMessages.notificationsLabel)}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{i18n.text(settingsMessages.notificationsAll)}</SelectItem>

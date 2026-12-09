@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, CircleArrowUp, ExternalLink, type LucideIcon } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Progress } from "@asterism-app/ui/ui/progress";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { cn } from "@asterism-app/ui/utils";
@@ -87,14 +87,14 @@ export function UpdateStatus() {
 export function UpdateAction() {
   const i18n = useI18n();
   const { state, failure, checking, installing, check, install } = useUpdates();
-  if (state?.status === "ready" || installing) return <Button size="sm" disabled={installing} aria-busy={installing} onClick={() => void install()}>
-    {installing && <Spinner data-icon="inline-start" />}
-    {i18n.text(installing ? messages.restarting : messages.install)}
-  </Button>;
-  return <Button size="sm" variant="outline" disabled={state?.enabled === false || checking}
+  if (state?.status === "ready" || installing) return <StatefulButton size="sm" busy={installing}
+    busyLabel={i18n.text(messages.restarting)} onClick={() => void install()}>
+    {i18n.text(messages.install)}
+  </StatefulButton>;
+  return <StatefulButton size="sm" variant="outline" busy={checking} disabled={state?.enabled === false}
     onClick={() => void check()}>
     {i18n.text(failure || state?.status === "error" ? commonMessages.retry : messages.check)}
-  </Button>;
+  </StatefulButton>;
 }
 
 /** View release notes for the target version on its GitHub Release page; the window-open handler delegates to the system browser. */

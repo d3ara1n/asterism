@@ -11,7 +11,8 @@ import { Separator } from "@asterism-app/ui/ui/separator";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 
-import { Switch } from "@asterism-app/ui/ui/switch";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
+import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { errorDisplay } from "../../../shared/error-display.ts";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { accessMessages } from "../../messages/access";
@@ -82,19 +83,18 @@ function AccessRow({ receiver, resource, object }: { receiver: WorkbenchObject; 
   const { state } = useSession(controller);
   const descriptor = useModuleViews().resource(object.kind);
   const linked = session.links.some(link => link.receiverId === receiver.id && link.resourceId === resource.id);
-  const [pending, setPending] = useState<{ desired: boolean } | null>(null);
+  const [pending, setPending] = useState(false);
+  const showPending = useDelayedBusy(pending);
   const [error, setError] = useState<UiText | null>(null);
   const [saved, setSaved] = useState<import("@asterism-app/sdk/contracts").UiText | null>(null);
-  const submitting = useRef(false);
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(), []);
   const change = async (desired: boolean) => {
-    if (submitting.current) return;
     const scope = operation.current = new AbortController();
-    submitting.current = true; setPending({ desired }); setError(null); setSaved(null);
+    setPending(true); setError(null); setSaved(null);
     const result = await controller.execute({ type: "link.set", sessionId: session.id, receiverId: receiver.id, resourceId: resource.id, linked: desired });
     if (scope.signal.aborted) return;
-    setPending(null); submitting.current = false;
+    setPending(false);
     if (result.ok) setSaved(accessMessages.accessSaved);
     else setError(errorDisplay(result.error));
   };
@@ -103,13 +103,13 @@ function AccessRow({ receiver, resource, object }: { receiver: WorkbenchObject; 
     <span className="pt-1 text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>
     <div className="min-w-0 flex-1"><label htmlFor={id} className="type-section block cursor-pointer truncate">{object.title}</label>
       <p className="type-caption mt-0.5">{i18n.text(descriptor.label)}</p>
-      <p className="mt-1" role={pending || saved ? "status" : undefined}>
-        <StatusText tone={pending ? "progress" : linked ? "success" : "neutral"} icon={pending ? undefined : linked ? Check : Link2}>
-          {pending ? i18n.formatMessage(commonMessages.statusBusy) : `${linked ? i18n.formatMessage(accessMessages.linked) : i18n.formatMessage(accessMessages.notLinked)}${saved ? ` · ${i18n.text(saved)}` : ""}`}
+      <p className="mt-1" role={showPending || saved ? "status" : undefined}>
+        <StatusText tone={showPending ? "progress" : linked ? "success" : "neutral"} icon={showPending ? undefined : linked ? Check : Link2}>
+          {showPending ? i18n.formatMessage(commonMessages.statusBusy) : `${linked ? i18n.formatMessage(accessMessages.linked) : i18n.formatMessage(accessMessages.notLinked)}${saved ? ` · ${i18n.text(saved)}` : ""}`}
         </StatusText>
       </p>
       {error && <p role="alert" className="mt-1"><StatusText tone="error">{i18n.text(error)}</StatusText></p>}
-    </div><Switch id={id} checked={pending?.desired ?? linked} disabled={!ready || !!pending || state.status !== "ready"}
-      aria-label={i18n.formatMessage(accessMessages.changeAccess, { receiver: receiver.title, resource: resource.title })} aria-busy={!!pending} onCheckedChange={desired => { void change(desired); }} />
+    </div><OptimisticSwitch id={id} checked={linked} disabled={!ready || state.status !== "ready"}
+      aria-label={i18n.formatMessage(accessMessages.changeAccess, { receiver: receiver.title, resource: resource.title })} aria-busy={pending || undefined} onCommit={change} />
   </div>;
 }

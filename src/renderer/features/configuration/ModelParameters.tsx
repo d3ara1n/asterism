@@ -11,9 +11,8 @@ import { modelCostMessages } from "../../messages/model-cost";
 import { useI18n } from "../../shared/i18n";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
-import { Button } from "@asterism-app/ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemTitle } from "@asterism-app/ui/ui/item";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useConfigurationAction } from "./state";
 
 const fieldLabels: Record<ModelParameterField, UiMessage> = {
@@ -74,11 +73,11 @@ export function useModelParameters(modelId: string, disabled: boolean, onFetched
   return {
     pending,
     hint: lookupId ? i18n.formatMessage(messages.lookupHint, { modelId: lookupId }) : undefined,
-    action: <TooltipHint content={i18n.text(messages.fetchTitle)}><Button type="button" size="sm" variant="outline" disabled={!lookupId || disabled || pending}
-      onClick={() => void fetchParameters()}>
-      {pending ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-      {i18n.text(pending ? messages.fetching : messages.fetch)}
-    </Button></TooltipHint>,
+    action: <TooltipHint content={i18n.text(messages.fetchTitle)}><StatefulButton type="button" size="sm" variant="outline" busy={pending} disabled={!lookupId || disabled}
+      busyLabel={i18n.text(messages.fetching)} onClick={() => void fetchParameters()}>
+      <Download data-icon="inline-start" />
+      {i18n.text(messages.fetch)}
+    </StatefulButton></TooltipHint>,
     feedback: error
       ? <Alert role="alert" variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>
       : report && <CatalogModelCard report={report} />,

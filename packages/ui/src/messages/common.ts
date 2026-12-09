@@ -143,6 +143,10 @@ export const commonMessages = pluginNamespace("asterism.host").messages("en", de
     id: "common.status.loading",
     defaultMessage: "Loading",
   },
+  saved: {
+    id: "common.status.saved",
+    defaultMessage: "Saved",
+  },
   commandPalette: {
     id: "common.commands.title",
     defaultMessage: "Command Palette",
