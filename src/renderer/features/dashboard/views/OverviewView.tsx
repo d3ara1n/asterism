@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { CircleAlert, Gauge, RotateCw, TrendingUp, Wallet } from "lucide-react";
+import { CircleAlert, Gauge, RotateCw, Timer, TrendingUp, Wallet } from "lucide-react";
 import { formatUsageAmount, usageItemLabel, useRendererSettings } from "@asterism-app/sdk/renderer";
-import { quotaRemaining, usageItemLevel, usageLevel } from "@asterism-app/sdk/contracts";
-import { usageLevelTones } from "@asterism-app/ui/usage-level";
+import { quotaRemaining, usageLevel } from "@asterism-app/sdk/contracts";
+import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
+import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Badge } from "@asterism-app/ui/ui/badge";
@@ -185,6 +186,7 @@ function BalancesPanel({ offset, now, revision }: { offset: number; now: number;
       {providers.map(provider => {
         const current = usage.states.get(provider.id);
         const perDay = daily.get(provider.id) ?? 0;
+        const clock = Math.max(now, current?.updatedAt ?? now);
         return <li key={provider.id} className="flex flex-col gap-2 px-4 py-3">
           <div className="flex items-center gap-2 text-sm">
             <SignalDot level={current ? usageLevel(current.items) : null} />
@@ -194,14 +196,22 @@ function BalancesPanel({ offset, now, revision }: { offset: number; now: number;
           {current?.items.map(item => {
             const usd = item.type === "balance" && (item.unit.type === "currency" ? item.unit.code.toUpperCase() === "USD" : item.unit.type === "symbol" && item.unit.symbol === "$");
             const runway = usd && perDay > 0 && item.type === "balance" && item.remaining > 0 ? Math.floor(item.remaining / perDay) : null;
+            const pace = item.type === "quota" ? quotaPace(item, clock, current.updatedAt) : null;
+            const hasReset = item.type === "quota" && item.window.resetAt !== null && item.window.resetAt > clock;
             return <div key={item.id} className="flex flex-col gap-1">
               <div className="flex items-baseline gap-2 text-sm">
                 <span className="type-caption min-w-0 flex-1 truncate">{usageItemLabel(i18n, item)}</span>
                 <span className="tabular-nums">{item.type === "balance" ? formatUsageAmount(i18n, item.remaining, item.unit, { compact: false }) : formatPercent(i18n, quotaRemaining(item), 0)}</span>
               </div>
-              {item.type === "quota" && <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-                <div className={cn("h-full rounded-full", usageLevelTones[usageItemLevel(item)].bar)} style={{ width: `${Math.round(quotaRemaining(item) * 100)}%` }} />
-              </div>}
+              {item.type === "quota" && <>
+                <QuotaBar item={item} pace={pace} className="my-0.5 h-1.5" aria-label={usageItemLabel(i18n, item)} />
+                {(pace || hasReset) && <div className="flex items-center gap-2 type-caption tabular-nums">
+                  <QuotaPaceText pace={pace} now={clock} className="min-w-0 truncate" />
+                  {hasReset && <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                    <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt!)}
+                  </span>}
+                </div>}
+              </>}
               {runway !== null && <span className="type-caption tabular-nums">{i18n.formatMessage(msg.runway, { days: Math.min(9_999, runway) })}</span>}
             </div>;
           })}

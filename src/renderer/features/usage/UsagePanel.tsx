@@ -6,6 +6,8 @@ import { formatUsageAmount, formatUsageQuantity, usageItemLabel } from "@asteris
 import { quotaRemaining, usageItemLevel, usageLevel, type ProviderUsageState, type UsageItem } from "@asterism-app/sdk/contracts";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
+import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
+import { quotaPace } from "@asterism-app/ui/quota-pace";
 import { usageLevelTones } from "@asterism-app/ui/usage-level";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
 import { cn } from "@asterism-app/ui/utils";
@@ -106,6 +108,7 @@ function ProviderLamp({ provider, state }: { provider: ModelProvider; state: Pro
 function ProviderMeter({ provider, state }: { provider: ModelProvider; state: ProviderUsageState | undefined }) {
   const i18n = useI18n();
   const now = useNow();
+  const clock = Math.max(now, state?.updatedAt ?? now);
   const note = stateNote(state);
   return <li className="min-w-0">
     <div className="flex h-5 items-center gap-2">
@@ -127,21 +130,26 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
     <div className="mt-1 flex flex-col gap-1.5 pl-5">
       {state?.items.map(item => {
         const level = usageItemLevel(item), tone = usageLevelTones[level];
+        const pace = item.type === "quota" ? quotaPace(item, clock, state.updatedAt) : null;
         return <div key={item.id} className="min-w-0">
           <div className="flex items-baseline gap-2 text-xs">
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{usageItemLabel(i18n, item)}</span>
             <span className={cn("shrink-0 tabular-nums", level === "available" ? "text-foreground" : tone.text)}>{itemValue(i18n, item)}</span>
           </div>
           {item.type === "quota" && <>
-            <div className={cn("mt-1 h-[3px] overflow-hidden rounded-full", tone.track)}>
-              <div className={cn("h-full rounded-full transition-[width] duration-500", tone.dot)} style={{ width: `${quotaRemaining(item) * 100}%` }} />
-            </div>
-            {/* One detail line under the bar: the quantity reads left, the reset countdown right. */}
-            {(item.value.type === "quantity" || item.window.resetAt !== null) && <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
-              <span className="min-w-0 flex-1 truncate">{item.value.type === "quantity"
-                && formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)}</span>
-              {item.window.resetAt !== null && <span className="flex shrink-0 items-center gap-0.5">
-                <Timer aria-hidden="true" className="size-3" />{resetCountdown(now, item.window.resetAt)}
+            <QuotaBar item={item} pace={pace} className="mt-1.5 mb-0.5 h-1.5" aria-hidden />
+            {item.value.type === "quantity" ? <>
+              <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
+                <span className="min-w-0 flex-1 truncate">{formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)}</span>
+                {item.window.resetAt !== null && <span className="flex shrink-0 items-center gap-0.5">
+                  <Timer aria-hidden="true" className="size-3" />{resetCountdown(clock, item.window.resetAt)}
+                </span>}
+              </div>
+              {pace && <QuotaPaceText pace={pace} now={clock} className="mt-0.5 block text-[0.6875rem]" />}
+            </> : (pace !== null || item.window.resetAt !== null) && <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
+              <QuotaPaceText pace={pace} now={clock} className="min-w-0 flex-1 truncate" />
+              {item.window.resetAt !== null && <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                <Timer aria-hidden="true" className="size-3" />{resetCountdown(clock, item.window.resetAt)}
               </span>}
             </div>}
           </>}

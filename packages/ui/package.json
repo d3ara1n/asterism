@@ -16,6 +16,8 @@
     "./use-lifetime": "./src/use-lifetime.ts",
     "./usage-level": "./src/usage-level.ts",
     "./usage-reading-status": "./src/usage-reading-status.tsx",
+    "./quota-pace": "./src/quota-pace.ts",
+    "./quota-meter": "./src/quota-meter.tsx",
     "./tooltip-hint": "./src/tooltip-hint.tsx",
     "./travelling-indicator": "./src/travelling-indicator.ts",
     "./tool-header": "./src/tool-header.tsx",

@@ -3,7 +3,8 @@ import { AlertCircle, CircleDashed, Coins } from "lucide-react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { formatUsageAmount, formatUsageQuantity, useI18n, usageItemLabel, useRendererCalls, useRendererEvents } from "@asterism-app/sdk/renderer";
 import { primaryQuota, quotaRemaining, ReadLanguageModelProviderUsage, LanguageModelProviderUsageChanged, usageItemLevel, usageLevel, type ProviderUsageState, type QuotaItem } from "@asterism-app/sdk/contracts";
-import { Progress } from "@asterism-app/ui/ui/progress";
+import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
+import { quotaPace } from "@asterism-app/ui/quota-pace";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
@@ -95,7 +96,8 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
   const empty = !quotas.length && !balances.length;
   const lead = primaryQuota(quotas);
   const leadShare = lead ? quotaRemaining(lead) : null;
-  const leadTone = lead ? tone(lead) : null;
+  const clock = state?.updatedAt != null ? Math.max(Date.now(), state.updatedAt) : Date.now();
+  const leadPace = lead && state ? quotaPace(lead, clock, state.updatedAt) : null;
   const others = quotas.filter(item => item !== lead);
   // The shell marks exhausted capacity; inner indicators retain their own remaining-share and query-error tones.
   const exhausted = usageLevel(state?.items ?? []) === "exhausted";
@@ -126,9 +128,8 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
                   : view === "empty" ? <span className="text-xs leading-none text-muted-foreground" aria-hidden="true">—</span>
                   : <>
                     {state?.state === "waiting" && <CircleDashed className="text-muted-foreground" />}
-                    {leadShare !== null && leadTone && <span className="flex items-center gap-1.5">
-                      <Progress className={cn("h-1.5 w-10", leadTone.track, leadTone.bar)}
-                        value={leadShare * 100} aria-hidden="true" />
+                    {lead && leadShare !== null && <span className="flex items-center gap-1.5">
+                      <QuotaBar item={lead} pace={leadPace} className="h-1.5 w-10" aria-hidden />
                       <span className="min-w-7 text-right text-[0.6875rem] leading-none text-muted-foreground tabular-nums">
                         {percent(leadShare)}</span>
                     </span>}
@@ -158,18 +159,22 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
       </button>
     </TooltipTrigger>
     <TooltipContent side="bottom" align="end" className="w-64 space-y-2.5 text-left">
-      {state?.items.map(item => <div key={item.id} className="space-y-1">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="truncate">{usageItemLabel(i18n, item)}</span>
-          <span className="shrink-0 tabular-nums">{item.type === "balance" ? formatUsageAmount(i18n, item.remaining, item.unit)
-            : item.value.type === "quantity" ? formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)
-              : percent(quotaRemaining(item))}</span>
-        </div>
-        {item.type === "quota" && <Progress className="h-1" value={quotaRemaining(item) * 100} aria-hidden="true" />}
-        {item.type === "quota" && item.window.resetAt !== null && <p className="text-muted-foreground tabular-nums">
-          {i18n.formatMessage(messages.usageResets, { time: i18n.formatDate(item.window.resetAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })}
-        </p>}
-      </div>)}
+      {state?.items.map(item => {
+        const pace = item.type === "quota" ? quotaPace(item, clock, state.updatedAt) : null;
+        return <div key={item.id} className="space-y-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="truncate">{usageItemLabel(i18n, item)}</span>
+            <span className="shrink-0 tabular-nums">{item.type === "balance" ? formatUsageAmount(i18n, item.remaining, item.unit)
+              : item.value.type === "quantity" ? formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)
+                : percent(quotaRemaining(item))}</span>
+          </div>
+          {item.type === "quota" && <QuotaBar item={item} pace={pace} className="my-0.5 h-1.5" aria-hidden />}
+          {pace && <p><QuotaPaceText pace={pace} now={clock} /></p>}
+          {item.type === "quota" && item.window.resetAt !== null && <p className="text-muted-foreground tabular-nums">
+            {i18n.formatMessage(messages.usageResets, { time: i18n.formatDate(item.window.resetAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })}
+          </p>}
+        </div>;
+      })}
       {state?.state === "waiting" && <p>{i18n.text(messages.usageWaiting)}</p>}
       {state?.state === "ready" && empty && <p>{i18n.text(messages.usageEmpty)}</p>}
       {state?.error && <p className="text-warning">{i18n.text(state.error === "configuration" ? messages.usageConfiguration

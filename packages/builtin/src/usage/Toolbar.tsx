@@ -4,7 +4,8 @@ import { primaryQuota, quotaRemaining, usageItemLevel, usageLevel, type UsageIte
 import { formatUsageAmount, formatUsageQuantity, useI18n, usageItemLabel } from "@asterism-app/sdk/renderer";
 import { useProviderUsage } from "./use-usage";
 import { AgentToolbarItem, useAgentModelSelection } from "@asterism-app/builtin-api/renderer";
-import { Progress } from "@asterism-app/ui/ui/progress";
+import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
+import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { usageLevelTones } from "@asterism-app/ui/usage-level";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
@@ -33,16 +34,12 @@ export function UsageToolbarItem() {
   const value = primary ? percentage(quotaRemaining(primary))
     : balances.length ? balances.map(item => formatUsageAmount(i18n, item.remaining, item.unit, { compact: true })).join(" | ") : "—";
   const level = usageLevel(state.items);
-  const countdown = (reset: number) => {
-    const minutes = Math.max(1, Math.ceil((reset - now) / 60_000));
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    return hours < 24 ? `${hours}h ${minutes % 60}m` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
-  };
+  const clock = Math.max(now, state.updatedAt ?? now);
+  const primaryPace = primary ? quotaPace(primary, clock, state.updatedAt) : null;
   const hasData = primary !== null || balances.length > 0;
   return <AgentToolbarItem><MetricCard label={i18n.text(title)} value={value}
     icon={<>
-      {primary ? <Progress className={cn("h-1.5 w-14", usageLevelTones[usageItemLevel(primary)].track, usageLevelTones[usageItemLevel(primary)].bar)} value={quotaRemaining(primary) * 100}
+      {primary ? <QuotaBar item={primary} pace={primaryPace} className="h-1.5 w-14"
         aria-label={usageItemLabel(i18n, primary)} aria-valuetext={i18n.formatMessage(messages.remaining, { value })} />
         : balances.length ? <Coins />
         : state.state === "loading" ? <Spinner />
@@ -52,22 +49,26 @@ export function UsageToolbarItem() {
         : state.error && hasData && <AlertCircle className="size-3.5 text-warning" />}
     </>}>
     <h4 className="type-label">{i18n.text(title)}</h4>
-    {state.items.map(item => <div key={item.id} className="space-y-1">
-      <div className="flex items-baseline justify-between gap-4">
-        <span>{usageItemLabel(i18n, item)}</span><span className={cn("tabular-nums", usageItemLevel(item) !== "available" && usageLevelTones[usageItemLevel(item)].text)}>
-          {i18n.formatMessage(messages.remaining, { value: amount(item) })}</span>
-      </div>
-      {item.type === "quota" && <>
-        <Progress className={cn("h-1", usageLevelTones[usageItemLevel(item)].track, usageLevelTones[usageItemLevel(item)].bar)} value={quotaRemaining(item) * 100} aria-label={usageItemLabel(i18n, item)} />
-        {item.value.type === "quantity" && <p className="type-caption tabular-nums">
-          {formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)}
-        </p>}
-        <p className="type-caption tabular-nums">{item.window.resetAt === null ? i18n.text(messages.resetUnknown)
-          : item.window.resetAt <= now ? i18n.text(messages.resetPending)
-          : i18n.formatMessage(messages.resets, { duration: countdown(item.window.resetAt) })}</p>
-        {item.window.resetAt !== null && <p className="type-caption">{i18n.formatDate(item.window.resetAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
-      </>}
-    </div>)}
+    {state.items.map(item => {
+      const pace = item.type === "quota" ? quotaPace(item, clock, state.updatedAt) : null;
+      return <div key={item.id} className="space-y-1">
+        <div className="flex items-baseline justify-between gap-4">
+          <span>{usageItemLabel(i18n, item)}</span><span className={cn("tabular-nums", usageItemLevel(item) !== "available" && usageLevelTones[usageItemLevel(item)].text)}>
+            {i18n.formatMessage(messages.remaining, { value: amount(item) })}</span>
+        </div>
+        {item.type === "quota" && <>
+          <QuotaBar item={item} pace={pace} className="my-0.5 h-1.5" aria-label={usageItemLabel(i18n, item)} />
+          {pace && <p className="type-caption"><QuotaPaceText pace={pace} now={clock} /></p>}
+          {item.value.type === "quantity" && <p className="type-caption tabular-nums">
+            {formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)}
+          </p>}
+          <p className="type-caption tabular-nums">{item.window.resetAt === null ? i18n.text(messages.resetUnknown)
+            : item.window.resetAt <= clock ? i18n.text(messages.resetPending)
+            : i18n.formatMessage(messages.resets, { duration: formatQuotaCountdown(clock, item.window.resetAt) })}</p>
+          {item.window.resetAt !== null && <p className="type-caption">{i18n.formatDate(item.window.resetAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
+        </>}
+      </div>;
+    })}
     {state.items.length === 0 && !state.error && <p className="type-caption">{i18n.text(state.state === "loading" ? messages.loading
       : state.state === "waiting" ? messages.waiting : messages.empty)}</p>}
     {state.model && <p className="type-caption">{i18n.formatMessage(messages.reportedModel, { model: state.model })}</p>}
