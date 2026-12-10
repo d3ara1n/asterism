@@ -70,7 +70,7 @@ Cover a contract once at its owning boundary. Repeated downstream tests should r
 
 Internal wording, file organization, naming, decomposition, and implementation parameters are autonomous. Product positioning, interaction paradigms, domain semantics, provider/message/tool protocols, storage formats, dependencies, resource visibility, and external behavior require user decisions. Describe approved design principles in independently readable engineering documents; retain decision rationale as a reference record when useful.
 
-Explain implementation scope and tradeoffs before proceeding; confirmed scope authorizes its routine details. Show the diff or a summary and obtain explicit permission before committing. Commit permission does not include push, release, or other remote writes.
+Explain implementation scope and tradeoffs before proceeding; confirmed scope authorizes its routine details. Summarize completed changes and do not commit on your own; once the user asks to commit, commit directly without asking for a second confirmation of the diff or commit message. Commit permission does not include push, release, or other remote writes.
 
 Real data cleanup requires explicit authorization. For persistent-format changes, follow the [migration rules](docs/development/architecture.md#data-preparation).
 
