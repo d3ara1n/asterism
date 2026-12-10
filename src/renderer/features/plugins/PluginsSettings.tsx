@@ -60,18 +60,28 @@ export function usePlugins(active: boolean) {
   const [readError, setReadError] = useState<UiText | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  /** Resolves to the failure for the calling entry, or null after success; a call while another is running is ignored. */
-  const run = useCallback(async (command: Command): Promise<UiText | null> => {
-    if (pending.current) return null;
-    pending.current = true; setBusy(true);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const execute = useCallback(async (command: Command): Promise<UiText | null> => {
     try {
       const result = await runtime.execute(command);
       if (!result.ok) return errorDisplay(result.error);
       setSnapshot(result.snapshot);
       return null;
     } catch { return messages.operationFailed; }
-    finally { pending.current = false; setBusy(false); }
   }, []);
+  /** Resolves to the failure for the calling entry, or null after success; a call while another is running is ignored. */
+  const run = useCallback(async (command: Command): Promise<UiText | null> => {
+    if (pending.current) return null;
+    pending.current = true; setBusy(true);
+    try { return await execute(command); }
+    finally { pending.current = false; setBusy(false); }
+  }, [execute]);
+  /** Serializes immediate optimistic writes in order so rapid toggles are not dropped while another write is in flight. */
+  const commit = useCallback((command: Command): Promise<UiText | null> => {
+    const task = queue.current.then(() => execute(command));
+    queue.current = task.catch(() => {});
+    return task;
+  }, [execute]);
   const read = useCallback(async () => { setReadError(await run({ type: "workspace.read" })); }, [run]);
   const operation = snapshot?.npmOperation ?? null;
   const polling = operation !== null && activePhases.has(operation.phase);
@@ -99,7 +109,7 @@ export function usePlugins(active: boolean) {
       return path ? await run({ type: "plugin.add", path }) : null;
     } catch { return messages.operationFailed; }
   };
-  return { operation, list: snapshot?.plugins ?? [], loaded: snapshot !== null, restartRequired: snapshot?.restartRequired ?? false, busy, readError, run, read, add };
+  return { operation, list: snapshot?.plugins ?? [], loaded: snapshot !== null, restartRequired: snapshot?.restartRequired ?? false, busy, readError, run, commit, read, add };
 }
 export type PluginManager = ReturnType<typeof usePlugins>;
 
@@ -145,6 +155,7 @@ export function PluginsSettings() {
   const [filter, setFilter] = useState<PluginFilter>("all");
   const [error, setError] = useState<UiText | null>(null);
   const act = async (command: Command) => setError(await manager.run(command));
+  const toggle = async (source: string, enabled: boolean) => setError(await manager.commit({ type: "plugin.enable", source, enabled }));
   const views = manager.list.map(entry => pluginView(entry, renderers));
   const counts = filterCounts(views);
   const visible = views.filter(view => matchesFilter(view, filter) && matchesQuery(view, query, value => i18n.text(value)));
@@ -156,7 +167,7 @@ export function PluginsSettings() {
     { value: "disabled", label: messages.filterDisabled, count: counts.disabled }, { value: "issues", label: messages.filterIssues, count: counts.issues },
   ];
   const row = (view: PluginView) => <PluginRow key={view.entry.source} view={view} selected={islands.island.has(detailKey(entryIdentity(view.entry)))}
-    onOpen={origin => { void islands.detail(view.entry, origin); }} onAct={act} />;
+    onOpen={origin => { void islands.detail(view.entry, origin); }} onAct={act} onToggle={toggle} />;
 
   return <div className="flex flex-col gap-4">
     {manager.restartRequired && <RestartBanner count={changeCount} />}
@@ -234,7 +245,9 @@ function ChangeBadge({ change }: { change: NonNullable<PluginView["change"]> }) 
 }
 
 /** Issues outrank pending changes in the row; the detail island shows both. */
-function PluginRow({ view, selected, onOpen, onAct }: { view: PluginView; selected: boolean; onOpen(origin: HTMLElement): void; onAct(command: Command): Promise<void> }) {
+function PluginRow({ view, selected, onOpen, onAct, onToggle }: {
+  view: PluginView; selected: boolean; onOpen(origin: HTMLElement): void; onAct(command: Command): Promise<void>; onToggle(source: string, enabled: boolean): Promise<void>;
+}) {
   const i18n = useI18n();
   const { manager } = usePluginsContext();
   const { entry } = view;
@@ -250,7 +263,7 @@ function PluginRow({ view, selected, onOpen, onAct }: { view: PluginView; select
     trailing={view.issue ? <StatusBadge tone={condition.tone}>{i18n.text(condition.label)}</StatusBadge> : view.change && <ChangeBadge change={view.change} />}
     actions={entry.selection
       ? <OptimisticSwitch checked={entry.selection.enabled} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
-        onCommit={enabled => onAct({ type: "plugin.enable", source: entry.source, enabled })} />
+        onCommit={enabled => onToggle(entry.source, enabled)} />
       : view.installed
         ? <Button variant="ghost" size="sm" disabled={manager.busy} aria-label={i18n.formatMessage(messages.undoRemoveLabel, { plugin_name: name })} onClick={restore}>
           <Undo2 data-icon="inline-start" />{i18n.text(messages.undoRemove)}
@@ -283,6 +296,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   const running = entry.startup?.status === "loaded" && entry.startup.version !== version ? entry.startup.version : null;
   const npmPending = manager.operation !== null && pendingPhases.has(manager.operation.phase);
   const act = async (command: Command) => setError(await manager.run(command));
+  const toggle = async (enabled: boolean) => setError(await manager.commit({ type: "plugin.enable", source: entry.source, enabled }));
   const checkUpdates = (origin: HTMLElement) => {
     if (entry.origin.kind !== "npm") return;
     void islands.installer({ source: entry.source, name: entry.origin.name }, origin);
@@ -332,7 +346,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
       {entry.selection && <ItemGroup className="surface-group">
         <Row label={i18n.text(messages.enabled)} hint={i18n.text(messages.enabledHint)}>
           <OptimisticSwitch checked={entry.selection.enabled} aria-label={i18n.formatMessage(messages.enablePlugin, { plugin_name: name })}
-            onCommit={enabled => act({ type: "plugin.enable", source: entry.source, enabled })} />
+            onCommit={toggle} />
         </Row>
       </ItemGroup>}
 

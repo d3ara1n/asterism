@@ -332,7 +332,7 @@ export function PluginRegion({ pluginId, page = false, fallback, children }: { p
   </SettingsBoundary>;
 }
 
-/** Plugin island content renders within the host screen, outside the page that opened it, so it forms its own region. */
+/** Plugin island content renders within the host Weave, outside the page that opened it, so it forms its own region. */
 function PluginIslandContent({ pluginId, spec, navigation }: {
   pluginId: string; spec: RendererIslandSpec; navigation?: RendererIslandNavigation;
 }) {

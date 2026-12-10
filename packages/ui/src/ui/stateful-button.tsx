@@ -120,6 +120,7 @@ export function StatefulButton({
   >
     <span className="inline-grid place-items-center gap-[inherit]">
       <span
+        data-slot="button-content"
         aria-hidden={overlayVisible || undefined}
         className={cn(
           "col-start-1 row-start-1 inline-flex items-center justify-center gap-[inherit] transition-[opacity,scale] duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none",

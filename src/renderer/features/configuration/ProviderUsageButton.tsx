@@ -89,6 +89,7 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
   const { state, refreshing, refresh } = useUsage(providerId);
   const capsule = useCapsuleWidth();
   const reducedMotion = useReducedMotion();
+  const [now, setNow] = useState(Date.now);
   if (state?.state === "disabled") return null;
   const quotas = state?.items.filter((item): item is QuotaItem => item.type === "quota") ?? [];
   const balances = state?.items.filter(item => item.type === "balance") ?? [];
@@ -96,7 +97,7 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
   const empty = !quotas.length && !balances.length;
   const lead = primaryQuota(quotas);
   const leadShare = lead ? quotaRemaining(lead) : null;
-  const clock = state?.updatedAt != null ? Math.max(Date.now(), state.updatedAt) : Date.now();
+  const clock = state?.updatedAt != null ? Math.max(now, state.updatedAt) : now;
   const leadPace = lead && state ? quotaPace(lead, clock, state.updatedAt) : null;
   const others = quotas.filter(item => item !== lead);
   // The shell marks exhausted capacity; inner indicators retain their own remaining-share and query-error tones.
@@ -107,7 +108,7 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
     : state.error ? "error" : "empty";
   const dimmed = refreshing && view === "data";
 
-  return <Tooltip>
+  return <Tooltip onOpenChange={open => { if (open) setNow(Date.now()); }}>
     <TooltipTrigger asChild>
       <button type="button" onClick={refresh} aria-busy={refreshing} aria-disabled={refreshing}
         aria-label={i18n.text(messages.usageRefresh)}

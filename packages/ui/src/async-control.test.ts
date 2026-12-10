@@ -89,15 +89,24 @@ describe("reduceDelayedControl", () => {
     expect(restarted.nextTimerMs).toBe(controlMotion.busyDelay);
   });
 
-  it("ignores reset while busy or holding loading", () => {
-    const busyState: DelayedControlState = {
+  it("returns the exact state reference on no-op reset while busy or holding loading so active timers stay intact", () => {
+    const waitingForDelay: DelayedControlState = {
       busy: true,
-      phase: "loading",
-      loadingSince: 150,
+      phase: "idle",
+      loadingSince: null,
       deferredOutcome: null,
     };
-    const result = reduceDelayedControl(busyState, { type: "reset" }, 200);
-    expect(result.state).toEqual(busyState);
+    const holdingLoading: DelayedControlState = {
+      busy: false,
+      phase: "loading",
+      loadingSince: 150,
+      deferredOutcome: "success",
+    };
+    for (const state of [waitingForDelay, holdingLoading]) {
+      const result = reduceDelayedControl(state, { type: "reset" }, 200);
+      expect(result.state).toBe(state);
+      expect(result.nextTimerMs).toBeNull();
+    }
   });
 
   it("enters loading immediately when busyDelay is zero", () => {

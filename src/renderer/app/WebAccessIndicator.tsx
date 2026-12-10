@@ -25,7 +25,7 @@ export function WebAccessIndicator({ onSettings }: { onSettings: () => void }) {
 
 function WebAccessIndicatorContent({ onSettings }: { onSettings: () => void }) {
   const i18n = useI18n();
-  const { state, actionError, busy, saving, disconnecting, toggle, retryStart, disconnectClients } = useWebAccess();
+  const { state, actionError, saving, disconnecting, toggle, retryStart, disconnectClients } = useWebAccess();
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   const titleId = useId();

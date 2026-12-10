@@ -200,6 +200,8 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
   const i18n = useI18n(), form = useId();
   const { snapshot } = useSettingsConfiguration();
   const { run, busy, error } = useConfigurationAction("inline");
+  const [saving, setSaving] = useState(false);
+  const formBusy = busy || saving;
   const discoveryAction = useConfigurationAction("inline");
   const island = useIsland();
   useIslandCancel(async () => { await island.close(); });
@@ -248,22 +250,27 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
   const models = snapshot?.languageModels.filter(model => model.providerId === id) ?? [];
 
   const title = current?.name ?? (service ? i18n.formatMessage(providersMessages.newServiceConnection, { service }) : i18n.formatMessage(providersMessages.newProvider));
-  return <Editor form={form} title={title} dirty={dirty} busy={busy} error={error} saveDisabled={!complete || waiting}
+  return <Editor form={form} title={title} dirty={dirty} busy={formBusy} error={error} saveDisabled={!complete || waiting}
     description={canEditModelProviderField(value, "protocol") ? protocolLabel(value.protocol) : undefined}
     remove={current ? { title: i18n.formatMessage(providersMessages.deleteProviderTitle),
       description: i18n.formatMessage(providersMessages.deleteProviderDescription, { current_name: current.name, models_length: models.length }),
       onConfirm: async () => { const result = await run({ type: "remove", kind: "languageModelProvider", id: current.id }); if (result?.ok) void island.close({ force: true }); } } : undefined}>
     <form id={form} onSubmit={async event => {
       event.preventDefault();
-      if (!complete || waiting) return;
-      const result = await run({ type: "languageModelProvider.save", id, authorization, value: { ...value, enabled: current?.enabled ?? true } });
-      if (result?.ok) {
-        const persisted = result.snapshot.languageModelProviders.find(item => item.id === result.savedId);
-        if (persisted) setValue(providerValue(persisted));
-        oauth.commit();
-        setId(result.savedId);
+      if (!complete || waiting || formBusy) return;
+      setSaving(true);
+      try {
+        const result = await run({ type: "languageModelProvider.save", id, authorization, value: { ...value, enabled: current?.enabled ?? true } });
+        if (result?.ok) {
+          const persisted = result.snapshot.languageModelProviders.find(item => item.id === result.savedId);
+          if (persisted) setValue(providerValue(persisted));
+          oauth.commit();
+          setId(result.savedId);
+        }
+      } finally {
+        setSaving(false);
       }
-    }}><fieldset disabled={busy} className="contents">
+    }}><fieldset disabled={formBusy} className="contents">
       <EditorSection title={i18n.formatMessage(providersMessages.connection)}><FieldGroup>
         <ProviderSettingFields settings={fields} values={values} onValue={setField} />
         <FoldPresence>{oauthProvider && <Fold key="oauth"><ModelOAuthField providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
@@ -277,13 +284,13 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
       hint={dirty ? i18n.text(providersMessages.saveBeforeDiscovery) : undefined}
       status={<ConfigurationActionError error={discoveryAction.error} />}
       action={<>
-        <Button size="sm" variant="outline" disabled={busy || dirty || discoveryAction.busy} onClick={async event => {
+        <Button size="sm" variant="outline" disabled={formBusy || dirty || discoveryAction.busy} onClick={async event => {
           const origin = event.currentTarget;
           const result = await discoveryAction.run({ type: "languageModel.discovery.start", providerId: current.id });
           if (result?.ok) island.open({ key: discoveryIslandKey(current.id), label: providersMessages.fetchModels, width: panelIslandWidth, origin,
             render: () => <ModelDiscoveryPicker providerId={current.id} /> });
         }}><Search />{i18n.text(providersMessages.fetchModels)}</Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={event => openModel(null, event.currentTarget)}><Plus />{i18n.formatMessage(providersMessages.addModel)}</Button>
+        <Button size="sm" variant="outline" disabled={formBusy} onClick={event => openModel(null, event.currentTarget)}><Plus />{i18n.formatMessage(providersMessages.addModel)}</Button>
       </>}>
       {models.length ? <ItemGroup className="surface-group">{models.map((model, index) => <div key={modelReference(model)}>{index > 0 && <ItemSeparator />}
         <ModelRow model={model} provider={current} selected={island.has(modelIslandKey(current.id, modelReference(model)))} onOpen={origin => openModel(modelReference(model), origin)} />
@@ -322,6 +329,8 @@ function ModelEditor({ initialId, providerId }: { initialId: string | null; prov
   const i18n = useI18n(), form = useId();
   const { snapshot } = useSettingsConfiguration();
   const { run, busy, error } = useConfigurationAction("inline");
+  const [saving, setSaving] = useState(false);
+  const formBusy = busy || saving;
   const island = useIsland();
   useIslandCancel(async () => { await island.close(); });
   const quick = useQuickActions();
@@ -337,22 +346,28 @@ function ModelEditor({ initialId, providerId }: { initialId: string | null; prov
   // enabled is an immediate action; comparisons and saves both use the snapshot value.
   const dirty = useMemo(() => !current || JSON.stringify({ ...modelValue(current), enabled: 0 }) !== JSON.stringify({ ...value, enabled: 0 }), [current, value]);
   const test = current && snapshot ? latestTest(snapshot, modelReference(current)) : undefined;
-  const parameters = useModelParameters(value.modelId, busy, fetched => setValue(draft => applyModelParameters(draft, fetched)));
+  const parameters = useModelParameters(value.modelId, formBusy, fetched => setValue(draft => applyModelParameters(draft, fetched)));
 
   return <Editor form={form} title={current?.name ?? i18n.formatMessage(providersMessages.newModel)} description={provider?.name} dirty={dirty}
-    busy={busy} error={error} disabled={parameters.pending}
+    busy={formBusy} error={error} disabled={parameters.pending}
     remove={current ? { title: i18n.formatMessage(providersMessages.deleteModelTitle),
       description: i18n.formatMessage(providersMessages.deleteUnusedModelDescription, { current_name: current.name }),
       onConfirm: async () => { const result = await run({ type: "remove", kind: "languageModel", id: modelReference(current) }); if (result?.ok) void island.close({ force: true }); } } : undefined}>
     <form id={form} onSubmit={async event => {
       event.preventDefault();
-      const result = await run({ type: "languageModel.save", id, value: { ...value, enabled: current?.enabled ?? true } });
-      if (result?.ok) {
-        const persisted = result.snapshot.languageModels.find(item => modelReference(item) === result.savedId);
-        if (persisted) setValue(modelValue(persisted));
-        setId(result.savedId);
+      if (formBusy) return;
+      setSaving(true);
+      try {
+        const result = await run({ type: "languageModel.save", id, value: { ...value, enabled: current?.enabled ?? true } });
+        if (result?.ok) {
+          const persisted = result.snapshot.languageModels.find(item => modelReference(item) === result.savedId);
+          if (persisted) setValue(modelValue(persisted));
+          setId(result.savedId);
+        }
+      } finally {
+        setSaving(false);
       }
-    }}><fieldset disabled={busy || parameters.pending} className="contents"><FieldGroup>
+    }}><fieldset disabled={formBusy || parameters.pending} className="contents"><FieldGroup>
       <TextField label={i18n.formatMessage(providersMessages.modelDisplayName)} value={value.name} onChange={setName} required />
       <TextField label={i18n.formatMessage(providersMessages.serverModelId)} value={value.modelId} onChange={next => { setIdEdited(true); set("modelId", next); }} required hint={i18n.formatMessage(providersMessages.serverModelIdHint)} />
 

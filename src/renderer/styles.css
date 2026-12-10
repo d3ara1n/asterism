@@ -67,7 +67,7 @@
   --motion-busy-min: 300ms;
   --motion-success-hold: 1000ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* Screen transitions: exponential ease-out, fast initially with a slow settling tail and no overshoot. */
+  /* Page transitions: exponential ease-out, fast initially with a slow settling tail and no overshoot. */
   --ease-page: cubic-bezier(0.16, 1, 0.3, 1);
   /* Shell-and-sheet layering: a sheet nests one 4px inset plus the shell border inside its shell; floating trays lift off their shell. */
   --radius-inset: max(0px, calc(var(--radius) - 5px));
@@ -591,7 +591,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   font-size: 0.75rem;
   line-height: 1rem;
 }
-.surface-header [data-slot="button"][data-size="sm"]:has(> svg) {
+.surface-header [data-slot="button"][data-size="sm"]:is(:has(> svg), :has([data-slot="button-content"] > svg)) {
   padding-inline: 0.5rem;
 }
 .surface-header [data-slot="button"]:is([data-size="icon-sm"], [data-size="sm"]) svg {
@@ -606,7 +606,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   padding-inline: 0.5rem;
   border-radius: var(--radius-md);
 }
-.titlebar [data-slot="button"][data-size="sm"]:has(> svg) {
+.titlebar [data-slot="button"][data-size="sm"]:is(:has(> svg), :has([data-slot="button-content"] > svg)) {
   padding-inline: 0.5rem;
 }
 .titlebar [data-slot="button"]:is([data-size="icon-xs"], [data-size="icon-sm"]) {

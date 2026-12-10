@@ -169,6 +169,8 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
   const i18n = useI18n();
   const { snapshot } = useSettingsConfiguration();
   const { run, busy, error } = useConfigurationAction("inline");
+  const [saving, setSaving] = useState(false);
+  const formBusy = busy || saving;
   const island = useIsland();
   useRendererIslandCancel(async () => { await island.close(); });
   const form = useId();
@@ -215,17 +217,23 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
     ? { resources: draft.resources ?? null, excludeResources: draft.excludeResources ?? null } : base;
   const restore = (...fields: (keyof AgentOverrides)[]) => setDraft(previous => { const updated = { ...previous }; for (const field of fields) delete updated[field]; return updated; });
 
-  return <Editor form={form} title={current?.id ?? i18n.formatMessage(agentsMessages.newAgent)} description={builtin ? i18n.formatMessage(agentsMessages.builtinAgent) : undefined} dirty={dirty} busy={busy} error={error}
+  return <Editor form={form} title={current?.id ?? i18n.formatMessage(agentsMessages.newAgent)} description={builtin ? i18n.formatMessage(agentsMessages.builtinAgent) : undefined} dirty={dirty} busy={formBusy} error={error}
     restore={builtin && Object.keys(normalized).length > 0 ? () => setDraft({}) : undefined}
     remove={current && !builtin ? { title: i18n.formatMessage(agentsMessages.deleteTitle),
       description: i18n.formatMessage(agentsMessages.deleteDescription, { current_name: current.id }),
       onConfirm: async () => { const result = await run({ type: "remove", kind: "agent", id: current.id }); if (result?.ok) void island.close({ force: true }); } } : undefined}>
     <form id={form} onSubmit={async event => {
       event.preventDefault();
-      const result = await run({ type: "agent.save", id, value: { ...normalized, id: slug,
-        ...(current && snapshot.overrides.agents[current.id]?.enabled !== undefined ? { enabled: snapshot.overrides.agents[current.id]!.enabled } : {}) } });
-      if (result?.ok && result.savedId) { setId(result.savedId); setSlug(result.savedId); setDraft(strip(result.snapshot.overrides.agents[result.savedId] ?? {})); }
-    }}><fieldset disabled={busy}>
+      if (formBusy) return;
+      setSaving(true);
+      try {
+        const result = await run({ type: "agent.save", id, value: { ...normalized, id: slug,
+          ...(current && snapshot.overrides.agents[current.id]?.enabled !== undefined ? { enabled: snapshot.overrides.agents[current.id]!.enabled } : {}) } });
+        if (result?.ok && result.savedId) { setId(result.savedId); setSlug(result.savedId); setDraft(strip(result.snapshot.overrides.agents[result.savedId] ?? {})); }
+      } finally {
+        setSaving(false);
+      }
+    }}><fieldset disabled={formBusy}>
 
       <EditorSection title={i18n.formatMessage(agentsMessages.basics)}><FieldGroup>
         <Field><Label htmlFor={ids.identity}>{i18n.formatMessage(agentsMessages.id)}</Label>

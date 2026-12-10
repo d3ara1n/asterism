@@ -5,7 +5,7 @@ import { MoreHorizontal, PenLine, Trash2 } from "lucide-react";
 
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@asterism-app/ui/ui/alert-dialog";
 
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
@@ -65,13 +65,24 @@ function RemoveObject({ object, onClose }: { object: WorkbenchObject; onClose: (
   const [saving, setSaving] = useState(false);
   const unsettled = progress.busyObjectIds.includes(object.id);
   const warnings = useDisposalWarnings(session.id, [object.id]);
-  const disabled = !ready || saving || unsettled || warnings.status === "loading";
+  const disabled = !ready || unsettled || warnings.status === "loading";
   return <AlertDialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><AlertDialogContent>
     <AlertDialogHeader><AlertDialogTitle>{i18n.formatMessage(objectsMessages.removeObjectTitle)}</AlertDialogTitle><AlertDialogDescription>{i18n.formatMessage(objectsMessages.removeObjectDescription, { title: object.title })}</AlertDialogDescription></AlertDialogHeader>
     {unsettled && <p className="type-caption">{i18n.formatMessage(objectsMessages.objectStillActive)}</p>}
     <DisposalWarningsNotice state={warnings} />
-    <AlertDialogFooter><AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={disabled} aria-busy={saving}
-      onClick={event => { event.preventDefault(); setSaving(true); void run({ type: "object.remove", sessionId: session.id, objectId: object.id })
-        .then(saved => { if (saved) onClose(); }).finally(() => setSaving(false)); }}>{saving && <Spinner />}{i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : commonMessages.remove)}</AlertDialogAction></AlertDialogFooter>
+    <AlertDialogFooter>
+      <AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
+      <AlertDialogAction asChild>
+        <StatefulButton variant="destructive" busy={saving} disabled={disabled}
+          onClick={event => {
+            event.preventDefault();
+            setSaving(true);
+            void run({ type: "object.remove", sessionId: session.id, objectId: object.id })
+              .then(saved => { if (saved) onClose(); else setSaving(false); }, () => setSaving(false));
+          }}>
+          {i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : commonMessages.remove)}
+        </StatefulButton>
+      </AlertDialogAction>
+    </AlertDialogFooter>
   </AlertDialogContent></AlertDialog>;
 }

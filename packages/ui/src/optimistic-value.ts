@@ -8,16 +8,20 @@ export function createLatestValueQueue<T>(commit: (value: T) => Promise<unknown>
   let running: Promise<void> | null = null;
   let queued: { value: T } | null = null;
 
-  const drain = async () => {
-    while (queued) {
-      const next = queued;
-      queued = null;
-      try {
-        await commit(next.value);
-      } catch {
-        // Callers report failures inside commit; swallow here so newer queued writes still run
-        // and React's transition settles cleanly to roll back to the server value.
+  const drain = async (onFinish: () => void) => {
+    try {
+      while (queued) {
+        const next = queued;
+        queued = null;
+        try {
+          await commit(next.value);
+        } catch {
+          // Callers report failures inside commit; swallow here so newer queued writes still run
+          // and React's transition settles cleanly to roll back to the server value.
+        }
       }
+    } finally {
+      onFinish();
     }
   };
 
@@ -25,7 +29,13 @@ export function createLatestValueQueue<T>(commit: (value: T) => Promise<unknown>
     enqueue(value: T): Promise<void> {
       queued = { value };
       if (!running) {
-        running = drain().finally(() => { running = null; });
+        let finished = false;
+        const task = drain(() => {
+          finished = true;
+          running = null;
+        });
+        if (!finished) running = task;
+        return task;
       }
       return running;
     },

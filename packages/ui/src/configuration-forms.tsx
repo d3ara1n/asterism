@@ -123,7 +123,7 @@ export function Editor({ title, description, form, dirty, busy, error, disabled 
     action={<>
       {restore && <IconButton type="button" label={i18n.formatMessage(formsMessages.restoreAll)} tooltip={i18n.formatMessage(formsMessages.restoreAllLabel)} disabled={busy || disabled} onClick={restore}><RotateCcw /></IconButton>}
       {remove && <IconButton type="button" className="text-destructive" label={i18n.formatMessage(formsMessages.deleteLabel)} tooltip={i18n.formatMessage(formsMessages.deleteButton)} disabled={busy || disabled} onClick={() => setRemoving(true)}><Trash2 /></IconButton>}
-      <StatefulButton type="submit" form={form} size="sm" busy={busy} showSuccess failed={error !== null || dirty === true}
+      <StatefulButton type="submit" form={form} size="sm" busy={busy} showSuccess failed={error !== null}
         interrupt={dirty === true} disabled={disabled || saveDisabled || dirty === false}
         busyLabel={i18n.formatMessage(formsMessages.saving)}>
         {i18n.formatMessage(formsMessages.save)}

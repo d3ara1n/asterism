@@ -1,5 +1,5 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Fragment, createContext, useContext, useState } from "react";
+import { Fragment, createContext, useContext, useRef, useState } from "react";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import type { AppSnapshot } from "../../../shared/contracts";
 import type { SessionResult } from "../../../shared/session";
@@ -42,10 +42,23 @@ export function SessionsSettings() {
   const { snapshot: configuration, readError, load } = useSettingsConfiguration();
   const { commit, error } = useConfigurationAction("inline");
   const lifecycle = configuration?.sessionLifecycle;
-  const save = async (key: keyof SessionLifecycle, value: string) => {
-    if (!lifecycle) return;
+  const lifecycleRef = useRef(lifecycle);
+  const seenLifecycleRef = useRef(lifecycle);
+  if (seenLifecycleRef.current !== lifecycle) {
+    seenLifecycleRef.current = lifecycle;
+    lifecycleRef.current = lifecycle;
+  }
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const save = (key: keyof SessionLifecycle, value: string) => {
     const days = sessionLifecycleDaysSchema.parse(value === "never" ? null : Number(value));
-    await commit({ type: "sessionLifecycle.set", value: { ...lifecycle, [key]: days } });
+    const task = queueRef.current.then(async () => {
+      const current = lifecycleRef.current;
+      if (!current) return;
+      const receipt = await commit({ type: "sessionLifecycle.set", value: { ...current, [key]: days } });
+      if (receipt) lifecycleRef.current = receipt.snapshot.sessionLifecycle;
+    });
+    queueRef.current = task.catch(() => {});
+    return task;
   };
   const archived = snapshot?.archivedSessions.length ?? 0;
   return <Section title={i18n.text(settingsMessages.conversationsTitle)}>

@@ -28,11 +28,13 @@ const draftOf = (profile: ShellProfile): Draft => ({ profile: structuredClone(pr
 const islandKey = (id: string) => `shell:item:${id}`;
 
 /** Default Shell, duplication, removal, and preset addition save immediately; clicking a profile edits it in an island to the right, and newly added profiles open immediately. */
-export function ShellSettings({ value, disabled, save }: {
-  value: Settings; disabled: boolean; save(value: Settings): Promise<boolean>;
+export function ShellSettings({ value, disabled, save, commit = save }: {
+  value: Settings; disabled: boolean; save(value: Settings): Promise<boolean>; commit?(value: Settings): Promise<boolean>;
 }) {
   const i18n = useI18n(), island = useRendererIsland(), calls = useRendererCalls();
   const presetTrigger = useRef<HTMLButtonElement>(null);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
   const [discovery, setDiscovery] = useState<ShellProfileList | null>(null);
   const [discoveryFailed, setDiscoveryFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -51,19 +53,19 @@ export function ShellSettings({ value, disabled, save }: {
       render: () => <ShellProfileEditor id={profile.id} initial={profile} /> });
     return opened;
   };
-  const commit = (next: Settings) => {
+  const apply = (next: Settings, write: (value: Settings) => Promise<boolean>) => {
     const parsed = shellSettingsSchema.safeParse(next);
-    return parsed.success ? save(parsed.data) : Promise.resolve(false);
+    return parsed.success ? write(parsed.data) : Promise.resolve(false);
   };
   const append = async (profile: ShellProfile, origin?: HTMLElement | null) => {
     let id = profile.id;
     for (let suffix = 2; value.profiles.some(item => item.id === id); suffix++) id = `${profile.id}-${suffix}`;
     const added = { ...structuredClone(profile), id };
-    if (await commit({ ...value, profiles: [...value.profiles, added] })) void open(added, origin);
+    if (await apply({ ...value, profiles: [...value.profiles, added] }, save)) void open(added, origin);
   };
   // After removal, the island editing that profile closes itself.
   const remove = (target: string) => {
-    void commit({ profiles: value.profiles.filter(item => item.id !== target), selected: value.selected === target ? "auto" : value.selected });
+    void apply({ profiles: value.profiles.filter(item => item.id !== target), selected: value.selected === target ? "auto" : value.selected }, save);
   };
   const preview = (item: ShellProfile) =>
     [item.executable, ...item.args, ...item.commandArgs].filter(Boolean).join(" ") + ` ${i18n.text(messages.command)}`;
@@ -85,7 +87,7 @@ export function ShellSettings({ value, disabled, save }: {
   };
 
   const selectedLabel = i18n.text(messages.selected);
-  const [selected, setSelected] = useOptimisticValue(value.selected, next => commit({ ...value, selected: next }));
+  const [selected, setSelected] = useOptimisticValue(value.selected, next => apply({ ...latestValueRef.current, selected: next }, commit));
   return <div className="flex flex-col gap-4">
     <p className="type-caption">{i18n.text(messages.description)}</p>
     {discoveryFailed && <Alert variant="destructive"><AlertDescription>{i18n.text(messages.checkFailed)}</AlertDescription></Alert>}
@@ -141,13 +143,15 @@ function ShellProfileEditor({ id: initialId, initial }: { id: string; initial: S
   const [baseline, setBaseline] = useState(() => draftOf(saved ?? initial));
   const [draft, setDraft] = useState(baseline);
   const [invalid, setInvalid] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || config.busy;
   const seen = useRef(false);
   useEffect(() => {
     if (saved) seen.current = true;
-    else if (seen.current && !config.busy) void island.close({ force: true });
-  }, [saved, island, config.busy]);
+    else if (seen.current && !busy) void island.close({ force: true });
+  }, [saved, island, busy]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
-  const disabled = config.busy;
+  const disabled = busy;
 
   const submit = async () => {
     if (!dirty || disabled) return;
@@ -167,11 +171,16 @@ function ShellProfileEditor({ id: initialId, initial }: { id: string; initial: S
       selected: current.selected === id ? edited.id : current.selected });
     if (!next.success) { setInvalid(true); return; }
     setInvalid(false);
-    if (!await config.save(next.data)) return;
-    const persisted = next.data.profiles.find(item => item.id === edited.id)!;
-    setId(persisted.id);
-    const normalized = draftOf(persisted);
-    setBaseline(normalized); setDraft(normalized);
+    setSaving(true);
+    try {
+      if (!await config.save(next.data)) return;
+      const persisted = next.data.profiles.find(item => item.id === edited.id)!;
+      setId(persisted.id);
+      const normalized = draftOf(persisted);
+      setBaseline(normalized); setDraft(normalized);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const update = (patch: Partial<ShellProfile>) => setDraft(current => ({ ...current, profile: { ...current.profile, ...patch } }));
@@ -190,7 +199,7 @@ function ShellProfileEditor({ id: initialId, initial }: { id: string; initial: S
   };
   const form = `${fieldId}-form`;
   return <IslandPanel title={(saved ?? initial).id} description={i18n.text(messages.profile)} dirty={dirty}
-    action={<StatefulButton type="submit" form={form} size="sm" busy={config.busy} showSuccess failed={invalid || config.error !== null || dirty}
+    action={<StatefulButton type="submit" form={form} size="sm" busy={busy} showSuccess failed={invalid || config.error !== null || dirty}
       interrupt={dirty} disabled={!dirty}>{i18n.text(messages.save)}</StatefulButton>}>
     <form id={form} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
       {field("id")}{field("executable")}{field("args")}{field("commandArgs")}
@@ -210,8 +219,13 @@ function useShellConfiguration() {
   const settings = useShellSettings();
   const action = useConfigurationAction("inline");
   if (!settings) throw new Error("Shell settings render after the configuration snapshot loads.");
-  return { value: settings, error: action.error, busy: action.busy,
-    save: async (value: Settings) => !!await action.run({ type: "shell.set", value }) };
+  return {
+    value: settings,
+    error: action.error,
+    busy: action.busy,
+    save: async (value: Settings) => !!await action.run({ type: "shell.set", value }),
+    commit: async (value: Settings) => !!await action.commit({ type: "shell.set", value }),
+  };
 }
 function ShellSettingsBody() {
   const config = useShellConfiguration(), i18n = useI18n();
@@ -219,7 +233,7 @@ function ShellSettingsBody() {
     <div className="flex justify-end"><Button size="sm" variant="outline" disabled={config.busy}
       onClick={() => { void config.save(defaultShellSettings); }}>{i18n.text(messages.reset)}</Button></div>
     {config.error && <Alert variant="destructive"><AlertDescription>{i18n.text(config.error)}</AlertDescription></Alert>}
-    <ShellSettings value={config.value} disabled={config.busy} save={config.save} />
+    <ShellSettings value={config.value} disabled={config.busy} save={config.save} commit={config.commit} />
   </div>;
 }
 /** The settings page shows the shared read status; the body waits for the snapshot. */

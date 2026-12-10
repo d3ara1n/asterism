@@ -178,6 +178,7 @@ export function useDelayedControlPhase(options: {
   const dispatch = useCallback((event: DelayedControlEvent) => {
     const timing = resolveTiming({ busyDelay, busyMinDuration, successDuration });
     const result = reduceDelayedControl(stateRef.current, event, Date.now(), timing);
+    if (result.state === stateRef.current && result.nextTimerMs === null) return;
     stateRef.current = result.state;
     setPhase(current => current === result.state.phase ? current : result.state.phase);
     clearTimer();
@@ -202,7 +203,11 @@ export function useDelayedControlPhase(options: {
     if (interrupt) dispatch({ type: "reset" });
   }, [interrupt, dispatch]);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  useEffect(() => () => {
+    clearTimer();
+    stateRef.current = initialDelayedControlState;
+    previousBusyRef.current = false;
+  }, [clearTimer]);
 
   return phase;
 }

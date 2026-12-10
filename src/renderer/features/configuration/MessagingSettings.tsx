@@ -1,7 +1,7 @@
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { useId, useState } from "react";
 import { Plus, MessageSquare, RotateCcw } from "lucide-react";
 import type { MessagingConnectionStatus } from "@asterism-app/sdk/contracts";
+import type { ConfigurationSnapshot } from "../../../shared/configuration";
 import { Button } from "@asterism-app/ui/ui/button";
 import { FieldGroup } from "@asterism-app/ui/ui/field";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
@@ -33,7 +33,6 @@ const restartable: ReadonlySet<MessagingConnectionStatus> = new Set(["connected"
 
 export function MessagingSettings() {
   const i18n = useI18n(), island = useIsland(), { snapshot } = useSettingsConfiguration();
-  const action = useConfigurationAction("toast");
   const types = snapshot?.messagingProviderTypes ?? [];
   const open = (id: string | null, origin: HTMLElement) => island.open({
     key: messagingIslandKey(id), label: id === null ? messages.add : messages.edit, width: panelIslandWidth, origin,
@@ -45,35 +44,44 @@ export function MessagingSettings() {
       <Plus data-icon="inline-start" />{i18n.text(messages.add)}
     </Button>}>
     {snapshot && !connections.length ? <EmptyState className="surface-group" icon={<MessageSquare />} label={i18n.text(messages.empty)} />
-      : <ItemGroup className="surface-group overflow-clip">{connections.map((connection, index) => {
-      const type = types.find(type => type.id === connection.providerId);
-      const platform = type ? i18n.text(type.label) : i18n.text(messages.unavailable);
-      // The registry reports an error only while a failure is retried or terminal, so its presence decides the details line.
-      const { status, identity, error } = connection.runtime;
-      const tone = statusTone[status];
-      return <div key={connection.id}>
+      : <ItemGroup className="surface-group overflow-clip">{connections.map((connection, index) => <div key={connection.id}>
         {index > 0 && <ItemSeparator />}
-        <ListRow className="rounded-none" title={connection.name} inactive={!connection.enabled}
-          media={<ProviderMark name={platform} status={tone} />}
-          description={[platform, identity].filter(Boolean).join(" · ")}
-          details={error && <span className="text-destructive">{error}</span>}
-          selected={island.has(messagingIslandKey(connection.id))} onOpen={origin => open(connection.id, origin)}
-          trailing={<StatusText tone={tone}>{i18n.text(messages[status])}</StatusText>}
-          actions={<>
-            {restartable.has(status) && <StatefulIconButton variant="ghost" size="icon-sm" busy={action.busy}
-              label={i18n.text(messages.restart)}
-              onClick={() => void action.run({ type: "messaging.restart", id: connection.id })}>
-              <RotateCcw />
-            </StatefulIconButton>}
-            {/* Saving validates against the platform declaration, so connections of an unavailable platform cannot be toggled. */}
-            <OptimisticSwitch aria-label={i18n.formatMessage(messages.enableConnection, { connection: connection.name })} checked={connection.enabled}
-              disabled={!type}
-              onCommit={enabled => action.commit({ type: "messaging.save", id: connection.id, value: {
-                providerId: connection.providerId, name: connection.name, enabled, settings: connection.settings } })} />
-          </>} />
-      </div>;
-    })}</ItemGroup>}
+        <MessagingRow connection={connection} type={types.find(item => item.id === connection.providerId)}
+          selected={island.has(messagingIslandKey(connection.id))} onOpen={origin => open(connection.id, origin)} />
+      </div>)}</ItemGroup>}
   </Section>;
+}
+
+function MessagingRow({ connection, type, selected, onOpen }: {
+  connection: ConfigurationSnapshot["messagingConnections"][number];
+  type: ConfigurationSnapshot["messagingProviderTypes"][number] | undefined;
+  selected: boolean;
+  onOpen: (origin: HTMLElement) => void;
+}) {
+  const i18n = useI18n();
+  const action = useConfigurationAction("toast");
+  const platform = type ? i18n.text(type.label) : i18n.text(messages.unavailable);
+  // The registry reports an error only while a failure is retried or terminal, so its presence decides the details line.
+  const { status, identity, error } = connection.runtime;
+  const tone = statusTone[status];
+  return <ListRow className="rounded-none" title={connection.name} inactive={!connection.enabled}
+    media={<ProviderMark name={platform} status={tone} />}
+    description={[platform, identity].filter(Boolean).join(" · ")}
+    details={error && <span className="text-destructive">{error}</span>}
+    selected={selected} onOpen={onOpen}
+    trailing={<StatusText tone={tone}>{i18n.text(messages[status])}</StatusText>}
+    actions={<>
+      {restartable.has(status) && <StatefulIconButton variant="ghost" size="icon-sm" busy={action.busy}
+        label={i18n.text(messages.restart)}
+        onClick={() => void action.run({ type: "messaging.restart", id: connection.id })}>
+        <RotateCcw />
+      </StatefulIconButton>}
+      {/* Saving validates against the platform declaration, so connections of an unavailable platform cannot be toggled. */}
+      <OptimisticSwitch aria-label={i18n.formatMessage(messages.enableConnection, { connection: connection.name })} checked={connection.enabled}
+        disabled={!type}
+        onCommit={enabled => action.commit({ type: "messaging.save", id: connection.id, value: {
+          providerId: connection.providerId, name: connection.name, enabled, settings: connection.settings } })} />
+    </>} />;
 }
 
 /* ---------- Platform selection: a platform can hold several connections, each its own identity ---------- */
@@ -102,6 +110,8 @@ function MessagingEditor({ target }: { target: MessagingEditorTarget }) {
   const i18n = useI18n(), island = useIsland(), form = useId();
   useIslandCancel(async () => { await island.close(); });
   const { snapshot } = useSettingsConfiguration(), action = useConfigurationAction("inline");
+  const [saving, setSaving] = useState(false);
+  const formBusy = action.busy || saving;
   const [id, setId] = useState("connectionId" in target ? target.connectionId : null);
   useIslandKey(messagingIslandKey(id));
   const saved = snapshot?.messagingConnections.find(connection => connection.id === id);
@@ -115,25 +125,30 @@ function MessagingEditor({ target }: { target: MessagingEditorTarget }) {
   const platform = type ? i18n.text(type.label) : i18n.text(messages.unavailable);
   return <Editor title={saved ? saved.name : i18n.formatMessage(providersMessages.newServiceConnection, { service: platform })}
     description={saved ? `${platform} · ${i18n.text(messages[saved.runtime.status])}` : undefined}
-    form={form} busy={action.busy} error={action.error} dirty={dirty} saveDisabled={!complete}
+    form={form} busy={formBusy} error={action.error} dirty={dirty} saveDisabled={!complete}
     remove={saved ? { title: i18n.text(messages.remove), description: i18n.text(messages.removeHint), onConfirm: async () => {
       if (await action.run({ type: "remove", kind: "messaging", id: saved.id })) void island.close({ force: true });
     } } : undefined}>
     <form id={form} onSubmit={async event => {
       event.preventDefault();
-      if (!type || !complete) return;
-      // Enablement is an immediate list action; saving keeps the current value and new connections start enabled.
-      const result = await action.run({ type: "messaging.save", id, value: { providerId: type.id, name, enabled: saved?.enabled ?? true, settings: values } });
-      if (result?.ok) {
-        const persisted = result.snapshot.messagingConnections.find(connection => connection.id === result.savedId);
-        if (persisted) {
-          setName(persisted.name);
-          setValues(settingValues(type.settings, persisted.settings));
+      if (!type || !complete || formBusy) return;
+      setSaving(true);
+      try {
+        // Enablement is an immediate list action; saving keeps the current value and new connections start enabled.
+        const result = await action.run({ type: "messaging.save", id, value: { providerId: type.id, name, enabled: saved?.enabled ?? true, settings: values } });
+        if (result?.ok) {
+          const persisted = result.snapshot.messagingConnections.find(connection => connection.id === result.savedId);
+          if (persisted) {
+            setName(persisted.name);
+            setValues(settingValues(type.settings, persisted.settings));
+          }
+          setId(result.savedId);
         }
-        setId(result.savedId);
+      } finally {
+        setSaving(false);
       }
     }}>
-      <fieldset disabled={action.busy}><FieldGroup>
+      <fieldset disabled={formBusy}><FieldGroup>
         <TextField label={i18n.text(messages.name)} value={name} onChange={setName} required />
         {type && <ProviderSettingFields settings={type.settings} values={values}
           onValue={(key, value) => setValues(current => ({ ...current, [key]: value }))} />}

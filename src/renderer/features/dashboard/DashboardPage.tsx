@@ -28,7 +28,7 @@ const views: Record<DashboardView, (props: ViewProps) => ReactNode> = {
 };
 
 /**
- * Usage statistics as the root island of the main screen. Panel cards sit directly on the window material, like Home;
+ * Usage statistics as the root island of the main page. Panel cards sit directly on the window material, like Home;
  * the view switch, range, and filters live in the window titlebar. Details open as ordinary islands to the right, owned by this root.
  */
 export function DashboardPage({ model, active, onOpenSession }: { model: DashboardModel; active: boolean; onOpenSession: (sessionId: string) => void }) {

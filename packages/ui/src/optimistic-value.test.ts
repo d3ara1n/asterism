@@ -50,4 +50,35 @@ describe("createLatestValueQueue", () => {
     await running;
     expect(calls).toEqual([true, false]);
   });
+
+  it("runs a value enqueued in the microtask immediately after the previous drain settles", async () => {
+    const calls: string[] = [];
+    const first = deferred();
+    const queue = createLatestValueQueue<string>(async value => {
+      calls.push(value);
+      if (value === "a") await first.promise;
+    });
+
+    const p1 = queue.enqueue("a");
+    first.resolve();
+    let p2!: Promise<void>;
+    await Promise.resolve().then(() => {
+      p2 = queue.enqueue("b");
+    });
+    await Promise.all([p1, p2]);
+    expect(calls).toEqual(["a", "b"]);
+  });
+
+  it("recovers cleanly if commit throws synchronously", async () => {
+    const calls: string[] = [];
+    const queue = createLatestValueQueue<string>(value => {
+      calls.push(value);
+      if (value === "a") throw new Error("sync boom");
+      return Promise.resolve();
+    });
+
+    await queue.enqueue("a");
+    await queue.enqueue("b");
+    expect(calls).toEqual(["a", "b"]);
+  });
 });

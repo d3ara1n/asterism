@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Bot, Cpu, PanelsTopLeft, MessageSquare } from "lucide-react";
 import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
@@ -20,10 +21,20 @@ function ToolCallSettingsPage() {
   const i18n = useI18n();
   const config = useRendererConfiguration(BuiltinSettings);
   const { run: retryRefresh, commit, busy, error } = useSettingsAction(messages.saveFailed);
+  const latestRef = useRef(config.value);
+  const seenRef = useRef(config.value);
+  if (seenRef.current !== config.value) {
+    seenRef.current = config.value;
+    latestRef.current = config.value;
+  }
   const row = (key: "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText) => <Item key={key}>
     <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle></ItemContent>
     <ItemActions><OptimisticSwitch checked={config.value[key]} disabled={!config.ready} aria-label={i18n.text(label)}
-      onCommit={checked => commit(() => config.save({ ...config.value, [key]: checked }))} /></ItemActions>
+      onCommit={checked => commit(async () => {
+        const next = { ...latestRef.current, [key]: checked };
+        await config.save(next);
+        latestRef.current = next;
+      })} /></ItemActions>
   </Item>;
   return <div className="flex flex-col gap-6">
     <section className="space-y-2">

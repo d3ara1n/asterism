@@ -16,7 +16,7 @@ import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
 import { mcpMessages as messages } from "@asterism-app/ui/messages/mcp";
-import { useMcpSettings } from "../configuration/state";
+import { useMcpSettings, useSettingsConfiguration } from "../configuration/state";
 import { PluginIslandProvider } from "../plugins/scope";
 import { SaveMcpServer, SetMcpServerEnabled, RemoveMcpServer, ConnectMcpServer, AuthorizeMcpServer, DisconnectMcpServer, ResetMcpAuth,
   type McpServerConfig, type McpServerState } from "@asterism-app/sdk/contracts";
@@ -68,6 +68,7 @@ function McpSettingsBody() {
   const [failures, setFailures] = useState<Readonly<Record<string, UiText>>>({});
   const [removing, setRemoving] = useState<McpServerConfig | null>(null);
   const lifetime = useLifetimeSignal();
+  const { load: refreshConfiguration } = useSettingsConfiguration();
   const servers = useMcpServers();
 
   const open = (serverId: string | null, origin?: HTMLElement | null) => island.open({ key: islandKey(serverId), label: messages.server, origin,
@@ -126,7 +127,10 @@ function McpSettingsBody() {
             actions={<>
               {connection(server, state, busy)}
               <OptimisticSwitch checked={server.enabled} aria-label={i18n.text(messages.enabled)}
-                onCommit={enabled => run(server.id, signal => calls.invoke(SetMcpServerEnabled, { serverId: server.id, enabled }, { signal }))} />
+                onCommit={enabled => run(server.id, async signal => {
+                  await calls.invoke(SetMcpServerEnabled, { serverId: server.id, enabled }, { signal });
+                  if (!signal.aborted) await refreshConfiguration();
+                })} />
               <ActionMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={i18n.text(messages.actions)}><MoreHorizontal /></Button>
               </ActionMenuTrigger>

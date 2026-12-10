@@ -7,7 +7,7 @@ import { quotaRemaining, usageItemLevel, usageLevel, type ProviderUsageState, ty
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
-import { quotaPace } from "@asterism-app/ui/quota-pace";
+import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { usageLevelTones } from "@asterism-app/ui/usage-level";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
 import { cn } from "@asterism-app/ui/utils";
@@ -16,7 +16,6 @@ import { useI18n } from "../../shared/i18n";
 import { appMessages } from "../../messages/app";
 import { providersMessages } from "../../messages/providers";
 import { islandTransition } from "../../shared/weave/motion";
-import { resetCountdown } from "./countdown";
 import { leadingItem } from "./leading-item";
 import { SignalDot } from "./SignalDot";
 import { useProviderUsages } from "./use-usage";
@@ -142,14 +141,14 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
               <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
                 <span className="min-w-0 flex-1 truncate">{formatUsageQuantity(i18n, item.value.remaining, item.value.limit, item.value.unit)}</span>
                 {item.window.resetAt !== null && <span className="flex shrink-0 items-center gap-0.5">
-                  <Timer aria-hidden="true" className="size-3" />{resetCountdown(clock, item.window.resetAt)}
+                  <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt)}
                 </span>}
               </div>
               {pace && <QuotaPaceText pace={pace} now={clock} className="mt-0.5 block text-[0.6875rem]" />}
             </> : (pace !== null || item.window.resetAt !== null) && <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
               <QuotaPaceText pace={pace} now={clock} className="min-w-0 flex-1 truncate" />
               {item.window.resetAt !== null && <span className="ml-auto flex shrink-0 items-center gap-0.5">
-                <Timer aria-hidden="true" className="size-3" />{resetCountdown(clock, item.window.resetAt)}
+                <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt)}
               </span>}
             </div>}
           </>}
