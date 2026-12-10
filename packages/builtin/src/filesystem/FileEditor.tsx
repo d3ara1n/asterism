@@ -100,7 +100,8 @@ export default function FileEditor({ resource, path, text, source, actions, navi
         if (controller.signal.aborted) return;
         if (result.kind !== "text") return;
         if (result.text === lastDiskTextRef.current) {
-          setExternalNotice(current => current === "deleted" ? null : current);
+          pendingDiskTextRef.current = null;
+          setExternalNotice(null);
           return;
         }
         const dirty = currentContentRef.current !== savedRef.current;
@@ -124,7 +125,7 @@ export default function FileEditor({ resource, path, text, source, actions, navi
         const matched = event.summary?.files.find(file => file.path === path) ?? null;
         setGitChange(matched);
         setGitVersion(value => value + 1);
-      } else if (event.type === "filesChanged" && event.parents.includes(parentDir)) {
+      } else if (event.type === "filesChanged" && event.parents.some(p => p === "" || p === parentDir || parentDir.startsWith(`${p}/`))) {
         clearTimeout(checkTimer);
         checkTimer = setTimeout(checkDisk, 250);
       }
@@ -207,7 +208,6 @@ export default function FileEditor({ resource, path, text, source, actions, navi
         throw error;
       }
       savedRef.current = content;
-      currentContentRef.current = content;
       pendingDiskTextRef.current = null;
       setExternalNotice(null);
       setSaved(content);

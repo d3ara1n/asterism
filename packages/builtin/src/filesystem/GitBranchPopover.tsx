@@ -23,7 +23,7 @@ import {
 import { filesystemMessages } from "../messages/filesystem";
 import { pathBasename } from "./open-file";
 
-function gitBranchDisplay(i18n: ReturnType<typeof useI18n>, git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
+export function gitBranchDisplay(i18n: ReturnType<typeof useI18n>, git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
   const label = git.branch ?? (git.head ? `@${git.head}` : "HEAD");
   const base = git.branch ?? (git.head
     ? i18n.formatMessage(filesystemMessages.gitDetachedHeadWithCommit, { head: git.head })
@@ -115,10 +115,11 @@ export function GitBranchPopover({
       setNewWorktreeBranch("");
       toast.success(i18n.formatMessage(filesystemMessages.gitWorktreeCreated, { title: result.title }));
       onMutated();
-      await loadDetails();
       if (result.mountedResourceId) {
         setOpen(false);
         void navigation.locate({ sessionId: object.ref.sessionId, id: result.mountedResourceId });
+      } else {
+        await loadDetails();
       }
     } catch (failure) {
       toast.error(i18n.text(failureDisplay(failure, filesystemMessages.gitActionFailed)));
@@ -133,7 +134,6 @@ export function GitBranchPopover({
     try {
       const title = branch ? `${pathBasename(details?.repoRoot ?? path)} (${pathBasename(branch)})` : pathBasename(path);
       const result = await calls.invoke(MountDirectoryWorktree, { path, title }, { object: object.ref });
-      await loadDetails();
       setOpen(false);
       void navigation.locate({ sessionId: object.ref.sessionId, id: result.resourceId });
     } catch (failure) {

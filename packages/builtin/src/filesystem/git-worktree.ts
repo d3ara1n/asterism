@@ -63,39 +63,97 @@ function wrapGitError(error: unknown, operation: string, branch?: string | null)
   throw error;
 }
 
-async function normalizeExistingPath(target: string): Promise<string> {
-  return realpath(target).catch(() => resolve(target));
+export async function normalizeExistingPath(target: string): Promise<string> {
+  const absolute = resolve(target);
+  try {
+    return await realpath(absolute);
+  } catch {
+    const suffix: string[] = [];
+    let current = absolute;
+    while (true) {
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      suffix.push(basename(current));
+      current = parent;
+      try {
+        const resolvedAncestor = await realpath(current);
+        return join(resolvedAncestor, ...suffix.reverse());
+      } catch {
+        // Keep walking up until an existing ancestor can be resolved.
+      }
+    }
+  }
 }
 
-/** Parse `git worktree list --porcelain` blocks into structured worktree entries. */
+function validateRefArg(value: string, kind: "branch" | "ref"): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("-") || /[\0\r\n]/u.test(trimmed)) {
+    throw new PluginApiError(
+      "invalid_argument",
+      kind === "branch" ? "Branch names cannot start with '-' or contain control characters." : "Git refs cannot start with '-' or contain control characters.",
+      kind === "branch" ? "invalid_branch" : "invalid_ref",
+    );
+  }
+  return trimmed;
+}
+
+async function validateCreatedBranchName(cwd: string, branch: string, signal: AbortSignal): Promise<void> {
+  try {
+    await git(cwd, ["check-ref-format", "--branch", branch], signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof GitExit) {
+      throw new PluginApiError("invalid_argument", `Invalid branch name: "${branch}".`, "invalid_branch");
+    }
+    throw error;
+  }
+}
+
+/** Parse `git worktree list --porcelain -z` records into structured worktree entries. */
 export function parseWorktreeList(output: string): Omit<GitWorktreeEntry, "isMain" | "isCurrent">[] {
   const entries: Omit<GitWorktreeEntry, "isMain" | "isCurrent">[] = [];
-  const blocks = output.split(/\r?\n\r?\n/u);
-  for (const block of blocks) {
-    const lines = block.split(/\r?\n/u).filter(Boolean);
-    if (!lines.length) continue;
-    let path: string | null = null;
-    let head: string | null = null;
-    let branch: string | null = null;
-    let detached = false;
-    let bare = false;
-    let locked = false;
-    let prunable = false;
-    for (const line of lines) {
-      if (line.startsWith("worktree ")) path = line.slice("worktree ".length);
-      else if (line.startsWith("HEAD ")) {
-        const oid = line.slice("HEAD ".length).trim();
-        head = oid && !/^0+$/u.test(oid) ? oid.slice(0, 7) : null;
-      } else if (line.startsWith("branch ")) {
-        const ref = line.slice("branch ".length).trim();
-        branch = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : ref;
-      } else if (line === "detached") detached = true;
-      else if (line === "bare") bare = true;
-      else if (line === "locked" || line.startsWith("locked ")) locked = true;
-      else if (line === "prunable" || line.startsWith("prunable ")) prunable = true;
+  let current: {
+    path: string | null;
+    head: string | null;
+    branch: string | null;
+    detached: boolean;
+    bare: boolean;
+    locked: boolean;
+    prunable: boolean;
+  } | null = null;
+  const flush = () => {
+    if (current?.path) {
+      entries.push({
+        path: current.path,
+        head: current.head,
+        branch: current.branch,
+        detached: current.detached,
+        bare: current.bare,
+        locked: current.locked,
+        prunable: current.prunable,
+      });
     }
-    if (path) entries.push({ path, head, branch, detached, bare, locked, prunable });
+    current = null;
+  };
+  for (const record of output.split("\0")) {
+    if (!record) {
+      flush();
+      continue;
+    }
+    current ??= { path: null, head: null, branch: null, detached: false, bare: false, locked: false, prunable: false };
+    if (record.startsWith("worktree ")) current.path = record.slice("worktree ".length);
+    else if (record.startsWith("HEAD ")) {
+      const oid = record.slice("HEAD ".length).trim();
+      current.head = oid && !/^0+$/u.test(oid) ? oid.slice(0, 7) : null;
+    } else if (record.startsWith("branch ")) {
+      const ref = record.slice("branch ".length).trim();
+      current.branch = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : ref;
+    } else if (record === "detached") current.detached = true;
+    else if (record === "bare") current.bare = true;
+    else if (record === "locked" || record.startsWith("locked ")) current.locked = true;
+    else if (record === "prunable" || record.startsWith("prunable ")) current.prunable = true;
   }
+  flush();
   return entries;
 }
 
@@ -153,7 +211,7 @@ export async function readDirectoryGitDetails(root: string, signal: AbortSignal)
   if (!repo) return null;
   try {
     const [rawWorktrees, rawBranches, identity] = await Promise.all([
-      git(repo.worktree, ["worktree", "list", "--porcelain"], signal),
+      git(repo.worktree, ["worktree", "list", "--porcelain", "-z"], signal),
       git(repo.worktree, [
         "for-each-ref",
         "--sort=-committerdate",
@@ -202,14 +260,19 @@ export async function checkoutDirectoryBranch(
   signal: AbortSignal,
 ): Promise<{ branch: string }> {
   signal.throwIfAborted();
-  const branch = options.branch.trim();
-  if (!branch) throw new PluginApiError("invalid_argument", "Enter a branch name.", "invalid_branch", filesystemMessages.gitBranchEmpty);
+  const rawBranch = options.branch.trim();
+  if (!rawBranch) throw new PluginApiError("invalid_argument", "Enter a branch name.", "invalid_branch", filesystemMessages.gitBranchEmpty);
+  const branch = validateRefArg(rawBranch, "branch");
+  const startPoint = options.startPoint?.trim() ? validateRefArg(options.startPoint, "ref") : undefined;
   const base = await directoryEntryTarget(root, ".");
   const repo = await discoverGitWorktree(base.root, signal);
   if (!repo) throw new PluginApiError("rejected", "This directory is not inside a Git repository.", "not_repository", filesystemMessages.notRepository);
+  if (options.create) {
+    await validateCreatedBranchName(repo.worktree, branch, signal);
+  }
   const args = options.create
-    ? ["checkout", "-b", branch, ...(options.startPoint?.trim() ? [options.startPoint.trim()] : [])]
-    : ["checkout", branch];
+    ? ["checkout", "-b", branch, ...(startPoint ? [startPoint] : []), "--"]
+    : ["checkout", branch, "--"];
   try {
     await gitWrite(repo.worktree, args, signal);
     return { branch };
@@ -252,14 +315,23 @@ export async function createLinkedWorktree(
   if (!repo) throw new PluginApiError("rejected", "This directory is not inside a Git repository.", "not_repository", filesystemMessages.notRepository);
 
   // Resolve the main worktree root so sibling paths stay grouped under `<main-repo>-wt/`.
-  const rawWorktrees = await git(repo.worktree, ["worktree", "list", "--porcelain"], signal).catch(() => "");
+  const rawWorktrees = await git(repo.worktree, ["worktree", "list", "--porcelain", "-z"], signal).catch(() => "");
   const firstWorktree = parseWorktreeList(rawWorktrees)[0]?.path;
   const mainRoot = firstWorktree ? await normalizeExistingPath(firstWorktree) : repo.worktree;
 
-  const requestedBranch = options.branch?.trim() || undefined;
+  const requestedBranch = options.branch?.trim() ? validateRefArg(options.branch, "branch") : undefined;
+  const baseRef = options.baseRef?.trim() ? validateRefArg(options.baseRef, "ref") : undefined;
   const detach = options.detach === true;
   const autoSlug = requestedBranch ? sanitizeWorktreeSlug(requestedBranch) : `wt-${randomBytes(3).toString("hex")}`;
   const branchName = detach ? null : (requestedBranch ?? `wt/${autoSlug}`);
+
+  let existingBranch = false;
+  if (!detach && branchName) {
+    existingBranch = await localBranchExists(repo.worktree, branchName, signal);
+    if (!existingBranch) {
+      await validateCreatedBranchName(repo.worktree, branchName, signal);
+    }
+  }
 
   let targetPath: string;
   if (options.path?.trim()) {
@@ -275,15 +347,14 @@ export async function createLinkedWorktree(
     await mkdir(dirname(targetPath), { recursive: true });
     const args = ["worktree", "add"];
     if (detach) {
-      args.push("--detach", targetPath);
-      if (options.baseRef?.trim()) args.push(options.baseRef.trim());
+      args.push("--detach", "--", targetPath);
+      if (baseRef) args.push(baseRef);
     } else if (branchName) {
-      const exists = await localBranchExists(repo.worktree, branchName, signal);
-      if (exists) {
-        args.push(targetPath, branchName);
+      if (existingBranch) {
+        args.push("--", targetPath, branchName);
       } else {
-        args.push("-b", branchName, targetPath);
-        if (options.baseRef?.trim()) args.push(options.baseRef.trim());
+        args.push("-b", branchName, "--", targetPath);
+        if (baseRef) args.push(baseRef);
       }
     }
     await gitWrite(repo.worktree, args, signal);
@@ -302,7 +373,7 @@ export async function createLinkedWorktree(
 
 export async function removeLinkedWorktree(
   root: string,
-  options: { path: string; force?: boolean; deleteBranch?: boolean },
+  options: { path: string; force?: boolean; deleteBranch?: boolean; beforeRemove?: (entry: GitWorktreeEntry) => void | Promise<void> },
   signal: AbortSignal,
 ): Promise<{ path: string; branchDeleted: boolean; branchError?: string }> {
   signal.throwIfAborted();
@@ -317,9 +388,23 @@ export async function removeLinkedWorktree(
   if (!entry) throw new PluginApiError("not_found", "The selected worktree was not found in this repository.", "worktree_not_found", filesystemMessages.gitWorktreeNotFound);
   if (entry.isMain) throw new PluginApiError("rejected", "The primary repository worktree cannot be removed.", "cannot_remove_main", filesystemMessages.gitWorktreeCannotRemoveMain);
   if (entry.isCurrent) throw new PluginApiError("rejected", "Cannot remove the currently open worktree from itself.", "cannot_remove_current", filesystemMessages.gitWorktreeCannotRemoveCurrent);
+  if (entry.locked) throw new PluginApiError("rejected", "The selected worktree is locked and cannot be removed.", "worktree_locked");
+
+  if (!options.force && !entry.prunable) {
+    const exists = await lstat(entry.path).then(info => info.isDirectory(), () => false);
+    if (exists) {
+      const status = await git(entry.path, ["status", "--porcelain=v1", "--untracked-files=normal"], signal);
+      if (status.trim().length > 0) {
+        throw new PluginApiError("rejected", "Remove worktree: Worktree contains modified or untracked files.",
+          "worktree_dirty", filesystemMessages.gitWorktreeRemoveDirty);
+      }
+    }
+  }
+
+  await options.beforeRemove?.(entry);
 
   try {
-    await gitWrite(repo.worktree, ["worktree", "remove", ...(options.force ? ["--force"] : []), entry.path], signal);
+    await gitWrite(repo.worktree, ["worktree", "remove", ...(options.force ? ["--force"] : []), "--", entry.path], signal);
   } catch (error) {
     signal.throwIfAborted();
     wrapGitError(error, "Remove worktree", entry.branch);
@@ -329,7 +414,7 @@ export async function removeLinkedWorktree(
   let branchError: string | undefined;
   if (options.deleteBranch && entry.branch) {
     try {
-      await gitWrite(repo.worktree, ["branch", options.force ? "-D" : "-d", entry.branch], signal);
+      await gitWrite(repo.worktree, ["branch", options.force ? "-D" : "-d", "--", entry.branch], signal);
       branchDeleted = true;
     } catch (error) {
       signal.throwIfAborted();

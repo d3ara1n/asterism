@@ -3,7 +3,7 @@ import { dirname, join, relative } from "node:path";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { z } from "zod";
 import type { ReadDirectoryFile } from "./editor-contract.ts";
-import { directoryEntryTarget, insideDirectory } from "./paths.ts";
+import { directoryEntryTarget, insideDirectory, writableTarget } from "./paths.ts";
 import { readTextFile } from "./text-io.ts";
 import { imageMediaType } from "./image-io.ts";
 import { filesystemFailure } from "./errors.ts";
@@ -18,7 +18,10 @@ export function fileFailure(error: unknown): never {
       error.code === "unsupported_text" ? editorMessages.unsupported : editorMessages.tooLarge);
   }
   const failure = filesystemFailure(error, "Access file");
-  throw new PluginApiError("unavailable", failure.error.message, failure.error.code);
+  const code = failure.kind === "rejected" ? "invalid_argument"
+    : failure.error.code === "path_not_found" || failure.error.code === "resource_not_found" ? "not_found"
+    : "unavailable";
+  throw new PluginApiError(code, failure.error.message, failure.error.code);
 }
 
 /** Rename a file, directory, or symlink within its existing parent directory without silently overwriting a distinct target. */
@@ -65,37 +68,38 @@ export async function createDirectoryEntry(
   signal: AbortSignal,
 ): Promise<{ path: string; kind: "file" | "directory" }> {
   signal.throwIfAborted();
-  const trimmed = rawName.trim().replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
-  const segments = trimmed.split("/");
-  if (!trimmed || segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\0"))) {
+  const raw = rawName.trim();
+  if (!raw || raw.startsWith("/") || raw.startsWith("\\") || raw.includes("\0")) {
     throw new PluginApiError("invalid_argument", "Enter a valid relative file or folder name.",
       "invalid_entry_name", filesystemMessages.createEntryInvalidName);
   }
-  const cleanParent = parentPath.replace(/\/+$/u, "") || ".";
-  const parent = await directoryEntryTarget(root, cleanParent);
-  const parentInfo = await stat(parent.path).catch(() => null);
-  if (!parentInfo?.isDirectory()) {
-    throw new PluginApiError("invalid_argument", "The parent location is not a directory.",
-      "not_directory", filesystemMessages.createEntryFailed);
+  const normalized = raw.replace(/\\/gu, "/").replace(/\/+$/u, "");
+  const segments = normalized.split("/");
+  if (!normalized || segments.some(segment => !segment || segment === "." || segment === "..")) {
+    throw new PluginApiError("invalid_argument", "Enter a valid relative file or folder name.",
+      "invalid_entry_name", filesystemMessages.createEntryInvalidName);
   }
-  const target = join(parent.path, ...segments);
-  if (!insideDirectory(parent.root, target)) {
-    throw new PluginApiError("invalid_argument", "The destination resolves outside this directory resource.",
-      "outside_resource", filesystemMessages.createEntryFailed);
+  const trimmedParent = parentPath.trim();
+  if (trimmedParent.startsWith("/") || trimmedParent.startsWith("\\")) {
+    throw new PluginApiError("invalid_argument", "The parent location must be relative to this directory resource.",
+      "invalid_entry_name", filesystemMessages.createEntryFailed);
   }
-  const existing = await lstat(target).catch(() => null);
+  const cleanParent = trimmedParent.replace(/\\/gu, "/").replace(/\/+$/u, "");
+  const relativeTarget = !cleanParent || cleanParent === "." ? segments.join("/") : `${cleanParent}/${segments.join("/")}`;
+  const target = await writableTarget(root, relativeTarget);
+  const existing = await lstat(target.path).catch(() => null);
   if (existing) {
     throw new PluginApiError("conflict", "An entry with that path already exists.",
       "entry_exists", filesystemMessages.renameExists);
   }
   signal.throwIfAborted();
   if (kind === "directory") {
-    await mkdir(target, { recursive: true });
+    await mkdir(target.path, { recursive: true });
   } else {
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, "", { flag: "wx" });
+    await mkdir(dirname(target.path), { recursive: true });
+    await writeFile(target.path, "", { flag: "wx" });
   }
-  return { path: relative(parent.root, target).replaceAll("\\", "/"), kind };
+  return { path: relative(target.root, target.path).replaceAll("\\", "/"), kind };
 }
 
 /** Classify a resolved location for an internal preview. Unsupported formats remain usable through source-owned actions. */

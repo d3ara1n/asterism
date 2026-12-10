@@ -82,7 +82,7 @@ function ChangeRow({ resourceId, file, section, status, disabled, onOpenDiff, on
       <span className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-semibold", badge.className)} aria-hidden>
         {badge.label}
       </span>
-      <span className={cn("shrink-0 truncate", deleted && "line-through text-muted-foreground")}>{name}</span>
+      <span className={cn("min-w-0 truncate", deleted && "line-through text-muted-foreground")}>{name}</span>
       {dir && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{dir}</span>}
     </button>
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">

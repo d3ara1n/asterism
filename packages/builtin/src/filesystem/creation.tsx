@@ -42,13 +42,14 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
       setPathError(filesystemMessages.directoryBrowseFailed);
     } finally { setBrowsing(false); }
   };
-  const submit = () => {
+  const submit = async () => {
     const trimmed = path.trim();
-    if (trimmed) {
+    const ok = await resolve({ path: trimmed, ...(title.trim() ? { title: title.trim() } : {}) });
+    if (ok && trimmed) {
       const prefs = readHomeAssemblyPreferences();
       writeHomeAssemblyPreferences({ ...prefs, recentDirectories: rememberDirectories(prefs.recentDirectories, [trimmed]) });
     }
-    return resolve({ path: trimmed, ...(title.trim() ? { title: title.trim() } : {}) });
+    return ok;
   };
   return <CreationForm busy={busy} disabled={loading || browsing} onCancel={cancel} onSubmit={submit}>
     <Field>

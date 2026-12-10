@@ -41,8 +41,12 @@ export function searchArguments(kind: "find" | "grep", args: FindOptions | GrepO
 }
 
 /** Discover paths with normal ignore rules. A positive glob would override those rules. */
-export function referencePathArguments(operand: string): string[] {
-  return [...baseSearchArguments(), "--files", "--null", "--line-buffered", "--glob", "!.git", "--", operand];
+export function referencePathArguments(operand: string, options?: { hidden?: boolean }): string[] {
+  return [
+    ...baseSearchArguments(),
+    ...(options?.hidden ? ["--hidden"] : []),
+    "--files", "--null", "--line-buffered", "--glob", "!.git", "--", operand,
+  ];
 }
 
 /** A single rg subprocess without a shell; cancellation or reaching the output budget ends the process, and results are delivered after pipes close. */

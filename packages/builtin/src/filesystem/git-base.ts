@@ -1,11 +1,19 @@
+import { stat } from "node:fs/promises";
 import { dirname, relative, sep } from "node:path";
 import { MAX_TEXT_BYTES, validateTextSize } from "./text-io.ts";
 import { git, GitExit, insideWorkTree } from "./git.ts";
 
 /** Capture HEAD or staged index once for this read; missing HEAD or an untracked file has an empty baseline. */
-export async function readGitBase(path: string, signal: AbortSignal, scope: "head" | "index" = "head"): Promise<string | null> {
-  const directory = dirname(path);
-  if (!await insideWorkTree(directory, signal)) return null;
+export async function readGitBase(
+  path: string,
+  signal: AbortSignal,
+  scope: "head" | "index" = "head",
+  fallbackRoot?: string,
+): Promise<string | null> {
+  const parent = dirname(path);
+  const parentExists = await stat(parent).then(info => info.isDirectory(), () => false);
+  const directory = parentExists ? parent : fallbackRoot;
+  if (!directory || !await insideWorkTree(directory, signal)) return null;
   // Exit status 1 reports absence for check-ignore and `rev-parse --verify --quiet`.
   const read = (cwd: string, args: string[], allowAbsent = false) => git(cwd, args, signal, MAX_TEXT_BYTES).catch(error => {
     signal.throwIfAborted();

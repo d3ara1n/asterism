@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { FileText } from "lucide-react";
 import { setReferenceDrag, useI18n } from "@asterism-app/sdk/renderer";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -38,6 +38,7 @@ export function FileSearchResults({
 }) {
   const i18n = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
+  useEffect(() => { setActiveIndex(0); }, [paths]);
   const clampedIndex = paths.length > 0 ? Math.min(activeIndex, paths.length - 1) : 0;
   const gitByPath = gitFiles?.length ? new Map(gitFiles.map(file => [file.path, file.status])) : null;
 
@@ -98,7 +99,7 @@ export function FileSearchResults({
           index === clampedIndex ? "bg-accent text-accent-foreground" : "text-card-foreground hover:bg-accent/70",
         )}>
         <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="shrink-0 truncate">{name}</span>
+        <span className="min-w-0 truncate">{name}</span>
         {dir && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{dir}</span>}
         {badge && <span className={cn("ml-auto shrink-0 font-mono text-[11px] font-medium", badge.className)}>{badge.label}</span>}
       </button>;

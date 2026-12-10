@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { git } from "./git.ts";
+import { readGitBase } from "./git-base.ts";
 import {
-  checkoutDirectoryBranch, createLinkedWorktree, defaultWorktreeLocation, parseBranchList, parseUpstreamTrack,
-  parseWorktreeList, pruneLinkedWorktrees, readDirectoryGitDetails, removeLinkedWorktree,
+  checkoutDirectoryBranch, createLinkedWorktree, defaultWorktreeLocation, normalizeExistingPath, parseBranchList,
+  parseUpstreamTrack, parseWorktreeList, pruneLinkedWorktrees, readDirectoryGitDetails, removeLinkedWorktree,
   sanitizeWorktreeSlug,
 } from "./git-worktree.ts";
 import { rankDirectorySearchPaths } from "./search-output.ts";
@@ -35,19 +36,20 @@ async function createRepo() {
 }
 
 describe("Git worktree and branch parsing", () => {
-  it("parses porcelain worktree blocks including detached, bare, locked, and prunable states", () => {
+  it("parses NUL-delimited porcelain worktree records including detached, bare, locked, prunable, and paths with newlines", () => {
     const raw = [
       "worktree /tmp/repo",
       "HEAD 1234567890abcdef1234567890abcdef12345678",
       "branch refs/heads/main",
       "",
-      "worktree /tmp/repo-wt/feature",
+      "worktree /tmp/repo-wt/feature\nline2",
       "HEAD fedcba0987654321fedcba0987654321fedcba09",
       "detached",
       "locked reason text",
       "prunable gitdir file points to non-existent location",
       "",
-    ].join("\n");
+      "",
+    ].join("\0");
     expect(parseWorktreeList(raw)).toEqual([
       {
         path: "/tmp/repo",
@@ -59,7 +61,7 @@ describe("Git worktree and branch parsing", () => {
         prunable: false,
       },
       {
-        path: "/tmp/repo-wt/feature",
+        path: "/tmp/repo-wt/feature\nline2",
         head: "fedcba0",
         branch: null,
         detached: true,
@@ -127,6 +129,75 @@ describe("Git worktree and branch operations", () => {
     const afterPrune = await readDirectoryGitDetails(root, signal);
     expect(afterPrune?.worktrees).toHaveLength(1);
   });
+
+  it("rejects option-like branch/ref values and invalid created branch names", async () => {
+    const { root } = await createRepo();
+
+    await expect(checkoutDirectoryBranch(root, { branch: "--orphan" }, signal)).rejects.toMatchObject({
+      code: "invalid_argument",
+      reason: "invalid_branch",
+    });
+    await expect(checkoutDirectoryBranch(root, { branch: "feat/ok", create: true, startPoint: "--track" }, signal)).rejects.toMatchObject({
+      code: "invalid_argument",
+      reason: "invalid_ref",
+    });
+    await expect(checkoutDirectoryBranch(root, { branch: "bad..name", create: true }, signal)).rejects.toMatchObject({
+      code: "invalid_argument",
+      reason: "invalid_branch",
+    });
+    await expect(createLinkedWorktree(root, { branch: "-b" }, signal)).rejects.toMatchObject({
+      code: "invalid_argument",
+      reason: "invalid_branch",
+    });
+    await expect(createLinkedWorktree(root, { branch: "wt/ok", baseRef: "--force" }, signal)).rejects.toMatchObject({
+      code: "invalid_argument",
+      reason: "invalid_ref",
+    });
+  });
+
+  it("validates dirty and locked worktrees before running beforeRemove", async () => {
+    const { root } = await createRepo();
+    const wt = await createLinkedWorktree(root, { branch: "wt/guarded" }, signal);
+    const beforeRemove = vi.fn();
+
+    // Dirty worktree must be rejected before beforeRemove unmounts anything.
+    await writeFile(join(wt.path, "dirty.txt"), "untracked\n");
+    await expect(removeLinkedWorktree(root, { path: wt.path, beforeRemove }, signal)).rejects.toMatchObject({
+      code: "rejected",
+      reason: "worktree_dirty",
+    });
+    expect(beforeRemove).not.toHaveBeenCalled();
+
+    // Clean but locked worktree must also be rejected before beforeRemove.
+    await rm(join(wt.path, "dirty.txt"));
+    await git(root, ["worktree", "lock", wt.path], signal);
+    await expect(removeLinkedWorktree(root, { path: wt.path, beforeRemove }, signal)).rejects.toMatchObject({
+      code: "rejected",
+      reason: "worktree_locked",
+    });
+    expect(beforeRemove).not.toHaveBeenCalled();
+
+    // Unlock and remove cleanly; beforeRemove runs once.
+    await git(root, ["worktree", "unlock", wt.path], signal);
+    await removeLinkedWorktree(root, { path: wt.path, beforeRemove }, signal);
+    expect(beforeRemove).toHaveBeenCalledTimes(1);
+    expect(existsSync(wt.path)).toBe(false);
+  });
+
+  it("normalizes missing leaf paths through their nearest existing symlinked ancestor and reads git base for deleted directories", async () => {
+    const { container, root } = await createRepo();
+    const alias = join(container, "alias-root");
+    await symlink(root, alias);
+    expect(await normalizeExistingPath(join(alias, "deleted-dir", "leaf"))).toBe(join(root, "deleted-dir", "leaf"));
+
+    await mkdir(join(root, "removed-dir"), { recursive: true });
+    await writeFile(join(root, "removed-dir/gone.txt"), "baseline\n");
+    await git(root, ["add", "removed-dir/gone.txt"], signal);
+    await git(root, ["commit", "-q", "-m", "add removed-dir"], signal);
+    await rm(join(root, "removed-dir"), { recursive: true, force: true });
+
+    expect(await readGitBase(join(root, "removed-dir/gone.txt"), signal, "head", root)).toBe("baseline\n");
+  });
 });
 
 describe("Bounded directory path search", () => {
@@ -163,5 +234,12 @@ describe("Bounded directory path search", () => {
     const capped = await searchDirectoryPaths(root, "tree", signal, 2);
     expect(capped.paths).toHaveLength(2);
     expect(capped.limited).toBe(true);
+
+    // Includes hidden dotfiles while continuing to exclude .git metadata.
+    await writeFile(join(root, ".env.tree"), "SECRET=1\n");
+    const hidden = await searchDirectoryPaths(root, "env.tree", signal, 20);
+    expect(hidden.paths).toContain(".env.tree");
+    const gitMeta = await searchDirectoryPaths(root, "config", signal, 50);
+    expect(gitMeta.paths.some(path => path.startsWith(".git/"))).toBe(false);
   });
 });

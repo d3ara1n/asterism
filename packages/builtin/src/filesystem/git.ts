@@ -8,11 +8,21 @@ export class GitExit extends Error {
   constructor(readonly exitCode: number | string | undefined, message: string, readonly stdout = "") { super(message); }
 }
 
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_MESSAGES: "C", LANGUAGE: "C" };
+  if (env.LC_ALL) {
+    env.LC_CTYPE = env.LC_CTYPE || env.LC_ALL;
+    delete env.LC_ALL;
+  }
+  return env;
+}
+
 /** Run a read-only git command in `cwd` and return stdout. Stdin is closed so commands reading it see empty input. */
 export function git(cwd: string, args: string[], signal: AbortSignal, maxBuffer = 64 * 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile("git", ["--no-optional-locks", "-C", cwd, ...args], { encoding: "utf8", signal, maxBuffer, windowsHide: true },
-      (error, stdout) => error ? reject(new GitExit((error as { code?: number | string }).code, error.message, stdout)) : resolve(stdout));
+    const child = execFile("git", ["--no-optional-locks", "-C", cwd, ...args], {
+      encoding: "utf8", signal, maxBuffer, windowsHide: true, env: gitEnv(),
+    }, (error, stdout) => error ? reject(new GitExit((error as { code?: number | string }).code, error.message, stdout)) : resolve(stdout));
     child.stdin?.end();
   });
 }
@@ -21,7 +31,7 @@ export function git(cwd: string, args: string[], signal: AbortSignal, maxBuffer 
 export function gitWrite(cwd: string, args: string[], signal: AbortSignal, options?: { stdin?: string; maxBuffer?: number }): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile("git", ["-C", cwd, ...args], {
-      encoding: "utf8", signal, maxBuffer: options?.maxBuffer ?? 64 * 1024 * 1024, windowsHide: true,
+      encoding: "utf8", signal, maxBuffer: options?.maxBuffer ?? 64 * 1024 * 1024, windowsHide: true, env: gitEnv(),
     }, (error, stdout, stderr) => {
       if (error) {
         const detail = stderr?.trim() || error.message;

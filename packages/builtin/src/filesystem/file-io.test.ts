@@ -2,7 +2,8 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { createDirectoryEntry, readViewerFile, renameDirectoryEntry } from "./file-io.ts";
+import { createDirectoryEntry, fileFailure, readViewerFile, renameDirectoryEntry } from "./file-io.ts";
+import { FilesystemError, failed, rejected } from "./errors.ts";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -85,7 +86,33 @@ it("creates nested files and folders safely while rejecting traversal or overwri
   expect(lstatSync(join(f.root, "src/components/ui")).isDirectory()).toBe(true);
 
   await expect(createDirectoryEntry(f.root, ".", "file", "file", f.signal)).rejects.toMatchObject({ code: "conflict", reason: "entry_exists" });
-  for (const invalid of ["", ".", "..", "../escape.ts", "a/../b.ts", "a\0b"]) {
+  for (const invalid of ["", ".", "..", "../escape.ts", "a/../b.ts", "a\0b", "/abs.ts", "\\abs.ts", "a//b.ts"]) {
     await expect(createDirectoryEntry(f.root, ".", invalid, "file", f.signal)).rejects.toMatchObject({ code: "invalid_argument", reason: "invalid_entry_name" });
   }
+});
+
+it("rejects creating entries through symlinks that escape the directory root", async () => {
+  const f = fixture();
+  const outside = mkdtempSync(join(tmpdir(), "asterism-file-outside-"));
+  roots.push(outside);
+  symlinkSync(outside, join(f.root, "escape"));
+
+  await expect(createDirectoryEntry(f.root, ".", "escape/evil.txt", "file", f.signal)).rejects.toMatchObject({
+    outcome: { kind: "rejected", error: { code: "outside_resource" } },
+  });
+  await expect(createDirectoryEntry(f.root, "escape", "evil.txt", "file", f.signal)).rejects.toMatchObject({
+    outcome: { kind: "rejected", error: { code: "outside_resource" } },
+  });
+  expect(existsSync(join(outside, "evil.txt"))).toBe(false);
+});
+
+it("maps missing paths to not_found and rejected filesystem errors to invalid_argument", () => {
+  const enoent = Object.assign(new Error("no such file"), { code: "ENOENT" });
+  expect(() => fileFailure(enoent)).toThrow(expect.objectContaining({ code: "not_found", reason: "path_not_found" }));
+
+  const missingRoot = new FilesystemError(failed("resource_not_found", "Root missing"));
+  expect(() => fileFailure(missingRoot)).toThrow(expect.objectContaining({ code: "not_found", reason: "resource_not_found" }));
+
+  const escaped = new FilesystemError(rejected("outside_resource", "Outside root"));
+  expect(() => fileFailure(escaped)).toThrow(expect.objectContaining({ code: "invalid_argument", reason: "outside_resource" }));
 });

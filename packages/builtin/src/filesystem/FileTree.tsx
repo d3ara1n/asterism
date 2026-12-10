@@ -1,51 +1,31 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
-import { Check, CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, List, ListTree, Minus, Plus, RefreshCw } from "lucide-react";
+import { CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { cn } from "@asterism-app/ui/utils";
 import { filesystemMessages } from "../messages/filesystem";
 import { DirectoryWatch, type GitSummary } from "./contract";
 import {
-  CommitDirectoryChanges, CreateDirectoryEntry, DeleteDirectoryEntry, DiscardDirectoryChanges,
-  ReadLastCommitMessage, StageDirectoryChanges, UnstageDirectoryChanges,
+  CreateDirectoryEntry, DeleteDirectoryEntry, DiscardDirectoryChanges,
+  StageDirectoryChanges, UnstageDirectoryChanges,
 } from "./editor-contract";
 import { ChangesList } from "./ChangesList";
+import { FileEntryDialogs, type CreateEntryTarget, type DeleteEntryTarget, type DiscardChangesTarget } from "./FileEntryDialogs";
 import { FileSearchResults } from "./FileSearchResults";
 import { FileTreeMenu } from "./FileTreeMenu";
-import { GitBranchPopover } from "./GitBranchPopover";
+import { GitBranchPopover, gitBranchDisplay } from "./GitBranchPopover";
+import { GitCommitPanel } from "./GitCommitPanel";
 import { openDirectoryDiff } from "./open-diff";
 import { parentOf, referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
 import type { DirectoryDiffScope } from "./diff-hunks";
-
-function gitBranchDisplay(i18n: ReturnType<typeof useI18n>, git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
-  const label = git.branch ?? (git.head ? `@${git.head}` : "HEAD");
-  const base = git.branch ?? (git.head
-    ? i18n.formatMessage(filesystemMessages.gitDetachedHeadWithCommit, { head: git.head })
-    : i18n.text(filesystemMessages.gitDetachedHead));
-  return {
-    label,
-    tooltip: git.linkedWorktree
-      ? i18n.formatMessage(filesystemMessages.gitWorktreeTooltip, { branch: base })
-      : base,
-  };
-}
 
 /** Compact passive Git branch + optional linked-worktree indicator (kept exported for non-interactive contexts). */
 export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head" | "linkedWorktree"> }) {
@@ -127,17 +107,15 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
   const object = useRendererObject();
   const island = useRendererIsland();
 
-  const [commitMessage, setCommitMessage] = useState("");
-  const [amend, setAmend] = useState(false);
   const [gitActionBusy, setGitActionBusy] = useState(false);
   const [committing, setCommitting] = useState(false);
   const gitBusy = gitActionBusy || committing;
 
-  const [discardTarget, setDiscardTarget] = useState<{ paths: string[]; label: string } | null>(null);
-  const [createTarget, setCreateTarget] = useState<{ parentPath: string; kind: "file" | "directory" } | null>(null);
+  const [discardTarget, setDiscardTarget] = useState<DiscardChangesTarget | null>(null);
+  const [createTarget, setCreateTarget] = useState<CreateEntryTarget | null>(null);
   const [createName, setCreateName] = useState("");
   const [creating, setCreating] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<{ path: string; name: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteEntryTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const changes = state.mode === "changes" ? store.changeTree : undefined;
@@ -189,42 +167,6 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
     const { paths } = discardTarget;
     setDiscardTarget(null);
     await runGitAction(() => calls.invoke(DiscardDirectoryChanges, { paths }, { object: object.ref }));
-  };
-
-  const toggleAmend = async (checked: boolean) => {
-    setAmend(checked);
-    if (checked && !commitMessage.trim()) {
-      try {
-        const result = await calls.invoke(ReadLastCommitMessage, {}, { object: object.ref });
-        if (result.message) setCommitMessage(current => current.trim() ? current : result.message!);
-      } catch {
-        // Leave the input editable if reading HEAD fails (for example on an unborn branch).
-      }
-    }
-  };
-
-  const stageAndCommit = !amend && state.stagedCount === 0 && state.unstagedCount > 0;
-  const canSubmitCommit = !gitBusy && commitMessage.trim().length > 0 && (state.stagedCount > 0 || stageAndCommit || amend);
-
-  const submitCommit = async () => {
-    const trimmed = commitMessage.trim();
-    if (!trimmed || !canSubmitCommit) return;
-    setCommitting(true);
-    try {
-      const result = await calls.invoke(CommitDirectoryChanges, {
-        message: trimmed,
-        ...(amend ? { amend: true } : {}),
-        ...(stageAndCommit ? { stageAll: true } : {}),
-      }, { object: object.ref });
-      setCommitMessage("");
-      setAmend(false);
-      toast.success(i18n.formatMessage(filesystemMessages.gitCommitted, result));
-      void store.refresh();
-    } catch (failure) {
-      toast.error(i18n.text(failureDisplay(failure, filesystemMessages.gitCommitFailed)));
-    } finally {
-      setCommitting(false);
-    }
   };
 
   const openCreateDialog = (parentPath: string, kind: "file" | "directory") => {
@@ -345,73 +287,24 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
     {state.watchFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.watchFailure)}</p>}
     {state.gitFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.gitFailure)}</p>}
     {!changing && !state.error && state.failure && <p className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.failure)}</p>}
-    {changing && state.git && (state.git.files.length > 0 || amend) && <div className="flex shrink-0 flex-col gap-1.5 border-b px-2 py-2">
-      <div className="flex items-start gap-1.5">
-        <Textarea rows={1} value={commitMessage} disabled={committing}
-          placeholder={i18n.text(filesystemMessages.gitCommitPlaceholder)}
-          className="min-h-9 max-h-28 flex-1 resize-none text-xs"
-          onChange={event => setCommitMessage(event.target.value)}
-          onKeyDown={event => {
-            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-              event.preventDefault();
-              void submitCommit();
-            }
-          }} />
-      </div>
-      {state.git.scoped && <p className="type-caption text-muted-foreground">{i18n.text(filesystemMessages.gitCommitRepoScopeHint)}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1">
-          <ToggleGroup type="single" variant="segmented" value={state.changeFilter}
-            onValueChange={value => { if (value === "all" || value === "staged" || value === "unstaged") store.setChangeFilter(value); }}>
-            <ToggleGroupItem value="all" className={viewItem}>{i18n.text(filesystemMessages.gitFilterAll)}</ToggleGroupItem>
-            <ToggleGroupItem value="staged" className={viewItem}>{i18n.text(filesystemMessages.gitFilterStaged)}
-              {state.stagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.stagedCount}</span>}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="unstaged" className={viewItem}>{i18n.text(filesystemMessages.gitFilterUnstaged)}
-              {state.unstagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.unstagedCount}</span>}
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <IconButton
-            size="icon-xs"
-            label={i18n.text(state.changeView === "list" ? filesystemMessages.changesViewTree : filesystemMessages.changesViewList)}
-            onClick={() => store.setChangeView(state.changeView === "list" ? "tree" : "list")}>
-            {state.changeView === "list" ? <ListTree /> : <List />}
-          </IconButton>
-        </div>
-        <div className="flex items-center gap-1">
-          <TooltipHint content={i18n.text(filesystemMessages.gitAmendTooltip)}>
-            <label className="inline-flex cursor-pointer items-center gap-1 px-1 text-xs text-muted-foreground select-none hover:text-foreground">
-              <Checkbox checked={amend} disabled={gitBusy} onCheckedChange={checked => { void toggleAmend(checked === true); }} />
-              <span>{i18n.text(filesystemMessages.gitAmend)}</span>
-            </label>
-          </TooltipHint>
-          <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitStageAll)}
-            disabled={gitBusy || state.unstagedCount === 0} onClick={() => stagePaths()}>
-            <Plus />
-          </IconButton>
-          <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitUnstageAll)}
-            disabled={gitBusy || state.stagedCount === 0} onClick={() => unstagePaths()}>
-            <Minus />
-          </IconButton>
-          <Button type="button" size="xs" disabled={!canSubmitCommit}
-            onClick={() => { void submitCommit(); }}>
-            {committing ? <Spinner data-icon="inline-start" /> : <Check data-icon="inline-start" />}
-            {i18n.text(stageAndCommit ? filesystemMessages.gitStageAndCommitAction : filesystemMessages.gitCommitAction)}
-          </Button>
-        </div>
-      </div>
-    </div>}
+    {changing && state.git && <GitCommitPanel
+      store={store}
+      state={state}
+      gitActionBusy={gitActionBusy}
+      onCommittingChange={setCommitting}
+      onStageAll={() => stagePaths()}
+      onUnstageAll={() => unstagePaths()}
+    />}
     <div className="relative min-h-0 flex-1 pt-1">
-      {searchingFiles ? (
-        !notice && <FileSearchResults
-          resourceId={object.ref.id}
-          paths={state.searchResults ?? []}
-          loading={state.searchLoading}
-          limited={state.searchLimited}
-          gitFiles={state.git?.files}
-          onOpen={(path, origin, focus) => { void navigation.open(object.ref, path, { origin, focus }); }}
-        />
-      ) : changing && state.changeView === "list" ? (
+      {searchingFiles && !notice && <FileSearchResults
+        resourceId={object.ref.id}
+        paths={state.searchResults ?? []}
+        loading={state.searchLoading}
+        limited={state.searchLimited}
+        gitFiles={state.git?.files}
+        onOpen={(path, origin, focus) => { void navigation.open(object.ref, path, { origin, focus }); }}
+      />}
+      {changing && state.changeView === "list" ? (
         !blank && state.git && <ChangesList
           resourceId={object.ref.id}
           files={state.git.files}
@@ -425,7 +318,7 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
           onDiscard={(paths, label) => setDiscardTarget({ paths, label })}
         />
       ) : (
-        <div className={cn("h-full", (notice || blank) && "invisible")}><FileTree key={`${state.mode}:${state.changeFilter}`} model={model} style={treeStyle}
+        <div className={cn("h-full", searchingFiles && "hidden", !searchingFiles && (notice || blank) && "invisible")}><FileTree key={`${state.mode}:${state.changeFilter}`} model={model} style={treeStyle}
           renderContextMenu={rowMenu ? (item, context) => {
             const entry = changes?.entry(item.path);
             // Git directory summaries are leaves in the Changes tree, but not files on disk.
@@ -526,78 +419,21 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
       </TooltipHint>}
     </div>}
 
-    <Dialog open={createTarget !== null} onOpenChange={open => { if (!open && !creating) setCreateTarget(null); }}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>
-            {i18n.text(createTarget?.kind === "directory" ? filesystemMessages.newFolder : filesystemMessages.newFile)}
-          </DialogTitle>
-        </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); void submitCreate(); }}>
-          <Field>
-            <FieldLabel htmlFor="directory-create-entry">
-              {createTarget?.parentPath && createTarget.parentPath !== "."
-                ? `${createTarget.parentPath}/`
-                : i18n.text(filesystemMessages.createEntryName)}
-            </FieldLabel>
-            <Input
-              id="directory-create-entry"
-              autoFocus
-              spellCheck={false}
-              autoComplete="off"
-              disabled={creating}
-              value={createName}
-              placeholder={i18n.text(createTarget?.kind === "directory"
-                ? filesystemMessages.createEntryFolderPlaceholder
-                : filesystemMessages.createEntryFilePlaceholder)}
-              onChange={event => setCreateName(event.target.value)}
-            />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={creating} onClick={() => setCreateTarget(null)}>
-              {i18n.text(commonMessages.cancel)}
-            </Button>
-            <Button type="submit" disabled={creating || !createName.trim()}>
-              {creating && <Spinner data-icon="inline-start" />}
-              {i18n.text(filesystemMessages.createEntryAction)}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-
-    <AlertDialog open={deleteTarget !== null} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.formatMessage(filesystemMessages.deleteEntryTitle, { name: deleteTarget?.name ?? "" })}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {i18n.formatMessage(filesystemMessages.deleteEntryDescription, { target: deleteTarget?.path ?? "" })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={deleting} onClick={event => {
-            if (deleting) { event.preventDefault(); return; }
-            void confirmDelete();
-          }}>{i18n.text(filesystemMessages.deleteEntry)}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-
-    <AlertDialog open={discardTarget !== null} onOpenChange={open => { if (!open) setDiscardTarget(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(filesystemMessages.gitDiscardTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>{i18n.formatMessage(filesystemMessages.gitDiscardDescription, { target: discardTarget?.label ?? "" })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={gitBusy} onClick={event => {
-            if (gitBusy) { event.preventDefault(); return; }
-            void confirmDiscard();
-          }}>{i18n.text(filesystemMessages.gitDiscard)}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <FileEntryDialogs
+      createTarget={createTarget}
+      createName={createName}
+      creating={creating}
+      onCreateNameChange={setCreateName}
+      onCloseCreate={() => setCreateTarget(null)}
+      onSubmitCreate={() => { void submitCreate(); }}
+      deleteTarget={deleteTarget}
+      deleting={deleting}
+      onCloseDelete={() => setDeleteTarget(null)}
+      onConfirmDelete={() => { void confirmDelete(); }}
+      discardTarget={discardTarget}
+      gitBusy={gitBusy}
+      onCloseDiscard={() => setDiscardTarget(null)}
+      onConfirmDiscard={() => { void confirmDiscard(); }}
+    />
   </div>;
 }

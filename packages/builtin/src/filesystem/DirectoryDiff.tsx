@@ -104,23 +104,30 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
     return () => controller.abort();
   }, [present, calls, resource, path, scope, attempt, gitVersion]);
 
+  const fileChange = git?.files.find(file => file.path === path);
+  const deleted = fileChange?.status === "deleted";
+  const headPath = fileChange?.oldPath ?? path;
+
   const loadContext = useCallback(async () => {
     if (scope === "staged") {
       const [before, after] = await Promise.all([
-        calls.invoke(ReadDirectoryGitBase, { path, scope: "head" }, { object: resource }),
+        calls.invoke(ReadDirectoryGitBase, { path: headPath, scope: "head" }, { object: resource }),
         calls.invoke(ReadDirectoryGitBase, { path, scope: "index" }, { object: resource }),
       ]);
       return after.text !== null ? { before: before.text, after: after.text } : null;
     }
+    const baseScope = scope === "unstaged" ? "index" : "head";
+    const basePath = baseScope === "head" ? headPath : path;
+    if (deleted) {
+      const base = await calls.invoke(ReadDirectoryGitBase, { path: basePath, scope: baseScope }, { object: resource });
+      return { before: base.text, after: "" };
+    }
     const [base, current] = await Promise.all([
-      calls.invoke(ReadDirectoryGitBase, { path, scope: scope === "unstaged" ? "index" : "head" }, { object: resource }),
+      calls.invoke(ReadDirectoryGitBase, { path: basePath, scope: baseScope }, { object: resource }),
       calls.invoke(ReadDirectoryFile, { path }, { object: resource }),
     ]);
     return current.kind === "text" ? { before: base.text, after: current.text } : null;
-  }, [calls, path, resource, scope]);
-
-  const fileChange = git?.files.find(file => file.path === path);
-  const deleted = fileChange?.status === "deleted";
+  }, [calls, deleted, headPath, path, resource, scope]);
   const hasUnstaged = fileChange ? fileChange.unstaged != null : (scope === "unstaged" && data?.kind !== "empty");
   const hasStaged = fileChange ? fileChange.staged != null : (scope === "staged" && data?.kind !== "empty");
   const actionDisabled = busy || loading;
