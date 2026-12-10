@@ -1,4 +1,4 @@
-import { utilityProcess, type MessagePortMain, type UtilityProcess } from "electron";
+import { utilityProcess, type MessagePortMain, type ProxyConfig, type UtilityProcess, type WebFrameMain } from "electron";
 import { applicationBrand } from "../shared/application.ts";
 import { observeProcess } from "./logging.ts";
 import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "../shared/contracts.ts";
@@ -6,6 +6,8 @@ import type { TranslationCatalog } from "../shared/i18n.ts";
 import type { RuntimeNotice } from "../shared/notifications.ts";
 import { RuntimeRequests } from "./requests.ts";
 import { handleProxyRequest } from "./proxy.ts";
+import { WebSurfaceHost } from "./web-surfaces.ts";
+import type { WebSurfaceRequestMessage } from "../shared/web-surfaces.ts";
 import type { StartupStage } from "../shared/startup.ts";
 import type { PluginStorageFailure } from "../shared/recovery.ts";
 
@@ -18,10 +20,23 @@ export class RuntimeHost {
   private child: UtilityProcess | null = null;
   private requests: RuntimeRequests | null = null;
   private status: RuntimeStatus = "starting";
+  private readonly webSurfaces: WebSurfaceHost | null;
   constructor(private readonly onStatus: (status: RuntimeStatus) => void,
     private readonly onStage: (stage: StartupStage, detail?: string) => void = () => {},
     private readonly onNotice: (notice: RuntimeNotice) => void = () => {},
-    private readonly onTranslations: (catalogs: readonly TranslationCatalog[]) => void = () => {}) {}
+    private readonly onTranslations: (catalogs: readonly TranslationCatalog[]) => void = () => {},
+    getTargetFrame?: () => WebFrameMain | null,
+    getProxyConfig?: () => ProxyConfig | null) {
+    this.webSurfaces = getTargetFrame
+      ? new WebSurfaceHost({
+          getTargetFrame,
+          getProxyConfig,
+          emitEvent: message => {
+            try { this.child?.postMessage(message); } catch { /* Runtime child has exited. */ }
+          },
+        })
+      : null;
+  }
   private setStatus(status: RuntimeStatus): void { this.status = status; this.onStatus(status); }
   get ready(): boolean { return this.status === "ready" && this.child !== null; }
 
@@ -63,6 +78,14 @@ export class RuntimeHost {
           });
           return;
         }
+        if (raw?.kind === "web-surface.request" && this.webSurfaces) {
+          void this.webSurfaces.handleRequest(raw as WebSurfaceRequestMessage).then(response => {
+            if (this.child === child) {
+              try { child.postMessage(response); } catch { /* The child has exited. */ }
+            }
+          });
+          return;
+        }
         if (raw?.kind === "response") { requests.receive(raw); return; }
         const parsed = runtimeMessageSchema.safeParse(raw);
         if (!parsed.success) return;
@@ -84,6 +107,7 @@ export class RuntimeHost {
         clearTimeout(timeout);
         this.child = null;
         requests.close();
+        void this.webSurfaces?.closeAll();
         if (this.status !== "stopping" || code !== 0) this.setStatus("unavailable");
         reject(new Error("Task runtime exited with code " + code));
       });
@@ -115,6 +139,7 @@ export class RuntimeHost {
   stop(): Promise<void> {
     this.setStatus("stopping");
     this.requests?.close(`${applicationBrand.en} is shutting down.`);
+    void this.webSurfaces?.closeAll();
     const child = this.child;
     if (!child) return Promise.resolve();
     return new Promise((resolve, reject) => {

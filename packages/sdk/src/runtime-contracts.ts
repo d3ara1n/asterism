@@ -77,6 +77,7 @@ export interface PluginContext {
   readonly languageModelProviderUsage: LanguageModelProviderUsage;
   readonly webProviders: WebProviderServices;
   readonly web: WebServices;
+  readonly webSurfaces: import("./runtime-web-surfaces.ts").WebSurfaceServices;
   readonly messaging: MessagingServices;
   readonly telemetry: import("./runtime-telemetry.ts").TelemetryServices;
   session(id: string): SessionExecutor;

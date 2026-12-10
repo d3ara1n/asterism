@@ -1,10 +1,11 @@
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, sharedTexture, webUtils } from "electron";
 import { hookupIpc } from "@sentry/electron/preload-namespaced";
 import { languageGetChannel, languageSetChannel, languageChangedChannel, languagePreferenceSchema, languageStateSchema } from "../shared/language.ts";
 import { desktopBridgeKey } from "../shared/core.ts";
 import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "../shared/desktop.ts";
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
 import { connectionPortMessage, connectionRequestChannel } from "../shared/connection.ts";
+import { liveSurfaceFrameMessage } from "../shared/live-surface.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "../shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
 import { preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state.ts";
@@ -34,6 +35,19 @@ let connectionRequested = false;
 ipcRenderer.on(connectionRequestChannel, event => {
   window.postMessage({ type: connectionPortMessage }, "*", event.ports.length ? [event.ports[0]!] : []);
 });
+// Transfer zero-copy GPU SharedTexture VideoFrames across contextIsolation directly into the main world.
+if (sharedTexture && typeof sharedTexture.setSharedTextureReceiver === "function") {
+  sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture }, surfaceId, width, height) => {
+    try {
+      const frame = importedSharedTexture.getVideoFrame();
+      window.postMessage({ type: liveSurfaceFrameMessage, surfaceId, width, height, frame }, "*", [frame]);
+    } catch {
+      /* Ignore frame delivery failures during renderer teardown. */
+    } finally {
+      try { importedSharedTexture.release(); } catch { /* already released */ }
+    }
+  });
+}
 const bridge: DesktopBridge = {
   async sendUserFeedback(message, contactEmail) { await ipcRenderer.invoke(userFeedbackChannel, message, contactEmail); },
   crashReports: {

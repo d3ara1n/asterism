@@ -27,6 +27,7 @@ export interface SharedServiceOptions {
   /** User skill directories scanned alongside plugin contributions. */
   skillDirectories: readonly string[];
   usageLedger: UsageRecorder;
+  webSurfaces?: import("./web-surfaces-client.ts").WebSurfaceClient;
 }
 
 /** The single composition point for host services shared by all plugins; closing ends their connections, processes and caches. */
@@ -48,7 +49,7 @@ export function createSharedServices(options: SharedServiceOptions): SharedServi
   });
   return {
     activities, mcp, shell, deadlines, usage, agentCatalog, languageModelProviders: models, usageProviders: usages,
-    webProviders: configuration.web, messaging: configuration.messaging, extensions: configuration.extensions,
+    webProviders: configuration.web, webSurfaces: options.webSurfaces ?? null, messaging: configuration.messaging, extensions: configuration.extensions,
     usageLedger: options.usageLedger,
     manualSources: options.manualSources, packageRoots: options.packageRoots,
     calls: [

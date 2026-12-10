@@ -19,6 +19,7 @@ if (typeof document !== "undefined") {
 /** Feature capabilities exposed by the active host shell; Web sessions keep desktop-only OS actions hidden or degraded. */
 export const hostCapabilities = {
   desktop: isDesktopHost,
+  liveSurface: isDesktopHost,
   pathForFile: isDesktopHost,
   openLocalFile: isDesktopHost,
   showLocalFile: isDesktopHost,

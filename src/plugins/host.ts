@@ -24,6 +24,7 @@ export interface SharedServices {
   languageModelProviders: LanguageModelProviderServices;
   usageProviders: UsageProviderServices;
   webProviders: WebProviderRegistry;
+  webSurfaces?: import("../runtime/web-surfaces-client.ts").WebSurfaceClient | null;
   messaging: MessagingRegistry;
   extensions: ModelProviderExtensions;
   usageLedger: UsageRecorder;

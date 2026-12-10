@@ -14,6 +14,7 @@ import { bindExecution } from "./sdk/execution.ts";
 import { bindMcp } from "./sdk/mcp.ts";
 import { bindMessaging } from "./sdk/messaging.ts";
 import { bindWeb } from "./sdk/web.ts";
+import { bindWebSurfaces } from "./sdk/web-surfaces.ts";
 import { bindLanguageModelProviders } from "./sdk/model-providers.ts";
 import { bindUsage } from "./sdk/usage.ts";
 import { bindAgentCatalog } from "./sdk/agent-catalog.ts";
@@ -47,6 +48,7 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     mcp: bindMcp(shared.mcp, sessionRuns, scope, transformers),
     shell: bindShellServices(shared.shell, sessionRuns, checkAvailable),
     ...bindWeb(shared.webProviders, sessionRuns, scope),
+    webSurfaces: bindWebSurfaces(shared.webSurfaces, internal.id, internal.lifetime, checkAvailable),
     messaging: bindMessaging(shared.messaging, sessionRuns, internal.lifetime, scope),
     languageModelProviders: bindLanguageModelProviders(shared.languageModelProviders, sessionRuns, scope),
     ...bindUsage(shared.usageProviders, shared.usage, sessionRuns, scope),

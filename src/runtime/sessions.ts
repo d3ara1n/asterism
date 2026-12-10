@@ -54,6 +54,8 @@ export interface SessionServiceOptions {
   skillDirectories?: readonly string[];
   /** Usage ledger for model requests and plugin-reported usage; omitted hosts record nothing. */
   usageLedger?: UsageRecorder;
+  /** Optional desktop host bridge for offscreen web surfaces. */
+  webSurfaces?: import("./web-surfaces-client.ts").WebSurfaceClient;
 }
 
 
@@ -102,6 +104,7 @@ export class SessionService {
     this.events.declarePublic(SessionTitleChanged);
     this.events.declarePublic(SystemResumed);
     this.shared = createSharedServices({ db, dataRoot, configuration, events: this.events, usageLedger: options.usageLedger ?? noUsageRecorder,
+      webSurfaces: options.webSurfaces,
       manualSources: () => options.manualSources?.(this.packages) ?? [], packageRoots: options.packageRoots ?? new Map(), skillDirectories: options.skillDirectories ?? [] });
     this.refreshArchive(false);
     this.content = new ContentStore(db, join(dataRoot, applicationStorage.contentDirectory));

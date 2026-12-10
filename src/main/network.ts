@@ -22,10 +22,14 @@ export class ApplicationNetwork {
     return { preference, restartRequired: JSON.stringify(effective(preference)) !== JSON.stringify(effective(this.active)) };
   }
 
-  async apply(): Promise<void> {
-    const config: ProxyConfig = this.active.mode === "custom"
+  proxyConfig(): ProxyConfig {
+    return this.active.mode === "custom"
       ? { mode: "fixed_servers", proxyRules: this.active.server, proxyBypassRules: this.active.bypass }
       : { mode: this.active.mode };
+  }
+
+  async apply(): Promise<void> {
+    const config = this.proxyConfig();
     await Promise.all([
       app.setProxy(config),
       session.defaultSession.setProxy(config),

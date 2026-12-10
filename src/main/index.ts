@@ -71,7 +71,7 @@ const runtime = new RuntimeHost(status => {
 }, catalogs => {
   runtimeCatalogs = catalogs;
   notifications?.setCatalogs(catalogs);
-});
+}, () => (window && !window.isDestroyed() ? window.webContents.mainFrame : null), () => network?.proxyConfig() ?? null);
 
 function unsavedPrompt(): Electron.MessageBoxOptions {
   const locale = () => readLanguage().locale;

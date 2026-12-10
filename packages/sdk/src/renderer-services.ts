@@ -81,6 +81,24 @@ export const RendererSettingsNavigationProvider = SettingsNavigation.Provider;
 /** Open plugin settings without binding the current resource or session. */
 export function useRendererSettings(): RendererSettingsNavigation { return required(useContext(SettingsNavigation), "settings navigation"); }
 
+/** One zero-copy GPU frame delivered by the host shell to a LiveSurface subscriber. */
+export interface LiveSurfaceFrame {
+  /** Caller receives ownership of the VideoFrame and MUST call frame.close() once drawn or discarded. */
+  readonly frame: VideoFrame;
+  /** Logical CSS pixel width of the rendered surface. */
+  readonly width: number;
+  /** Logical CSS pixel height of the rendered surface. */
+  readonly height: number;
+}
+
+/**
+ * Generic host capability for subscribing to zero-copy GPU frames identified by a host-issued surfaceId.
+ * Reusable by any real-time visual plugin (embedded web surfaces, remote desktop, device mirroring, 3D viewports).
+ */
+export interface LiveSurfaceServices {
+  subscribe(surfaceId: string, onFrame: (frame: LiveSurfaceFrame) => void): () => void;
+}
+
 /** Application-wide frontend capabilities shared by plugin interfaces. */
 export interface RendererApplicationServices {
   readonly platform: "darwin" | "win32" | "linux";
@@ -90,7 +108,10 @@ export interface RendererApplicationServices {
     readonly pathForFile?: boolean;
     readonly openLocalFile?: boolean;
     readonly showLocalFile?: boolean;
+    readonly liveSurface?: boolean;
   };
+  /** Available on desktop hosts that support zero-copy GPU frame delivery (`capabilities.liveSurface === true`). */
+  readonly liveSurface?: LiveSurfaceServices;
   preferences(pluginId: string): import("./renderer-creation.ts").RendererPreferences;
   /** Choose an existing directory on the runtime machine. Cancellation returns null. */
   pickDirectory(initialPath?: string): Promise<string | null>;

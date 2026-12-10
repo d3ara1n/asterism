@@ -34,6 +34,7 @@ import { AfterCommit, type StartupSplash } from "./app/startup-splash";
 
 import { runtime } from "./runtime";
 import { host, hostCapabilities } from "./host";
+import { desktopLiveSurface } from "./live-surface";
 import { contentInput, contentScopeId } from "./features/creation/content";
 
 /** Present plugin storage failures after the home page mounts. */
@@ -106,7 +107,9 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       pathForFile: hostCapabilities.pathForFile,
       openLocalFile: hostCapabilities.openLocalFile,
       showLocalFile: hostCapabilities.showLocalFile,
+      liveSurface: hostCapabilities.liveSurface,
     },
+    liveSurface: hostCapabilities.liveSurface ? desktopLiveSurface : undefined,
     preferences: pluginPreferences,
     files: rendererFiles,
     pathForFile(file: File) {

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { pluginStorageFailureSchema } from "../shared/recovery.ts";
 import { setGlobalDispatcher } from "undici";
 import { ProxyClient } from "./proxy-client.ts";
+import { WebSurfaceClient } from "./web-surfaces-client.ts";
 import { createNetworkDispatcher } from "./network.ts";
 import { utilityCrashReports } from "./crash-reports.ts";
 
@@ -24,9 +25,13 @@ const port = process.parentPort;
 if (!port) throw new Error("The task runtime must be started as an Electron utility process.");
 let service: ApplicationService;
 const proxy = new ProxyClient(message => port.postMessage(message));
+const webSurfaces = new WebSurfaceClient(message => port.postMessage(message));
 const network = createNetworkDispatcher(url => proxy.resolve(url));
 setGlobalDispatcher(network.dispatcher);
-port.on("message", ({ data }) => proxy.receive(data));
+port.on("message", ({ data }) => {
+  if (webSurfaces.receive(data)) return;
+  proxy.receive(data);
+});
 /** Direct renderer connections handed off by the main process; main-process-assigned numbers support explicit disconnection. */
 const connections = new Map<string, RendererConnection>();
 const broadcast = (frame: RuntimeFrame) => { for (const connection of connections.values()) connection.send(frame); };
@@ -60,7 +65,8 @@ try {
     onConfigurationChanged: () => broadcast({ kind: "configuration.changed" }),
     onSessionChanged: event => broadcast({ kind: "session", event }),
     onPluginConfigurationChanged: id => broadcast({ kind: "plugin-configuration.changed", id }),
-    onTelemetryChanged: () => broadcast({ kind: "telemetry.changed" }) });
+    onTelemetryChanged: () => broadcast({ kind: "telemetry.changed" }),
+    webSurfaces });
   const noticeQueue = service.sessions.events.listen(ResourceNoticeRaised, {}, ({ event }) => {
     const resource = event.source?.resource;
     if (!resource) return;
@@ -88,6 +94,7 @@ try {
         let exitCode = 0;
         try { await service.close(); }
         catch (error) { console.error("Task runtime cleanup failed.", error); exitCode = 1; }
+        webSurfaces.close();
         proxy.close();
         try { await network.close(); }
         catch (error) { console.error("Task runtime network cleanup failed.", error); exitCode = 1; }
@@ -117,6 +124,7 @@ try {
   console.info(`Task runtime initialization completed in ${Math.round(performance.now() - started)} ms.`);
   port.postMessage({ kind: "ready", translations: loadedCatalogs });
 } catch (error) {
+  webSurfaces.close();
   proxy.close();
   await network.close();
   console.error("Task runtime initialization failed.", error);

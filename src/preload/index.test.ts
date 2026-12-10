@@ -4,10 +4,12 @@ import { connectionRequestChannel } from "../shared/connection.ts";
 
 const electron = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(), on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), postMessage: vi.fn(),
+  setSharedTextureReceiver: vi.fn(),
 }));
 vi.mock("electron", () => ({
   contextBridge: { exposeInMainWorld: electron.exposeInMainWorld },
   ipcRenderer: { on: electron.on, removeListener: electron.removeListener, send: electron.send },
+  sharedTexture: { setSharedTextureReceiver: electron.setSharedTextureReceiver },
   webUtils: {},
 }));
 vi.mock("@sentry/electron/preload-namespaced", () => ({ hookupIpc: vi.fn() }));
