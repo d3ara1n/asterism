@@ -78,7 +78,7 @@ Opening an object in an island moves its content out of the canvas card into an 
 
 Window owns the titlebar and the managed space below it. Pages move within that space as units, with settings to the left of the main page; islands are columns within a weave. Descendants do not compensate for the titlebar themselves. Window state supplies the titlebar mode and native fullscreen state: fullscreen removes controls-specific space, maximization keeps it, and Windows and Linux use the actual controls-overlay safe region rather than a fixed button width. The Linux native-titlebar switch is resolved when the window is created and requires restart.
 
-Window gaps are draggable. Interactive surfaces exclude dragging explicitly, and a descendant drag-region reset keeps transformed canvas descendants from creating oversized exclusion areas.
+Window dragging is confined to the titlebar band (including its outer margins and the gap above Space), while the content space below does not participate in drag regions. Interactive titlebar controls and portaled overlays that can cover the titlebar exclude dragging explicitly, and a descendant drag-region reset keeps nested controls from contributing extra region rects.
 
 Islands declare a minimum width, a growth weight, and an optional maximum. When they fit, space is distributed and the strip is centered. When they overflow, islands fall back to their minimums and the focused island is revealed within the weave without moving the docked panels; segment navigation reaches islands that are completely displaced. Layout calculations stay independent of business components, which request island operations through the shared interface.
 

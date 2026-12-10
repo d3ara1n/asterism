@@ -426,24 +426,22 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 
   .window {
     @apply grid h-dvh min-h-0 overflow-hidden text-foreground;
-    grid-template-rows: var(--window-header-height) minmax(0, 1fr);
-    gap: var(--window-gap);
-    /* Only titlebars receive outer margins; body rows meet window side/bottom edges, with Space supplying margins inside scroll containers. */
-    padding-top: var(--window-gutter);
     /* No full-window background; gaps expose main-process system materials or solid fallbacks directly. */
-    -webkit-app-region: drag;
-    app-region: drag;
-  }
-  .window * {
-    /* Electron 44 inherits region properties. Clear region contributions with CSS-wide initial;
-       explicit none also generates no-drag under legacy compatibility rules and cannot reset descendants. */
-    window-drag: initial;
+    grid-template-rows: calc(var(--window-gutter) + var(--window-header-height) + var(--window-gap)) minmax(0, 1fr);
   }
   .titlebar {
     @apply relative z-10 flex min-w-0 items-stretch justify-between;
     gap: var(--window-gap);
-    margin-inline: var(--window-gutter);
+    /* The titlebar band owns outer top/side margins and the gap above Space so only this band participates in window dragging. */
+    padding: var(--window-gutter) var(--window-gutter) var(--window-gap);
     user-select: none;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  .titlebar * {
+    /* Electron 44+ inherits region properties. Clear region contributions with CSS-wide initial;
+       explicit none also generates no-drag under legacy compatibility rules and cannot reset descendants. */
+    window-drag: initial;
   }
   .titlebar[data-has-center="true"] {
     @apply grid;
@@ -463,7 +461,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
     @apply max-w-full justify-self-center overflow-hidden px-0;
   }
   .window-navigation > :not(.window-session-title) { @apply shrink-0; }
-  .window-navigation > :not(.window-session-title), .window-switcher, .window-actions {
+  .window-navigation > :not(.window-session-title), .window-switcher:not([data-hidden="true"]), .window-actions:not([data-hidden="true"]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -485,16 +483,14 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .window[data-titlebar="overlay"][data-fullscreen="false"] .titlebar {
     /* Windows/Linux share the official available area, including desktops with left-side buttons.
        Keep window-gap between controls and menus without limiting actual system-button width. */
-    padding-left: max(0px, calc(env(titlebar-area-x, 0px) + var(--window-gap) - var(--window-gutter)));
-    padding-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + var(--window-gap) - var(--window-gutter)));
+    padding-left: max(var(--window-gutter), calc(env(titlebar-area-x, 0px) + var(--window-gap)));
+    padding-right: max(var(--window-gutter), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + var(--window-gap)));
   }
 
   /* Managed space alone owns the window relationship; pages tile left to right and translate as a whole, shallower left and deeper right. */
   .space {
     /* Use clip rather than hidden: focus/scrollIntoView can still scroll hidden programmatically and disrupt translation direction. */
     @apply relative min-h-0 min-w-0 overflow-clip;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
   }
   .space-track {
     @apply flex h-full;
@@ -506,15 +502,34 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 
   .skip-link {
     @apply sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-20 focus:z-30 focus:rounded-md focus:bg-card focus:p-3;
+  }
+  /* Interactive portals render outside .titlebar and can overlap it; target only those overlays so
+     in-flow [data-slot$="-content"] nodes (list rows, cards, buttons) and hover hints do not register drag regions. */
+  :is(
+    [data-slot="dialog-overlay"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-overlay"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"]
+  ) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
-  /* Portals sit outside shells; overlays must explicitly exclude underlying drag regions, identified by shadcn data-slot. */
-  [data-slot$="-overlay"], [data-slot$="-content"] {
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
-  }
-  [data-slot$="-content"] * { window-drag: initial; }
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"]
+  ) * { window-drag: initial; }
 
   /* The main page docks navigation and docked panels beside the Weave. Weave owns the gaps next to its contents and its overflow indicator. */
   .main-page { @apply relative flex h-full min-h-0 min-w-0 overflow-clip; }
