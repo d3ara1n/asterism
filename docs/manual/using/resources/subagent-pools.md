@@ -24,9 +24,9 @@ A shared pool is a shared coordination surface. Agents with access can observe a
 
 A subagent uses its selected role's instructions and additional subagent instructions, but it is not an independent Agent resource on the workbench. Its execution and resource access belong to the pool. A role identifies how the task should work; it does not give the task the same resource identity as a continuing Agent.
 
-This distinction matters for operations that inspect the caller itself. For example, an Agent self-state query is rejected when called by a pool-hosted subagent: there is no independent Agent resource to inspect. It does not return the submitting Agent's state instead. Seeing a tool in the available catalog does not establish that the current caller satisfies its requirements.
+This distinction shapes the tools a subagent sees. Because a pool-hosted subagent has no independent Agent resource identity and cannot alter the host session's topology or titles, Agent self-inspection (`get_agent_state`) and session-level resource and title management tools—alongside resource creation tools—are excluded from the subagent tool catalog rather than exposed only to fail.
 
-Subagent tasks also run without direct user interaction and cannot create workbench resources. These are execution limits, separate from resource identity: giving the pool more links does not enable a task to ask the user a question. Arrange the working resources in advance, and use a continuing Agent for work that depends on direct user decisions during execution.
+Subagent tasks also run without direct user interaction. This is an execution limit separate from resource identity: giving the pool more links does not enable a task to ask the user a question. Arrange the working resources in advance, and use a continuing Agent for work that depends on direct user decisions during execution.
 
 A task still receives the shared environment instructions and skill catalog, together with context supplied by resources linked to the pool, such as a linked Directory's `AGENTS.md`. It does not inherit the submitting Agent's private resource environment. A suitable role does not supply missing background or resource links; the assignment and the pool's resource setup must provide them, subject to the role's resource restrictions.
 

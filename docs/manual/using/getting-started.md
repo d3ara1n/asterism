@@ -41,3 +41,13 @@ Before setting work aside, make the current decision, unresolved questions, and 
 Navigating away from a session is not a stop instruction. Decide explicitly whether work should continue unattended. When returning, distinguish the saved conversation from the current state of files and services, especially if they may have changed elsewhere.
 
 Closing the main window does not quit Asterism on macOS or when the system tray is available on Windows or Linux. The window is released while the background runtime stays active, and desktop notifications (configurable under **Settings → Interface → Desktop notifications**) can alert you when background sessions finish or need attention. On macOS, reopen the window from the Dock. On Windows and Linux, choose **Open Main Window** from the tray menu or launch Asterism again from the desktop launcher. Some Linux desktops do not display tray icons; the launcher still reopens the window if the application is running. To stop the background runtime, explicitly quit Asterism.
+
+## Access from a browser (Web access)
+
+You can open the running desktop workbench from a browser by enabling **Settings → Web access**. Choose the listening scope according to where browsers will connect: **This device only** (`127.0.0.1`) restricts access to the local machine, while **Local network** (`0.0.0.0`) or **Custom address** exposes the workbench to other devices. Set an access password before exposing Web access beyond loopback—without a password, anyone who can reach that address can use the workbench with the desktop instance's capabilities.
+
+When a password is set, signed-in browsers keep a persistent session across reloads. You can sign out from a browser directly, or revoke individual browsers (or all signed-in sessions) from **Settings → Web access** on the desktop app, which immediately disconnects their active tabs.
+
+Web access serves plain HTTP without built-in TLS. Over an untrusted network, reach it through a private VPN or place an HTTPS reverse proxy in front of it, ensuring the proxy preserves `Host` and `X-Forwarded-Proto`.
+
+A connected browser shares the same live sessions, resources, and running work as the desktop window, but host-only capabilities remain on the desktop app: Web access settings, OS desktop notifications, native window controls, and actions that open files in local system applications or the system file manager are unavailable in browser tabs.

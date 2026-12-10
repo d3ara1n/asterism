@@ -20,7 +20,7 @@ A new project folder belongs to the actual filesystem, not to session history. R
 
 ### A browser view is not a complete filesystem search
 
-The file tree loads folders as they are expanded. Its filter narrows the paths already loaded; an absent match does not establish that no matching file exists in an unopened folder. Use a filesystem search when the question concerns the whole directory rather than the visible tree.
+The file tree loads folders lazily as they are expanded. Searching in the Files view runs ripgrep across the entire directory—including unopened folders—without expanding the tree, while respecting ignore rules and stopping at a bounded result cap. It matches file paths only, not file contents; use filesystem search tools when you need content search or exhaustive results.
 
 The open Directory browser watches for changes, but that view is not a background monitor for Agents. A browser refresh and an Agent learning about a change are different events. A refreshed file tree also does not replace an editor's unsaved draft.
 
@@ -34,7 +34,7 @@ System actions act on the current saved filesystem content. They neither export 
 
 ### Git views and repository actions
 
-The Changes view inspects working-tree and index differences across three scopes: **All** (`HEAD → Working tree`), **Staged** (`HEAD → Staged`), and **Unstaged** (`Staged → Working tree`). From the changes list or an open diff, you can stage, unstage, or discard individual files and hunks, and commit staged changes directly. When a Directory points to a subdirectory inside a larger Git repository, committing still commits all staged changes in that repository. Directory cards also display a compact Git footer showing the active branch (or detached `HEAD` commit) and a **Worktree** badge when the folder is a linked Git worktree, helping you distinguish parallel worktrees at a glance; inspecting a Directory shares this lightweight Git identity with Agents as well. File listings do not wait for Git, so the browser remains usable if Git is missing or its status cannot be read.
+The Changes view inspects working-tree and index differences across three scopes: **All** (`HEAD → Working tree`), **Staged** (`HEAD → Staged`), and **Unstaged** (`Staged → Working tree`). From the changes list or an open diff, you can stage, unstage, or discard individual files and hunks, and commit staged changes, stage and commit all changes, or amend the latest commit directly. When a Directory points to a subdirectory inside a larger Git repository, commit and amend actions still act on the repository as a whole (all staged changes, or all repository changes when staging and committing). Directory cards also display a compact Git footer showing the active branch (or detached `HEAD` commit) and a **Worktree** badge when the folder is a linked Git worktree, helping you distinguish parallel worktrees at a glance; inspecting a Directory shares this lightweight Git identity with Agents as well. Clicking the Git footer opens branch and worktree controls to switch branches, create or open linked worktrees as session Directory resources, or remove unused worktrees—safely unmounting any active session Directory resource pointing into a removed worktree, while refusing to remove dirty worktrees or check out a branch already active in another worktree. File listings do not wait for Git, so the browser remains usable if Git is missing or its status cannot be read.
 
 ## Note: keep shared session material
 
@@ -44,7 +44,7 @@ A Note's text follows the session timeline. Its initial text belongs to creation
 
 ## Distinguish the editor draft from saved material
 
-File and Note editors hold a draft until it is saved. Agents operate on saved material, not on text you have only typed into an editor. Conversely, another participant can change saved material while your editor is open. For a Note editor with no unsaved edits, external updates sync into the buffer automatically; if you have unsaved edits, the editor preserves your draft and shows a banner so you can reload the latest text or dismiss the notice and keep editing. A later save replaces the current text rather than merging those changes.
+File and Note editors hold a draft until it is saved. Agents operate on saved material, not on text you have only typed into an editor. Conversely, another participant can change saved material while your editor is open. For a File or Note editor with no unsaved edits, external updates sync into the buffer automatically; if you have unsaved edits, the editor preserves your draft and shows a banner so you can reload the latest text or dismiss the notice and keep editing. A File editor also displays a notice if the underlying file is deleted on disk. A later save replaces the current text rather than merging those changes.
 
 This explains why the card, an open editor, and a previous Agent response can disagree without referring to the same version. Before saving over shared work, reconcile the draft with changes made elsewhere. Use the saved resource for current work and the recorded result for what was observed at that time.
 

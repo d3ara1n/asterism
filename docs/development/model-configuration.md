@@ -98,6 +98,8 @@ Messages prompt caching is an explicit pack, not a default of the protocol. The 
 
 Responses normally declares freeform tools as native custom tools. Endpoints that accept only functions can select the freeform tool wrapping pack. It uses the same single-text-argument envelope for declarations and historical calls, keeps the paired results on the same wire format, and leaves recorded tool inputs as raw text.
 
+Responses sends `prompt_cache_key` from `conversationId` by default; endpoints that reject that field can enable `responsesOmitPromptCacheKey` to omit it. For providers or gateways that route or cache by a custom HTTP header, `affinityHeader` maps `conversationId` (generating a call-scoped UUID only when omitted, and never falling back to `sessionId`) onto the configured header name while rejecting reserved authentication and transport headers.
+
 ## Account usage
 
 Account balance and quota are separate from response token usage and reference cost. A connection explicitly selects a usage provider.

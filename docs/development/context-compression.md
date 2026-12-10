@@ -16,7 +16,7 @@ No legal summarizable prefix means no forced deletion of recent text.
 
 ## Execution ownership
 
-Compaction is a context-only interlude. The summary operation neither starts an Agent loop nor controls turn boundaries. Automatic compaction runs inside the existing loop's task and cancellation scope; returning from it leaves continuation to that loop.
+Compaction is a context-only interlude. The summary operation neither starts an Agent loop nor controls turn boundaries. Automatic compaction runs inside the existing loop's task and cancellation scope; returning from it leaves continuation to that loop. Pool-hosted subagents reuse this same threshold, retention, and summary generation over linear in-memory message groups before each work request, recording checkpoints in their run audit without timeline persistence (see [Subagent Pool](subagent-pool.md)).
 
 The independent compaction entry requires a settled Agent, whether its last turn completed or remains incomplete. The controller checks that condition and registers its task synchronously, so the condition applies to backend callers as well as interface commands. An existing conversation or compaction task rejects another independent start. No eligible prefix is a normal no-op without a model request.
 
