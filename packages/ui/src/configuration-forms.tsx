@@ -153,7 +153,7 @@ export function ConfigurationActionError({ error }: { error: UiText | null }) {
 /** “Modified · Reset” when a field differs from its built-in or inherited value. */
 export function ModifiedNote({ onRestore }: { onRestore: () => void }) {
   const i18n = useI18n();
-  return <span className="type-caption">{i18n.formatMessage(formsMessages.modified)} · <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRestore}>{i18n.formatMessage(formsMessages.restore)}</Button></span>;
+  return <span className="type-caption">{i18n.formatMessage(formsMessages.modified)} · <Button type="button" variant="link" onClick={onRestore}>{i18n.formatMessage(formsMessages.restore)}</Button></span>;
 }
 /**
  * Editor section: title, description, and actions on the right; sections are separated by dividers, with none before the first.

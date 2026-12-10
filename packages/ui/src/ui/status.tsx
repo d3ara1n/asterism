@@ -36,7 +36,7 @@ export function StatusBadge({ tone, still, children, className, ...props }: Omit
 /** Inline status descriptions; error text also uses the error color. */
 export function StatusText({ tone, icon, children, className }: { tone: StatusTone; icon?: LucideIcon; children: ReactNode; className?: string }) {
   return <span className={cn("type-caption inline-flex min-w-0 items-center gap-1.5", tone === "error" && "text-destructive", className)}>
-    <StatusIcon tone={tone} icon={icon} className="size-3 shrink-0" /><span className="min-w-0 break-words">{children}</span>
+    <StatusIcon tone={tone} icon={icon} className="size-3 shrink-0" /><span className="min-w-0 self-baseline break-words">{children}</span>
   </span>;
 }
 

@@ -13,7 +13,7 @@ Shared registry components live in `packages/ui/src/ui/` alongside project-owned
 ## Local differences to preserve on update
 
 - `input-group`: `InputGroupAddon` click focuses `[data-slot=input-group-control]` instead of the first `input`, so textareas receive focus and hidden file inputs are skipped.
-- `button`, `badge`: `destructive` uses `text-destructive-foreground` without dark overrides, `link` uses `text-primary-text`; button adds the `selected` variant, badge adds `success` and `warning`.
+- `button`, `badge`: `destructive` uses `text-destructive-foreground` without dark overrides, `link` uses `text-primary-text`; button adds the `selected` variant and an `inline` size (default for `link`, inheriting text size/line-height and aligning icons on `self-center` while exporting the text baseline), badge adds `success` and `warning`.
 - `button`, `toggle`: disabled state drops `pointer-events-none` so tooltips still open on disabled controls; the host `hover` variant skips disabled elements instead.
 - `empty`, `field`, `item`: link hover uses `text-primary-text`.
 - `dialog`, `popover`: accept a `motionPreset="command"` opt-in for shared command-surface motion; dialog applies matching scrim timing.

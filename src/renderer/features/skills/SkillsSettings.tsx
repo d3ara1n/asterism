@@ -263,7 +263,7 @@ function SkillUsageRow({ source, name }: { source: string; name: string }) {
     <dt className="font-medium">{i18n.text(messages.usage)}</dt>
     <dd className="flex min-w-0 items-baseline gap-2">
       <span className="min-w-0 overflow-clip text-ellipsis whitespace-nowrap">{summary}</span>
-      {navigation && <Button variant="link" size="xs" className="h-auto p-0 leading-relaxed" onClick={() => navigation.open({ id: name, source })}>{i18n.text(messages.usageOpen)}</Button>}
+      {navigation && <Button variant="link" onClick={() => navigation.open({ id: name, source })}>{i18n.text(messages.usageOpen)}</Button>}
     </dd>
   </>;
 }

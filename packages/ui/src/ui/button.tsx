@@ -26,6 +26,7 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 has-[[data-slot=button-content]>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 has-[[data-slot=button-content]>svg]:px-2.5",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4 has-[[data-slot=button-content]>svg]:px-4",
+        inline: "h-auto items-baseline gap-1 rounded-sm p-0 text-[length:inherit] leading-[inherit] [&>svg]:self-center [&_svg:not([class*='size-'])]:size-[1em]",
         icon: "size-9",
         "icon-xs": "size-6 rounded-sm [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8",
@@ -42,7 +43,7 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "default",
-  size = "default",
+  size,
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
@@ -50,13 +51,14 @@ function Button({
     asChild?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
+  const resolvedSize = size ?? (variant === "link" ? "inline" : "default")
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-size={resolvedSize}
+      className={cn(buttonVariants({ variant, size: resolvedSize, className }))}
       {...props}
     />
   )

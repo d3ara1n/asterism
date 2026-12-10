@@ -58,13 +58,13 @@ function Body({ args, phase, result }: ToolRenderProps<ExecResult>) {
     </div>}
     {data?.truncation && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 type-caption">
       <span>{i18n.formatMessage(messages.truncated, { retained: data.truncation.retainedChars, total: data.truncation.totalChars })}</span>
-      {services.capabilities?.openLocalFile !== false && <TooltipHint content={`${data.truncation.file}\n${i18n.text(messages.temporary)}`}><Button variant="link" size="xs" className="h-auto p-0 leading-relaxed" disabled={opening}
+      {services.capabilities?.openLocalFile !== false && <TooltipHint content={`${data.truncation.file}\n${i18n.text(messages.temporary)}`}><Button variant="link" disabled={opening}
         onClick={async () => {
           setOpening(true); setError(false);
           try { await services.openLocalFile(data.truncation!.file); }
           catch { setError(true); }
           finally { setOpening(false); }
-        }}><FileText className="size-3" />{i18n.text(messages.openLog)}</Button></TooltipHint>}
+        }}><FileText />{i18n.text(messages.openLog)}</Button></TooltipHint>}
       {error && <span role="alert" className="text-destructive">{i18n.text(messages.openFailed)}</span>}
     </div>}
   </div>;
