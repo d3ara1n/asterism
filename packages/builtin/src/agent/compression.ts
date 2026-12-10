@@ -78,13 +78,12 @@ export async function compressContext(
   userAgent?: string,
   onStart?: () => (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void,
 ): Promise<boolean> {
-  const model = formatModelExpression(target);
   const { plan, tokensBefore } = input;
   const end = onStart?.();
   let completed = false, failure: ErrorDetails | undefined;
   try {
     signal.throwIfAborted();
-    failure = await summarizeContext(object, target, model, models, signal, plan, tokensBefore, userAgent);
+    failure = await summarizeContext(object, target, models, signal, plan, tokensBefore, userAgent);
     completed = failure === undefined;
     return completed;
   } finally {
@@ -174,7 +173,7 @@ export async function generateContextSummary(
 
 /** Returns undefined only after the complete summary is saved; a generation failure returns its details and preserves the original model projection. */
 async function summarizeContext(
-  object: ObjectExecutor, target: LanguageModelTarget, _model: string,
+  object: ObjectExecutor, target: LanguageModelTarget,
   models: Pick<LanguageModelServices, "stream">, signal: AbortSignal,
   plan: CompressionPlan, tokensBefore: number, userAgent?: string,
 ): Promise<ErrorDetails | undefined> {

@@ -42,8 +42,10 @@ export function createSharedServices(options: SharedServiceOptions): SharedServi
   const agentCatalog = new AgentCatalogService(options.skillDirectories);
   const stopCatalog = agentCatalog.subscribe(() => events.publish(SkillsChanged, null, agentCatalog.skills()));
   const models = createLanguageModelProviderServices(configuration), usages = createUsageProviderServices(configuration);
-  const usage = new ProviderUsageService(models, usages, providerId => events.publish(LanguageModelProviderUsageChanged, null, { providerId }),
-    undefined, undefined, listener => configuration.subscribeProviderConfig(listener));
+  const usage = new ProviderUsageService(models, usages, {
+    onChange: providerId => events.publish(LanguageModelProviderUsageChanged, null, { providerId }),
+    subscribeProviderConfig: listener => configuration.subscribeProviderConfig(listener),
+  });
   return {
     activities, mcp, shell, deadlines, usage, agentCatalog, languageModelProviders: models, usageProviders: usages,
     webProviders: configuration.web, messaging: configuration.messaging, extensions: configuration.extensions,

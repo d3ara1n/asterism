@@ -494,6 +494,7 @@ describe("Shared Subagent Pool", () => {
     expect(completed.output.result).toBe("Compacted final report");
     // 4 work requests fit within maxRequests=4 even though compression ran in between.
     expect(completed.output.usage.requests).toBe(4);
+    expect(seenWork.map(turn => turn.conversationId)).toEqual(Array(4).fill(`${f.sessionId}:${task.input.runId}`));
     expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
     expect(seenSummaries).toHaveLength(1);
     expect(seenSummaries[0]).toContain("update_steps");
@@ -549,5 +550,8 @@ describe("Shared Subagent Pool", () => {
     expect(secondDone.output.usage).toMatchObject({ requests: 1, input: 205, output: 22, total: 227 });
     expect(inputText(seenWork[1]!)[0]).toContain("<summary>\n## Goal\nSummarized background\n</summary>");
     expect(inputText(seenWork[1]!)[1]).toBe("Second task");
+    expect(seenWork[0]!.conversationId).toBe(`${f.sessionId}:${first.input.runId}`);
+    expect(seenWork[1]!.conversationId).toBe(`${f.sessionId}:${second.input.runId}`);
+    expect(seenWork[0]!.conversationId).not.toBe(seenWork[1]!.conversationId);
   });
 });

@@ -53,7 +53,8 @@ export type CustomThinkingLevels = z.infer<typeof customThinkingLevelsSchema>;
 export type CustomThinkingBudgets = z.infer<typeof customThinkingBudgetsSchema>;
 
 const reservedAffinityHeaders = new Set([
-  "authorization", "x-api-key", "user-agent", "host", "content-type", "content-length", "transfer-encoding", "connection", "accept",
+  "authorization", "proxy-authorization", "x-api-key", "cookie", "user-agent",
+  "host", "content-type", "content-length", "transfer-encoding", "connection", "keep-alive", "te", "upgrade", "accept", "accept-encoding",
 ]);
 
 export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinition[] = [

@@ -219,7 +219,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
                   });
                 }
               } catch (error) {
-                if (current.aborted) marker.state = "cancelled";
+                if (marker.state === "running") marker.state = current.aborted ? "cancelled" : "failed";
                 throw error;
               } finally {
                 if (snapshot.status.phase === "running" && snapshot.status.activity === "compressing")
@@ -259,7 +259,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           const response = await deps.execution.run({
             access: deps.access, interactive: false, target, signal: current, requestParentId: parent,
             agent: currentAgent.id, resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
-            userAgent: deps.userAgent, purpose: "subagent", messages, contextPhantoms, observer: { event },
+            userAgent: deps.userAgent, conversationId: `${deps.access.sessionId}:${snapshot.input.runId}`, purpose: "subagent", messages, contextPhantoms, observer: { event },
             tools: { exclude: [...subagentExcludedTools] },
             usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId), ...skillCatalogUsage(prepared.catalogBlock)],
             system: prepared.system,

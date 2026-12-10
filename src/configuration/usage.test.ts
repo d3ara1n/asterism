@@ -14,7 +14,7 @@ function setup(provider: UsageProvider, settings: Partial<LanguageModelProviderI
   const languageModelProviders: LanguageModelProviderServices = { list: () => [connection], get: () => connection, presets: () => [], credential, subscribe };
   const usageProviders: UsageProviderServices = { list: () => [], get: () => provider, subscribe };
   const changed = vi.fn();
-  const usage = new ProviderUsageService(languageModelProviders, usageProviders, changed);
+  const usage = new ProviderUsageService(languageModelProviders, usageProviders, { onChange: changed });
   return { usage, credential, changed, response: (): ModelResponse => ({ connection: { id: connection.id },
     endpoint: connection.baseUrl, model: "model", receivedAt: Date.now(), status: 429, headers: { quota: "yes" } }),
     change(next = provider) {
@@ -177,8 +177,7 @@ describe("shared provider usage", () => {
     const usage = new ProviderUsageService(
       { list: () => Object.values(connections), get: id => connections[id] ?? null, presets: () => [], credential: async () => ({ kind: "api_key", key: "k" }), subscribe: () => () => {} },
       { list: () => Object.values(providers).map(p => ({ id: p.id, label: p.label, owner: "test", source: "query" as const })), get: id => providers[id] ?? null, subscribe: () => () => {} },
-      changed, undefined, undefined,
-      listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; },
+      { onChange: changed, subscribeProviderConfig: listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; } },
     );
     try {
       await usage.query("a");
@@ -216,7 +215,7 @@ describe("shared provider usage", () => {
     const usage = new ProviderUsageService(
       { list: () => connections, get: id => connections.find(c => c.id === id) ?? null, presets: () => [], credential: async () => ({ kind: "api_key", key: "k" }), subscribe: () => () => {} },
       { list: () => catalog, get: id => providers[id] ?? null, subscribe: listener => { extListeners.add(listener); return () => { extListeners.delete(listener); }; } },
-      changed,
+      { onChange: changed },
     );
     try {
       await usage.query("a");
@@ -276,8 +275,7 @@ describe("shared provider usage", () => {
         }),
         subscribe: () => () => {},
       },
-      undefined, undefined, undefined,
-      listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; },
+      { subscribeProviderConfig: listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; } },
     );
     try {
       const pending = usage.query("p");
@@ -286,6 +284,74 @@ describe("shared provider usage", () => {
       const result = await pending;
       expect(result).toMatchObject({ state: "ready", items: secondItems, error: null });
       expect(attempt).toBe(2);
+    } finally { usage.close(); }
+  });
+  it("does not abort shared waiters on replacement when the initiating caller cancels before invalidation", async () => {
+    let firstStarted!: () => void;
+    const began = new Promise<void>(resolve => { firstStarted = resolve; });
+    const replacementItems: UsageItem[] = [{
+      id: "quota", label: "Quota", scope: "connection", type: "quota", category: "rate_limit",
+      value: { type: "ratio", remaining: 0.8 }, window: { mode: "unknown", periodSeconds: null, resetAt: null },
+    }];
+    let attempt = 0;
+    const configListeners = new Set<(id: string | null) => void>();
+    const usage = new ProviderUsageService(
+      {
+        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "q" }],
+        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compatibility: [], usage: "q" }),
+        presets: () => [],
+        credential: async () => ({ kind: "api_key", key: "k" }),
+        subscribe: () => () => {},
+      },
+      {
+        list: () => [{ id: "q", label: "Q", owner: "test", source: "query" }],
+        get: () => ({
+          id: "q", label: "Q",
+          query: ({ signal }) => {
+            if (++attempt === 1) {
+              firstStarted();
+              return new Promise<UsageItem[]>((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+              });
+            }
+            return Promise.resolve(replacementItems);
+          },
+        }),
+        subscribe: () => () => {},
+      },
+      { subscribeProviderConfig: listener => { configListeners.add(listener); return () => { configListeners.delete(listener); }; } },
+    );
+    try {
+      const callerA = new AbortController();
+      const abortReason = new Error("caller A cancelled");
+      const waitA = usage.query("p", { signal: callerA.signal, refresh: true });
+      const waitB = usage.query("p");
+      await began;
+      callerA.abort(abortReason);
+      await expect(waitA).rejects.toBe(abortReason);
+      for (const listener of configListeners) listener("p");
+      expect(await waitB).toMatchObject({ state: "ready", items: replacementItems, error: null });
+      expect(attempt).toBe(2);
+    } finally { usage.close(); }
+  });
+  it("reports unavailable when provider configuration lookup throws during concurrent shutdown", async () => {
+    const usage = new ProviderUsageService(
+      {
+        list: () => { throw new Error("Configuration store closed"); },
+        get: () => { throw new Error("Configuration store closed"); },
+        presets: () => [],
+        credential: async () => ({ kind: "api_key", key: "k" }),
+        subscribe: () => () => {},
+      },
+      { list: () => [], get: () => null, subscribe: () => () => {} },
+    );
+    try {
+      const error = await usage.query("p").catch(reason => reason);
+      expect(error).toBeInstanceOf(UsageQueryError);
+      expect(error).toMatchObject({ code: "unavailable" });
+      expect(() => usage.consume({
+        connection: { id: "p" }, endpoint: "https://example.test/v1", model: "model", receivedAt: Date.now(), status: 200, headers: {},
+      })).not.toThrow();
     } finally { usage.close(); }
   });
 });

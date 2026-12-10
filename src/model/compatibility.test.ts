@@ -8,7 +8,7 @@ import { modelScope, type Json } from "../shared/model.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 import type { ModelEvent, ModelInput } from "./contract.ts";
-import { mergeModelCompatibility, type ModelCompatibility } from "../shared/model-compatibility.ts";
+import { mergeModelCompatibility, modelCompatibilitySchema, type ModelCompatibility } from "../shared/model-compatibility.ts";
 import { requestOptions } from "./request-options.ts";
 import { modelInputSchema } from "../shared/configuration.ts";
 
@@ -420,6 +420,13 @@ describe("Explicit compatibility and target projection", () => {
     expect(standaloneBody).not.toHaveProperty("prompt_cache_key");
     expect(headers[4]!.get("x-opencode-session")).toBeTruthy();
     expect(headers[4]!.get("x-opencode-session")).not.toBe("session-a");
+  });
+
+  it("rejects reserved transport and authentication headers for affinityHeader case-insensitively", () => {
+    for (const header of ["Cookie", "Proxy-Authorization", "Accept-Encoding", "Keep-Alive", "TE", "Upgrade", "Authorization", "Host"]) {
+      expect(modelCompatibilitySchema.safeParse([{ id: "affinityHeader", value: { header } }]).success).toBe(false);
+    }
+    expect(modelCompatibilitySchema.safeParse([{ id: "affinityHeader", value: { header: "X-Session-Affinity" } }]).success).toBe(true);
   });
 
   // Public contract: summaries cannot fill full text; reusable origin ciphertext takes precedence and ciphertext with empty text must survive.

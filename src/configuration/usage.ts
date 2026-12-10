@@ -43,20 +43,33 @@ export function waitForUsage<T>(work: Promise<T>, signal?: AbortSignal): Promise
     else signal.addEventListener("abort", abort, { once: true });
   });
 }
+export interface ProviderUsageServiceOptions {
+  onChange?: (providerId: string | null) => void;
+  timeout?: number;
+  baseFreshness?: number;
+  subscribeProviderConfig?: (listener: (providerId: string | null) => void) => () => void;
+}
 /** Provider-scoped queries and cache are shared across plugin consumers. */
 export class ProviderUsageService {
   private entries = new Map<string, Entry>();
   private closed = false;
   private catalog: Map<string, string>;
+  private readonly changed: (providerId: string | null) => void;
+  private readonly timeout: number;
+  private readonly baseFreshness: number;
   private readonly unsubscribe: (() => void)[];
-  constructor(private readonly languageModelProviders: LanguageModelProviderServices, private readonly usageProviders: UsageProviderServices,
-    private readonly changed: (providerId: string | null) => void = () => {},
-    private readonly timeout = 10_000, private readonly baseFreshness = 3 * 60_000,
-    subscribeProviderConfig?: (listener: (providerId: string | null) => void) => () => void) {
+  constructor(
+    private readonly languageModelProviders: LanguageModelProviderServices,
+    private readonly usageProviders: UsageProviderServices,
+    options: ProviderUsageServiceOptions = {},
+  ) {
+    this.changed = options.onChange ?? (() => {});
+    this.timeout = options.timeout ?? 10_000;
+    this.baseFreshness = options.baseFreshness ?? 3 * 60_000;
     this.catalog = this.usageCatalog();
     this.unsubscribe = [
-      subscribeProviderConfig
-        ? subscribeProviderConfig(id => this.invalidate(id))
+      options.subscribeProviderConfig
+        ? options.subscribeProviderConfig(id => this.invalidate(id))
         : languageModelProviders.subscribe(() => this.invalidate(null)),
       usageProviders.subscribe(() => this.onUsageProvidersChanged()),
     ];
@@ -68,7 +81,9 @@ export class ProviderUsageService {
   async query(id: string, options: { signal?: AbortSignal; refresh?: boolean } = {}): Promise<ProviderUsageState> {
     options.signal?.throwIfAborted();
     if (this.closed) throw new UsageQueryError("unavailable");
-    const connection = this.languageModelProviders.get(id);
+    let connection: LanguageModelProviderInfo | null;
+    try { connection = this.languageModelProviders.get(id); }
+    catch { throw new UsageQueryError("unavailable"); }
     const provider = connection?.usage ? this.usageProviders.get(connection.usage) : null;
     const empty = this.empty(id, connection, provider?.source ?? (provider ? "query" : undefined));
     if (!connection?.enabled || !connection.usage) return empty;
@@ -110,7 +125,7 @@ export class ProviderUsageService {
       } catch (error) {
         if (current.invalidated && !this.closed) {
           current.pending = undefined;
-          return this.query(id, options);
+          return this.query(id);
         }
         if (error instanceof ProviderTransportError) console.warn("Provider usage configuration rejected:", error.message);
         current.value = { ...current.value, state: "error", error: timeout.aborted ? "timeout"
@@ -124,7 +139,9 @@ export class ProviderUsageService {
   /** After receiving a result, the calling Agent explicitly supplies its own response metadata. */
   consume(response: ModelResponse): void {
     if (this.closed) return;
-    const connection = this.languageModelProviders.get(response.connection.id);
+    let connection: LanguageModelProviderInfo | null;
+    try { connection = this.languageModelProviders.get(response.connection.id); }
+    catch { return; }
     if (!connection?.enabled) return;
     const provider = connection.usage ? this.usageProviders.get(connection.usage) : null;
     if (provider?.source !== "headers") return;
