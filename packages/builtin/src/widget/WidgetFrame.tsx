@@ -33,6 +33,8 @@ export function WidgetFrame({ code, mode, onExpand }: {
   const renderedCodeRef = useRef<string | null>(null);
   const codeRef = useRef(code);
   codeRef.current = code;
+  const i18nRef = useRef(i18n);
+  i18nRef.current = i18n;
 
   // Remounts with a cached height skip entrance expansion so virtual-list scrolling stays static.
   const initialCached = useRef(cachedWidgetHeight(code));
@@ -40,13 +42,6 @@ export function WidgetFrame({ code, mode, onExpand }: {
   const [height, setHeight] = useState<number>(() => initialCached.current ?? PLACEHOLDER_HEIGHT);
   const [settled, setSettled] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-
-  useEffect(() => {
-    const cached = cachedWidgetHeight(code);
-    if (cached !== null) {
-      setHeight(cached);
-    }
-  }, [code]);
 
   const sendRender = useMemo(() => () => {
     const targetWindow = iframeRef.current?.contentWindow;
@@ -76,12 +71,12 @@ export function WidgetFrame({ code, mode, onExpand }: {
       sendRender();
     }).catch(() => {
       if (active) {
-        setErrorText(i18n.text(messages.failed));
+        setErrorText(i18nRef.current.text(messages.failed));
         setSettled(true);
       }
     });
     return () => { active = false; };
-  }, [preview, sendRender, i18n]);
+  }, [preview, sendRender]);
 
   // Re-render when widget code changes after the frame and runtime are already ready.
   useEffect(() => {
@@ -105,13 +100,13 @@ export function WidgetFrame({ code, mode, onExpand }: {
         setHeight(next);
         setSettled(true);
       } else if (data.type === "asterism-sandbox:error" && typeof data.message === "string") {
-        setErrorText(i18n.formatMessage(messages.scriptError, { message: data.message }));
+        setErrorText(i18nRef.current.formatMessage(messages.scriptError, { message: data.message }));
         setSettled(true);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [preview, frameId, sendRender, i18n]);
+  }, [preview, frameId, sendRender]);
 
   // Enable smooth height transitions after initial static mount so interactive height changes inside the widget also glide smoothly.
   useEffect(() => {
@@ -173,14 +168,14 @@ export function WidgetFrame({ code, mode, onExpand }: {
           <StatusText tone="progress">{i18n.text(messages.rendering)}</StatusText>
         </div>
       )}
-      {settled && onExpand && <div className={styles.expandAction}>
-        <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
-          onClick={event => onExpand(event.currentTarget)}>
-          <Maximize2 />
-        </IconButton>
-      </div>}
       {iframe}
     </RevealHeight>
+    {settled && onExpand && <div className={styles.expandAction}>
+      <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
+        onClick={event => onExpand(event.currentTarget)}>
+        <Maximize2 />
+      </IconButton>
+    </div>}
     {errorText && <Alert variant="destructive" className={styles.errorNotice}>
       <AlertDescription>{errorText}</AlertDescription>
     </Alert>}

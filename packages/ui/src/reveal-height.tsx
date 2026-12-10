@@ -80,7 +80,9 @@ export function RevealHeight({ height, transitionKey, animate = true, className,
       return clearPending;
     }
 
-    const fromHeight = lastHeightRef.current;
+    // If interrupting an active height transition, start from the outer container's current visual height.
+    const visualHeight = outer.style.height ? Math.ceil(outer.getBoundingClientRect().height) : null;
+    const fromHeight = visualHeight !== null && visualHeight > 0 ? visualHeight : lastHeightRef.current;
     if (nextHeight > 0) lastHeightRef.current = nextHeight;
 
     if (!animate || reducedMotion || fromHeight === null || fromHeight <= 0 || nextHeight <= 0 || Math.abs(nextHeight - fromHeight) <= 1) {

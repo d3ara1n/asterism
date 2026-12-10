@@ -34,19 +34,26 @@
 
 .expandAction {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
-  z-index: 1;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  padding-top: 0.25rem;
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.expandAction > * {
   border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--card) 85%, transparent);
-  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  background: var(--popover);
+  box-shadow: var(--shadow-sheet);
 }
 
 .inlineShell:hover .expandAction,
 .inlineShell:focus-within .expandAction {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .islandViewport {

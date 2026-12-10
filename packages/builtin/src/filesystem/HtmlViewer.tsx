@@ -36,6 +36,7 @@ export default function HtmlViewer({ resource, path, text, source, actions, navi
   const [mode, setMode] = useState<HtmlViewMode>(() => (navigation ? "source" : "preview"));
   const [sourceText, setSourceText] = useState(text);
   const [sourceVersion, setSourceVersion] = useState(0);
+  const [refreshingSource, setRefreshingSource] = useState(false);
   const [mountUrl, setMountUrl] = useState<string | null>(null);
   const [mountError, setMountError] = useState<UiText | null>(null);
   const [mountAttempt, setMountAttempt] = useState(0);
@@ -107,23 +108,38 @@ export default function HtmlViewer({ resource, path, text, source, actions, navi
       clearTimeout(timer);
       watch.close();
     };
-  }, [present, mode, openWatchChannel, sessionId, id, kind]);
+  }, [present, mode, openWatchChannel, sessionId, id]);
+
+  // Refresh disk text with proper cancellation before mounting FileEditor if the file changed during Preview mode.
+  useEffect(() => {
+    if (mode !== "source" || !staleSourceRef.current) return;
+    const controller = new AbortController();
+    setRefreshingSource(true);
+    void calls.invoke(ReadDirectoryFile, { path }, { object: { sessionId, id, kind }, signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        staleSourceRef.current = false;
+        if (result.kind === "text") {
+          setSourceText(result.text);
+          setSourceVersion(value => value + 1);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) staleSourceRef.current = false;
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRefreshingSource(false);
+      });
+    return () => {
+      controller.abort();
+      setRefreshingSource(false);
+    };
+  }, [mode, calls, path, sessionId, id, kind]);
 
   const switchMode = useCallback((next: string) => {
     if (next !== "preview" && next !== "source") return;
-    if (next === "source" && staleSourceRef.current) {
-      staleSourceRef.current = false;
-      void calls.invoke(ReadDirectoryFile, { path }, { object: { sessionId, id, kind } })
-        .then(result => {
-          if (result.kind === "text") {
-            setSourceText(result.text);
-            setSourceVersion(value => value + 1);
-          }
-        })
-        .catch(() => {});
-    }
     setMode(next);
-  }, [calls, path, sessionId, id, kind]);
+  }, []);
 
   const modeSwitch = <ToggleGroup type="single" size="sm" value={mode} onValueChange={switchMode}
     aria-label={i18n.text(messages.htmlViewMode)}>
@@ -139,6 +155,7 @@ export default function HtmlViewer({ resource, path, text, source, actions, navi
     const loading = <IslandPanel title={path} source={source} action={<>{modeSwitch}{actions}</>}>
       <p className={cn("type-caption", shared.row)} role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
     </IslandPanel>;
+    if (refreshingSource) return loading;
     return <Suspense fallback={loading}>
       <FileEditor
         key={`${path}:${sourceVersion}`}
