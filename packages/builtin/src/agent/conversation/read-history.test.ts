@@ -6,8 +6,9 @@ import { sessionSnapshot } from "../../../../../src/plugins/records";
 import { nodeView } from "../../../../../src/session/view";
 import { agentSource, call, event, message, node, text } from "../../../../../src/session/test-nodes";
 import { ConversationHistoryWindow } from "./history-window";
-import { readConversation } from "./read-history";
+import { readAgentSteps, readConversation } from "./read-history";
 import { conversationTimeline, withLive } from "./timeline";
+import { UpdateStepsResult } from "../steps/contract";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 100, output: 10, total: 110, cacheRead: 50, cacheWrite: null, reasoning: null } };
@@ -32,9 +33,9 @@ describe("Conversation display reads", () => {
     expect(reads).toEqual([]);
   });
 
-  it("loads a full page of this Agent's records despite interleaved Agent and diagnostic records", async () => {
+  it("loads a bounded chunk of this Agent's records despite interleaved Agent and diagnostic records, then expands to the start", async () => {
     const path: ReturnType<typeof node>[] = [];
-    for (let i = 0; i < 105; i++) {
+    for (let i = 0; i < 150; i++) {
       path.push(node(`own-${i}`, path.at(-1)?.id ?? null, message("a", "Reader's input")),
         node(`other-${i}`, `own-${i}`, message("b", "Other Agent")),
         node(`diagnostic-${i}`, `other-${i}`, event("example/diagnostic", {}, { source: agentSource("a") })));
@@ -44,13 +45,66 @@ describe("Conversation display reads", () => {
     const messages = (result: Awaited<ReturnType<typeof readConversation>>) => conversationTimeline(result.projection, false).items
       .filter(item => item.kind === "message").map(item => item.id);
     const first = await readConversation(remote, window);
-    expect(messages(first)).toEqual(Array.from({ length: 100 }, (_, i) => `own-${i + 5}`));
     expect(first.earlier).toBe(true);
+    expect(first.later).toBe(false);
+    expect(messages(first).length).toBeGreaterThanOrEqual(80);
+    expect(messages(first).length).toBeLessThan(150);
+    expect(messages(first).at(-1)).toBe("own-149");
 
-    window.expand(first.index);
-    const expanded = await readConversation(remote, window);
-    expect(messages(expanded)).toEqual(Array.from({ length: 105 }, (_, i) => `own-${i}`));
-    expect(expanded.earlier).toBe(false);
+    let current = first;
+    while (current.earlier) {
+      window.expand(current.index);
+      current = await readConversation(remote, window);
+    }
+    expect(messages(current)).toEqual(Array.from({ length: 150 }, (_, i) => `own-${i}`));
+    expect(current.earlier).toBe(false);
+  });
+
+  it("renders the boundary summary when teleported to keptFrom even after the later summary occurrence is outside the window", async () => {
+    const path = Array.from({ length: 300 }, (_, i) => node(`m-${i}`, i ? `m-${i - 1}` : null, message("a", `Input ${i}`)));
+    path.push(node("summary", "m-299", event(ContextSummary.id, {
+      summary: "Compacted handoff", keptFrom: "m-50", model: "p/m", tokensBefore: 1000, completion,
+    }, { source: agentSource("a") })));
+    const { remote } = fixture(path);
+    const window = new ConversationHistoryWindow("a");
+    const initial = await readConversation(remote, window);
+    expect(window.locate(initial.index, "m-52")).toBe("teleported");
+    const teleported = await readConversation(remote, window);
+    expect(teleported.earlier).toBe(false);
+    expect(teleported.later).toBe(true);
+    const timeline = withLive(conversationTimeline(teleported.projection, false), []);
+    expect(timeline[0]).toEqual({ kind: "compression-summary", id: "compression-boundary:summary", text: "Compacted handoff" });
+    expect(timeline[1]).toMatchObject({ kind: "message", id: "m-50" });
+    expect(timeline.some(item => item.id === "summary")).toBe(false);
+  });
+
+  it("computes logical Steps independently of the conversation viewport window", async () => {
+    const path: ReturnType<typeof node>[] = [];
+    for (let i = 0; i < 200; i++) {
+      path.push(node(`m-${i}`, path.at(-1)?.id ?? null, message("a", `Turn ${i}`)));
+    }
+    const stepTool = call("a", "latest-resp", 0, "update_steps", { outcome: null });
+    const stepOutcome: ToolOutcome = {
+      kind: "succeeded",
+      implementation: { id: UpdateStepsResult.id },
+      data: { steps: [{ title: "Ship residency window", status: "in_progress" }] },
+      model: [{ kind: "text", text: "Updated" }],
+    };
+    path.push(node("step-call", "m-199", event(ToolExecution.id, {
+      input: (stepTool.data as { block: SessionRecord["data"] }).block,
+      output: stepOutcome,
+    }, { source: agentSource("a") })));
+    const { remote } = fixture(path);
+    const window = new ConversationHistoryWindow("a");
+    const initial = await readConversation(remote, window);
+    // Teleport conversation view far away from the tip.
+    expect(window.locate(initial.index, "m-5")).toBe("teleported");
+    const historical = await readConversation(remote, window);
+    expect(historical.later).toBe(true);
+
+    // Logical Steps read still reflects the latest active plan at the timeline tip.
+    const steps = await readAgentSteps(remote, "a", window.stepsPrefix);
+    expect(steps?.steps).toEqual([{ title: "Ship residency window", status: "in_progress" }]);
   });
 
   // Generic operations and other Agents may carry large bodies; positional feedback still belongs after those records.

@@ -104,4 +104,17 @@ describe("Exiting item order in the virtual list", () => {
     expect(retainExitingItems([a, b, c, d], [a, added, c], new Set([timelineKey(b), timelineKey(d)]), new Map()).map(item => item.id))
       .toEqual(["a", "new", "b", "c", "d"]);
   });
+
+  // Disjoint window teleports replace the entire viewport without leaving mounted items from the old page animating at the end.
+  it("Drops previous mounted items immediately on a disjoint window teleport", () => {
+    const oldMsg = message("old-msg"), oldReply = savedText("old-reply");
+    const newMsg = message("new-msg"), newReply = savedText("new-reply");
+    const result = retainExitingItems(
+      [oldMsg, oldReply],
+      [newMsg, newReply],
+      new Set([timelineKey(oldMsg), timelineKey(oldReply)]),
+      new Map(),
+    );
+    expect(result.map(item => item.id)).toEqual(["new-msg", "new-reply"]);
+  });
 });

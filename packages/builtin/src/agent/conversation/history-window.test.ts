@@ -22,18 +22,21 @@ function project(path: ReturnType<typeof node>[], window: ConversationHistoryWin
 const ids = (saved: ReturnType<typeof project>) => withLive(saved, []).map(item => item.id);
 
 describe("Conversation reading range after compression", () => {
-  // The summary's logical position predates its saved event, and neither belongs at an arbitrary page start.
+  // The summary's logical position predates its saved event, and neither belongs at an arbitrary chunk start.
   it("loads the summary only on reaching keptFrom while keeping its distant occurrence in chronological order", () => {
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
     path.push(node("summary", "349", summary("100")));
     const window = new ConversationHistoryWindow("a");
+    const index = snapshot(path).records.index({ scope: "timeline" });
     const first = project(path, window);
-    expect(ids(first)[0]).toBe("251");
     expect(first.items.some(item => item.kind === "compression-summary")).toBe(false);
     expect(ids(first).at(-1)).toBe("summary");
-    window.expand(snapshot(path).records.index({ scope: "timeline" }));
-    expect(ids(project(path, window))[0]).toBe("151");
-    window.expand(snapshot(path).records.index({ scope: "timeline" }));
+    expect(window.observe(index, null).earlier).toBe(true);
+
+    while (window.observe(index, null).earlier) {
+      expect(project(path, window).items.some(item => item.kind === "compression-summary")).toBe(false);
+      window.loadEarlier(index);
+    }
     const expanded = project(path, window);
     expect(expanded.items[0]).toEqual({ kind: "compression-summary", id: "compression-boundary:summary", text: "Internal handoff" });
     expect(ids(expanded).slice(0, 2)).toEqual(["compression-boundary:summary", "100"]);
@@ -48,11 +51,28 @@ describe("Conversation reading range after compression", () => {
     project(path, window);
     const index = snapshot(path).records.index({ scope: "timeline" });
     const range = window.observe(index, null);
+    expect(range.earlier).toBe(true);
     const fork = window.fork();
     while (fork.observe(index, null).earlier) fork.expand(index);
     expect(fork.observe(index, null)).toMatchObject({ from: "100", earlier: false });
     expect(window.observe(index, null)).toEqual(range);
-    expect(range.from).toBe("251");
+  });
+
+  it("locates targets before keptFrom immediately as before-boundary and teleports to retained history in O(1)", () => {
+    const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
+    path.push(node("summary", "349", summary("100")));
+    const window = new ConversationHistoryWindow("a");
+    project(path, window);
+    const index = snapshot(path).records.index({ scope: "timeline" });
+
+    expect(window.locate(index, "50")).toBe("before-boundary");
+    expect(window.locate(index, "missing")).toBe("missing");
+    expect(window.locate(index, "345")).toBe("inside");
+    expect(window.locate(index, "105")).toBe("teleported");
+    const afterTeleport = window.observe(index, null);
+    expect(afterTeleport.from).toBe("100");
+    expect(afterTeleport.earlier).toBe(false);
+    expect(afterTeleport.later).toBe(true);
   });
 
   // Loading older pages must stop at the retained boundary, and incoming records must not slide an existing reading window.

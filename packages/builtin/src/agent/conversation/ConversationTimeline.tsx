@@ -25,6 +25,7 @@ import { CompressionSummary } from "./CompressionSummary";
 import type { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
+import { isStartShifted } from "../../shared/record-window";
 
 /** Item view state survives remounts when supplied by the caller; otherwise it lives with this component. */
 export function ConversationTimeline({ items, viewState }: { items: readonly TimelineItem[]; viewState?: TimelineViewState }) {
@@ -51,10 +52,8 @@ export function VirtualConversationTimeline({ items, target, presence, reducedMo
   const [previous, setPrevious] = useState(() => ({ items, shift: false }));
   let current = previous;
   if (previous.items !== items) {
-    const added = items.length - previous.items.length;
-    // Only a pure prepend shifts virtua's measurements; folding and live output can also change the item count.
-    current = { items, shift: added > 0 && previous.items.length > 0 && previous.items.every((item, index) =>
-      timelineKey(item) === timelineKey(items[index + added]!)) };
+    // Only a pure start prepend or pure head trim shifts virtua's measurements; folding and live output can also change item count.
+    current = { items, shift: isStartShifted(previous.items, items, timelineKey) };
     setPrevious(current);
   }
   const present = useMemo(() => new Set(target.map(timelineKey)), [target]);

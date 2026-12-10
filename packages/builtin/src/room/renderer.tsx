@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Send, Users, X } from "lucide-react";
+import { ArrowDown, AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { agentUrl, referenceMarkdown, resourceUrl, type FileRef } from "@asterism-app/sdk/contracts";
-import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererCalls, useRendererObject,
+import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererObject, useSessionRead,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
 import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
 import { Markdown } from "@asterism-app/ui/markdown";
@@ -13,6 +13,7 @@ import { ReferenceChip } from "@asterism-app/ui/reference-chip";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
+import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -25,23 +26,28 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
 import { TextField } from "@asterism-app/ui/configuration-forms";
+import { commonMessages } from "@asterism-app/ui/messages/common";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
 import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
+import { RecordResidencyWindow, isStartShifted, type EvictionSide } from "../shared/record-window";
 import { sliceSnippet } from "../shared/reference-location";
 import { roomCard as appearance } from "../shared/card-appearance";
 import { SkillReferences } from "../skills/references";
 import { editorMessages } from "../messages/editor";
 import { roomMessages as messages } from "../messages/room";
 import {
-  CreateRoom, ReadRoomMessages, Room, RoomMessage, RoomTopicChanged, RoomView, SendRoomMessage, SetRoomTopic,
+  CreateRoom, Room, RoomMessage, RoomTopicChanged, RoomView, SendRoomMessage, SetRoomTopic,
   parseRoomMessageLocation, roomCreateSchema, roomMessageLocation,
   type RoomCardData, type RoomRecordEntry, type RoomRecordSender, type RoomViewMember,
 } from "./contract";
+import { readRoomWindow } from "./read-window";
 import { roomMessageText } from "./timeline";
 import { roomToolRenderers } from "./tool-views";
 
 const liveEdgeThreshold = 24;
+const prefetchMarginPx = 600;
+const roomWindowKey = "asterism.builtin/room.timeline-window";
 const entrance = { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] } as const;
 
 type TimelineRow =
@@ -86,11 +92,21 @@ function RoomHeader({ data }: { data: RoomCardData }) {
 function RoomCard({ data }: { data: RoomCardData }) {
   const i18n = useI18n();
   const object = useRendererObject();
-  const calls = useRendererCalls();
-  const [items, setItems] = useState<readonly RoomRecordEntry[]>([]);
-  const [truncated, setTruncated] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const roomId = object.ref.id;
+  const snapshot = object.session.snapshot();
+  const historyWindow = object.retained.get(roomWindowKey, () => new RecordResidencyWindow());
+  const read = useSessionRead(snapshot,
+    useCallback((snap, signal) => readRoomWindow(snap, roomId, historyWindow, signal), [roomId, historyWindow]),
+    { keepPrevious: true });
+  const items = read.data?.messages ?? [];
+  const earlier = read.data?.earlier ?? false;
+  const later = read.data?.later ?? false;
+  const loading = read.status === "loading" && read.data === null;
+  const fetching = read.status === "loading";
+  const [actionError, setActionError] = useState<string | null>(null);
+  const error = actionError ?? (read.status === "error"
+    ? (read.error instanceof Error ? read.error.message : i18n.text(messages.failed))
+    : null);
   const [follow, setFollow] = useState(0);
 
   const [editingTopic, setEditingTopic] = useState(false);
@@ -102,46 +118,98 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const [replyTo, setReplyTo] = useState<RoomRecordEntry | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [externalJump, setExternalJump] = useState<{ id: string; token: number } | null>(null);
+  const [suppressFreshToken, setSuppressFreshToken] = useState(0);
+  const pendingLocate = useRef<{ id: string; afterData: unknown } | null>(null);
+  const pendingLatest = useRef<{ afterData: unknown } | null>(null);
   const jumpToken = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
 
-  usePendingResourceJump(object.ref, !loading && error === null, id => {
-    setExternalJump({ id, token: ++jumpToken.current });
-  });
+  const suppressFresh = useCallback(() => { setSuppressFreshToken(value => value + 1); }, []);
+
+  const loadEarlier = useCallback(() => {
+    if (!read.data?.earlier || read.status === "loading") return false;
+    if (!historyWindow.loadEarlier(read.data.index)) return false;
+    suppressFresh();
+    read.retry();
+    return true;
+  }, [read, historyWindow, suppressFresh]);
+
+  const loadLater = useCallback(() => {
+    if (!read.data?.later || read.status === "loading") return false;
+    if (!historyWindow.loadLater(read.data.index)) return false;
+    suppressFresh();
+    read.retry();
+    return true;
+  }, [read, historyWindow, suppressFresh]);
+
+  const evict = useCallback((options: { readonly anchorId?: string | null; readonly atBottom?: boolean }): EvictionSide => {
+    if (!read.data || read.status === "loading") return null;
+    const side = historyWindow.evict(read.data.index, options);
+    if (side) {
+      suppressFresh();
+      read.retry();
+    }
+    return side;
+  }, [read, historyWindow, suppressFresh]);
+
+  const jumpToLatest = useCallback(() => {
+    if (!read.data) { setFollow(count => count + 1); return; }
+    if (read.data.later && historyWindow.jumpToLatest(read.data.index)) {
+      suppressFresh();
+      pendingLatest.current = { afterData: read.data };
+      read.retry();
+    } else {
+      setFollow(count => count + 1);
+    }
+  }, [read, historyWindow, suppressFresh]);
+
+  const locateMessage = useCallback((id: string) => {
+    if (!read.data) {
+      toast.info(i18n.text(messages.jumpNotFound));
+      return;
+    }
+    const outcome = historyWindow.locate(read.data.index, id);
+    if (outcome === "inside") {
+      setExternalJump({ id, token: ++jumpToken.current });
+    } else if (outcome === "teleported") {
+      suppressFresh();
+      pendingLocate.current = { id, afterData: read.data };
+      read.retry();
+    } else {
+      toast.info(i18n.text(messages.jumpNotFound));
+    }
+  }, [read, historyWindow, suppressFresh, i18n]);
+
+  useEffect(() => {
+    if (read.status !== "ready" || !read.data) return;
+    if (pendingLatest.current && read.data !== pendingLatest.current.afterData && !read.data.later) {
+      pendingLatest.current = null;
+      setFollow(count => count + 1);
+      return;
+    }
+    if (pendingLocate.current && read.data !== pendingLocate.current.afterData) {
+      const targetId = pendingLocate.current.id;
+      pendingLocate.current = null;
+      setExternalJump({ id: targetId, token: ++jumpToken.current });
+    }
+  }, [read.status, read.data]);
+
+  usePendingResourceJump(object.ref, read.status === "ready" && read.data !== null, locateMessage);
 
   useEffect(() => {
     if (!editingTopic) setTopicDraft(data.topic ?? "");
   }, [data.topic, editingTopic]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void calls.invoke(ReadRoomMessages, { limit: 200 }, { object: object.ref, signal: controller.signal }).then(
-      result => {
-        if (controller.signal.aborted) return;
-        setItems(result.messages);
-        setTruncated(result.truncated);
-        setLoading(false);
-        setError(null);
-      },
-      failure => {
-        if (controller.signal.aborted) return;
-        setLoading(false);
-        setError(failure instanceof Error ? failure.message : i18n.text(messages.failed));
-      },
-    );
-    return () => controller.abort();
-  }, [calls, object.ref, data.latestId, data.messageCount, i18n]);
 
   const nameOf = (sender: RoomRecordSender) => sender.kind === "user" ? i18n.text(messages.you) : sender.title;
 
   const saveTopic = async () => {
     if (savingTopic) return;
     setSavingTopic(true);
-    setError(null);
+    setActionError(null);
     try {
       const receipt = await object.invoke(SetRoomTopic, { topic: topicDraft.trim() || null });
       if (!receipt.ok) {
-        setError(receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message);
+        setActionError(receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message);
         return;
       }
       setEditingTopic(false);
@@ -175,19 +243,19 @@ function RoomCard({ data }: { data: RoomCardData }) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     setSending(true);
-    setError(null);
+    setActionError(null);
     try {
       const receipt = await object.invoke(SendRoomMessage, {
         text: trimmed,
         ...(replyTo ? { replyTo: replyTo.id } : {}),
       });
       if (!receipt.ok) {
-        setError(receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message);
+        setActionError(receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message);
         return;
       }
       setText("");
       setReplyTo(null);
-      setFollow(count => count + 1);
+      jumpToLatest();
     } finally {
       setSending(false);
     }
@@ -251,18 +319,15 @@ function RoomCard({ data }: { data: RoomCardData }) {
         </Popover>
       </div>
 
-      {truncated && (
-        <p className="type-caption border-b bg-muted/30 px-3 py-1 text-center text-muted-foreground">
-          {i18n.formatMessage(messages.truncatedHint, { count: items.length })}
-        </p>
-      )}
-
       <div className="relative min-h-0 flex-1">
         {loading ? (
           <div className="flex h-full items-center justify-center"><Spinner /></div>
         ) : (
-          <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-            <RoomTimeline items={items} truncated={truncated} externalJump={externalJump} follow={follow} nameOf={nameOf}
+          <MessageScrollerProvider autoScroll={!later} defaultScrollPosition="end">
+            <RoomTimeline items={items} earlier={earlier} later={later} fetching={fetching}
+              suppressFreshToken={suppressFreshToken} externalJump={externalJump} follow={follow} nameOf={nameOf}
+              onLoadEarlier={loadEarlier} onLoadLater={loadLater} onEvict={evict}
+              onLocate={locateMessage} onJumpToLatest={jumpToLatest}
               onReply={entry => { setReplyTo(entry); composer.current?.focus(); }} />
           </MessageScrollerProvider>
         )}
@@ -331,9 +396,14 @@ function RoomCard({ data }: { data: RoomCardData }) {
   </SkillReferences>;
 }
 
-function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply }: {
-  items: readonly RoomRecordEntry[]; truncated: boolean; externalJump: { id: string; token: number } | null;
-  follow: number; nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void;
+function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, externalJump, follow, nameOf,
+  onLoadEarlier, onLoadLater, onEvict, onLocate, onJumpToLatest, onReply }: {
+  items: readonly RoomRecordEntry[]; earlier: boolean; later: boolean; fetching: boolean;
+  suppressFreshToken: number; externalJump: { id: string; token: number } | null;
+  follow: number; nameOf(sender: RoomRecordSender): string;
+  onLoadEarlier(): boolean; onLoadLater(): boolean;
+  onEvict(options: { readonly anchorId?: string | null; readonly atBottom?: boolean }): EvictionSide;
+  onLocate(id: string): void; onJumpToLatest(): void; onReply(entry: RoomRecordEntry): void;
 }) {
   const i18n = useI18n();
   const { scrollToEnd, scrollToMessage } = useMessageScroller();
@@ -341,6 +411,12 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
   const viewport = useRef<HTMLDivElement>(null);
   const virtual = useRef<VirtualizerHandle>(null);
   const rows = useMemo(() => buildRows(items), [items]);
+  const [previous, setPrevious] = useState(() => ({ rows, shift: false }));
+  let current = previous;
+  if (previous.rows !== rows) {
+    current = { rows, shift: isStartShifted(previous.rows, rows, row => row.key) };
+    setPrevious(current);
+  }
   const byId = useMemo(() => new Map(items.map(entry => [entry.id, entry])), [items]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [requestedJump, setJumpTarget] = useState<{ id: string; follow: number } | null>(null);
@@ -351,7 +427,13 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
   const focusedIndex = focusedId ? rows.findIndex(row => row.kind === "message" && row.entry.id === focusedId) : -1;
   const seen = useRef<Set<string> | null>(null);
   seen.current ??= new Set(items.map(entry => entry.id));
+  const lastSuppressToken = useRef(suppressFreshToken);
   const known = seen.current;
+  // Historical chunk loads, evictions, and teleports must not replay entrance animations on existing messages.
+  if (lastSuppressToken.current !== suppressFreshToken || later) {
+    lastSuppressToken.current = suppressFreshToken;
+    for (const id of byId.keys()) known.add(id);
+  }
 
   useLayoutEffect(() => {
     for (const id of known) if (!byId.has(id)) known.delete(id);
@@ -359,28 +441,64 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
   }, [byId, known]);
 
   useEffect(() => {
-    if (follow) scrollToEnd({ behavior: reducedMotion ? "auto" : "smooth" });
-  }, [follow, scrollToEnd, reducedMotion]);
+    if (follow && !later) scrollToEnd({ behavior: reducedMotion ? "auto" : "smooth" });
+  }, [follow, later, scrollToEnd, reducedMotion]);
 
   useLayoutEffect(() => {
     const saved = readingAnchor.current;
-    if (!saved || !reading || jumpTarget) return;
+    if (!saved || !reading || jumpTarget || current.shift) return;
     const index = rows.findIndex(row => row.kind === "message" && row.entry.id === saved.id);
     if (index >= 0) virtual.current?.scrollToIndex(index, { align: "start", offset: -saved.offset });
-  }, [rows, reading, jumpTarget]);
+  }, [rows, reading, jumpTarget, current.shift]);
+
+  const checkEdgePrefetch = useCallback(() => {
+    if (fetching) return;
+    const element = viewport.current;
+    if (!element) return;
+    if (earlier && element.scrollTop <= prefetchMarginPx) {
+      onLoadEarlier();
+      return;
+    }
+    const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (later && distanceBottom <= prefetchMarginPx) {
+      onLoadLater();
+    }
+  }, [fetching, earlier, later, onLoadEarlier, onLoadLater]);
+
+  // Evict distant head chunks once resident count exceeds the high watermark while following the live tip.
+  useEffect(() => {
+    if (fetching) return;
+    if (!reading && !later) {
+      onEvict({ atBottom: true });
+    }
+  }, [items, fetching, reading, later, onEvict]);
 
   const captureReadingPosition = () => {
     const element = viewport.current, handle = virtual.current;
-    if (!element || !handle || element.scrollHeight - element.scrollTop - element.clientHeight <= liveEdgeThreshold) {
+    if (!element || !handle) return;
+    if (!later && element.scrollHeight - element.scrollTop - element.clientHeight <= liveEdgeThreshold) {
       readingAnchor.current = null;
-      return;
+    } else {
+      let index = handle.findItemIndex(element.scrollTop);
+      while (rows[index]?.kind === "day") index++;
+      const row = rows[index];
+      if (row?.kind === "message") {
+        readingAnchor.current = { id: row.entry.id, offset: handle.getItemOffset(index) - element.scrollTop };
+      }
     }
+    checkEdgePrefetch();
+  };
+
+  const handleScrollEnd = () => {
+    if (fetching) return;
+    const element = viewport.current, handle = virtual.current;
+    if (!element || !handle) return;
+    const atBottom = !later && element.scrollHeight - element.scrollTop - element.clientHeight <= liveEdgeThreshold;
     let index = handle.findItemIndex(element.scrollTop);
     while (rows[index]?.kind === "day") index++;
     const row = rows[index];
-    if (row?.kind === "message") {
-      readingAnchor.current = { id: row.entry.id, offset: handle.getItemOffset(index) - element.scrollTop };
-    }
+    const anchorId = row?.kind === "message" ? row.entry.id : null;
+    if (!onEvict({ anchorId, atBottom })) checkEdgePrefetch();
   };
 
   useLayoutEffect(() => {
@@ -403,7 +521,10 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
     return () => animation.cancel();
   }, [jumpTarget, reducedMotion]);
 
-  const jump = (id: string) => { if (byId.has(id)) setJumpTarget({ id, follow }); };
+  const jump = (id: string) => {
+    if (byId.has(id)) setJumpTarget({ id, follow });
+    else onLocate(id);
+  };
   const clearJump = () => setJumpTarget(null);
   const handledExternal = useRef(0);
 
@@ -412,19 +533,15 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
     handledExternal.current = externalJump.token;
     if (byId.has(externalJump.id)) {
       setJumpTarget({ id: externalJump.id, follow });
-      return;
-    }
-    if (truncated) {
-      if (rows.length > 0) virtual.current?.scrollToIndex(0, { align: "start", smooth: !reducedMotion });
-      toast.info(i18n.text(messages.jumpTruncated));
     } else {
       toast.info(i18n.text(messages.jumpNotFound));
     }
-  }, [externalJump, byId, follow, truncated, rows.length, reducedMotion, i18n]);
+  }, [externalJump, byId, follow, i18n]);
 
   return <MessageScroller className="absolute inset-0"
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
-    <VirtualMessageList ref={virtual} viewportRef={viewport} data={rows}
+    <VirtualMessageList ref={virtual} viewportRef={viewport} data={rows} shift={current.shift}
+      onScrollEnd={handleScrollEnd}
       viewportProps={{ "aria-label": i18n.text(messages.room), className: "select-text overflow-x-hidden", onScroll: captureReadingPosition }}
       contentClassName={cn("px-3 pb-3", !rows.length && "pt-1")}
       keepMounted={[jumpIndex, focusedIndex].filter(index => index >= 0)}
@@ -445,7 +562,13 @@ function RoomTimeline({ items, truncated, externalJump, follow, nameOf, onReply 
         </MessageScrollerItem>;
       }}
     </VirtualMessageList>
-    <MessageScrollerButton className="bottom-3" />
+    {later
+      ? <Button type="button" variant="secondary" size="icon-sm" onClick={onJumpToLatest}
+        aria-label={i18n.text(commonMessages.scrollToEnd)}
+        className="absolute bottom-3 inset-s-1/2 -translate-x-1/2 border border-border bg-background text-foreground hover:bg-muted">
+        <ArrowDown />
+      </Button>
+      : <MessageScrollerButton className="bottom-3" />}
   </MessageScroller>;
 }
 
@@ -544,11 +667,9 @@ function RoomQuote({ id, quoted, self, nameOf, onJump }: {
     <span className="line-clamp-1 font-medium">{name}</span>
     {preview && <span className="line-clamp-2 opacity-80">{preview}</span>}
   </>;
-  return quoted
-    ? <TooltipHint content={label}><button type="button" aria-label={label} onClick={() => onJump(quoted.id)}
-      className={cn(className, "transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        self ? "hover:bg-primary-foreground/25" : "hover:bg-foreground/10")}>{body}</button></TooltipHint>
-    : <TooltipHint content={label}><div className={className}>{body}</div></TooltipHint>;
+  return <TooltipHint content={label}><button type="button" aria-label={label} onClick={() => onJump(quoted?.id ?? id)}
+    className={cn(className, "transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      self ? "hover:bg-primary-foreground/25" : "hover:bg-foreground/10")}>{body}</button></TooltipHint>;
 }
 
 function RoomInput({ initialInput, busy, resolve, cancel }: CreationInputProps<z.input<typeof roomCreateSchema>>) {

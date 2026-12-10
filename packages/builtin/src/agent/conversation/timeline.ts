@@ -62,9 +62,18 @@ export interface ConversationProjection {
   failedResponses: ReadonlySet<string>;
   turns: readonly TurnMeasurement[];
   boundary: HistoryBoundary | null;
+  /** True when the reading window stopped mid-turn before a newer unloaded chunk; suppresses a partial trailing turn footer. */
+  tailCutMidTurn?: boolean;
 }
 export interface SavedTimeline { items: readonly TimelineItem[]; keys: ReadonlySet<string>; tail: TimelineItem | null }
-type ProjectionOptions = { boundary?: HistoryBoundary | null; from?: string };
+type ProjectionOptions = {
+  boundary?: HistoryBoundary | null;
+  from?: string;
+  /** Summary record when the reading window reached keptFrom while the later summary occurrence lies outside the active window. */
+  boundaryRecord?: SessionRecord;
+  /** True when the active window ends mid-turn before an unloaded later chunk. */
+  tailCutMidTurn?: boolean;
+};
 
 /** Decode and measure while bodies are owned by the read, then release all non-display history. */
 export function projectConversation(path: readonly RecordInfo[], agentId: string, options: ProjectionOptions = {},
@@ -105,7 +114,7 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
   const entries: { id: string; value: TimelineItem | null }[] = [];
   // The summary belongs immediately before keptFrom, not at the top of every loaded page.
   if (options.boundary && startId === options.boundary.keptFrom) {
-    const record = byId.get(options.boundary.summaryId);
+    const record = byId.get(options.boundary.summaryId) ?? options.boundaryRecord;
     const summary = record ? ContextSummary.decode(record) : null;
     if (summary?.status !== "known") throw new Error("The conversation boundary summary could not be decoded.");
     const id = `compression-boundary:${options.boundary.summaryId}`;
@@ -123,7 +132,8 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
     entries.push({ id: record.id, value });
   }
   return { entries, keys, notices, failedResponses, boundary: options.boundary ?? null,
-    turns: turnMetrics(bodies, agentId).filter(turn => visibleTurns.has(turn.inputId)) };
+    turns: turnMetrics(bodies, agentId).filter(turn => visibleTurns.has(turn.inputId)),
+    ...(options.tailCutMidTurn ? { tailCutMidTurn: true } : {}) };
 }
 
 /** Transient feedback and execution state can change without rereading or retaining raw history bodies. */
@@ -159,7 +169,7 @@ export function conversationTimeline(projection: ConversationProjection, running
     const turn = value.kind === "message" ? before.get(value.id) : undefined;
     return turn ? [measured(turn), value] : [value];
   });
-  const last = before.get(null);
+  const last = projection.tailCutMidTurn ? undefined : before.get(null);
   return { items, keys: projection.keys, tail: last ? measured(last) : null };
 }
 

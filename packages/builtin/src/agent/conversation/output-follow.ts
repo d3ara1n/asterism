@@ -9,7 +9,13 @@ const distanceFromBottom = (element: HTMLElement) => element.scrollHeight - elem
  * Follow state is local to the scroll area; successful business acceptance explicitly returns to the latest output.
  * The virtual list compensates for scroll position after measuring items; only scrolling caused by user gestures changes follow state.
  */
-export function useOutputFollow(content: readonly TimelineItem[], processOwners: ReadonlyMap<string, string>, onUserGesture: () => void, startMargin: number) {
+export function useOutputFollow(
+  content: readonly TimelineItem[],
+  processOwners: ReadonlyMap<string, string>,
+  onUserGesture: () => void,
+  startMargin: number,
+  hasLater = false,
+) {
   const follow = useRef(true);
   const gesture = useRef(false);
   const anchor = useRef<{ key: string; offset: number; focus?: boolean } | null>(null);
@@ -21,7 +27,7 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, []);
   const restore = useCallback(() => {
-    if (follow.current) { toBottom(); return; }
+    if (follow.current && !hasLater) { toBottom(); return; }
     const saved = anchor.current;
     const virtualizer = list.current;
     if (!saved || !virtualizer || gesture.current) return;
@@ -35,7 +41,7 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
       saved.offset = 0;
     }
     virtualizer.scrollToIndex(index, { align: "start", offset: -saved.offset });
-  }, [content, processOwners, toBottom, startMargin]);
+  }, [content, processOwners, toBottom, startMargin, hasLater]);
   const onProcessMount = useCallback((key: string, button: HTMLButtonElement) => {
     const saved = anchor.current;
     if (saved?.key !== key || !saved.focus) return;
@@ -53,7 +59,9 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
     return () => { for (const name of events) element.removeEventListener(name, start, true); };
   }, [onUserGesture]);
   return {
-    area, scroll, list, awayFromBottom, onProcessMount,
+    area, scroll, list, awayFromBottom: awayFromBottom || hasLater, onProcessMount,
+    isFollowing: () => follow.current && !hasLater,
+    isGesturing: () => gesture.current,
     /** After measurement, continues following output or preserves the user-selected item's position in the viewport. */
     onResize: restore,
     /** After a scroll ends, the next scroll must again originate from a user gesture to change follow state. */
@@ -62,6 +70,13 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
       follow.current = true; setAwayFromBottom(false);
       anchor.current = null;
       toBottom();
+    },
+    /** Detaches follow mode and clears any prior scroll anchor before an O(1) window teleport. */
+    prepareTeleport() {
+      follow.current = false;
+      gesture.current = false;
+      anchor.current = null;
+      setAwayFromBottom(true);
     },
     /** Navigates by item index without requiring that item to be mounted; `inset` keeps the item that far below the viewport top. */
     jumpTo(index: number, inset = 0) {
@@ -93,9 +108,9 @@ export function useOutputFollow(content: readonly TimelineItem[], processOwners:
     },
     onScroll(event: UIEvent<HTMLDivElement>) {
       const away = distanceFromBottom(event.currentTarget) >= followThreshold;
-      // Returning to the end restores following; leaving the end changes state only for user gestures, so measurement compensation does not disable following.
+      // Returning to the real tip restores following; historical slices (hasLater) never auto-follow to their temporary end.
       if (gesture.current || !anchor.current) {
-        if (!away) { follow.current = true; anchor.current = null; }
+        if (!away && !hasLater) { follow.current = true; anchor.current = null; }
         else if (gesture.current) {
           follow.current = false;
           const virtualizer = list.current;
