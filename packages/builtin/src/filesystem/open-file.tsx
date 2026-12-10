@@ -1,7 +1,7 @@
 import { Suspense, type ComponentType } from "react";
 import { IslandPanel, type RendererResourceOpenContext, type RendererResourceOpener } from "@asterism-app/sdk/renderer";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { Spinner } from "@asterism-app/sdk/ui";
 import { FileText } from "lucide-react";
 
 /** Concise trailing segment for navigation labels; full paths remain in descriptions and panel headers. */

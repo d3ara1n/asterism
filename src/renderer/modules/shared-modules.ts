@@ -9,7 +9,7 @@ import * as Motion from "motion/react";
 import * as Radix from "radix-ui";
 import * as sdkContracts from "@asterism-app/sdk/contracts";
 import * as sdkRenderer from "@asterism-app/sdk/renderer";
-import uiModules from "virtual:asterism/shared-ui";
+import sdkUi from "../shared/sdk-ui.tsx";
 import { hostModules } from "../../shared/host-modules.ts";
 import { pluginAssetUrl, webPluginBasePath } from "./plugin-url.ts";
 
@@ -17,11 +17,12 @@ const fixed: Record<string, Record<string, unknown>> = {
   react: React, "react/jsx-runtime": ReactJsx, "react-dom": ReactDom, "react-dom/client": ReactDomClient,
   "react-intl": ReactIntl, zod, sonner: Sonner, "motion/react": Motion, "radix-ui": Radix,
   "@asterism-app/sdk/contracts": sdkContracts, "@asterism-app/sdk/renderer": sdkRenderer,
+  "@asterism-app/sdk/ui": sdkUi,
 };
 for (const id of hostModules.renderer) if (!fixed[id]) throw new Error(`The host table lacks shared renderer module ${id}.`);
 
-/** Plugin bundles resolve these imports to the host instances, keeping React, Radix providers, toasts and motion settings single. */
-export const hostRendererModules: Record<string, Record<string, unknown>> = { ...fixed, ...uiModules };
+/** Plugin bundles resolve these imports to the host instances, keeping React, Radix providers, UI controls, toasts and motion settings single. */
+export const hostRendererModules: Record<string, Record<string, unknown>> = { ...fixed };
 
 let installed = false;
 /** Install one complete map before plugin linking. The nonce authorizes this map, not arbitrary inline application scripts. */

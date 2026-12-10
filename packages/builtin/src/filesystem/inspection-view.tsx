@@ -1,11 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, formatFileSize, ToolHeader, Badge, commonMessages } from "@asterism-app/sdk/ui";
 import type { z } from "zod";
 import { File, FileQuestion, Folder, ScanSearch } from "lucide-react";
 import { toolRenderer, useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { formatFileSize } from "@asterism-app/ui/format-file-size";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import { filesystemMessages as messages } from "../messages/filesystem";
 import { inputText } from "../shared/tool-preview";
 import { InspectPathResult } from "./inspection-contract";

@@ -5,21 +5,9 @@ import { availableThinkingLevels, modelReference, type ThinkingLevel } from "@as
 import type { ModelRole, ModelRoleOverrides } from "@asterism-app/builtin-api/contracts";
 import type { ConfigurationSnapshot, ProviderModel } from "./renderer-state";
 import { rolesMessages } from "../messages/roles";
-import { modelSelectionMessages, thinkingLabels } from "@asterism-app/ui/messages/model-selection";
+import { modelSelectionMessages, thinkingLabels, Badge, Button, Input, FieldGroup, Field, FieldLabel, FieldDescription, ItemGroup, ItemSeparator, ListRow, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectSeparator, SelectLabel, OptimisticSwitch, useOptimisticValue, cn, SettingsSection as Section, Editor, TextField, ReadStatus } from "@asterism-app/sdk/ui";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Input } from "@asterism-app/ui/ui/input";
-import { FieldGroup, Field, FieldLabel, FieldDescription } from "@asterism-app/ui/ui/field";
-import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
-import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectSeparator, SelectLabel } from "@asterism-app/ui/ui/select";
-import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
-import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
-import { cn } from "@asterism-app/ui/utils";
 import { useRendererIsland as useIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
-import { Section } from "@asterism-app/ui/settings-layout";
-import { Editor, TextField, ReadStatus } from "@asterism-app/ui/configuration-forms";
 import { useConfigurationAction, useSettingsConfiguration } from "./renderer-state";
 import { roleBaseId } from "./layers";
 

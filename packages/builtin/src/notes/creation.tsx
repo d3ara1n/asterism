@@ -1,10 +1,7 @@
 import { useI18n, type CreationInputProps } from "@asterism-app/sdk/renderer";
 import { useRef, useState } from "react";
 
-import { CreationForm } from "../shared/creation-form";
-import { Field, FieldLabel, FieldError } from "@asterism-app/ui/ui/field";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
+import { CreationForm, Field, FieldLabel, FieldError, Input, Textarea } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../messages/common";
 
 type Value = { title: string; content: string };

@@ -1,7 +1,7 @@
 import { Info } from "lucide-react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/sdk/ui";
 import { performanceMessages as messages } from "../../messages/performance";
 import { Section, Stat, Stats } from "../panel-kit";
 import type { DiagnosticRequest } from "./history";

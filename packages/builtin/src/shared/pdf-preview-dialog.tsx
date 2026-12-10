@@ -1,9 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Download } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@asterism-app/ui/ui/dialog";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, StatefulButton, Spinner } from "@asterism-app/sdk/ui";
 import { mediaMessages as messages } from "../messages/media";
 
 const PdfPreview = lazy(() => import("./pdf-preview"));

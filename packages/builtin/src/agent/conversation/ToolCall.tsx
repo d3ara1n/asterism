@@ -1,15 +1,10 @@
-import { HeaderExcerpt, StreamingScrollArea, useI18n, useRendererTools, useRendererConfig } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererTools, useRendererConfig } from "@asterism-app/sdk/renderer";
+import { HeaderExcerpt, StreamingScrollArea, JsonView, DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject, ToolHeader, StatusIcon, StatusLabel, isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice } from "@asterism-app/sdk/ui";
 import { toolCompletion } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
 import { TextCursorInput, Wrench } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
-import { JsonView } from "@asterism-app/ui/json-view";
-import { DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { StatusIcon, StatusLabel } from "@asterism-app/ui/ui/status";
-import { isToolError, toolOutcomeLabels, toolOutcomeTone } from "@asterism-app/ui/tool-outcome";
-import { ToolOutcomeNotice } from "@asterism-app/ui/tool-failure";
 import { toolsMessages } from "../../messages/tools";
 import { Disclosure } from "./Disclosure";
 import { toolCallState, type ToolCallNode } from "./tool-state";

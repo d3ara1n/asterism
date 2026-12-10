@@ -1,13 +1,8 @@
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { ScrollArea, cn, Button, IconButton, Toggle, WheelPicker } from "@asterism-app/sdk/ui";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Bell, Pause, Pencil, Play, Repeat, RotateCcw } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { cn } from "@asterism-app/ui/utils";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Toggle } from "@asterism-app/ui/ui/toggle";
-import { WheelPicker } from "@asterism-app/ui/ui/wheel-picker";
 import { scheduleMessages as messages } from "../messages/schedules";
 import { ConfigureTimer, ControlTimer, timerSettingsSchema, type TimerData, type TimerSettings } from "./contract";
 import { FlipCard } from "./FlipCard";

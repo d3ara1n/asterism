@@ -1,7 +1,7 @@
 import { Megaphone, User, Users, type LucideIcon } from "lucide-react";
 import type { I18n } from "@asterism-app/sdk/renderer";
 import type { MessagingConnectionStatus } from "@asterism-app/sdk/contracts";
-import type { StatusTone } from "@asterism-app/ui/ui/status";
+import { type StatusTone } from "@asterism-app/sdk/ui";
 import type { InputFile } from "../shared/attachments";
 import { messagingMessages as messages } from "../messages/messaging";
 import type { ChatMessage } from "./contract";

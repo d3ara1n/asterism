@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StreamingScrollAreaProps } from "@asterism-app/sdk/renderer";
+import type { StreamingScrollAreaProps } from "@asterism-app/sdk/ui";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent,
   MessageScrollerProvider, MessageScrollerViewport } from "./ui/message-scroller";
 import { cn } from "./utils";

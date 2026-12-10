@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Bookmark, BookmarkPlus, TextQuote } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { useSettingsAction } from "@asterism-app/sdk/ui";
 import { settingsMessages } from "../../settings/contract";
 import { savedTextMessages } from "../../messages/saved-text";
 import { savedTextName, useSavedText } from "../../saved-text/use-saved-text";

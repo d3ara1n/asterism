@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { cn } from "@asterism-app/ui/utils";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
+import { cn, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/sdk/ui";
 import { NoticeRipple } from "./NoticeRipple";
 import type { BlockLine } from "./block-shell";
 

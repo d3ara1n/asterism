@@ -1,7 +1,6 @@
 import { motion } from "motion/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { formatCount } from "@asterism-app/ui/format-count";
-import { cn } from "@asterism-app/ui/utils";
+import { formatCount, cn } from "@asterism-app/sdk/ui";
 import { contextMessages as messages } from "../../messages/context";
 import { compressionReserve } from "../context-budget";
 import { ease, percent, stripes, Swatch } from "../panel-kit";

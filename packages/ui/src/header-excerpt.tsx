@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { HeaderExcerptProps } from "@asterism-app/sdk/renderer";
+import type { HeaderExcerptProps } from "@asterism-app/sdk/ui";
 import { headerExcerptText } from "./header-excerpt-text";
 import { cn } from "./utils";
 

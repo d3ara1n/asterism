@@ -1,8 +1,5 @@
 import { useI18n, useRendererViewState } from "@asterism-app/sdk/renderer";
-import { Markdown } from "@asterism-app/ui/markdown";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
-import { Marker, MarkerContent, MarkerIcon } from "@asterism-app/ui/ui/marker";
+import { Markdown, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Marker, MarkerContent, MarkerIcon } from "@asterism-app/sdk/ui";
 import { ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { conversationMessages } from "../../messages/conversation";

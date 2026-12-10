@@ -1,9 +1,7 @@
 import { Brain, Cpu } from "lucide-react";
 import { availableThinkingLevels, modelReference, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { resolveAgentModel, resolveCatalogModel, type ModelConfigurationSnapshot } from "@asterism-app/builtin-api/contracts";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { modelSelectionMessages, thinkingLabels } from "@asterism-app/ui/messages/model-selection";
-import { ConfigurationChoice } from "@asterism-app/ui/ConfigurationChoice";
+import { commonMessages, modelSelectionMessages, thinkingLabels, ConfigurationChoice } from "@asterism-app/sdk/ui";
 import { useI18n } from "@asterism-app/sdk/renderer";
 
 const FOLLOW = "__agent_default";

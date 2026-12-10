@@ -3,8 +3,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { ChevronDown } from "lucide-react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { cn } from "@asterism-app/ui/utils";
+import { Badge, cn } from "@asterism-app/sdk/ui";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
 
 /**

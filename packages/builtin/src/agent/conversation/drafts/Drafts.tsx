@@ -1,4 +1,4 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, Button, Badge, Tooltip, TooltipTrigger, TooltipContent, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, ActionMenuItem, ActionMenuGroup, ActionMenuSeparator, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, StatusText, cn, commonMessages } from "@asterism-app/sdk/ui";
 import { useState, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type MotionProps } from "motion/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
@@ -8,28 +8,10 @@ import {
   ArrowDownToLine, ArrowLeftRight, Trash2, MoreHorizontal,
   AlertTriangle,
 } from "lucide-react";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@asterism-app/ui/ui/tooltip";
-import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
-  DropdownMenuRadioGroup, DropdownMenuRadioItem,
-} from "@asterism-app/ui/ui/dropdown-menu";
-import {
-  ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent,
-  ActionMenuItem, ActionMenuGroup, ActionMenuSeparator,
-} from "@asterism-app/ui/ui/action-menu";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@asterism-app/ui/ui/alert-dialog";
-import { StatusText } from "@asterism-app/ui/ui/status";
-import { cn } from "@asterism-app/ui/utils";
 import { conversationMessages as messages } from "../../../messages/conversation";
 import { useConversationInteraction } from "../interaction";
 import { ComposerSection } from "../../ui/ComposerSection";
 import { conversationEase, conversationTransition, immediateTransition } from "../motion";
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { AgentDraft, DraftMode } from "../../drafts-contract";
 import { messageAppearance, messageSenderLabel } from "../../message-presentation";
 

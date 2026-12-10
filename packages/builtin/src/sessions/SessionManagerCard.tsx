@@ -2,9 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { RefreshCw, Folder, CheckCircle2, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { failureDisplay } from "@asterism-app/ui/error-display";
+import { ScrollArea, IconButton, failureDisplay } from "@asterism-app/sdk/ui";
 import { RefreshSessionManager, type SessionManagerCardData } from "./contract";
 import { sessionManagerMessages as messages } from "../messages/sessions";
 

@@ -3,10 +3,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { ChevronDown } from "lucide-react";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { StatusLabel } from "@asterism-app/ui/ui/status";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { cn } from "@asterism-app/ui/utils";
+import { ScrollArea, StatusLabel, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { stepsMessages as messages } from "../../messages/steps";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
 import { countSteps, type AgentStep, type StepStatus } from "./contract";

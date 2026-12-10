@@ -1,4 +1,4 @@
-import { toolOutcomeTone } from "@asterism-app/ui/tool-outcome";
+import { toolOutcomeTone } from "@asterism-app/sdk/ui";
 import { isModelBlock, timelineKey, type ProcessSummary, type TimelineItem } from "./timeline";
 
 export interface ProcessTimeline {

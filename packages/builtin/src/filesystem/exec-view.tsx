@@ -1,14 +1,9 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, HeaderExcerpt, StreamingScrollArea, Button, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, shellMessages as messages } from "@asterism-app/sdk/ui";
 import { useEffect, useState } from "react";
 import { Terminal, FileText } from "lucide-react";
-import { HeaderExcerpt, StreamingScrollArea, toolRenderer, useI18n, useRendererApplication, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
+import { toolRenderer, useI18n, useRendererApplication, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { DirectoryExec } from "./exec-contract";
 import type { ExecResult } from "@asterism-app/sdk/contracts";
-import { shellMessages as messages } from "@asterism-app/ui/messages/shell";
 import { inputText, toolTextTail } from "../shared/tool-preview";
 
 function Header({ args, phase, invocation, result }: ToolRenderProps<ExecResult>) {

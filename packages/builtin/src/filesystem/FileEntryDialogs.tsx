@@ -1,11 +1,5 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
-import { Input } from "@asterism-app/ui/ui/input";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, StatefulButton, commonMessages } from "@asterism-app/sdk/ui";
 import { filesystemMessages } from "../messages/filesystem";
 
 export interface CreateEntryTarget {

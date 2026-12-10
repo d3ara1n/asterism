@@ -1,7 +1,6 @@
 import { thinkingLevels, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { thinkingLabels } from "@asterism-app/ui/messages/model-selection";
-import { cn } from "@asterism-app/ui/utils";
+import { thinkingLabels, cn } from "@asterism-app/sdk/ui";
 import { configurationMessages } from "../messages/configuration";
 
 /** The full standard scale with supported levels filled; unsupported levels stay visible so gaps in the scale read at a glance. */

@@ -1,15 +1,7 @@
 import { useId } from "react";
 import { Info } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@asterism-app/ui/ui/radio-group";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@asterism-app/ui/ui/field";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { Markdown } from "@asterism-app/ui/markdown";
+import { Button, Badge, Checkbox, RadioGroup, RadioGroupItem, Textarea, Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, ScrollArea, Popover, PopoverContent, PopoverTrigger, Markdown } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import type { Question } from "./contract";
 import type { AnswerDraft } from "./drafts";

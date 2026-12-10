@@ -1,14 +1,10 @@
 import { Folder } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useI18n, useRendererCalls, useRendererApplication, type CreationInputProps } from "@asterism-app/sdk/renderer";
-import { Field, FieldLabel, FieldError } from "@asterism-app/ui/ui/field";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Button } from "@asterism-app/ui/ui/button";
-import { cn } from "@asterism-app/ui/utils";
+import { Field, FieldLabel, FieldError, Input, Button, cn, CreationForm } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../messages/common";
 import { filesystemMessages } from "../messages/filesystem";
 import { directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, writeHomeAssemblyPreferences } from "../home/assembly-state";
-import { CreationForm } from "../shared/creation-form";
 import { ReadDirectoryDefaults } from "./contract";
 
 export function DirectoryInput({ initialInput, busy, resolve, cancel }: CreationInputProps<{ path: string; title?: string }>) {

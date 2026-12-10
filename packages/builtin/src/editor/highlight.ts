@@ -1,4 +1,4 @@
-import { resolveCodeViewThemes } from "@asterism-app/ui/code-theme";
+import { resolveCodeViewThemes } from "@asterism-app/sdk/ui";
 import { HighlightStyle, type TagStyle } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 

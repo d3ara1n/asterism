@@ -2,19 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, FolderOpen, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { failureDisplay } from "@asterism-app/ui/error-display";
-import { cn } from "@asterism-app/ui/utils";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, commonMessages, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import type { GitSummary } from "./contract";
 import {
   CheckoutDirectoryBranch, CreateDirectoryWorktree, MountDirectoryWorktree, PruneDirectoryWorktrees,

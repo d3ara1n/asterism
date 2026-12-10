@@ -1,16 +1,10 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, Badge, ToggleGroup, ToggleGroupItem, formatCount, cn } from "@asterism-app/sdk/ui";
 import { useState, type ReactNode } from "react";
 import type { z } from "zod";
 import { motion } from "motion/react";
 import { AudioLines, Brain, Check, FileText, Image, Minus, Video, Wrench } from "lucide-react";
 import { modelMediaModalities, type ModelMediaModality } from "@asterism-app/sdk/contracts";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { formatCount } from "@asterism-app/ui/format-count";
-import { cn } from "@asterism-app/ui/utils";
 import { modelMessages as messages } from "../messages/models";
 import { configurationMessages } from "../messages/configuration";
 import { diagnosticMessages } from "../messages/diagnostics";

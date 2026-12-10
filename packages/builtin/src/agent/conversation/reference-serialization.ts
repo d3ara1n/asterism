@@ -1,6 +1,6 @@
 import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, referenceLinks, referenceMarkdown } from "@asterism-app/sdk/contracts";
 import type { JSONContent } from "@tiptap/core";
-import { referenceKind } from "@asterism-app/ui/references";
+import { referenceKind } from "@asterism-app/sdk/ui";
 
 /** Tiptap node type of a composer reference chip. */
 export const referenceNodeName = "referenceChip";

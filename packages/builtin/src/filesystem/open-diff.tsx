@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { GitCompare } from "lucide-react";
 import { IslandPanel, type RendererChannel, type RendererIsland } from "@asterism-app/sdk/renderer";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { Spinner } from "@asterism-app/sdk/ui";
 import type { DirectoryWatchEvent } from "./contract";
 import type { DirectoryDiffScope } from "./diff-hunks";
 import { pathBasename } from "./open-file";

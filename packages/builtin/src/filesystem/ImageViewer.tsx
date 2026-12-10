@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IslandPanel, useI18n } from "@asterism-app/sdk/renderer";
 import { Maximize, Minus, Plus } from "lucide-react";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Button, IconButton, Alert, AlertDescription, Spinner, commonMessages } from "@asterism-app/sdk/ui";
 import { editorMessages as messages } from "../messages/editor";
 
 /** An independent content surface using the same island shell as the text editor. */

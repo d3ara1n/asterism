@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@asterism-app/ui/ui/hover-card";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@asterism-app/sdk/ui";
 
 /** Read-only measurements: hover or keyboard focus opens a details card; no click action is provided. */
 export function MetricCard({ label, icon, value, children }: {

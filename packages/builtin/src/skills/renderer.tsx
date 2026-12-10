@@ -1,10 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, CodeRows, prepareCodeView } from "@asterism-app/sdk/ui";
 import type { z } from "zod";
 import { BookOpen, FileText, RefreshCw } from "lucide-react";
 import { toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
-import { CodeRows, prepareCodeView } from "@asterism-app/ui/code-view";
 import { inputField, inputText } from "../shared/tool-preview";
 import { displayText } from "../shared/text-row";
 import { skillsMessages } from "../messages/skills";

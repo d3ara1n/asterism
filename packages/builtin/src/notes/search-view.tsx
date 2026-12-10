@@ -1,9 +1,6 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, CodeRows } from "@asterism-app/sdk/ui";
 import type { z } from "zod";
 import { useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { CodeRows } from "@asterism-app/ui/code-view";
 import { filesystemMessages as messages } from "../messages/filesystem";
 import { textMessages } from "../messages/text";
 import { inputText, searchHeaderSummary } from "../shared/tool-preview";

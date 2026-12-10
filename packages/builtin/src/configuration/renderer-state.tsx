@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { LanguageModelCatalog, type LanguageModelCatalogSnapshot } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCalls, useRendererCatalogs, useRendererConfiguration } from "@asterism-app/sdk/renderer";
 import { toast } from "sonner";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { useSettingsAction } from "@asterism-app/sdk/ui";
 import { BuiltinSettings, settingsMessages } from "../settings/contract";
 import { UpdateParadigmConfiguration, type ConfigurationOperation, type ParadigmSnapshot } from "./contract";
 import { resolveParadigmConfiguration } from "./state";

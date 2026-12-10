@@ -1,6 +1,5 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Orb, type OrbState } from "@asterism-app/ui/ui/orb";
-import { cn } from "@asterism-app/ui/utils";
+import { Orb, type OrbState, cn } from "@asterism-app/sdk/ui";
 import { AnimatePresence, motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { conversationMessages } from "../../messages/conversation";

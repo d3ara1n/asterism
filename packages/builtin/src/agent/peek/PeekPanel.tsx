@@ -2,22 +2,10 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowUp, ScanSearch, Square, X } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
-import { Message, MessageContent } from "@asterism-app/ui/ui/message";
-import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
-import { StatusBadge, StatusText } from "@asterism-app/ui/ui/status";
-import { MessageScroller, MessageScrollerButton, MessageScrollerItem,
-  MessageScrollerProvider } from "@asterism-app/ui/ui/message-scroller";
-import { commonMessages as uiMessages } from "@asterism-app/ui/messages/common";
+import { Button, Alert, AlertDescription, EmptyState, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, Message, MessageContent, Bubble, BubbleContent, StatusBadge, StatusText, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, commonMessages as uiMessages, Markdown, VirtualMessageList, cn } from "@asterism-app/sdk/ui";
 import { peekMessages as messages } from "../../messages/peek";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
-import { Markdown } from "@asterism-app/ui/markdown";
-import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
-import { cn } from "@asterism-app/ui/utils";
 import type { PeekConversation, PeekTurn } from "./conversation";
 
 /** Investigations accept no follow-up input while running; the composer becomes the phase and stop control. */

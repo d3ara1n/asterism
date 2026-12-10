@@ -1,16 +1,14 @@
-import { FieldSet, FieldGroup } from "@asterism-app/ui/ui/field";
-
-import { DialogFooter } from "@asterism-app/ui/ui/dialog";
-import { Button } from "@asterism-app/ui/ui/button";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
-
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import { useI18n } from "@asterism-app/sdk/renderer";
+import { commonMessages } from "./messages/common";
+import { Button } from "./ui/button";
+import { DialogFooter } from "./ui/dialog";
+import { FieldGroup, FieldSet } from "./ui/field";
+import { StatefulButton } from "./ui/stateful-button";
 
 /**
- * Form and submission gate shared by built-in creation views; the host creation coordinator provides the shell (title, error, close).
+ * Form and submission gate shared by creation views; the host creation coordinator provides the dialog shell (title, error, close).
  * Cancellation remains available during submission and aborts the host's creation preparation.
  */
 export function CreationForm({ busy, disabled, validate, onSubmit, onCancel, submitLabel, formRef, children }: {

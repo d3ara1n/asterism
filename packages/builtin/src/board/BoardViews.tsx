@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { cn } from "@asterism-app/ui/utils";
+import { ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import type { BoardStatus, BoardTask } from "./model";
 import { CollapsedRail, NarrowDrawer, StageColumn, type PipelineStage, type RetainedBoardView } from "./BoardTaskCard";

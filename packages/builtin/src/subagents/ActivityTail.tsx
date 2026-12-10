@@ -1,9 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, cn, StatusIcon, type StatusTone } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { Brain, Clock, MessageSquarePlus, Minimize2, TextQuote, Wrench, type LucideIcon } from "lucide-react";
 import { useI18n, useRendererTools } from "@asterism-app/sdk/renderer";
-import { cn } from "@asterism-app/ui/utils";
-import { StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
 import { subagentMessages as messages } from "../messages/subagents";
 import type { ActivityEntry } from "./contract";
 

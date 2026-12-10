@@ -1,11 +1,8 @@
 import { ScanSearch } from "lucide-react";
-import { HeaderExcerpt, StreamingScrollArea, useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
+import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
+import { HeaderExcerpt, StreamingScrollArea, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
 import type { PeekResult } from "@asterism-app/builtin-api/contracts";
 import { peekMessages as messages } from "../messages/peek";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { messageTarget } from "./message-target";
 import { inputText, toolTextTail } from "./tool-preview";
 

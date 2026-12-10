@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, Message, MessageContent, MessageHeader, Bubble, BubbleContent, Marker, MarkerContent, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, useMessageScroller, useMessageScrollerScrollable, Button, IconButton, StatefulIconButton, Toggle, Tooltip, TooltipContent, TooltipTrigger, Textarea, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, VirtualList, VirtualMessageList, ListRow, EmptyState, Spinner, StatusIcon, StatusText, ChoiceField, TextField, cn, CreationForm } from "@asterism-app/sdk/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
@@ -9,27 +9,6 @@ import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRe
   type CreationInputProps, type I18n, type RendererModule, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { messagingText, referenceMarkdown, resourceUrl, type MessagingConversation, type MessagingConnectionInfo, type MessagingMessage } from "@asterism-app/sdk/contracts";
 import { MessageAttachments } from "../shared/attachments";
-import { Message, MessageContent, MessageHeader } from "@asterism-app/ui/ui/message";
-import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
-import { Marker, MarkerContent } from "@asterism-app/ui/ui/marker";
-import { MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider,
-  useMessageScroller, useMessageScrollerScrollable } from "@asterism-app/ui/ui/message-scroller";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
-import { Toggle } from "@asterism-app/ui/ui/toggle";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@asterism-app/ui/ui/item";
-import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
-import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
-import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
-import { ChoiceField, TextField } from "@asterism-app/ui/configuration-forms";
-import { cn } from "@asterism-app/ui/utils";
-import { CreationForm } from "../shared/creation-form";
 import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
 import { sliceSnippet } from "../shared/reference-location";
 import { conversationsCard, chatCard } from "../shared/card-appearance";

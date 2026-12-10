@@ -5,9 +5,8 @@ import { RendererPreferencesProvider, useI18n } from "@asterism-app/sdk/renderer
 import { resolveAgentModelSelection, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { useSettingsConfiguration } from "../../configuration/renderer-state";
 import { agentUI, AgentUIRendererProvider, AgentModelSelectionProvider, type AgentModelSelection, type AgentToolbarItemProps, type AgentComposerPanelProps, type AgentUIContribution, type AgentOverlayPosition, type AgentOverlayProps, type AgentModalProps } from "@asterism-app/builtin-api/renderer";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, cn } from "@asterism-app/sdk/ui";
 import { useRendererApplication } from "@asterism-app/sdk/renderer";
-import { cn } from "@asterism-app/ui/utils";
 import { createComposerVisibility } from "./composer-visibility";
 import { ScrollArea } from "./ScrollArea";
 import { AgentCommands } from "../command/AgentCommands";

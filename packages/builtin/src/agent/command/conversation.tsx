@@ -1,7 +1,7 @@
 import { Shrink } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { useSettingsAction } from "@asterism-app/sdk/ui";
 import { commandMessages } from "../../messages/command";
 import { CompactAgentConversation } from "../compression-contract";
 import { useConversationInteraction } from "../conversation/interaction";

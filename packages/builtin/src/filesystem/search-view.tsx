@@ -1,10 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, CodeSections } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { FileSearch, TextSearch } from "lucide-react";
 import { toolRenderer, useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { CodeSections } from "@asterism-app/ui/code-sections";
 import { filesystemMessages as messages } from "../messages/filesystem";
 import { textMessages } from "../messages/text";
 import { inputText, searchHeaderSummary } from "../shared/tool-preview";

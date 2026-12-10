@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
 import { AgentModal } from "@asterism-app/builtin-api/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
+import { Button } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import { answerIssue } from "./answers";
 import { AnswerQuestion, CancelQuestion, type Question } from "./contract";

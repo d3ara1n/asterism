@@ -1,12 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n, useRendererCalls } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { Button } from "@asterism-app/ui/ui/button";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
-import { Field, FieldLabel } from "@asterism-app/ui/ui/field";
-import { PopoverDescription } from "@asterism-app/ui/ui/popover";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Button, StatefulButton, Field, FieldLabel, PopoverDescription, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, commonMessages } from "@asterism-app/sdk/ui";
 import { todoMessages as messages } from "../messages/todo";
 import { BrowseTodoLists, DeleteSharedTodoList } from "./contract";
 import type { TodoList } from "./model";

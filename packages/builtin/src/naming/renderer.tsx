@@ -1,6 +1,6 @@
 import { toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { PenLine, TextCursorInput } from "lucide-react";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
+import { ToolHeader } from "@asterism-app/sdk/ui";
 
 import { namingMessages } from "../messages/naming";
 import { inputText } from "../shared/tool-preview";

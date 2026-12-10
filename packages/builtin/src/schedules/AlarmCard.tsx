@@ -1,12 +1,7 @@
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { ScrollArea, cn, IconButton, Switch, ToggleGroup, ToggleGroupItem, WheelPicker } from "@asterism-app/sdk/ui";
 import { useState } from "react";
 import { Bell, BellOff, Pencil } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { cn } from "@asterism-app/ui/utils";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Switch } from "@asterism-app/ui/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { WheelPicker } from "@asterism-app/ui/ui/wheel-picker";
 import { scheduleMessages as messages } from "../messages/schedules";
 import { ConfigureAlarm, SetAlarmEnabled, alarmSettingsSchema, type AlarmData, type AlarmSettings } from "./contract";
 import { FlipCard } from "./FlipCard";

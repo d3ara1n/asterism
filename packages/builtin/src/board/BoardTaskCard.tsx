@@ -5,11 +5,7 @@ import {
   Eye, Paperclip, Play, Plus, RotateCcw,
 } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { cn } from "@asterism-app/ui/utils";
+import { TooltipHint, Badge, IconButton, ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import type { BoardStatus, BoardTask, BoardTaskDerived } from "./model";
 import { actorDisplayName, BoardStatusIcon } from "./ui";

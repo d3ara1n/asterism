@@ -1,4 +1,4 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint } from "@asterism-app/sdk/ui";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { messageTimeOptions } from "./message-time";
 

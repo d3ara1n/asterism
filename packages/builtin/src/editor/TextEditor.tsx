@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@asterism-app/ui/ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@asterism-app/sdk/ui";
 import { Clipboard, Copy, Link2, Scissors } from "lucide-react";
 import { toast } from "sonner";
 import { Compartment, EditorState, Prec, Transaction, type Text } from "@codemirror/state";

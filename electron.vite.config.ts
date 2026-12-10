@@ -8,7 +8,6 @@ import { applicationBrand } from "./src/shared/application.ts";
 import { coreId } from "./src/shared/core.ts";
 import type { Plugin } from "vite";
 import { assertRuntimeModules } from "./src/shared/runtime-modules.ts";
-import { sharedUiModules } from "./scripts/shared-ui-modules.ts";
 import { bundleRuntimeImports } from "./scripts/bundle-runtime-imports.ts";
 import { runtimeHostModules } from "./scripts/runtime-host-modules.ts";
 
@@ -62,7 +61,7 @@ export default defineConfig({
     root: "src/renderer",
     resolve: { alias: { "@": resolve("src/renderer") } },
     plugins: [
-      react(), tailwindcss(), runtimeModules(), sharedUiModules(resolve("packages/ui")),
+      react(), tailwindcss(), runtimeModules(),
       {
         name: "application-title",
         transformIndexHtml: {

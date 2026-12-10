@@ -2,13 +2,7 @@ import { useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@asterism-app/ui/ui/command";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
-import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { ModifiedNote } from "@asterism-app/ui/configuration-forms";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Button, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, Field, FieldDescription, FieldGroup, FieldLabel, Popover, PopoverTrigger, PopoverContent, ToggleGroup, ToggleGroupItem, ModifiedNote, commonMessages } from "@asterism-app/sdk/ui";
 import { agentsMessages } from "../messages/agents";
 
 export function DelegationFields({ value, agents, onChange, modified, onRestore }: {

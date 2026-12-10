@@ -1,11 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Button, cn } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererObject, useRendererResourceNavigation, useRendererViewState, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
 import { File, FileQuestion, Folder } from "lucide-react";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { Button } from "@asterism-app/ui/ui/button";
-import { cn } from "@asterism-app/ui/utils";
 import { filesystemMessages } from "../messages/filesystem";
 import { inputText } from "../shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";

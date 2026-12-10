@@ -4,13 +4,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants 
 import { TableOfContents } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { displayInputParts, inputFileName } from "@asterism-app/builtin-api/contracts";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { Button } from "@asterism-app/ui/ui/button";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@asterism-app/ui/ui/command";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { cn } from "@asterism-app/ui/utils";
+import { commonMessages, Button, ScrollArea, Command, CommandEmpty, CommandInput, CommandItem, CommandList, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, cn } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
 import { messageSenderLabel } from "../message-presentation";
 import { conversationTransition, immediateTransition } from "./motion";

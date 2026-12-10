@@ -1,18 +1,12 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, characterCount, formatCount, toolsMessages, Diff, CodeRows, CodeText, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview } from "@asterism-app/sdk/ui";
 import { textMessages } from "./messages/text";
-import { characterCount, formatCount } from "@asterism-app/ui/format-count";
-import { toolsMessages } from "@asterism-app/ui/messages/tools";
-import { Diff, useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
+import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
 import type { Json, ToolResult } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
 import { type TextRead, type TextChange, type TextReplace } from "@asterism-app/builtin-api/contracts";
 import { inputField, inputText, toolTextTail, editPreviewText, editIntents } from "./shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT, diffBodyPreview, textBodyPreview } from "./shared/tool-body";
 import { displayLine, displayText } from "./shared/text-row";
-import { CodeRows, CodeText } from "@asterism-app/ui/code-view";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
 
 function TextReadHeader({ target, invocation, result }: ToolRenderProps<TextRead>) {
   const i18n = useI18n();

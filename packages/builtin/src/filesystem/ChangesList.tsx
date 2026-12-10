@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Minus, Plus, Undo2 } from "lucide-react";
 import { setReferenceDrag, useI18n } from "@asterism-app/sdk/renderer";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { cn } from "@asterism-app/ui/utils";
+import { IconButton, cn } from "@asterism-app/sdk/ui";
 import type { GitChange, GitChangeStatus } from "./contract";
 import type { ChangeFilterMode } from "./changes-tree";
 import type { DirectoryDiffScope } from "./diff-hunks";

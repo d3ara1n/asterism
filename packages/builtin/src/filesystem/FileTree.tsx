@@ -3,13 +3,7 @@ import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigat
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
-import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { failureDisplay } from "@asterism-app/ui/error-display";
-import { cn } from "@asterism-app/ui/utils";
+import { TooltipHint, IconButton, ToggleGroup, ToggleGroupItem, EmptyState, SearchInput, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { filesystemMessages } from "../messages/filesystem";
 import { DirectoryWatch, type GitSummary } from "./contract";
 import {

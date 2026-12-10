@@ -1,11 +1,6 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, StatusIcon, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, shellMessages as messages } from "@asterism-app/sdk/ui";
 import { TerminalSquare } from "lucide-react";
 import { toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
-import { StatusIcon } from "@asterism-app/ui/ui/status";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@asterism-app/ui/ui/item";
-import { shellMessages as messages } from "@asterism-app/ui/messages/shell";
 import { resourceMessages } from "../messages/resources";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { ShellProfileListResult } from "./contract";

@@ -1,8 +1,7 @@
 import { ArrowRightLeft, List, Network, UserRound, UserRoundPen } from "lucide-react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { cardRenderer, creationEntry, recordRenderer, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
+import { ToolHeader, ToolScrollArea, useToolResourceSubject } from "@asterism-app/sdk/ui";
 import { MeshHeader, MeshCard } from "./MeshCard";
 import { CreateMesh, Mesh, MeshChannelChanged, MeshGetProfile, MeshList, MeshPeek, MeshSend, MeshSetProfile, MeshSwitch, MeshView } from "./contract";
 import { meshCard as appearance } from "../shared/card-appearance";

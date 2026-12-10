@@ -1,9 +1,8 @@
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { IconButton, Spinner } from "@asterism-app/sdk/ui";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import cMapUrl from "pdfjs-dist/cmaps/?url";
 import standardFontDataUrl from "pdfjs-dist/standard_fonts/?url";

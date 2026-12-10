@@ -2,12 +2,7 @@ import { useContext, useRef, useState, type ReactElement, type ReactNode } from 
 import { Copy, FileText, Link2, MoreHorizontal, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import { ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger } from "@asterism-app/ui/ui/action-menu";
-import { JsonView } from "@asterism-app/ui/json-view";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { IconButton, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, JsonView, ScrollArea } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages as messages } from "../../messages/conversation";
 import { editorMessages } from "../../messages/editor";

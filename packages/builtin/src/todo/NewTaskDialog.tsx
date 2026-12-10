@@ -1,12 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Field, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Button, StatefulButton, Input, Textarea, Field, FieldGroup, FieldLabel, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, commonMessages } from "@asterism-app/sdk/ui";
 import { todoMessages as messages } from "../messages/todo";
 import { todoCreationSchema } from "./model";
 import { TodoError, useTodoMutation } from "./ui";

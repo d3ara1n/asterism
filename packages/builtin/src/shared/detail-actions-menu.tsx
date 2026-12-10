@@ -1,7 +1,6 @@
 import { AppWindow, Copy, Hash, Link2, MoreHorizontal } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { editorMessages } from "../messages/editor";
 

@@ -1,9 +1,7 @@
 import { MessageCircleQuestion } from "lucide-react";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useI18n, type ToolExecutionRenderProps, type ToolResultRenderProps } from "@asterism-app/sdk/renderer";
-import { StatusText } from "@asterism-app/ui/ui/status";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
+import { StatusText, ToolHeader, ToolScrollArea } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import { AnswerSummary } from "./answer-summary";
 import { askUserArgs, AskUserResult, type Answer, type Question } from "./contract";

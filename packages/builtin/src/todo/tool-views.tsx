@@ -1,15 +1,9 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, Markdown, StreamingPreview, CodeRows } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import { ArrowRight, Users } from "lucide-react";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
 import type { Json, UiText } from "@asterism-app/sdk/contracts";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Markdown } from "@asterism-app/ui/markdown";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
-import { CodeRows } from "@asterism-app/ui/code-view";
 import { todoMessages as messages } from "../messages/todo";
 import { SkillReferences } from "../skills/references";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";

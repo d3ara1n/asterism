@@ -3,10 +3,7 @@ import { FilePlus2, FolderPlus, GitCompare, Link2, Minus, Pencil, Plus, Trash2, 
 import { toast } from "sonner";
 import type { ContextMenuItem, ContextMenuOpenContext } from "@pierre/trees";
 import { useI18n, useRendererObject, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { useResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
+import { commonMessages, useResourceLocationActions, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner } from "@asterism-app/sdk/ui";
 import { editorMessages } from "../messages/editor";
 import { filesystemMessages } from "../messages/filesystem";
 import { formatDirectoryReference } from "./line-fragment";

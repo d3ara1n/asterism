@@ -1,11 +1,7 @@
-import { CreationForm } from "../shared/creation-form";
-import { Field, FieldLabel, FieldTitle } from "@asterism-app/ui/ui/field";
+import { CreationForm, Field, FieldLabel, FieldTitle, Input, Alert, AlertDescription, ConfigurationChoice as Choice } from "@asterism-app/sdk/ui";
 
-import { Input } from "@asterism-app/ui/ui/input";
 
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 
-import { ConfigurationChoice as Choice } from "@asterism-app/ui/ConfigurationChoice";
 import { Bot } from "lucide-react";
 
 import { commonMessages } from "../messages/common";

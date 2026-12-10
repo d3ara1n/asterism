@@ -1,4 +1,4 @@
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { IconButton, cn, Button, InputGroup, InputGroupAddon } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Square, ArrowUp, Archive, Paperclip, FileType } from "lucide-react";
@@ -10,10 +10,7 @@ import { AttachFiles, DraftFiles, fileInputEvents } from "./Files";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor";
 import { classifyFileDrop, droppedDirectoryPaths, droppedPathText, isFileDrag } from "./file-drop";
 import { toast } from "sonner";
-import { cn } from "@asterism-app/ui/utils";
 
-import { Button } from "@asterism-app/ui/ui/button";
-import { InputGroup, InputGroupAddon } from "@asterism-app/ui/ui/input-group";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import { mediaMessages } from "../../messages/media";

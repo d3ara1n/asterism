@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint } from "@asterism-app/sdk/ui";
 import type { HintPortal } from "./hint-portals";
 
 export function HintPortals({ portals }: { portals: HintPortal[] }) {

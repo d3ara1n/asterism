@@ -1,6 +1,5 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Marker, MarkerContent, MarkerIcon } from "@asterism-app/ui/ui/marker";
-import { StatusIcon } from "@asterism-app/ui/ui/status";
+import { Marker, MarkerContent, MarkerIcon, StatusIcon } from "@asterism-app/sdk/ui";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { conversationMessages } from "../../messages/conversation";

@@ -1,8 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { FileText } from "lucide-react";
 import { setReferenceDrag, useI18n } from "@asterism-app/sdk/renderer";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { cn } from "@asterism-app/ui/utils";
+import { Spinner, cn } from "@asterism-app/sdk/ui";
 import type { GitChange, GitChangeStatus } from "./contract";
 import { filesystemMessages } from "../messages/filesystem";
 import { referenceDragPayload } from "./tree-model";

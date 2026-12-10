@@ -1,11 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@asterism-app/ui/ui/command";
-import { filterCommandLabels } from "@asterism-app/ui/command-filter";
-import { CommandBack, isCommandBackKey, useCommandPageMotion } from "@asterism-app/ui/command-page";
-import { commandDetail, commandEmpty, commandHeading, commandRow } from "@asterism-app/ui/command-styles";
-import { cn } from "@asterism-app/ui/utils";
+import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, filterCommandLabels, CommandBack, isCommandBackKey, useCommandPageMotion, commandDetail, commandEmpty, commandHeading, commandRow, cn } from "@asterism-app/sdk/ui";
 import { commandMessages as messages } from "../../messages/command";
 
 export interface CommandEntry {

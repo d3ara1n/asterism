@@ -1,7 +1,6 @@
 import { Hourglass } from "lucide-react";
 import { toolRenderer, useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { useToolResourceSubject } from "@asterism-app/ui/tool-content";
+import { ToolHeader, useToolResourceSubject } from "@asterism-app/sdk/ui";
 import { AgentWait, type AgentWaitResult } from "./contract";
 import { waitMessages as messages } from "../../messages/wait";
 

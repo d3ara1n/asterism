@@ -2,12 +2,10 @@ import { useI18n, useRendererConfig } from "@asterism-app/sdk/renderer";
 import { Brain } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
+import { Spinner, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
 import { thinkingMessages } from "../../messages/thinking";
 import { BuiltinSettings } from "../../settings/contract";
 import { Disclosure } from "./Disclosure";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { formatElapsedTime } from "./elapsed-time";
 import { useStreamingDisclosure } from "../../shared/use-streaming-disclosure";
 import { generating, type TimelineItem } from "./timeline";

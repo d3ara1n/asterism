@@ -1,6 +1,6 @@
 import { cardRenderer, creationEntry, toolRenderer, type RendererModule } from "@asterism-app/sdk/renderer";
 import { ListTodo, FileText, Search, Pencil, Plus, Check, UserRoundCheck, Undo2, Trash2, ListPlus, RotateCcw } from "lucide-react";
-import { prepareCodeView } from "@asterism-app/ui/code-view";
+import { prepareCodeView } from "@asterism-app/sdk/ui";
 import { todoMessages as messages } from "../messages/todo";
 import { todoListCard as appearance } from "../shared/card-appearance";
 import { textWriteViews, textEditViews } from "../text-view";

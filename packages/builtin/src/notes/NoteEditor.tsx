@@ -3,8 +3,7 @@ import { useI18n, useRendererCalls, type RendererReceipt } from "@asterism-app/s
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@asterism-app/ui/ui/button";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Button, commonMessages } from "@asterism-app/sdk/ui";
 import { EditorIsland, type EditorIslandHandle } from "../editor/EditorIsland";
 import type { TextEditorLineRange, TextEditorNavigation } from "../editor/navigation";
 import { parseEditorText, serializeEditorText, type TextFormat } from "../editor/text-format";

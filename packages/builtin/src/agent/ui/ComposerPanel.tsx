@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentComposerPanelProps } from "@asterism-app/builtin-api/renderer";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { ScrollArea } from "@asterism-app/sdk/ui";
 import { ComposerSection } from "./ComposerSection";
 
 const disclosureKey = builtin.name("agent.composer-panels");

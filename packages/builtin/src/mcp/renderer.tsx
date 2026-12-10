@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Server, Settings } from "lucide-react";
 import { useI18n, useRendererSettings, creationEntry, cardRenderer, CardHeader, type RendererModule } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
-import { cn } from "@asterism-app/ui/utils";
+import { Button, IconButton, Spinner, VirtualList, cn, mcpMessages as messages, useMcpTools } from "@asterism-app/sdk/ui";
 import { McpHost, CreateMcpHost, McpHostView, mcpServerLocation } from "./contract";
 import { ReadMcp, withValues, type McpServerState } from "@asterism-app/sdk/contracts";
-import { mcpMessages as messages } from "@asterism-app/ui/messages/mcp";
-import { useMcpTools } from "@asterism-app/ui/mcp-status";
 import { Instructions, ServerError, ServerSummary, ToolEntry, type ToolEntryData } from "./views";
 import { mcpToolRenderers } from "./tool-views";
 

@@ -1,14 +1,8 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, Button, IconButton, Textarea, Field, FieldDescription, FieldLabel, StatusText, StatefulButton } from "@asterism-app/sdk/ui";
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Maximize2, MessageSquarePlus, Pencil, Send } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { AgentScrollArea } from "@asterism-app/builtin-api/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Field, FieldDescription, FieldLabel } from "@asterism-app/ui/ui/field";
-import { StatusText } from "@asterism-app/ui/ui/status";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { questionMessages as messages } from "../messages/questions";
 import { answerIssue } from "./answers";
 import { AnswerSummary } from "./answer-summary";

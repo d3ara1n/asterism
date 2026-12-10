@@ -8,27 +8,7 @@ import { agentUrl, referenceMarkdown, resourceUrl, type FileRef } from "@asteris
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererObject, useSessionRead,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
 import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
-import { Markdown } from "@asterism-app/ui/markdown";
-import { ReferenceChip } from "@asterism-app/ui/reference-chip";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Bubble, BubbleContent } from "@asterism-app/ui/ui/bubble";
-import { Button } from "@asterism-app/ui/ui/button";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Marker, MarkerContent } from "@asterism-app/ui/ui/marker";
-import { Message, MessageContent, MessageHeader } from "@asterism-app/ui/ui/message";
-import { MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider,
-  useMessageScroller, useMessageScrollerScrollable } from "@asterism-app/ui/ui/message-scroller";
-import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { VirtualMessageList } from "@asterism-app/ui/ui/virtual-message-list";
-import { TextField } from "@asterism-app/ui/configuration-forms";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { cn } from "@asterism-app/ui/utils";
-import { CreationForm } from "../shared/creation-form";
+import { Markdown, ReferenceChip, TooltipHint, Badge, Bubble, BubbleContent, Button, IconButton, StatefulIconButton, Input, Marker, MarkerContent, Message, MessageContent, MessageHeader, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, useMessageScroller, useMessageScrollerScrollable, Popover, PopoverContent, PopoverTrigger, Spinner, Textarea, VirtualMessageList, TextField, commonMessages, cn, CreationForm } from "@asterism-app/sdk/ui";
 import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
 import {
   RecordResidencyWindow, isStartShifted, windowEvictionMarginPx, windowPrefetchMarginPx,

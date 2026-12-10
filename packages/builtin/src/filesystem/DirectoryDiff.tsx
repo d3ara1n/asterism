@@ -1,20 +1,11 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Diff, IslandPanel, useI18n, useRendererCalls, useRendererEvents, useRendererIsland, useRendererResourceNavigation, type RendererChannel } from "@asterism-app/sdk/renderer";
+import { IslandPanel, useI18n, useRendererCalls, useRendererEvents, useRendererIsland, useRendererResourceNavigation, type RendererChannel } from "@asterism-app/sdk/renderer";
+import { Diff, Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, commonMessages, ResourceSource, ResourceLocationActions, IconButton, Spinner, ToggleGroup, ToggleGroupItem, failureDisplay } from "@asterism-app/sdk/ui";
 import { ResourcePresenceChanged, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { toast } from "sonner";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
-import { Button } from "@asterism-app/ui/ui/button";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { ResourceSource } from "@asterism-app/ui/reference-chip";
-import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { ChevronDown, ChevronUp, FileText, Minus, Plus, RefreshCw, Undo2, WrapText } from "lucide-react";
-import { failureDisplay } from "@asterism-app/ui/error-display";
 import type { DirectoryWatchEvent, GitSummary } from "./contract";
 import { subscribeDirectoryWatch } from "./directory-watch-hub";
 import {

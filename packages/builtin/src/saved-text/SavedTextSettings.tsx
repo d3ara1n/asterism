@@ -1,16 +1,7 @@
 import { useId, useState } from "react";
 import { MessageSquare, Plus } from "lucide-react";
 import { useI18n, useRendererIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
-import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@asterism-app/ui/ui/field";
-import { Input } from "@asterism-app/ui/ui/input";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { Editor, ReadStatus } from "@asterism-app/ui/configuration-forms";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { Button, ItemGroup, ItemSeparator, ListRow, EmptyState, Alert, AlertDescription, Field, FieldDescription, FieldGroup, FieldLabel, Input, Textarea, Editor, ReadStatus, useSettingsAction } from "@asterism-app/sdk/ui";
 import { settingsMessages } from "../settings/contract";
 import { savedTextMessages as messages } from "../messages/saved-text";
 import { composerTextLimit } from "../agent/conversation/draft";

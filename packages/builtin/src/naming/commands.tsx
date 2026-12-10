@@ -1,7 +1,6 @@
 import { WandSparkles } from "lucide-react";
 import { useI18n, useRendererCalls, type RendererCommand, type RendererCommandContext, type RendererCommandGroup } from "@asterism-app/sdk/renderer";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { Spinner, useSettingsAction } from "@asterism-app/sdk/ui";
 import { namingMessages } from "../messages/naming";
 import { commandMessages } from "../messages/command";
 import { GenerateSessionName } from "./contract";

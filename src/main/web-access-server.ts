@@ -6,7 +6,7 @@ import { networkInterfaces } from "node:os";
 import { extname, resolve } from "node:path";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import type { ConnectionPort } from "../shared/connection.ts";
-import { hostModules, sharedUiPackage } from "../shared/host-modules.ts";
+import { hostModules } from "../shared/host-modules.ts";
 import { hostModuleSource } from "../shared/public-modules.ts";
 import { rendererDocument, webDevDocument } from "../shared/renderer-document.ts";
 import {
@@ -304,7 +304,6 @@ export class WebAccessServer {
     for (const specifier of hostModules.renderer) {
       imports[specifier] = `${webPluginPrefix}host/${specifier}`;
     }
-    imports[`${sharedUiPackage}/`] = `${webPluginPrefix}host/${sharedUiPackage}/`;
     return imports;
   }
 

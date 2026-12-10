@@ -60,7 +60,8 @@ describe("WebAccessServer", () => {
     expect(importMapIndex).toBeGreaterThan(-1);
     expect(importMapIndex).toBeLessThan(moduleScriptIndex);
     expect(html).toContain('"@asterism-app/sdk/renderer":"/_asterism/plugins/host/@asterism-app/sdk/renderer"');
-    expect(html).toContain('"@asterism-app/ui/":"/_asterism/plugins/host/@asterism-app/ui/"');
+    expect(html).toContain('"@asterism-app/sdk/ui":"/_asterism/plugins/host/@asterism-app/sdk/ui"');
+    expect(html).not.toContain('"@asterism-app/ui/"');
     expect(html).toContain('"@asterism-app/builtin-api":"/_asterism/plugins/demo/entry.js"');
 
     const registerResponse = await fetch(`${baseUrl}${webHostExportsPath}`, {

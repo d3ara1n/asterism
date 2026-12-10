@@ -2,12 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "re
 import { BookOpen } from "lucide-react";
 import { IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland, type RendererIsland } from "@asterism-app/sdk/renderer";
 import { skillUrl, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
-import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills } from "@asterism-app/ui/reference-chip";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { failureDisplay } from "@asterism-app/ui/error-display";
+import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills, Alert, AlertDescription, Badge, Spinner, commonMessages, failureDisplay } from "@asterism-app/sdk/ui";
 import { ReadSkillFile, SkillList, type SkillEntry } from "./contract";
 import { editorMessages } from "../messages/editor";
 import { skillsMessages } from "../messages/skills";

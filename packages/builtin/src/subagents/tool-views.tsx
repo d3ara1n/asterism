@@ -1,12 +1,8 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
 import { inputText, toolTextTail } from "../shared/tool-preview";
 import { ActivityTail, InstructionList } from "./ActivityTail";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { subagentMessages as messages } from "../messages/subagents";
 import { TaskStateIcon, TaskStateText, TaskStatus, Usage } from "./task-parts";
 import type { DelegateInput, TaskSnapshot, TaskSummary, WaitEntry } from "./contract";

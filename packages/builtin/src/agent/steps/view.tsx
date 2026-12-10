@@ -1,9 +1,6 @@
 import { CircleSlash, ListChecks } from "lucide-react";
 import { toolRenderer, useI18n, type ToolResultRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
-import { StatusIcon, StatusLabel } from "@asterism-app/ui/ui/status";
-import { cn } from "@asterism-app/ui/utils";
+import { ToolHeader, ToolScrollArea, StatusIcon, StatusLabel, cn } from "@asterism-app/sdk/ui";
 import { stepsMessages as messages } from "../../messages/steps";
 import { UpdateStepsResult, countSteps, type StepStatus, type UpdateStepsData } from "./contract";
 

@@ -3,8 +3,7 @@ import { AlertTriangle, Ban, CheckCircle2, Circle, CircleDot, Eye } from "lucide
 import type { z } from "zod";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, useOptionalRendererObject, type CardStatusTone, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
-import { cn } from "@asterism-app/ui/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import { MutateBoard } from "./contract";
 import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";

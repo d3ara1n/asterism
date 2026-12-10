@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { DiffProps } from "@asterism-app/sdk/renderer";
+import type { DiffProps } from "@asterism-app/sdk/ui";
 import {
   File, FileDiff, WorkerPoolContextProvider,
   type FileDiffOptions, type FileOptions, type WorkerInitializationRenderOptions, type WorkerPoolOptions,

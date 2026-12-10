@@ -1,18 +1,10 @@
-import { formatFileSize } from "@asterism-app/ui/format-file-size";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { useDelayedBusy } from "@asterism-app/ui/async-control";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { StatefulButton, StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
+import { formatFileSize, TooltipHint, useDelayedBusy, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Spinner, cn } from "@asterism-app/sdk/ui";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
 import { previewsAsImage, type ModelFilePart } from "@asterism-app/sdk/contracts";
 import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon, ImageOff } from "lucide-react";
-import { Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@asterism-app/ui/ui/dialog";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { cn } from "@asterism-app/ui/utils";
 import { PdfPreviewDialog } from "./pdf-preview-dialog";
 import { mediaMessages as messages } from "../messages/media";
 

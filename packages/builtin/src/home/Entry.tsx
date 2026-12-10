@@ -18,21 +18,7 @@ import { conversationMessages } from "../messages/conversation";
 import { filesystemMessages } from "../messages/filesystem";
 import { homeMessages } from "../messages/home";
 import { mediaMessages } from "../messages/media";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { failureDisplay } from "@asterism-app/ui/error-display";
-import { ConfigurationChoice as Choice } from "@asterism-app/ui/ConfigurationChoice";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle } from "@asterism-app/ui/ui/attachment";
-import { Button } from "@asterism-app/ui/ui/button";
-import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@asterism-app/ui/ui/dropdown-menu";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { StatusText } from "@asterism-app/ui/ui/status";
-import { InputGroup, InputGroupTextarea, InputGroupAddon } from "@asterism-app/ui/ui/input-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { cn } from "@asterism-app/ui/utils";
+import { commonMessages, failureDisplay, ConfigurationChoice as Choice, TooltipHint, Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, StatusText, InputGroup, InputGroupTextarea, InputGroupAddon, Tooltip, TooltipContent, TooltipTrigger, cn } from "@asterism-app/sdk/ui";
 import { useCreationDirectory } from "../resources/directory";
 import {
   directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, toggleCreation, writeHomeAssemblyPreferences,

@@ -1,16 +1,10 @@
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
-import { commandMotionStyle, commandResizeTransition, commandSurfaceMotion, useCommandContentHeight } from "@asterism-app/ui/command-motion";
-import { useCommandPageMotion } from "@asterism-app/ui/command-page";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { commandMotionStyle, commandResizeTransition, commandSurfaceMotion, useCommandContentHeight, useCommandPageMotion, TooltipHint, VirtualList, Badge, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { VirtualizerHandle } from "virtua";
-import { VirtualList } from "@asterism-app/ui/ui/virtual-list";
-import { Badge } from "@asterism-app/ui/ui/badge";
 import { BookOpen, ChevronLeft, ChevronRight, Link2, Shapes } from "lucide-react";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResources, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { resourceUrl, skillUrl, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { cn } from "@asterism-app/ui/utils";
 import { SkillList } from "../../skills/contract";
 import { skillsMessages } from "../../messages/skills";
 import { conversationMessages as messages } from "../../messages/conversation";

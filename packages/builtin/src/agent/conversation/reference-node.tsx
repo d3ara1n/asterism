@@ -2,7 +2,7 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { referenceMarkdown } from "@asterism-app/sdk/contracts";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
-import { ReferenceChip as ReferenceChipControl } from "@asterism-app/ui/reference-chip";
+import { ReferenceChip as ReferenceChipControl } from "@asterism-app/sdk/ui";
 import { referenceNodeName } from "./reference-serialization";
 
 /** A reference chip is an inline atom that leaves the editor as a markdown link. */

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { ApplicationFilesProvider } from "./features/files/ApplicationFilesProvider";
 import { rendererFiles } from "./files";
-import { RendererEventsProvider, RendererCallsProvider, RendererUiProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
+import { RendererEventsProvider, RendererCallsProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
 import { CardHeaderContribution } from "./features/workbench/card-header";
 import { EventClient } from "../shared/event-client";
 import { CallClient } from "../shared/call-client";
@@ -10,7 +10,6 @@ import { ErrorBoundary } from "./app/ErrorBoundary";
 import { MotionConfig, preloadFeatures } from "motion/react";
 import { TooltipProvider } from "@asterism-app/ui/ui/tooltip";
 import { CodeViewWorkerProvider } from "@asterism-app/ui/code-view";
-import { rendererUi } from "./shared/renderer-ui";
 import { ModuleViewsProvider } from "./modules/views";
 import { HostConfigsProvider } from "./modules/configs";
 import { App } from "./app/App";
@@ -131,7 +130,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
           <MotionConfig reducedMotion="user">
             <TooltipProvider>
               <CodeViewWorkerProvider>
-              <RendererUiProvider value={rendererUi}><RendererCardHeaderProvider value={CardHeaderContribution}>
+              <RendererCardHeaderProvider value={CardHeaderContribution}>
                 <RendererEventsProvider value={events}>
                   <RendererCallsProvider value={calls}>
                     <HostConfigsProvider>
@@ -146,7 +145,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                     </HostConfigsProvider>
                   </RendererCallsProvider>
                 </RendererEventsProvider>
-              </RendererCardHeaderProvider></RendererUiProvider>
+              </RendererCardHeaderProvider>
               </CodeViewWorkerProvider>
             </TooltipProvider>
           </MotionConfig>

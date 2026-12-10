@@ -1,9 +1,6 @@
-import { StatusIcon } from "@asterism-app/ui/ui/status";
+import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages } from "@asterism-app/sdk/ui";
 import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { Button } from "@asterism-app/ui/ui/button";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { VirtualConversationTimeline } from "./ConversationTimeline";
 import { ConversationSharing } from "./share/ConversationSharing";
 import { ConversationNavigation, type ConversationNavigationHandle } from "./ConversationNavigation";
@@ -13,7 +10,6 @@ import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject, useRendererModels } from "@asterism-app/sdk/renderer";
-import { failureDisplay } from "@asterism-app/ui/error-display";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
 import { usePendingResourceJump } from "../../shared/resource-jump";
@@ -24,7 +20,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { useConversationHistory } from "./use-conversation-history";
 import { ConversationHistoryWindow } from "./history-window";
-import { commonMessages } from "@asterism-app/ui/messages/common";
 import { TimelineViewState } from "./view-state";
 import type { TimelineItem } from "./timeline";
 

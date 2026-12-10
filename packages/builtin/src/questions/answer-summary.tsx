@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Separator } from "@asterism-app/ui/ui/separator";
-import { StatusText } from "@asterism-app/ui/ui/status";
+import { Badge, Separator, StatusText } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import type { SummaryRow } from "./summary";
 

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { FileDiff, FilePen, FilePlus2, FileSymlink, FileX2 } from "lucide-react";
 import { useI18n, useRendererResources } from "@asterism-app/sdk/renderer";
-import { formatCount } from "@asterism-app/ui/format-count";
-import { cn } from "@asterism-app/ui/utils";
+import { formatCount, cn } from "@asterism-app/sdk/ui";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import { TurnReportPopover, TurnReportRow } from "./TurnReportPopover";
 import { diffStatBlocks, diffStatSize } from "./diff-stat";

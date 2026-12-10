@@ -3,7 +3,7 @@ import { useIsPresent } from "motion/react";
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeLabelsOption, type FileTreeRenameEvent } from "@pierre/trees";
 import { useRendererCalls, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
-import { failureDisplay } from "@asterism-app/ui/error-display";
+import { failureDisplay } from "@asterism-app/sdk/ui";
 import type { DirectoryWatchEvent, GitSummary } from "./contract.ts";
 import { sameChanges } from "./changes-model.ts";
 import { ChangesTree, type ChangeFilterMode } from "./changes-tree.ts";

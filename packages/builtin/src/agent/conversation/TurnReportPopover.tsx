@@ -2,12 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ChevronRight, LocateFixed } from "lucide-react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { formatCount } from "@asterism-app/ui/format-count";
-import { HeaderExcerpt, headerExcerptText } from "@asterism-app/ui/header-excerpt";
-import { TooltipHint, textClipped } from "@asterism-app/ui/tooltip-hint";
-import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { cn } from "@asterism-app/ui/utils";
+import { formatCount, HeaderExcerpt, headerExcerptText, TooltipHint, textClipped, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } from "@asterism-app/sdk/ui";
 
 type OpenReportItem = (resource: ResourceRef, location?: string, options?: { focus?: boolean }) => void;
 

@@ -32,6 +32,7 @@
     "./format-count": "./src/format-count.ts",
     "./format-file-size": "./src/format-file-size.ts",
     "./configuration-forms": "./src/configuration-forms.tsx",
+    "./creation-form": "./src/creation-form.tsx",
     "./settings-layout": "./src/settings-layout.tsx",
     "./messages/forms": "./src/messages/forms.ts",
     "./ConfigurationChoice": "./src/ConfigurationChoice.tsx",

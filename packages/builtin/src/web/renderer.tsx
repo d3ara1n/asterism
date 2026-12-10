@@ -1,13 +1,10 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Markdown } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { Globe, Search, Download } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { webResponseSchema, type Json, type WebDocument, type WebResponse } from "@asterism-app/sdk/contracts";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { WebResource, CreateWeb, WebView, WebSearch, WebFetch } from "./contract";
 import { webMessages as messages } from "../messages/web";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { settledBodyViews } from "../shared/tool-views";
 import { WebCard, WebHeader } from "./WebCard";
 

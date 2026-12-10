@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { failureDisplay } from "@asterism-app/ui/error-display";
-import { ResourceSource } from "@asterism-app/ui/reference-chip";
+import { Alert, AlertDescription, Button, Spinner, commonMessages, failureDisplay, ResourceSource } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { ReadBoardState, type BoardFullView } from "./contract";

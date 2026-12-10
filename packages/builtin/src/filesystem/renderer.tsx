@@ -1,17 +1,13 @@
-import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
+import { ResourceLocationActions, TooltipHint, ToolHeader, useToolResourceSubject, prepareCodeView } from "@asterism-app/sdk/ui";
 import { fileReferenceProvider } from "./reference-provider";
 import { SearchDirectoryReferences } from "./search-contract";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { lazy } from "react";
 import { useI18n, useRendererObject, creationEntry, cardRenderer, toolRenderer, CardHeader, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
 import { Copy, Eye, Folder, FileSymlink, FileText, FileDown, FilePenLine, FilePlus2, Info, ListTree, Replace, Trash2 } from "lucide-react";
 
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { useToolResourceSubject } from "@asterism-app/ui/tool-content";
 import { filesystemMessages } from "../messages/filesystem";
 import { textMessages } from "../messages/text";
-import { prepareCodeView } from "@asterism-app/ui/code-view";
 import { textReadViews, textWriteViews, textEditViews, textReplaceViews } from "../text-view";
 import { inputText } from "../shared/tool-preview";
 import { Directory, CreateDirectory, DirectoryView, DirectoryChildren, DirectoryWatch, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectoryDelete, DirectoryMove, DirectoryCopy, DirectorySee } from "./contract";

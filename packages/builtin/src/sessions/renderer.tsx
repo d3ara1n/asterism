@@ -1,9 +1,7 @@
 import { Archive, ArchiveRestore, Eye, FileJson, History, Layers, List, Search, SlidersHorizontal } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { Json } from "@asterism-app/sdk/contracts";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { JsonView } from "@asterism-app/ui/json-view";
+import { ToolHeader, ToolScrollArea, useToolResourceSubject, JsonView } from "@asterism-app/sdk/ui";
 import { settledBodyViews } from "../shared/tool-views";
 import { sessionManagerCard as appearance } from "../shared/card-appearance";
 import { sessionManagerMessages as messages } from "../messages/sessions";

@@ -1,12 +1,10 @@
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
+import { ScrollArea, Markdown, prepareCodeView } from "@asterism-app/sdk/ui";
 import { useI18n, creationEntry, cardRenderer, recordRenderer, toolRenderer, CardHeader, type RendererModule } from "@asterism-app/sdk/renderer";
 import { FileText, FilePenLine, FilePlus2, Replace, TextSearch } from "lucide-react";
 
-import { Markdown } from "@asterism-app/ui/markdown";
 import { commonMessages } from "../messages/common";
 import { textMessages } from "../messages/text";
 import { filesystemMessages } from "../messages/filesystem";
-import { prepareCodeView } from "@asterism-app/ui/code-view";
 import { textReadViews, textWriteViews, textEditViews, textReplaceViews } from "../text-view";
 import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText } from "./contract";
 import { noteGrepViews } from "./search-view";

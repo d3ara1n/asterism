@@ -1,16 +1,11 @@
 import { isFileDrag } from "./file-drop";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { TooltipHint, IconButton, Attachment, AttachmentGroup, AttachmentContent, AttachmentTitle, AttachmentActions, AttachmentAction, AttachmentTrigger, Tooltip, TooltipTrigger, TooltipContent, Spinner, cn } from "@asterism-app/sdk/ui";
 import { useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion, type MotionProps } from "motion/react";
 import { useI18n, type ContentReader } from "@asterism-app/sdk/renderer";
 import { type ModelFilePart, type UiText, previewsAsImage } from "@asterism-app/sdk/contracts";
 import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { File as FileIcon, Image as ImageIcon, Paperclip, X } from "lucide-react";
-import { Attachment, AttachmentGroup, AttachmentContent, AttachmentTitle, AttachmentActions, AttachmentAction, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@asterism-app/ui/ui/tooltip";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { cn } from "@asterism-app/ui/utils";
 import { mediaMessages } from "../../messages/media";
 import type { MessageDraft, PendingFile } from "./draft";
 import { useFileImage } from "../../shared/attachments";

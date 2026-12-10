@@ -1,10 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, StatusIcon, type StatusTone, ScrollArea, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { Download, Search } from "lucide-react";
 import { CardHeader, useI18n, type I18n } from "@asterism-app/sdk/renderer";
-import { StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { cn } from "@asterism-app/ui/utils";
 import type { WebCardData } from "./contract";
 import { webMessages as messages } from "../messages/web";
 

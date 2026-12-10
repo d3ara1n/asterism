@@ -1,14 +1,8 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolScrollArea, useToolResourceTypeSubject, ToolHeader, ItemGroup, Item, ItemContent, ItemTitle, ItemMedia, StatusText, Separator, Badge } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import { ListPlus, ScanSearch, CirclePlus, CircleMinus, Users, Bot, MessageSquareText, PenLine, Link } from "lucide-react";
 import { toolRenderer, useI18n, useRendererResources, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { ToolScrollArea, useToolResourceTypeSubject } from "@asterism-app/ui/tool-content";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ItemGroup, Item, ItemContent, ItemTitle, ItemMedia } from "@asterism-app/ui/ui/item";
-import { StatusText } from "@asterism-app/ui/ui/status";
-import { Separator } from "@asterism-app/ui/ui/separator";
-import { Badge } from "@asterism-app/ui/ui/badge";
 import { resourceMessages as messages } from "../messages/resources";
 import { agentsMessages } from "../messages/agents";
 import { inputField, inputText } from "../shared/tool-preview";

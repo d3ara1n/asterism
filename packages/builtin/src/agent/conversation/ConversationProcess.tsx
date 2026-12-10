@@ -1,4 +1,4 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, StatusLabel } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererTools } from "@asterism-app/sdk/renderer";
 import { AlignLeft, Brain, ChevronsDownUp, ChevronsUpDown, Wrench } from "lucide-react";
 import { conversationMessages } from "../../messages/conversation";
@@ -7,7 +7,6 @@ import type { TimelineItem } from "./timeline";
 import { ConversationSeam } from "./ConversationSeam";
 import { IconSwap } from "./IconSwap";
 import type { ToolCallNode } from "./tool-state";
-import { StatusLabel } from "@asterism-app/ui/ui/status";
 
 /** Distinct tools shown before the remainder collapses into a count. */
 const visibleTools = 5;

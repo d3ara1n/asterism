@@ -1,7 +1,6 @@
 import { DatabaseZap, Gauge } from "lucide-react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
-import { formatCount } from "@asterism-app/ui/format-count";
-import { Separator } from "@asterism-app/ui/ui/separator";
+import { formatCount, Separator } from "@asterism-app/sdk/ui";
 import { diagnosticMessages } from "../../messages/diagnostics";
 import { performanceMessages } from "../../messages/performance";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";

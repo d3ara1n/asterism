@@ -5,9 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 
 import { FeedbackNotice } from "./Notice";
-import { cn } from "@asterism-app/ui/utils";
+import { cn, Markdown } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { displayInputParts } from "@asterism-app/builtin-api/contracts";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { generating, mountedTimelineIndexes, timelineKey, type TimelineItem } from "./timeline";

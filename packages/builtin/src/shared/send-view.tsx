@@ -1,12 +1,9 @@
 import { Send } from "lucide-react";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea, useToolResourceSubject } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
+import { ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
 import { inputFileName, type SendResult } from "@asterism-app/builtin-api/contracts";
 import { fileReferencePartSchema, type Json } from "@asterism-app/sdk/contracts";
 import { sendMessages as messages } from "../messages/send";
-import { Markdown } from "@asterism-app/ui/markdown";
 import { inputText, inputField, toolTextTail } from "./tool-preview";
 import { messageTarget } from "./message-target";
 

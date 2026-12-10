@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { cn } from "@asterism-app/ui/utils";
+import { cn } from "@asterism-app/sdk/ui";
 import { diagnosticMessages } from "../../messages/diagnostics";
 import { ease, percent } from "../panel-kit";
 

@@ -1,9 +1,6 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, Button, Textarea, commonMessages as uiMessages } from "@asterism-app/sdk/ui";
 import { useState } from "react";
 import { useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Textarea } from "@asterism-app/ui/ui/textarea";
-import { commonMessages as uiMessages } from "@asterism-app/ui/messages/common";
 import { scheduleMessages as messages } from "../messages/schedules";
 
 export const pad2 = (value: number) => String(value).padStart(2, "0");

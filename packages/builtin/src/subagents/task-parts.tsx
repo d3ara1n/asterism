@@ -1,8 +1,7 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, StatusBadge, StatusIcon, type StatusTone } from "@asterism-app/sdk/ui";
 import { useEffect, useState } from "react";
 import { CircleDashed, CircleDot, CircleSlash, type LucideIcon } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { StatusBadge, StatusIcon, type StatusTone } from "@asterism-app/ui/ui/status";
 import { subagentMessages as messages } from "../messages/subagents";
 import type { TaskSnapshot, TaskSummary } from "./contract";
 

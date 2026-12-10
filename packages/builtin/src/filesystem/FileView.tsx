@@ -3,15 +3,7 @@ import { IslandPanel, useI18n, useRendererCalls, type RendererChannel } from "@a
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { File, Folder } from "lucide-react";
-import { ResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
-import { EmptyState } from "@asterism-app/ui/ui/empty-state";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { commonMessages } from "@asterism-app/ui/messages/common";
-import { failureDisplay } from "@asterism-app/ui/error-display";
-import { formatFileSize } from "@asterism-app/ui/format-file-size";
-import { ResourceSource } from "@asterism-app/ui/reference-chip";
+import { ResourceLocationActions, EmptyState, Alert, AlertDescription, Button, Spinner, commonMessages, failureDisplay, formatFileSize, ResourceSource } from "@asterism-app/sdk/ui";
 import type { TextEditorNavigation } from "../editor/navigation";
 import type { DirectoryWatchEvent } from "./contract";
 import type { ReadDirectoryFile } from "./editor-contract";

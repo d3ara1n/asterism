@@ -1,16 +1,11 @@
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { TooltipHint, ToolHeader, ToolScrollArea, StreamingPreview, characterCount, formatCount, mcpMessages as messages } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { z } from "zod";
 import { FileSearch, ListTree, Plug, Search, Zap } from "lucide-react";
 import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { Json, UiText } from "@asterism-app/sdk/contracts";
-import { ToolHeader } from "@asterism-app/ui/tool-header";
-import { ToolScrollArea } from "@asterism-app/ui/tool-content";
-import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
-import { characterCount, formatCount } from "@asterism-app/ui/format-count";
 import { McpList, McpSearch, McpInspect, McpConnect, McpCall, type McpCallData } from "./contract";
 import { connectionPhases } from "@asterism-app/sdk/contracts";
-import { mcpMessages as messages } from "@asterism-app/ui/messages/mcp";
 import { textMessages } from "../messages/text";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";
 import { settledBodyViews } from "../shared/tool-views";

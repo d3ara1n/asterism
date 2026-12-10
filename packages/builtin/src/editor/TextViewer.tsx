@@ -1,9 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { IslandPanel, useI18n } from "@asterism-app/sdk/renderer";
 import { Search, WrapText } from "lucide-react";
-import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { commonMessages } from "@asterism-app/ui/messages/common";
+import { Alert, AlertDescription, IconButton, commonMessages } from "@asterism-app/sdk/ui";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
 import { parseEditorText } from "./text-format";
 import { editorMessages as messages } from "../messages/editor";

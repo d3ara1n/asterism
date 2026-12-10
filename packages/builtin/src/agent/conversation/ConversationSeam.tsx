@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "@asterism-app/ui/utils";
+import { cn } from "@asterism-app/sdk/ui";
 
 const lineBase = "h-px min-w-4 flex-1 transition-[background-color,box-shadow] duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none";
 /**

@@ -1,11 +1,15 @@
+import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 import { testSourceGlob } from "./src/shared/runtime-modules.ts";
-import { sharedUiModules } from "./scripts/shared-ui-modules.ts";
 import { runtimeHostModules } from "./scripts/runtime-host-modules.ts";
-import { resolve } from "node:path";
 
 export default defineConfig({
-  plugins: [sharedUiModules(resolve("packages/ui")), runtimeHostModules()],
+  plugins: [runtimeHostModules()],
+  resolve: {
+    alias: {
+      "@asterism-app/sdk/ui": resolve("src/renderer/shared/sdk-ui.tsx"),
+    },
+  },
   // Shares automatic JSX runtime with renderer builds; tests check view dispatch only without mounting GUI.
   oxc: { jsx: { runtime: "automatic" } },
   test: {

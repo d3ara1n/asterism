@@ -2,11 +2,7 @@ import { useState } from "react";
 import { Copy, FileText } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
-import { JsonView } from "@asterism-app/ui/json-view";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { Button } from "@asterism-app/ui/ui/button";
-import { Badge } from "@asterism-app/ui/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@asterism-app/ui/ui/dialog";
+import { JsonView, ScrollArea, Button, Badge, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@asterism-app/sdk/ui";
 import { errorDetailMessages as messages } from "../messages/errors";
 
 /** Transient and historical inline feedback share details; response bodies are displayed verbatim, and copying includes the full cause chain. */
