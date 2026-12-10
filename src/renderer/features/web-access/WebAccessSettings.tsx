@@ -22,6 +22,7 @@ import { Fold, FoldPresence } from "../../shared/fold";
 import { ReadStatus } from "../configuration/forms";
 import { useWebAccess } from "./state";
 import { WebAccessEndpointList, WebAccessNetworkWarning, webAccessStatusLabel, webAccessStatusTone } from "./controls";
+import { WebAccessAuthSection } from "./WebAccessAuthSection";
 
 const scopes: readonly { id: WebAccessBindScope; title: typeof messages.scopeLocalTitle; hint: typeof messages.scopeLocalHint }[] = [
   { id: "local", title: messages.scopeLocalTitle, hint: messages.scopeLocalHint },
@@ -156,9 +157,11 @@ export function WebAccessSettings() {
       <FoldPresence>{state.status === "running" && state.endpoints.length > 0 && <Fold key="addresses">
         <Section title={i18n.text(messages.addressesTitle)}>
           <WebAccessEndpointList endpoints={state.endpoints} />
-          <WebAccessNetworkWarning host={state.preference.host} className="mt-2 px-1" />
+          <WebAccessNetworkWarning host={state.preference.host} passwordSet={state.auth.passwordSet} className="mt-2 px-1" />
         </Section>
       </Fold>}</FoldPresence>
+
+      <WebAccessAuthSection />
 
       <Section title={i18n.text(messages.connectionTitle)} action={connectionDirty && (
         <div className="flex items-center gap-2">
@@ -231,7 +234,7 @@ export function WebAccessSettings() {
             </Field>
 
             {(state.status !== "running" || isLoopbackHost(state.preference.host)) && normalizedDraftHost && (
-              <WebAccessNetworkWarning host={normalizedDraftHost} className="px-1" />
+              <WebAccessNetworkWarning host={normalizedDraftHost} passwordSet={state.auth.passwordSet} className="px-1" />
             )}
           </fieldset>
         </form>

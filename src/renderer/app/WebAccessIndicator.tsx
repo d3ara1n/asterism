@@ -77,7 +77,7 @@ function WebAccessIndicatorContent({ onSettings }: { onSettings: () => void }) {
           )}
         </div>
         <WebAccessEndpointList endpoints={state.endpoints} compact />
-        <WebAccessNetworkWarning host={state.preference.host} />
+        <WebAccessNetworkWarning host={state.preference.host} passwordSet={state.auth.passwordSet} />
       </>}
 
       {state.status === "error" && state.error && (

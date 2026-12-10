@@ -2,6 +2,7 @@ import { connectionPortMessage, type RendererFrame, type RuntimeFrame } from "..
 import { RuntimeClient } from "../shared/runtime-client";
 import { ChannelClient } from "../shared/channel-client";
 import { applicationBrand } from "../shared/application";
+import { webAuthRevokedCloseCode } from "../shared/web-server";
 import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame";
 import { appMessages } from "./messages/app";
 import { webAccessMessages } from "./messages/web-access";
@@ -59,9 +60,12 @@ if (isDesktopHost) {
       close: () => { if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close(); },
     });
   }, { once: true });
-  socket.addEventListener("close", () => {
+  socket.addEventListener("close", event => {
     const i18n = getI18n();
-    disconnect(i18n.formatMessage(webAccessMessages.browserDisconnected, { app: i18n.formatMessage(appMessages.appName) }));
+    const message = event.code === webAuthRevokedCloseCode
+      ? webAccessMessages.browserAuthRevoked
+      : webAccessMessages.browserDisconnected;
+    disconnect(i18n.formatMessage(message, { app: i18n.formatMessage(appMessages.appName) }));
   }, { once: true });
   socket.addEventListener("error", () => {
     const i18n = getI18n();

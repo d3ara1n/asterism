@@ -1,4 +1,4 @@
-import { Check, CircleArrowUp, Copy, Monitor, Moon, Radio, RefreshCw, Sun, SunMoon } from "lucide-react";
+import { Check, CircleArrowUp, Copy, LogOut, Monitor, Moon, Radio, RefreshCw, Sun, SunMoon } from "lucide-react";
 import type { RendererCommand, RendererCommandContext, RendererCommandGroup } from "@asterism-app/sdk/renderer";
 import { Progress } from "@asterism-app/ui/ui/progress";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -13,6 +13,7 @@ import { useAppearance, useAppearanceAction, useAppearanceReadState } from "../a
 import { useUpdates } from "../updates/state";
 import { useUpdateSummary } from "../updates/controls";
 import { useWebAccess } from "../web-access/state";
+import { useBrowserWebAuth } from "../web-access/browser-auth";
 import { copyWebAccessUrl, formatWebAccessSummary } from "../web-access/controls";
 
 const themeOptions = [
@@ -70,7 +71,21 @@ function useUpdateCommand(): RendererCommand {
 function useWebAccessCommands(context: RendererCommandContext): RendererCommand[] {
   const i18n = useI18n();
   const { state, actionError, busy, toggle } = useWebAccess();
-  if (!hostCapabilities.webServer) return [];
+  const browserAuth = useBrowserWebAuth();
+  if (!hostCapabilities.webServer) {
+    if (!browserAuth.signedIn) return [];
+    return [{
+      id: "web-access-sign-out",
+      label: webAccessMessages.authCommandSignOut,
+      keywords: [i18n.text(webAccessMessages.title), i18n.text(webAccessMessages.authSignOut), "logout", "sign out", "web"],
+      icon: browserAuth.signingOut ? <Spinner /> : <LogOut />,
+      disabled: browserAuth.signingOut,
+      onAction: () => {
+        context.close();
+        void browserAuth.signOut();
+      },
+    }];
+  }
   const enabled = state?.preference.enabled ?? false;
   const primaryUrl = state?.status === "running" ? state.endpoints[0]?.url : undefined;
   const summary = state ? formatWebAccessSummary(state, i18n) : null;

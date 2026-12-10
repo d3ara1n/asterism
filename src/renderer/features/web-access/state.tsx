@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/ui/error-display";
-import type { WebServerPreference, WebServerState } from "../../../shared/web-server";
+import type { WebServerPreference, WebServerSetPasswordInput, WebServerState } from "../../../shared/web-server";
 import { webAccessMessages as messages } from "../../messages/web-access";
 import { host, hostCapabilities } from "../../host";
 
-type Operation = "set" | "disconnect";
+type Operation = "set" | "disconnect" | "set-password" | "clear-password" | "revoke-all" | `revoke:${string}`;
 
 function useWebAccessService() {
   const [state, setState] = useState<WebServerState | null>(null);
@@ -77,6 +77,26 @@ function useWebAccessService() {
     [perform],
   );
 
+  const setPassword = useCallback(
+    (input: WebServerSetPasswordInput) => perform("set-password", messages.authSaveFailed, () => host.webServer.setPassword(input)),
+    [perform],
+  );
+
+  const clearPassword = useCallback(
+    () => perform("clear-password", messages.authRemoveFailed, () => host.webServer.clearPassword()),
+    [perform],
+  );
+
+  const revokeSession = useCallback(
+    (sessionId: string) => perform(`revoke:${sessionId}`, messages.authRevokeFailed, () => host.webServer.revokeSession(sessionId)),
+    [perform],
+  );
+
+  const revokeAllSessions = useCallback(
+    () => perform("revoke-all", messages.authRevokeFailed, () => host.webServer.revokeAllSessions()),
+    [perform],
+  );
+
   const retryLoad = useCallback(() => {
     setLoadError(null);
     setAttempt(value => value + 1);
@@ -86,6 +106,10 @@ function useWebAccessService() {
 
   const saving = pending.has("set");
   const disconnecting = pending.has("disconnect");
+  const savingPassword = pending.has("set-password");
+  const clearingPassword = pending.has("clear-password");
+  const revokingAll = pending.has("revoke-all");
+  const isRevokingSession = useCallback((sessionId: string) => pending.has(`revoke:${sessionId}`), [pending]);
 
   return {
     state,
@@ -93,6 +117,10 @@ function useWebAccessService() {
     actionError,
     saving,
     disconnecting,
+    savingPassword,
+    clearingPassword,
+    revokingAll,
+    isRevokingSession,
     busy: saving || disconnecting || state?.status === "starting",
     retryLoad,
     clearActionError,
@@ -100,6 +128,10 @@ function useWebAccessService() {
     toggle,
     retryStart,
     disconnectClients,
+    setPassword,
+    clearPassword,
+    revokeSession,
+    revokeAllSessions,
   };
 }
 

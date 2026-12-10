@@ -18,7 +18,11 @@ import {
   notificationsOpenSessionChannel, notificationsSessionVisibleChannel, notificationsSetChannel,
   notificationPreferenceSchema, notificationStateSchema, visibleSessionSchema,
 } from "../shared/notifications.ts";
-import { webServerGetChannel, webServerSetChannel, webServerDisconnectChannel, webServerChangedChannel, webServerPreferenceSchema, webServerStateSchema } from "../shared/web-server.ts";
+import {
+  webServerChangedChannel, webServerClearPasswordChannel, webServerDisconnectChannel, webServerGetChannel,
+  webServerPreferenceSchema, webServerRevokeAllSessionsChannel, webServerRevokeSessionChannel, webServerSessionIdSchema,
+  webServerSetChannel, webServerSetPasswordChannel, webServerSetPasswordInputSchema, webServerStateSchema,
+} from "../shared/web-server.ts";
 import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "../shared/crash-reports.ts";
 import { userFeedbackChannel } from "../shared/user-feedback.ts";
 
@@ -74,6 +78,14 @@ const bridge: DesktopBridge = {
     async get() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerGetChannel)); },
     async set(value) { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerSetChannel, webServerPreferenceSchema.parse(value))); },
     async disconnectClients() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerDisconnectChannel)); },
+    async setPassword(input) {
+      return webServerStateSchema.parse(await ipcRenderer.invoke(webServerSetPasswordChannel, webServerSetPasswordInputSchema.parse(input)));
+    },
+    async clearPassword() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerClearPasswordChannel)); },
+    async revokeSession(sessionId) {
+      return webServerStateSchema.parse(await ipcRenderer.invoke(webServerRevokeSessionChannel, webServerSessionIdSchema.parse(sessionId)));
+    },
+    async revokeAllSessions() { return webServerStateSchema.parse(await ipcRenderer.invoke(webServerRevokeAllSessionsChannel)); },
     onChanged(listener) {
       const handler = (_event: Electron.IpcRendererEvent, raw: unknown) => {
         const parsed = webServerStateSchema.safeParse(raw);

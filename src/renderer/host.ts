@@ -9,7 +9,7 @@ import { defaultNetworkPreference } from "../shared/network";
 import { defaultNotificationPreference } from "../shared/notifications";
 import { appearancePatchSchema, defaultAppearance, parseAppearance, type Appearance } from "../shared/theme";
 import { preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state";
-import { defaultWebServerPreference } from "../shared/web-server";
+import { defaultWebServerAuthState, defaultWebServerPreference } from "../shared/web-server";
 
 export const isDesktopHost = typeof window !== "undefined" && typeof window.host !== "undefined";
 if (typeof document !== "undefined") {
@@ -157,10 +157,15 @@ function createWebHostBridge(): DesktopBridge {
           endpoints: typeof location !== "undefined" ? [{ url: location.origin, scope: "network" }] : [],
           clientCount: 1,
           error: null,
+          auth: defaultWebServerAuthState,
         };
       },
       async set() { throw new Error("Web access settings are only available in the desktop application."); },
       async disconnectClients() { throw new Error("Web access settings are only available in the desktop application."); },
+      async setPassword() { throw new Error("Web access settings are only available in the desktop application."); },
+      async clearPassword() { throw new Error("Web access settings are only available in the desktop application."); },
+      async revokeSession() { throw new Error("Web access settings are only available in the desktop application."); },
+      async revokeAllSessions() { throw new Error("Web access settings are only available in the desktop application."); },
       onChanged() { return () => {}; },
     },
     language: {

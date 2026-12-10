@@ -1,22 +1,47 @@
 import { randomUUID } from "node:crypto";
 import { app, ipcMain, MessageChannelMain, type BrowserWindow } from "electron";
 import Store from "electron-store";
+import { z } from "zod";
 import { applicationStorage, preferenceVersion } from "../shared/application.ts";
 import type { RuntimeStatus } from "../shared/contracts.ts";
 import {
-  defaultWebServerPreference, webServerChangedChannel, webServerDisconnectChannel, webServerGetChannel, webServerPreferenceSchema,
-  webServerSetChannel, type WebServerPreference, type WebServerState, type WebServerStatus,
+  defaultWebServerPreference, webAuthRevokedCloseCode, webServerChangedChannel, webServerClearPasswordChannel,
+  webServerDisconnectChannel, webServerGetChannel, webServerPreferenceSchema, webServerRevokeAllSessionsChannel,
+  webServerRevokeSessionChannel, webServerSessionIdSchema, webServerSetChannel, webServerSetPasswordChannel,
+  webServerSetPasswordInputSchema, type WebServerPreference, type WebServerState, type WebServerStatus,
 } from "../shared/web-server.ts";
 import { pluginArtifactRoot, pluginRendererImportMap } from "../plugins/protocol-roots.ts";
 import type { RuntimeHost } from "./runtime-host.ts";
+import { emptyStoredWebServerAuth, WebAccessAuthManager, type StoredWebServerAuth } from "./web-access-auth.ts";
 import { WebAccessServer } from "./web-access-server.ts";
+
+const storedWebSessionSchema = z.strictObject({
+  id: z.string(),
+  secretHash: z.string(),
+  label: z.string(),
+  createdAt: z.string(),
+  lastSeenAt: z.string(),
+});
+
+const storedWebServerAuthSchema = z.strictObject({
+  passwordHash: z.string().nullable(),
+  passwordUpdatedAt: z.string().nullable(),
+  sessions: z.array(storedWebSessionSchema),
+});
+
+interface WebServerStoreData {
+  version: number;
+  preference: WebServerPreference;
+  auth: StoredWebServerAuth;
+}
 
 /** Persists Web Server preferences and manages the optional Main-process HTTP/WS server lifecycle. */
 export class ApplicationWebServer {
-  private readonly store = new Store<{ version: number; preference: WebServerPreference }>({
+  private readonly store = new Store<WebServerStoreData>({
     cwd: app.getPath("userData"), name: applicationStorage.webServerStore,
-    defaults: { version: preferenceVersion, preference: defaultWebServerPreference },
+    defaults: { version: preferenceVersion, preference: defaultWebServerPreference, auth: emptyStoredWebServerAuth },
   });
+  private readonly auth: WebAccessAuthManager;
   private readonly server: WebAccessServer;
   private status: WebServerStatus = "stopped";
   private error: string | null = null;
@@ -25,12 +50,19 @@ export class ApplicationWebServer {
   private readonly listeners = new Set<(state: WebServerState) => void>();
 
   constructor(options: { rendererRoot: string; developmentUrl?: string; runtime: RuntimeHost }) {
+    const parsedAuth = storedWebServerAuthSchema.safeParse(this.store.get("auth"));
+    this.auth = new WebAccessAuthManager({
+      initial: parsedAuth.success ? parsedAuth.data : emptyStoredWebServerAuth,
+      persist: next => { this.store.set("auth", next); },
+      onChanged: () => this.publish(),
+    });
     this.server = new WebAccessServer({
       rendererRoot: options.rendererRoot,
       developmentUrl: options.developmentUrl,
       pluginRoot: key => pluginArtifactRoot(key) ?? null,
       publicImports: () => pluginRendererImportMap(),
       onClientsChanged: () => this.publish(),
+      auth: this.auth,
       connectClient: () => {
         if (!options.runtime.ready) return null;
         const { port1, port2 } = new MessageChannelMain();
@@ -73,6 +105,7 @@ export class ApplicationWebServer {
       endpoints: this.server.endpoints,
       clientCount: this.server.clientCount,
       error: this.error,
+      auth: this.auth.state(this.server.activeConnectionsBySession()),
     };
   }
 
@@ -125,6 +158,35 @@ export class ApplicationWebServer {
     return this.get();
   }
 
+  setPassword(raw: unknown): WebServerState {
+    const { password, revokeSessions } = webServerSetPasswordInputSchema.parse(raw);
+    this.auth.setPassword(password, { revokeSessions });
+    if (revokeSessions) {
+      this.server.disconnectClients(webAuthRevokedCloseCode, "Access password changed.");
+    } else {
+      this.server.disconnectUnauthenticated(webAuthRevokedCloseCode, "Authentication is now required.");
+    }
+    return this.get();
+  }
+
+  clearPassword(): WebServerState {
+    this.auth.clearPassword();
+    return this.get();
+  }
+
+  revokeSession(raw: unknown): WebServerState {
+    const sessionId = webServerSessionIdSchema.parse(raw);
+    this.auth.revokeSession(sessionId);
+    this.server.disconnectSession(sessionId, webAuthRevokedCloseCode, "Session revoked from desktop settings.");
+    return this.get();
+  }
+
+  revokeAllSessions(): WebServerState {
+    this.auth.revokeAllSessions();
+    this.server.disconnectClients(webAuthRevokedCloseCode, "All browser sessions were revoked from desktop settings.");
+    return this.get();
+  }
+
   onRuntimeStatus(status: RuntimeStatus): void {
     const ready = status === "ready";
     if (ready === this.runtimeReady) return;
@@ -144,7 +206,12 @@ export class ApplicationWebServer {
   }
 
   serve(window: BrowserWindow, trusted: (event: Electron.IpcMainInvokeEvent) => boolean): () => void {
-    for (const channel of [webServerGetChannel, webServerSetChannel, webServerDisconnectChannel]) ipcMain.removeHandler(channel);
+    const channels = [
+      webServerGetChannel, webServerSetChannel, webServerDisconnectChannel,
+      webServerSetPasswordChannel, webServerClearPasswordChannel,
+      webServerRevokeSessionChannel, webServerRevokeAllSessionsChannel,
+    ];
+    for (const channel of channels) ipcMain.removeHandler(channel);
     const send = (state: WebServerState) => {
       if (!window.isDestroyed()) window.webContents.send(webServerChangedChannel, state);
     };
@@ -161,11 +228,25 @@ export class ApplicationWebServer {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
       return this.disconnectClients();
     });
+    ipcMain.handle(webServerSetPasswordChannel, (event, raw: unknown) => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.setPassword(raw);
+    });
+    ipcMain.handle(webServerClearPasswordChannel, event => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.clearPassword();
+    });
+    ipcMain.handle(webServerRevokeSessionChannel, (event, raw: unknown) => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.revokeSession(raw);
+    });
+    ipcMain.handle(webServerRevokeAllSessionsChannel, event => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.revokeAllSessions();
+    });
     return () => {
       this.listeners.delete(send);
-      ipcMain.removeHandler(webServerGetChannel);
-      ipcMain.removeHandler(webServerSetChannel);
-      ipcMain.removeHandler(webServerDisconnectChannel);
+      for (const channel of channels) ipcMain.removeHandler(channel);
     };
   }
 }

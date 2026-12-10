@@ -80,9 +80,11 @@ export function WebAccessEndpointList({ endpoints, compact = false, className }:
   </ItemGroup>;
 }
 
-/** Shown only when the configured bind address reaches beyond loopback while authentication is not yet enforced. */
-export function WebAccessNetworkWarning({ host, className }: { host: string; className?: string }) {
+/** Shown only when the configured bind address reaches beyond loopback while password protection is not enabled. */
+export function WebAccessNetworkWarning({ host, passwordSet = false, className }: {
+  host: string; passwordSet?: boolean; className?: string;
+}) {
   const i18n = useI18n();
-  if (!host || isLoopbackHost(host)) return null;
+  if (!host || passwordSet || isLoopbackHost(host)) return null;
   return <StatusText tone="warning" className={className}>{i18n.text(messages.unauthenticatedWarning)}</StatusText>;
 }

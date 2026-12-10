@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bindHostScope, formatServerUrl, isLoopbackHost, normalizeBindHost, webServerPreferenceSchema } from "./web-server.ts";
+import {
+  bindHostScope, formatServerUrl, isLoopbackHost, normalizeBindHost,
+  webServerPasswordSchema, webServerPreferenceSchema,
+} from "./web-server.ts";
 
 describe("web-server address validation and formatting", () => {
   it("accepts IPv4, IPv6, and plain hostnames while stripping IPv6 brackets", () => {
@@ -46,5 +49,12 @@ describe("web-server address validation and formatting", () => {
     expect(webServerPreferenceSchema.parse({ enabled: true, host: " [::1] ", port: 8080 })).toEqual({
       enabled: true, host: "::1", port: 8080,
     });
+  });
+
+  it("validates access password length and non-blank constraint", () => {
+    expect(webServerPasswordSchema.safeParse("short").success).toBe(false);
+    expect(webServerPasswordSchema.safeParse("        ").success).toBe(false);
+    expect(webServerPasswordSchema.safeParse("a".repeat(257)).success).toBe(false);
+    expect(webServerPasswordSchema.safeParse("valid-pass-123").success).toBe(true);
   });
 });

@@ -5,7 +5,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle } from "lucide-react";
+import { PanelLeft, ArrowLeft, ChevronDown, House, BarChart3, Settings, Plus, KeyRound, ListTree, History, Command, Puzzle, LogOut } from "lucide-react";
 
 import { host, hostCapabilities } from "../host";
 
@@ -32,6 +32,8 @@ import { UpdateIndicator } from "./UpdateIndicator";
 import { WebAccessIndicator } from "./WebAccessIndicator";
 import { UpdatesProvider } from "../features/updates/state";
 import { WebAccessProvider } from "../features/web-access/state";
+import { useBrowserWebAuth } from "../features/web-access/browser-auth";
+import { webAccessMessages } from "../messages/web-access";
 import { ApplicationCommands, applicationCommandsShortcut } from "../features/commands/ApplicationCommands";
 import { commandsMessages } from "../messages/commands";
 import { workbenchMessages } from "../messages/workbench";
@@ -102,6 +104,7 @@ function TitlebarPanelToggle({ value, label, tooltip = label, icon, onClick }: {
 
 export function App({ controller, mainViews }: { controller: ApplicationController; mainViews: readonly RegisteredMainView[] }) {
   const i18n = useI18n();
+  const browserAuth = useBrowserWebAuth();
   const { exiting } = useDesktopWindow();
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const workbench = useRef<WorkbenchHandle>(null);
@@ -369,6 +372,12 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
           <Command />{i18n.text(commandsMessages.title)}<DropdownMenuShortcut>{applicationCommandsShortcut}</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => go("settings")}><Settings />{i18n.formatMessage(appMessages.menuSettings)}</DropdownMenuItem>
+        {browserAuth.signedIn && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={browserAuth.signingOut} onSelect={() => { void browserAuth.signOut(); }}>
+            <LogOut />{i18n.text(webAccessMessages.authSignOut)}
+          </DropdownMenuItem>
+        </>}
       </DropdownMenuContent></DropdownMenu>}
     <UpdateIndicator onSettings={() => {
       go("settings");
