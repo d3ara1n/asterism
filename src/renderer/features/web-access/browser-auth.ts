@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { webAuthPaths } from "../../../shared/web-server";
 import { isDesktopHost } from "../../host";
 
 interface BrowserAuthStatus {
@@ -8,32 +9,42 @@ interface BrowserAuthStatus {
 
 let cachedStatus: BrowserAuthStatus | null = null;
 let inflightStatus: Promise<BrowserAuthStatus> | null = null;
+let signingOutIntentional = false;
+
+export function isBrowserSigningOut(): boolean {
+  return signingOutIntentional;
+}
 
 async function fetchBrowserAuthStatus(): Promise<BrowserAuthStatus> {
   if (cachedStatus) return cachedStatus;
   if (!inflightStatus) {
-    inflightStatus = fetch("/_asterism/auth/status", { credentials: "same-origin", cache: "no-store" })
+    inflightStatus = fetch(webAuthPaths.status, { credentials: "same-origin", cache: "no-store" })
       .then(async response => {
-        if (!response.ok) return { authEnabled: false, authenticated: false };
+        if (!response.ok) return null;
         const data = await response.json() as Partial<BrowserAuthStatus>;
         return { authEnabled: data.authEnabled === true, authenticated: data.authenticated === true };
       })
-      .catch(() => ({ authEnabled: false, authenticated: false }))
+      .catch(() => null)
       .then(status => {
-        cachedStatus = status;
-        return status;
+        inflightStatus = null;
+        if (status) {
+          cachedStatus = status;
+          return status;
+        }
+        return { authEnabled: false, authenticated: false };
       });
   }
   return inflightStatus;
 }
 
 export async function signOutBrowserSession(): Promise<void> {
+  signingOutIntentional = true;
   try {
-    await fetch("/_asterism/auth/logout", { method: "POST", credentials: "same-origin" });
+    await fetch(webAuthPaths.logout, { method: "POST", credentials: "same-origin" });
   } finally {
     cachedStatus = null;
     inflightStatus = null;
-    window.location.replace("/_asterism/auth");
+    window.location.replace(webAuthPaths.page);
   }
 }
 

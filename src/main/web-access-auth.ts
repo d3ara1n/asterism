@@ -1,20 +1,25 @@
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { applicationBrand } from "../shared/application.ts";
 import type { WebServerAuthState, WebServerSession } from "../shared/web-server.ts";
 
 export const webAuthCookieName = "asterism_web_session";
-export const webAuthPagePath = "/_asterism/auth";
-export const webAuthLoginPath = "/_asterism/auth/login";
-export const webAuthLogoutPath = "/_asterism/auth/logout";
-export const webAuthStatusPath = "/_asterism/auth/status";
 
 export const webSessionTtlMs = 90 * 24 * 60 * 60 * 1000;
 const webSessionTouchIntervalMs = 60 * 1000;
-const maxStoredSessions = 50;
+const defaultMaxStoredSessions = 50;
 
 const scryptParams = { N: 16384, r: 8, p: 1 } as const;
 const scryptKeyLength = 32;
+const ipv4MappedPrefix = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+
+function deriveScryptKey(password: string, salt: Buffer, keyLength: number, options: ScryptOptions): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keyLength, options, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
 
 export interface StoredWebSession {
   readonly id: string;
@@ -50,9 +55,13 @@ export interface RateLimitStatus {
 
 export interface WebAccessAuthController {
   isEnabled(): boolean;
-  verifyPassword(password: string): boolean;
+  verifyPassword(password: string): Promise<boolean>;
   authenticateCookie(cookieHeader: string | undefined): AuthenticatedWebSession | null;
-  createSession(userAgent: string | undefined): { session: AuthenticatedWebSession; token: string };
+  createSession(userAgent: string | undefined): {
+    session: AuthenticatedWebSession;
+    token: string;
+    evictedSessionIds: string[];
+  };
   touchSession(sessionId: string): void;
   revokeSession(sessionId: string): boolean;
   checkLoginRateLimit(clientKey: string): RateLimitStatus;
@@ -60,13 +69,13 @@ export interface WebAccessAuthController {
   clearLoginFailures(clientKey: string): void;
 }
 
-export function hashWebPassword(password: string): string {
+export async function hashWebPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = scryptSync(password, salt, scryptKeyLength, scryptParams);
+  const derived = await deriveScryptKey(password, salt, scryptKeyLength, scryptParams);
   return `scrypt:${scryptParams.N}:${scryptParams.r}:${scryptParams.p}:${salt.toString("hex")}:${derived.toString("hex")}`;
 }
 
-export function verifyWebPassword(password: string, storedHash: string): boolean {
+export async function verifyWebPassword(password: string, storedHash: string): Promise<boolean> {
   const parts = storedHash.split(":");
   if (parts.length !== 6 || parts[0] !== "scrypt") return false;
   const N = Number(parts[1]);
@@ -77,11 +86,18 @@ export function verifyWebPassword(password: string, storedHash: string): boolean
   const expected = Buffer.from(parts[5]!, "hex");
   if (salt.length === 0 || expected.length === 0) return false;
   try {
-    const actual = scryptSync(password, salt, expected.length, { N, r, p });
+    const actual = await deriveScryptKey(password, salt, expected.length, { N, r, p });
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   } catch {
     return false;
   }
+}
+
+export function normalizeClientAddress(address: string | undefined): string {
+  const trimmed = address?.trim();
+  if (!trimmed) return "unknown";
+  const mapped = ipv4MappedPrefix.exec(trimmed);
+  return mapped ? mapped[1]! : trimmed.toLowerCase();
 }
 
 export function hashSessionSecret(secret: string): string {
@@ -224,9 +240,11 @@ export class LoginRateLimiter {
     else this.perClient.delete(clientKey);
 
     let oldestBlocking: number | null = null;
-    if (clientFailures.length >= this.maxPerClient) oldestBlocking = clientFailures[0]!;
+    if (clientFailures.length >= this.maxPerClient) {
+      oldestBlocking = clientFailures[clientFailures.length - this.maxPerClient]!;
+    }
     if (this.globalFailures.length >= this.maxGlobal) {
-      const globalOldest = this.globalFailures[0]!;
+      const globalOldest = this.globalFailures[this.globalFailures.length - this.maxGlobal]!;
       oldestBlocking = oldestBlocking === null ? globalOldest : Math.max(oldestBlocking, globalOldest);
     }
     if (oldestBlocking === null) return { limited: false, retryAfterSeconds: 0 };
@@ -255,6 +273,11 @@ export class LoginRateLimiter {
   clear(clientKey: string): void {
     this.perClient.delete(clientKey);
   }
+
+  reset(): void {
+    this.perClient.clear();
+    this.globalFailures = [];
+  }
 }
 
 export class WebAccessAuthManager implements WebAccessAuthController {
@@ -263,6 +286,7 @@ export class WebAccessAuthManager implements WebAccessAuthController {
   private readonly sessions = new Map<string, StoredWebSession>();
   private readonly rateLimiter: LoginRateLimiter;
   private readonly now: () => number;
+  private readonly maxSessions: number;
 
   constructor(private readonly options: {
     readonly initial?: StoredWebServerAuth;
@@ -270,9 +294,11 @@ export class WebAccessAuthManager implements WebAccessAuthController {
     readonly onChanged?: () => void;
     readonly now?: () => number;
     readonly rateLimiter?: LoginRateLimiter;
+    readonly maxSessions?: number;
   } = {}) {
     this.now = options.now ?? Date.now;
     this.rateLimiter = options.rateLimiter ?? new LoginRateLimiter({ now: this.now });
+    this.maxSessions = options.maxSessions ?? defaultMaxStoredSessions;
     const initial = options.initial ?? emptyStoredWebServerAuth;
     this.passwordHash = initial.passwordHash;
     this.passwordUpdatedAt = initial.passwordUpdatedAt;
@@ -334,12 +360,19 @@ export class WebAccessAuthManager implements WebAccessAuthController {
     };
   }
 
-  setPassword(password: string, options: { revokeSessions?: boolean } = {}): { revokedSessionIds: string[] } {
-    this.passwordHash = hashWebPassword(password);
+  sessionIds(): ReadonlySet<string> {
+    this.pruneExpired(true, false);
+    return new Set(this.sessions.keys());
+  }
+
+  async setPassword(password: string, options: { revokeSessions?: boolean } = {}): Promise<{ revokedSessionIds: string[] }> {
+    const nextHash = await hashWebPassword(password);
+    this.passwordHash = nextHash;
     this.passwordUpdatedAt = new Date(this.now()).toISOString();
     const revokeSessions = options.revokeSessions ?? true;
     const revokedSessionIds = revokeSessions ? [...this.sessions.keys()] : [];
     if (revokeSessions) this.sessions.clear();
+    this.rateLimiter.reset();
     this.commit(true);
     return { revokedSessionIds };
   }
@@ -349,16 +382,21 @@ export class WebAccessAuthManager implements WebAccessAuthController {
     this.passwordHash = null;
     this.passwordUpdatedAt = null;
     this.sessions.clear();
+    this.rateLimiter.reset();
     this.commit(true);
     return { revokedSessionIds };
   }
 
-  verifyPassword(password: string): boolean {
+  async verifyPassword(password: string): Promise<boolean> {
     if (!this.passwordHash) return false;
     return verifyWebPassword(password, this.passwordHash);
   }
 
-  createSession(userAgent: string | undefined): { session: AuthenticatedWebSession; token: string } {
+  createSession(userAgent: string | undefined): {
+    session: AuthenticatedWebSession;
+    token: string;
+    evictedSessionIds: string[];
+  } {
     this.pruneExpired(false);
     const id = randomUUID();
     const secret = randomBytes(32).toString("base64url");
@@ -371,16 +409,20 @@ export class WebAccessAuthManager implements WebAccessAuthController {
       lastSeenAt: timestamp,
     };
     this.sessions.set(id, record);
-    if (this.sessions.size > maxStoredSessions) {
+    const evictedSessionIds: string[] = [];
+    if (this.sessions.size > this.maxSessions) {
       const oldest = [...this.sessions.values()].sort((a, b) => Date.parse(a.lastSeenAt) - Date.parse(b.lastSeenAt));
-      for (let i = 0; i < oldest.length - maxStoredSessions; i++) {
-        this.sessions.delete(oldest[i]!.id);
+      for (let i = 0; i < oldest.length - this.maxSessions; i++) {
+        const evictedId = oldest[i]!.id;
+        this.sessions.delete(evictedId);
+        evictedSessionIds.push(evictedId);
       }
     }
     this.commit(true);
     return {
       session: { id: record.id, label: record.label, createdAt: record.createdAt, lastSeenAt: record.lastSeenAt },
       token: `${id}.${secret}`,
+      evictedSessionIds,
     };
   }
 
@@ -438,247 +480,4 @@ export class WebAccessAuthManager implements WebAccessAuthController {
   clearLoginFailures(clientKey: string): void {
     this.rateLimiter.clear(clientKey);
   }
-}
-
-function prefersChinese(acceptLanguage: string | undefined): boolean {
-  if (!acceptLanguage) return false;
-  const first = acceptLanguage.split(",")[0]?.trim().toLowerCase() ?? "";
-  return first.startsWith("zh");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll("\"", "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-/** Renders a minimal, zero-dependency sign-in document served before exposing main bundle or plugin metadata. */
-export function renderWebAccessLoginPage(options: { readonly nonce: string; readonly acceptLanguage?: string }): {
-  readonly html: string;
-  readonly csp: string;
-} {
-  const zh = prefersChinese(options.acceptLanguage);
-  const appName = zh ? applicationBrand.zh : applicationBrand.en;
-  const copy = zh
-    ? {
-      lang: "zh-Hans",
-      title: `登录 — ${appName}`,
-      heading: `访问 ${appName}`,
-      subtitle: "输入此桌面端设置的访问密码以继续。",
-      label: "访问密码",
-      placeholder: "输入访问密码",
-      submit: "登录",
-      submitting: "正在验证…",
-      empty: "请输入访问密码。",
-      invalid: "密码不正确。",
-      rateLimited: "尝试次数过多，请稍后再试。",
-      failed: "无法完成验证，请确认桌面端正在运行。",
-    }
-    : {
-      lang: "en",
-      title: `Sign in — ${appName}`,
-      heading: `Sign in to ${appName}`,
-      subtitle: "Enter the access password configured on this desktop instance.",
-      label: "Access password",
-      placeholder: "Enter access password",
-      submit: "Sign in",
-      submitting: "Signing in…",
-      empty: "Enter the access password.",
-      invalid: "Incorrect password.",
-      rateLimited: "Too many attempts. Try again shortly.",
-      failed: "Could not verify password. Check that the desktop app is running.",
-    };
-
-  const nonce = escapeHtml(options.nonce);
-  const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'self'`;
-  const clientMessages = JSON.stringify({
-    submit: copy.submit,
-    submitting: copy.submitting,
-    empty: copy.empty,
-    invalid: copy.invalid,
-    rateLimited: copy.rateLimited,
-    failed: copy.failed,
-    loginPath: webAuthLoginPath,
-  }).replaceAll("</", "<\\/");
-
-  const html = `<!doctype html>
-<html lang="${copy.lang}">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="${csp}" />
-  <title>${escapeHtml(copy.title)}</title>
-  <style nonce="${nonce}">
-    :root {
-      color-scheme: light dark;
-      --bg: #f5f5f4;
-      --card: #ffffff;
-      --border: rgba(0, 0, 0, 0.1);
-      --fg: #18181b;
-      --muted: #52525b;
-      --input-bg: #ffffff;
-      --primary: #18181b;
-      --primary-fg: #fafafa;
-      --error: #dc2626;
-      --ring: rgba(24, 24, 27, 0.25);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #111113;
-        --card: #1a1a1e;
-        --border: rgba(255, 255, 255, 0.12);
-        --fg: #f4f4f5;
-        --muted: #a1a1aa;
-        --input-bg: #141417;
-        --primary: #f4f4f5;
-        --primary-fg: #18181b;
-        --error: #f87171;
-        --ring: rgba(244, 244, 245, 0.25);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: var(--bg);
-      color: var(--fg);
-      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    }
-    main {
-      width: 100%;
-      max-width: 380px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 28px;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-    }
-    .brand {
-      font-size: 24px;
-      line-height: 1;
-      margin-bottom: 12px;
-    }
-    h1 {
-      margin: 0 0 6px;
-      font-size: 18px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    p.subtitle {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 500;
-      margin-bottom: 6px;
-    }
-    input[type="password"] {
-      width: 100%;
-      height: 38px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--input-bg);
-      color: var(--fg);
-      font: inherit;
-      outline: none;
-    }
-    input[type="password"]:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px var(--ring);
-    }
-    .error {
-      margin: 10px 0 0;
-      min-height: 18px;
-      font-size: 12.5px;
-      color: var(--error);
-    }
-    button {
-      margin-top: 14px;
-      width: 100%;
-      height: 38px;
-      border: 0;
-      border-radius: 8px;
-      background: var(--primary);
-      color: var(--primary-fg);
-      font: inherit;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    button:disabled {
-      opacity: 0.6;
-      cursor: default;
-    }
-  </style>
-</head>
-<body>
-  <main>
-    <div class="brand" aria-hidden="true">⁂</div>
-    <h1>${escapeHtml(copy.heading)}</h1>
-    <p class="subtitle">${escapeHtml(copy.subtitle)}</p>
-    <form id="login-form" method="post" action="${webAuthLoginPath}">
-      <label for="password">${escapeHtml(copy.label)}</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="${escapeHtml(copy.placeholder)}" autofocus required />
-      <p id="error" class="error" role="alert" aria-live="polite"></p>
-      <button id="submit" type="submit">${escapeHtml(copy.submit)}</button>
-    </form>
-  </main>
-  <script nonce="${nonce}">
-    const cfg = ${clientMessages};
-    const form = document.getElementById("login-form");
-    const input = document.getElementById("password");
-    const errorEl = document.getElementById("error");
-    const button = document.getElementById("submit");
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      const password = input.value;
-      if (!password) {
-        errorEl.textContent = cfg.empty;
-        input.focus();
-        return;
-      }
-      errorEl.textContent = "";
-      button.disabled = true;
-      button.textContent = cfg.submitting;
-      try {
-        const res = await fetch(cfg.loginPath, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({ password }),
-        });
-        if (res.ok) {
-          window.location.replace("/");
-          return;
-        }
-        if (res.status === 429) {
-          errorEl.textContent = cfg.rateLimited;
-        } else if (res.status === 401) {
-          errorEl.textContent = cfg.invalid;
-          input.select();
-          input.focus();
-        } else {
-          errorEl.textContent = cfg.failed;
-        }
-      } catch {
-        errorEl.textContent = cfg.failed;
-      } finally {
-        button.disabled = false;
-        button.textContent = cfg.submit;
-      }
-    });
-  </script>
-</body>
-</html>`;
-
-  return { html, csp };
 }

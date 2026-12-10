@@ -14,6 +14,13 @@ export const webAuthRevokedCloseCode = 4401;
 export const webServerPasswordMinLength = 8;
 export const webServerPasswordMaxLength = 256;
 
+export const webAuthPaths = {
+  page: "/_asterism/auth",
+  login: "/_asterism/auth/login",
+  logout: "/_asterism/auth/logout",
+  status: "/_asterism/auth/status",
+} as const;
+
 const ipv4Segment = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
 const ipv4Pattern = new RegExp(`^${ipv4Segment}(?:\\.${ipv4Segment}){3}$`);
 const hostnamePattern = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/;

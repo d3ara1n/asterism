@@ -8,6 +8,7 @@ import { appMessages } from "./messages/app";
 import { webAccessMessages } from "./messages/web-access";
 import { getI18n } from "./shared/i18n";
 import { host, isDesktopHost, publishWebRuntimeStatus } from "./host";
+import { isBrowserSigningOut } from "./features/web-access/browser-auth";
 
 /** The page's sole direct connection to the task process; established at module load, with requests queued in order until the port arrives. */
 export const runtime = new RuntimeClient();
@@ -61,6 +62,7 @@ if (isDesktopHost) {
     });
   }, { once: true });
   socket.addEventListener("close", event => {
+    if (isBrowserSigningOut()) return;
     const i18n = getI18n();
     const message = event.code === webAuthRevokedCloseCode
       ? webAccessMessages.browserAuthRevoked
@@ -68,6 +70,7 @@ if (isDesktopHost) {
     disconnect(i18n.formatMessage(message, { app: i18n.formatMessage(appMessages.appName) }));
   }, { once: true });
   socket.addEventListener("error", () => {
+    if (isBrowserSigningOut()) return;
     const i18n = getI18n();
     disconnect(i18n.formatMessage(webAccessMessages.browserConnectFailed, { app: i18n.formatMessage(appMessages.appName) }));
   }, { once: true });

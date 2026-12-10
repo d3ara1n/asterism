@@ -9,13 +9,17 @@ import type { ConnectionPort } from "../shared/connection.ts";
 import { hostModules, sharedUiPackage } from "../shared/host-modules.ts";
 import { hostModuleSource } from "../shared/public-modules.ts";
 import { rendererDocument, webDevDocument } from "../shared/renderer-document.ts";
-import { formatServerUrl, isLoopbackHost, webAuthRevokedCloseCode, type WebServerEndpoint } from "../shared/web-server.ts";
+import {
+  formatServerUrl, isLoopbackHost, webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength,
+  type WebServerEndpoint,
+} from "../shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame.ts";
 import { pathWithin } from "../storage/paths.ts";
 import {
-  formatClearSessionCookie, formatSessionCookie, isHttpsRequest, isSameOriginRequest, renderWebAccessLoginPage,
-  webAuthLoginPath, webAuthLogoutPath, webAuthPagePath, webAuthStatusPath, type WebAccessAuthController,
+  formatClearSessionCookie, formatSessionCookie, isHttpsRequest, isSameOriginRequest, normalizeClientAddress,
+  type WebAccessAuthController,
 } from "./web-access-auth.ts";
+import { renderWebAccessLoginPage } from "./web-access-login-page.ts";
 
 export const webPluginPrefix = "/_asterism/plugins/";
 export const webHostExportsPath = `${webPluginPrefix}host-exports`;
@@ -115,6 +119,7 @@ export class WebAccessServer {
   private boundHost: string | null = null;
   private boundPort: number | null = null;
   private suppressClientNotifications = false;
+  private loginQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: WebAccessServerOptions) {}
 
@@ -200,8 +205,12 @@ export class WebAccessServer {
     this.disconnectMatching(client => client.sessionId === sessionId, code, reason);
   }
 
-  disconnectUnauthenticated(code = webAuthRevokedCloseCode, reason = "Authentication required."): void {
-    this.disconnectMatching(client => client.sessionId === null, code, reason);
+  disconnectInvalidSessions(
+    validSessionIds: ReadonlySet<string>,
+    code = webAuthRevokedCloseCode,
+    reason = "Authentication required.",
+  ): void {
+    this.disconnectMatching(client => client.sessionId === null || !validSessionIds.has(client.sessionId), code, reason);
   }
 
   private disconnectMatching(predicate: (client: ActiveClient) => boolean, code: number, reason: string): void {
@@ -280,6 +289,7 @@ export class WebAccessServer {
       let frame: unknown;
       try { frame = decodeWireFrame(toUint8Array(raw)); }
       catch { client.close(1003, "Invalid wire frame."); return; }
+      if (client.sessionId) this.options.auth?.touchSession(client.sessionId);
       try { handle.port.post(frame); }
       catch { client.close(1011); }
     });
@@ -338,65 +348,90 @@ export class WebAccessServer {
     return accept.includes("text/html") && (!extension || extension === ".html");
   }
 
+  private enqueueLogin<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.loginQueue.then(work, work);
+    this.loginQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private writeRateLimited(res: ServerResponse, retryAfterSeconds: number): void {
+    res.writeHead(429, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Retry-After": String(retryAfterSeconds),
+    }).end(JSON.stringify({ error: "rate_limited", retryAfterSeconds }));
+  }
+
   private async handleAuthLogin(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!isSameOriginRequest(req)) {
-      res.writeHead(403, { "Cache-Control": "no-store" }).end();
+      res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
       return;
     }
     const auth = this.options.auth;
     if (!auth?.isEnabled()) {
-      res.writeHead(204, { "Cache-Control": "no-store" }).end();
+      res.writeHead(204, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
       return;
     }
-    const clientKey = req.socket.remoteAddress ?? "unknown";
-    const limit = auth.checkLoginRateLimit(clientKey);
-    if (limit.limited) {
-      res.writeHead(429, {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-        "Retry-After": String(limit.retryAfterSeconds),
-      }).end(JSON.stringify({ error: "rate_limited", retryAfterSeconds: limit.retryAfterSeconds }));
+    const clientKey = normalizeClientAddress(req.socket.remoteAddress);
+    const preLimit = auth.checkLoginRateLimit(clientKey);
+    if (preLimit.limited) {
+      this.writeRateLimited(res, preLimit.retryAfterSeconds);
       return;
     }
     let payload: unknown;
     try { payload = await this.readJsonBody(req, 8 * 1024); }
-    catch { res.writeHead(400, { "Cache-Control": "no-store" }).end(); return; }
+    catch { res.writeHead(400, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end(); return; }
     const password = payload && typeof payload === "object" && !Array.isArray(payload) && typeof (payload as { password?: unknown }).password === "string"
       ? (payload as { password: string }).password
       : null;
-    if (!password || password.length > 256) {
-      res.writeHead(400, { "Cache-Control": "no-store" }).end();
+    if (!password) {
+      res.writeHead(400, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
       return;
     }
-    if (!auth.verifyPassword(password)) {
-      const nextLimit = auth.recordLoginFailure(clientKey);
-      if (nextLimit.limited) {
-        res.writeHead(429, {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "no-store",
-          "Retry-After": String(nextLimit.retryAfterSeconds),
-        }).end(JSON.stringify({ error: "rate_limited", retryAfterSeconds: nextLimit.retryAfterSeconds }));
+    await this.enqueueLogin(async () => {
+      if (res.writableEnded || res.destroyed) return;
+      if (!auth.isEnabled()) {
+        res.writeHead(204, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
         return;
       }
-      res.writeHead(401, {
+      const limit = auth.checkLoginRateLimit(clientKey);
+      if (limit.limited) {
+        this.writeRateLimited(res, limit.retryAfterSeconds);
+        return;
+      }
+      const verified = password.length <= webServerPasswordMaxLength && await auth.verifyPassword(password);
+      if (!verified) {
+        const nextLimit = auth.recordLoginFailure(clientKey);
+        if (nextLimit.limited) {
+          this.writeRateLimited(res, nextLimit.retryAfterSeconds);
+          return;
+        }
+        res.writeHead(401, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        }).end(JSON.stringify({ error: "invalid_password" }));
+        return;
+      }
+      auth.clearLoginFailures(clientKey);
+      const userAgent = Array.isArray(req.headers["user-agent"]) ? req.headers["user-agent"][0] : req.headers["user-agent"];
+      const { token, evictedSessionIds } = auth.createSession(userAgent);
+      for (const evictedId of evictedSessionIds) {
+        this.disconnectSession(evictedId, webAuthRevokedCloseCode, "Session limit exceeded.");
+      }
+      res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
-      }).end(JSON.stringify({ error: "invalid_password" }));
-      return;
-    }
-    auth.clearLoginFailures(clientKey);
-    const userAgent = Array.isArray(req.headers["user-agent"]) ? req.headers["user-agent"][0] : req.headers["user-agent"];
-    const { token } = auth.createSession(userAgent);
-    res.writeHead(200, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Set-Cookie": formatSessionCookie(token, isHttpsRequest(req)),
-    }).end(JSON.stringify({ ok: true }));
+        "X-Content-Type-Options": "nosniff",
+        "Set-Cookie": formatSessionCookie(token, isHttpsRequest(req)),
+      }).end(JSON.stringify({ ok: true }));
+    });
   }
 
   private handleAuthLogout(req: IncomingMessage, res: ServerResponse): void {
     if (!isSameOriginRequest(req)) {
-      res.writeHead(403, { "Cache-Control": "no-store" }).end();
+      res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
       return;
     }
     const auth = this.options.auth;
@@ -409,99 +444,114 @@ export class WebAccessServer {
     }
     res.writeHead(204, {
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
       "Set-Cookie": formatClearSessionCookie(isHttpsRequest(req)),
     }).end();
   }
 
   private async handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = this.parseUrl(req);
-    if (!url) { res.writeHead(400).end(); return; }
-    const auth = this.options.auth;
+    try {
+      const url = this.parseUrl(req);
+      if (!url) { res.writeHead(400).end(); return; }
+      const auth = this.options.auth;
 
-    if (url.pathname === webAuthStatusPath) {
+      if (url.pathname === webAuthPaths.status) {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          res.writeHead(405, { Allow: "GET, HEAD" }).end();
+          return;
+        }
+        if (!isSameOriginRequest(req)) {
+          res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
+          return;
+        }
+        const authEnabled = auth?.isEnabled() ?? false;
+        const authenticated = authEnabled ? auth!.authenticateCookie(req.headers.cookie) !== null : true;
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        if (req.method === "HEAD") res.end();
+        else res.end(JSON.stringify({ authEnabled, authenticated }));
+        return;
+      }
+
+      if (url.pathname === webAuthPaths.login) {
+        if (req.method !== "POST") {
+          res.writeHead(405, { Allow: "POST" }).end();
+          return;
+        }
+        await this.handleAuthLogin(req, res);
+        return;
+      }
+
+      if (url.pathname === webAuthPaths.logout) {
+        if (req.method !== "POST") {
+          res.writeHead(405, { Allow: "POST" }).end();
+          return;
+        }
+        this.handleAuthLogout(req, res);
+        return;
+      }
+
+      if (url.pathname === webAuthPaths.page) {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          res.writeHead(405, { Allow: "GET, HEAD" }).end();
+          return;
+        }
+        if (!auth?.isEnabled() || auth.authenticateCookie(req.headers.cookie) !== null) {
+          res.writeHead(302, { Location: "/", "Cache-Control": "no-store" }).end();
+          return;
+        }
+        const acceptLanguage = Array.isArray(req.headers["accept-language"]) ? req.headers["accept-language"][0] : req.headers["accept-language"];
+        const { html, csp } = renderWebAccessLoginPage({ nonce: randomBytes(24).toString("base64"), acceptLanguage });
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": csp,
+          "X-Frame-Options": "DENY",
+          "X-Content-Type-Options": "nosniff",
+        });
+        if (req.method === "HEAD") res.end(); else res.end(html);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === webHostExportsPath) {
+        if (!isSameOriginRequest(req)) {
+          res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
+          return;
+        }
+        if (auth?.isEnabled()) {
+          const session = auth.authenticateCookie(req.headers.cookie);
+          if (!session) {
+            res.writeHead(401, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
+            return;
+          }
+          auth.touchSession(session.id);
+        }
+        await this.handleHostExports(req, res);
+        return;
+      }
       if (req.method !== "GET" && req.method !== "HEAD") {
         res.writeHead(405, { Allow: "GET, HEAD" }).end();
         return;
       }
-      const authEnabled = auth?.isEnabled() ?? false;
-      const authenticated = authEnabled ? auth!.authenticateCookie(req.headers.cookie) !== null : true;
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-      if (req.method === "HEAD") res.end();
-      else res.end(JSON.stringify({ authEnabled, authenticated }));
-      return;
-    }
-
-    if (url.pathname === webAuthLoginPath) {
-      if (req.method !== "POST") {
-        res.writeHead(405, { Allow: "POST" }).end();
-        return;
-      }
-      await this.handleAuthLogin(req, res);
-      return;
-    }
-
-    if (url.pathname === webAuthLogoutPath) {
-      if (req.method !== "POST") {
-        res.writeHead(405, { Allow: "POST" }).end();
-        return;
-      }
-      this.handleAuthLogout(req, res);
-      return;
-    }
-
-    if (url.pathname === webAuthPagePath) {
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        res.writeHead(405, { Allow: "GET, HEAD" }).end();
-        return;
-      }
-      if (!auth?.isEnabled() || auth.authenticateCookie(req.headers.cookie) !== null) {
-        res.writeHead(302, { Location: "/", "Cache-Control": "no-store" }).end();
-        return;
-      }
-      const acceptLanguage = Array.isArray(req.headers["accept-language"]) ? req.headers["accept-language"][0] : req.headers["accept-language"];
-      const { html, csp } = renderWebAccessLoginPage({ nonce: randomBytes(24).toString("base64"), acceptLanguage });
-      res.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-store",
-        "Content-Security-Policy": csp,
-      });
-      if (req.method === "HEAD") res.end(); else res.end(html);
-      return;
-    }
-
-    if (req.method === "POST" && url.pathname === webHostExportsPath) {
-      if (!isSameOriginRequest(req)) {
-        res.writeHead(403, { "Cache-Control": "no-store" }).end();
+      if (url.pathname.startsWith(webPluginPrefix) && !isSameOriginRequest(req)) {
+        res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
         return;
       }
       if (auth?.isEnabled()) {
         const session = auth.authenticateCookie(req.headers.cookie);
         if (!session) {
-          res.writeHead(401, { "Cache-Control": "no-store" }).end();
+          if (this.shouldRedirectToLogin(req, url)) {
+            res.writeHead(302, { Location: webAuthPaths.page, "Cache-Control": "no-store" }).end();
+          } else {
+            res.writeHead(401, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
+          }
           return;
         }
         auth.touchSession(session.id);
       }
-      await this.handleHostExports(req, res);
-      return;
-    }
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      res.writeHead(405, { Allow: "GET, HEAD" }).end();
-      return;
-    }
-    if (auth?.isEnabled()) {
-      const session = auth.authenticateCookie(req.headers.cookie);
-      if (!session) {
-        if (this.shouldRedirectToLogin(req, url)) {
-          res.writeHead(302, { Location: webAuthPagePath, "Cache-Control": "no-store" }).end();
-        } else {
-          res.writeHead(401, { "Cache-Control": "no-store" }).end();
-        }
-        return;
-      }
-      auth.touchSession(session.id);
-    }
-    try {
       if (url.pathname.startsWith(webPluginPrefix)) {
         await this.servePluginAsset(url, req.method === "HEAD", res);
         return;
@@ -513,8 +563,8 @@ export class WebAccessServer {
       await this.serveAppFile(url, req.method === "HEAD", res);
     } catch (error) {
       console.error("Web server request failed.", error);
-      if (!res.headersSent) res.writeHead(500).end("Internal Server Error");
-      else res.end();
+      if (!res.headersSent) res.writeHead(500, { "X-Content-Type-Options": "nosniff" }).end("Internal Server Error");
+      else if (!res.writableEnded) res.end();
     }
   }
 
@@ -540,7 +590,11 @@ export class WebAccessServer {
         return;
       }
       const body = hostModuleSource("__asterismRendererModules", specifier, names);
-      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+      res.writeHead(200, {
+        "Content-Type": "text/javascript; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
       if (headOnly) res.end(); else res.end(body);
       return;
     }
@@ -564,7 +618,13 @@ export class WebAccessServer {
     if (!pathWithin(this.options.rendererRoot, file)) { res.writeHead(404).end(); return; }
     if (file === resolve(this.options.rendererRoot, "index.html")) {
       const html = rendererDocument(await readFile(file, "utf8"), randomBytes(24).toString("base64"), "web", this.buildImportMap());
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+      });
       if (headOnly) res.end(); else res.end(html);
       return;
     }
@@ -575,13 +635,18 @@ export class WebAccessServer {
     const upstream = new URL(`${url.pathname}${url.search}`, this.options.developmentUrl);
     const response = await fetch(upstream, { method: headOnly ? "HEAD" : "GET" });
     const contentType = response.headers.get("content-type") ?? "";
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { "X-Content-Type-Options": "nosniff" };
     if (contentType) headers["Content-Type"] = contentType;
     const cacheControl = response.headers.get("cache-control");
     if (cacheControl) headers["Cache-Control"] = cacheControl;
-    if (!headOnly && contentType.includes("text/html")) {
-      const html = webDevDocument(await response.text(), this.buildImportMap());
+    const isHtml = contentType.includes("text/html");
+    if (isHtml) {
       headers["Cache-Control"] = "no-store";
+      headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+      headers["X-Frame-Options"] = "DENY";
+    }
+    if (!headOnly && isHtml) {
+      const html = webDevDocument(await response.text(), this.buildImportMap());
       res.writeHead(response.status, headers).end(html);
       return;
     }
@@ -594,7 +659,14 @@ export class WebAccessServer {
   private async streamStaticFile(file: string, headOnly: boolean, res: ServerResponse): Promise<void> {
     const info = await stat(file).catch(() => null);
     if (!info || !info.isFile()) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { "Content-Type": mimeType(file), "Content-Length": String(info.size) });
+    const contentType = mimeType(file);
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Length": String(info.size),
+      "X-Content-Type-Options": "nosniff",
+    };
+    if (contentType.startsWith("text/html")) headers["X-Frame-Options"] = "DENY";
+    res.writeHead(200, headers);
     if (headOnly) { res.end(); return; }
     await new Promise<void>((resolveStream, rejectStream) => {
       const stream = createReadStream(file);

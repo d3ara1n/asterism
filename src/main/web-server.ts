@@ -38,7 +38,9 @@ interface WebServerStoreData {
 /** Persists Web Server preferences and manages the optional Main-process HTTP/WS server lifecycle. */
 export class ApplicationWebServer {
   private readonly store = new Store<WebServerStoreData>({
-    cwd: app.getPath("userData"), name: applicationStorage.webServerStore,
+    cwd: app.getPath("userData"),
+    name: applicationStorage.webServerStore,
+    configFileMode: 0o600,
     defaults: { version: preferenceVersion, preference: defaultWebServerPreference, auth: emptyStoredWebServerAuth },
   });
   private readonly auth: WebAccessAuthManager;
@@ -158,13 +160,13 @@ export class ApplicationWebServer {
     return this.get();
   }
 
-  setPassword(raw: unknown): WebServerState {
+  async setPassword(raw: unknown): Promise<WebServerState> {
     const { password, revokeSessions } = webServerSetPasswordInputSchema.parse(raw);
-    this.auth.setPassword(password, { revokeSessions });
+    await this.auth.setPassword(password, { revokeSessions });
     if (revokeSessions) {
       this.server.disconnectClients(webAuthRevokedCloseCode, "Access password changed.");
     } else {
-      this.server.disconnectUnauthenticated(webAuthRevokedCloseCode, "Authentication is now required.");
+      this.server.disconnectInvalidSessions(this.auth.sessionIds(), webAuthRevokedCloseCode, "Authentication is now required.");
     }
     return this.get();
   }
@@ -228,7 +230,7 @@ export class ApplicationWebServer {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
       return this.disconnectClients();
     });
-    ipcMain.handle(webServerSetPasswordChannel, (event, raw: unknown) => {
+    ipcMain.handle(webServerSetPasswordChannel, async (event, raw: unknown) => {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
       return this.setPassword(raw);
     });

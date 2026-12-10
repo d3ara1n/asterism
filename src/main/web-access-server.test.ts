@@ -4,11 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath } from "./web-access-server.ts";
-import {
-  LoginRateLimiter, webAuthCookieName, webAuthLoginPath, webAuthLogoutPath, webAuthPagePath,
-  webAuthStatusPath, WebAccessAuthManager,
-} from "./web-access-auth.ts";
-import { webAuthRevokedCloseCode } from "../shared/web-server.ts";
+import { LoginRateLimiter, webAuthCookieName, WebAccessAuthManager } from "./web-access-auth.ts";
+import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "../shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame.ts";
 import { rendererNoncePlaceholder } from "../shared/renderer-document.ts";
 
@@ -51,6 +48,9 @@ describe("WebAccessServer", () => {
 
     const htmlResponse = await fetch(`${baseUrl}/`);
     expect(htmlResponse.status).toBe(200);
+    expect(htmlResponse.headers.get("x-frame-options")).toBe("DENY");
+    expect(htmlResponse.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(htmlResponse.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     const html = await htmlResponse.text();
     expect(html).not.toContain(rendererNoncePlaceholder);
     expect(html).not.toContain("asterism-plugin:");
@@ -81,7 +81,18 @@ describe("WebAccessServer", () => {
 
     const pluginResponse = await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`);
     expect(pluginResponse.status).toBe(200);
+    expect(pluginResponse.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await pluginResponse.text()).toContain("export default");
+
+    const crossSitePlugin = await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`, {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossSitePlugin.status).toBe(403);
+
+    const crossSiteStatus = await fetch(`${baseUrl}${webAuthPaths.status}`, {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossSiteStatus.status).toBe(403);
 
     const traversal = await fetch(`${baseUrl}${webPluginPrefix}demo/%2e%2e/renderer/index.html`);
     expect(traversal.status).toBe(404);
@@ -180,7 +191,7 @@ describe("WebAccessServer", () => {
     const auth = new WebAccessAuthManager({
       rateLimiter: new LoginRateLimiter({ windowMs: 60_000, maxPerClient: 2, maxGlobal: 10 }),
     });
-    auth.setPassword("work-from-home-secret");
+    await auth.setPassword("work-from-home-secret");
 
     const server = new WebAccessServer({
       rendererRoot,
@@ -199,11 +210,16 @@ describe("WebAccessServer", () => {
     // Unauthenticated navigation redirects to login; assets, plugin routes, and WS are rejected with 401.
     const rootRedirect = await fetch(`${baseUrl}/`, { redirect: "manual" });
     expect(rootRedirect.status).toBe(302);
-    expect(rootRedirect.headers.get("location")).toBe(webAuthPagePath);
+    expect(rootRedirect.headers.get("location")).toBe(webAuthPaths.page);
 
-    const loginPage = await fetch(`${baseUrl}${webAuthPagePath}`, { headers: { "Accept-Language": "zh-CN,zh;q=0.9" } });
+    const loginPage = await fetch(`${baseUrl}${webAuthPaths.page}`, { headers: { "Accept-Language": "zh-CN,zh;q=0.9" } });
     expect(loginPage.status).toBe(200);
-    expect(await loginPage.text()).toContain("访问密码");
+    expect(loginPage.headers.get("x-frame-options")).toBe("DENY");
+    expect(loginPage.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(loginPage.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const loginHtml = await loginPage.text();
+    expect(loginHtml).toContain("访问密码");
+    expect(loginHtml).toContain(`maxlength="${webServerPasswordMaxLength}"`);
 
     expect((await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`)).status).toBe(401);
     expect((await fetch(`${baseUrl}${webHostExportsPath}`, {
@@ -212,7 +228,9 @@ describe("WebAccessServer", () => {
       body: JSON.stringify({ react: ["useState"] }),
     })).status).toBe(401);
 
-    const unauthStatus = await (await fetch(`${baseUrl}${webAuthStatusPath}`)).json() as { authEnabled: boolean; authenticated: boolean };
+    const unauthStatusRes = await fetch(`${baseUrl}${webAuthPaths.status}`);
+    expect(unauthStatusRes.headers.get("x-content-type-options")).toBe("nosniff");
+    const unauthStatus = await unauthStatusRes.json() as { authEnabled: boolean; authenticated: boolean };
     expect(unauthStatus).toEqual({ authEnabled: true, authenticated: false });
 
     const unauthWsStatus = await new Promise<number>(resolve => {
@@ -221,15 +239,16 @@ describe("WebAccessServer", () => {
     });
     expect(unauthWsStatus).toBe(401);
 
-    // Failed logins return 401 then 429 once rate limit is hit.
-    const firstFail = await fetch(`${baseUrl}${webAuthLoginPath}`, {
+    // Over-length passwords return 401 invalid_password (not 400) and count toward rate limiting.
+    const overLengthFail = await fetch(`${baseUrl}${webAuthPaths.login}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl! },
-      body: JSON.stringify({ password: "wrong-password-1" }),
+      body: JSON.stringify({ password: "x".repeat(webServerPasswordMaxLength + 1) }),
     });
-    expect(firstFail.status).toBe(401);
+    expect(overLengthFail.status).toBe(401);
+    expect(await overLengthFail.json()).toEqual({ error: "invalid_password" });
 
-    const secondFail = await fetch(`${baseUrl}${webAuthLoginPath}`, {
+    const secondFail = await fetch(`${baseUrl}${webAuthPaths.login}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl! },
       body: JSON.stringify({ password: "wrong-password-2" }),
@@ -237,10 +256,9 @@ describe("WebAccessServer", () => {
     expect(secondFail.status).toBe(429);
     expect(Number(secondFail.headers.get("retry-after"))).toBeGreaterThan(0);
 
-    // Clear rate limit and sign in with valid password.
+    // Clear rate limit (normalized IPv4 key works even for ::ffff:127.0.0.1) and sign in with valid password.
     auth.clearLoginFailures("127.0.0.1");
-    auth.clearLoginFailures("::ffff:127.0.0.1");
-    const loginRes = await fetch(`${baseUrl}${webAuthLoginPath}`, {
+    const loginRes = await fetch(`${baseUrl}${webAuthPaths.login}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl!, "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36" },
       body: JSON.stringify({ password: "work-from-home-secret" }),
@@ -256,7 +274,7 @@ describe("WebAccessServer", () => {
     // Authenticated requests and WebSocket succeed and attribute connection to the session.
     expect((await fetch(`${baseUrl}/`, { headers: { Cookie: cookieHeader } })).status).toBe(200);
     expect((await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`, { headers: { Cookie: cookieHeader } })).status).toBe(200);
-    const authStatus = await (await fetch(`${baseUrl}${webAuthStatusPath}`, { headers: { Cookie: cookieHeader } })).json();
+    const authStatus = await (await fetch(`${baseUrl}${webAuthPaths.status}`, { headers: { Cookie: cookieHeader } })).json();
     expect(authStatus).toEqual({ authEnabled: true, authenticated: true });
 
     const ws = new WebSocket(wsUrl, { headers: { Origin: baseUrl!, Cookie: cookieHeader } });
@@ -275,7 +293,7 @@ describe("WebAccessServer", () => {
     expect((await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`, { headers: { Cookie: cookieHeader } })).status).toBe(401);
 
     // Sign in again over a proxied HTTPS request (sets Secure cookie) and verify logout revokes & disconnects.
-    const httpsLogin = await fetch(`${baseUrl}${webAuthLoginPath}`, {
+    const httpsLogin = await fetch(`${baseUrl}${webAuthPaths.login}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl!, "X-Forwarded-Proto": "https" },
       body: JSON.stringify({ password: "work-from-home-secret" }),
@@ -290,7 +308,7 @@ describe("WebAccessServer", () => {
       ws2.once("error", reject);
     });
     const ws2Close = new Promise<number>(resolve => ws2.once("close", code => resolve(code)));
-    const logoutRes = await fetch(`${baseUrl}${webAuthLogoutPath}`, {
+    const logoutRes = await fetch(`${baseUrl}${webAuthPaths.logout}`, {
       method: "POST",
       headers: { Origin: baseUrl!, Cookie: cookieHeader2 },
     });
@@ -298,5 +316,127 @@ describe("WebAccessServer", () => {
     expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(await ws2Close).toBe(webAuthRevokedCloseCode);
     expect(auth.state().sessions).toHaveLength(0);
+  });
+
+  it("serializes concurrent login attempts so parallel requests cannot bypass rate limiting", async () => {
+    const { rendererRoot } = createFixtures();
+    const auth = new WebAccessAuthManager({
+      rateLimiter: new LoginRateLimiter({ windowMs: 60_000, maxPerClient: 2, maxGlobal: 10 }),
+    });
+    await auth.setPassword("serialized-secret");
+
+    const server = new WebAccessServer({
+      rendererRoot,
+      pluginRoot: () => null,
+      heartbeatMs: 0,
+      auth,
+      connectClient: () => null,
+    });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, index) => fetch(`${baseUrl}${webAuthPaths.login}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: baseUrl! },
+        body: JSON.stringify({ password: `wrong-attempt-${index}` }),
+      })),
+    );
+    const statuses = responses.map(res => res.status).sort((a, b) => a - b);
+    expect(statuses).toEqual([401, 429, 429, 429, 429]);
+  });
+
+  it("touches active WS sessions on traffic, disconnects evicted sessions, and drops ghost sessions on password reset", async () => {
+    const { rendererRoot } = createFixtures();
+    let now = Date.parse("2026-12-10T08:00:00.000Z");
+    const auth = new WebAccessAuthManager({ now: () => now, maxSessions: 1 });
+    await auth.setPassword("session-secret-1");
+
+    let onFrameReceived: (() => void) | undefined;
+    const frameReceived = new Promise<void>(resolve => { onFrameReceived = resolve; });
+    const server = new WebAccessServer({
+      rendererRoot,
+      pluginRoot: () => null,
+      heartbeatMs: 0,
+      auth,
+      connectClient: () => ({
+        port: { post() { onFrameReceived?.(); }, onMessage() {}, close() {} },
+        close() {},
+      }),
+    });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+    const wsUrl = `${baseUrl!.replace("http://", "ws://")}${webSocketPath}`;
+
+    const login1 = await fetch(`${baseUrl}${webAuthPaths.login}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl! },
+      body: JSON.stringify({ password: "session-secret-1" }),
+    });
+    const cookie1 = (login1.headers.get("set-cookie") ?? "").split(";")[0]!;
+    const initialLastSeen = auth.state().sessions[0]!.lastSeenAt;
+
+    const ws1 = new WebSocket(wsUrl, { headers: { Origin: baseUrl!, Cookie: cookie1 } });
+    await new Promise<void>((resolve, reject) => {
+      ws1.once("open", () => resolve());
+      ws1.once("error", reject);
+    });
+
+    // Advancing clock beyond touch interval and sending a WS frame refreshes lastSeenAt.
+    now += 65_000;
+    ws1.send(encodeWireFrame({ kind: "ping" }));
+    await frameReceived;
+    expect(auth.state().sessions[0]!.lastSeenAt).not.toBe(initialLastSeen);
+
+    // Signing in a second session exceeds maxSessions=1, evicting session 1 and closing WS1 with 4401.
+    const ws1Close = new Promise<number>(resolve => ws1.once("close", code => resolve(code)));
+    now += 1000;
+    const login2 = await fetch(`${baseUrl}${webAuthPaths.login}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl! },
+      body: JSON.stringify({ password: "session-secret-1" }),
+    });
+    expect(login2.status).toBe(200);
+    expect(await ws1Close).toBe(webAuthRevokedCloseCode);
+    const cookie2 = (login2.headers.get("set-cookie") ?? "").split(";")[0]!;
+
+    // Connect WS2 with session 2, then clearPassword -> setPassword({ revokeSessions: false }) -> disconnectInvalidSessions.
+    const ws2 = new WebSocket(wsUrl, { headers: { Origin: baseUrl!, Cookie: cookie2 } });
+    await new Promise<void>((resolve, reject) => {
+      ws2.once("open", () => resolve());
+      ws2.once("error", reject);
+    });
+    const ws2Close = new Promise<number>(resolve => ws2.once("close", code => resolve(code)));
+    auth.clearPassword();
+    await auth.setPassword("session-secret-2", { revokeSessions: false });
+    server.disconnectInvalidSessions(auth.sessionIds());
+    expect(await ws2Close).toBe(webAuthRevokedCloseCode);
+  });
+
+  it("returns 500 instead of hanging when auth persistence throws during HTTP handling", async () => {
+    const { rendererRoot } = createFixtures();
+    let failPersist = false;
+    const flakyAuth = new WebAccessAuthManager({
+      persist: () => { if (failPersist) throw new Error("Disk full"); },
+    });
+    await flakyAuth.setPassword("persist-test-secret");
+    failPersist = true;
+
+    const server = new WebAccessServer({
+      rendererRoot,
+      pluginRoot: () => null,
+      heartbeatMs: 0,
+      auth: flakyAuth,
+      connectClient: () => null,
+    });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+
+    const res = await fetch(`${baseUrl}${webAuthPaths.login}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl! },
+      body: JSON.stringify({ password: "persist-test-secret" }),
+    });
+    expect(res.status).toBe(500);
   });
 });

@@ -25,9 +25,18 @@ import { useWebAccess } from "./state";
 const accessKeyAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
 
 function generateAccessKey(): string {
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  const chars = Array.from(bytes, value => accessKeyAlphabet[value % accessKeyAlphabet.length]!);
+  const limit = Math.floor(256 / accessKeyAlphabet.length) * accessKeyAlphabet.length;
+  const chars: string[] = [];
+  const batch = new Uint8Array(32);
+  while (chars.length < 20) {
+    crypto.getRandomValues(batch);
+    for (const value of batch) {
+      if (value < limit) {
+        chars.push(accessKeyAlphabet[value % accessKeyAlphabet.length]!);
+        if (chars.length === 20) break;
+      }
+    }
+  }
   return `${chars.slice(0, 5).join("")}-${chars.slice(5, 10).join("")}-${chars.slice(10, 15).join("")}-${chars.slice(15, 20).join("")}`;
 }
 
