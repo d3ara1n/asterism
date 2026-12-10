@@ -1,5 +1,5 @@
 import { RendererNavigationProvider } from "@asterism-app/sdk/renderer";
-import { PanelLeftClose } from "lucide-react";
+import { SquareArrowLeftEnter, X } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
 
 import { objectIslandId, type WorkbenchObject } from "../../../shared/workbench";
@@ -60,7 +60,7 @@ function IslandObject({ object }: { object: WorkbenchObject }) {
     controls={<>
       {menuTrigger}
       <IconButton label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)} onClick={() => { void island.close(); }}>
-        <PanelLeftClose />
+        {islands.canvasVisible ? <SquareArrowLeftEnter /> : <X />}
       </IconButton>
     </>}>
     {content.body}

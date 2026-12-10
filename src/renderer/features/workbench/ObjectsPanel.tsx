@@ -3,7 +3,7 @@ import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Eye, EyeClosed, PanelLeftClose, PanelRightOpen } from "lucide-react";
+import { Eye, EyeClosed, SquareArrowLeftEnter, SquareArrowRightExit, X } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
@@ -71,7 +71,7 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
             ? <IconButton size="icon-xs" disabled={!ready}
                 label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)}
                 onClick={() => { islands.closeObject(object.id); }}>
-                <PanelLeftClose />
+                {islands.canvasVisible ? <SquareArrowLeftEnter /> : <X />}
               </IconButton>
             : <IconButton size="icon-xs" disabled={!ready}
                 label={i18n.text(objectsMessages.openInIsland)}
@@ -85,7 +85,7 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
                   const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
                   islands.openObject(object.id, null, { focus });
                 }}>
-                <PanelRightOpen />
+                <SquareArrowRightExit />
               </IconButton>}
           {islands.canvasVisible && <IconButton size="icon-xs" disabled={!ready}
             label={i18n.formatMessage(isHidden ? objectsMessages.showCard : objectsMessages.hideCard, { title: object.title })}

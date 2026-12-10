@@ -1,6 +1,6 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Handle, NodeResizeControl, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { Grip, PanelLeftClose, PanelRightOpen } from "lucide-react";
+import { Grip, SquareArrowLeftEnter, SquareArrowRightExit } from "lucide-react";
 import { memo, useCallback, useEffect } from "react";
 
 import { maximumCardDimension, objectIslandId, type WorkbenchObject } from "../../../shared/workbench";
@@ -97,12 +97,12 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected }
           const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
           islands.openObject(object.id, event.currentTarget, { focus });
         }}>
-        <PanelRightOpen />
+        <SquareArrowRightExit />
       </IconButton>}>
       {opened
         ? <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="type-caption">{i18n.text(objectsMessages.openedInIsland)}</p>
-          <Button variant="outline" size="sm" onClick={() => islands.closeObject(object.id)}><PanelLeftClose />{i18n.text(objectsMessages.returnToCard)}</Button>
+          <Button variant="outline" size="sm" onClick={() => islands.closeObject(object.id)}><SquareArrowLeftEnter />{i18n.text(objectsMessages.returnToCard)}</Button>
         </div>
         : content.body}
     </ObjectCard>}</ObjectActions>
