@@ -43,10 +43,34 @@ export interface WebSurfaceStreamingOptions {
   readonly frameRate?: number;
 }
 
+export type WebSurfaceWaitUntil = "domcontentloaded" | "load";
+
+export interface WebSurfaceNavigateOptions {
+  readonly waitUntil?: WebSurfaceWaitUntil;
+  readonly timeoutMs?: number;
+}
+
+export interface WebSurfaceReloadOptions extends WebSurfaceNavigateOptions {
+  readonly ignoreCache?: boolean;
+}
+
+export interface WebSurfaceScreenshotClip {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scale?: number;
+}
+
+export interface WebSurfaceScreenshotOptions {
+  readonly fullPage?: boolean;
+  readonly clip?: WebSurfaceScreenshotClip;
+}
+
 export type WebSurfaceEvent =
   | { readonly kind: "cursor"; readonly cursor: string }
   | { readonly kind: "cdp"; readonly method: string; readonly params: Json }
-  | { readonly kind: "navigated"; readonly url: string; readonly canGoBack: boolean; readonly canGoForward: boolean }
+  | { readonly kind: "navigated"; readonly url: string; readonly canGoBack: boolean; readonly canGoForward: boolean; readonly status?: number | null }
   | { readonly kind: "title"; readonly title: string }
   | { readonly kind: "loading"; readonly loading: boolean }
   | { readonly kind: "popup"; readonly url: string }
@@ -70,10 +94,10 @@ export interface WebSurfaceCreateOptions {
 export interface WebSurface {
   /** Host-issued LiveSurface identifier for desktop renderer zero-copy frame subscriptions. */
   readonly id: string;
-  navigate(url: string): Promise<void>;
-  goBack(): Promise<void>;
-  goForward(): Promise<void>;
-  reload(): Promise<void>;
+  navigate(url: string, options?: WebSurfaceNavigateOptions): Promise<void>;
+  goBack(options?: WebSurfaceNavigateOptions): Promise<void>;
+  goForward(options?: WebSurfaceNavigateOptions): Promise<void>;
+  reload(options?: WebSurfaceReloadOptions): Promise<void>;
   stop(): Promise<void>;
   setViewport(viewport: WebSurfaceViewport): Promise<void>;
   setStreaming(active: boolean, options?: WebSurfaceStreamingOptions): Promise<void>;
@@ -82,7 +106,7 @@ export interface WebSurface {
   edit(command: WebSurfaceEditCommand): Promise<string | void>;
   /** Execute a raw Chrome DevTools Protocol command against this surface's debugger session. */
   cdp<T extends Json = Json>(method: string, params?: Record<string, Json>): Promise<T>;
-  screenshot(options?: { readonly fullPage?: boolean }): Promise<Uint8Array>;
+  screenshot(options?: WebSurfaceScreenshotOptions): Promise<Uint8Array>;
   onEvent(listener: (event: WebSurfaceEvent) => void): () => void;
   close(): Promise<void>;
 }
@@ -96,4 +120,5 @@ export interface WebSurfaceServices {
   readonly available: boolean;
   create(options?: WebSurfaceCreateOptions): Promise<WebSurface>;
   clearPartition(partition?: string): Promise<void>;
+  partitionSize(partition?: string): Promise<number>;
 }

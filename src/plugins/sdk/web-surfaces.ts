@@ -44,5 +44,9 @@ export function bindWebSurfaces(
       checkAvailable();
       await client.clearPartition(pluginId, partition);
     },
+    async partitionSize(partition) {
+      checkAvailable();
+      return client.partitionSize(pluginId, partition);
+    },
   };
 }

@@ -43,10 +43,27 @@ export interface WebSurfaceCreateOptionsWire {
   readonly viewport?: WebSurfaceViewportWire;
 }
 
+export interface WebSurfaceNavigateOptionsWire {
+  readonly waitUntil?: "domcontentloaded" | "load";
+  readonly timeoutMs?: number;
+}
+
+export interface WebSurfaceReloadOptionsWire extends WebSurfaceNavigateOptionsWire {
+  readonly ignoreCache?: boolean;
+}
+
+export interface WebSurfaceScreenshotClipWire {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scale?: number;
+}
+
 export type WebSurfaceEventWire =
   | { readonly kind: "cursor"; readonly cursor: string }
   | { readonly kind: "cdp"; readonly method: string; readonly params: Json }
-  | { readonly kind: "navigated"; readonly url: string; readonly canGoBack: boolean; readonly canGoForward: boolean }
+  | { readonly kind: "navigated"; readonly url: string; readonly canGoBack: boolean; readonly canGoForward: boolean; readonly status?: number | null }
   | { readonly kind: "title"; readonly title: string }
   | { readonly kind: "loading"; readonly loading: boolean }
   | { readonly kind: "popup"; readonly url: string }
@@ -139,16 +156,17 @@ export function webSurfacePartitionName(pluginId: string, partition?: string): s
 export type WebSurfaceAction =
   | { readonly type: "create"; readonly partition: string; readonly options?: WebSurfaceCreateOptionsWire }
   | { readonly type: "close"; readonly surfaceId: string }
-  | { readonly type: "navigate"; readonly surfaceId: string; readonly url: string }
-  | { readonly type: "nav"; readonly surfaceId: string; readonly action: "back" | "forward" | "reload" | "stop" }
+  | { readonly type: "navigate"; readonly surfaceId: string; readonly url: string; readonly options?: WebSurfaceNavigateOptionsWire }
+  | { readonly type: "nav"; readonly surfaceId: string; readonly action: "back" | "forward" | "reload" | "stop"; readonly options?: WebSurfaceReloadOptionsWire }
   | { readonly type: "viewport"; readonly surfaceId: string; readonly viewport: WebSurfaceViewportWire }
   | { readonly type: "streaming"; readonly surfaceId: string; readonly active: boolean; readonly options?: WebSurfaceStreamingOptionsWire }
   | { readonly type: "mouse"; readonly surfaceId: string; readonly input: WebSurfaceMouseInputWire }
   | { readonly type: "key"; readonly surfaceId: string; readonly input: WebSurfaceKeyInputWire }
   | { readonly type: "edit"; readonly surfaceId: string; readonly command: WebSurfaceEditCommandWire }
   | { readonly type: "cdp"; readonly surfaceId: string; readonly method: string; readonly params?: Record<string, Json> }
-  | { readonly type: "screenshot"; readonly surfaceId: string; readonly fullPage?: boolean }
-  | { readonly type: "clear-partition"; readonly partition: string };
+  | { readonly type: "screenshot"; readonly surfaceId: string; readonly fullPage?: boolean; readonly clip?: WebSurfaceScreenshotClipWire }
+  | { readonly type: "clear-partition"; readonly partition: string }
+  | { readonly type: "partition-size"; readonly partition: string };
 
 export interface WebSurfaceRequestMessage {
   readonly kind: "web-surface.request";

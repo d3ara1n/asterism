@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { BrowserWindow, session, sharedTexture, type ProxyConfig, type WebFrameMain } from "electron";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { BrowserWindow, screen, session, sharedTexture, type ProxyConfig, type WebFrameMain } from "electron";
 import type { Json } from "@asterism-app/sdk/contracts";
 import type {
   WebSurfaceEditCommand,
   WebSurfaceEvent,
   WebSurfaceKeyInput,
   WebSurfaceMouseInput,
+  WebSurfaceNavigateOptions,
+  WebSurfaceReloadOptions,
+  WebSurfaceScreenshotOptions,
   WebSurfaceStreamingOptions,
   WebSurfaceViewport,
 } from "@asterism-app/sdk/runtime";
@@ -86,6 +91,9 @@ export class WebSurfaceHost {
       await this.clearPartition(action.partition);
       return null;
     }
+    if (action.type === "partition-size") {
+      return this.partitionSize(action.partition);
+    }
     const surface = this.surfaces.get(action.surfaceId);
     if (!surface || surface.closed || surface.window.isDestroyed()) {
       throw new Error(`Web surface "${action.surfaceId}" is not available.`);
@@ -96,10 +104,10 @@ export class WebSurfaceHost {
         this.destroySurface(surface, true);
         return null;
       case "navigate":
-        await this.navigate(surface, action.url);
+        await this.navigate(surface, action.url, action.options);
         return null;
       case "nav":
-        await this.nav(surface, action.action);
+        await this.nav(surface, action.action, action.options);
         return null;
       case "viewport":
         await this.setViewport(surface, action.viewport);
@@ -118,7 +126,7 @@ export class WebSurfaceHost {
       case "cdp":
         return this.sendCdp(surface, action.method, action.params);
       case "screenshot":
-        return this.captureScreenshot(surface, !!action.fullPage);
+        return this.captureScreenshot(surface, { fullPage: action.fullPage, clip: action.clip });
     }
   }
 
@@ -143,11 +151,14 @@ export class WebSurfaceHost {
     const id = randomUUID();
     const width = clampInt(options?.viewport?.width ?? DEFAULT_WIDTH, 200, 3840);
     const height = clampInt(options?.viewport?.height ?? DEFAULT_HEIGHT, 160, 2160);
-    const dpr = clampDpr(options?.viewport?.dpr ?? 1);
+    const defaultDpr = screen.getPrimaryDisplay()?.scaleFactor || 1;
+    const dpr = clampDpr(options?.viewport?.dpr ?? defaultDpr);
 
     const win = new BrowserWindow({
       width,
       height,
+      useContentSize: true,
+      frame: false,
       show: false,
       fullscreenable: false,
       minimizable: false,
@@ -156,7 +167,7 @@ export class WebSurfaceHost {
       enableLargerThanScreen: true,
       webPreferences: {
         partition,
-        offscreen: { useSharedTexture: true },
+        offscreen: { useSharedTexture: true, deviceScaleFactor: dpr },
         backgroundThrottling: false,
         sandbox: true,
         contextIsolation: true,
@@ -200,7 +211,7 @@ export class WebSurfaceHost {
     wc.on("paint", event => {
       const tex = event.texture;
       if (!tex) return;
-      if (surface.closed || !surface.streamingDesktop || surface.sendingTexture) {
+      if (surface.closed || !surface.streamingDesktop || surface.sendingTexture || tex.textureInfo.widgetType === "popup") {
         try { tex.release(); } catch { /* already released */ }
         return;
       }
@@ -209,6 +220,13 @@ export class WebSurfaceHost {
         try { tex.release(); } catch { /* already released */ }
         return;
       }
+      const visible = tex.textureInfo.visibleRect;
+      const frameWidth = visible && visible.width > 0
+        ? Math.max(1, Math.round(visible.width / surface.dpr))
+        : surface.width;
+      const frameHeight = visible && visible.height > 0
+        ? Math.max(1, Math.round(visible.height / surface.dpr))
+        : surface.height;
       surface.sendingTexture = true;
       let imported: Electron.SharedTextureImported;
       try {
@@ -227,8 +245,8 @@ export class WebSurfaceHost {
       void sharedTexture.sendSharedTexture(
         { frame: targetFrame, importedSharedTexture: imported },
         surface.id,
-        surface.width,
-        surface.height,
+        frameWidth,
+        frameHeight,
       ).catch(error => {
         if (!surface.closed && !targetFrame.isDestroyed()) {
           console.error("Failed to send shared texture to renderer.", error);
@@ -245,7 +263,10 @@ export class WebSurfaceHost {
       }
     });
 
-    wc.on("did-navigate", (_event, url) => this.publishNavigation(surface, url));
+    wc.on("did-navigate", (_event, url, httpResponseCode) => {
+      const status = typeof httpResponseCode === "number" && httpResponseCode > 0 ? httpResponseCode : null;
+      this.publishNavigation(surface, url, status);
+    });
     wc.on("did-navigate-in-page", (_event, url) => this.publishNavigation(surface, url));
     wc.on("page-title-updated", (_event, title) => {
       if (!surface.closed) this.publish(surface.id, { kind: "title", title });
@@ -255,7 +276,6 @@ export class WebSurfaceHost {
     });
     wc.on("dom-ready", () => {
       if (!surface.closed) {
-        this.publish(surface.id, { kind: "loading", loading: false });
         this.publishNavigation(surface, wc.getURL());
         if (surface.streamingDesktop) wc.invalidate();
       }
@@ -333,7 +353,7 @@ export class WebSurfaceHost {
     }
   }
 
-  private publishNavigation(surface: ManagedSurface, url: string): void {
+  private publishNavigation(surface: ManagedSurface, url: string, status?: number | null): void {
     if (surface.closed || surface.window.isDestroyed()) return;
     const history = surface.window.webContents.navigationHistory;
     this.publish(surface.id, {
@@ -341,6 +361,7 @@ export class WebSurfaceHost {
       url,
       canGoBack: history.canGoBack(),
       canGoForward: history.canGoForward(),
+      ...(status !== undefined ? { status } : {}),
     });
   }
 
@@ -352,35 +373,51 @@ export class WebSurfaceHost {
     }
   }
 
-  private async navigate(surface: ManagedSurface, url: string): Promise<void> {
+  private async awaitNavigation(
+    surface: ManagedSurface,
+    options: WebSurfaceNavigateOptions | undefined,
+    allowInPage: boolean,
+    trigger: () => Promise<void> | void,
+  ): Promise<void> {
     const wc = surface.window.webContents;
+    const waitUntil = options?.waitUntil ?? "domcontentloaded";
+    const timeoutMs = clampInt(options?.timeoutMs ?? NAVIGATE_TIMEOUT_MS, 500, 120_000);
+
     await new Promise<void>((resolve, reject) => {
       let settled = false;
       const done = (error?: Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        wc.off("dom-ready", onReady);
-        wc.off("did-finish-load", onReady);
+        wc.off("dom-ready", onDomReady);
+        wc.off("did-finish-load", onLoad);
+        wc.off("did-navigate-in-page", onInPage);
         wc.off("did-fail-load", onFail);
         wc.off("destroyed", onDestroyed);
         if (error) reject(error);
         else resolve();
       };
-      const onReady = () => done();
+      const onDomReady = () => {
+        if (waitUntil === "domcontentloaded") done();
+      };
+      const onLoad = () => done();
+      const onInPage = () => {
+        if (allowInPage) done();
+      };
       const onFail = (_e: Electron.Event, errorCode: number, errorDescription: string, _url: string, isMainFrame: boolean) => {
         if (!isMainFrame || errorCode === -3) return;
         done(new Error(errorDescription || `Navigation failed (${errorCode}).`));
       };
       const onDestroyed = () => done(new Error("Web surface closed during navigation."));
-      const timer = setTimeout(() => done(new Error(`Navigation timed out after ${NAVIGATE_TIMEOUT_MS / 1000}s.`)), NAVIGATE_TIMEOUT_MS);
+      const timer = setTimeout(() => done(new Error(`Navigation timed out after ${Math.round(timeoutMs / 1000)}s.`)), timeoutMs);
 
-      wc.on("dom-ready", onReady);
-      wc.on("did-finish-load", onReady);
+      wc.on("dom-ready", onDomReady);
+      wc.on("did-finish-load", onLoad);
+      wc.on("did-navigate-in-page", onInPage);
       wc.on("did-fail-load", onFail);
       wc.on("destroyed", onDestroyed);
 
-      void surface.window.loadURL(url).catch(err => {
+      Promise.resolve().then(trigger).catch(err => {
         const code = (err as { code?: string } | null)?.code;
         if (code === "ERR_ABORTED") return;
         done(err instanceof Error ? err : new Error(String(err)));
@@ -392,21 +429,38 @@ export class WebSurfaceHost {
     if (surface.streamingDesktop) wc.invalidate();
   }
 
-  private async nav(surface: ManagedSurface, action: "back" | "forward" | "reload" | "stop"): Promise<void> {
+  private async navigate(surface: ManagedSurface, url: string, options?: WebSurfaceNavigateOptions): Promise<void> {
+    await this.awaitNavigation(surface, options, false, () => surface.window.loadURL(url));
+  }
+
+  private async nav(
+    surface: ManagedSurface,
+    action: "back" | "forward" | "reload" | "stop",
+    options?: WebSurfaceReloadOptions,
+  ): Promise<void> {
     const wc = surface.window.webContents;
     if (action === "stop") {
       wc.stop();
       return;
     }
     if (action === "back") {
-      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      if (!wc.navigationHistory.canGoBack()) return;
+      await this.awaitNavigation(surface, { timeoutMs: 15_000, ...options }, true, () => {
+        wc.navigationHistory.goBack();
+      });
       return;
     }
     if (action === "forward") {
-      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+      if (!wc.navigationHistory.canGoForward()) return;
+      await this.awaitNavigation(surface, { timeoutMs: 15_000, ...options }, true, () => {
+        wc.navigationHistory.goForward();
+      });
       return;
     }
-    wc.reload();
+    await this.awaitNavigation(surface, options, false, () => {
+      if (options?.ignoreCache) wc.reloadIgnoringCache();
+      else wc.reload();
+    });
   }
 
   private async setViewport(surface: ManagedSurface, viewport: WebSurfaceViewport): Promise<void> {
@@ -571,11 +625,24 @@ export class WebSurfaceHost {
     return (result ?? null) as Json;
   }
 
-  private async captureScreenshot(surface: ManagedSurface, fullPage: boolean): Promise<Uint8Array> {
+  private async captureScreenshot(surface: ManagedSurface, options?: WebSurfaceScreenshotOptions): Promise<Uint8Array> {
     this.ensureDebuggerAttached(surface);
+    const clip = options?.clip;
     const result = await surface.window.webContents.debugger.sendCommand("Page.captureScreenshot", {
       format: "png",
-      ...(fullPage ? { captureBeyondViewport: true } : {}),
+      ...(clip
+        ? {
+            clip: {
+              x: Math.max(0, clip.x),
+              y: Math.max(0, clip.y),
+              width: Math.max(1, clip.width),
+              height: Math.max(1, clip.height),
+              scale: clip.scale ?? 1,
+            },
+          }
+        : options?.fullPage
+          ? { captureBeyondViewport: true }
+          : {}),
     }) as { data?: string };
     const buf = Buffer.from(result?.data ?? "", "base64");
     return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -585,6 +652,12 @@ export class WebSurfaceHost {
     const ses = session.fromPartition(partition);
     await ses.clearStorageData();
     await ses.clearCache();
+  }
+
+  private async partitionSize(partition: string): Promise<number> {
+    const storagePath = session.fromPartition(partition).getStoragePath();
+    if (!storagePath) return 0;
+    return directorySize(storagePath);
   }
 
   private destroySurface(surface: ManagedSurface, notify: boolean): void {
@@ -611,5 +684,23 @@ function clampInt(value: number, min: number, max: number): number {
 }
 
 function clampDpr(value: number): number {
-  return Math.max(1, Math.min(2, Number.isFinite(value) ? value : 1));
+  return Math.max(1, Math.min(3, Number.isFinite(value) ? value : 1));
+}
+
+async function directorySize(dir: string): Promise<number> {
+  try {
+    const entries = await readdir(dir, { withFileTypes: true });
+    let total = 0;
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) total += await directorySize(full);
+      else if (entry.isFile()) {
+        const info = await stat(full).catch(() => null);
+        if (info) total += info.size;
+      }
+    }
+    return total;
+  } catch {
+    return 0;
+  }
 }

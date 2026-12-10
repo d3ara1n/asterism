@@ -27,6 +27,9 @@ export const unavailableWebSurfaces: WebSurfaceServices = {
   async clearPartition() {
     /* Nothing to clear when host surfaces are unavailable. */
   },
+  async partitionSize() {
+    return 0;
+  },
 };
 
 /**
@@ -52,6 +55,7 @@ export class WebSurfaceClient {
       },
       create: options => client.create(pluginId, options),
       clearPartition: partition => client.clearPartition(pluginId, partition),
+      partitionSize: partition => client.partitionSize(pluginId, partition),
     };
   }
 
@@ -66,10 +70,10 @@ export class WebSurfaceClient {
     let isClosed = false;
     const surface: WebSurface = {
       id: surfaceId,
-      navigate: async url => { await this.invoke({ type: "navigate", surfaceId, url }); },
-      goBack: async () => { await this.invoke({ type: "nav", surfaceId, action: "back" }); },
-      goForward: async () => { await this.invoke({ type: "nav", surfaceId, action: "forward" }); },
-      reload: async () => { await this.invoke({ type: "nav", surfaceId, action: "reload" }); },
+      navigate: async (url, navOptions) => { await this.invoke({ type: "navigate", surfaceId, url, options: navOptions }); },
+      goBack: async navOptions => { await this.invoke({ type: "nav", surfaceId, action: "back", options: navOptions }); },
+      goForward: async navOptions => { await this.invoke({ type: "nav", surfaceId, action: "forward", options: navOptions }); },
+      reload: async reloadOptions => { await this.invoke({ type: "nav", surfaceId, action: "reload", options: reloadOptions }); },
       stop: async () => { await this.invoke({ type: "nav", surfaceId, action: "stop" }); },
       setViewport: async (viewport: WebSurfaceViewport) => { await this.invoke({ type: "viewport", surfaceId, viewport }); },
       setStreaming: async (active: boolean, streamOptions?: WebSurfaceStreamingOptions) => {
@@ -85,7 +89,7 @@ export class WebSurfaceClient {
         return await this.invoke({ type: "cdp", surfaceId, method, params }) as T;
       },
       screenshot: async opts => {
-        const bytes = await this.invoke({ type: "screenshot", surfaceId, fullPage: opts?.fullPage });
+        const bytes = await this.invoke({ type: "screenshot", surfaceId, fullPage: opts?.fullPage, clip: opts?.clip });
         if (bytes instanceof Uint8Array) return bytes;
         if (ArrayBuffer.isView(bytes)) return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         return new Uint8Array(0);
@@ -110,6 +114,12 @@ export class WebSurfaceClient {
   async clearPartition(pluginId: string, partition?: string): Promise<void> {
     const name = webSurfacePartitionName(pluginId, partition);
     await this.invoke({ type: "clear-partition", partition: name });
+  }
+
+  async partitionSize(pluginId: string, partition?: string): Promise<number> {
+    const name = webSurfacePartitionName(pluginId, partition);
+    const size = await this.invoke({ type: "partition-size", partition: name });
+    return typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : 0;
   }
 
   receive(raw: unknown): boolean {
