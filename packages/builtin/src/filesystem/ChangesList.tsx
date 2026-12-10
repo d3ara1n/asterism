@@ -7,13 +7,15 @@ import type { ChangeFilterMode } from "./changes-tree";
 import type { DirectoryDiffScope } from "./diff-hunks";
 import { filesystemMessages } from "../messages/filesystem";
 import { referenceDragPayload } from "./tree-model";
+import shared from "../shared/shared.module.css";
+import styles from "./git.module.css";
 
 const STATUS_BADGE: Record<GitChangeStatus, { label: string; className: string }> = {
-  added: { label: "A", className: "text-success" },
-  deleted: { label: "D", className: "text-destructive" },
-  modified: { label: "M", className: "text-warning" },
-  renamed: { label: "R", className: "text-primary-text" },
-  untracked: { label: "U", className: "text-success" },
+  added: { label: "A", className: styles.statusAdded },
+  deleted: { label: "D", className: shared.destructive },
+  modified: { label: "M", className: shared.warning },
+  renamed: { label: "R", className: shared.primaryText },
+  untracked: { label: "U", className: styles.statusUntracked },
 };
 
 function splitDisplayPath(path: string): { name: string; dir: string; isDir: boolean } {
@@ -51,7 +53,7 @@ function ChangeRow({ resourceId, file, section, status, disabled, onOpenDiff, on
   const deleted = status === "deleted";
   const scope: DirectoryDiffScope = section === "staged" ? "staged" : "unstaged";
 
-  return <div className="group relative flex h-7 items-center rounded-[calc(var(--radius)-2px)] pr-1 hover:bg-accent focus-within:bg-accent">
+  return <div className={styles.changeRow}>
     <button
       type="button"
       draggable={!deleted}
@@ -74,17 +76,14 @@ function ChangeRow({ resourceId, file, section, status, disabled, onOpenDiff, on
         if (background) event.preventDefault();
         onOpenDiff(file.path, scope, event.currentTarget, !background);
       }}
-      className={cn(
-        "flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 pr-1 text-left text-sm outline-none",
-        isDir && "cursor-default",
-      )}>
-      <span className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-semibold", badge.className)} aria-hidden>
+      className={cn(styles.changeRowTrigger, isDir && styles.changeRowTriggerStatic)}>
+      <span className={cn(styles.changeStatusBadge, badge.className)} aria-hidden>
         {badge.label}
       </span>
-      <span className={cn("min-w-0 truncate", deleted && "line-through text-muted-foreground")}>{name}</span>
-      {dir && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{dir}</span>}
+      <span className={cn(shared.truncate, deleted && styles.changeNameDeleted)}>{name}</span>
+      {dir && <span className={styles.changeDir}>{dir}</span>}
     </button>
-    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+    <div className={styles.changeActions}>
       {!isDir && !deleted && <IconButton size="icon-xs" label={i18n.text(filesystemMessages.openFile)}
         onClick={event => onOpenFile(file.path, event.currentTarget, !event.altKey)}>
         <FileText />
@@ -95,7 +94,7 @@ function ChangeRow({ resourceId, file, section, status, disabled, onOpenDiff, on
           <Plus />
         </IconButton>
         <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitDiscard)} disabled={disabled}
-          className="text-muted-foreground hover:text-destructive"
+          className={styles.discardIconButton}
           onClick={() => onDiscard([file.path], file.path)}>
           <Undo2 />
         </IconButton>
@@ -144,22 +143,22 @@ export function ChangesList({
   }, [files, filter, query]);
 
   if (staged.length === 0 && unstaged.length === 0) {
-    return <p className="type-caption px-2 py-2 text-muted-foreground">{i18n.text(filesystemMessages.directoryNoMatches)}</p>;
+    return <p className={cn("type-caption", styles.changesEmpty)}>{i18n.text(filesystemMessages.directoryNoMatches)}</p>;
   }
 
   const showGroupHeaders = filter === "all";
 
-  return <div className="flex h-full flex-col gap-1 overflow-y-auto px-1.5 py-1">
-    {staged.length > 0 && <section className="flex flex-col">
-      {showGroupHeaders && <div className="group flex h-6 items-center justify-between gap-1 px-1 text-xs text-muted-foreground">
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-1 text-left font-medium hover:text-foreground"
+  return <div className={styles.changesList}>
+    {staged.length > 0 && <section className={styles.changesSection}>
+      {showGroupHeaders && <div className={styles.changesGroupHeader}>
+        <button type="button" className={styles.changesGroupToggle}
           onClick={() => setStagedCollapsed(value => !value)}>
-          {stagedCollapsed ? <ChevronRight className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
-          <span className="truncate">{i18n.text(filesystemMessages.changesGroupStaged)}</span>
-          <span className="tabular-nums text-muted-foreground">{staged.length}</span>
+          {stagedCollapsed ? <ChevronRight size={12} className={shared.shrink} /> : <ChevronDown size={12} className={shared.shrink} />}
+          <span className={shared.truncate}>{i18n.text(filesystemMessages.changesGroupStaged)}</span>
+          <span className={styles.changesGroupCount}>{staged.length}</span>
         </button>
         <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitUnstageAll)} disabled={disabled}
-          className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          className={styles.changesGroupAction}
           onClick={() => onUnstage()}>
           <Minus />
         </IconButton>
@@ -178,16 +177,16 @@ export function ChangesList({
         onDiscard={onDiscard}
       />)}
     </section>}
-    {unstaged.length > 0 && <section className="flex flex-col">
-      {showGroupHeaders && <div className="group flex h-6 items-center justify-between gap-1 px-1 text-xs text-muted-foreground">
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-1 text-left font-medium hover:text-foreground"
+    {unstaged.length > 0 && <section className={styles.changesSection}>
+      {showGroupHeaders && <div className={styles.changesGroupHeader}>
+        <button type="button" className={styles.changesGroupToggle}
           onClick={() => setUnstagedCollapsed(value => !value)}>
-          {unstagedCollapsed ? <ChevronRight className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
-          <span className="truncate">{i18n.text(filesystemMessages.changesGroupUnstaged)}</span>
-          <span className="tabular-nums text-muted-foreground">{unstaged.length}</span>
+          {unstagedCollapsed ? <ChevronRight size={12} className={shared.shrink} /> : <ChevronDown size={12} className={shared.shrink} />}
+          <span className={shared.truncate}>{i18n.text(filesystemMessages.changesGroupUnstaged)}</span>
+          <span className={styles.changesGroupCount}>{unstaged.length}</span>
         </button>
         <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitStageAll)} disabled={disabled}
-          className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          className={styles.changesGroupAction}
           onClick={() => onStage()}>
           <Plus />
         </IconButton>

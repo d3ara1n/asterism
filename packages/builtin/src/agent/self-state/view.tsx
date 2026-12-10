@@ -13,6 +13,8 @@ import { WindowMeter } from "../context/WindowMeter";
 import { percent } from "../panel-kit";
 import { balanceLevel, balanceUnit, quotaLevel } from "./usage";
 import { GetAgentStateResult } from "./contract";
+import shared from "../../shared/shared.module.css";
+import styles from "../agent.module.css";
 
 type State = z.infer<typeof GetAgentStateResult.schema>;
 type Props = ToolRenderProps<State>;
@@ -30,9 +32,9 @@ function Header({ result }: Props) {
 }
 
 function Panel({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
-  return <section className="flex min-w-0 flex-col gap-3 rounded-md bg-card p-3">
-    <header className="flex items-center gap-1.5 type-label [&>svg]:size-3.5 [&>svg]:shrink-0">
-      {icon}<h4 className="min-w-0 flex-1 truncate">{title}</h4>{aside}
+  return <section className={styles.statePanel}>
+    <header className={cn("type-label", styles.statePanelHeader)}>
+      {icon}<h4 className={shared.truncateGrow}>{title}</h4>{aside}
     </header>
     {children}
   </section>;
@@ -47,17 +49,17 @@ function Identity({ state }: { state: State }) {
   // Levels come from current configuration; without it the selected level still reads as text.
   const levels = model ? availableThinkingLevels(model) : [];
   return <Panel icon={<Bot aria-hidden="true" />} title={i18n.text(messages.identity)}>
-    <div className="min-w-0 space-y-0.5">
-      <TooltipHint content={state.role}><p className="truncate type-section">{state.role}</p></TooltipHint>
-      <TooltipHint content={state.model}><p className="flex min-w-0 items-center gap-1.5 text-sm">
-        <Cpu aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate">{model?.name ?? expression?.model ?? state.model}</span>
+    <div className={styles.stateIdentityBlock}>
+      <TooltipHint content={state.role}><p className={cn("type-section", shared.truncate)}>{state.role}</p></TooltipHint>
+      <TooltipHint content={state.model}><p className={styles.stateModelRow}>
+        <Cpu aria-hidden="true" size={14} className={shared.shrinkMuted} />
+        <span className={shared.truncate}>{model?.name ?? expression?.model ?? state.model}</span>
       </p></TooltipHint>
-      {expression && <p className="truncate type-caption">{names.provider(expression.provider)}</p>}
+      {expression && <p className={cn("type-caption", shared.truncate)}>{names.provider(expression.provider)}</p>}
     </div>
-    <div className="mt-auto flex items-center justify-between gap-2 type-caption">
+    <div className={cn("type-caption", styles.stateThinkingRow)}>
       <span>{i18n.text(messages.thinking)}</span>
-      <span className={cn("inline-flex items-center gap-1.5", state.thinking !== null && "text-foreground")}>
+      <span className={cn(styles.stateThinkingValue, state.thinking !== null && shared.foreground)}>
         <ThinkingMeter levels={levels} value={state.thinking} />
         {state.thinking === null ? i18n.text(modelSelectionMessages.providerDefault) : i18n.text(thinkingLabels[state.thinking])}
       </span>
@@ -69,17 +71,17 @@ function Context({ context }: { context: State["context"] }) {
   const i18n = useI18n();
   const ratio = ratioOf(context);
   return <Panel icon={<Gauge aria-hidden="true" />} title={i18n.text(contextMessages.window)}>
-    <div className="flex items-baseline justify-between gap-3">
-      <p className="flex min-w-0 items-baseline gap-1.5">
-        <span className="type-page tabular-nums">{context.used !== null ? formatCount(context.used) : "—"}</span>
-        <span className="truncate type-caption tabular-nums">{context.max !== null
+    <div className={shared.between}>
+      <p className={styles.stateContextCounts}>
+        <span className={cn("type-page", shared.tabular)}>{context.used !== null ? formatCount(context.used) : "—"}</span>
+        <span className={cn("type-caption", shared.truncate, shared.tabular)}>{context.max !== null
           ? i18n.formatMessage(contextMessages.windowOf, { window: formatCount(context.max) }) : i18n.text(contextMessages.tokens)}</span>
       </p>
-      {ratio !== null && <span className="type-section tabular-nums">{percent(i18n, context.used!, context.max!)}</span>}
+      {ratio !== null && <span className={cn("type-section", shared.tabular)}>{percent(i18n, context.used!, context.max!)}</span>}
     </div>
     {context.used === null && <p className="type-caption">{i18n.text(contextMessages.noUsage)}</p>}
     {context.max === null && <p className="type-caption">{i18n.text(contextMessages.windowUnknown)}</p>}
-    {context.used !== null && context.max !== null && <WindowMeter input={context.used} window={context.max} fill="bg-primary" />}
+    {context.used !== null && context.max !== null && <WindowMeter input={context.used} window={context.max} fill={styles.stateMeterFill} />}
   </Panel>;
 }
 
@@ -87,12 +89,12 @@ function BalanceRow({ item }: { item: NonNullable<State["balance"]>[number] }) {
   const i18n = useI18n();
   const unit = balanceUnit(item.unit);
   const level = balanceLevel(item.remaining, unit);
-  return <li className="min-w-0 space-y-0.5">
-    <p className="flex items-center gap-1.5 type-caption">
-      <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", usageLevelTones[level].dot)} />
-      <TooltipHint content={item.name}><span className="truncate">{item.name}</span></TooltipHint>
+  return <li className={styles.stateBalanceRow}>
+    <p className={cn("type-caption", shared.rowSm)}>
+      <span aria-hidden="true" className={cn(styles.stateLevelDot, usageLevelTones[level].dot)} />
+      <TooltipHint content={item.name}><span className={shared.truncate}>{item.name}</span></TooltipHint>
     </p>
-    <p className={cn("type-page tabular-nums", level !== "available" && usageLevelTones[level].text)}>
+    <p className={cn("type-page", shared.tabular, level !== "available" && usageLevelTones[level].text)}>
       {formatUsageAmount(i18n, item.remaining, unit)}
     </p>
   </li>;
@@ -106,17 +108,17 @@ function QuotaRow({ item }: { item: NonNullable<State["quota"]>[number] }) {
   const label = [item.name, item.periodSeconds === null ? null : formatUsagePeriod(i18n, item.periodSeconds)]
     .filter(part => part !== null).join(" · ") || i18n.text(messages.quota);
   const share = i18n.formatNumber(item.remaining, { style: "percent", maximumFractionDigits: 0 });
-  return <li className="min-w-0 space-y-1">
-    <div className="flex items-baseline justify-between gap-3 type-caption">
-      <TooltipHint content={label}><span className="truncate">{label}</span></TooltipHint>
-      <span className={cn("shrink-0 tabular-nums", level === "available" ? "text-foreground" : tone.text)}>
+  return <li className={styles.stateQuotaRow}>
+    <div className={cn("type-caption", shared.between)}>
+      <TooltipHint content={label}><span className={shared.truncate}>{label}</span></TooltipHint>
+      <span className={cn(shared.shrink, shared.tabular, level === "available" ? shared.foreground : tone.text)}>
         {i18n.formatMessage(usageMessages.remaining, { value: share })}
       </span>
     </div>
-    <Progress className={cn("h-1.5", tone.track, tone.bar)} value={item.remaining * 100} aria-label={label} aria-valuetext={share} />
-    {(item.amount || item.resetsAt) && <div className="flex flex-wrap justify-between gap-x-3 type-caption tabular-nums">
+    <Progress className={cn(styles.stateQuotaBar, tone.track, tone.bar)} value={item.remaining * 100} aria-label={label} aria-valuetext={share} />
+    {(item.amount || item.resetsAt) && <div className={cn("type-caption", shared.tabular, styles.stateQuotaMeta)}>
       {item.amount && <span>{formatUsageQuantity(i18n, item.amount.remaining, item.amount.limit, item.amount.unit)}</span>}
-      {item.resetsAt && <span className="ml-auto">{i18n.formatMessage(messages.resetsAt, {
+      {item.resetsAt && <span className={styles.stateQuotaReset}>{i18n.formatMessage(messages.resetsAt, {
         time: i18n.formatDate(Date.parse(item.resetsAt), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })}</span>}
     </div>}
   </li>;
@@ -129,11 +131,11 @@ function Usage({ balance, quota, failed }: { balance: State["balance"]; quota: S
   const empty = !balance && !quota;
   return <Panel icon={<Coins aria-hidden="true" />} title={i18n.text(messages.usage)}
     aside={failed && <StatusText tone="warning">{i18n.text(messages.usageUnavailable)}</StatusText>}>
-    {balance && <ul className="space-y-2">{balance.map((item, index) => <BalanceRow key={index} item={item} />)}</ul>}
-    {allowances.length > 0 && <ul className="space-y-2.5">{allowances.map((item, index) => <QuotaRow key={index} item={item} />)}</ul>}
-    {rateLimits.length > 0 && <div className="space-y-2">
-      <p className="flex items-center gap-1.5 type-label"><Timer aria-hidden="true" className="size-3.5" />{i18n.text(usageMessages.rateLimits)}</p>
-      <ul className="space-y-2.5">{rateLimits.map((item, index) => <QuotaRow key={index} item={item} />)}</ul>
+    {balance && <ul className={styles.stateBalanceList}>{balance.map((item, index) => <BalanceRow key={index} item={item} />)}</ul>}
+    {allowances.length > 0 && <ul className={styles.stateQuotaList}>{allowances.map((item, index) => <QuotaRow key={index} item={item} />)}</ul>}
+    {rateLimits.length > 0 && <div className={styles.stateRateLimitGroup}>
+      <p className={cn("type-label", shared.rowSm)}><Timer aria-hidden="true" size={14} />{i18n.text(usageMessages.rateLimits)}</p>
+      <ul className={styles.stateQuotaList}>{rateLimits.map((item, index) => <QuotaRow key={index} item={item} />)}</ul>
     </div>}
     {empty && !failed && <p className="type-caption">{i18n.text(messages.noUsage)}</p>}
   </Panel>;
@@ -142,8 +144,8 @@ function Usage({ balance, quota, failed }: { balance: State["balance"]; quota: S
 function Body({ result }: Props) {
   const data = result?.data;
   if (!data) return null;
-  return <div className="@container/state">
-    <div className="grid grid-cols-1 gap-2 @min-[32rem]/state:grid-cols-2 @min-[48rem]/state:grid-cols-3">
+  return <div className={styles.stateContainer}>
+    <div className={styles.stateGrid}>
       <Identity state={data} />
       <Context context={data.context} />
       <Usage balance={data.balance} quota={data.quota} failed={result.kind === "partial"} />
@@ -153,6 +155,6 @@ function Body({ result }: Props) {
 
 const header = { headerRenderer: Header };
 export const agentStateToolRenderer = toolRenderer(GetAgentStateResult, {
-  label: messages.getState, icon: <Bot className="size-3.5" />,
+  label: messages.getState, icon: <Bot size={14} />,
   input: header, execution: header, result: { headerRenderer: Header, bodyRenderer: Body },
 });

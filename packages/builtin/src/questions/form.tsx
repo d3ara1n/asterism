@@ -10,6 +10,8 @@ import type { Question, Submission } from "./contract";
 import { draftSubmission, type QuestionDraft } from "./drafts";
 import { QuestionFields } from "./question-fields";
 import { submissionRows } from "./summary";
+import shared from "../shared/shared.module.css";
+import styles from "./questions.module.css";
 
 /** Expands naturally with the conversation flow when inline; uses a local scroll area in the enlarged view. */
 export function QuestionForm({ questions, draft, update, answer, cancel, busy, failed, invalidId, setInvalidId, expanded, onEnlarge }: {
@@ -42,11 +44,11 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
     setInvalidId(null);
     answer(submission);
   };
-  const content: ReactNode = <div className="space-y-4">
+  const content: ReactNode = <div className={styles.formContent}>
     {question && <QuestionFields key={question.id} question={question} value={draft.answers[draft.page]!}
       update={value => { setInvalidId(null); update({ ...draft, answers: draft.answers.map((answer, index) => index === draft.page ? value : answer) }); }}
       invalid={invalidId === question.id} />}
-    {review && <div className="space-y-3">
+    {review && <div className={shared.toolStackSpacious}>
       <p className="type-section">{i18n.text(messages.review)}</p>
       <AnswerSummary rows={submissionRows(questions, submission)} action={index =>
         <Button type="button" size="xs" variant="ghost" onClick={() => navigate(index)}><Pencil />{i18n.text(messages.edit)}</Button>} />
@@ -55,22 +57,22 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
       <FieldLabel htmlFor={messageId}>{i18n.text(messages.message)}</FieldLabel>
       <FieldDescription>{i18n.text(messages.messageHint)}</FieldDescription>
       <Textarea id={messageId} rows={2} value={draft.message} onChange={event => update({ ...draft, message: event.target.value })} />
-    </Field> : <Button type="button" variant="ghost" size="sm" onClick={() => update({ ...draft, messageOpen: true })}>
+    </Field> : <Button type="button" variant="ghost" size="sm" className={styles.addMessageButton} onClick={() => update({ ...draft, messageOpen: true })}>
       <MessageSquarePlus />{i18n.text(messages.message)}
     </Button>)}
   </div>;
-  return <div ref={region} tabIndex={-1} className="min-h-0 outline-none" aria-label={i18n.text(messages.navigation)}>
+  return <div ref={region} tabIndex={-1} className={styles.formRegion} aria-label={i18n.text(messages.navigation)}>
     <form onSubmit={submit} onKeyDown={event => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
     }}>
-      <fieldset disabled={busy} className="flex min-h-0 flex-col gap-3">
-        <AgentScrollArea axis="horizontal"><nav className="flex gap-1" aria-label={i18n.text(messages.navigation)}>
+      <fieldset disabled={busy} className={styles.formFieldset}>
+        <AgentScrollArea axis="horizontal"><nav className={styles.stepNav} aria-label={i18n.text(messages.navigation)}>
           {questions.map((item, index) => {
             const status = submission.answers[index]?.status === "skipped" ? "skipped" : answerIssue(item, submission.answers[index]) ? "pending" : "answered";
             return <TooltipHint key={item.id} content={`${item.question} · ${i18n.text(messages[status])}`}><Button type="button" size="xs" variant={index === draft.page ? "selected" : "ghost"}
-              className="max-w-40 shrink-0" aria-current={index === draft.page ? "step" : undefined} onClick={() => navigate(index)}>
-              <StatusText tone={status === "answered" ? "success" : "neutral"}><span className="sr-only">{i18n.text(messages[status])} · </span>
-                <span className="block truncate">{index + 1}. {item.label ?? item.question}</span>
+              className={styles.stepButton} aria-current={index === draft.page ? "step" : undefined} onClick={() => navigate(index)}>
+              <StatusText tone={status === "answered" ? "success" : "neutral"}><span className={shared.srOnly}>{i18n.text(messages[status])} · </span>
+                <span className={styles.stepLabel}>{index + 1}. {item.label ?? item.question}</span>
               </StatusText>
             </Button></TooltipHint>;
           })}
@@ -78,15 +80,15 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
             onClick={() => navigate(questions.length)}>{i18n.text(messages.review)}</Button>
         </nav></AgentScrollArea>
         {expanded
-          ? <AgentScrollArea ref={scroller} className="max-h-[60dvh]">{content}</AgentScrollArea>
-          : <div className="min-w-0">{content}</div>}
+          ? <AgentScrollArea ref={scroller} className={styles.expandedScroll}>{content}</AgentScrollArea>
+          : <div className={shared.minW0}>{content}</div>}
         {failed && <StatusText tone="error">{i18n.text(messages.submitFailed)}</StatusText>}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-1">
+        <div className={styles.formFooter}>
+          <div className={styles.footerSecondary}>
             <Button type="button" size="sm" variant="ghost" onClick={cancel}>{i18n.text(messages.cancel)}</Button>
             {onEnlarge && <IconButton type="button" label={i18n.text(messages.enlarge)} onClick={onEnlarge}><Maximize2 /></IconButton>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={styles.footerActions}>
             {question && !question.required && !draft.answers[draft.page]!.skipped && <Button type="button" size="sm" variant="ghost"
               onClick={() => { setInvalidId(null); update({ ...draft,
                 answers: draft.answers.map((answer, index) => index === draft.page ? { ...answer, skipped: true } : answer),

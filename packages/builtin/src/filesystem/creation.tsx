@@ -6,6 +6,8 @@ import { commonMessages } from "../messages/common";
 import { filesystemMessages } from "../messages/filesystem";
 import { directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, writeHomeAssemblyPreferences } from "../home/assembly-state";
 import { ReadDirectoryDefaults } from "./contract";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
 
 export function DirectoryInput({ initialInput, busy, resolve, cancel }: CreationInputProps<{ path: string; title?: string }>) {
   const i18n = useI18n(), application = useRendererApplication();
@@ -54,7 +56,7 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
     </Field>
     <Field>
       <FieldLabel htmlFor="directory-path">{i18n.formatMessage(filesystemMessages.absolutePath)}</FieldLabel>
-      <div className="flex gap-2">
+      <div className={styles.pathInputRow}>
         <Input id="directory-path" maxLength={4096} spellCheck={false} autoComplete="off" disabled={loading}
           aria-invalid={!!pathError} aria-describedby={pathError ? "directory-path-error" : undefined}
           value={path} onChange={e => { setPath(e.target.value); setPathError(null); }} />
@@ -64,19 +66,16 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
     </Field>
     {recentDirectories.length > 0 && <Field>
       <FieldLabel>{i18n.text(filesystemMessages.recentDirectoriesLabel)}</FieldLabel>
-      <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-md border p-1">
+      <div className={styles.recentList}>
         {recentDirectories.map(recent => {
           const selected = path.trim() === recent;
           return <button key={recent} type="button" disabled={busy}
             onClick={() => { setPath(recent); setPathError(null); }}
-            className={cn(
-              "flex w-full items-center gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1 text-left transition-colors",
-              selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
-            )}>
-            <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium">{directoryBaseName(recent)}</div>
-              <div className="type-caption truncate text-muted-foreground">{recent}</div>
+            className={cn(styles.recentOption, selected && styles.recentOptionSelected)}>
+            <Folder size={14} className={shared.shrinkMuted} aria-hidden />
+            <div className={shared.grow}>
+              <div className={styles.recentName}>{directoryBaseName(recent)}</div>
+              <div className={cn("type-caption", styles.recentPath)}>{recent}</div>
             </div>
           </button>;
         })}

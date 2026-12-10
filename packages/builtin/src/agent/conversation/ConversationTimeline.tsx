@@ -16,7 +16,6 @@ import { BlockStateLine, Disclosure } from "./Disclosure";
 import { TurnFooter } from "./TurnFooter";
 import { MessageSender } from "./MessageSender";
 import { MessageFooter } from "./MessageFooter";
-import { messageAppearance } from "../message-presentation";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
 import { CompressionMarker } from "./CompressionMarker";
@@ -25,6 +24,14 @@ import type { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
 import { isStartShifted } from "../../shared/record-window";
+import styles from "./timeline.module.css";
+
+import sharedStyles from "../../shared/shared.module.css";
+const messageSurface: Record<Extract<TimelineItem, { kind: "message" }>["sender"]["kind"], string> = {
+  user: styles.messageSurfaceUser,
+  agent: styles.messageSurfaceAgent,
+  event: styles.messageSurfaceEvent,
+};
 
 /** Item view state survives remounts when supplied by the caller; otherwise it lives with this component. */
 export function ConversationTimeline({ items, viewState }: { items: readonly TimelineItem[]; viewState?: TimelineViewState }) {
@@ -81,9 +88,9 @@ function TimelinePresenceItem({ itemKey, variant, present, enter, reducedMotion,
   const [animateEntrance] = useState(enter);
   const preset = timelinePresenceMotion[variant];
   useLayoutEffect(() => onMount(itemKey), [itemKey, onMount]);
-  return <div className="relative" inert={!present} aria-hidden={!present || undefined}>
+  return <div className={styles.timelineSlot} inert={!present} aria-hidden={!present || undefined}>
     <AnimatePresence initial={animateEntrance} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
-      {present && <motion.div key={itemKey} className="px-4 pt-2"
+      {present && <motion.div key={itemKey} className={styles.timelineItem}
         style={!reducedMotion && "origin" in preset ? { transformOrigin: preset.origin } : undefined}
         initial={reducedMotion ? false : preset.initial}
         animate={preset.animate}
@@ -108,7 +115,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
     case "message": return <MessageNode node={node} content={object.content} />;
     case "text": {
       const line = blockLine(node);
-      return <article className="relative rounded-lg py-1">
+      return <article className={styles.textBlock}>
         {line && <BlockStateLine state={line} outset />}
         <Markdown streaming={streaming}>{node.text}</Markdown>
       </article>;
@@ -130,10 +137,10 @@ function MessageNode({ node, content }: { node: Extract<TimelineItem, { kind: "m
   const files = parts.filter((part): part is InputFile => part.kind !== "text");
   const texts = parts.flatMap(part => part.kind === "text" && part.text ? [part.text] : []);
   return <MessageFooter node={node} text={texts.join("\n")}>{footer => <article data-conversation-message={node.id}
-    className={cn("group/message flex min-w-0 max-w-[92%] flex-col gap-1.5", user ? "ml-auto items-end" : "mr-auto items-start")}>
+    className={cn(styles.message, user ? styles.messageUser : styles.messageIncoming)}>
     <MessageSender sender={node.sender} />
     <MessageAttachments parts={files} content={content} align={user ? "end" : "start"} {...(texts.length ? {} : { "data-message-surface": "" })} />
-    {texts.length > 0 && <div data-message-surface="" className={cn("flex w-full flex-col gap-2 rounded-md px-3 py-2", messageAppearance[node.sender.kind].surface)}>
+    {texts.length > 0 && <div data-message-surface="" className={cn(styles.messageSurface, messageSurface[node.sender.kind])}>
       {texts.map((text, index) => <Markdown key={index}>{text}</Markdown>)}
     </div>}
     {footer}
@@ -142,8 +149,8 @@ function MessageNode({ node, content }: { node: Extract<TimelineItem, { kind: "m
 function Summary({ text }: { text: string }) {
   const [open, setOpen] = useRendererViewState(viewStateKeys.disclosure, false);
   const i18n = useI18n();
-  return <Disclosure open={open} onOpenChange={setOpen} header={<><Info className="size-3.5" />
-    <span className="min-w-0 flex-1 text-left">{i18n.formatMessage(conversationMessages.contextSummary)}</span></>}>
+  return <Disclosure open={open} onOpenChange={setOpen} header={<><Info size={14} className={sharedStyles.iconSm} />
+    <span className={styles.summaryTitle}>{i18n.formatMessage(conversationMessages.contextSummary)}</span></>}>
     <Markdown>{text}</Markdown>
   </Disclosure>;
 }

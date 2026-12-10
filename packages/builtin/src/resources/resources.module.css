@@ -1,0 +1,75 @@
+.resourceTypeBadge { max-width: 100%; padding-block: 0; font-weight: 400; }
+.fieldCode { word-break: break-all; font-family: var(--font-mono); }
+.agentsContainer {
+  container-type: inline-size;
+  container-name: agents;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.agentsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+@container agents (width >= 36rem) { .agentsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.agentCard {
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  background: var(--card);
+}
+.agentHeader {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+.cardTitle { width: 100%; overflow-wrap: break-word; }
+.cardDescription, .exampleItem { white-space: pre-wrap; overflow-wrap: break-word; text-wrap: pretty; }
+.examplesSection {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.examplesList { list-style-type: disc; padding-left: 1rem; }
+.examplesList > li + li { margin-top: 0.5rem; }
+.examplesList li::marker { color: var(--muted-foreground); }
+.creationsContainer {
+  container-type: inline-size;
+  container-name: creations;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.creationsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+@container creations (width >= 36rem) { .creationsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.creationCard {
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: var(--card);
+  padding: 0.625rem 0.75rem;
+}
+.creationContent { min-width: 0; gap: 0.125rem; }
+.notice { margin-top: 0.25rem; }
+.guidelinesList {
+  list-style-type: disc;
+  padding-left: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.guidelinesList > li + li { margin-top: 0.25rem; }

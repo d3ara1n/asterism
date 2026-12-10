@@ -1,0 +1,100 @@
+/* Web usage card */
+.emptyCard {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.5rem;
+}
+.emptyText { text-align: center; text-wrap: balance; }
+.scrollArea { min-height: 0; min-width: 0; flex: 1 1 0%; }
+.cardBody {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+.metricsGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
+.metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.5rem 0.625rem;
+}
+.metricValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.metricNote {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.durationSummary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.125rem;
+  font-variant-numeric: tabular-nums;
+}
+.recentHeading { padding-inline: 0.125rem; }
+.recentList { display: flex; flex-direction: column; }
+.recentItem {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.125rem;
+}
+.recentSubject {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  user-select: text;
+}
+.recentMeta { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+/* Web tool views */
+.responseFrame {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  user-select: text;
+}
+.searchResults { display: flex; flex-direction: column; gap: 0.625rem; }
+.searchResultItem {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.searchResultLink {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--primary-text);
+}
+.searchPreview {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.fetchLink { overflow-wrap: break-word; color: var(--primary-text); }
+
+@media (hover: hover) { .searchResultLink:hover, .fetchLink:hover { text-decoration: underline; } }
+
+.fetchBodyScroll { margin: 0; border-radius: var(--radius-md); background: var(--card); }
+.fetchBodyContent { padding: 0.5rem 1rem 0.5rem 0.75rem; }

@@ -3,9 +3,11 @@ import { ArrowRight } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
+import shared from "../shared/shared.module.css";
 import type { BoardStatus, BoardTask } from "./model";
 import { CollapsedRail, NarrowDrawer, StageColumn, type PipelineStage, type RetainedBoardView } from "./BoardTaskCard";
 import { BoardStatusIcon, statusLabels } from "./ui";
+import styles from "./board.module.css";
 
 export interface SwimlaneRow {
   id: string;
@@ -25,22 +27,22 @@ export function BoardSwimlaneView({
   renderCard: RenderTaskCard;
 }) {
   const i18n = useI18n();
-  return <ScrollArea className="min-h-0 flex-1">
-    <div className="space-y-3 p-2.5">
+  return <ScrollArea className={shared.fillY}>
+    <div className={styles.swimlaneStack}>
       {rows.map(lane => {
         const byStage = (stage: PipelineStage) => lane.tasks.filter(task => task.status === stage);
         const doneInLane = lane.tasks.filter(t => t.status === "done").length;
         const activeInLane = lane.tasks.filter(t => t.status !== "cancelled").length;
         const laneGroupId = lane.id === "__ungrouped__" ? null : lane.id;
         return (
-          <div key={lane.id} className="overflow-hidden rounded-lg border bg-muted/20">
-            <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
+          <div key={lane.id} className={styles.swimlaneCard}>
+            <div className={styles.swimlaneHeader}>
               <span className="type-label">{lane.title}</span>
-              <span className="type-caption tabular-nums text-muted-foreground">
+              <span className={cn("type-caption", shared.tabular, shared.muted)}>
                 {doneInLane}/{activeInLane}
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-2 p-2">
+            <div className={styles.swimlaneGrid}>
               {(["todo", "in_progress", "review", "done"] as const).map(stage => {
                 const items = byStage(stage);
                 return (
@@ -52,15 +54,15 @@ export function BoardSwimlaneView({
                       if (taskId) onTransitionTask(taskId, stage, laneGroupId);
                     }}
                     className={cn(
-                      "min-h-16 space-y-1.5 rounded-md border p-1.5",
-                      stage === "in_progress" ? "border-primary/25 bg-card/60"
-                        : stage === "review" ? "border-warning/30 bg-warning/[0.02]"
-                          : "border-border/60 bg-background/40",
+                      styles.swimlaneCell,
+                      stage === "in_progress" ? styles.swimlaneCellActive
+                        : stage === "review" ? styles.swimlaneCellReview
+                          : styles.swimlaneCellDefault,
                     )}>
-                    <div className="flex items-center gap-1 px-0.5 text-[10px] text-muted-foreground">
-                      <BoardStatusIcon status={stage} className="size-3" />
+                    <div className={styles.swimlaneCellHeader}>
+                      <BoardStatusIcon status={stage} size={12} />
                       <span>{i18n.text(statusLabels[stage])}</span>
-                      <span className="ms-auto font-mono tabular-nums">{items.length}</span>
+                      <span className={styles.swimlaneCellCount}>{items.length}</span>
                     </div>
                     {items.map(task => renderCard(task, true, false))}
                   </div>
@@ -102,7 +104,7 @@ export function BoardKanbanView({
   renderCard: RenderTaskCard;
 }) {
   const i18n = useI18n();
-  return <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto p-2">
+  return <div className={styles.kanbanBoard}>
     {/* Entry Rail: Todo */}
     {retained.todoCollapsed ? (
       <CollapsedRail
@@ -126,20 +128,20 @@ export function BoardKanbanView({
         onAddTask={() => onNewTask("todo")}
       >
         {todoTasks.length === 0 ? (
-          <p className="type-caption py-4 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+          <p className={cn("type-caption", styles.emptyColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
         ) : (
           <>
             {readyTodos.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="type-caption px-0.5 font-medium text-primary-text">
+              <div className={shared.stackSm}>
+                <p className={cn("type-caption", styles.readySectionTitle)}>
                   {i18n.text(messages.readySection)} · {readyTodos.length}
                 </p>
                 {readyTodos.map(task => renderCard(task, true))}
               </div>
             )}
             {waitingTodos.length > 0 && (
-              <div className={cn("space-y-1.5", readyTodos.length > 0 && "pt-2")}>
-                <p className="type-caption px-0.5 text-muted-foreground">
+              <div className={cn(shared.stackSm, readyTodos.length > 0 && styles.waitingGroupSpaced)}>
+                <p className={cn("type-caption", styles.waitingSectionTitle)}>
                   {i18n.text(messages.waitingSection)} · {waitingTodos.length}
                 </p>
                 {waitingTodos.map(task => renderCard(task, true))}
@@ -160,7 +162,7 @@ export function BoardKanbanView({
       onAddTask={() => onNewTask("in_progress")}
     >
       {inProgressTasks.length === 0 ? (
-        <p className="type-caption py-6 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+        <p className={cn("type-caption", styles.emptyActiveColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
       ) : (
         inProgressTasks.map(task => renderCard(task))
       )}
@@ -175,7 +177,7 @@ export function BoardKanbanView({
       onDropTask={onTransitionTask}
     >
       {reviewTasks.length === 0 ? (
-        <p className="type-caption py-6 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+        <p className={cn("type-caption", styles.emptyActiveColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
       ) : (
         reviewTasks.map(task => renderCard(task))
       )}
@@ -201,21 +203,21 @@ export function BoardKanbanView({
         onDropTask={onTransitionTask}
       >
         {doneTasks.length === 0 && cancelledTasks.length === 0 ? (
-          <p className="type-caption py-4 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+          <p className={cn("type-caption", styles.emptyColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
         ) : (
           <>
             {doneTasks.map(task => renderCard(task, true))}
             {cancelledTasks.length > 0 && (
-              <div className="pt-1.5">
+              <div className={styles.cancelledSection}>
                 <button
                   type="button"
                   onClick={() => onChangeRetained({ showCancelled: !retained.showCancelled })}
-                  className="type-caption w-full rounded px-1.5 py-1 text-center text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  className={cn("type-caption", styles.cancelledToggle)}
                 >
                   {i18n.formatMessage(retained.showCancelled ? messages.hideCancelled : messages.showCancelled, { count: cancelledTasks.length })}
                 </button>
                 {retained.showCancelled && (
-                  <div className="mt-1.5 space-y-1.5">
+                  <div className={styles.cancelledList}>
                     {cancelledTasks.map(task => renderCard(task, true))}
                   </div>
                 )}
@@ -254,22 +256,22 @@ export function BoardNarrowView({
   renderCard: RenderTaskCard;
 }) {
   const i18n = useI18n();
-  return <ScrollArea className="min-h-0 flex-1">
-    <div className="space-y-2.5 p-2.5">
+  return <ScrollArea className={shared.fillY}>
+    <div className={styles.narrowStack}>
       {/* Compact stage-flow ribbon */}
-      <div className="flex flex-wrap items-center gap-1 rounded-md bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
-        <span className="font-medium text-foreground">{i18n.text(messages.statusTodo)} {todoTasks.length}</span>
-        {readyTodos.length > 0 && <span className="text-primary-text">({readyTodos.length})</span>}
-        <ArrowRight className="size-3 opacity-50" aria-hidden />
-        <span className={cn(inProgressTasks.length > 0 && "font-medium text-primary-text")}>
+      <div className={styles.stageRibbon}>
+        <span className={styles.ribbonTodo}>{i18n.text(messages.statusTodo)} {todoTasks.length}</span>
+        {readyTodos.length > 0 && <span className={shared.primaryText}>({readyTodos.length})</span>}
+        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
+        <span className={cn(inProgressTasks.length > 0 && styles.ribbonInProgress)}>
           {i18n.text(messages.statusInProgress)} {inProgressTasks.length}
         </span>
-        <ArrowRight className="size-3 opacity-50" aria-hidden />
-        <span className={cn(reviewTasks.length > 0 && "font-medium text-warning")}>
+        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
+        <span className={cn(reviewTasks.length > 0 && styles.ribbonReview)}>
           {i18n.text(messages.statusReview)} {reviewTasks.length}
         </span>
-        <ArrowRight className="size-3 opacity-50" aria-hidden />
-        <span className={cn(doneTasks.length > 0 && "text-success")}>
+        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
+        <span className={cn(doneTasks.length > 0 && shared.success)}>
           {i18n.text(messages.statusDone)} {doneTasks.length}
         </span>
       </div>
@@ -288,36 +290,36 @@ export function BoardNarrowView({
         {readyTodos.map(task => renderCard(task, true))}
         {waitingTodos.map(task => renderCard(task, true))}
         {todoTasks.length === 0 && (
-          <p className="type-caption py-2 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+          <p className={cn("type-caption", styles.emptyDrawerHint)}>{i18n.text(messages.emptyColumn)}</p>
         )}
       </NarrowDrawer>
 
       {/* Highlighted Active Core: Review + In Progress */}
-      <div className="space-y-2">
+      <div className={shared.toolStack}>
         {reviewTasks.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 px-0.5">
+          <div className={shared.stackSm}>
+            <div className={styles.narrowSectionHeader}>
               <BoardStatusIcon status="review" />
-              <span className="type-label text-warning">{i18n.text(messages.statusReview)}</span>
-              <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{reviewTasks.length}</span>
+              <span className={cn("type-label", shared.warning)}>{i18n.text(messages.statusReview)}</span>
+              <span className={styles.narrowSectionCount}>{reviewTasks.length}</span>
             </div>
             {reviewTasks.map(task => renderCard(task, true))}
           </div>
         )}
 
         {inProgressTasks.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 px-0.5">
+          <div className={shared.stackSm}>
+            <div className={styles.narrowSectionHeader}>
               <BoardStatusIcon status="in_progress" />
-              <span className="type-label text-primary-text">{i18n.text(messages.statusInProgress)}</span>
-              <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{inProgressTasks.length}</span>
+              <span className={cn("type-label", shared.primaryText)}>{i18n.text(messages.statusInProgress)}</span>
+              <span className={styles.narrowSectionCount}>{inProgressTasks.length}</span>
             </div>
             {inProgressTasks.map(task => renderCard(task, true))}
           </div>
         )}
 
         {reviewTasks.length === 0 && inProgressTasks.length === 0 && (
-          <p className="type-caption rounded-lg border border-dashed px-3 py-3 text-center text-muted-foreground">
+          <p className={cn("type-caption", styles.emptyActiveBox)}>
             {i18n.text(messages.emptyActive)}
           </p>
         )}
@@ -333,23 +335,23 @@ export function BoardNarrowView({
       >
         {doneTasks.map(task => renderCard(task, true))}
         {cancelledTasks.length > 0 && (
-          <div className="pt-1">
+          <div className={styles.narrowCancelledSection}>
             <button
               type="button"
               onClick={() => onChangeRetained({ showCancelled: !retained.showCancelled })}
-              className="type-caption w-full rounded px-1.5 py-1 text-center text-muted-foreground hover:bg-muted/60"
+              className={cn("type-caption", styles.cancelledToggle)}
             >
               {i18n.formatMessage(retained.showCancelled ? messages.hideCancelled : messages.showCancelled, { count: cancelledTasks.length })}
             </button>
             {retained.showCancelled && (
-              <div className="mt-1 space-y-1.5">
+              <div className={styles.narrowCancelledList}>
                 {cancelledTasks.map(task => renderCard(task, true))}
               </div>
             )}
           </div>
         )}
         {doneTasks.length === 0 && cancelledTasks.length === 0 && (
-          <p className="type-caption py-2 text-center text-muted-foreground">{i18n.text(messages.emptyColumn)}</p>
+          <p className={cn("type-caption", styles.emptyDrawerHint)}>{i18n.text(messages.emptyColumn)}</p>
         )}
       </NarrowDrawer>
     </div>

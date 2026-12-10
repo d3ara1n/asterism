@@ -8,6 +8,8 @@ import { stepsMessages as messages } from "../../messages/steps";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
 import { countSteps, type AgentStep, type StepStatus } from "./contract";
 import { StepStatusIcon } from "./view";
+import shared from "../../shared/shared.module.css";
+import styles from "../agent.module.css";
 
 const disclosureKey = builtin.name("agent.steps-hud");
 
@@ -43,9 +45,9 @@ export function AgentStepsHud({ steps, running }: { steps: readonly AgentStep[] 
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={reducedMotion ? immediateTransition : conversationTransition}
-      className="min-w-0 overflow-hidden">
+      className={styles.stepsHudMotion}>
       <LeavingInert>
-        <div className="pb-1.5">
+        <div className={styles.stepsHudWrap}>
           <StepsHudCard steps={steps} running={running} open={open} contentId={contentId} reducedMotion={reducedMotion} onToggle={toggle} />
         </div>
       </LeavingInert>
@@ -66,65 +68,61 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
     const current = inProgress[0]!;
     summary = <>
       <TooltipHint content={current.title}>
-        <span className="type-label min-w-0 truncate text-foreground">{current.title}</span>
+        <span className={cn("type-label", styles.stepsSummaryTitle)}>{current.title}</span>
       </TooltipHint>
       {inProgress.length > 1 && (
-        <span className="type-caption shrink-0 tabular-nums text-muted-foreground">
+        <span className={cn("type-caption", shared.shrinkMuted, shared.tabular)}>
           {i18n.formatMessage(messages.moreInProgress, { count: inProgress.length - 1 })}
         </span>
       )}
     </>;
   } else if (counts.pending > 0) {
-    summary = <span className="type-label min-w-0 truncate text-muted-foreground">{i18n.text(messages.noInProgress)}</span>;
+    summary = <span className={cn("type-label", styles.stepsSummaryMuted)}>{i18n.text(messages.noInProgress)}</span>;
   } else if (counts.done === counts.total) {
-    summary = <span className="type-label min-w-0 truncate text-foreground">{i18n.text(messages.allCompleted)}</span>;
+    summary = <span className={cn("type-label", styles.stepsSummaryTitle)}>{i18n.text(messages.allCompleted)}</span>;
   } else {
-    summary = <span className="type-label min-w-0 truncate text-foreground">{i18n.text(messages.allEnded)}</span>;
+    summary = <span className={cn("type-label", styles.stepsSummaryTitle)}>{i18n.text(messages.allEnded)}</span>;
   }
 
-  return <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-(--shadow-sheet)">
+  return <div className={styles.stepsCard}>
     <button type="button" aria-expanded={open} aria-controls={open ? contentId : undefined} onClick={onToggle}
-      className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-      <StepStatusIcon status={leadingStatus} still={!running} className="size-3.5 shrink-0" />
-      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{summary}</span>
-      <span className="type-caption shrink-0 tabular-nums">
+      className={styles.stepsToggle}>
+      <StepStatusIcon status={leadingStatus} still={!running} />
+      <span className={styles.stepsSummary}>{summary}</span>
+      <span className={cn("type-caption", shared.shrink, shared.tabular)}>
         {i18n.formatMessage(messages.endedProgress, { ended: counts.ended, total: counts.total })}
       </span>
-      <ChevronDown aria-hidden="true" className={cn(
-        "size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
-        !open && "rotate-180",
-      )} />
+      <ChevronDown aria-hidden="true" size={14} className={cn(styles.stepsChevron, !open && styles.stepsChevronClosed)} />
     </button>
     <AnimatePresence initial={false}>
-      {open && <motion.div key="steps-body" id={contentId} className="min-w-0 overflow-hidden border-t border-border/60"
+      {open && <motion.div key="steps-body" id={contentId} className={styles.stepsBody}
         initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
         <LeavingInert>
-          <ScrollArea type="auto" className="max-h-[min(14rem,32cqh)]" contentClassName="p-1" viewportClassName="h-auto">
-            <ol className="space-y-0.5">
+          <ScrollArea type="auto" className={styles.stepsScroll} contentClassName={styles.stepsScrollContent} viewportClassName={styles.stepsScrollViewport}>
+            <ol className={styles.stepsList}>
               {steps.map((step, index) => (
-                <li key={index}
-                  className="flex items-start gap-2 rounded-sm px-2 py-1 transition-colors hover:bg-accent/50">
-                  <span aria-hidden="true" className="type-caption mt-0.5 w-4 shrink-0 text-end tabular-nums">
+                <li key={index} className={styles.stepsRow}>
+                  <span aria-hidden="true" className={cn("type-caption", styles.stepsIndex, shared.tabular)}>
                     {index + 1}.
                   </span>
-                  <span className="mt-0.5 inline-flex shrink-0 items-center">
-                    <StepStatusIcon status={step.status} still={!running} className="size-3.5" />
-                    <span className="sr-only">{i18n.text(messages[step.status])}</span>
+                  <span className={styles.stepIconWrap}>
+                    <StepStatusIcon status={step.status} still={!running} />
+                    <span className={shared.srOnly}>{i18n.text(messages[step.status])}</span>
                   </span>
-                  <span className={cn("min-w-0 flex-1 break-words text-xs leading-relaxed",
-                    step.status === "in_progress" && "font-medium text-foreground",
-                    step.status === "pending" && "text-foreground",
-                    step.status === "done" && "text-muted-foreground",
-                    step.status === "skipped" && "text-muted-foreground line-through",
-                    step.status === "failed" && "text-destructive")}>
+                  <span className={cn(styles.stepTitle,
+                    step.status === "in_progress" && styles.stepTitleActive,
+                    step.status === "pending" && shared.foreground,
+                    step.status === "done" && shared.muted,
+                    step.status === "skipped" && styles.stepTitleSkipped,
+                    step.status === "failed" && shared.destructive)}>
                     {step.title}
                   </span>
                   {step.status === "failed" && (
-                    <StatusLabel tone="error" className="type-caption shrink-0">{i18n.text(messages.failed)}</StatusLabel>
+                    <StatusLabel tone="error" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.failed)}</StatusLabel>
                   )}
                   {step.status === "skipped" && (
-                    <StatusLabel tone="neutral" className="type-caption shrink-0">{i18n.text(messages.skipped)}</StatusLabel>
+                    <StatusLabel tone="neutral" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.skipped)}</StatusLabel>
                   )}
                 </li>
               ))}
@@ -138,5 +136,5 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
 
 function LeavingInert({ children }: { children: ReactNode }) {
   const present = useIsPresent();
-  return <div className="min-w-0" inert={!present}>{children}</div>;
+  return <div className={shared.minW0} inert={!present}>{children}</div>;
 }

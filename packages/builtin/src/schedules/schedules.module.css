@@ -1,0 +1,262 @@
+/* FlipCard 3D container */
+.flipCard {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 0%;
+  perspective: 1200px;
+}
+.flipInner { position: absolute; inset: 0; transform-style: preserve-3d; }
+.flipFace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  backface-visibility: hidden;
+}
+
+/* Shared card chrome & editor back */
+.unavailable { padding: 0.75rem; }
+.scheduleError { text-align: center; color: var(--destructive); }
+.messageButton {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--warning);
+  text-underline-offset: 2px;
+}
+
+@media (hover: hover) { .messageButton:where(:not(:disabled)):hover { text-decoration-line: underline; } }
+
+.messageButton:disabled { opacity: 0.5; }
+.messageInput {
+  field-sizing: fixed;
+  min-height: 0;
+  flex: 1 1 0%;
+  resize: none;
+}
+.backScroll { height: 100%; }
+.backForm {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.backFooter {
+  margin-top: auto;
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.pickerRow {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+.pickerSeparator {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 300;
+  color: var(--muted-foreground);
+}
+.roundControl { border-radius: 9999px; }
+
+/* AlarmCard */
+.alarmFront {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.alarmGlow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 35%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 500ms var(--ease-out);
+}
+.alarmGlowEnabled { opacity: 1; }
+.alarmTopRow {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.alarmNext {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.alarmSwitch { transform-origin: right; scale: 1.5; }
+.alarmClockContainer {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+.alarmClock {
+  font-size: min(42cqw, 80cqh);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  transition: color 500ms var(--ease-out);
+}
+.alarmClockDisabled { color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
+.alarmWeekdays {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 0.375rem;
+}
+.weekdayBadge {
+  display: flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+}
+.weekdayBadgeActive { background-color: var(--primary); color: var(--primary-foreground); }
+.weekdayBadgeMuted { background-color: var(--muted); color: var(--foreground); }
+.weekdayBadgeInactive, .weekdayCellInactive { color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+.alarmBottomRow {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.alarmPicker { width: 5rem; }
+.weekdayGroup { flex-shrink: 0; justify-content: center; gap: 0.375rem; }
+.weekdayToggle {
+  width: 2rem;
+  height: 2rem;
+  min-width: 0;
+  flex: none;
+  border-radius: 9999px;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.weekdayToggle[data-state="on"] { background-color: var(--primary); color: var(--primary-foreground); }
+
+/* TimerCard */
+.timerFront {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.dialContainer {
+  display: flex;
+  min-height: 0;
+  width: 100%;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+}
+.ring {
+  aspect-ratio: 1 / 1;
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+.toneRunning { color: var(--primary); }
+.ringTrack { opacity: 0.15; }
+.ringProgressEmpty { opacity: 0; }
+.ringProgressAnimate { transition: stroke-dashoffset 1000ms linear; }
+.ringDigits { color: var(--foreground); font-variant-numeric: tabular-nums; }
+.timerControls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1rem;
+}
+.playButton { width: 3.5rem; height: 3.5rem; border-radius: 9999px; }
+.playButton svg { width: 1.5rem; height: 1.5rem; }
+.playIcon { transform: translateX(0.125rem); }
+.timerMessage {
+  display: flex;
+  width: 100%;
+  flex-shrink: 0;
+  justify-content: center;
+  text-align: center;
+}
+.timerPicker { width: 4rem; }
+.repeatToggle {
+  flex-shrink: 0;
+  align-self: center;
+  border-radius: 9999px;
+  padding-inline: 0.75rem;
+}
+
+/* Schedule tool views */
+.quoteScroll { max-height: 10rem; }
+.quoteText {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+}
+.progressTrack {
+  height: 0.375rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--muted);
+}
+.progressBar { height: 100%; border-radius: 9999px; }
+.barRunning, .weekdayDotNext { background-color: var(--primary); }
+.barPaused { background-color: var(--warning); }
+.barFinished { background-color: var(--success); }
+.barStopped { background-color: color-mix(in oklab, var(--muted-foreground) 40%, transparent); }
+.timerMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.weekdayRow {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+}
+.weekdayCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+}
+.weekdayDot {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background-color: transparent;
+}

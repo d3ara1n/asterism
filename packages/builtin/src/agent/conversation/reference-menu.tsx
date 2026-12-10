@@ -10,6 +10,8 @@ import { skillsMessages } from "../../messages/skills";
 import { conversationMessages as messages } from "../../messages/conversation";
 import { menuRows, type MenuCategory, type MenuRow, type MenuSkill, type MenuView } from "./reference-menu-model";
 import { useReferenceTargets } from "./reference-targets";
+import shared from "../../shared/shared.module.css";
+import styles from "./composer.module.css";
 
 /** Keyboard input forwarded from the editor while the menu is open; focus stays in the editor. */
 export interface ReferenceMenuHandle {
@@ -122,34 +124,34 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
 
   const categoryLabel = (category: MenuCategory) => i18n.text(category === "skills" ? skillsMessages.category : messages.referenceResources);
   const categoryIcon = (category: MenuCategory) => category === "skills"
-    ? <BookOpen className="size-4 shrink-0 text-folder-violet" /> : <Shapes className="size-4 shrink-0 text-muted-foreground" />;
+    ? <BookOpen size={16} className={styles.skillCategoryIcon} /> : <Shapes size={16} className={shared.shrinkMuted} />;
   const title = view.level === "category" ? categoryLabel(view.category) : selected?.title ?? i18n.text(messages.referenceResources);
   const hint = loading ? commonMessages.loading : failed ? messages.referenceUnavailable
     : provider?.kind === "search" && targets.status === "idle" ? provider.prompt ?? messages.referenceSearchHint : commonMessages.noMatches;
-  return <motion.div className="surface-floating absolute inset-x-0 bottom-full z-50 mb-1 origin-bottom overflow-hidden"
+  return <motion.div className={cn("surface-floating", styles.referenceMenu)}
     {...commandSurfaceMotion(!!reducedMotion, "top")}
     inert={!present} aria-hidden={!present || undefined}
     style={{ ...commandMotionStyle, boxSizing: "content-box", height, transition: reducedMotion ? "none" : commandResizeTransition }}
     onMouseDown={event => event.preventDefault()}>
-    <div ref={contentRef} className="w-full" style={height === undefined ? undefined : { position: "absolute", bottom: 0 }}>
+    <div ref={contentRef} className={styles.referenceMenuContent} style={height === undefined ? undefined : { position: "absolute", bottom: 0 }}>
       <div ref={body}>
-        {view.level !== "root" && <div className="flex h-8 min-w-0 items-center gap-1 border-b px-1">
+        {view.level !== "root" && <div className={styles.referenceMenuHeader}>
           <TooltipHint content={i18n.text(commonMessages.back)}><button type="button" tabIndex={-1} aria-label={i18n.text(commonMessages.back)}
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-            onClick={back}><ChevronLeft className="size-4" /></button></TooltipHint>
+            className={styles.referenceBackButton}
+            onClick={back}><ChevronLeft size={16} /></button></TooltipHint>
           {view.level === "category" ? categoryIcon(view.category) : selected && descriptions.get(selected.ref.kind).icon}
-          <span className="type-label truncate">{title}</span>
+          <span className={cn("type-label", shared.truncate)}>{title}</span>
         </div>}
         {!rows.length
-          ? <p id={listId} className="type-caption p-2" role="status">{i18n.text(hint)}</p>
+          ? <p id={listId} className={cn("type-caption", styles.referenceEmpty)} role="status">{i18n.text(hint)}</p>
           // Padding sits outside the virtualized viewport so its height equals the rows' total and never scrolls early.
-          : <div className="p-1"><VirtualList ref={list} data={rows} itemSize={rowHeight}
+          : <div className={styles.referenceListWrap}><VirtualList ref={list} data={rows} itemSize={rowHeight}
             viewportProps={{ id: listId, role: "listbox", "aria-label": i18n.text(messages.referenceMenu) }}
             style={{ height: Math.min(rows.length * rowHeight, maxListHeight) }}>
             {(row, index) => {
               const description = row.kind === "resource" ? descriptions.get(row.resource.ref.kind) : undefined;
               const icon = row.kind === "category" ? categoryIcon(row.category) : row.kind === "skill" ? categoryIcon("skills")
-                : row.kind === "resource" ? description?.icon : <Link2 className="size-4 text-muted-foreground" />;
+                : row.kind === "resource" ? description?.icon : <Link2 size={16} className={shared.muted} />;
               const label = row.kind === "category" ? categoryLabel(row.category) : row.kind === "skill" ? row.skill.name
                 : row.kind === "resource" ? row.resource.title : row.target.label;
               const detail = row.kind === "skill" ? row.skill.description : row.kind === "resource" && description ? i18n.text(description.label)
@@ -158,29 +160,29 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
                 : row.kind === "resource" ? row.resource.ref.id : row.target.location;
               return <div key={`${row.kind}:${key}`} id={optionId(index)} role="option" aria-selected={index === active}
                 style={{ height: rowHeight }}
-                className={cn("flex cursor-default items-center gap-2 rounded-sm px-2 text-sm select-none", index === active && "bg-accent text-accent-foreground")}
+                className={cn(styles.referenceOption, index === active && styles.referenceOptionActive)}
                 onPointerMove={() => { if (index !== active) setActive(index); }} onClick={() => activate(row)}>
-                <span className="shrink-0">{icon}</span>
-                <TooltipHint content={detail || label}><span className="flex min-w-0 flex-1 flex-col">
-                  <span className={cn("truncate leading-tight", row.kind !== "category" && "font-medium")} translate={row.kind === "category" ? undefined : "no"}>{label}</span>
-                  {detail && <span className="type-caption truncate leading-tight text-muted-foreground">{detail}</span>}
+                <span className={shared.shrink}>{icon}</span>
+                <TooltipHint content={detail || label}><span className={styles.referenceOptionText}>
+                  <span className={cn(styles.referenceOptionLabel, row.kind !== "category" && styles.referenceOptionLabelStrong)} translate={row.kind === "category" ? undefined : "no"}>{label}</span>
+                  {detail && <span className={cn("type-caption", styles.referenceOptionDetail)}>{detail}</span>}
                 </span></TooltipHint>
-                {row.kind === "skill" && row.skill["disable-model-invocation"] && <Badge variant="secondary" className="shrink-0 font-normal">
+                {row.kind === "skill" && row.skill["disable-model-invocation"] && <Badge variant="secondary" className={styles.manualOnlyBadge}>
                   {i18n.text(skillsMessages.manualOnly)}
                 </Badge>}
                 {row.kind === "category" && <>
-                  <span className="type-caption tabular-nums">{row.count}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  <span className={cn("type-caption", shared.tabular)}>{row.count}</span><ChevronRight size={16} className={shared.shrinkMuted} />
                 </>}
                 {row.kind === "resource" && description?.referenceTargets && <TooltipHint content={i18n.formatMessage(messages.referenceEnterResource, { name: label })}>
                   <button type="button" tabIndex={-1} aria-label={i18n.formatMessage(messages.referenceEnterResource, { name: label })}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground"
-                    onClick={event => { event.stopPropagation(); enterResource(row.resource); }}><ChevronRight className="size-4" /></button>
+                    className={styles.referenceEnterButton}
+                    onClick={event => { event.stopPropagation(); enterResource(row.resource); }}><ChevronRight size={16} /></button>
                 </TooltipHint>}
               </div>;
             }}
           </VirtualList></div>}
-        {targets.status === "ready" && targets.limited && <p role="status" className="type-caption px-2 pb-2">{i18n.text(provider?.kind === "search" && provider.refineHint ? provider.refineHint : messages.referenceSearchLimited)}</p>}
-        {!!rows.length && failed && <p role="status" className="type-caption px-2 pb-2">{i18n.text(messages.referenceUnavailable)}</p>}
+        {targets.status === "ready" && targets.limited && <p role="status" className={cn("type-caption", styles.referenceStatus)}>{i18n.text(provider?.kind === "search" && provider.refineHint ? provider.refineHint : messages.referenceSearchLimited)}</p>}
+        {!!rows.length && failed && <p role="status" className={cn("type-caption", styles.referenceStatus)}>{i18n.text(messages.referenceUnavailable)}</p>}
       </div>
     </div>
   </motion.div>;

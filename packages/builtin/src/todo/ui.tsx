@@ -4,8 +4,10 @@ import type { z } from "zod";
 import { useI18n, useOptionalRendererObject, type I18n, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { todoMessages as messages } from "../messages/todo";
+import shared from "../shared/shared.module.css";
 import { MutateTodo } from "./contract";
 import type { Actor, Todo } from "./model";
+import styles from "./todo.module.css";
 
 export function todoFailure(error: unknown): UiText {
   return failureDisplay(error, messages.failed);
@@ -16,7 +18,7 @@ export function isNotFound(error: unknown): boolean {
 }
 export function TodoError({ error, className }: { error: UiText | null; className?: string }) {
   const i18n = useI18n();
-  return error ? <Alert variant="destructive" className={cn("px-3 py-2", className)}><AlertDescription className="break-words">{i18n.text(error)}</AlertDescription></Alert> : null;
+  return error ? <Alert variant="destructive" className={cn(styles.errorAlert, className)}><AlertDescription className={styles.errorDescription}>{i18n.text(error)}</AlertDescription></Alert> : null;
 }
 export function actorName(i18n: I18n, actor: Actor): string {
   return actor.kind === "user" ? i18n.text(messages.user) : actor.title;
@@ -29,9 +31,9 @@ export function formatMoment(i18n: I18n, value: string): string {
 export const todoTones = { pending: "neutral", in_progress: "progress", done: "success" } as const satisfies Record<Todo["status"], StatusTone>;
 export function TodoStatusIcon({ status, tooltip = true }: { status: Todo["status"]; tooltip?: boolean }) {
   const label = useI18n().text(messages[status]);
-  return <TooltipHint content={tooltip ? label : undefined}><span className="inline-flex shrink-0">
-    <StatusIcon tone={todoTones[status]} still className="size-3.5" />
-    <span className="sr-only">{label}</span>
+  return <TooltipHint content={tooltip ? label : undefined}><span className={styles.statusIconWrap}>
+    <StatusIcon tone={todoTones[status]} still className={styles.statusIcon} />
+    <span className={shared.srOnly}>{label}</span>
   </span></TooltipHint>;
 }
 
@@ -63,9 +65,9 @@ export function ConfirmButton({ label, icon, open, onOpenChange, disabled = fals
   label: string; icon: ReactNode; open: boolean; onOpenChange(open: boolean): void; disabled?: boolean; children: ReactNode;
 }) {
   return <Popover open={open} onOpenChange={onOpenChange}>
-    <IconButton label={label} disabled={disabled} className="text-destructive hover:text-destructive" asChild>
+    <IconButton label={label} disabled={disabled} className={styles.destructiveTrigger} asChild>
       <PopoverTrigger>{icon}</PopoverTrigger>
     </IconButton>
-    <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3 text-sm">{children}</PopoverContent>
+    <PopoverContent align="end" className={styles.confirmPopover}>{children}</PopoverContent>
   </Popover>;
 }

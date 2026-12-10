@@ -6,6 +6,7 @@ import { commonMessages, Separator } from "@asterism-app/sdk/ui";
 import { configurationMessages as messages } from "../../../messages/configuration";
 import { ConfigurationOptions, type ConfigurationChoice } from "./ConfigurationOptions";
 import { ModelPreview } from "./ModelPreview";
+import styles from "./configuration.module.css";
 
 type Configuration = ModelConfigurationSnapshot | null | undefined;
 
@@ -42,16 +43,16 @@ export function ProviderModels({ configuration, providerId, selected, effectiveM
   const preview = models.find(model => modelReference(model) === active) ?? null;
   const options = models.map(model => ({ value: modelReference(model), label: model.name,
     description: model.modelId, keywords: [model.modelId] }));
-  return <div className="@container/model-picker flex h-96 min-h-0 flex-col">
-    <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[34rem]/model-picker:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[34rem]/model-picker:grid-rows-1">
+  return <div className={styles.modelPicker}>
+    <div className={styles.modelGrid}>
       <ConfigurationOptions label={i18n.text(commonMessages.model)} options={options} selected={selected ?? ""}
         active={active} disabled={disabled} searchPlaceholder={i18n.text(messages.searchModels)} fill
         onActiveChange={setActive} onSelect={onSelect} />
-      <Separator className="@min-[34rem]/model-picker:data-[orientation=horizontal]:h-full @min-[34rem]/model-picker:data-[orientation=horizontal]:w-px" />
+      <Separator className={styles.modelSeparator} />
       <section aria-label={i18n.text(messages.modelDetails)} tabIndex={0}
-        className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-3 outline-offset-[-3px]">
+        className={styles.previewPane}>
         {preview ? <ModelPreview model={preview} providerName={provider?.name ?? providerId} />
-          : <p className="type-caption text-muted-foreground">{i18n.text(messages.noPreview)}</p>}
+          : <p className="type-caption">{i18n.text(messages.noPreview)}</p>}
       </section>
     </div>
   </div>;

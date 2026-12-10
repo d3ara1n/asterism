@@ -1,0 +1,34 @@
+.skillIcon { color: var(--folder-violet); }
+.detailsSection {
+  margin-top: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+.badges { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.badge { font-weight: 400; }
+.metaGrid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+}
+.metaValue { min-width: 0; overflow-wrap: break-word; }
+.metaCode { min-width: 0; word-break: break-all; font-family: var(--font-mono); }
+.metaList {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.metaListItem { word-break: break-all; font-family: var(--font-mono); }
+.subject {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+}
+.issue { word-break: break-all; color: var(--destructive); user-select: text; }

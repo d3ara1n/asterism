@@ -8,9 +8,11 @@ import { ConfigureTimer, ControlTimer, timerSettingsSchema, type TimerData, type
 import { FlipCard } from "./FlipCard";
 import { BackFooter, MessageInput, MessageLine, ScheduleError, formatDuration, pad2, useScheduleAction } from "./shared";
 import { timerPhase, type TimerPhase } from "./time";
+import shared from "../shared/shared.module.css";
+import styles from "./schedules.module.css";
 
 const ringTone: Record<TimerPhase, string> = {
-  running: "text-primary", paused: "text-warning", finished: "text-success", stopped: "text-muted-foreground",
+  running: styles.toneRunning, paused: shared.warning, finished: shared.success, stopped: shared.muted,
 };
 
 /** Re-renders just after each displayed second changes until the deadline passes. */
@@ -40,19 +42,19 @@ function Ring({ data, phase }: { data: TimerData; phase: TimerPhase }) {
     ? i18n.formatDate(data.nextAt, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     : phase === "stopped" ? null : i18n.text(messages[phase]);
   return <svg viewBox="0 0 100 100" role="timer" aria-label={`${i18n.text(messages[phase])} ${digits}`}
-    className={cn("aspect-square h-full max-h-full max-w-full transition-colors", ringTone[phase])}>
-    <circle cx={50} cy={50} r={45} fill="none" stroke="currentColor" strokeWidth={3} className="opacity-15" />
+    className={cn(styles.ring, ringTone[phase])}>
+    <circle cx={50} cy={50} r={45} fill="none" stroke="currentColor" strokeWidth={3} className={styles.ringTrack} />
     <circle cx={50} cy={50} r={45} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round"
       pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 - fraction * 100} transform="rotate(-90 50 50)"
-      className={cn(fraction === 0 && "opacity-0", !reduced && "transition-[stroke-dashoffset] duration-1000 ease-linear")} />
-    {data.repeat && <Repeat x={44} y={22} width={12} height={12} strokeWidth={2.5} className="text-muted-foreground" aria-hidden />}
+      className={cn(fraction === 0 && styles.ringProgressEmpty, !reduced && styles.ringProgressAnimate)} />
+    {data.repeat && <Repeat x={44} y={22} width={12} height={12} strokeWidth={2.5} className={shared.muted} aria-hidden />}
     <text x={50} y={50} textAnchor="middle" dominantBaseline="central" fill="currentColor"
-      className="text-foreground [font-variant-numeric:tabular-nums]" fontWeight={300} letterSpacing={-0.5}
+      className={styles.ringDigits} fontWeight={300} letterSpacing={-0.5}
       fontSize={data.durationSeconds >= 3600 ? 17 : 22}>{digits}</text>
-    {caption && <g className="text-muted-foreground" fill="currentColor">
+    {caption && <g className={shared.muted} fill="currentColor">
       {phase === "running" && <Bell x={34} y={65.5} width={7} height={7} strokeWidth={2.5} fill="none" stroke="currentColor" aria-hidden />}
       <text x={phase === "running" ? 43 : 50} y={69} textAnchor={phase === "running" ? "start" : "middle"} dominantBaseline="central"
-        fontSize={7} className="[font-variant-numeric:tabular-nums]">{caption}</text>
+        fontSize={7} className={shared.tabular}>{caption}</text>
     </g>}
   </svg>;
 }
@@ -62,19 +64,19 @@ function TimerFront({ data, disabled, error, onControl, onEdit }: {
 }) {
   const i18n = useI18n(), phase = timerPhase(data), running = phase === "running";
   const startable = running || data.message.trim().length > 0;
-  return <div className="flex h-full flex-col items-center gap-3 p-4">
-    <div className="flex min-h-0 w-full flex-1 items-center justify-center"><Ring data={data} phase={phase} /></div>
-    <div className="flex shrink-0 items-center gap-4">
-      <IconButton size="icon-lg" variant="secondary" className="rounded-full" label={i18n.text(messages.reset)}
+  return <div className={styles.timerFront}>
+    <div className={styles.dialContainer}><Ring data={data} phase={phase} /></div>
+    <div className={styles.timerControls}>
+      <IconButton size="icon-lg" variant="secondary" className={styles.roundControl} label={i18n.text(messages.reset)}
         disabled={disabled || phase === "stopped"} onClick={() => onControl("reset")}><RotateCcw /></IconButton>
-      <Button size="icon-lg" className="size-14 rounded-full [&_svg:not([class*='size-'])]:size-6" disabled={disabled || !startable}
+      <Button size="icon-lg" className={styles.playButton} disabled={disabled || !startable}
         aria-label={i18n.text(running ? messages.pause : messages.start)} onClick={() => onControl(running ? "pause" : "start")}>
-        {running ? <Pause fill="currentColor" /> : <Play fill="currentColor" className="translate-x-0.5" />}
+        {running ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className={styles.playIcon} />}
       </Button>
-      <IconButton size="icon-lg" variant="secondary" className="rounded-full" label={i18n.text(running ? messages.timerRunning : messages.edit)}
+      <IconButton size="icon-lg" variant="secondary" className={styles.roundControl} label={i18n.text(running ? messages.timerRunning : messages.edit)}
         disabled={disabled || running} onClick={onEdit}><Pencil /></IconButton>
     </div>
-    <div className="flex w-full shrink-0 justify-center text-center">
+    <div className={styles.timerMessage}>
       <MessageLine message={data.message} editable={!disabled && !running} onEdit={onEdit} />
     </div>
     <ScheduleError error={error} />
@@ -87,16 +89,16 @@ function TimerBack({ value, onChange, disabled, error, onSubmit, onCancel }: {
   const i18n = useI18n();
   const hours = Math.floor(value.durationSeconds / 3600), minutes = Math.floor(value.durationSeconds / 60) % 60, seconds = value.durationSeconds % 60;
   const set = (h: number, m: number, s: number) => onChange({ ...value, durationSeconds: h * 3600 + m * 60 + s });
-  const separator = <span aria-hidden className="text-xl font-light text-muted-foreground">:</span>;
-  return <ScrollArea className="h-full"><form className="flex min-h-full flex-col gap-3 p-4" onSubmit={event => { event.preventDefault(); onSubmit(); }}>
-    <div role="group" aria-label={i18n.text(messages.duration)} className="flex shrink-0 items-center justify-center gap-1">
-      <WheelPicker className="w-16" count={24} value={hours} label={i18n.text(messages.hours)} disabled={disabled} onValueChange={h => set(h, minutes, seconds)} />
+  const separator = <span aria-hidden className={styles.pickerSeparator}>:</span>;
+  return <ScrollArea className={styles.backScroll}><form className={styles.backForm} onSubmit={event => { event.preventDefault(); onSubmit(); }}>
+    <div role="group" aria-label={i18n.text(messages.duration)} className={styles.pickerRow}>
+      <WheelPicker className={styles.timerPicker} count={24} value={hours} label={i18n.text(messages.hours)} disabled={disabled} onValueChange={h => set(h, minutes, seconds)} />
       {separator}
-      <WheelPicker className="w-16" count={60} value={minutes} format={pad2} label={i18n.text(messages.minutes)} disabled={disabled} onValueChange={m => set(hours, m, seconds)} />
+      <WheelPicker className={styles.timerPicker} count={60} value={minutes} format={pad2} label={i18n.text(messages.minutes)} disabled={disabled} onValueChange={m => set(hours, m, seconds)} />
       {separator}
-      <WheelPicker className="w-16" count={60} value={seconds} format={pad2} label={i18n.text(messages.seconds)} disabled={disabled} onValueChange={s => set(hours, minutes, s)} />
+      <WheelPicker className={styles.timerPicker} count={60} value={seconds} format={pad2} label={i18n.text(messages.seconds)} disabled={disabled} onValueChange={s => set(hours, minutes, s)} />
     </div>
-    <Toggle size="sm" variant="outline" className="shrink-0 self-center rounded-full px-3" disabled={disabled}
+    <Toggle size="sm" variant="outline" className={styles.repeatToggle} disabled={disabled}
       pressed={value.repeat} onPressedChange={repeat => onChange({ ...value, repeat })}>
       <Repeat />{i18n.text(messages.repeat)}
     </Toggle>
@@ -112,7 +114,7 @@ export function TimerCard({ data }: { data: TimerData | null }) {
   const i18n = useI18n(), { object, disabled, error, run } = useScheduleAction();
   // The draft outlives the editing flag so the back keeps its content while turning away.
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<TimerSettings | null>(null);
-  if (!data) return <p className="type-caption p-3">{i18n.text(messages.unavailable)}</p>;
+  if (!data) return <p className={cn("type-caption", styles.unavailable)}>{i18n.text(messages.unavailable)}</p>;
   const value = draft ?? settingsOf(data);
   return <FlipCard flipped={editing}
     front={<TimerFront data={data} disabled={disabled} error={editing ? null : error}

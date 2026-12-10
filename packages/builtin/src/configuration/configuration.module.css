@@ -1,0 +1,44 @@
+/* Shared configuration editor layout */
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pickerTrigger { width: 100%; justify-content: space-between; }
+.pickerPopover { width: var(--radix-popover-trigger-width); padding: 0; }
+.pickerOptionText {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.clampedDescription {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.selectedItem { display: flex; align-items: center; gap: 0.75rem; }
+
+/* Agents settings */
+.defaultAgentSelect { width: 10rem; }
+.roleSelectTrigger { width: 100%; }
+.numberInput { appearance: textfield; }
+.numberInput::-webkit-inner-spin-button, .numberInput::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.promptTextarea { font-family: var(--font-mono); font-size: 0.75rem; line-height: 1rem; }
+.addExampleButton { width: fit-content; }
+
+/* Roles settings */
+.modelSelectTrigger { width: 12rem; }
+.disabledModelOption { color: var(--muted-foreground); }
+.disabledModelOption:focus { color: var(--accent-foreground); }
+.thinkingSelectTrigger { width: 8rem; }
+.roleRowButton { min-width: 12rem; }
+.usedByList { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.chooseModelHint { margin-top: 1rem; }

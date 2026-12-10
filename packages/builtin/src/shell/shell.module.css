@@ -1,0 +1,14 @@
+.profileItem { padding-inline: 0; }
+.profileTitle { flex-wrap: wrap; }
+.statusIndicator { display: inline-flex; flex-shrink: 0; }
+.statusIcon { width: 0.875rem; height: 0.875rem; }
+.defaultLabel { font-weight: 400; color: var(--muted-foreground); }
+.profileDescription {
+  display: block;
+  overflow: visible;
+  -webkit-box-orient: horizontal;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  word-break: break-all;
+  font-family: var(--font-mono);
+}

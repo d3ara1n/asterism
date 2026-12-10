@@ -8,6 +8,7 @@ import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendere
 import { Markdown, ReferenceChip, ResourceSource, commonMessages, Badge, Button, Checkbox, EmptyState, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import { DetailActionsMenu } from "../shared/detail-actions-menu";
+import shared from "../shared/shared.module.css";
 import { SkillReferences } from "../skills/references";
 import type { BoardUpdateArgs } from "./contract";
 import {
@@ -17,6 +18,7 @@ import {
 import {
   ActorSelect, actorToValue, BoardStatusIcon, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector,
 } from "./ui";
+import styles from "./task-detail.module.css";
 
 type EditableSection = "description" | "acceptance" | "outcome" | "reviewNote" | "blocker";
 type ComposerMode = null | "submit_review" | "request_refine" | "complete";
@@ -53,15 +55,14 @@ function MarkdownSection({
   }, [editing, value]);
 
   return <section className={cn(
-    "rounded-lg border p-3",
-    tone === "warning" ? "border-warning/40 bg-warning/5"
-      : tone === "success" ? "border-success/35 bg-success/5"
-        : "bg-card",
+    styles.sectionCard,
+    tone === "warning" && styles.sectionWarning,
+    tone === "success" && styles.sectionSuccess,
   )}>
-    <div className="mb-1.5 flex items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5">
-        <h3 className="type-label text-foreground">{label}</h3>
-        {badge && <Badge variant="outline" className="h-4 px-1.5 font-mono text-[10px]">{badge}</Badge>}
+    <div className={styles.sectionHeader}>
+      <div className={shared.rowSm}>
+        <h3 className={cn("type-label", shared.foreground)}>{label}</h3>
+        {badge && <Badge variant="outline" className={styles.sectionBadge}>{badge}</Badge>}
       </div>
       {!editing && (
         <IconButton size="icon-xs" label={i18n.text(messages.editField)} disabled={busy} onClick={onEdit}>
@@ -70,15 +71,15 @@ function MarkdownSection({
       )}
     </div>
     {editing ? (
-      <div className="space-y-2">
+      <div className={shared.toolStack}>
         <Textarea autoFocus rows={4} value={draft} onChange={event => setDraft(event.target.value)}
-          placeholder={placeholder} disabled={busy} className="field-sizing-fixed text-xs"
+          placeholder={placeholder} disabled={busy} className={styles.fixedTextarea}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === "Escape") { event.preventDefault(); onCancel(); }
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void onSave(draft); }
           }} />
-        <div className="flex justify-end gap-1.5">
+        <div className={styles.inlineActions}>
           <Button type="button" size="xs" variant="outline" disabled={busy} onClick={onCancel}>
             {i18n.text(commonMessages.cancel)}
           </Button>
@@ -88,9 +89,9 @@ function MarkdownSection({
         </div>
       </div>
     ) : value && value.trim() ? (
-      <div className="prose-sm text-xs select-text"><Markdown>{value}</Markdown></div>
+      <div className={styles.markdownBody}><Markdown>{value}</Markdown></div>
     ) : (
-      <p className="type-caption text-muted-foreground">{placeholder}</p>
+      <p className={cn("type-caption", shared.muted)}>{placeholder}</p>
     )}
   </section>;
 }
@@ -151,12 +152,12 @@ export function TaskDetail({
   if (!task || !derived) {
     if (isIsland && resource) {
       return <IslandPanel title={taskId} source={<ResourceSource resource={resource} />} layout="fill">
-        <EmptyState className="p-6" icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
+        <EmptyState className={styles.goneState} icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
       </IslandPanel>;
     }
-    return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+    return <div className={cn("nodrag nopan", shared.fillColumn)}>
       <CardHeader page={{ title: taskId, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }} />
-      <EmptyState className="p-6" icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
+      <EmptyState className={styles.goneState} icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
     </div>;
   }
 
@@ -206,13 +207,13 @@ export function TaskDetail({
   const deleteButton = (
     <Popover open={deleteOpen} onOpenChange={setDeleteOpen}>
       <PopoverTrigger asChild>
-        <IconButton className="text-destructive hover:text-destructive" label={i18n.text(messages.deleteTask)} disabled={pending}>
+        <IconButton className={styles.deleteTrigger} label={i18n.text(messages.deleteTask)} disabled={pending}>
           <Trash2 />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 space-y-2.5 p-3">
-        <PopoverDescription className="text-xs">{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
-        <div className="flex justify-end gap-1.5">
+      <PopoverContent align="end" className={styles.deletePopover}>
+        <PopoverDescription className={styles.popoverText}>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
+        <div className={styles.inlineActions}>
           <Button size="xs" variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>
             {i18n.text(commonMessages.cancel)}
           </Button>
@@ -231,7 +232,7 @@ export function TaskDetail({
 
   const targetResource = resource ?? object?.ref;
   const headerActions = (
-    <div className="flex items-center gap-0.5">
+    <div className={styles.headerActions}>
       <DetailActionsMenu
         onCopyReference={targetResource
           ? () => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(targetResource.id, boardItemLocation(task.id)))
@@ -247,15 +248,15 @@ export function TaskDetail({
   );
 
   const body = (
-    <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-3 p-3">
-          {error && <p className="type-caption rounded-md bg-destructive/10 px-2.5 py-1.5 text-destructive">{error}</p>}
+    <ScrollArea className={shared.fillY}>
+        <div className={styles.bodyContent}>
+          {error && <p className={cn("type-caption", styles.errorBanner)}>{error}</p>}
 
           {/* Title & primary status transitions */}
-          <div className="space-y-2.5 rounded-lg border bg-card p-3">
+          <div className={styles.heroCard}>
             {editingTitle ? (
-              <form className="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
-                <Input autoFocus maxLength={160} value={titleDraft} disabled={pending} className="h-7 flex-1 text-xs"
+              <form className={shared.rowSm} onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
+                <Input autoFocus maxLength={160} value={titleDraft} disabled={pending} className={styles.titleInput}
                   onChange={event => setTitleDraft(event.target.value.replace(/[\r\n]+/gu, " "))}
                   onKeyDown={event => { if (event.key === "Escape") { setEditingTitle(false); setTitleDraft(task.title); } }} />
                 <IconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} disabled={pending || !titleDraft.trim()}>
@@ -267,18 +268,18 @@ export function TaskDetail({
                 </IconButton>
               </form>
             ) : (
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <div className={styles.titleHeader}>
+                <div className={styles.titleGroup}>
                   <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
-                  <span className="font-mono text-xs text-muted-foreground">{task.id}</span>
-                  <h2 className="min-w-0 text-sm font-medium leading-snug">{task.title}</h2>
+                  <span className={styles.taskId}>{task.id}</span>
+                  <h2 className={styles.taskTitle}>{task.title}</h2>
                   {task.revision > 0 && (
-                    <Badge variant="outline" className="h-4 border-warning/40 bg-warning/10 px-1.5 font-mono text-[10px] text-warning">
+                    <Badge variant="outline" className={styles.refineBadge}>
                       {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
                     </Badge>
                   )}
                   {currentGroup && (
-                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
+                    <Badge variant="secondary" className={styles.groupBadge}>
                       {currentGroup.title}
                     </Badge>
                   )}
@@ -290,62 +291,62 @@ export function TaskDetail({
             )}
 
             {/* Pipeline transition buttons */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <div className={styles.transitionBar}>
               {task.status === "todo" && (
                 <>
                   <Button size="xs" disabled={pending} onClick={() => { void update({ status: "in_progress" }); }}>
-                    <Play className="size-3" />{i18n.text(messages.startTask)}
+                    <Play size={12} />{i18n.text(messages.startTask)}
                   </Button>
                   <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 className="size-3" />{i18n.text(messages.markDone)}
+                    <CheckCircle2 size={12} />{i18n.text(messages.markDone)}
                   </Button>
                 </>
               )}
               {task.status === "in_progress" && (
                 <>
                   <Button size="xs" disabled={pending} onClick={() => openComposer("submit_review")}>
-                    <Eye className="size-3" />{i18n.text(messages.submitReview)}
+                    <Eye size={12} />{i18n.text(messages.submitReview)}
                   </Button>
                   <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 className="size-3" />{i18n.text(messages.markDone)}
+                    <CheckCircle2 size={12} />{i18n.text(messages.markDone)}
                   </Button>
                   <Button size="xs" variant="ghost" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
-                    <RotateCcw className="size-3" />{i18n.text(messages.reopenTodo)}
+                    <RotateCcw size={12} />{i18n.text(messages.reopenTodo)}
                   </Button>
                 </>
               )}
               {task.status === "review" && (
                 <>
                   <Button size="xs" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 className="size-3" />{i18n.text(messages.approveDone)}
+                    <CheckCircle2 size={12} />{i18n.text(messages.approveDone)}
                   </Button>
                   <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("request_refine")}>
-                    <RotateCcw className="size-3" />{i18n.text(messages.requestRefine)}
+                    <RotateCcw size={12} />{i18n.text(messages.requestRefine)}
                   </Button>
                 </>
               )}
               {(task.status === "done" || task.status === "cancelled") && (
                 <Button size="xs" variant="outline" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
-                  <RotateCcw className="size-3" />{i18n.text(messages.reopenTodo)}
+                  <RotateCcw size={12} />{i18n.text(messages.reopenTodo)}
                 </Button>
               )}
               {task.status !== "cancelled" && task.status !== "done" && (
-                <Button size="xs" variant="ghost" className="ms-auto text-muted-foreground" disabled={pending}
+                <Button size="xs" variant="ghost" className={styles.cancelTaskButton} disabled={pending}
                   onClick={() => { void update({ status: "cancelled" }); }}>
-                  <Ban className="size-3" />{i18n.text(messages.cancelTask)}
+                  <Ban size={12} />{i18n.text(messages.cancelTask)}
                 </Button>
               )}
             </div>
 
             {composer && (
-              <div className="space-y-2 rounded-md border bg-muted/30 p-2.5">
+              <div className={styles.composerBox}>
                 <p className="type-label">
                   {composer === "request_refine"
                     ? i18n.text(messages.fieldReviewNote)
                     : i18n.text(messages.fieldOutcome)}
                 </p>
                 <Textarea autoFocus rows={3} value={composerText} onChange={event => setComposerText(event.target.value)}
-                  disabled={pending} className="field-sizing-fixed bg-background text-xs"
+                  disabled={pending} className={styles.composerTextarea}
                   placeholder={composer === "request_refine"
                     ? i18n.text(messages.reviewNotePlaceholder)
                     : i18n.text(messages.outcomePlaceholder)}
@@ -354,7 +355,7 @@ export function TaskDetail({
                     if (event.key === "Escape") { event.preventDefault(); setComposer(null); }
                     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submitComposer(); }
                   }} />
-                <div className="flex justify-end gap-1.5">
+                <div className={styles.inlineActions}>
                   <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => setComposer(null)}>
                     {i18n.text(commonMessages.cancel)}
                   </Button>
@@ -369,14 +370,14 @@ export function TaskDetail({
           </div>
 
           {/* Structured metadata & roles */}
-          <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-muted/40 p-3">
-            <div className="space-y-1">
-              <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldOwner)}</span>
+          <div className={styles.metaCard}>
+            <div className={shared.stackXs}>
+              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldOwner)}</span>
               <ActorSelect value={actorToValue(task.owner)} agents={agents} emptyLabel={messages.unassigned}
                 fallbackLabel={task.owner?.kind === "agent" ? task.owner.title : null}
                 disabled={pending} onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
               {task.owner?.kind === "agent" && (
-                <div className="pt-0.5">
+                <div className={styles.agentChipWrap}>
                   <ReferenceChip href={agentUrl(task.owner.title)} sessionId={sessionId} appearance="link" openable>
                     {task.owner.title}
                   </ReferenceChip>
@@ -384,13 +385,13 @@ export function TaskDetail({
               )}
             </div>
 
-            <div className="space-y-1">
-              <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldReviewer)}</span>
+            <div className={shared.stackXs}>
+              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldReviewer)}</span>
               <ActorSelect value={actorToValue(task.reviewer)} agents={agents} emptyLabel={messages.none}
                 fallbackLabel={task.reviewer?.kind === "agent" ? task.reviewer.title : null}
                 disabled={pending} onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
               {task.reviewer?.kind === "agent" && (
-                <div className="pt-0.5">
+                <div className={styles.agentChipWrap}>
                   <ReferenceChip href={agentUrl(task.reviewer.title)} sessionId={sessionId} appearance="link" openable>
                     {task.reviewer.title}
                   </ReferenceChip>
@@ -398,11 +399,11 @@ export function TaskDetail({
               )}
             </div>
 
-            <div className="space-y-1">
-              <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldGroup)}</span>
+            <div className={shared.stackXs}>
+              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldGroup)}</span>
               <Select value={task.groupId ?? "__none__"} disabled={pending}
                 onValueChange={val => { void update({ groupId: val === "__none__" ? null : val }); }}>
-                <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
                   {state.groups.map(group => (
@@ -412,11 +413,11 @@ export function TaskDetail({
               </Select>
             </div>
 
-            <div className="space-y-1">
-              <span className="type-caption text-muted-foreground">{i18n.text(messages.fieldStatus)}</span>
+            <div className={shared.stackXs}>
+              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldStatus)}</span>
               <Select value={task.status} disabled={pending}
                 onValueChange={val => { void update({ status: val as BoardStatus }); }}>
-                <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {(["todo", "in_progress", "review", "done", "cancelled"] as const).map(status => (
                     <SelectItem key={status} value={status}>{i18n.text(statusLabels[status])}</SelectItem>
@@ -427,28 +428,28 @@ export function TaskDetail({
           </div>
 
           {/* Dependencies (Time Topology) */}
-          <div className="space-y-2 rounded-lg border bg-card p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <ArrowUpLeft className="size-3.5 text-muted-foreground" aria-hidden />
+          <div className={styles.dependenciesCard}>
+            <div className={styles.dependenciesHeader}>
+              <div className={shared.rowSm}>
+                <ArrowUpLeft size={14} className={shared.shrinkMuted} aria-hidden />
                 <span className="type-label">{i18n.text(messages.fieldBlockedBy)}</span>
               </div>
               {otherTasks.length > 0 && (
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button type="button" size="xs" variant="ghost" disabled={pending}>
-                      <Plus className="size-3" />{i18n.text(messages.addDependency)}
+                      <Plus size={12} />{i18n.text(messages.addDependency)}
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-64 p-2">
-                    <ScrollArea className="max-h-48">
-                      <div className="space-y-1">
+                  <PopoverContent align="end" className={styles.depPickerPopover}>
+                    <ScrollArea className={styles.depPickerScroll}>
+                      <div className={shared.stackXs}>
                         {otherTasks.map(candidate => (
-                          <label key={candidate.id} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-xs hover:bg-muted/60">
+                          <label key={candidate.id} className={styles.depPickerRow}>
                             <Checkbox checked={task.blockedBy.includes(candidate.id)}
                               onCheckedChange={() => toggleDependency(candidate.id)} disabled={pending} />
-                            <span className="font-mono text-[11px] text-muted-foreground">{candidate.id}</span>
-                            <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                            <span className={styles.depCode}>{candidate.id}</span>
+                            <span className={shared.truncateGrow}>{candidate.title}</span>
                           </label>
                         ))}
                       </div>
@@ -458,42 +459,41 @@ export function TaskDetail({
               )}
             </div>
             {task.blockedBy.length ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className={styles.depChipList}>
                 {task.blockedBy.map(depId => {
                   const dep = taskMap.get(depId);
                   return (
                     <button key={depId} type="button" onClick={() => onSelectTask(depId)}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors hover:bg-accent",
-                        dep?.status === "done" ? "border-success/35 bg-success/5 text-muted-foreground line-through"
-                          : "border-warning/40 bg-warning/5 text-foreground",
+                        styles.depChip,
+                        dep?.status === "done" ? styles.depChipDone : styles.depChipPending,
                       )}>
-                      {dep && <BoardStatusIcon status={dep.status} className="size-3" />}
-                      <span className="font-mono text-[11px]">{depId}</span>
-                      {dep && <span className="max-w-36 truncate">{dep.title}</span>}
+                      {dep && <BoardStatusIcon status={dep.status} size={12} />}
+                      <span className={styles.depChipId}>{depId}</span>
+                      {dep && <span className={styles.depChipTitle}>{dep.title}</span>}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <p className="type-caption text-muted-foreground">{i18n.text(messages.noDependencies)}</p>
+              <p className={cn("type-caption", shared.muted)}>{i18n.text(messages.noDependencies)}</p>
             )}
 
             {derived.blocks.length > 0 && (
-              <div className="space-y-1.5 border-t pt-2">
-                <div className="flex items-center gap-1.5">
-                  <ArrowDownRight className="size-3.5 text-muted-foreground" aria-hidden />
+              <div className={styles.blocksSubsection}>
+                <div className={shared.rowSm}>
+                  <ArrowDownRight size={14} className={shared.shrinkMuted} aria-hidden />
                   <span className="type-label">{i18n.text(messages.fieldBlocks)}</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className={styles.depChipList}>
                   {derived.blocks.map(downId => {
                     const down = taskMap.get(downId);
                     return (
                       <button key={downId} type="button" onClick={() => onSelectTask(downId)}
-                        className="inline-flex items-center gap-1 rounded-md border bg-muted/35 px-2 py-0.5 text-xs transition-colors hover:bg-accent">
-                        {down && <BoardStatusIcon status={down.status} className="size-3" />}
-                        <span className="font-mono text-[11px]">{downId}</span>
-                        {down && <span className="max-w-36 truncate">{down.title}</span>}
+                        className={cn(styles.depChip, styles.depChipDownstream)}>
+                        {down && <BoardStatusIcon status={down.status} size={12} />}
+                        <span className={styles.depChipId}>{downId}</span>
+                        {down && <span className={styles.depChipTitle}>{down.title}</span>}
                       </button>
                     );
                   })}
@@ -577,10 +577,10 @@ export function TaskDetail({
           />
 
           {!task.blocker && editingSection !== "blocker" && task.status !== "done" && task.status !== "cancelled" && (
-            <div className="flex justify-end">
-              <Button type="button" size="xs" variant="ghost" className="text-muted-foreground"
+            <div className={shared.dialogFooterEnd}>
+              <Button type="button" size="xs" variant="ghost" className={styles.mutedAction}
                 onClick={() => setEditingSection("blocker")}>
-                <AlertTriangle className="size-3" />{i18n.text(messages.fieldBlocker)}
+                <AlertTriangle size={12} />{i18n.text(messages.fieldBlocker)}
               </Button>
             </div>
           )}
@@ -598,7 +598,7 @@ export function TaskDetail({
   }
 
   return <SkillReferences>
-    <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+    <div className={cn("nodrag nopan", shared.fillColumn)}>
       <CardHeader
         page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
         status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}

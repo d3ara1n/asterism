@@ -3,12 +3,14 @@ import { IslandPanel, useI18n, useRendererCalls, type RendererChannel } from "@a
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { File, Folder } from "lucide-react";
-import { ResourceLocationActions, EmptyState, Alert, AlertDescription, Button, Spinner, commonMessages, failureDisplay, formatFileSize, ResourceSource } from "@asterism-app/sdk/ui";
+import { ResourceLocationActions, EmptyState, Alert, AlertDescription, Button, Spinner, commonMessages, failureDisplay, formatFileSize, ResourceSource, cn } from "@asterism-app/sdk/ui";
 import type { TextEditorNavigation } from "../editor/navigation";
 import type { DirectoryWatchEvent } from "./contract";
 import type { ReadDirectoryFile } from "./editor-contract";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./filesystem.module.css";
 
+import shared from "../shared/shared.module.css";
 const ImageViewer = lazy(() => import("./ImageViewer"));
 
 /** Resources supply their read contract, text surface, and location actions; preview availability does not determine external opening. */
@@ -44,13 +46,13 @@ export function FileView({ resource, path, readFile, TextView, navigation, openW
   }, [calls, readFile, sessionId, id, kind, path, attempt]);
   const source = <ResourceSource resource={resource} />;
   const actions = <ResourceLocationActions resource={resource} location={path} />;
-  const loading = <IslandPanel title={path} source={source} action={actions}><p className="type-caption flex items-center gap-2" role="status">
+  const loading = <IslandPanel title={path} source={source} action={actions}><p className={cn("type-caption", shared.row)} role="status">
     <Spinner />{i18n.text(commonMessages.loading)}
   </p></IslandPanel>;
   if (file?.kind === "unsupported" || file?.kind === "directory") return <IslandPanel title={path} source={source} action={actions} layout="fill">
     <EmptyState icon={file.kind === "directory" ? <Folder /> : <File />} label={<>
       {i18n.text(file.kind === "directory" ? messages.folder : messages.previewUnavailable)}
-      {file.kind === "unsupported" && <span className="block">
+      {file.kind === "unsupported" && <span className={styles.unsupportedDetail}>
         {formatFileSize(i18n, file.size)}
         {file.reason === "size" && <> · {i18n.text(messages.tooLarge)}</>}
       </span>}

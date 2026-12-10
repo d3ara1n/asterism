@@ -1,5 +1,5 @@
 import { useI18n, useRendererTools, useRendererConfig } from "@asterism-app/sdk/renderer";
-import { HeaderExcerpt, StreamingScrollArea, JsonView, DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject, ToolHeader, StatusIcon, StatusLabel, isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice } from "@asterism-app/sdk/ui";
+import { cn, HeaderExcerpt, StreamingScrollArea, JsonView, DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, useToolResourceSubject, ToolHeader, StatusIcon, StatusLabel, isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice } from "@asterism-app/sdk/ui";
 import { toolCompletion } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
 import { TextCursorInput, Wrench } from "lucide-react";
@@ -14,6 +14,8 @@ import { viewStateKeys } from "./view-state";
 import { blockLine } from "./block-shell";
 import { IconSwap } from "./IconSwap";
 import { toolTextTail } from "../../shared/tool-preview";
+import shared from "../../shared/shared.module.css";
+import styles from "./blocks.module.css";
 
 /** The shell manages only lifecycle and expansion; the two content entry points fall back independently, and updates or persistence do not reset expansion. */
 export function ToolCall({ node }: { node: ToolCallNode }) {
@@ -35,23 +37,23 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
   const toolError = settled !== null && isToolError(settled);
   const status = settled && settled !== "succeeded" ? i18n.text(toolOutcomeLabels[settled]) : null;
   const icon = state.phase === "input"
-    ? <motion.span className="inline-flex" animate={reducedMotion ? undefined : { opacity: [0.45, 1, 0.45] }} transition={{ duration: 1.4, repeat: Infinity }}><TextCursorInput className="size-3.5" /></motion.span>
-    : state.phase === "executing" ? <StatusIcon tone="progress" className="size-3.5" />
-      : view.icon ?? <Wrench className="size-3.5" />;
+    ? <motion.span className={styles.toolInputIcon} animate={reducedMotion ? undefined : { opacity: [0.45, 1, 0.45] }} transition={{ duration: 1.4, repeat: Infinity }}><TextCursorInput size={14} className={styles.blockIcon} /></motion.span>
+    : state.phase === "executing" ? <StatusIcon tone="progress" className={styles.blockIcon} />
+      : view.icon ?? <Wrench size={14} className={styles.blockIcon} />;
   const iconKey = state.phase === "input" ? "input" : state.phase === "executing" ? "executing" : "icon";
   // A tool that requests attention (requiresNotice) keeps the ring-tone line for as long as it executes.
   const noticeAt = "noticeAt" in node ? node.noticeAt : undefined;
   const attention = state.phase === "executing" && noticeAt !== undefined;
   const header = <>
     <IconSwap swapKey={iconKey}>{icon}</IconSwap>
-    <span className="min-w-0 flex-1 text-left">
+    <span className={styles.toolHeaderMain}>
       {freeform !== null && view.header == null ? <ToolHeader label={view.label ? i18n.text(view.label) : view.props.name}
         subject={subject} summary={<HeaderExcerpt text={freeform} />} />
       : !filling || view.header !== undefined || view.body !== undefined || view.label !== undefined ? view.header ?? <DefaultToolHeader props={view.props} label={view.label} />
         : <ToolHeader label={state.phase === "incomplete" ? tools.label(node.name, node.invocation?.implementation?.id ?? null) ?? node.name : tools.preparation(node.name)} />}
     </span>
-    {status && settled && <StatusLabel tone={toolOutcomeTone(settled)} className="shrink-0 type-caption">{status}</StatusLabel>}
-    {state.phase === "settled" && settled === "succeeded" && <span className="sr-only">{i18n.text(toolOutcomeLabels.succeeded)}</span>}
+    {status && settled && <StatusLabel tone={toolOutcomeTone(settled)} className={cn("type-caption", shared.shrink)}>{status}</StatusLabel>}
+    {state.phase === "settled" && settled === "succeeded" && <span className={shared.srOnly}>{i18n.text(toolOutcomeLabels.succeeded)}</span>}
   </>;
   const showDetails = preferences.showCallDetails && view.details !== false && (state.phase === "settled" || state.phase === "incomplete");
   const body = view.body !== undefined ? view.body : fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>
@@ -60,7 +62,7 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
   const hasNotice = settled !== null && settled !== "succeeded";
   return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={toolError ? "failed" : undefined}
     expandable={body != null || hasNotice || showDetails} noticeAt={noticeAt} attention={attention}
-    contentClassName="flex flex-col gap-3 empty:p-0 [--code-font-size:var(--text-xs)]">
+    contentClassName={styles.toolContent}>
     {hasNotice && <ToolOutcomeNotice result={result} />}
     {body}
     {showDetails && <ToolCallDetails node={node} />}

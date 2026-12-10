@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { Bot, Cpu, PanelsTopLeft, MessageSquare } from "lucide-react";
 import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
-import { Item, ItemContent, ItemTitle, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch, StatefulButton, Alert, AlertDescription, Spinner, useSettingsAction } from "@asterism-app/sdk/ui";
+import { Item, ItemContent, ItemTitle, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch, StatefulButton, Alert, AlertDescription, Spinner, useSettingsAction, cn } from "@asterism-app/sdk/ui";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { RolesSettings } from "../configuration/RolesSettings";
 import { AgentsSettings } from "../configuration/AgentsSettings";
@@ -10,7 +10,9 @@ import { rolesMessages } from "../messages/roles";
 import { agentsMessages } from "../messages/agents";
 import { savedTextMessages } from "../messages/saved-text";
 import { SavedTextSettings } from "../saved-text/SavedTextSettings";
+import styles from "./settings.module.css";
 
+import shared from "../shared/shared.module.css";
 /** Each page changes only its own configuration; services remain independent of the mounted page. */
 function ToolCallSettingsPage() {
   const i18n = useI18n();
@@ -31,12 +33,12 @@ function ToolCallSettingsPage() {
         latestRef.current = next;
       })} /></ItemActions>
   </Item>;
-  return <div className="flex flex-col gap-6">
-    <section className="space-y-2">
+  return <div className={styles.page}>
+    <section className={shared.toolStack}>
       <h3 className="type-section">{i18n.text(messages.visibleContent)}</h3>
       <ItemGroup className="surface-group">{row("showCallDetails", messages.callDetails)}</ItemGroup>
     </section>
-    <section className="space-y-2">
+    <section className={shared.toolStack}>
       <h3 className="type-section">{i18n.text(messages.streaming)}</h3>
       <ItemGroup className="surface-group">{row("autoExpand", messages.autoExpand)}<ItemSeparator />{row("autoCollapse", messages.autoCollapse)}</ItemGroup>
     </section>
@@ -44,7 +46,7 @@ function ToolCallSettingsPage() {
       <StatefulButton variant="outline" size="sm" busy={busy} onClick={() => { void retryRefresh(config.refresh); }}>{i18n.text(messages.retry)}</StatefulButton>
     </AlertDescription></Alert>}
     {config.status === "invalid" && <Alert><AlertDescription>{i18n.text(messages.invalid)}</AlertDescription></Alert>}
-    {!config.ready && !config.error && <p className="type-caption flex items-center gap-2"><Spinner />{i18n.text(messages.loading)}</p>}
+    {!config.ready && !config.error && <p className={cn("type-caption", shared.row)}><Spinner />{i18n.text(messages.loading)}</p>}
   </div>;
 }
 export const builtinSettingsPages: readonly PluginSettingsPage[] = [

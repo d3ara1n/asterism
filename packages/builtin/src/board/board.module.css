@@ -1,0 +1,721 @@
+/* Shared board primitives */
+.itemCode { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); }
+.selectTrigger {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.emptyColumnHint { padding-block: 1rem; text-align: center; color: var(--muted-foreground); }
+
+/* Status icons & pipeline bar (ui.tsx) */
+.statusCancelled { color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
+.pipelineTrack {
+  display: flex;
+  height: 0.375rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--muted) 80%, transparent);
+}
+.pipelineTrackEmpty { background-color: var(--muted); }
+.pipelineSegment { height: 100%; transition: width 200ms var(--ease-out); }
+.pipelineDone { background-color: var(--success); }
+.pipelineReview { background-color: var(--warning); }
+.pipelineInProgress { background-color: var(--primary); }
+.pipelineReady { background-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+
+/* BoardCard shell, filter menu & goal banner */
+.boardShell {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  overflow: hidden;
+}
+.filterMenu { width: 13rem; }
+.filterCount { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.goalBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+}
+.goalForm { display: flex; align-items: center; gap: 0.25rem; }
+.goalInput {
+  height: 1.75rem;
+  flex: 1 1 0%;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.emptyBoard { flex: 1 1 0%; padding: 1.5rem; }
+.loadingState {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+}
+
+/* PipelineTaskCard, CollapsedRail, StageColumn & NarrowDrawer */
+.taskCard {
+  position: relative;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  padding: 0.625rem;
+  transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), opacity 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+.taskCardCompact { padding: 0.5rem; }
+.taskCardReview {
+  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 3%, transparent);
+}
+.taskCardInProgress {
+  border-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+.taskCardDone { opacity: 0.8; }
+
+@media (hover: hover) { .taskCardDone:hover { opacity: 1; } }
+
+.taskCardCancelled { opacity: 0.6; }
+.taskCardUpstream { box-shadow: 0 0 0 2px color-mix(in oklab, var(--warning) 70%, transparent); }
+.taskCardDownstream { box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 70%, transparent); }
+.taskCardDimmed { opacity: 0.4; }
+.taskCardTrigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.375rem;
+  text-align: left;
+  outline: none;
+}
+.taskCardTrigger:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.refineBadge {
+  height: 1rem;
+  gap: 0.125rem;
+  border-color: color-mix(in oklab, var(--warning) 45%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+  padding-inline: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--warning);
+}
+.refineBadge > svg { width: 0.625rem; height: 0.625rem; }
+.upstreamBadge {
+  height: 1rem;
+  border-color: color-mix(in oklab, var(--warning) 50%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+  padding-inline: 0.25rem;
+  font-size: 10px;
+  color: var(--warning);
+}
+.downstreamBadge {
+  height: 1rem;
+  border-color: color-mix(in oklab, var(--primary) 50%, transparent);
+  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+  padding-inline: 0.25rem;
+  font-size: 10px;
+  color: var(--primary-text);
+}
+.taskGroupTag {
+  margin-inline-start: auto;
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  background-color: var(--secondary);
+  padding: 0.125rem 0.375rem;
+  font-size: 10px;
+  color: var(--secondary-foreground);
+}
+.taskTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.375;
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+.taskTitleMuted { color: var(--muted-foreground); text-decoration-line: line-through; }
+.taskReviewNote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+  padding: 0.125rem 0.375rem;
+  font-size: 11px;
+  color: var(--warning);
+}
+.taskBlocker {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
+  padding: 0.125rem 0.375rem;
+  font-size: 11px;
+  color: var(--destructive);
+}
+.clampOne {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.taskWaitingDep {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.taskFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  row-gap: 0.125rem;
+  padding-top: 0.125rem;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.taskOwner {
+  display: inline-flex;
+  max-width: 7rem;
+  align-items: center;
+  gap: 0.25rem;
+  overflow: hidden;
+}
+.taskOwnerDot {
+  width: 0.375rem;
+  height: 0.375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--primary) 70%, transparent);
+}
+.taskReviewer {
+  display: inline-flex;
+  max-width: 7rem;
+  align-items: center;
+  gap: 0.125rem;
+  overflow: hidden;
+}
+.taskReviewerArrow { flex-shrink: 0; opacity: 0.6; }
+.taskOutcomeIcon {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.taskQuickAction {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+
+@media (hover: hover) { .taskCard:hover .taskQuickAction { opacity: 1; } }
+
+.taskCard:has(:focus-visible) .taskQuickAction { opacity: 1; }
+.taskQuickActionButton {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--background) 95%, transparent);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+.taskQuickActionButton:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+
+@media (hover: hover) { .taskQuickActionButton:where(:not(:disabled)):hover { background-color: var(--accent); } }
+
+.collapsedRail {
+  display: flex;
+  width: 2.25rem;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 35%, transparent);
+  padding-block: 0.625rem;
+  color: var(--muted-foreground);
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .collapsedRail:where(:not(:disabled)):hover {
+    background-color: color-mix(in oklab, var(--muted) 65%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.collapsedRail.collapsedRailDragOver {
+  border-style: dashed;
+  border-color: var(--primary);
+  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary-text);
+}
+.railCount {
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--background) 80%, transparent);
+  padding: 0.125rem 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.railTitle {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.025em;
+  writing-mode: vertical-rl;
+}
+.railBadge {
+  margin-top: auto;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--primary) 15%, transparent);
+  padding: 0.25rem;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--primary-text);
+  writing-mode: vertical-rl;
+}
+.stageColumn {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+.stageColumnCold { width: 216px; flex-shrink: 0; background-color: color-mix(in oklab, var(--muted) 25%, transparent); }
+
+@media (min-width: 80rem) { .stageColumnCold { width: 238px; } }
+
+.stageColumnActive {
+  min-width: 200px;
+  flex: 1 1 0%;
+  border-color: color-mix(in oklab, var(--primary) 25%, transparent);
+  background-color: color-mix(in oklab, var(--muted) 35%, transparent);
+}
+.stageColumnReview {
+  min-width: 200px;
+  flex: 1 1 0%;
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 2.5%, transparent);
+}
+.stageColumn.stageColumnDragOver {
+  border-style: dashed;
+  border-color: var(--primary);
+  background-color: color-mix(in oklab, var(--primary) 5%, transparent);
+}
+.stageHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.625rem;
+}
+.stageCount {
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--background) 80%, transparent);
+  padding: 0.0625rem 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.stageSubtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--primary-text);
+}
+.stageHeaderActions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.stageBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.narrowDrawer {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 25%, transparent);
+}
+.narrowDrawerToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+  transition: background-color 150ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .narrowDrawerToggle:where(:not(:disabled)):hover {
+    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+  }
+}
+
+.narrowDrawerCount {
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--background) 80%, transparent);
+  padding-inline: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.narrowDrawerMeta {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.narrowDrawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-top: 1px solid var(--border);
+  padding: 0.5rem;
+}
+
+/* BoardViews (Swimlane, Kanban, Narrow) */
+.swimlaneStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.625rem;
+}
+.swimlaneCard {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 20%, transparent);
+}
+.swimlaneHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.375rem 0.75rem;
+}
+.swimlaneGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.swimlaneCell {
+  display: flex;
+  min-height: 4rem;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  padding: 0.375rem;
+}
+.swimlaneCellDefault {
+  border-color: color-mix(in oklab, var(--border) 60%, transparent);
+  background-color: color-mix(in oklab, var(--background) 40%, transparent);
+}
+.swimlaneCellActive {
+  border-color: color-mix(in oklab, var(--primary) 25%, transparent);
+  background-color: color-mix(in oklab, var(--card) 60%, transparent);
+}
+.swimlaneCellReview {
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 2%, transparent);
+}
+.swimlaneCellHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline: 0.125rem;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.swimlaneCellCount { margin-inline-start: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.kanbanBoard {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.5rem;
+}
+.waitingGroupSpaced { padding-top: 0.5rem; }
+.readySectionTitle { padding-inline: 0.125rem; font-weight: 500; color: var(--primary-text); }
+.waitingSectionTitle { padding-inline: 0.125rem; color: var(--muted-foreground); }
+.emptyActiveColumnHint { padding-block: 1.5rem; text-align: center; color: var(--muted-foreground); }
+.cancelledSection { padding-top: 0.375rem; }
+.cancelledToggle {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.375rem;
+  text-align: center;
+  color: var(--muted-foreground);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .cancelledToggle:where(:not(:disabled)):hover {
+    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.cancelledList {
+  margin-top: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.narrowStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.625rem;
+}
+.stageRibbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.25rem 0.5rem;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.ribbonTodo { font-weight: 500; color: var(--foreground); }
+.ribbonArrow { opacity: 0.5; }
+.ribbonInProgress { font-weight: 500; color: var(--primary-text); }
+.ribbonReview { font-weight: 500; color: var(--warning); }
+.emptyDrawerHint { padding-block: 0.5rem; text-align: center; color: var(--muted-foreground); }
+.narrowSectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.125rem;
+}
+.narrowSectionCount {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.emptyActiveBox {
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border);
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.narrowCancelledSection { padding-top: 0.25rem; }
+.narrowCancelledList {
+  margin-top: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* BoardDialogs */
+
+@media (min-width: 40rem) { .newTaskDialog { max-width: 36rem; } }
+
+.taskForm { display: flex; flex-direction: column; gap: 0.875rem; }
+.taskFieldGroup { gap: 0.75rem; }
+.metaGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+.depScrollArea {
+  max-height: 7rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 25%, transparent);
+  padding: 0.5rem;
+}
+.depOption {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.fixedTextarea { field-sizing: fixed; font-size: 0.75rem; line-height: 1rem; }
+.groupsBody { display: flex; flex-direction: column; gap: 1rem; }
+.groupCreateForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 25%, transparent);
+  padding: 0.625rem;
+}
+.groupInputInline {
+  height: 2rem;
+  flex: 1 1 0%;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.groupInput { height: 2rem; font-size: 0.75rem; line-height: 1rem; }
+.groupsScroll, .toolScrollCompact { max-height: 15rem; }
+.groupList { border-radius: var(--radius-md); border: 1px solid var(--border); }
+.groupList > :not(:first-child) { border-top: 1px solid var(--border); }
+.groupRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.groupEditFields {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.compactInput { height: 1.75rem; font-size: 0.75rem; line-height: 1rem; }
+.groupTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+}
+.groupDescription {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.groupActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+.deleteTrigger { color: var(--destructive); }
+
+@media (hover: hover) { .deleteTrigger:where(:not(:disabled)):hover { color: var(--destructive); } }
+
+.deleteGroupPopover {
+  display: flex;
+  width: 15rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.popoverDescription { font-size: 0.75rem; line-height: 1rem; }
+
+/* Board tool views */
+.notifiedRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+.notifiedBadge { gap: 0.25rem; font-weight: 400; color: var(--muted-foreground); }
+.toolScrollList { max-height: 18rem; }
+.toolTaskList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  user-select: text;
+}
+.toolTaskRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--card);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.toolReadStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  user-select: text;
+}
+.toolReadCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--card);
+  padding: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.toolReadHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 500;
+}
+.toolReadDivider { border-top: 1px solid var(--border); padding-top: 0.375rem; }
+.toolPlanStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  user-select: text;
+}
+.toolReadyBadge { height: 1rem; padding-inline: 0.25rem; font-size: 10px; }
+.toolUpdateStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  user-select: text;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.toolUpdateBlocker {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
+  padding: 0.25rem 0.5rem;
+  color: var(--destructive);
+}
+.toolUpdateReview {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+  padding: 0.25rem 0.5rem;
+}
+.toolUpdateOutcome { border-radius: var(--radius-sm); background-color: var(--card); padding: 0.25rem 0.5rem; }
+
+/* Reduced motion */

@@ -7,7 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } fro
 import { boardMessages as messages } from "../messages/board";
 import { MutateBoard } from "./contract";
 import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";
+import styles from "./board.module.css";
 
+import shared from "../shared/shared.module.css";
 export type BoardMutationInput = z.input<typeof MutateBoard.schema>;
 
 export const statusLabels: Record<BoardStatus, UiText> = {
@@ -26,25 +28,26 @@ export const statusHeaderTones: Record<BoardStatus, CardStatusTone> = {
   cancelled: "neutral",
 };
 
-export function BoardStatusIcon({ status, blocked, className }: {
+export function BoardStatusIcon({ status, blocked, size = 14, className }: {
   status: BoardStatus;
   blocked?: boolean;
+  size?: number;
   className?: string;
 }) {
   if (blocked && status !== "done" && status !== "cancelled") {
-    return <AlertTriangle className={cn("size-3.5 shrink-0 text-warning", className)} aria-hidden />;
+    return <AlertTriangle size={size} className={cn(shared.shrink, shared.warning, className)} aria-hidden />;
   }
   switch (status) {
     case "todo":
-      return <Circle className={cn("size-3.5 shrink-0 text-muted-foreground", className)} aria-hidden />;
+      return <Circle size={size} className={cn(shared.shrink, shared.muted, className)} aria-hidden />;
     case "in_progress":
-      return <CircleDot className={cn("size-3.5 shrink-0 text-primary-text", className)} aria-hidden />;
+      return <CircleDot size={size} className={cn(shared.shrink, shared.primaryText, className)} aria-hidden />;
     case "review":
-      return <Eye className={cn("size-3.5 shrink-0 text-warning", className)} aria-hidden />;
+      return <Eye size={size} className={cn(shared.shrink, shared.warning, className)} aria-hidden />;
     case "done":
-      return <CheckCircle2 className={cn("size-3.5 shrink-0 text-success", className)} aria-hidden />;
+      return <CheckCircle2 size={size} className={cn(shared.shrink, shared.success, className)} aria-hidden />;
     case "cancelled":
-      return <Ban className={cn("size-3.5 shrink-0 text-muted-foreground/70", className)} aria-hidden />;
+      return <Ban size={size} className={cn(shared.shrink, styles.statusCancelled, className)} aria-hidden />;
   }
 }
 
@@ -82,7 +85,7 @@ export function ActorSelect({
   const i18n = useI18n();
   const hasKnownValue = value === "__none__" || value === "user" || agents.some(agent => agent.resourceId === value);
   return <Select value={value} onValueChange={onChange} disabled={disabled}>
-    <SelectTrigger size={size} className="w-full min-w-0 text-xs">
+    <SelectTrigger size={size} className={styles.selectTrigger}>
       <SelectValue />
     </SelectTrigger>
     <SelectContent>
@@ -105,14 +108,14 @@ export function ActorSelect({
 export function SegmentedPipelineBar({ counts, className }: { counts: BoardCounts; className?: string }) {
   const activeTotal = counts.total - counts.cancelled;
   if (activeTotal <= 0) {
-    return <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} />;
+    return <div className={cn(styles.pipelineTrack, styles.pipelineTrackEmpty, className)} />;
   }
   const pct = (value: number) => `${(value / activeTotal) * 100}%`;
-  return <div className={cn("flex h-1.5 w-full overflow-hidden rounded-full bg-muted/80", className)} aria-hidden>
-    {counts.done > 0 && <div className="h-full bg-success transition-[width] duration-200" style={{ width: pct(counts.done) }} />}
-    {counts.review > 0 && <div className="h-full bg-warning transition-[width] duration-200" style={{ width: pct(counts.review) }} />}
-    {counts.in_progress > 0 && <div className="h-full bg-primary transition-[width] duration-200" style={{ width: pct(counts.in_progress) }} />}
-    {counts.ready > 0 && <div className="h-full bg-foreground/25 transition-[width] duration-200" style={{ width: pct(counts.ready) }} />}
+  return <div className={cn(styles.pipelineTrack, className)} aria-hidden>
+    {counts.done > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineDone)} style={{ width: pct(counts.done) }} />}
+    {counts.review > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineReview)} style={{ width: pct(counts.review) }} />}
+    {counts.in_progress > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineInProgress)} style={{ width: pct(counts.in_progress) }} />}
+    {counts.ready > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineReady)} style={{ width: pct(counts.ready) }} />}
   </div>;
 }
 

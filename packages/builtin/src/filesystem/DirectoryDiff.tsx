@@ -1,7 +1,7 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererEvents, useRendererIsland, useRendererResourceNavigation, type RendererChannel } from "@asterism-app/sdk/renderer";
-import { Diff, Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, commonMessages, ResourceSource, ResourceLocationActions, IconButton, Spinner, ToggleGroup, ToggleGroupItem, failureDisplay } from "@asterism-app/sdk/ui";
+import { Diff, Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, commonMessages, ResourceSource, ResourceLocationActions, IconButton, Spinner, ToggleGroup, ToggleGroupItem, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { ResourcePresenceChanged, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { toast } from "sonner";
@@ -15,10 +15,11 @@ import {
 import { splitPatchHunks, type DirectoryDiffScope } from "./diff-hunks";
 import { filesystemMessages as messages } from "../messages/filesystem";
 import { openDirectoryDiff } from "./open-diff";
+import styles from "./git.module.css";
 
+import shared from "../shared/shared.module.css";
 type DiffData = z.infer<typeof ReadDirectoryDiff.output>;
 const sameDiff = (a: DiffData, b: DiffData) => a.kind === b.kind && (a.kind !== "patch" || (b.kind === "patch" && a.patch === b.patch));
-const scopeItem = "h-6 px-2 text-xs";
 
 /** A selected diff shares the Directory watch channel, stays in sync with disk/Git updates, and navigates across changed files. */
 export default function DirectoryDiff({ resource, path, openWatchChannel, initialScope = "unstaged" }: {
@@ -166,25 +167,25 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
   const split = useMemo(() => (data?.kind === "patch" && scope !== "all" ? splitPatchHunks(data.patch) : null), [data, scope]);
   const description = scope === "staged" ? messages.diffBaseStaged : scope === "unstaged" ? messages.diffBaseUnstaged : messages.diffBase;
 
-  const toolbar = <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-    <div className="flex items-center gap-2">
+  const toolbar = <div className={styles.diffToolbar}>
+    <div className={shared.row}>
       <ToggleGroup type="single" variant="segmented" value={scope}
         onValueChange={value => { if (value === "all" || value === "staged" || value === "unstaged") setScope(value); }}>
-        <ToggleGroupItem value="unstaged" className={scopeItem}>{i18n.text(messages.diffScopeUnstaged)}</ToggleGroupItem>
-        <ToggleGroupItem value="staged" className={scopeItem}>{i18n.text(messages.diffScopeStaged)}</ToggleGroupItem>
-        <ToggleGroupItem value="all" className={scopeItem}>{i18n.text(messages.diffScopeAll)}</ToggleGroupItem>
+        <ToggleGroupItem value="unstaged" className={styles.diffScopeItem}>{i18n.text(messages.diffScopeUnstaged)}</ToggleGroupItem>
+        <ToggleGroupItem value="staged" className={styles.diffScopeItem}>{i18n.text(messages.diffScopeStaged)}</ToggleGroupItem>
+        <ToggleGroupItem value="all" className={styles.diffScopeItem}>{i18n.text(messages.diffScopeAll)}</ToggleGroupItem>
       </ToggleGroup>
-      {navigableFiles.length > 1 && <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
+      {navigableFiles.length > 1 && <div className={styles.diffNav}>
         <IconButton size="icon-xs" label={i18n.text(messages.diffPreviousFile)} onClick={() => navigateChangedFile(-1)}>
           <ChevronUp />
         </IconButton>
-        {currentIndex >= 0 && <span className="px-0.5 tabular-nums">{currentIndex + 1}/{navigableFiles.length}</span>}
+        {currentIndex >= 0 && <span className={styles.diffNavCounter}>{currentIndex + 1}/{navigableFiles.length}</span>}
         <IconButton size="icon-xs" label={i18n.text(messages.diffNextFile)} onClick={() => navigateChangedFile(1)}>
           <ChevronDown />
         </IconButton>
       </div>}
     </div>
-    <div className="flex items-center gap-1">
+    <div className={styles.diffActions}>
       {hasUnstaged && <Button type="button" size="xs" variant="outline" disabled={actionDisabled}
         onClick={() => { void runAction(() => calls.invoke(StageDirectoryChanges, { paths: [path] }, { object: resource })); }}>
         <Plus data-icon="inline-start" />{i18n.text(messages.gitStage)}
@@ -193,7 +194,7 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
         onClick={() => { void runAction(() => calls.invoke(UnstageDirectoryChanges, { paths: [path] }, { object: resource })); }}>
         <Minus data-icon="inline-start" />{i18n.text(messages.gitUnstage)}
       </Button>}
-      {hasUnstaged && <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={actionDisabled}
+      {hasUnstaged && <Button type="button" size="xs" variant="ghost" className={styles.diffDiscardButton} disabled={actionDisabled}
         onClick={() => setConfirmDiscard({ kind: "file" })}>
         <Undo2 data-icon="inline-start" />{i18n.text(messages.gitDiscard)}
       </Button>}
@@ -216,17 +217,17 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
       {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
       {data?.kind === "patch"
         ? split && split.hunks.length > 0
-          ? <div className="flex flex-col gap-3">
-            {split.hunks.map(hunk => <section key={`${scope}:${hunk.index}:${hunk.headerLine}`} className="overflow-hidden rounded-md border">
-              <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-2.5 py-1">
-                <span className="truncate font-mono text-xs text-muted-foreground">{hunk.headerLine}</span>
-                <div className="flex shrink-0 items-center gap-1">
+          ? <div className={shared.toolStackSpacious}>
+            {split.hunks.map(hunk => <section key={`${scope}:${hunk.index}:${hunk.headerLine}`} className={styles.diffHunkCard}>
+              <div className={styles.diffHunkHeader}>
+                <span className={styles.diffHunkTitle}>{hunk.headerLine}</span>
+                <div className={styles.diffHunkActions}>
                   {scope === "unstaged" && <>
                     <Button type="button" size="xs" variant="ghost" disabled={actionDisabled}
                       onClick={() => { void runAction(() => calls.invoke(ApplyDirectoryHunk, { path, scope: "unstaged", action: "stage", hunkIndex: hunk.index }, { object: resource })); }}>
                       <Plus data-icon="inline-start" />{i18n.text(messages.gitStageHunk)}
                     </Button>
-                    <Button type="button" size="xs" variant="ghost" className="text-destructive hover:text-destructive" disabled={actionDisabled}
+                    <Button type="button" size="xs" variant="ghost" className={styles.diffDiscardButton} disabled={actionDisabled}
                       onClick={() => setConfirmDiscard({ kind: "hunk", hunkIndex: hunk.index })}>
                       <Undo2 data-icon="inline-start" />{i18n.text(messages.gitDiscardHunk)}
                     </Button>
@@ -241,7 +242,7 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
             </section>)}
           </div>
           : <Diff diff={data.patch} wrap={lineWrapping} highlightChanges="word" loadContext={loadContext} />
-        : data ? <p className="type-caption text-muted-foreground">{i18n.text(data.kind === "binary" ? messages.diffBinary : messages.diffEmpty)}</p>
+        : data ? <p className={cn("type-caption", shared.muted)}>{i18n.text(data.kind === "binary" ? messages.diffBinary : messages.diffEmpty)}</p>
         : loading ? <Spinner /> : null}
     </IslandPanel>
     <AlertDialog open={confirmDiscard !== null} onOpenChange={open => { if (!open) setConfirmDiscard(null); }}>

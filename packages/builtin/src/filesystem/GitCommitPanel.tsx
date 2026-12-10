@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
 import { Check, List, ListTree, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { TooltipHint, Checkbox, IconButton, StatefulButton, Textarea, ToggleGroup, ToggleGroupItem, failureDisplay } from "@asterism-app/sdk/ui";
+import { TooltipHint, Checkbox, IconButton, StatefulButton, Textarea, ToggleGroup, ToggleGroupItem, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { filesystemMessages } from "../messages/filesystem";
 import { CommitDirectoryChanges, ReadLastCommitMessage } from "./editor-contract";
 import type { TreeState, TreeStore } from "./tree-store";
+import styles from "./git.module.css";
 
-const filterItem = "h-6 min-w-0 gap-1 px-2 text-xs";
-
+import shared from "../shared/shared.module.css";
 /** Git commit composer, amend toggle, change filter, and stage/unstage toolbar for the Changes view. */
 export function GitCommitPanel({
   store,
@@ -85,11 +85,11 @@ export function GitCommitPanel({
     }
   };
 
-  return <div className="flex shrink-0 flex-col gap-1.5 border-b px-2 py-2">
-    <div className="flex items-start gap-1.5">
+  return <div className={styles.commitPanel}>
+    <div className={styles.commitComposerRow}>
       <Textarea rows={1} value={commitMessage} disabled={committing}
         placeholder={i18n.text(filesystemMessages.gitCommitPlaceholder)}
-        className="min-h-9 max-h-28 flex-1 resize-none text-xs"
+        className={styles.commitTextarea}
         onChange={event => setCommitMessage(event.target.value)}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -98,17 +98,17 @@ export function GitCommitPanel({
           }
         }} />
     </div>
-    {state.git?.scoped && <p className="type-caption text-muted-foreground">{i18n.text(filesystemMessages.gitCommitRepoScopeHint)}</p>}
-    <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <div className="flex items-center gap-1">
+    {state.git?.scoped && <p className={cn("type-caption", shared.muted)}>{i18n.text(filesystemMessages.gitCommitRepoScopeHint)}</p>}
+    <div className={styles.commitControls}>
+      <div className={styles.commitControlGroup}>
         <ToggleGroup type="single" variant="segmented" value={state.changeFilter}
           onValueChange={value => { if (value === "all" || value === "staged" || value === "unstaged") store.setChangeFilter(value); }}>
-          <ToggleGroupItem value="all" className={filterItem}>{i18n.text(filesystemMessages.gitFilterAll)}</ToggleGroupItem>
-          <ToggleGroupItem value="staged" className={filterItem}>{i18n.text(filesystemMessages.gitFilterStaged)}
-            {state.stagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.stagedCount}</span>}
+          <ToggleGroupItem value="all" className={styles.commitFilterItem}>{i18n.text(filesystemMessages.gitFilterAll)}</ToggleGroupItem>
+          <ToggleGroupItem value="staged" className={styles.commitFilterItem}>{i18n.text(filesystemMessages.gitFilterStaged)}
+            {state.stagedCount > 0 && <span className={styles.commitFilterCount}>{state.stagedCount}</span>}
           </ToggleGroupItem>
-          <ToggleGroupItem value="unstaged" className={filterItem}>{i18n.text(filesystemMessages.gitFilterUnstaged)}
-            {state.unstagedCount > 0 && <span className="tabular-nums text-muted-foreground">{state.unstagedCount}</span>}
+          <ToggleGroupItem value="unstaged" className={styles.commitFilterItem}>{i18n.text(filesystemMessages.gitFilterUnstaged)}
+            {state.unstagedCount > 0 && <span className={styles.commitFilterCount}>{state.unstagedCount}</span>}
           </ToggleGroupItem>
         </ToggleGroup>
         <IconButton
@@ -118,9 +118,9 @@ export function GitCommitPanel({
           {state.changeView === "list" ? <ListTree /> : <List />}
         </IconButton>
       </div>
-      <div className="flex items-center gap-1">
+      <div className={styles.commitControlGroup}>
         <TooltipHint content={i18n.text(filesystemMessages.gitAmendTooltip)}>
-          <label className="inline-flex cursor-pointer items-center gap-1 px-1 text-xs text-muted-foreground select-none hover:text-foreground">
+          <label className={styles.commitAmendLabel}>
             <Checkbox checked={amend} disabled={gitBusy} onCheckedChange={checked => { void toggleAmend(checked === true); }} />
             <span>{i18n.text(filesystemMessages.gitAmend)}</span>
           </label>

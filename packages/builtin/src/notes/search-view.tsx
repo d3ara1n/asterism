@@ -8,6 +8,7 @@ import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { SearchOptions } from "../filesystem/search-view";
 import { grepSegments } from "../filesystem/search-layout";
 import type { NoteGrep } from "./contract";
+import sharedStyles from "../shared/shared.module.css";
 
 type Props = ToolRenderProps<z.infer<typeof NoteGrep.schema>>;
 const stopMessages = {
@@ -21,7 +22,7 @@ function Header({ args, invocation, result }: Props) {
   const summary = searchHeaderSummary(undefined, inputText(args, "pattern"));
   return <ToolHeader label={i18n.text(messages.toolDirectoryGrep)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={summary && <TooltipHint content={summary}><span className="font-mono">{summary}</span></TooltipHint>}
+    summary={summary && <TooltipHint content={summary}><span className={sharedStyles.mono}>{summary}</span></TooltipHint>}
     meta={data && i18n.formatMessage(messages.toolSearchMatches, {
       count: data.rows.filter(row => row.match).length, truncated: data.stopReason !== null,
     })} />;
@@ -30,9 +31,9 @@ function Header({ args, invocation, result }: Props) {
 function Body({ args, target, result }: Props) {
   const i18n = useI18n(), data = result?.data;
   const segments = data && grepSegments(data.rows, TOOL_BODY_LINE_LIMIT);
-  return <div className="flex flex-col gap-2">
+  return <div className={sharedStyles.toolStack}>
     <SearchOptions args={args} target={target} />
-    {!!segments?.length && <ToolScrollArea contentClassName="flex flex-col gap-2">
+    {!!segments?.length && <ToolScrollArea contentClassName={sharedStyles.toolStack}>
       {segments.map(segment => <CodeRows key={segment.rows[0].line} rows={segment.rows}
         dimmed={segment.rows.flatMap((row, index) => row.match ? [] : [index])} />)}
     </ToolScrollArea>}

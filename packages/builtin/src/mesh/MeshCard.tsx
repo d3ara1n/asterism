@@ -2,13 +2,13 @@ import { useId, useRef, useState } from "react";
 import { Check, MoreHorizontal, Network, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
-import { commonMessages, TooltipHint, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, Button, EmptyState, Field, FieldLabel, IconButton, Input, ItemGroup, ListRow, ListRowAction, OptimisticSwitch, Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger, Spinner, StatefulButton, VirtualList } from "@asterism-app/sdk/ui";
+import { commonMessages, TooltipHint, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, Button, EmptyState, Field, FieldLabel, IconButton, Input, ItemGroup, ListRow, ListRowAction, OptimisticSwitch, Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger, Spinner, StatefulButton, VirtualList, cn } from "@asterism-app/sdk/ui";
 import { ConfigureMeshConnection, CreateMeshChannel, DeleteMeshChannel, RenameMeshChannel, SelectMeshChannel, type MeshCardData } from "./contract";
 import { meshMessages as messages } from "../messages/mesh";
+import styles from "./mesh.module.css";
 
+import shared from "../shared/shared.module.css";
 type Channel = MeshCardData["channels"][number];
-const popoverClass = "flex w-72 flex-col gap-3 p-3 text-sm";
-const rowClass = "[--list-row-gap:--spacing(2)] [--list-row-x:--spacing(3)] [--list-row-y:--spacing(1.5)] [&_[data-slot=item-title]]:text-xs [&_[data-slot=item-description]]:text-xs [&_[data-slot=item-description]]:leading-snug";
 
 /** Each entry gates only its own channel update; later updates from other entries win in processing order. */
 function useChannelAction(onError?: (message: string) => void) {
@@ -34,7 +34,7 @@ function useChannelAction(onError?: (message: string) => void) {
 }
 
 function ChannelError({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="type-caption break-words text-destructive">{error}</p> : null;
+  return error ? <p role="alert" className={cn("type-caption", styles.channelError)}>{error}</p> : null;
 }
 
 /** The draft takes the title when the popover opens; projection updates do not overwrite input being edited. */
@@ -45,8 +45,8 @@ function ChannelNameForm({ initial, submitLabel, pending, error, onSubmit, onCan
   const [title, setTitle] = useState(initial);
   const trimmed = title.trim();
   const unchanged = !trimmed || trimmed === initial.trim();
-  return <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); if (!pending && !unchanged) onSubmit(trimmed); }}>
-    <Field className="gap-1.5">
+  return <form className={shared.toolStackSpacious} onSubmit={event => { event.preventDefault(); if (!pending && !unchanged) onSubmit(trimmed); }}>
+    <Field className={styles.nameField}>
       <FieldLabel htmlFor={id} className="type-label">{i18n.text(messages.name)}</FieldLabel>
       <Input id={id} autoFocus required maxLength={160} disabled={pending} value={title}
         onFocus={event => event.currentTarget.select()} onChange={event => setTitle(event.target.value)}
@@ -55,7 +55,7 @@ function ChannelNameForm({ initial, submitLabel, pending, error, onSubmit, onCan
         }} />
     </Field>
     <ChannelError error={error} />
-    <div className="flex justify-end gap-2">
+    <div className={styles.popoverActions}>
       <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={onCancel}>{i18n.text(commonMessages.cancel)}</Button>
       <StatefulButton type="submit" size="sm" busy={pending} disabled={unchanged}>{submitLabel}</StatefulButton>
     </div>
@@ -71,7 +71,7 @@ function CreateChannel() {
     if (next) { action.clearError(); setOpen(true); } else if (!action.pending) setOpen(false);
   }}>
     <IconButton label={label} disabled={!action.ready} asChild><PopoverTrigger><Plus /></PopoverTrigger></IconButton>
-    <PopoverContent align="end" className={popoverClass}>
+    <PopoverContent align="end" className={styles.popover}>
       <ChannelNameForm initial="" submitLabel={i18n.text(commonMessages.create)} pending={action.pending} error={action.error}
         onCancel={() => setOpen(false)}
         onSubmit={async title => { if (await action.run(() => action.object.invoke(CreateMeshChannel, { title }))) setOpen(false); }} />
@@ -84,7 +84,7 @@ function ConnectionSettings({ allowed }: { allowed: boolean }) {
   const label = i18n.text(messages.connectionSettings);
   return <Popover onOpenChange={open => { if (open) action.clearError(); }}>
     <IconButton label={label} disabled={!action.ready} asChild><PopoverTrigger><Settings2 /></PopoverTrigger></IconButton>
-    <PopoverContent align="end" className={popoverClass}>
+    <PopoverContent align="end" className={styles.popover}>
       <PopoverHeader>
         <PopoverTitle>{label}</PopoverTitle>
         <PopoverDescription id={`${id}-description`}>{i18n.text(messages.allowAgentSwitchDescription)}</PopoverDescription>
@@ -126,11 +126,11 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
     <ActionMenu>
       <ActionMenuTarget asChild disabled={!edit.ready}>
         <PopoverAnchor asChild><div role="listitem">
-          <ListRow className={rowClass} contentClassName="gap-0.5" selected={selected} disabled={!selection.ready}
-            title={<span className="truncate">{channel.title}</span>} fullTitle={channel.title}
+          <ListRow size="sm" contentClassName={styles.channelRowContent} selected={selected} disabled={!selection.ready}
+            title={<span className={shared.truncate}>{channel.title}</span>} fullTitle={channel.title}
             description={i18n.formatMessage(messages.agents, { count: channel.agents })}
-            trailing={selection.pending ? <Spinner className="size-3.5 text-muted-foreground" />
-              : selected ? <Check aria-hidden="true" className="size-4 text-primary-text" /> : undefined}
+            trailing={selection.pending ? <Spinner className={styles.pendingSpinner} />
+              : selected ? <Check aria-hidden="true" size={16} className={shared.primaryText} /> : undefined}
             onOpen={() => {
               if (!selected) void selection.run(() => selection.object.invoke(SelectMeshChannel, { channelId: channel.id }));
             }}
@@ -149,7 +149,7 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
         </ActionMenuGroup>
       </ActionMenuContent>
     </ActionMenu>
-    <PopoverContent align="end" className={popoverClass}>
+    <PopoverContent align="end" className={styles.popover}>
       {view === "rename"
         ? <ChannelNameForm initial={channel.title} submitLabel={i18n.text(messages.save)} pending={edit.pending} error={edit.error} onCancel={close}
           onSubmit={async title => {
@@ -157,11 +157,11 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
           }} />
         : <>
           <PopoverHeader>
-            <PopoverTitle className="break-words">{i18n.formatMessage(messages.deleteTitle, { title: channel.title })}</PopoverTitle>
+            <PopoverTitle className={styles.deleteTitle}>{i18n.formatMessage(messages.deleteTitle, { title: channel.title })}</PopoverTitle>
             <PopoverDescription>{i18n.text(messages.deleteConfirm)}</PopoverDescription>
           </PopoverHeader>
           <ChannelError error={edit.error} />
-          <div className="flex justify-end gap-2">
+          <div className={styles.popoverActions}>
             <Button size="sm" variant="ghost" disabled={edit.pending} onClick={close}>{i18n.text(commonMessages.cancel)}</Button>
             <StatefulButton size="sm" variant="destructive" busy={edit.pending} onClick={async () => {
               if (await edit.run(() => edit.object.invoke(DeleteMeshChannel, { channelId: channel.id }))) setOpen(false);
@@ -174,9 +174,9 @@ function ChannelRow({ channel, selected }: { channel: Channel; selected: boolean
 
 export function MeshCard({ data }: { data: MeshCardData }) {
   const i18n = useI18n();
-  if (!data.channels.length) return <EmptyState className="nodrag nopan p-6" icon={<Network />} label={i18n.text(messages.noChannels)} />;
-  return <ItemGroup aria-label={i18n.text(messages.channels)} className="nodrag nopan min-h-0 flex-1">
-    <VirtualList data={data.channels} viewportClassName="p-1">
+  if (!data.channels.length) return <EmptyState className={cn("nodrag nopan", styles.emptyState)} icon={<Network />} label={i18n.text(messages.noChannels)} />;
+  return <ItemGroup aria-label={i18n.text(messages.channels)} className={cn("nodrag nopan", shared.fillY)}>
+    <VirtualList data={data.channels} viewportClassName={styles.channelListViewport}>
       {channel => <ChannelRow key={channel.id} channel={channel} selected={channel.id === data.channelId} />}
     </VirtualList>
   </ItemGroup>;

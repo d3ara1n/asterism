@@ -6,6 +6,7 @@ import { fileReferencePartSchema, type Json } from "@asterism-app/sdk/contracts"
 import { sendMessages as messages } from "../messages/send";
 import { inputText, inputField, toolTextTail } from "./tool-preview";
 import { messageTarget } from "./message-target";
+import styles from "./shared.module.css";
 
 type Props = ToolRenderProps<SendResult>;
 function Header({ invocation, result, phase, target }: Props) {
@@ -32,10 +33,10 @@ function Body({ args, phase }: Props) {
     const file = fileReferencePartSchema.safeParse(part);
     return file.success ? <p key={index}>{inputFileName(file.data)}</p> : null;
   })}</>;
-  return streaming ? <StreamingPreview>{content}</StreamingPreview> : <ToolScrollArea contentClassName="flex flex-col gap-2">{content}</ToolScrollArea>;
+  return streaming ? <StreamingPreview>{content}</StreamingPreview> : <ToolScrollArea contentClassName={styles.toolStack}>{content}</ToolScrollArea>;
 }
 export const sendViews = {
-  label: messages.title, icon: <Send className="size-3.5" />,
+  label: messages.title, icon: <Send size={14} />,
   input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ args }) => partsOf(args).length > 0 },
   execution: { headerRenderer: Header, bodyRenderer: Body },
   result: { headerRenderer: Header, bodyRenderer: Body },

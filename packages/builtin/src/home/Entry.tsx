@@ -23,6 +23,8 @@ import { useCreationDirectory } from "../resources/directory";
 import {
   directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, toggleCreation, writeHomeAssemblyPreferences,
 } from "./assembly-state";
+import shared from "../shared/shared.module.css";
+import styles from "./home.module.css";
 
 let entry: { draft: MessageDraft; identity: SubmissionIdentity } | undefined;
 /** Draft content belongs to the plugin frontend lifetime, independently of Home mounting. */
@@ -220,45 +222,45 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
       }}
       onSubmit={event => { event.preventDefault(); void submit(true); }}
       aria-label={i18n.text(commonMessages.newConversation)}
-      className="relative rounded-xl border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200 has-[textarea:focus]:border-ring">
+      className={styles.composerShell}>
       {/* The editor sheet nests one inset and the tray border inside the tray corner, like the conversation composer. */}
-      <InputGroup className="relative rounded-[calc(var(--radius)-1px)] border-0 bg-card shadow-(--shadow-sheet) has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card">
-        <label htmlFor="builtin-first-message" className="sr-only">{i18n.text(homeMessages.firstMessage)}</label>
-        <InputGroupTextarea id="builtin-first-message" className="min-h-32 px-4 py-4" rows={4} maxLength={100_000}
+      <InputGroup className={styles.composerSheet}>
+        <label htmlFor="builtin-first-message" className={shared.srOnly}>{i18n.text(homeMessages.firstMessage)}</label>
+        <InputGroupTextarea id="builtin-first-message" className={styles.composerInput} rows={4} maxLength={100_000}
           placeholder={i18n.text(homeMessages.homePlaceholder)} value={input.text} disabled={busy}
           onChange={event => draft.setText(event.target.value)} aria-describedby="builtin-entry-status"
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault(); event.currentTarget.form?.requestSubmit();
           }} />
-        <InputGroupAddon align="block-end" className="min-w-0 gap-1">
+        <InputGroupAddon align="block-end" className={styles.composerAddon}>
           <AttachFiles draft={draft} disabled={busy || !ready} /><DraftFiles draft={draft} disabled={busy} />
-          {!hasMessage && hasResources && <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-full"
+          {!hasMessage && hasResources && <Button type="button" variant="outline" size="sm" className={styles.openWorkspaceButton}
             disabled={!canStart} onClick={() => { void submit(false); }}>
             {i18n.text(homeMessages.openWorkspace)}<ArrowRight data-icon="inline-end" />
           </Button>}
-          <IconButton variant="default" className="rounded-full transition-[opacity,transform] active:scale-90" label={i18n.text(commonMessages.sendMessage)} type="submit" disabled={!canSend}><ArrowUp /></IconButton>
+          <IconButton variant="default" className={styles.sendButton} label={i18n.text(commonMessages.sendMessage)} type="submit" disabled={!canSend}><ArrowUp /></IconButton>
         </InputGroupAddon>
-        {ready && !busy && fileDrag && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-primary bg-card type-caption text-primary-text">
-          {supportsLocalPaths ? <FolderPlus className="size-4" /> : <Paperclip className="size-4" />}
+        {ready && !busy && fileDrag && <div className={cn("type-caption", styles.dropOverlay)}>
+          {supportsLocalPaths ? <FolderPlus size={16} /> : <Paperclip size={16} />}
           {i18n.text(supportsLocalPaths ? conversationMessages.attachOrLinkFolders : mediaMessages.attach)}
         </div>}
       </InputGroup>
-      {hasResources && <div className="flex flex-wrap items-center gap-1 px-1.5 pt-1.5">
+      {hasResources && <div className={styles.resourceChips}>
         {directories.map(path => {
           const name = directoryBaseName(path);
           const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name });
-          return <Attachment key={path} size="xs" className="h-6 min-w-0 max-w-52 flex-nowrap has-data-[slot=attachment-content]:py-0">
+          return <Attachment key={path} size="xs" className={cn(styles.resourceChip, styles.directoryChip)}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <AttachmentContent><AttachmentTitle className="truncate">{name}</AttachmentTitle></AttachmentContent>
+                <span className={styles.directoryChipLabel}>
+                  <Folder size={14} className={shared.shrinkMuted} aria-hidden="true" />
+                  <AttachmentContent><AttachmentTitle>{name}</AttachmentTitle></AttachmentContent>
                 </span>
               </TooltipTrigger>
-              <TooltipContent side="top"><p className="break-all">{path}</p></TooltipContent>
+              <TooltipContent side="top"><p className={shared.breakAll}>{path}</p></TooltipContent>
             </Tooltip>
-            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
+            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className={styles.chipRemoveAction} disabled={busy}
               aria-label={removeLabel} aria-description={path} onClick={() => setDirectories(current => current.filter(item => item !== path))}>
               <X />
             </AttachmentAction></TooltipHint></AttachmentActions>
@@ -267,49 +269,49 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         {enabledResources.map(({ id, label, icon }) => {
           const text = i18n.text(label);
           const removeLabel = i18n.formatMessage(homeMessages.removeResource, { name: text });
-          return <Attachment key={id} size="xs" className="h-6 min-w-0 flex-nowrap has-data-[slot=attachment-content]:py-0">
-            <span className="flex shrink-0 items-center text-muted-foreground [&>svg]:size-3.5" aria-hidden="true">{icon}</span>
+          return <Attachment key={id} size="xs" className={styles.resourceChip}>
+            <span className={styles.resourceChipIcon} aria-hidden="true">{icon}</span>
             <AttachmentContent><AttachmentTitle>{text}</AttachmentTitle></AttachmentContent>
-            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className="size-5" disabled={busy}
+            <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className={styles.chipRemoveAction} disabled={busy}
               aria-label={removeLabel} onClick={() => toggleResource(id)}>
               <X />
             </AttachmentAction></TooltipHint></AttachmentActions>
           </Attachment>;
         })}
       </div>}
-      <div className="flex min-w-0 flex-wrap items-center gap-0.5 px-0.5 pt-1">
+      <div className={styles.toolbar}>
         <folder.Picker disabled={busy} />
         <Choice icon={<Bot />} label={i18n.text(commonMessages.agent)} value={agent?.id ?? (agentId ? `${agentId} · ${i18n.text(agentsMessages.unavailableAgent)}` : i18n.text(commonMessages.agent))}
           disabled={!snapshot || busy} selected={agentId ?? ""} onSelect={setAgentId}
           options={snapshot?.agents.filter(agent => agent.enabled).map(agent => ({ value: agent.id, label: agent.id })) ?? []} />
         <ModelChoices configuration={snapshot} agent={agentId} model={model} thinking={thinking} disabled={busy}
           onModelChange={setModel} onThinkingChange={setThinking} />
-        <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+        <span className={styles.toolbarDivider} />
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="xs" disabled={busy || !ready || browsing}
               aria-label={directories.length ? `${directoryLabel}: ${directorySummary}` : directoryLabel}
-              className={cn("max-w-44 hover:text-foreground", directories.length ? "text-foreground" : "text-muted-foreground")}>
-              <FolderPlus /><span className="truncate">{directorySummary}</span><ChevronDown className="opacity-60" />
+              className={cn(styles.pickerButton, directories.length > 0 && shared.foreground)}>
+              <FolderPlus /><span className={shared.truncate}>{directorySummary}</span><ChevronDown className={styles.pickerChevron} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44 max-w-80">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">{directoryLabel}</DropdownMenuLabel>
+          <DropdownMenuContent align="start" className={styles.directoryMenuContent}>
+            <DropdownMenuLabel className={styles.menuLabel}>{directoryLabel}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => { void pickDirectory(); }}>
               <FolderOpen /><span>{i18n.text(homeMessages.chooseDirectory)}</span>
             </DropdownMenuItem>
             {preferences.recentDirectories.length > 0 && <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-muted-foreground">{i18n.text(homeMessages.recentDirectories)}</DropdownMenuLabel>
+              <DropdownMenuLabel className={styles.menuLabel}>{i18n.text(homeMessages.recentDirectories)}</DropdownMenuLabel>
               {preferences.recentDirectories.map(path => {
                 const selected = directories.includes(path);
                 return <DropdownMenuCheckboxItem key={path} checked={selected}
                   onSelect={event => event.preventDefault()}
                   onCheckedChange={() => toggleDirectory(path)}>
-                  <Folder className="shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm">{directoryBaseName(path)}</div>
-                    <div className="type-caption truncate">{path}</div>
+                  <Folder size={16} className={shared.shrinkMuted} />
+                  <div className={shared.grow}>
+                    <div className={styles.directoryOptionName}>{directoryBaseName(path)}</div>
+                    <div className={cn("type-caption", shared.truncate)}>{path}</div>
                   </div>
                 </DropdownMenuCheckboxItem>;
               })}
@@ -320,12 +322,12 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="xs" disabled={busy || !ready || quickResources.length === 0}
               aria-label={enabledResources.length ? `${toolsLabel}: ${toolsSummary}` : toolsLabel}
-              className={cn("max-w-44 hover:text-foreground", enabledResources.length ? "text-foreground" : "text-muted-foreground")}>
-              <Layers /><span className="truncate">{toolsSummary}</span><ChevronDown className="opacity-60" />
+              className={cn(styles.pickerButton, enabledResources.length > 0 && shared.foreground)}>
+              <Layers /><span className={shared.truncate}>{toolsSummary}</span><ChevronDown className={styles.pickerChevron} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-72 min-w-44 overflow-y-auto">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">{toolsLabel}</DropdownMenuLabel>
+          <DropdownMenuContent align="start" className={styles.toolsMenuContent}>
+            <DropdownMenuLabel className={styles.menuLabel}>{toolsLabel}</DropdownMenuLabel>
             {quickResources.map(({ id, label, icon, isBuiltin }, index) => {
               const selected = preferences.creations.includes(id);
               const showSeparator = hasBuiltinResources && hasExternalResources && !isBuiltin && quickResources[index - 1]?.isBuiltin;
@@ -334,8 +336,8 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
                 <DropdownMenuCheckboxItem checked={selected}
                   onSelect={event => event.preventDefault()}
                   onCheckedChange={() => toggleResource(id)}>
-                  <span className="flex shrink-0 items-center text-muted-foreground [&>svg]:size-4" aria-hidden="true">{icon}</span>
-                  <span className="flex-1 truncate">{i18n.text(label)}</span>
+                  <span className={styles.toolOptionIcon} aria-hidden="true">{icon}</span>
+                  <span className={shared.truncateGrow}>{i18n.text(label)}</span>
                 </DropdownMenuCheckboxItem>
               </Fragment>;
             })}
@@ -343,9 +345,9 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
         </DropdownMenu>
       </div>
     </form>
-    <DraftFileError draft={draft} className="mt-2" />
-    {(error || readError) && <p role="alert" className="mt-3 text-center"><StatusText tone="error">{i18n.text(error ?? readError ?? "")}</StatusText></p>}
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
+    <DraftFileError draft={draft} className={styles.draftError} />
+    {(error || readError) && <p role="alert" className={styles.submitError}><StatusText tone="error">{i18n.text(error ?? readError ?? "")}</StatusText></p>}
+    <div className={styles.statusFooter}>
       <p id="builtin-entry-status" role="status" className="type-caption">{i18n.text(busy ? homeMessages.startingConversation
         : !ready ? commonMessages.statusUnavailable : !snapshot ? (readError ? homeMessages.workbenchHint : commonMessages.loading) : guidance?.message ?? homeMessages.workbenchHint)}</p>
       {ready && !busy && guidance && <Button variant="ghost" size="sm" onClick={guidance.run}><Settings />{i18n.text(guidance.action)}</Button>}

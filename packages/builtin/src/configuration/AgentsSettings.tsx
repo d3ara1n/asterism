@@ -10,6 +10,8 @@ import { useConfigurationAction, useSettingsConfiguration } from "./renderer-sta
 import { ResourceAccessFields } from "./ResourceAccessFields";
 import { DelegationFields } from "./DelegationFields";
 import { agentBaseId } from "./layers";
+import shared from "../shared/shared.module.css";
+import styles from "./configuration.module.css";
 
 type Base = Omit<AgentConfiguration, "id" | "builtin">;
 type Budget = Base["subagent"]["budget"];
@@ -86,7 +88,7 @@ function DefaultAgentSetting({ snapshot }: { snapshot: ConfigurationSnapshot }) 
   const unavailable = !available.some(agent => agent.id === defaultAgentId);
   return <Section title={i18n.text(agentsMessages.defaultAgent)}><ItemGroup className="surface-group"><Row label={label} hint={i18n.text(agentsMessages.defaultAgentHint)}>
     <Select value={defaultAgentId} onValueChange={setDefaultAgentId}>
-      <SelectTrigger aria-label={label} className="w-40" aria-invalid={unavailable || undefined}><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} className={styles.defaultAgentSelect} aria-invalid={unavailable || undefined}><SelectValue /></SelectTrigger>
       <SelectContent><SelectGroup>
         {unavailable && <SelectItem value={defaultAgentId} disabled>{defaultAgentId} · {i18n.text(agentsMessages.unavailableAgent)}</SelectItem>}
         {available.map(agent => <SelectItem key={agent.id} value={agent.id}>{agent.id}</SelectItem>)}
@@ -121,7 +123,7 @@ function AgentRow({ agent, snapshot, selected, onOpen }: {
 
 /** Field label row: shows “Modified · Reset” on the right when the value differs from the built-in value. */
 function Label({ htmlFor, children, modified, onRestore }: { htmlFor?: string; children: ReactNode; modified?: boolean; onRestore?: () => void }) {
-  return <div className="flex items-center justify-between gap-2">
+  return <div className={styles.fieldLabelRow}>
     <FieldLabel htmlFor={htmlFor}>{children}</FieldLabel>
     {modified && onRestore && <ModifiedNote onRestore={onRestore} />}
   </div>;
@@ -139,7 +141,7 @@ function RoleSelect({ id, value, onChange }: { id: string; value: string | null;
   const blocked = value !== null ? roles.find(role => role.id === value && !role.enabled) : undefined;
   const missing = value !== null && !roles.some(role => role.id === value);
   return <Select value={value ?? NONE} onValueChange={next => onChange(next === NONE ? null : next)}>
-    <SelectTrigger id={id} className="w-full" aria-invalid={missing || !!blocked || undefined}><SelectValue /></SelectTrigger>
+    <SelectTrigger id={id} className={styles.roleSelectTrigger} aria-invalid={missing || !!blocked || undefined}><SelectValue /></SelectTrigger>
     <SelectContent><SelectGroup>
       <SelectItem value={NONE}>{i18n.formatMessage(agentsMessages.none)}</SelectItem>
       {missing && <SelectItem value={value} disabled>{i18n.formatMessage(agentsMessages.unavailableRoleOption)} · {value}</SelectItem>}
@@ -196,7 +198,7 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
     <Field><Label htmlFor={id} modified={budgetModified(field)} onRestore={() => setBudget(field, undefined)}>{label}</Label>
       <Input id={id} type="number" inputMode="numeric" min={1} max={max} step={1} value={draft.subagent?.budget?.[field] ?? ""}
         placeholder={String(base.subagent.budget[field])}
-        className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className={styles.numberInput}
         onChange={event => setBudget(field, event.target.value === "" ? undefined : Number(event.target.value))} /></Field>;
 
   const examples = effective("examples");
@@ -224,7 +226,7 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
 
       <EditorSection title={i18n.formatMessage(agentsMessages.basics)}><FieldGroup>
         <Field><Label htmlFor={ids.identity}>{i18n.formatMessage(agentsMessages.id)}</Label>
-          <Input id={ids.identity} value={slug} readOnly={builtin} required maxLength={160} pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" className="font-mono" onChange={event => setSlug(event.target.value)} /></Field>
+          <Input id={ids.identity} value={slug} readOnly={builtin} required maxLength={160} pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" className={shared.mono} onChange={event => setSlug(event.target.value)} /></Field>
         <Field><Label htmlFor={ids.description} modified={modified("description")} onRestore={() => restore("description")}>{i18n.formatMessage(agentsMessages.description)}</Label>
           <Textarea id={ids.description} rows={3} value={draft.description ?? ""} placeholder={base.description} onChange={event => set("description", event.target.value)} /></Field>
         <OverrideToggleField label={i18n.formatMessage(agentsMessages.availableToAgents)}
@@ -240,17 +242,17 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
 
       <EditorSection title={i18n.formatMessage(agentsMessages.prompts)}><FieldGroup>
         <Field><Label htmlFor={ids.prompt} modified={modified("systemPrompt")} onRestore={() => restore("systemPrompt")}>{i18n.formatMessage(agentsMessages.systemPrompt)}</Label>
-          <Textarea id={ids.prompt} rows={10} className="font-mono text-xs" value={draft.systemPrompt ?? ""} placeholder={base.systemPrompt} onChange={event => set("systemPrompt", event.target.value)} />
+          <Textarea id={ids.prompt} rows={10} className={styles.promptTextarea} value={draft.systemPrompt ?? ""} placeholder={base.systemPrompt} onChange={event => set("systemPrompt", event.target.value)} />
           <FieldDescription>{i18n.formatMessage(agentsMessages.systemPromptHint)}</FieldDescription></Field>
         <Field><Label modified={modified("examples")} onRestore={() => restore("examples")}>{i18n.formatMessage(agentsMessages.taskExamples)}</Label>
-          {examples.length > 0 && <ol className="flex flex-col gap-2">{examples.map((example, index) => <li key={index}>
+          {examples.length > 0 && <ol className={shared.toolStack}>{examples.map((example, index) => <li key={index}>
             <InputGroup>
               <InputGroupInput aria-label={i18n.formatMessage(agentsMessages.example, { index___1: index + 1 })} value={example}
                 onChange={event => set("examples", examples.map((item, at) => at === index ? event.target.value : item))} />
               <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={i18n.formatMessage(agentsMessages.removeExample)}
                 onClick={() => set("examples", examples.filter((_, at) => at !== index))}><X /></InputGroupButton></InputGroupAddon>
             </InputGroup></li>)}</ol>}
-          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => set("examples", [...examples, ""])}><Plus />{i18n.formatMessage(agentsMessages.addExample)}</Button></Field>
+          <Button type="button" variant="outline" size="sm" className={styles.addExampleButton} onClick={() => set("examples", [...examples, ""])}><Plus />{i18n.formatMessage(agentsMessages.addExample)}</Button></Field>
       </FieldGroup></EditorSection>
 
       <EditorSection title={i18n.formatMessage(agentsMessages.resourceAccess)}>
@@ -266,7 +268,7 @@ function AgentEditor({ initialId }: { initialId: string | null }) {
 
       <EditorSection collapsible defaultOpen={false} title={i18n.formatMessage(agentsMessages.subagent)} hint={i18n.formatMessage(agentsMessages.subagentHint)}><FieldGroup>
         <Field><Label htmlFor={ids.subagent} modified={normalized.subagent?.instructions !== undefined} onRestore={() => setInstructions(undefined)}>{i18n.formatMessage(agentsMessages.subagentInstructions)}</Label>
-          <Textarea id={ids.subagent} rows={10} className="font-mono text-xs" value={draft.subagent?.instructions ?? ""} placeholder={base.subagent.instructions}
+          <Textarea id={ids.subagent} rows={10} className={styles.promptTextarea} value={draft.subagent?.instructions ?? ""} placeholder={base.subagent.instructions}
             onChange={event => setInstructions(event.target.value)} />
           <FieldDescription>{i18n.formatMessage(agentsMessages.subagentInstructionsHint)}</FieldDescription></Field>
         {budgetField("maxRequests", ids.requests, i18n.formatMessage(agentsMessages.maximumRequests))}

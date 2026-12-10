@@ -4,6 +4,8 @@ import { motion } from "motion/react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import type { AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
 import { contextMessages as messages } from "../messages/context";
+import shared from "../shared/shared.module.css";
+import styles from "./agent.module.css";
 
 /** Layout and chart components shared by agent auxiliary panels. */
 export const ease = [0.2, 0.8, 0.2, 1] as const;
@@ -12,40 +14,40 @@ export const percent = (i18n: I18n, part: number, total: number, digits?: number
   total > 0 ? i18n.formatNumber(part / total, { style: "percent", maximumFractionDigits: digits ?? (part / total < 0.01 && part > 0 ? 1 : 0) }) : "—";
 
 export function PanelBody({ children }: { children: ReactNode }) {
-  return <ScrollArea className="min-h-0 min-w-0 flex-1" contentClassName="flex flex-col gap-6 p-3">{children}</ScrollArea>;
+  return <ScrollArea className={styles.panelScroll} contentClassName={styles.panelContent}>{children}</ScrollArea>;
 }
 export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return <section className="space-y-3">
-    <div className="flex items-baseline justify-between gap-3"><h4 className="type-label">{title}</h4>
-      {aside && <div className="type-caption tabular-nums">{aside}</div>}</div>
+  return <section className={styles.panelSection}>
+    <div className={shared.between}><h4 className="type-label">{title}</h4>
+      {aside && <div className={cn("type-caption", shared.tabular)}>{aside}</div>}</div>
     {children}
   </section>;
 }
 export function Swatch({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-[3px]", className)} style={style} />;
+  return <span aria-hidden="true" className={cn(styles.swatch, className)} style={style} />;
 }
 /** Numeric item: label, tabular value, and optional explanation; multiple items form a grid. */
 export function Stat({ label, value, caption }: { label: ReactNode; value: ReactNode; caption?: ReactNode }) {
-  return <div className="min-w-0 space-y-0.5">
+  return <div className={styles.stat}>
     <dt className="type-caption">{label}</dt>
-    <dd className="type-section truncate tabular-nums">{value}</dd>
-    {caption && <dd className="type-caption truncate tabular-nums">{caption}</dd>}
+    <dd className={cn("type-section", shared.truncate, shared.tabular)}>{value}</dd>
+    {caption && <dd className={cn("type-caption", shared.truncate, shared.tabular)}>{caption}</dd>}
   </div>;
 }
 export function Stats({ children, columns = 2 }: { children: ReactNode; columns?: 2 | 3 }) {
-  return <dl className={cn("grid gap-x-4 gap-y-3", columns === 3 ? "grid-cols-3" : "grid-cols-2")}>{children}</dl>;
+  return <dl className={cn(styles.stats, columns === 3 ? styles.statsThree : styles.statsTwo)}>{children}</dl>;
 }
 
 function SystemRow({ label, detail, value, total, color, nested = false }: { label: string; detail?: string; value: number; total: number; color: string; nested?: boolean }) {
   const i18n = useI18n();
-  return <li className={cn("space-y-1", nested && "pl-4")}>
-    <div className="flex items-baseline gap-2">
-      <TooltipHint content={detail ?? label}><span className={cn("min-w-0 flex-1 truncate", nested ? "type-caption text-foreground" : "type-body")}>{label}</span></TooltipHint>
-      <span className="type-caption tabular-nums">{i18n.formatMessage(messages.characters, { count: formatCount(value) })}</span>
-      <span className="type-label w-10 text-right tabular-nums">{percent(i18n, value, total)}</span>
+  return <li className={cn(styles.systemRow, nested && styles.systemRowNested)}>
+    <div className={styles.systemRowLine}>
+      <TooltipHint content={detail ?? label}><span className={cn(shared.truncateGrow, nested ? ["type-caption", shared.foreground] : "type-body")}>{label}</span></TooltipHint>
+      <span className={cn("type-caption", shared.tabular)}>{i18n.formatMessage(messages.characters, { count: formatCount(value) })}</span>
+      <span className={cn("type-label", styles.percentColumn, shared.tabular)}>{percent(i18n, value, total)}</span>
     </div>
-    {!nested && <div className="h-1 overflow-hidden rounded-full bg-muted">
-      <motion.div className={cn("h-full rounded-full", color)} initial={{ width: 0 }} animate={{ width: total ? `${value / total * 100}%` : 0 }}
+    {!nested && <div className={styles.systemBarTrack}>
+      <motion.div className={cn(styles.systemBarFill, color)} initial={{ width: 0 }} animate={{ width: total ? `${value / total * 100}%` : 0 }}
         transition={{ duration: 0.5, ease }} />
     </div>}
   </li>;
@@ -59,20 +61,20 @@ export function SystemComposition({ diagnostics }: { diagnostics: AgentRequestCo
   const files = blocks.flatMap(block => block.kind === "context" ? [block] : []);
   const roles = blocks.flatMap(block => block.kind === "agent" ? [block.role] : []);
   const tools = diagnostics.tools;
-  return <div className="space-y-4">
-    {diagnostics.system && <ul className="space-y-3">
-      <SystemRow total={total} label={i18n.text(messages.environment)} value={sum("system")} color="bg-chart-1" />
-      <SystemRow total={total} label={roles.length ? `${i18n.text(messages.agent)} · ${roles.join(", ")}` : i18n.text(messages.agent)} value={sum("agent")} color="bg-chart-2" />
-      <li><ul className="space-y-1.5">
-        <SystemRow total={total} label={`${i18n.text(messages.injected)} · ${i18n.formatMessage(messages.injectedCount, { count: files.length })}`} value={sum("context")} color="bg-chart-3" />
+  return <div className={styles.systemComposition}>
+    {diagnostics.system && <ul className={styles.systemList}>
+      <SystemRow total={total} label={i18n.text(messages.environment)} value={sum("system")} color={styles.systemBarEnvironment} />
+      <SystemRow total={total} label={roles.length ? `${i18n.text(messages.agent)} · ${roles.join(", ")}` : i18n.text(messages.agent)} value={sum("agent")} color={styles.systemBarAgent} />
+      <li><ul className={styles.systemNestedList}>
+        <SystemRow total={total} label={`${i18n.text(messages.injected)} · ${i18n.formatMessage(messages.injectedCount, { count: files.length })}`} value={sum("context")} color={styles.systemBarInjected} />
         {files.map((file, index) => <SystemRow total={total} key={`${file.file}:${index}`} nested label={file.file.split(/[\\/]/).at(-1) ?? file.file}
-          detail={file.file} value={file.characters} color="bg-chart-3" />)}
+          detail={file.file} value={file.characters} color={styles.systemBarInjected} />)}
       </ul></li>
     </ul>}
-    {tools && <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2"><span className="type-body">{i18n.text(messages.tools)}</span>
+    {tools && <div className={styles.systemTools}>
+      <div className={styles.systemToolsHeader}><span className="type-body">{i18n.text(messages.tools)}</span>
         <span className="type-caption">{i18n.formatMessage(messages.toolCount, { count: tools.length })}</span></div>
-      {tools.length > 0 && <div className="flex flex-wrap gap-1.5">{tools.map(name => <Badge key={name} variant="secondary" className="type-code">{name}</Badge>)}</div>}
+      {tools.length > 0 && <div className={styles.systemToolBadges}>{tools.map(name => <Badge key={name} variant="secondary" className="type-code">{name}</Badge>)}</div>}
     </div>}
   </div>;
 }

@@ -1,14 +1,16 @@
 import { MessageCircleQuestion } from "lucide-react";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useI18n, type ToolExecutionRenderProps, type ToolResultRenderProps } from "@asterism-app/sdk/renderer";
-import { StatusText, ToolHeader, ToolScrollArea } from "@asterism-app/sdk/ui";
+import { StatusText, ToolHeader, ToolScrollArea, cn } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import { AnswerSummary } from "./answer-summary";
 import { askUserArgs, AskUserResult, type Answer, type Question } from "./contract";
 import { QuestionPanel } from "./panel";
 import { questionTitles } from "./preview";
 import { resultRows } from "./summary";
+import styles from "./questions.module.css";
 
+import shared from "../shared/shared.module.css";
 type ExecutionProps = ToolExecutionRenderProps<Answer>;
 type ResultProps = ToolResultRenderProps<Answer>;
 
@@ -38,8 +40,8 @@ function ResultHeader({ args, result }: ResultProps) {
 }
 
 function Titles({ args }: { args: Json }) {
-  return <div className="space-y-2">
-    {questionTitles(args).map((title, index) => <p key={index} className="type-body whitespace-pre-wrap break-words">{title}</p>)}
+  return <div className={shared.toolStack}>
+    {questionTitles(args).map((title, index) => <p key={index} className={cn("type-body", shared.preWrap)}>{title}</p>)}
   </div>;
 }
 function ExecutionBody(props: ExecutionProps) {
@@ -54,11 +56,11 @@ function ResultBody({ args, result }: ResultProps) {
   if (data && "answers" in data) return <ToolScrollArea><AnswerSummary rows={resultRows(parseQuestions(args), data)} message={data.message} /></ToolScrollArea>;
   if (data && "answer" in data) {
     const title = questionTitles(args)[0];
-    return <ToolScrollArea contentClassName="flex flex-col gap-1 type-body whitespace-pre-wrap break-words">
+    return <ToolScrollArea contentClassName={cn("type-body", styles.legacyAnswer)}>
       {title && <p className="type-label">{title}</p>}<p>{data.answer}</p>
     </ToolScrollArea>;
   }
-  return <div className="space-y-3">
+  return <div className={shared.toolStackSpacious}>
     <Titles args={args} />
     <StatusText tone="neutral">{i18n.text(result.kind === "cancelled" ? messages.cancelled : messages.unanswered)}</StatusText>
   </div>;
@@ -66,7 +68,7 @@ function ResultBody({ args, result }: ResultProps) {
 
 /** Argument filling uses the default view; the execution body is the answer UI, which becomes a read-only receipt in place after submission. */
 export const questionToolRenderer = toolRenderer(AskUserResult, {
-  label: messages.navigation, icon: <MessageCircleQuestion className="size-3.5" />,
+  label: messages.navigation, icon: <MessageCircleQuestion size={14} />,
   execution: { headerRenderer: ExecutionHeader, bodyRenderer: ExecutionBody, attention: props => waitingRequest(props) !== null },
   result: { headerRenderer: ResultHeader, bodyRenderer: ResultBody },
 });

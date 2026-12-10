@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { configurationMessages } from "../../../messages/configuration";
+import shared from "../../../shared/shared.module.css";
+import styles from "./configuration.module.css";
 
 export interface ConfigurationChoice {
   value: string;
@@ -29,23 +31,23 @@ export function ConfigurationOptions({ label, options, selected, initialActive =
   return <Command label={label} value={active ?? localActive} onValueChange={value => {
     if (active === undefined) setLocalActive(value);
     onActiveChange?.(value);
-  }} loop className="min-h-0 flex-1" aria-busy={disabled}>
+  }} loop className={shared.fillY} aria-busy={disabled}>
     {searchPlaceholder && <CommandInput ref={input} placeholder={searchPlaceholder} />}
-    <CommandList animateHeight={false} ref={list} label={label} className={cn("min-h-0 overscroll-contain", fill && "max-h-none flex-1")}>
+    <CommandList animateHeight={false} ref={list} label={label} className={cn(styles.optionsList, fill && styles.optionsListFill)}>
       <CommandEmpty>{i18n.text(commonMessages.noMatches)}</CommandEmpty>
       <CommandGroup>
         {options.map(option => <CommandItem key={option.value} value={option.value}
           keywords={[option.label, option.description ?? "", ...(option.keywords ?? [])]}
           disabled={disabled} onSelect={() => onSelect(option.value)}>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="wrap-anywhere">{option.label}</span>
+          <span className={styles.optionText}>
+            <span className={styles.wrapAnywhere}>{option.label}</span>
             {option.description && <TooltipHint content={showDescriptionTooltip ? option.description : undefined}>
-              <span className="type-caption line-clamp-2 wrap-anywhere text-muted-foreground">{option.description}</span>
+              <span className={cn("type-caption", styles.optionDescription)}>{option.description}</span>
             </TooltipHint>}
           </span>
-          {option.navigation ? <ChevronRight aria-hidden="true" className="ml-auto" />
-            : <Check aria-hidden="true" className={cn("ml-auto", selected !== option.value && "invisible")} />}
-          {selected === option.value && <span className="sr-only">{i18n.text(configurationMessages.selected)}</span>}
+          {option.navigation ? <ChevronRight aria-hidden="true" className={styles.optionEndIcon} />
+            : <Check aria-hidden="true" className={cn(styles.optionEndIcon, selected !== option.value && styles.optionCheckHidden)} />}
+          {selected === option.value && <span className={shared.srOnly}>{i18n.text(configurationMessages.selected)}</span>}
         </CommandItem>)}
       </CommandGroup>
     </CommandList>

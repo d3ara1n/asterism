@@ -10,6 +10,8 @@ import { messageSenderLabel } from "../message-presentation";
 import { conversationTransition, immediateTransition } from "./motion";
 import type { TimelineItem } from "./timeline";
 import { readingPosition } from "./navigation";
+import shared from "../../shared/shared.module.css";
+import styles from "./timeline.module.css";
 
 export interface ConversationNavigationHandle {
   update(): void;
@@ -162,22 +164,20 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
     container.scrollTop = offset - (container.clientHeight - item.offsetHeight) / 2;
   };
 
-  return <div className="@container pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center px-4"
+  return <div className={styles.navAnchor}
     inert={!visible} aria-hidden={!visible || undefined}>
     <Popover open={open} onOpenChange={next => { if (next) setHighlighted(current.id); setOpen(next); }}>
       <PopoverAnchor asChild>
-        <div className={cn("surface-floating relative isolate flex min-w-0 max-w-full items-center overflow-hidden rounded-full p-0.5",
-          "transition-[opacity,translate,scale] duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none",
-          visible ? "pointer-events-auto" : "-translate-y-1 scale-95 opacity-0")}>
+        <div className={cn("surface-floating", styles.navPill, visible ? styles.navPillVisible : styles.navPillHidden)}>
           {/* Reading progress through the current input's replies; the transition smooths scroll steps and drains on chapter changes. */}
           <span ref={fill} aria-hidden="true" style={{ transform: "scaleX(0)" }}
-            className="pointer-events-none absolute inset-0 -z-10 origin-left bg-linear-to-r from-foreground/2 to-foreground/10 transition-transform duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none" />
+            className={styles.navProgressFill} />
           {multiple && <PopoverTrigger asChild>
             <Button type="button" variant="ghost" size="sm" aria-label={`${outlineLabel}: ${position}`}
-              className="h-7 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground tabular-nums has-[>svg]:px-2.5">
+              className={styles.navCounterButton}>
               <TableOfContents />
-              <span className="flex items-center">
-                <span className="relative inline-flex overflow-hidden">
+              <span className={styles.navCounterValue}>
+                <span className={styles.navCounterDigit}>
                   <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                     <motion.span key={current.number} custom={direction} variants={swap} initial="enter" animate="center" exit="exit"
                       transition={transition}>{current.number}</motion.span>
@@ -188,32 +188,31 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
             </Button>
           </PopoverTrigger>}
           {/* Width animates through the grid track, so the pill grows from the counter into the title. */}
-          <div className={cn("grid min-w-0 transition-[grid-template-columns,opacity] duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none",
-            past ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")} inert={!past}>
-            <div className="flex min-w-0 overflow-hidden">
-              {multiple && <span aria-hidden="true" className="my-auto h-4 w-px shrink-0 bg-border" />}
+          <div className={cn(styles.navTitleReveal, past ? styles.navTitleRevealOpen : styles.navTitleRevealClosed)} inert={!past}>
+            <div className={styles.navTitleInner}>
+              {multiple && <span aria-hidden="true" className={styles.navDivider} />}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button type="button" variant="ghost" size="sm" aria-label={`${backLabel}: ${current.summary.slice(0, 240)}`}
-                    className="h-7 min-w-0 shrink rounded-full px-2.5 font-normal" onClick={() => select(current)}>
+                    className={styles.navTitleButton} onClick={() => select(current)}>
                     {/* Titles swap with the reading direction while the slot eases to the new title's width. */}
-                    <motion.span className="relative flex h-full min-w-0 items-center overflow-hidden"
+                    <motion.span className={styles.navTitleSlot}
                       initial={false} animate={{ width: titleWidth ?? "auto" }} transition={transition}>
                       <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                         <motion.span key={current.id} custom={direction} variants={swap} initial="enter" animate="center" exit="exit"
-                          transition={transition} className="flex shrink-0">
+                          transition={transition} className={styles.navTitleSlide}>
                           <MeasuredTitle onWidth={setTitleWidth}>
-                            {current.sender && <span className="shrink-0 text-muted-foreground">{current.sender}</span>}
-                            <span className="min-w-0 truncate">{current.summary}</span>
+                            {current.sender && <span className={shared.shrinkMuted}>{current.sender}</span>}
+                            <span className={shared.truncate}>{current.summary}</span>
                           </MeasuredTitle>
                         </motion.span>
                       </AnimatePresence>
                     </motion.span>
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" className="w-80 text-left text-wrap">
-                  <p className="line-clamp-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{current.preview}</p>
-                  <p className="mt-1 text-muted-foreground">{backLabel}</p>
+                <TooltipContent side="bottom" className={styles.navTooltip}>
+                  <p className={styles.navTooltipPreview}>{current.preview}</p>
+                  <p className={styles.navTooltipHint}>{backLabel}</p>
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -221,27 +220,26 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
         </div>
       </PopoverAnchor>
       <PopoverContent motionPreset="command" side="bottom" sideOffset={6} collisionPadding={12} aria-label={outlineLabel} onOpenAutoFocus={reveal}
-        className="w-80 max-w-(--radix-popover-content-available-width) overflow-hidden p-0">
+        className={styles.outlinePopover}>
         <Command label={outlineLabel} value={highlighted} onValueChange={setHighlighted} loop
           filter={(_, query, keywords) => keywords?.join("\n").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) ? 1 : 0}>
           {chapters.length > searchThreshold && <CommandInput ref={search} placeholder={i18n.text(conversationMessages.outlineSearch)} />}
-          <ScrollArea className="min-h-0" viewportRef={outline} viewportProps={{ tabIndex: -1 }}
-            viewportClassName="max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-3rem))] scroll-py-1 overscroll-contain outline-hidden">
-            <CommandList animateHeight={false} label={outlineLabel} className="max-h-none overflow-visible p-1">
+          <ScrollArea className={styles.outlineScroll} viewportRef={outline} viewportProps={{ tabIndex: -1 }}
+            viewportClassName={styles.outlineViewport}>
+            <CommandList animateHeight={false} label={outlineLabel} className={styles.outlineList}>
               <CommandEmpty>{i18n.text(commonMessages.noMatches)}</CommandEmpty>
               {chapters.map(chapter => {
                 const isCurrent = chapter.id === current.id;
                 return <CommandItem key={chapter.id} value={chapter.id} keywords={[chapter.sender, chapter.preview]}
                   data-current={isCurrent ? "" : undefined} aria-current={isCurrent ? "location" : undefined}
                   onSelect={() => select(chapter)}
-                  className="items-start gap-2.5 py-2 transition-colors duration-(--motion-fast) ease-(--ease-out) motion-reduce:transition-none">
-                  <span className={cn("w-5 shrink-0 pt-px text-right text-xs tabular-nums",
-                    isCurrent ? "font-medium text-foreground" : "text-muted-foreground")}>{chapter.number}</span>
-                  <span className="min-w-0 flex-1">
-                    {chapter.sender && <span className="type-label block">{chapter.sender}</span>}
-                    <span className={cn("line-clamp-2 [overflow-wrap:anywhere]", isCurrent && "font-medium")}>{chapter.summary}</span>
+                  className={styles.outlineItem}>
+                  <span className={cn(styles.outlineNumber, isCurrent && styles.outlineNumberCurrent)}>{chapter.number}</span>
+                  <span className={shared.grow}>
+                    {chapter.sender && <span className={cn("type-label", styles.outlineSender)}>{chapter.sender}</span>}
+                    <span className={cn(styles.outlineSummary, isCurrent && styles.outlineSummaryCurrent)}>{chapter.summary}</span>
                   </span>
-                  <span aria-hidden="true" className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-foreground/60", !isCurrent && "invisible")} />
+                  <span aria-hidden="true" className={cn(styles.outlineDot, !isCurrent && styles.outlineDotHidden)} />
                 </CommandItem>;
               })}
             </CommandList>
@@ -269,5 +267,5 @@ function MeasuredTitle({ onWidth, children }: { onWidth(width: number): void; ch
     observer.observe(node);
     return () => observer.disconnect();
   }, [present, onWidth]);
-  return <span ref={element} className="flex w-max max-w-[min(18rem,calc(100cqw-9rem))] shrink-0 items-center gap-1.5">{children}</span>;
+  return <span ref={element} className={styles.measuredTitle}>{children}</span>;
 }

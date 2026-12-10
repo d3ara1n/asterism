@@ -1,0 +1,26 @@
+/* Mesh card & channel popovers */
+.popover {
+  display: flex;
+  width: 18rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.channelError { overflow-wrap: break-word; color: var(--destructive); }
+.nameField { gap: 0.375rem; }
+.popoverActions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.channelRowContent { gap: 0.125rem; }
+.pendingSpinner { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
+.deleteTitle, .wrapText { overflow-wrap: break-word; }
+.emptyState { padding: 1.5rem; }
+.channelListViewport { padding: 0.25rem; }
+
+/* Mesh tool views */
+.profileItem {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}

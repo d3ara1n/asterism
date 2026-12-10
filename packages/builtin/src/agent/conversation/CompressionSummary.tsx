@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { conversationMessages } from "../../messages/conversation";
 import { conversationTransition, immediateTransition } from "./motion";
 import { viewStateKeys } from "./view-state";
+import styles from "./timeline.module.css";
 
 /** The saved summary replaces the earlier prefix in this reading window; expanding never loads the original records. */
 export function CompressionSummary({ text }: { text: string }) {
@@ -13,14 +14,14 @@ export function CompressionSummary({ text }: { text: string }) {
   const reducedMotion = useReducedMotion();
   return <Collapsible open={open} onOpenChange={setOpen}>
     <Marker variant="separator" asChild><CollapsibleTrigger asChild>
-      <Button type="button" variant="ghost" size="sm" className="w-full gap-2 px-0 text-xs font-normal text-muted-foreground">
-        <MarkerIcon className="size-3.5"><motion.span className="block" initial={false}
+      <Button type="button" variant="ghost" size="sm" className={styles.compressionTrigger}>
+        <MarkerIcon className={styles.compressionIcon}><motion.span className={styles.compressionChevron} initial={false}
           animate={{ rotate: open ? 90 : 0 }} transition={reducedMotion ? immediateTransition : conversationTransition}>
-          <ChevronRight className="size-3.5" />
+          <ChevronRight size={14} />
         </motion.span></MarkerIcon>
         <MarkerContent>{i18n.text(conversationMessages.compressedHistory)}</MarkerContent>
       </Button>
     </CollapsibleTrigger></Marker>
-    <CollapsibleContent className="pt-2"><Markdown>{text}</Markdown></CollapsibleContent>
+    <CollapsibleContent className={styles.compressionContent}><Markdown>{text}</Markdown></CollapsibleContent>
   </Collapsible>;
 }

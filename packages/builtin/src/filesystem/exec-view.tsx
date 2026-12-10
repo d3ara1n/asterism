@@ -1,10 +1,12 @@
-import { TooltipHint, HeaderExcerpt, StreamingScrollArea, Button, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, shellMessages as messages } from "@asterism-app/sdk/ui";
+import { TooltipHint, HeaderExcerpt, StreamingScrollArea, Button, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, shellMessages as messages, cn } from "@asterism-app/sdk/ui";
 import { useEffect, useState } from "react";
 import { Terminal, FileText } from "lucide-react";
 import { toolRenderer, useI18n, useRendererApplication, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { DirectoryExec } from "./exec-contract";
 import type { ExecResult } from "@asterism-app/sdk/contracts";
 import { inputText, toolTextTail } from "../shared/tool-preview";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
 
 function Header({ args, phase, invocation, result }: ToolRenderProps<ExecResult>) {
   const i18n = useI18n(), data = result?.data;
@@ -30,28 +32,28 @@ function Body({ args, phase, result }: ToolRenderProps<ExecResult>) {
   const data = result?.data;
   const settled = phase === "settled", command = inputText(args, "command");
   if (phase === "input") return command ? <StreamingPreview>
-    <pre className="type-code m-0 whitespace-pre-wrap break-all">{toolTextTail(command)}</pre>
+    <pre className={cn("type-code", styles.execPre)}>{toolTextTail(command)}</pre>
   </StreamingPreview> : null;
   const outputLabel = i18n.text(messages.output);
-  return <div className="flex min-w-0 flex-col gap-3">
-    {command !== undefined && <section className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed">
+  return <div className={shared.toolStackSpacious}>
+    {command !== undefined && <section className={styles.execSection}>
       <h4 className="type-caption">{i18n.text(messages.input)}</h4>
-      <ToolScrollArea className="max-h-28"><pre className="type-code m-0 whitespace-pre-wrap break-all">{command}</pre></ToolScrollArea>
+      <ToolScrollArea className={styles.execCommandScroll}><pre className={cn("type-code", styles.execPre)}>{command}</pre></ToolScrollArea>
     </section>}
-    <section className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed">
+    <section className={styles.execSection}>
       <h4 className="type-caption">{outputLabel}</h4>
       <StreamingScrollArea label={outputLabel} initialScrollPosition={settled ? "start" : "end"}>
-        {data?.output ? <pre className="type-code m-0 whitespace-pre-wrap break-all">{data.output}</pre>
+        {data?.output ? <pre className={cn("type-code", styles.execPre)}>{data.output}</pre>
           : <p className="type-caption">{i18n.text(settled ? messages.empty : messages.noOutputYet)}</p>}
       </StreamingScrollArea>
     </section>
-    {settled && data && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 type-caption">
-      <span className="min-w-0 break-all">{i18n.text(messages.title)}: <span className="type-code">{data.shell}</span></span>
+    {settled && data && <div className={cn("type-caption", styles.execMetaRow)}>
+      <span className={styles.execMetaShell}>{i18n.text(messages.title)}: <span className="type-code">{data.shell}</span></span>
       {data.exitCode !== null && <span>{i18n.formatMessage(messages.exit, { code: data.exitCode })}</span>}
       {data.signal !== null && <span>{i18n.formatMessage(messages.signal, { signal: data.signal })}</span>}
       {data.termination !== "exited" && <span>{i18n.formatMessage(messages.termination, { reason: data.termination })}</span>}
     </div>}
-    {data?.truncation && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 type-caption">
+    {data?.truncation && <div className={cn("type-caption", styles.execMetaRow)}>
       <span>{i18n.formatMessage(messages.truncated, { retained: data.truncation.retainedChars, total: data.truncation.totalChars })}</span>
       {services.capabilities?.openLocalFile !== false && <TooltipHint content={`${data.truncation.file}\n${i18n.text(messages.temporary)}`}><Button variant="link" disabled={opening}
         onClick={async () => {
@@ -60,12 +62,12 @@ function Body({ args, phase, result }: ToolRenderProps<ExecResult>) {
           catch { setError(true); }
           finally { setOpening(false); }
         }}><FileText />{i18n.text(messages.openLog)}</Button></TooltipHint>}
-      {error && <span role="alert" className="text-destructive">{i18n.text(messages.openFailed)}</span>}
+      {error && <span role="alert" className={shared.destructive}>{i18n.text(messages.openFailed)}</span>}
     </div>}
   </div>;
 }
 export const execToolRenderer = toolRenderer(DirectoryExec, {
-  label: messages.exec, icon: <Terminal className="size-3.5" />,
+  label: messages.exec, icon: <Terminal size={14} />,
   input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ args }) => !!inputText(args, "command") },
   execution: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ result }) => !!result?.data?.output },
   result: { headerRenderer: Header, bodyRenderer: Body },

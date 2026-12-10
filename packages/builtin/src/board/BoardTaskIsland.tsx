@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
-import { Alert, AlertDescription, Button, Spinner, commonMessages, failureDisplay, ResourceSource } from "@asterism-app/sdk/ui";
+import { Alert, AlertDescription, Button, Spinner, cn, commonMessages, failureDisplay, ResourceSource } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { ReadBoardState, type BoardFullView } from "./contract";
 import { boardItemLocation } from "./model";
 import { TaskDetail } from "./TaskDetail";
+import styles from "./task-detail.module.css";
 
+import shared from "../shared/shared.module.css";
 export function BoardTaskIsland({
   resource,
   taskId,
@@ -55,13 +57,13 @@ export function BoardTaskIsland({
     const source = <ResourceSource resource={resource} />;
     return error
       ? <IslandPanel title={taskId} source={source}>
-        <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        <Alert variant="destructive"><AlertDescription className={styles.islandErrorDescription}>
           {i18n.text(error)}
           <Button variant="outline" size="sm" onClick={refresh}>{i18n.text(commonMessages.retry)}</Button>
         </AlertDescription></Alert>
       </IslandPanel>
       : <IslandPanel title={taskId} source={source}>
-        <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
+        <p className={cn("type-caption", shared.row)} role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
       </IslandPanel>;
   }
 

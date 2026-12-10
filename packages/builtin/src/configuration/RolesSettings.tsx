@@ -10,6 +10,8 @@ import { useI18n } from "@asterism-app/sdk/renderer";
 import { useRendererIsland as useIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
 import { useConfigurationAction, useSettingsConfiguration } from "./renderer-state";
 import { roleBaseId } from "./layers";
+import shared from "../shared/shared.module.css";
+import styles from "./configuration.module.css";
 
 const roleIslandKey = (id: string | null) => id === null ? "role:create" : `role:item:${id}`;
 
@@ -25,7 +27,7 @@ function ModelSelect({ value, onCommit, disabled }: { value: string | null; onCo
   if (!snapshot) return null;
   const missing = optimistic !== null && !snapshot.languageModels.some(model => modelReference(model) === optimistic);
   return <Select value={optimistic ?? UNSET} disabled={disabled} onValueChange={next => setOptimistic(next === UNSET ? null : next)}>
-    <SelectTrigger size="sm" className="w-48" aria-invalid={missing || undefined} aria-label={i18n.formatMessage(rolesMessages.model)}><SelectValue /></SelectTrigger>
+    <SelectTrigger size="sm" className={styles.modelSelectTrigger} aria-invalid={missing || undefined} aria-label={i18n.formatMessage(rolesMessages.model)}><SelectValue /></SelectTrigger>
     <SelectContent>
       <SelectItem value={UNSET}>{i18n.formatMessage(rolesMessages.noModel)}</SelectItem>
       {missing && <SelectItem value={optimistic} disabled>{i18n.formatMessage(rolesMessages.unavailableModel)}</SelectItem>}
@@ -33,7 +35,7 @@ function ModelSelect({ value, onCommit, disabled }: { value: string | null; onCo
         const models = snapshot.languageModels.filter(model => model.providerId === provider.id);
         if (!models.length) return null;
         return <SelectGroup key={provider.id}><SelectSeparator /><SelectLabel>{provider.name}</SelectLabel>
-          {models.map(model => <SelectItem key={modelReference(model)} value={modelReference(model)} className={cn(!(model.enabled && provider.enabled) && "text-muted-foreground")}>
+          {models.map(model => <SelectItem key={modelReference(model)} value={modelReference(model)} className={!(model.enabled && provider.enabled) ? styles.disabledModelOption : undefined}>
             {model.name}{model.enabled && provider.enabled ? "" : i18n.formatMessage(rolesMessages.disabledSuffix)}</SelectItem>)}
         </SelectGroup>;
       })}
@@ -46,7 +48,7 @@ function ThinkingSelect({ value, model, onCommit, disabled }: { value: ThinkingL
   const levels = availableThinkingLevels(model);
   const unsupported = model?.capabilities.reasoning === false;
   return <Select value={optimistic ?? UNSET} disabled={disabled || unsupported} onValueChange={next => setOptimistic(next === UNSET ? null : next as ThinkingLevel)}>
-    <SelectTrigger size="sm" className="w-32" aria-label={i18n.formatMessage(rolesMessages.thinkingLevel)}>
+    <SelectTrigger size="sm" className={styles.thinkingSelectTrigger} aria-label={i18n.formatMessage(rolesMessages.thinkingLevel)}>
       <SelectValue>{unsupported ? i18n.text(modelSelectionMessages.thinkingUnsupported)
         : optimistic === null ? i18n.text(modelSelectionMessages.providerDefault) : i18n.text(thinkingLabels[optimistic])}</SelectValue>
     </SelectTrigger>
@@ -106,7 +108,7 @@ function RoleRow({ role, snapshot, selected, onOpen }: {
     queueRef.current = task.catch(() => {});
     return task;
   };
-  return <ListRow buttonProps={{ className: "min-w-48" }} selected={selected} inactive={!role.enabled} onOpen={onOpen}
+  return <ListRow buttonProps={{ className: styles.roleRowButton }} selected={selected} inactive={!role.enabled} onOpen={onOpen}
     title={role.id}
     description={role.description}
     actions={<>
@@ -157,18 +159,18 @@ function RoleEditor({ initialId }: { initialId: string | null }) {
       }
     }}><fieldset disabled={formBusy}><FieldGroup>
       <Field><FieldLabel htmlFor={slugField}>{i18n.formatMessage(rolesMessages.id)}</FieldLabel>
-        <Input id={slugField} value={slug} readOnly={current?.builtin} required maxLength={160} pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" className="font-mono" onChange={event => setSlug(event.target.value)} /></Field>
+        <Input id={slugField} value={slug} readOnly={current?.builtin} required maxLength={160} pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" className={shared.mono} onChange={event => setSlug(event.target.value)} /></Field>
       <TextField label={i18n.formatMessage(rolesMessages.purpose)} value={value.description ?? ""} placeholder={base.description} onChange={next => setValue(v => ({ ...v, description: next || undefined }))} multiline
         hint={current?.builtin ? i18n.formatMessage(rolesMessages.purposeHint) : undefined} />
       {current && <Field><FieldLabel>{i18n.formatMessage(rolesMessages.usedBy)}</FieldLabel>
-        {users.length ? <ul className="flex flex-wrap gap-1.5" aria-label={i18n.formatMessage(rolesMessages.agentsUsingRole)}>
-          {users.map(agent => <li key={agent.id}><Badge variant="secondary" className="gap-1">
+        {users.length ? <ul className={styles.usedByList} aria-label={i18n.formatMessage(rolesMessages.agentsUsingRole)}>
+          {users.map(agent => <li key={agent.id}><Badge variant="secondary">
             {agent.id}
-            {agent.modelRole !== current.id && <span className="text-muted-foreground">· {i18n.formatMessage(rolesMessages.fallback)}</span>}
+            {agent.modelRole !== current.id && <span className={shared.muted}>· {i18n.formatMessage(rolesMessages.fallback)}</span>}
           </Badge></li>)}
         </ul> : <FieldDescription>{i18n.formatMessage(rolesMessages.noAgentsUsingRole)}</FieldDescription>}
       </Field>}
     </FieldGroup></fieldset></form>
-    {!current && <p className="type-caption mt-4">{i18n.formatMessage(rolesMessages.chooseModelHint)}</p>}
+    {!current && <p className={cn("type-caption", styles.chooseModelHint)}>{i18n.formatMessage(rolesMessages.chooseModelHint)}</p>}
   </Editor>;
 }

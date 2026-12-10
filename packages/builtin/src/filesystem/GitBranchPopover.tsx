@@ -10,6 +10,8 @@ import {
 } from "./editor-contract";
 import { filesystemMessages } from "../messages/filesystem";
 import { pathBasename } from "./open-file";
+import shared from "../shared/shared.module.css";
+import styles from "./git.module.css";
 
 export function gitBranchDisplay(i18n: ReturnType<typeof useI18n>, git: Pick<GitSummary, "branch" | "head" | "linkedWorktree">): { label: string; tooltip: string } {
   const label = git.branch ?? (git.head ? `@${git.head}` : "HEAD");
@@ -180,109 +182,106 @@ export function GitBranchPopover({
           <button
             type="button"
             aria-label={i18n.text(filesystemMessages.gitBranchMenuLabel)}
-            className="inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-            <GitBranch aria-hidden className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">{label}</span>
-            {git.linkedWorktree && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] leading-tight font-medium text-secondary-foreground">
+            className={styles.branchTrigger}>
+            <GitBranch aria-hidden size={12} className={shared.shrink} />
+            <span className={shared.truncate}>{label}</span>
+            {git.linkedWorktree && <span className={styles.branchWorktreeBadge}>
               {i18n.text(filesystemMessages.gitWorktreeBadge)}
             </span>}
-            <ChevronDown aria-hidden className="size-3 shrink-0 opacity-60" />
+            <ChevronDown aria-hidden size={12} className={styles.branchTriggerChevron} />
           </button>
         </PopoverTrigger>
       </TooltipHint>
-      <PopoverContent align="start" side="top" className="w-80 p-0">
-        <div className="flex items-center justify-between gap-2 border-b px-2.5 py-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+      <PopoverContent align="start" side="top" className={styles.branchPopover}>
+        <div className={styles.branchPopoverHeader}>
+          <div className={shared.rowSm}>
             <ToggleGroup type="single" variant="segmented" value={tab}
               onValueChange={value => { if (value === "branches" || value === "worktrees") setTab(value); }}>
-              <ToggleGroupItem value="branches" className="h-6 px-2 text-xs">
+              <ToggleGroupItem value="branches" className={styles.branchTabItem}>
                 {i18n.text(filesystemMessages.gitBranchesTab)}
-                {details && <span className="tabular-nums text-muted-foreground">{details.branches.length}</span>}
+                {details && <span className={styles.branchTabCount}>{details.branches.length}</span>}
               </ToggleGroupItem>
-              <ToggleGroupItem value="worktrees" className="h-6 px-2 text-xs">
+              <ToggleGroupItem value="worktrees" className={styles.branchTabItem}>
                 {i18n.text(filesystemMessages.gitWorktreesTab)}
-                {details && <span className="tabular-nums text-muted-foreground">{details.worktrees.length}</span>}
+                {details && <span className={styles.branchTabCount}>{details.worktrees.length}</span>}
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {details && (details.ahead > 0 || details.behind > 0) && <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-              {details.ahead > 0 && <span className="inline-flex items-center"><ArrowUp className="size-2.5" />{details.ahead}</span>}
-              {details.behind > 0 && <span className="inline-flex items-center"><ArrowDown className="size-2.5" />{details.behind}</span>}
+          <div className={styles.branchHeaderActions}>
+            {details && (details.ahead > 0 || details.behind > 0) && <span className={styles.branchAheadBehind}>
+              {details.ahead > 0 && <span className={styles.branchAheadBehindPart}><ArrowUp size={10} />{details.ahead}</span>}
+              {details.behind > 0 && <span className={styles.branchAheadBehindPart}><ArrowDown size={10} />{details.behind}</span>}
             </span>}
             <IconButton size="icon-xs" label={i18n.text(filesystemMessages.directoryRefresh)} disabled={loading || busy}
               onClick={() => void loadDetails()}>
-              <RefreshCw className={cn(loading && "animate-spin")} />
+              <RefreshCw className={cn(loading && shared.spin)} />
             </IconButton>
           </div>
         </div>
 
         {loading && !details ? (
-          <div className="flex items-center justify-center py-6"><Spinner /></div>
+          <div className={styles.branchLoading}><Spinner /></div>
         ) : tab === "branches" ? (
-          <div className="flex flex-col">
-            <div className="border-b">
+          <div className={styles.branchPanel}>
+            <div className={styles.branchSearchWrap}>
               <SearchInput variant="inline" value={branchQuery} onChange={setBranchQuery}
                 label={i18n.text(filesystemMessages.gitFilterBranches)} />
             </div>
-            <div className="max-h-56 overflow-y-auto p-1">
+            <div className={styles.branchList}>
               {canCreateBranch && <button
                 type="button"
                 disabled={busy}
                 onClick={() => void checkoutBranch(trimmedBranchQuery, true)}
-                className="flex w-full items-center gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 text-left text-xs text-primary-text hover:bg-accent disabled:opacity-50">
-                <Plus className="size-3.5 shrink-0" />
-                <span className="truncate">{i18n.formatMessage(filesystemMessages.gitCreateBranch, { branch: trimmedBranchQuery })}</span>
+                className={styles.branchCreateButton}>
+                <Plus size={14} className={shared.shrink} />
+                <span className={shared.truncate}>{i18n.formatMessage(filesystemMessages.gitCreateBranch, { branch: trimmedBranchQuery })}</span>
               </button>}
               {filteredBranches.length === 0 && !canCreateBranch ? (
-                <p className="type-caption px-2 py-3 text-center text-muted-foreground">{i18n.text(filesystemMessages.gitNoBranches)}</p>
+                <p className={cn("type-caption", styles.branchEmpty)}>{i18n.text(filesystemMessages.gitNoBranches)}</p>
               ) : filteredBranches.map(branch => <button
                 key={branch.name}
                 type="button"
                 disabled={busy || branch.current}
                 onClick={() => void checkoutBranch(branch.name, false)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 text-left text-xs transition-colors",
-                  branch.current ? "bg-selected text-selected-foreground" : "hover:bg-accent",
-                )}>
-                <Check className={cn("size-3.5 shrink-0", branch.current ? "opacity-100" : "opacity-0")} />
-                <span className="min-w-0 flex-1 truncate font-medium">{branch.name}</span>
-                {(branch.ahead > 0 || branch.behind > 0) && <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                className={cn(styles.branchItem, branch.current && styles.branchItemCurrent)}>
+                <Check size={14} className={cn(shared.shrink, branch.current ? styles.branchItemCheckVisible : styles.branchItemCheckHidden)} />
+                <span className={styles.branchItemName}>{branch.name}</span>
+                {(branch.ahead > 0 || branch.behind > 0) && <span className={styles.branchItemDelta}>
                   {branch.ahead > 0 ? `↑${branch.ahead}` : ""}{branch.behind > 0 ? `↓${branch.behind}` : ""}
                 </span>}
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{branch.head}</span>
+                <span className={styles.branchItemHead}>{branch.head}</span>
               </button>)}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col">
-            <div className="max-h-56 overflow-y-auto p-1">
+          <div className={styles.branchPanel}>
+            <div className={styles.branchList}>
               {(details?.worktrees ?? []).map(wt => {
                 const name = wt.branch ?? (wt.head ? `@${wt.head}` : pathBasename(wt.path));
-                return <div key={wt.path} className="group flex items-start gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 hover:bg-accent/70">
-                  <GitBranch className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-medium">{name}</span>
-                      {wt.isCurrent && <span className="shrink-0 rounded-sm bg-selected px-1 py-px text-[10px] text-selected-foreground">
+                return <div key={wt.path} className={styles.worktreeRow}>
+                  <GitBranch size={14} className={styles.worktreeIcon} />
+                  <div className={shared.grow}>
+                    <div className={shared.rowSm}>
+                      <span className={styles.worktreeName}>{name}</span>
+                      {wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagCurrent)}>
                         {i18n.text(filesystemMessages.gitWorktreeCurrent)}
                       </span>}
-                      {wt.isMain && !wt.isCurrent && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] text-secondary-foreground">
+                      {wt.isMain && !wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagSecondary)}>
                         {i18n.text(filesystemMessages.gitWorktreeMain)}
                       </span>}
-                      {wt.mountedResourceId && !wt.isCurrent && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] text-secondary-foreground">
+                      {wt.mountedResourceId && !wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagSecondary)}>
                         {i18n.text(filesystemMessages.gitWorktreeMounted)}
                       </span>}
-                      {wt.locked && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] text-muted-foreground">
+                      {wt.locked && <span className={cn(styles.worktreeTag, styles.worktreeTagLocked)}>
                         {i18n.text(filesystemMessages.gitWorktreeLocked)}
                       </span>}
-                      {wt.prunable && <span className="shrink-0 rounded-sm bg-destructive/15 px-1 py-px text-[10px] text-destructive">
+                      {wt.prunable && <span className={cn(styles.worktreeTag, styles.worktreeTagPrunable)}>
                         {i18n.text(filesystemMessages.gitWorktreePrunable)}
                       </span>}
                     </div>
-                    <p className="type-caption truncate text-muted-foreground" title={wt.path}>{wt.path}</p>
+                    <p className={cn("type-caption", styles.worktreePath)} title={wt.path}>{wt.path}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  <div className={styles.worktreeActions}>
                     {!wt.isCurrent && !wt.bare && !wt.prunable && (
                       wt.mountedResourceId ? (
                         <Button type="button" size="xs" variant="ghost" disabled={busy}
@@ -298,7 +297,7 @@ export function GitBranchPopover({
                     )}
                     {!wt.isMain && !wt.isCurrent && (
                       <IconButton size="icon-xs" label={i18n.text(filesystemMessages.gitWorktreeRemove)} disabled={busy}
-                        className="text-muted-foreground hover:text-destructive"
+                        className={styles.discardIconButton}
                         onClick={() => { setDeleteBranch(false); setRemoveTarget({ path: wt.path, branch: wt.branch }); }}>
                         <Trash2 />
                       </IconButton>
@@ -307,17 +306,17 @@ export function GitBranchPopover({
                 </div>;
               })}
             </div>
-            <form className="flex items-center gap-1.5 border-t p-2"
+            <form className={styles.worktreeForm}
               onSubmit={event => { event.preventDefault(); void createWorktree(); }}>
               <Input value={newWorktreeBranch} onChange={event => setNewWorktreeBranch(event.target.value)}
                 disabled={busy} placeholder={i18n.text(filesystemMessages.gitWorktreeCreatePlaceholder)}
-                className="h-7 flex-1 text-xs" />
+                className={styles.worktreeInput} />
               <Button type="submit" size="xs" disabled={busy}>
                 <Plus data-icon="inline-start" />
                 {i18n.text(filesystemMessages.gitWorktreeCreateAction)}
               </Button>
             </form>
-            {hasPrunable && <div className="flex justify-end border-t px-2 py-1.5">
+            {hasPrunable && <div className={styles.worktreePruneBar}>
               <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => void pruneWorktrees()}>
                 {i18n.text(filesystemMessages.gitWorktreePrune)}
               </Button>
@@ -335,7 +334,7 @@ export function GitBranchPopover({
             {i18n.formatMessage(filesystemMessages.gitWorktreeRemoveDescription, { path: removeTarget?.path ?? "" })}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {removeTarget?.branch && <label className="flex items-center gap-2 text-sm">
+        {removeTarget?.branch && <label className={styles.worktreeDeleteBranchOption}>
           <Checkbox checked={deleteBranch} onCheckedChange={checked => setDeleteBranch(checked === true)} />
           <span>{i18n.formatMessage(filesystemMessages.gitWorktreeDeleteBranch, { branch: removeTarget.branch })}</span>
         </label>}

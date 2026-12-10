@@ -68,6 +68,14 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Page transitions: exponential ease-out, fast initially with a slow settling tail and no overshoot. */
   --ease-page: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Appearance settings write --app-font-sans / --app-font-mono to :root; plugins consume --font-sans / --font-mono directly. */
+  --font-sans: var(--app-font-sans, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif);
+  --font-mono: var(--app-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", "Noto Sans Mono CJK SC", monospace);
+  /* Derived radii exposed explicitly on :root so CSS Modules in plugins never depend on Tailwind @theme emission. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   /* Shell-and-sheet layering: a sheet nests one 4px inset plus the shell border inside its shell; floating trays lift off their shell. */
   --radius-inset: max(0px, calc(var(--radius) - 5px));
   --shadow-sheet: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 0 2px 0 rgb(0 0 0 / 0.04);

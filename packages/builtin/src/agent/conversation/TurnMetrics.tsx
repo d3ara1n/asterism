@@ -1,6 +1,6 @@
 import { DatabaseZap, Gauge } from "lucide-react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
-import { formatCount, Separator } from "@asterism-app/sdk/ui";
+import { cn, formatCount, Separator } from "@asterism-app/sdk/ui";
 import { diagnosticMessages } from "../../messages/diagnostics";
 import { performanceMessages } from "../../messages/performance";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
@@ -11,6 +11,8 @@ import { formatDuration } from "../diagnostics/format";
 import { CacheMeter, cacheFills } from "./CacheMeter";
 import { MetricCard } from "./MetricCard";
 import { usageFields, type TurnMetricsData } from "./turn-metrics";
+import shared from "../../shared/shared.module.css";
+import styles from "./blocks.module.css";
 
 const throughput = (i18n: I18n, value: number | null) => value === null ? "—"
   : i18n.formatMessage(messages.tps, { value: i18n.formatNumber(value, { maximumFractionDigits: 1 }) });
@@ -29,12 +31,12 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
     ? <Swatch className={cacheFills[field]} /> : null;
   const output = metrics.performance.rates.output;
   const speed = throughput(i18n, tokensPerSecond(output));
-  const header = <div className="flex items-baseline justify-between gap-3">
+  const header = <div className={shared.between}>
     <h4 className="type-label">{title}</h4>
     <span className="type-caption">{incomplete && <>{i18n.text(conversationMessages.incomplete)} · </>}
       {i18n.formatMessage(messages.requests, { count: metrics.count })}</span>
   </div>;
-  return <div className="-ml-1.5 flex flex-wrap items-center gap-1" aria-label={title}>
+  return <div className={styles.turnMetrics} aria-label={title}>
     <MetricCard label={`${title} · ${i18n.text(messages.cache)}`} icon={<DatabaseZap />} value={hit}>
       {header}
       <Stats>
@@ -44,7 +46,7 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
       {cache && <CacheMeter read={cache.read} write={cache.write} input={cache.input} />}
       <Separator />
       <Stats>{usageFields.map(field => <Stat key={field}
-        label={<span className="flex items-center gap-1.5">{swatch(field)}{i18n.text(diagnosticMessages[field])}</span>}
+        label={<span className={shared.rowSm}>{swatch(field)}{i18n.text(diagnosticMessages[field])}</span>}
         value={count(metrics.usage[field].value)} caption={coverage(metrics.usage[field].count)} />)}</Stats>
     </MetricCard>
     <MetricCard label={`${title} · ${i18n.text(messages.throughput)}`} icon={<Gauge />} value={speed}>
@@ -58,7 +60,7 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
           caption={coverage(metrics.performance.rates[key].count)} />)}
       </Stats>
     </MetricCard>
-    {metrics.performance.timed > 0 && <span className="type-caption tabular-nums">
+    {metrics.performance.timed > 0 && <span className={cn("type-caption", shared.tabular)}>
       {formatDuration(i18n, metrics.performance.durationMs)}
     </span>}
     {incomplete && <span className="type-caption">{i18n.text(conversationMessages.incomplete)}</span>}

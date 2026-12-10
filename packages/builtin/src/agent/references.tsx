@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, Bot, Cpu, Link2, Sparkles } from "lucide-react";
 import { LanguageModelCatalog, parseModelExpression, type UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCalls, useRendererCatalogs, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { ReferenceAgentsProvider, type ReferenceAgents, Badge, IconButton, Spinner, StatusBadge, type StatusTone, TooltipHint, commonMessages, failureDisplay } from "@asterism-app/sdk/ui";
+import { ReferenceAgentsProvider, type ReferenceAgents, Badge, IconButton, Spinner, StatusBadge, type StatusTone, TooltipHint, commonMessages, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { ReadAgentProfiles, type AgentProfile } from "./data";
 import type { AgentExecutionState } from "./state";
 import { agentsMessages } from "../messages/agents";
+import shared from "../shared/shared.module.css";
+import styles from "./agent.module.css";
 
 const stateTone: Record<AgentExecutionState, StatusTone> = {
   running: "progress",
@@ -33,16 +35,16 @@ function AgentProfileCard({ sessionId, profile }: { sessionId: string; profile: 
   const navigation = useRendererResourceNavigation();
   const modelName = useModelDisplayName(profile.model);
 
-  return <div className="flex flex-col overflow-hidden">
-    <div className="flex flex-col items-center gap-2 border-b bg-muted/40 px-4 pt-4 pb-3.5 text-center">
-      <div className="flex size-11 items-center justify-center rounded-xl border border-folder-amber/30 bg-folder-amber/10 text-folder-amber">
-        <Bot className="size-5" aria-hidden />
+  return <div className={styles.profileCard}>
+    <div className={styles.profileHeader}>
+      <div className={styles.profileAvatar}>
+        <Bot size={20} aria-hidden />
       </div>
-      <div className="flex w-full min-w-0 flex-col items-center gap-1">
-        <p className="w-full truncate text-sm font-semibold tracking-tight" translate="no">{profile.title}</p>
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          {profile.role && <Badge variant="secondary" className="max-w-full font-normal" translate="no">
-            <span className="truncate">{profile.role.id}</span>
+      <div className={styles.profileIdentity}>
+        <p className={styles.profileTitle} translate="no">{profile.title}</p>
+        <div className={styles.profileBadges}>
+          {profile.role && <Badge variant="secondary" className={styles.profileRoleBadge} translate="no">
+            <span className={shared.truncate}>{profile.role.id}</span>
           </Badge>}
           <StatusBadge tone={stateTone[profile.state]}>
             {i18n.formatMessage(agentsMessages.cardState, { state: profile.state })}
@@ -51,34 +53,34 @@ function AgentProfileCard({ sessionId, profile }: { sessionId: string; profile: 
       </div>
     </div>
 
-    <div className="flex flex-col gap-2.5 px-4 py-3">
+    <div className={styles.profileBody}>
       {profile.role?.description && (
-        <p className="type-caption line-clamp-3 whitespace-pre-wrap text-pretty text-muted-foreground">
+        <p className={cn("type-caption", styles.profileDescription)}>
           {profile.role.description}
         </p>
       )}
-      <dl className="flex flex-col gap-1.5 type-caption">
-        {modelName && <div className="flex min-w-0 items-center gap-2">
-          <dt className="sr-only">{i18n.text(agentsMessages.cardModel)}</dt>
-          <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <dl className={cn("type-caption", shared.stackSm)}>
+        {modelName && <div className={shared.row}>
+          <dt className={shared.srOnly}>{i18n.text(agentsMessages.cardModel)}</dt>
+          <Cpu size={14} className={shared.shrinkMuted} aria-hidden />
           <TooltipHint content={profile.model ?? undefined}>
-            <dd className="min-w-0 flex-1 truncate text-foreground" translate="no">{modelName}</dd>
+            <dd className={styles.profileMetaValue} translate="no">{modelName}</dd>
           </TooltipHint>
-          {profile.thinking && <Badge variant="outline" className="shrink-0 py-0 text-[10px] font-normal">
-            <Sparkles className="size-2.5" aria-hidden />{profile.thinking}
+          {profile.thinking && <Badge variant="outline" className={styles.profileThinkingBadge}>
+            <Sparkles size={10} aria-hidden />{profile.thinking}
           </Badge>}
         </div>}
-        <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-          <dt className="sr-only">{i18n.text(agentsMessages.cardLinks)}</dt>
-          <Link2 className="size-3.5 shrink-0" aria-hidden />
-          <dd className="truncate">{i18n.formatMessage(agentsMessages.cardLinkedCount, { count: profile.linkedCount })}</dd>
+        <div className={cn(shared.row, shared.muted)}>
+          <dt className={shared.srOnly}>{i18n.text(agentsMessages.cardLinks)}</dt>
+          <Link2 size={14} className={shared.shrink} aria-hidden />
+          <dd className={shared.truncate}>{i18n.formatMessage(agentsMessages.cardLinkedCount, { count: profile.linkedCount })}</dd>
         </div>
       </dl>
     </div>
 
-    <div className="flex items-center gap-1.5 border-t bg-muted/20 px-3 py-1.5">
+    <div className={styles.profileFooter}>
       <TooltipHint content={profile.id}>
-        <p className="type-caption min-w-0 flex-1 truncate font-mono text-muted-foreground" translate="no">{profile.id}</p>
+        <p className={cn("type-caption", shared.mono, styles.profileId)} translate="no">{profile.id}</p>
       </TooltipHint>
       <IconButton size="icon-xs" label={i18n.text(agentsMessages.cardOpen)}
         onClick={event => { void navigation.open({ sessionId, id: profile.id }, "", { origin: event.currentTarget }); }}>
@@ -105,24 +107,24 @@ function AgentCallingCard({ sessionId, name }: { sessionId: string; name: string
   }, [calls, sessionId, name]);
 
   if (read.status === "loading") {
-    return <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
-      <div className="flex size-10 items-center justify-center rounded-xl border border-folder-amber/30 bg-folder-amber/10 text-folder-amber">
-        <Bot className="size-5" aria-hidden />
+    return <div className={styles.profileLoading}>
+      <div className={styles.profileAvatarCompact}>
+        <Bot size={20} aria-hidden />
       </div>
-      <p className="type-caption flex items-center gap-1.5 text-muted-foreground">
-        <Spinner className="size-3.5" />{i18n.text(commonMessages.loading)}
+      <p className={cn("type-caption", styles.profileLoadingLabel)}>
+        <Spinner className={styles.profileSpinner} />{i18n.text(commonMessages.loading)}
       </p>
     </div>;
   }
 
   if (read.status === "error" || read.profiles.length === 0) {
-    return <div className="flex flex-col items-center gap-2 px-4 py-5 text-center">
-      <div className="flex size-10 items-center justify-center rounded-xl border bg-muted text-muted-foreground">
-        <Bot className="size-5" aria-hidden />
+    return <div className={styles.profileEmpty}>
+      <div className={styles.profileAvatarMuted}>
+        <Bot size={20} aria-hidden />
       </div>
-      <p className="w-full truncate text-sm font-medium text-muted-foreground" translate="no">{name}</p>
+      <p className={styles.profileEmptyName} translate="no">{name}</p>
       {read.status === "error"
-        ? <p className="type-caption text-destructive">{i18n.text(read.error)}</p>
+        ? <p className={cn("type-caption", shared.destructive)}>{i18n.text(read.error)}</p>
         : <Badge variant="outline">{i18n.text(commonMessages.referenceMissing)}</Badge>}
     </div>;
   }
@@ -131,9 +133,9 @@ function AgentCallingCard({ sessionId, name }: { sessionId: string; name: string
     return <AgentProfileCard sessionId={sessionId} profile={read.profiles[0]!} />;
   }
 
-  return <div className="flex flex-col divide-y">
-    <div className="bg-muted/30 px-3 py-1.5 text-center">
-      <p className="type-caption text-muted-foreground">
+  return <div className={styles.profileList}>
+    <div className={styles.profileListHeader}>
+      <p className={cn("type-caption", shared.muted)}>
         {i18n.formatMessage(agentsMessages.cardMatches, { count: read.profiles.length })}
       </p>
     </div>

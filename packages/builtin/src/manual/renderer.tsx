@@ -32,16 +32,16 @@ function ManualHeader() {
 
 export default {
   prepare: prepareCodeView,
-  resources: [{ kind: Manual.kind, label: messages.title, icon: <BookOpen className="size-4" />, card: appearance, referenceTargets: fileReferenceProvider(SearchManualReferences), open: fileOpener(ManualFile) }],
+  resources: [{ kind: Manual.kind, label: messages.title, icon: <BookOpen size={16} />, card: appearance, referenceTargets: fileReferenceProvider(SearchManualReferences), open: fileOpener(ManualFile) }],
   cards: [cardRenderer(ManualView, { ...appearance, Body: ManualBody, Header: ManualHeader })],
   creations: [creationEntry(CreateManual, {
-    id: "asterism.builtin/manual.open", label: messages.title, icon: <BookOpen className="size-4" />,
+    id: "asterism.builtin/manual.open", label: messages.title, icon: <BookOpen size={16} />,
     group: "resources", triggers: { menu: { initialInput: {} } },
   })],
   tools: [
-    toolRenderer(ManualList, { label: filesystemMessages.toolDirectoryList, icon: <ListTree className="size-3.5" />, ...listViews }),
-    toolRenderer(ManualRead, { label: textMessages.toolTextRead, icon: <FileText className="size-3.5" />, ...textReadViews }),
-    toolRenderer(ManualFind, { label: filesystemMessages.toolDirectoryFind, icon: <FileSearch className="size-3.5" />, ...findViews }),
-    toolRenderer(ManualGrep, { label: filesystemMessages.toolDirectoryGrep, icon: <TextSearch className="size-3.5" />, ...grepViews }),
+    toolRenderer(ManualList, { label: filesystemMessages.toolDirectoryList, icon: <ListTree size={14} />, ...listViews }),
+    toolRenderer(ManualRead, { label: textMessages.toolTextRead, icon: <FileText size={14} />, ...textReadViews }),
+    toolRenderer(ManualFind, { label: filesystemMessages.toolDirectoryFind, icon: <FileSearch size={14} />, ...findViews }),
+    toolRenderer(ManualGrep, { label: filesystemMessages.toolDirectoryGrep, icon: <TextSearch size={14} />, ...grepViews }),
   ],
 } satisfies RendererModule;

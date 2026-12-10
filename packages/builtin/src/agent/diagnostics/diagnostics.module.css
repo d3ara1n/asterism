@@ -1,0 +1,91 @@
+/* Diagnostics shell & request list */
+.diagnosticsTabs {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0;
+}
+.tabsHeader { flex-shrink: 0; padding: 0.75rem 0.75rem 0; }
+.errorAlert { margin-bottom: 0.75rem; }
+.scopeTabsList { width: 100%; }
+.overviewStack { outline: none; }
+.overviewStack > * + * { margin-top: 1.5rem; }
+.requestGroup { margin-inline: -0.25rem; }
+.requestRow { --list-row-x: 0.25rem; }
+.requestRowButton { align-items: flex-start; }
+.requestTrailing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.125rem;
+  text-align: right;
+}
+.requestEstimate { white-space: nowrap; }
+
+/* RequestDetails & shared diagnostics lists */
+.detailHeader > * + * { margin-top: 0.75rem; }
+.backButton { margin-left: -0.5rem; }
+.detailHeadingGroup > * + * { margin-top: 0.5rem; }
+.badgeRow { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.metaList > * + * { margin-top: 0.5rem; }
+.metaValue { color: var(--foreground); user-select: text; }
+.pricingList > * + * { margin-top: 0.625rem; }
+.pricingItem > * + * { margin-top: 0.125rem; }
+.noteStack > * + * { margin-top: 0.25rem; }
+.viewToggleItem { height: 1.5rem; padding-inline: 0.5rem; }
+.selectable { user-select: text; }
+.timelineWrap > * + * { margin-top: 1rem; }
+.compressionList > * + * { margin-top: 0.375rem; }
+
+/* InputTrend */
+.trend > * + * { margin-top: 0.5rem; }
+.trendPlot {
+  position: relative;
+  height: 5rem;
+  cursor: crosshair;
+  border-radius: var(--radius-md);
+  outline: none;
+}
+.trendPlot:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.trendLayer { position: absolute; inset: 0; }
+.trendSvg { width: 100%; height: 100%; overflow: visible; }
+.trendAxis { stroke: var(--border); }
+.trendThresholdLine { stroke: var(--muted-foreground); }
+.trendCompressionLine { stroke: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
+.trendInputArea { fill: color-mix(in oklab, var(--chart-1) 15%, transparent); }
+.trendCacheArea { fill: color-mix(in oklab, var(--chart-2) 35%, transparent); }
+.trendInputLine { stroke: var(--chart-1); }
+.trendCursorLine { stroke: color-mix(in oklab, var(--foreground) 20%, transparent); }
+.trendCursorDot {
+  pointer-events: none;
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background-color: var(--chart-1);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.trendLegend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+}
+.swatchInput { background-color: var(--chart-1); }
+.swatchCache { background-color: var(--chart-2); }
+.legendDashVertical { height: 0.625rem; border-left: 1px dashed var(--muted-foreground); }
+.legendDashHorizontal { width: 0.625rem; border-top: 1px dashed var(--muted-foreground); }
+
+/* PerformanceMetrics */
+.metricLabelTrigger {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: left;
+  outline: none;
+}
+.metricLabelTrigger:focus-visible { box-shadow: 0 0 0 2px var(--ring); }

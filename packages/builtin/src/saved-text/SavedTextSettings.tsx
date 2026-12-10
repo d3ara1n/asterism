@@ -6,7 +6,9 @@ import { settingsMessages } from "../settings/contract";
 import { savedTextMessages as messages } from "../messages/saved-text";
 import { composerTextLimit } from "../agent/conversation/draft";
 import { useSavedText } from "./use-saved-text";
+import styles from "./saved-text.module.css";
 
+import shared from "../shared/shared.module.css";
 const islandKey = (id: string | null) => id === null ? "saved-text:create" : `saved-text:item:${id}`;
 
 export function SavedTextSettings() {
@@ -18,8 +20,8 @@ export function SavedTextSettings() {
     key: islandKey(id), label: messages.title, origin,
     render: () => <SavedTextEditor key={id ?? "new"} initialId={id} />,
   });
-  return <div className="flex flex-col gap-4">
-    <div className="flex justify-end">
+  return <div className={styles.page}>
+    <div className={styles.actions}>
       <Button size="sm" disabled={!savedText.ready} onClick={event => { void open(null, event.currentTarget); }}>
         <Plus />{i18n.text(messages.add)}
       </Button>
@@ -31,7 +33,7 @@ export function SavedTextSettings() {
       : <ItemGroup className="surface-group">
         {savedText.items.map((item, index) => <div key={item.id}>
           {index > 0 && <ItemSeparator />}
-          <ListRow title={<span className="truncate">{item.name}</span>} description={item.content}
+          <ListRow title={<span className={shared.truncate}>{item.name}</span>} description={item.content}
             selected={island.has(islandKey(item.id))} onOpen={origin => { void open(item.id, origin); }} />
         </div>)}
       </ItemGroup>)}
@@ -79,9 +81,9 @@ function SavedTextEditor({ initialId }: { initialId: string | null }) {
         <Field>
           <FieldLabel htmlFor={contentId}>{i18n.text(messages.content)}</FieldLabel>
           <Textarea id={contentId} required maxLength={composerTextLimit} value={content} aria-describedby={countId}
-            className="min-h-48 resize-y font-mono text-[13px] leading-relaxed"
+            className={styles.contentInput}
             onChange={event => setContent(event.target.value)} />
-          <FieldDescription id={countId} className="text-right tabular-nums">
+          <FieldDescription id={countId} className={styles.charCount}>
             {i18n.formatMessage(messages.characters, { count: content.length, limit: composerTextLimit })}
           </FieldDescription>
         </Field>

@@ -8,6 +8,8 @@ import { inputField, inputText } from "../shared/tool-preview";
 import type { AlarmData, TimerData } from "./contract";
 import { formatDuration, weekOrder, weekdayDate } from "./shared";
 import { remainingAt, remainingFraction, timerPhase, weekdayPattern, type TimerPhase } from "./time";
+import shared from "../shared/shared.module.css";
+import styles from "./schedules.module.css";
 
 /*
  * Settled results are snapshots of the schedule when the call finished. Times derive from the recorded finish time,
@@ -19,7 +21,7 @@ type AlarmProps = ToolRenderProps<AlarmData, Json, Json>;
 
 const snapshotAt = ({ invocation }: { invocation: TimerProps["invocation"] }) => invocation.finishedAt ?? invocation.startedAt ?? null;
 const barTone: Record<TimerPhase, string> = {
-  running: "bg-primary", paused: "bg-warning", finished: "bg-success", stopped: "bg-muted-foreground/40",
+  running: styles.barRunning, paused: styles.barPaused, finished: styles.barFinished, stopped: styles.barStopped,
 };
 
 function clock(i18n: ReturnType<typeof useI18n>, at: number, withWeekday: boolean): string {
@@ -29,9 +31,9 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 
 function MessageQuote({ message }: { message: string }) {
   const i18n = useI18n();
-  if (!message.trim()) return <p className="type-caption text-warning">{i18n.text(messages.noMessage)}</p>;
-  return <ToolScrollArea className="max-h-40">
-    <p className="type-body select-text whitespace-pre-wrap break-words border-l-2 border-border pl-3">{message}</p>
+  if (!message.trim()) return <p className={cn("type-caption", shared.warning)}>{i18n.text(messages.noMessage)}</p>;
+  return <ToolScrollArea className={styles.quoteScroll}>
+    <p className={cn("type-body", styles.quoteText)}>{message}</p>
   </ToolScrollArea>;
 }
 
@@ -45,14 +47,14 @@ function timerHeader(label: UiText) {
     if (data) {
       const phase = timerPhase(data);
       const left = data.nextAt === null || at !== null ? remainingAt(data, at ?? 0) : null;
-      summary = left !== null && <span className="tabular-nums">{formatDuration(Math.ceil(left / 1000), data.durationSeconds >= 3600)}</span>;
+      summary = left !== null && <span className={shared.tabular}>{formatDuration(Math.ceil(left / 1000), data.durationSeconds >= 3600)}</span>;
       meta = phase === "running"
         ? i18n.formatMessage(messages.expiresAt, { time: clock(i18n, data.nextAt!, at !== null && !sameDay(at, data.nextAt!)) })
         : i18n.text(messages[phase]);
     } else {
       // A rejected configuration has no resulting state; its submitted duration still names the attempt.
       const seconds = inputField(props.args, "durationSeconds");
-      summary = typeof seconds === "number" && <span className="tabular-nums">{formatDuration(seconds, seconds >= 3600)}</span>;
+      summary = typeof seconds === "number" && <span className={shared.tabular}>{formatDuration(seconds, seconds >= 3600)}</span>;
     }
     return <ToolHeader label={i18n.text(label)} subject={subject} summary={summary} meta={meta} />;
   };
@@ -65,13 +67,13 @@ function TimerBody(props: TimerProps) {
   // Without a recorded time, a running countdown's share at the snapshot is unknown, so the bar is left out.
   const fraction = data.nextAt === null || at !== null ? remainingFraction(data, at ?? 0) : null;
   const total = formatDuration(data.durationSeconds, data.durationSeconds >= 3600);
-  return <div className="flex min-w-0 flex-col gap-2">
-    {fraction !== null && <div role="img" aria-label={i18n.text(messages[phase])} className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <div className={cn("h-full rounded-full", barTone[phase])} style={{ width: `${fraction * 100}%` }} />
+  return <div className={shared.toolStack}>
+    {fraction !== null && <div role="img" aria-label={i18n.text(messages[phase])} className={styles.progressTrack}>
+      <div className={cn(styles.progressBar, barTone[phase])} style={{ width: `${fraction * 100}%` }} />
     </div>}
-    <p className="type-caption inline-flex items-center gap-1.5 tabular-nums">
+    <p className={cn("type-caption", styles.timerMeta)}>
       {i18n.formatMessage(messages.totalDuration, { duration: total })}
-      {data.repeat && <><span aria-hidden>·</span><Repeat className="size-3" aria-hidden />{i18n.text(messages.repeat)}</>}
+      {data.repeat && <><span aria-hidden>·</span><Repeat size={12} aria-hidden />{i18n.text(messages.repeat)}</>}
     </p>
     <MessageQuote message={data.message} />
   </div>;
@@ -92,7 +94,7 @@ function useWeekdaysText(weekdays: readonly number[]): string {
 }
 
 function AlarmSummary({ time, weekdays }: { time: string; weekdays: readonly number[] }) {
-  return <span className="tabular-nums">{time} · {useWeekdaysText(weekdays)}</span>;
+  return <span className={shared.tabular}>{time} · {useWeekdaysText(weekdays)}</span>;
 }
 
 function alarmHeader(label: UiText) {
@@ -114,16 +116,16 @@ function AlarmBody({ result }: AlarmProps) {
   const i18n = useI18n(), data = result?.data;
   if (!data) return null;
   const nextDay = data.enabled && data.nextAt !== null ? new Date(data.nextAt).getDay() : null;
-  return <div className="flex min-w-0 flex-col gap-2">
-    <ol className="flex flex-wrap gap-x-3 gap-y-1" aria-label={i18n.text(messages.weekdays)}>
+  return <div className={shared.toolStack}>
+    <ol className={styles.weekdayRow} aria-label={i18n.text(messages.weekdays)}>
       {weekOrder.map(day => {
         const selected = data.weekdays.includes(day), next = day === nextDay;
         const name = i18n.formatDate(weekdayDate(day), { weekday: "long" });
         return <li key={day} aria-label={next ? `${name}, ${i18n.text(messages.nextOccurrence)}` : name}
           aria-current={next ? "date" : undefined}
-          className={cn("type-caption flex flex-col items-center gap-0.5", selected ? "text-foreground" : "text-muted-foreground/50")}>
+          className={cn("type-caption", styles.weekdayCell, selected ? shared.foreground : styles.weekdayCellInactive)}>
           <span aria-hidden>{i18n.formatDate(weekdayDate(day), { weekday: "short" })}</span>
-          <span aria-hidden className={cn("size-1 rounded-full", next ? "bg-primary" : "bg-transparent")} />
+          <span aria-hidden className={cn(styles.weekdayDot, next && styles.weekdayDotNext)} />
         </li>;
       })}
     </ol>

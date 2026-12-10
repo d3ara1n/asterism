@@ -3,13 +3,15 @@ import { modelReference } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCatalogs, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
 import { LanguageModelCatalog } from "@asterism-app/sdk/contracts";
 import { useAgentModelSelection } from "@asterism-app/builtin-api/renderer";
-import { formatCount, ProgressRing, commonMessages } from "@asterism-app/sdk/ui";
+import { cn, formatCount, ProgressRing, commonMessages } from "@asterism-app/sdk/ui";
 import { contextMessages as messages } from "../../messages/context";
 import { readAgentMeasurements } from "../renderer-history";
 import { diagnosticModel } from "../diagnostics/cost";
 import { percent } from "../panel-kit";
 import { WindowMeter } from "../context/WindowMeter";
 import { MetricCard } from "./MetricCard";
+import shared from "../../shared/shared.module.css";
+import styles from "./blocks.module.css";
 
 /** Conversation measurements share their source with the context panel; the ring stays unmeasured until a saved request reports input. */
 export function ContextUsage() {
@@ -32,17 +34,17 @@ export function ContextUsage() {
 
   return <MetricCard label={i18n.text(messages.window)} value={value}
     icon={<ProgressRing value={ratio} />}>
-    <div className="flex items-baseline justify-between gap-3">
+    <div className={shared.between}>
       <h4 className="type-label">{i18n.text(messages.window)}</h4>
-      {ratio !== null && <span className="type-section tabular-nums">{value}</span>}
+      {ratio !== null && <span className={cn("type-section", shared.tabular)}>{value}</span>}
     </div>
     {input !== null ? <>
-      <div className="flex items-baseline gap-1.5">
-        <span className="type-page tabular-nums">{formatCount(input)}</span>
-        <span className="type-caption tabular-nums">{window
+      <div className={styles.contextValueRow}>
+        <span className={cn("type-page", shared.tabular)}>{formatCount(input)}</span>
+        <span className={cn("type-caption", shared.tabular)}>{window
           ? i18n.formatMessage(messages.windowOf, { window: formatCount(window) }) : i18n.text(messages.tokens)}</span>
       </div>
-      <WindowMeter input={input} window={window} fill="bg-primary" />
+      <WindowMeter input={input} window={window} fill={styles.contextUsedFill} />
       {!window && <p className="type-caption">{i18n.text(messages.windowUnknown)}</p>}
       {changed && <p className="type-caption">{i18n.formatMessage(messages.modelChanged, { model: measured.name })}</p>}
     </> : status && <p className="type-caption">{i18n.text(status)}</p>}

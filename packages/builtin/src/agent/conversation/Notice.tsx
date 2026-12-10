@@ -1,19 +1,21 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Marker, MarkerContent, MarkerIcon, StatusIcon } from "@asterism-app/sdk/ui";
+import { Marker, MarkerContent, MarkerIcon, StatusIcon, cn } from "@asterism-app/sdk/ui";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { conversationMessages } from "../../messages/conversation";
 import { ExecutionErrorDetails } from "../ErrorDetails";
 import { BlockStateLine } from "./Disclosure";
 import type { TimelineItem } from "./timeline";
+import styles from "./timeline.module.css";
 
+import shared from "../../shared/shared.module.css";
 /**
  * One occurrence on a marker row: something happened without failing, so the row carries no tone of alarm and asks
  * nothing of the reader.
  */
 export function OccurrenceRow({ children, details }: { children: ReactNode; details?: ReactNode }) {
-  return <Marker className="min-h-8">
-    <MarkerIcon><Info className="text-muted-foreground" /></MarkerIcon>
+  return <Marker className={styles.occurrenceRow}>
+    <MarkerIcon><Info className={shared.muted} /></MarkerIcon>
     <MarkerContent>{children}</MarkerContent>
     {details}
   </Marker>;
@@ -23,12 +25,12 @@ export function OccurrenceRow({ children, details }: { children: ReactNode; deta
  * An incident is a standalone diagnostic, not a state line on the output that preceded it.
  */
 export function IncidentBlock({ message, details }: { message: ReactNode; details?: ReactNode }) {
-  return <div data-tone="incident" className="surface-block px-3 py-2 text-sm">
+  return <div data-tone="incident" className={cn("surface-block", styles.incidentBlock)}>
     <BlockStateLine state="incident" />
-    <div className="flex min-w-0 items-start gap-2">
-      <StatusIcon tone="error" className="mt-0.5 size-3.5 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="whitespace-pre-wrap break-words">{message}</p>
+    <div className={styles.incidentRow}>
+      <StatusIcon tone="error" className={styles.incidentIcon} />
+      <div className={styles.incidentBody}>
+        <p className={shared.preWrap}>{message}</p>
         {details}
       </div>
     </div>

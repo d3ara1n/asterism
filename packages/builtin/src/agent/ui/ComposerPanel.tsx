@@ -4,6 +4,7 @@ import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentComposerPanelProps } from "@asterism-app/builtin-api/renderer";
 import { ScrollArea } from "@asterism-app/sdk/ui";
 import { ComposerSection } from "./ComposerSection";
+import styles from "./agent-ui.module.css";
 
 const disclosureKey = builtin.name("agent.composer-panels");
 
@@ -21,7 +22,7 @@ export function ComposerPanel({ contributionId, id, title, icon, count, summary,
       setOpen(next);
     }}>
     {/* The body inherits caption-sized text so plugin rows match the drafts beneath them. */}
-    <ScrollArea type="auto" className="max-h-[min(12rem,35cqh)] text-xs leading-relaxed" contentClassName="p-0.5" viewportClassName="h-auto">
+    <ScrollArea type="auto" className={styles.composerPanelScroll} contentClassName={styles.composerPanelContent} viewportClassName={styles.composerPanelViewport}>
       {children}
     </ScrollArea>
   </ComposerSection>;

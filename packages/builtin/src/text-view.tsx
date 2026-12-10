@@ -1,4 +1,4 @@
-import { TooltipHint, characterCount, formatCount, toolsMessages, Diff, CodeRows, CodeText, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview } from "@asterism-app/sdk/ui";
+import { TooltipHint, characterCount, formatCount, toolsMessages, Diff, CodeRows, CodeText, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, cn } from "@asterism-app/sdk/ui";
 import { textMessages } from "./messages/text";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
 import type { Json, ToolResult } from "@asterism-app/sdk/contracts";
@@ -7,6 +7,7 @@ import { type TextRead, type TextChange, type TextReplace } from "@asterism-app/
 import { inputField, inputText, toolTextTail, editPreviewText, editIntents } from "./shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT, diffBodyPreview, textBodyPreview } from "./shared/tool-body";
 import { displayLine, displayText } from "./shared/text-row";
+import styles from "./shared/shared.module.css";
 
 function TextReadHeader({ target, invocation, result }: ToolRenderProps<TextRead>) {
   const i18n = useI18n();
@@ -14,7 +15,7 @@ function TextReadHeader({ target, invocation, result }: ToolRenderProps<TextRead
   const data = result?.data;
   return <ToolHeader label={i18n.formatMessage(textMessages.toolTextRead)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
+    summary={path && <TooltipHint content={path}><span className={styles.mono}>{path}</span></TooltipHint>}
     meta={data && i18n.formatMessage(textMessages.toolTextLines, { shown: data.rows.length, total: data.totalLines })} />;
 }
 function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<TextChange>) {
@@ -25,7 +26,7 @@ function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<T
   const data = result?.data;
   return <ToolHeader label={i18n.formatMessage(textMessages.toolTextWrite)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
+    summary={path && <TooltipHint content={path}><span className={styles.mono}>{path}</span></TooltipHint>}
     meta={<>{data && <>+{data.added} −{data.removed}{count !== undefined && " · "}</>}
       {count !== undefined && i18n.formatMessage(textMessages.toolTextCharacters, { count: formatCount(count) })}</>} />;
 }
@@ -36,7 +37,7 @@ function TextEditHeader({ target, args, invocation, result }: ToolRenderProps<Te
   const data = result?.data;
   return <ToolHeader label={i18n.formatMessage(textMessages.toolTextEdit)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
+    summary={path && <TooltipHint content={path}><span className={styles.mono}>{path}</span></TooltipHint>}
     meta={<>{data && <>+{data.added} −{data.removed}</>}
       {Array.isArray(edits) && <>{data && " · "}{i18n.formatMessage(textMessages.toolTextEdits, { count: edits.length })}</>}</>} />;
 }
@@ -49,27 +50,27 @@ function TextReplaceHeader({ target, args, invocation, result }: ToolRenderProps
   const flags = inputText(args, "flags");
   return <ToolHeader label={i18n.formatMessage(textMessages.toolTextReplace)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
+    summary={path && <TooltipHint content={path}><span className={styles.mono}>{path}</span></TooltipHint>}
     meta={<>{mode}{flags ? ` /${flags}` : ""}{data && <> · {i18n.formatMessage(textMessages.toolTextMatches, { count: data.matches })} · +{data.added} −{data.removed}</>}</>} />;
 }
 function TextReplaceBody(props: ToolRenderProps<TextReplace>) {
   const i18n = useI18n();
   if (props.result?.data) return <TextChangeBody result={props.result} />;
   const find = inputText(props.args, "find"), replacement = inputText(props.args, "replace");
-  if (props.phase === "input") return <StreamingPreview><div className="flex flex-col gap-2">
+  if (props.phase === "input") return <StreamingPreview><div className={styles.toolStack}>
     {find !== undefined && <>
-      <p className="type-caption text-muted-foreground">{i18n.formatMessage(textMessages.toolTextFind)}</p>
+      <p className="type-caption">{i18n.formatMessage(textMessages.toolTextFind)}</p>
       <InputTailRows text={find} />
     </>}
     {replacement !== undefined && <>
-      <p className="type-caption text-muted-foreground">{i18n.formatMessage(textMessages.toolTextReplacement)}</p>
+      <p className="type-caption">{i18n.formatMessage(textMessages.toolTextReplacement)}</p>
       <InputTailRows text={replacement} />
     </>}
   </div></StreamingPreview>;
-  return <div className="space-y-2">
-    <p className="type-caption text-muted-foreground">{i18n.formatMessage(textMessages.toolTextFind)}</p>
+  return <div className={styles.toolStack}>
+    <p className="type-caption">{i18n.formatMessage(textMessages.toolTextFind)}</p>
     <TextBodyPreview text={find ?? ""} />
-    <p className="type-caption text-muted-foreground">{i18n.formatMessage(textMessages.toolTextReplacement)}</p>
+    <p className="type-caption">{i18n.formatMessage(textMessages.toolTextReplacement)}</p>
     <TextBodyPreview text={replacement ?? ""} />
   </div>;
 }
@@ -97,13 +98,13 @@ function TextWriteBody(props: ToolRenderProps<TextChange>) {
 function EditIntents({ args }: { args: Json }) {
   const intents = useMemo(() => editIntents(args), [args]);
   if (!intents.length) return null;
-  return <ToolScrollArea className="max-h-80"><div className="flex min-w-0 flex-col gap-3">
-    {intents.map(intent => <div key={intent.index} className="flex min-w-0 flex-col gap-1">
-      <p className="type-caption flex min-w-0 items-baseline gap-1.5 font-mono">
-        <span className="shrink-0 text-muted-foreground">#{intent.index}</span>
-        <span className="shrink-0">{intent.op}</span>
-        {intent.anchor && <span className="shrink-0 text-muted-foreground">L{intent.anchor.line}</span>}
-        {intent.end && intent.end.line !== intent.anchor?.line && <span className="shrink-0 text-muted-foreground">–L{intent.end.line}</span>}
+  return <ToolScrollArea className={styles.toolScrollTall}><div className={styles.toolStackSpacious}>
+    {intents.map(intent => <div key={intent.index} className={styles.editIntent}>
+      <p className={cn("type-caption", styles.editIntentHeader)}>
+        <span className={styles.shrinkMuted}>#{intent.index}</span>
+        <span className={styles.shrink}>{intent.op}</span>
+        {intent.anchor && <span className={styles.shrinkMuted}>L{intent.anchor.line}</span>}
+        {intent.end && intent.end.line !== intent.anchor?.line && <span className={styles.shrinkMuted}>–L{intent.end.line}</span>}
       </p>
       {intent.body.length > 0 && <CodeText contents={intent.body.map(displayLine).join("\n")} language="text" overflow="wrap" />}
     </div>)}
@@ -119,7 +120,7 @@ function TextReadBody({ result, target }: ToolRenderProps<TextRead>) {
   const i18n = useI18n();
   const data = result?.data;
   const rows = data?.rows.slice(0, TOOL_BODY_LINE_LIMIT).map(row => ({ line: row.line, content: displayText(row) }));
-  return data ? <div className="flex flex-col gap-2">
+  return data ? <div className={styles.toolStack}>
     <ToolScrollArea><CodeRows rows={rows ?? []} filename={inputText(target, "path")} /></ToolScrollArea>
     <OmittedLines count={data.rows.length - (rows?.length ?? 0)} />
     {data.noFinalNewline && <p className="type-caption">{i18n.formatMessage(textMessages.toolTextNoFinalNewline)}</p>}
@@ -142,7 +143,7 @@ function OmittedLines({ count }: { count: number }) {
 }
 function TextBodyPreview({ text, filename }: { text: string; filename?: string }) {
   const preview = useMemo(() => textBodyPreview(text), [text]);
-  return <div className="flex flex-col gap-2">
+  return <div className={styles.toolStack}>
     <ToolScrollArea><CodeRows rows={preview.rows} filename={filename} /></ToolScrollArea>
     <OmittedLines count={preview.omitted} />
   </div>;
@@ -151,7 +152,7 @@ function TextBodyPreview({ text, filename }: { text: string; filename?: string }
 function DiffBodyPreview({ diff }: { diff: string }) {
   const preview = useMemo(() => diffBodyPreview(diff), [diff]);
   if (!preview) return <TextBodyPreview text={diff} />;
-  return <ToolScrollArea className="max-h-80"><Diff diff={preview} syntax="plain" /></ToolScrollArea>;
+  return <ToolScrollArea className={styles.toolScrollTall}><Diff diff={preview} syntax="plain" /></ToolScrollArea>;
 }
 
 const readView = { headerRenderer: TextReadHeader, bodyRenderer: TextReadBody };

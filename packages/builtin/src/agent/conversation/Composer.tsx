@@ -15,6 +15,8 @@ import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import { mediaMessages } from "../../messages/media";
 import { conversationEase, conversationTransition, immediateTransition } from "./motion";
+import shared from "../../shared/shared.module.css";
+import styles from "./composer.module.css";
 
 const fileDropTargets = [
   { id: "attach", label: conversationMessages.attachOrLinkFolders, Icon: Paperclip },
@@ -35,8 +37,7 @@ function dropTarget(target: EventTarget): FileDropTarget | null {
  * and the editor sheet nests concentrically inside the tray's padding and border.
  */
 export function ComposerTray({ children }: { children: ReactNode }) {
-  return <div className={cn("relative flex min-w-0 flex-col rounded-lg border bg-card-shell p-1 shadow-(--shadow-lift) transition-[border-color] duration-200",
-    "has-[[data-slot=input-group-control]:focus]:border-ring")}>
+  return <div className={styles.tray}>
     {children}
   </div>;
 }
@@ -44,9 +45,9 @@ export function ComposerTray({ children }: { children: ReactNode }) {
 /** Send and stop share one round slot, so the action row keeps its width when execution starts or ends. */
 function PrimaryActionSlot({ swapKey, children }: { swapKey: string; children: ReactNode }) {
   const reducedMotion = useReducedMotion() === true;
-  return <div className="relative size-8 shrink-0">
+  return <div className={styles.primaryActionSlot}>
     <AnimatePresence initial={false}>
-      <motion.div key={swapKey} className="absolute inset-0"
+      <motion.div key={swapKey} className={styles.primaryActionLayer}
         initial={{ opacity: 0, scale: 0.6, rotate: -45 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.6, rotate: 45 }}
         transition={reducedMotion ? immediateTransition : { duration: 0.2, ease: conversationEase }}>
         <LeavingInert>{children}</LeavingInert>
@@ -57,7 +58,7 @@ function PrimaryActionSlot({ swapKey, children }: { swapKey: string; children: R
 /** A leaving action finishes its exit without accepting clicks or focus. */
 function LeavingInert({ children }: { children: ReactNode }) {
   const present = useIsPresent();
-  return <div className="contents" inert={!present}>{children}</div>;
+  return <div className={styles.contents} inert={!present}>{children}</div>;
 }
 
 export function MessageComposer({ draft, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue, onAttachDirectories }: {
@@ -134,8 +135,7 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
   return <form ref={form} onPaste={fileEvents.onPaste}
     onSubmit={event => { event.preventDefault(); void onSend(); }}>
   {/* The editor sheet rests inside the tray, raised by the same faint edge shadow as card content. */}
-  <InputGroup className={cn("rounded-(--radius-inset) border-0 bg-card shadow-(--shadow-sheet) dark:bg-card",
-    "has-[[data-slot=input-group-control]:focus-visible]:ring-0")}
+  <InputGroup className={styles.editorSheet}
     onDragEnterCapture={onFileDrag} onDragOverCapture={onFileDrag} onDropCapture={onDrop}
     onDragLeave={event => {
       if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFileDrag(null);
@@ -144,42 +144,42 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
       onSubmit={() => form.current?.requestSubmit()}
       label={i18n.formatMessage(conversationMessages.messagePlaceholder)}
       placeholder={i18n.formatMessage(conversationMessages.inputPlaceholder)} />
-    <InputGroupAddon align="block-end" data-disabled={busy} className="min-w-0 gap-1 px-1.5 pb-1.5 data-[disabled=true]:cursor-default">
+    <InputGroupAddon align="block-end" data-disabled={busy} className={styles.toolbar}>
       <AttachFiles draft={draft} disabled={busy || !ready} onError={onFileError} />
       <IconButton type="button" variant="ghost" size="icon-sm" label={i18n.text(conversationMessages.saveDraft)}
         disabled={busy || !ready || state.uploading || empty} onClick={() => { void onSave(); }}><Archive /></IconButton>
       <DraftFiles draft={draft} disabled={busy} />
       <AnimatePresence initial={false}>
-        {!running && executionState === "incomplete" && <motion.div key="continue" className="shrink-0"
+        {!running && executionState === "incomplete" && <motion.div key="continue" className={shared.shrink}
           initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 6 }}
           transition={reducedMotion ? immediateTransition : conversationTransition}>
-          <Button type="button" size="sm" variant="outline" className="rounded-full" disabled={!writable || controlPending}
+          <Button type="button" size="sm" variant="outline" className={styles.pillButton} disabled={!writable || controlPending}
             onClick={() => { void control(onContinue); }}>{i18n.formatMessage(conversationMessages.continue)}</Button>
         </motion.div>}
       </AnimatePresence>
       <PrimaryActionSlot swapKey={running ? "stop" : "send"}>
-        {running ? <IconButton type="button" variant="secondary" size="icon-sm" className="rounded-full" disabled={cancelDisabled}
+        {running ? <IconButton type="button" variant="secondary" size="icon-sm" className={styles.pillButton} disabled={cancelDisabled}
           label={i18n.formatMessage(conversationMessages.stop)} onClick={() => { void control(onCancel); }}>
-          <Square className="size-3 fill-current" />
-        </IconButton> : <IconButton type="submit" variant="default" size="icon-sm" className="rounded-full transition-[opacity,transform] active:scale-90"
+          <Square size={12} className={styles.stopIcon} />
+        </IconButton> : <IconButton type="submit" variant="default" size="icon-sm" className={styles.sendButton}
           disabled={!writable || state.uploading || empty} label={i18n.formatMessage(commonMessages.sendMessage)}><ArrowUp /></IconButton>}
       </PrimaryActionSlot>
     </InputGroupAddon>
     {dropsEnabled && fileDrag && (supportsLocalPaths
-      ? <div className="absolute inset-0 z-10 grid select-none grid-cols-2 gap-1 rounded-[inherit] bg-card p-1">
+      ? <div className={styles.dropOverlayGrid}>
         {fileDropTargets.map(({ id, label, Icon }) => {
           const disabled = id === "attach" && state.uploading;
           const displayLabel = id === "attach" && !onAttachDirectories ? mediaMessages.attach : label;
           return <div key={id} data-file-drop={id} aria-disabled={disabled || undefined}
-            className={cn("flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border border-dashed px-2 text-center type-caption transition-colors duration-150",
-              disabled ? "opacity-50" : fileDrag === id ? "border-primary bg-primary/5 text-primary-text" : "border-input text-muted-foreground")}>
-            <Icon className="pointer-events-none size-4" aria-hidden />
-            <span className="pointer-events-none">{i18n.text(displayLabel)}</span>
+            className={cn("type-caption", styles.dropTarget,
+              disabled ? styles.dropTargetDisabled : fileDrag === id ? styles.dropTargetActive : styles.dropTargetIdle)}>
+            <Icon size={16} className={styles.dropTargetContent} aria-hidden />
+            <span className={styles.dropTargetContent}>{i18n.text(displayLabel)}</span>
           </div>;
         })}
       </div>
-      : <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-primary bg-card type-caption text-primary-text">
-        <Paperclip className="size-4" />{i18n.text(mediaMessages.attach)}
+      : <div className={cn("type-caption", styles.dropOverlaySingle)}>
+        <Paperclip size={16} />{i18n.text(mediaMessages.attach)}
       </div>)}
   </InputGroup>
 </form>;

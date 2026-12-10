@@ -20,6 +20,7 @@ import { HintPortals } from "./HintPortals";
 import { editorSetup } from "./setup";
 import { formatLineRangeFragment, resolveLineSelection, selectionLineRange, type TextEditorLineRange, type TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./editor.module.css";
 
 export interface TextEditorHandle {
   find(): void;
@@ -247,8 +248,8 @@ export function TextEditor({ ref, filename, initialText, readOnly = false, lineW
       setMenuState({ hasSelection: from < to, range: selectionLineRange(view.state.doc, from, to) });
     }}>
       <ContextMenuTrigger asChild>
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div ref={container} className="min-h-0 flex-1 overflow-hidden"
+        <div className={styles.editorFrame}>
+          <div ref={container} className={styles.editorHost}
             onContextMenu={event => {
               if (insidePanel(event.target)) event.stopPropagation();
             }} />

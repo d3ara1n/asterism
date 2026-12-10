@@ -3,11 +3,13 @@ import { toolRenderer, useI18n, type ToolResultRenderProps } from "@asterism-app
 import { ToolHeader, ToolScrollArea, StatusIcon, StatusLabel, cn } from "@asterism-app/sdk/ui";
 import { stepsMessages as messages } from "../../messages/steps";
 import { UpdateStepsResult, countSteps, type StepStatus, type UpdateStepsData } from "./contract";
+import shared from "../../shared/shared.module.css";
+import styles from "../agent.module.css";
 
 type ResultProps = ToolResultRenderProps<UpdateStepsData>;
 
 /** Shared semantic step status icon. Static views pass still=true; live HUD animates in_progress only while running. */
-export function StepStatusIcon({ status, still = true, className = "size-3.5 shrink-0" }: {
+export function StepStatusIcon({ status, still = true, className = shared.iconSm }: {
   status: StepStatus; still?: boolean; className?: string;
 }) {
   if (status === "done") return <StatusIcon tone="success" still className={className} />;
@@ -43,20 +45,20 @@ function Body({ result }: ResultProps) {
   const i18n = useI18n();
   const steps = result.data?.steps;
   if (!steps || steps.length === 0) return null;
-  return <ToolScrollArea className="select-text">
-    <ol className="divide-y divide-border/50">
+  return <ToolScrollArea className={styles.stepsSnapshotScroll}>
+    <ol className={styles.stepsSnapshotList}>
       {steps.map((step, index) => (
-        <li key={index} className="flex items-start gap-2 py-1.5 first:pt-0 last:pb-0">
-          <span className="mt-0.5 inline-flex shrink-0 items-center">
-            <StepStatusIcon status={step.status} still className="size-3.5" />
+        <li key={index} className={styles.stepsSnapshotRow}>
+          <span className={styles.stepIconWrap}>
+            <StepStatusIcon status={step.status} still />
           </span>
-          <span className={cn("min-w-0 flex-1 break-words text-xs leading-relaxed",
-            step.status === "skipped" && "text-muted-foreground line-through",
-            step.status === "done" && "text-muted-foreground",
-            step.status === "failed" && "text-destructive")}>
+          <span className={cn(styles.stepTitle,
+            step.status === "skipped" && styles.stepTitleSkipped,
+            step.status === "done" && shared.muted,
+            step.status === "failed" && shared.destructive)}>
             {step.title}
           </span>
-          <span className="type-caption shrink-0">
+          <span className={cn("type-caption", shared.shrink)}>
             {step.status === "failed"
               ? <StatusLabel tone="error">{i18n.text(messages.failed)}</StatusLabel>
               : i18n.text(messages[step.status])}
@@ -69,7 +71,7 @@ function Body({ result }: ResultProps) {
 
 export const updateStepsToolRenderer = toolRenderer(UpdateStepsResult, {
   label: messages.update,
-  icon: <ListChecks className="size-3.5" />,
+  icon: <ListChecks size={14} />,
   result: {
     headerRenderer: Header,
     bodyRenderer: Body,

@@ -16,7 +16,9 @@ import { PipelineTaskCard, type QuickFilter, type RetainedBoardView, type Topolo
 import { BoardKanbanView, BoardNarrowView, BoardSwimlaneView, type SwimlaneRow } from "./BoardViews";
 import { TaskDetail } from "./TaskDetail";
 import { SegmentedPipelineBar, useBoardMutation } from "./ui";
+import styles from "./board.module.css";
 
+import sharedStyles from "../shared/shared.module.css";
 const WIDE_BREAKPOINT = 720;
 
 function defaultRetained(): RetainedBoardView {
@@ -200,33 +202,33 @@ function BoardMainPage({
       ? { tone: "progress" as const, label: i18n.formatMessage(messages.activeCount, { count: full.counts.in_progress }), still: true }
       : undefined;
 
-  return <div ref={containerRef} className="flex min-h-0 flex-1 flex-col">
+  return <div ref={containerRef} className={sharedStyles.fillColumn}>
     <CardHeader
       status={headerStatus}
       summary={boardSummaryText(i18n, full.counts)}
       actions={<>
         <DropdownMenu>
           <IconButton label={i18n.text(messages.filter)} asChild>
-            <DropdownMenuTrigger className={cn(activeFilterCount > 0 && "text-primary-text")}>
+            <DropdownMenuTrigger className={cn(activeFilterCount > 0 && sharedStyles.primaryText)}>
               <ListFilter />
             </DropdownMenuTrigger>
           </IconButton>
-          <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuContent align="end" className={styles.filterMenu}>
             <DropdownMenuLabel>{i18n.text(messages.filter)}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={retained.quickFilter}
               onValueChange={val => onChangeRetained({ quickFilter: val as QuickFilter })}>
               <DropdownMenuRadioItem value="all">{i18n.text(messages.filterAll)}</DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="ready">
                 {i18n.text(messages.filterReady)}
-                <span className="ms-auto tabular-nums text-muted-foreground">{full.counts.ready}</span>
+                <span className={styles.filterCount}>{full.counts.ready}</span>
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="review">
                 {i18n.text(messages.filterReview)}
-                <span className="ms-auto tabular-nums text-muted-foreground">{full.counts.review}</span>
+                <span className={styles.filterCount}>{full.counts.review}</span>
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="blocked">
                 {i18n.text(messages.filterBlocked)}
-                <span className="ms-auto tabular-nums text-muted-foreground">{full.counts.blocked}</span>
+                <span className={styles.filterCount}>{full.counts.blocked}</span>
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             {state.groups.length > 0 && (
@@ -239,7 +241,7 @@ function BoardMainPage({
                   <DropdownMenuRadioItem value="__ungrouped__">{i18n.text(messages.ungrouped)}</DropdownMenuRadioItem>
                   {state.groups.map(group => (
                     <DropdownMenuRadioItem key={group.id} value={group.id}>
-                      <span className="truncate">{group.id} · {group.title}</span>
+                      <span className={sharedStyles.truncate}>{group.id} · {group.title}</span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -251,8 +253,8 @@ function BoardMainPage({
         {isWide && state.groups.length > 0 && (
           <IconButton
             label={i18n.text(messages.swimlanes)}
+            variant={retained.swimlanes ? "selected" : "ghost"}
             onClick={() => onChangeRetained({ swimlanes: !retained.swimlanes })}
-            className={cn(retained.swimlanes && "bg-selected text-foreground")}
           >
             {retained.swimlanes ? <Columns3 /> : <Rows3 />}
           </IconButton>
@@ -269,11 +271,11 @@ function BoardMainPage({
     />
 
     {/* Goal banner + pipeline progress bar */}
-    <div className="space-y-1.5 border-b px-3 py-2">
+    <div className={styles.goalBanner}>
       {editingGoal ? (
-        <form className="flex items-center gap-1" onSubmit={event => { event.preventDefault(); void saveGoal(); }}>
+        <form className={styles.goalForm} onSubmit={event => { event.preventDefault(); void saveGoal(); }}>
           <Input autoFocus value={goalDraft} onChange={event => setGoalDraft(event.target.value)}
-            placeholder={i18n.text(messages.goalPlaceholder)} disabled={pending} className="h-7 flex-1 text-xs"
+            placeholder={i18n.text(messages.goalPlaceholder)} disabled={pending} className={styles.goalInput}
             onKeyDown={event => { if (event.key === "Escape") { setEditingGoal(false); setGoalDraft(state.goal ?? ""); } }} />
           <StatefulIconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} busy={pending}>
             <Check />
@@ -284,8 +286,8 @@ function BoardMainPage({
           </IconButton>
         </form>
       ) : (
-        <div className="flex items-center gap-1.5">
-          <p className={cn("type-caption min-w-0 flex-1 truncate", state.goal ? "text-foreground" : "text-muted-foreground")}>
+        <div className={sharedStyles.rowSm}>
+          <p className={cn("type-caption", sharedStyles.truncateGrow, state.goal ? sharedStyles.foreground : sharedStyles.muted)}>
             {state.goal ?? i18n.text(messages.goalEmpty)}
           </p>
           <IconButton size="icon-xs" label={i18n.text(messages.editGoal)} onClick={() => setEditingGoal(true)}>
@@ -298,7 +300,7 @@ function BoardMainPage({
 
     {/* Main body */}
     {state.tasks.length === 0 ? (
-      <EmptyState className="flex-1 p-6" icon={<FolderKanban />} label={i18n.text(messages.emptyBoard)} />
+      <EmptyState className={styles.emptyBoard} icon={<FolderKanban />} label={i18n.text(messages.emptyBoard)} />
     ) : isWide ? (
       retained.swimlanes && swimlaneRows.length > 0 ? (
         <BoardSwimlaneView rows={swimlaneRows} onTransitionTask={transitionTask} renderCard={renderCard} />
@@ -395,15 +397,15 @@ export function BoardCard({ data }: { data: BoardCardData }) {
   };
 
   if (!full) {
-    return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+    return <div className={cn("nodrag nopan", sharedStyles.fillColumn)}>
       <BoardHeader data={data} />
       {error
-        ? <EmptyState className="flex-1 p-6" icon={<AlertTriangle />} label={error} />
-        : <div className="flex flex-1 items-center justify-center"><Spinner className="text-muted-foreground" /></div>}
+        ? <EmptyState className={styles.emptyBoard} icon={<AlertTriangle />} label={error} />
+        : <div className={styles.loadingState}><Spinner className={sharedStyles.muted} /></div>}
     </div>;
   }
 
-  return <div className="nodrag nopan relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  return <div className={cn("nodrag nopan", styles.boardShell)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={retained.selectedTaskId ? `task:${retained.selectedTaskId}` : "board"} direction={direction.current}>
         {retained.selectedTaskId ? (

@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
 import { IslandPanel, useI18n } from "@asterism-app/sdk/renderer";
 import { Search, WrapText } from "lucide-react";
-import { Alert, AlertDescription, IconButton, commonMessages } from "@asterism-app/sdk/ui";
+import { Alert, AlertDescription, IconButton, cn, commonMessages } from "@asterism-app/sdk/ui";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
 import { parseEditorText } from "./text-format";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./editor.module.css";
 
 export default function TextViewer({ path, text, source, actions }: { path: string; text: string; source?: ReactNode; actions?: ReactNode }) {
   const i18n = useI18n();
@@ -25,7 +26,7 @@ export default function TextViewer({ path, text, source, actions }: { path: stri
         console.error("Viewer language support could not be loaded.", failure);
         setLanguageFailed(true);
       }} />
-    <footer className="type-caption flex shrink-0 items-center justify-between gap-3 border-t px-3 py-1.5 text-muted-foreground">
+    <footer className={cn("type-caption", styles.statusBar)}>
       <span>{i18n.text(messages.readOnly)}</span>
       <span>{i18n.formatMessage(messages.position, position)} · UTF-8</span>
     </footer>

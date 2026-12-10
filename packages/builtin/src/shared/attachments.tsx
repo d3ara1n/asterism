@@ -7,6 +7,7 @@ import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/co
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon, ImageOff } from "lucide-react";
 import { PdfPreviewDialog } from "./pdf-preview-dialog";
 import { mediaMessages as messages } from "../messages/media";
+import styles from "./shared.module.css";
 
 export type InputFile = Exclude<AgentInputPart, { kind: "text" }>;
 type Preview = { url?: string; failed?: boolean; fail(): void };
@@ -97,10 +98,10 @@ function PreviewDialog({ open, onOpenChange, name, details, url, onError, saving
 }) {
   const i18n = useI18n();
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-w-[min(90vw,80rem)] sm:max-w-[min(90vw,80rem)]">
-      <DialogHeader><DialogTitle className="break-all">{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
-      <img src={url} alt={name} className="max-h-[75vh] w-full object-contain" onError={onError} />
-      <div className="flex justify-end"><StatefulButton variant="outline" busy={saving} onClick={save}>
+    <DialogContent className={styles.previewDialog}>
+      <DialogHeader><DialogTitle className={styles.breakAll}>{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
+      <img src={url} alt={name} className={styles.previewImage} onError={onError} />
+      <div className={styles.dialogFooterEnd}><StatefulButton variant="outline" busy={saving} onClick={save}>
         <Download data-icon="inline-start" />{i18n.text(messages.saveAs)}
       </StatefulButton></div>
     </DialogContent>
@@ -111,8 +112,8 @@ function PreviewDialog({ open, onOpenChange, name, details, url, onError, saving
 function FilePreviewTrigger({ name, details, label, onOpen }: { name: string; details: string; label: string; onOpen(): void }) {
   return <Tooltip>
     <TooltipTrigger asChild><AttachmentTrigger aria-label={label} onClick={onOpen} /></TooltipTrigger>
-    <TooltipContent className="whitespace-pre-wrap wrap-anywhere">
-      <div className="max-h-[calc(var(--radix-tooltip-content-available-height)-var(--spacing)*3)] overflow-y-auto">
+    <TooltipContent className={styles.tooltipWrap}>
+      <div className={styles.tooltipScroll}>
         <p>{name}</p><p>{details}</p>
       </div>
     </TooltipContent>
@@ -132,7 +133,7 @@ export function FilePreview({ part, content }: { part: InputFile; content: Conte
   const pdf = !preview && previewsAsPdf(part);
   const canPreview = !!preview?.url || pdf;
   return <>
-    <Attachment state={failure ? "error" : preview && !preview.url ? "processing" : "done"} orientation={preview ? "vertical" : "horizontal"} className="max-w-64">
+    <Attachment state={failure ? "error" : preview && !preview.url ? "processing" : "done"} orientation={preview ? "vertical" : "horizontal"} className={styles.filePreviewCard}>
       <AttachmentMedia variant={preview?.url ? "image" : "icon"}>
         {preview?.url ? <img src={preview.url} alt={name} onError={preview.fail} />
           : preview && !preview.failed ? <Spinner /> : <FileTypeIcon mediaType={part.mediaType} />}
@@ -162,8 +163,8 @@ export function MessageAttachments({ parts, content, align = "start", className,
 }) {
   if (!parts.length) return null;
   const images = parts.filter(previewable), files = parts.filter(part => !previewable(part));
-  return <div data-slot="message-attachments" className={cn("flex min-w-0 max-w-full flex-col gap-1.5", align === "end" ? "items-end" : "items-start", className)} {...props}>
-    {images.length > 0 && <div className={cn("flex max-w-full flex-wrap gap-1.5", align === "end" && "justify-end")}>
+  return <div data-slot="message-attachments" className={cn(styles.messageAttachments, align === "end" && styles.messageAttachmentsEnd, className)} {...props}>
+    {images.length > 0 && <div className={cn(styles.imageTiles, align === "end" && styles.imageTilesEnd)}>
       {images.map((part, index) => <ImageTile key={partKey(part, index)} part={part} content={content} single={images.length === 1} />)}
     </div>}
     {files.map((part, index) => <FileRow key={partKey(part, index)} part={part} content={content} />)}
@@ -177,20 +178,19 @@ function ImageTile({ part, content, single }: { part: InputFile; content: Conten
   const name = inputFileName(part), details = fileDetails(i18n, part);
   const { saving, save } = useSave(name, useOpener(part, content));
   const shown = preview.url && !preview.failed;
-  return <div className={cn("group/tile relative shrink-0 overflow-hidden rounded-xl border bg-muted",
-    single ? (shown && loaded ? "h-32 min-w-16 max-w-48" : "h-32 w-32") : "size-20")}>
+  return <div className={cn(styles.imageTile,
+    single ? (shown && loaded ? styles.imageTileSingleLoaded : styles.imageTileSinglePending) : styles.imageTileSquare)}>
     <TooltipHint content={name}><button type="button" disabled={!shown} aria-label={`${i18n.text(messages.preview)}: ${name}`} onClick={() => setOpen(true)}
-      className="flex size-full items-center justify-center text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+      className={styles.imageTileTrigger}>
       {shown ? <img src={preview.url} alt={name} onLoad={() => setLoaded(true)} onError={preview.fail}
-        className={cn("transition-[opacity,scale] duration-300 ease-out group-hover/tile:scale-[1.04] motion-reduce:transition-none",
-          single ? "h-full w-auto max-w-48 object-cover" : "size-full object-cover", loaded ? "opacity-100" : "opacity-0")} />
-        : preview.failed ? <ImageOff className="size-5" aria-label={i18n.text(messages.unavailable)} />
-        : <span className="size-full animate-pulse bg-foreground/5" aria-hidden="true" />}
+        className={cn(styles.imageTileImg,
+          single ? styles.imageTileImgSingle : styles.imageTileImgGrid, loaded ? styles.imageTileImgVisible : styles.imageTileImgHidden)} />
+        : preview.failed ? <ImageOff size={20} aria-label={i18n.text(messages.unavailable)} />
+        : <span className={cn(styles.imageTilePlaceholder, styles.pulse)} aria-hidden="true" />}
     </button></TooltipHint>
     <StatefulIconButton type="button" variant="secondary" size="icon-xs" label={`${i18n.text(messages.saveAs)}: ${name}`} tooltip={i18n.text(messages.saveAs)}
       busy={saving} onClick={() => void save()}
-      className={cn("absolute top-1 right-1 bg-background/85 shadow-sm backdrop-blur-sm transition-opacity hover:bg-background focus-visible:opacity-100",
-        saving ? "opacity-100" : "opacity-0 group-hover/tile:opacity-100")}>
+      className={cn(styles.imageTileSave, saving && styles.imageTileSaveVisible)}>
       <Download />
     </StatefulIconButton>
     {shown && <PreviewDialog open={open} onOpenChange={setOpen} name={name} details={details} url={preview.url!} onError={preview.fail}
@@ -206,7 +206,7 @@ function FileRow({ part, content }: { part: InputFile; content: ContentReader })
   const { saving, save } = useSave(name, openFile);
   const showSaving = useDelayedBusy(saving);
   return <>
-    <Attachment size="sm" className="w-52 min-w-0 max-w-full">
+    <Attachment size="sm" className={styles.fileRow}>
       <AttachmentMedia variant="icon"><FileTypeIcon mediaType={part.mediaType} /></AttachmentMedia>
       <AttachmentContent>
         <TooltipHint content={pdf ? undefined : name}><AttachmentTitle>{name}</AttachmentTitle></TooltipHint>

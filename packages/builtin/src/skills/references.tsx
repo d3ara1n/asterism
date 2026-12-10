@@ -2,14 +2,16 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "re
 import { BookOpen } from "lucide-react";
 import { IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland, type RendererIsland } from "@asterism-app/sdk/renderer";
 import { skillUrl, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
-import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills, Alert, AlertDescription, Badge, Spinner, commonMessages, failureDisplay } from "@asterism-app/sdk/ui";
+import { ReferenceCard, ReferenceChip, ReferenceSkillsProvider, type ReferenceSkills, Alert, AlertDescription, Badge, Spinner, commonMessages, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { ReadSkillFile, SkillList, type SkillEntry } from "./contract";
 import { editorMessages } from "../messages/editor";
 import { skillsMessages } from "../messages/skills";
 import { AgentReferences } from "../agent/references";
+import styles from "./skills.module.css";
 
+import shared from "../shared/shared.module.css";
 const TextViewer = lazy(() => import("../editor/TextViewer"));
-const skillIcon = <BookOpen className="text-folder-violet" />;
+const skillIcon = <BookOpen className={styles.skillIcon} />;
 
 /** Mounted when the hover card opens, so each hover reads the current catalog. */
 function SkillCard({ name, path, receiver }: { name: string; path: string | undefined; receiver?: ResourceRef }) {
@@ -35,27 +37,27 @@ function SkillReferenceDetails({ skill }: { skill: SkillEntry }) {
   const metadata = skill.metadata ? Object.entries(skill.metadata) : [];
   const hasFields = Boolean(skill.license || skill.compatibility || skill["allowed-tools"] || metadata.length);
   if (!skill["disable-model-invocation"] && !hasFields) return null;
-  return <div className="mt-1.5 flex flex-col gap-2 border-t pt-2">
-    {skill["disable-model-invocation"] && <div className="flex flex-wrap gap-1">
-      <Badge variant="secondary" className="font-normal">{i18n.text(skillsMessages.manualOnly)}</Badge>
+  return <div className={styles.detailsSection}>
+    {skill["disable-model-invocation"] && <div className={styles.badges}>
+      <Badge variant="secondary" className={styles.badge}>{i18n.text(skillsMessages.manualOnly)}</Badge>
     </div>}
-    {hasFields && <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 type-caption">
+    {hasFields && <dl className={cn("type-caption", styles.metaGrid)}>
       {skill.license && <>
-        <dt className="text-muted-foreground">{i18n.text(skillsMessages.license)}</dt>
-        <dd className="min-w-0 break-words" translate="no">{skill.license}</dd>
+        <dt className={shared.muted}>{i18n.text(skillsMessages.license)}</dt>
+        <dd className={styles.metaValue} translate="no">{skill.license}</dd>
       </>}
       {skill.compatibility && <>
-        <dt className="text-muted-foreground">{i18n.text(skillsMessages.compatibility)}</dt>
-        <dd className="min-w-0 break-words">{skill.compatibility}</dd>
+        <dt className={shared.muted}>{i18n.text(skillsMessages.compatibility)}</dt>
+        <dd className={styles.metaValue}>{skill.compatibility}</dd>
       </>}
       {skill["allowed-tools"] && <>
-        <dt className="text-muted-foreground">{i18n.text(skillsMessages.allowedTools)}</dt>
-        <dd className="min-w-0 break-all font-mono" translate="no">{skill["allowed-tools"]}</dd>
+        <dt className={shared.muted}>{i18n.text(skillsMessages.allowedTools)}</dt>
+        <dd className={styles.metaCode} translate="no">{skill["allowed-tools"]}</dd>
       </>}
       {metadata.length > 0 && <>
-        <dt className="text-muted-foreground">{i18n.text(skillsMessages.metadata)}</dt>
-        <dd className="flex min-w-0 flex-col gap-0.5">
-          {metadata.map(([key, value]) => <span key={key} className="break-all font-mono" translate="no">{key}: {value}</span>)}
+        <dt className={shared.muted}>{i18n.text(skillsMessages.metadata)}</dt>
+        <dd className={styles.metaList}>
+          {metadata.map(([key, value]) => <span key={key} className={styles.metaListItem} translate="no">{key}: {value}</span>)}
         </dd>
       </>}
     </dl>}
@@ -98,7 +100,7 @@ function SkillFile({ name, path, receiver }: { name: string; path: string; recei
     return () => controller.abort();
   }, [calls, name, path, receiver]);
   const source = <ReferenceChip href={skillUrl(name)} appearance="source">{name}</ReferenceChip>;
-  const loading = <IslandPanel title={path} source={source}><p className="type-caption flex items-center gap-2" role="status">
+  const loading = <IslandPanel title={path} source={source}><p className={cn("type-caption", shared.row)} role="status">
     <Spinner />{i18n.text(commonMessages.loading)}</p></IslandPanel>;
   if (error) return <IslandPanel title={path} source={source}>
     <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>

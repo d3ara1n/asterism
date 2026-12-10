@@ -1,4 +1,4 @@
-import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Markdown } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Markdown, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { Globe, Search, Download } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
@@ -9,6 +9,8 @@ import { settledBodyViews } from "../shared/tool-views";
 import { WebCard, WebHeader } from "./WebCard";
 
 import { webCard as appearance } from "../shared/card-appearance.ts";
+import styles from "./web.module.css";
+import sharedStyles from "../shared/shared.module.css";
 const field = (value: Json, key: string) => value && typeof value === "object" && !Array.isArray(value) && typeof value[key] === "string" ? value[key] : undefined;
 const parseResponse = (data: Json | undefined) => { const parsed = webResponseSchema.safeParse(data); return parsed.success ? parsed.data : undefined; };
 
@@ -18,9 +20,9 @@ function sourceLine(document: WebDocument) {
 }
 function ResponseFrame({ data, children }: { data: WebResponse; children: ReactNode }) {
   const i18n = useI18n();
-  return <div className="flex flex-col gap-3 select-text">
-    {data.hints.map((hint, index) => <p key={index} className="type-caption text-muted-foreground">{hint.message}</p>)}
-    {data.documents.length ? children : <p className="type-caption text-muted-foreground">{i18n.text(messages.noResults)}</p>}
+  return <div className={styles.responseFrame}>
+    {data.hints.map((hint, index) => <p key={index} className="type-caption">{hint.message}</p>)}
+    {data.documents.length ? children : <p className="type-caption">{i18n.text(messages.noResults)}</p>}
   </div>;
 }
 
@@ -29,14 +31,14 @@ function SearchBody({ result }: ToolRenderProps) {
   const data = parseResponse(result?.data);
   if (!data) return null;
   return <ResponseFrame data={data}>
-    <ToolScrollArea><ol className="flex flex-col gap-2.5">
+    <ToolScrollArea><ol className={styles.searchResults}>
       {data.documents.map((document, index) => {
         const preview = document.content[0]?.text.replace(/\s+/gu, " ").trim();
-        return <li key={index} className="flex min-w-0 flex-col gap-0.5">
+        return <li key={index} className={styles.searchResultItem}>
           <TooltipHint content={document.url}><a href={document.url} target="_blank" rel="noopener noreferrer"
-            className="type-label truncate text-primary-text hover:underline">{document.title || document.url}</a></TooltipHint>
-          <p className="type-caption truncate text-muted-foreground">{sourceLine(document)}</p>
-          {preview && <TooltipHint content={preview}><p className="type-caption line-clamp-2 text-muted-foreground">{preview}</p></TooltipHint>}
+            className={cn("type-label", styles.searchResultLink)}>{document.title || document.url}</a></TooltipHint>
+          <p className={cn("type-caption", sharedStyles.truncate)}>{sourceLine(document)}</p>
+          {preview && <TooltipHint content={preview}><p className={cn("type-caption", styles.searchPreview)}>{preview}</p></TooltipHint>}
         </li>;
       })}
     </ol></ToolScrollArea>
@@ -51,14 +53,14 @@ function FetchBody({ result }: ToolRenderProps) {
   return <ResponseFrame data={data}>
     {data.documents.map((document, index) => {
       const part = document.content.find(item => item.kind === "body") ?? document.content[0];
-      return <article key={index} className="flex min-w-0 flex-col gap-1.5">
+      return <article key={index} className={sharedStyles.stackSm}>
         <TooltipHint content={document.url}><a href={document.url} target="_blank" rel="noopener noreferrer"
-          className="type-label break-words text-primary-text hover:underline">{document.title || document.url}</a></TooltipHint>
-        <p className="type-caption truncate text-muted-foreground">{sourceLine(document)}</p>
-        {part && <ToolScrollArea className="m-0 rounded-md bg-card" contentClassName="px-3 py-2 pr-4">
-          {part.format === "markdown" ? <Markdown>{part.text}</Markdown> : <p className="type-body whitespace-pre-wrap break-words">{part.text}</p>}
+          className={cn("type-label", styles.fetchLink)}>{document.title || document.url}</a></TooltipHint>
+        <p className={cn("type-caption", sharedStyles.truncate)}>{sourceLine(document)}</p>
+        {part && <ToolScrollArea className={styles.fetchBodyScroll} contentClassName={styles.fetchBodyContent}>
+          {part.format === "markdown" ? <Markdown>{part.text}</Markdown> : <p className={cn("type-body", sharedStyles.preWrap)}>{part.text}</p>}
         </ToolScrollArea>}
-        {part?.truncated && <p className="type-caption text-muted-foreground">{i18n.text(messages.truncated)}</p>}
+        {part?.truncated && <p className="type-caption">{i18n.text(messages.truncated)}</p>}
       </article>;
     })}
   </ResponseFrame>;
@@ -72,11 +74,11 @@ function FetchHeader({ args, invocation }: ToolRenderProps) {
   return <ToolHeader label={useI18n().text(messages.fetch)} subject={useToolResourceSubject(invocation.resource)} summary={field(args, "url")} />;
 }
 export default {
-  resources: [{ kind: WebResource.kind, label: messages.title, icon: <Globe className="size-4" />, card: appearance }],
+  resources: [{ kind: WebResource.kind, label: messages.title, icon: <Globe size={16} />, card: appearance }],
   cards: [cardRenderer(WebView, { ...appearance, Body: WebCard, Header: WebHeader })],
   tools: [
-    toolRenderer(WebSearch, { label: messages.search, icon: <Search className="size-3.5" />, ...settledBodyViews(SearchHeader, SearchBody) }),
-    toolRenderer(WebFetch, { label: messages.fetch, icon: <Download className="size-3.5" />, ...settledBodyViews(FetchHeader, FetchBody) }),
+    toolRenderer(WebSearch, { label: messages.search, icon: <Search size={14} />, ...settledBodyViews(SearchHeader, SearchBody) }),
+    toolRenderer(WebFetch, { label: messages.fetch, icon: <Download size={14} />, ...settledBodyViews(FetchHeader, FetchBody) }),
   ],
-  creations: [creationEntry(CreateWeb, { id: "asterism.builtin/web.blank", label: messages.title, icon: <Globe className="size-4" />, group: "resources", triggers: { menu: { initialInput: { title: "Web" } } } })],
+  creations: [creationEntry(CreateWeb, { id: "asterism.builtin/web.blank", label: messages.title, icon: <Globe size={16} />, group: "resources", triggers: { menu: { initialInput: { title: "Web" } } } })],
 } satisfies RendererModule;

@@ -1,8 +1,10 @@
-import { TooltipHint, Button, Textarea, commonMessages as uiMessages } from "@asterism-app/sdk/ui";
+import { TooltipHint, Button, Textarea, cn, commonMessages as uiMessages } from "@asterism-app/sdk/ui";
 import { useState } from "react";
 import { useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { scheduleMessages as messages } from "../messages/schedules";
+import styles from "./schedules.module.css";
 
+import shared from "../shared/shared.module.css";
 export const pad2 = (value: number) => String(value).padStart(2, "0");
 /** Countdown digits; hours appear only when the configured duration reaches an hour. */
 export function formatDuration(totalSeconds: number, withHours: boolean): string {
@@ -35,15 +37,15 @@ export function useScheduleAction() {
 }
 
 export function ScheduleError({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="type-caption text-center text-destructive">{error}</p> : null;
+  return error ? <p role="alert" className={cn("type-caption", styles.scheduleError)}>{error}</p> : null;
 }
 
 /** The front's message line; an empty message is the one state that blocks activation, so it links to the editor. */
 export function MessageLine({ message, onEdit, editable }: { message: string; onEdit(): void; editable: boolean }) {
   const i18n = useI18n();
-  if (message.trim()) return <TooltipHint content={message}><p className="type-caption min-w-0 flex-1 truncate">{message}</p></TooltipHint>;
+  if (message.trim()) return <TooltipHint content={message}><p className={cn("type-caption", shared.truncateGrow)}>{message}</p></TooltipHint>;
   return <button type="button" disabled={!editable} onClick={onEdit}
-    className="type-label min-w-0 flex-1 truncate text-left text-warning underline-offset-2 enabled:hover:underline disabled:opacity-50">
+    className={cn("type-label", styles.messageButton)}>
     {i18n.text(messages.noMessage)}
   </button>;
 }
@@ -52,12 +54,12 @@ export function MessageInput({ value, onChange, disabled }: { value: string; onC
   const i18n = useI18n();
   return <Textarea rows={2} maxLength={4000} disabled={disabled} value={value} onChange={event => onChange(event.target.value)}
     placeholder={i18n.text(messages.message)} aria-label={i18n.text(messages.message)}
-    className="field-sizing-fixed min-h-0 flex-1 resize-none" />;
+    className={styles.messageInput} />;
 }
 
 export function BackFooter({ disabled, canSubmit, onCancel }: { disabled: boolean; canSubmit: boolean; onCancel(): void }) {
   const i18n = useI18n();
-  return <div className="mt-auto flex shrink-0 justify-end gap-2">
+  return <div className={styles.backFooter}>
     <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onCancel}>{i18n.text(uiMessages.cancel)}</Button>
     <Button type="submit" size="sm" disabled={disabled || !canSubmit}>{i18n.text(messages.done)}</Button>
   </div>;

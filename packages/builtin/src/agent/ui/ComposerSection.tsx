@@ -5,6 +5,8 @@ import type { UiText } from "@asterism-app/sdk/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Badge, cn } from "@asterism-app/sdk/ui";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
+import shared from "../../shared/shared.module.css";
+import styles from "./agent-ui.module.css";
 
 /**
  * One folding section inside the composer tray, shared by drafts and plugin panels. The header row stays visible; the body
@@ -23,26 +25,23 @@ export function ComposerSection({ title, icon, count, summary, indicator, action
   const contentId = useId();
   const titleText = i18n.text(title);
   const summaryText = summary === undefined ? "" : i18n.text(summary);
-  return <section aria-label={titleText} className="min-w-0 px-2 pb-1">
-    <div className="relative flex min-w-0 items-center gap-2 rounded-sm has-[[data-slot=composer-section-toggle]:focus-visible]:ring-2 has-[[data-slot=composer-section-toggle]:focus-visible]:ring-ring">
+  return <section aria-label={titleText} className={styles.composerSection}>
+    <div className={styles.composerSectionHeader}>
       {/* The toggle's hit area covers the row; actions are raised above it, the chevron sits below it. */}
       <button type="button" data-slot="composer-section-toggle" aria-expanded={open} aria-controls={open ? contentId : undefined}
         onClick={() => onOpenChange(!open)}
-        className="flex min-w-0 flex-1 items-center gap-2 py-1.5 outline-none before:absolute before:inset-0 before:rounded-sm before:content-['']">
-        {icon && <span aria-hidden className="inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-full">{icon}</span>}
-        <span className="type-label min-w-0 truncate">{titleText}</span>
-        {count !== undefined && <Badge variant="secondary" className="h-4 min-w-4 shrink-0 px-1 tabular-nums">{i18n.formatNumber(count)}</Badge>}
-        {summaryText && <span className="type-caption min-w-0 flex-1 truncate text-start">{summaryText}</span>}
+        className={styles.composerSectionToggle}>
+        {icon && <span aria-hidden className={styles.composerSectionIcon}>{icon}</span>}
+        <span className={cn("type-label", shared.truncate)}>{titleText}</span>
+        {count !== undefined && <Badge variant="secondary" className={cn(styles.composerSectionCount, shared.tabular)}>{i18n.formatNumber(count)}</Badge>}
+        {summaryText && <span className={cn("type-caption", styles.composerSectionSummary)}>{summaryText}</span>}
         {indicator}
       </button>
-      {actions && <div className="relative z-10 flex shrink-0 items-center gap-0.5">{actions}</div>}
-      <ChevronDown aria-hidden className={cn(
-        "size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
-        !open && "rotate-180",
-      )} />
+      {actions && <div className={styles.composerSectionActions}>{actions}</div>}
+      <ChevronDown aria-hidden size={14} className={cn(styles.composerSectionChevron, !open && styles.composerSectionChevronClosed)} />
     </div>
     <AnimatePresence initial={false}>
-      {open && <motion.div key="content" id={contentId} className="min-w-0 overflow-hidden"
+      {open && <motion.div key="content" id={contentId} className={styles.composerSectionMotion}
         initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
         <LeavingInert>{children}</LeavingInert>
@@ -54,5 +53,5 @@ export function ComposerSection({ title, icon, count, summary, indicator, action
 /** A folding body finishes its exit without accepting clicks or focus. */
 function LeavingInert({ children }: { children: ReactNode }) {
   const present = useIsPresent();
-  return <div className="min-w-0" inert={!present}>{children}</div>;
+  return <div className={shared.minW0} inert={!present}>{children}</div>;
 }

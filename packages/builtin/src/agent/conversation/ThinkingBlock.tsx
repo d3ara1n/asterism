@@ -2,7 +2,7 @@ import { useI18n, useRendererConfig } from "@asterism-app/sdk/renderer";
 import { Brain } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 
-import { Spinner, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
+import { cn, Spinner, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
 import { thinkingMessages } from "../../messages/thinking";
 import { BuiltinSettings } from "../../settings/contract";
 import { Disclosure } from "./Disclosure";
@@ -12,6 +12,8 @@ import { generating, type TimelineItem } from "./timeline";
 import { viewStateKeys } from "./view-state";
 import { blockLine } from "./block-shell";
 import { IconSwap } from "./IconSwap";
+import shared from "../../shared/shared.module.css";
+import styles from "./blocks.module.css";
 
 type ThinkingNode = Extract<TimelineItem, { kind: "thinking" }>;
 
@@ -46,10 +48,10 @@ function ThinkingHeader({ streaming, startedAt, endedAt }: {
   const duration = end === null ? null : formatElapsedTime(startedAt, end);
   return <>
     <IconSwap swapKey={streaming ? "spinner" : "brain"}>
-      {streaming ? <Spinner className="size-3.5 motion-reduce:animate-none" /> : <Brain className="size-3.5" />}
+      {streaming ? <Spinner className={styles.blockSpinner} /> : <Brain size={14} className={styles.blockIcon} />}
     </IconSwap>
-    <span className="min-w-0 flex-1 truncate text-left">{streaming ? i18n.formatMessage(thinkingMessages.thinkingActive) : i18n.formatMessage(thinkingMessages.thinkingTitle)}</span>
-    {duration && <span role="timer" aria-live="off" aria-label={i18n.formatMessage(thinkingMessages.thinkingElapsed, { duration: duration })} className="shrink-0 whitespace-nowrap type-caption tabular-nums">{duration}</span>}
+    <span className={styles.thinkingTitle}>{streaming ? i18n.formatMessage(thinkingMessages.thinkingActive) : i18n.formatMessage(thinkingMessages.thinkingTitle)}</span>
+    {duration && <span role="timer" aria-live="off" aria-label={i18n.formatMessage(thinkingMessages.thinkingElapsed, { duration: duration })} className={cn("type-caption", shared.tabular, styles.thinkingDuration)}>{duration}</span>}
   </>;
 }
 

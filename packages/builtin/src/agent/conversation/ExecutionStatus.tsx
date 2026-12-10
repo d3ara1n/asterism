@@ -8,6 +8,8 @@ import { formatElapsedTime } from "./elapsed-time";
 import { executionPhase, type ExecutionPhase } from "./execution-phase";
 import { conversationTransition, immediateTransition } from "./motion";
 import "./execution.css";
+import shared from "../../shared/shared.module.css";
+import styles from "./timeline.module.css";
 
 const visibilitySteps = Array.from({ length: 21 }, (_, index) => index / 20);
 const orbSize = 16;
@@ -45,23 +47,23 @@ export function ExecutionStatus({ activity, compressing, startedAt, viewport, vi
     : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });
-  return <motion.div ref={row} style={{ opacity: visible }} className="type-caption flex items-center gap-2 pt-4">
+  return <motion.div ref={row} style={{ opacity: visible }} className={cn("type-caption", styles.executionStatus)}>
     <PhaseOrb phase={phase.kind} />
-    <span role="status" className="min-w-0 truncate">{label}</span>
+    <span role="status" className={shared.truncate}>{label}</span>
     {duration && <span role="timer" aria-live="off" aria-label={i18n.formatMessage(conversationMessages.elapsed, { duration })}
-      className="shrink-0 tabular-nums">{duration}</span>}
+      className={cn(shared.shrink, shared.tabular)}>{duration}</span>}
   </motion.div>;
 }
 
 /** The orb remounts its drawing for each state, so successive phases cross-fade in one fixed slot. */
 function PhaseOrb({ phase }: { phase: ExecutionPhase["kind"] }) {
   const reducedMotion = useReducedMotion() === true;
-  return <span aria-hidden className="relative size-4 shrink-0">
+  return <span aria-hidden className={styles.phaseOrbSlot}>
     <AnimatePresence initial={false}>
-      <motion.span key={phase} className={cn("absolute inset-0", phase === "retrying" || phase === "waiting" ? "text-warning" : "text-primary-text")}
+      <motion.span key={phase} className={cn(styles.phaseOrbLayer, phase === "retrying" || phase === "waiting" ? shared.warning : shared.primaryText)}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
-        <Orb state={orbStates[phase]} size={orbSize} className="block" />
+        <Orb state={orbStates[phase]} size={orbSize} className={styles.phaseOrb} />
       </motion.span>
     </AnimatePresence>
   </span>;
@@ -76,7 +78,7 @@ export function ExecutionEdge({ running, visible }: { running: boolean; visible:
   const opacity = useTransform(visible, [0, 0.6], [1, 0]);
   const scaleX = useTransform(visible, [0, 1], [1, 0.08]);
   return <AnimatePresence>
-    {running && <motion.span key="execution" aria-hidden className="pointer-events-none absolute inset-x-5 -top-px h-px"
+    {running && <motion.span key="execution" aria-hidden className={styles.executionEdge}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={reducedMotion ? immediateTransition : conversationTransition}>
       <motion.span className="execution-trace" style={{ opacity, scaleX, originX: 0 }} />

@@ -2,7 +2,7 @@ import { useContext, useRef, useState, type ReactElement, type ReactNode } from 
 import { Copy, FileText, Link2, MoreHorizontal, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { IconButton, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, JsonView, ScrollArea } from "@asterism-app/sdk/ui";
+import { IconButton, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, JsonView, ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages as messages } from "../../messages/conversation";
 import { editorMessages } from "../../messages/editor";
@@ -12,6 +12,8 @@ import { MessageTimestamp } from "./MessageTimestamp";
 
 import { ConversationShareContext } from "./share/share-context";
 import { shareMessages } from "../../messages/share";
+import shared from "../../shared/shared.module.css";
+import styles from "./timeline.module.css";
 
 type Message = Extract<TimelineItem, { kind: "message" }>;
 
@@ -49,9 +51,9 @@ export function MessageFooter({ node, text, children }: {
   };
   // Use the saved input parts, including event frontmatter, without reading attachment bytes or source resources.
   const details = () => ({ id: node.id, createdAt: node.createdAt, sender: node.sender, parts: node.parts, startsTurn: node.startsTurn });
-  const footer = <div className="flex items-center gap-2">
+  const footer = <div className={shared.row}>
     <MessageTimestamp createdAt={node.createdAt} />
-    <div className="nodrag nopan nokey flex items-center gap-0.5 opacity-60 transition-opacity group-hover/message:opacity-100 has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+    <div className={cn("nodrag nopan nokey", styles.messageActions)}>
       {text && <IconButton size="icon-xs" label={i18n.text(messages.copyInput)} disabled={copying} onClick={() => { void copy(text); }}><Copy /></IconButton>}
       <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} disabled={copying} onClick={() => { void copyReference(); }}><Link2 /></IconButton>
       {share && <IconButton size="icon-xs" label={i18n.text(shareMessages.share)} onClick={event => share(node.id, event.currentTarget)}><Share2 /></IconButton>}
@@ -71,13 +73,13 @@ export function MessageFooter({ node, text, children }: {
     </ActionMenu>
     <DialogContent aria-describedby={undefined}
       onCloseAutoFocus={event => { event.preventDefault(); more.current?.focus(); }}
-      className="nodrag nopan nokey flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden sm:max-w-3xl">
-      <DialogHeader className="shrink-0 pr-6"><DialogTitle>{i18n.text(messages.inputDetails)}</DialogTitle></DialogHeader>
-      <ScrollArea className="-m-1 flex min-h-0 min-w-0 flex-1 flex-col" contentClassName="p-1 pr-3 select-text" viewportClassName="h-auto flex-auto focus-visible:outline-offset-[-2px]"
+      className={cn("nodrag nopan nokey", styles.detailsDialog)}>
+      <DialogHeader className={styles.detailsDialogHeader}><DialogTitle>{i18n.text(messages.inputDetails)}</DialogTitle></DialogHeader>
+      <ScrollArea className={styles.detailsScroll} contentClassName={styles.detailsScrollContent} viewportClassName={styles.detailsScrollViewport}
         viewportProps={{ tabIndex: 0, role: "region", "aria-label": i18n.text(messages.inputDetails) }}>
         {detailsOpen && <JsonView scrollable={false} value={details()} />}
       </ScrollArea>
-      <DialogFooter className="shrink-0">
+      <DialogFooter className={shared.shrink}>
         <Button variant="outline" disabled={copying} onClick={() => { void copy(JSON.stringify(details(), null, 2)); }}><Copy />{i18n.text(messages.copyInputDetails)}</Button>
       </DialogFooter>
     </DialogContent>

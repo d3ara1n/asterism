@@ -14,6 +14,7 @@ import { ReferenceChip } from "./reference-node";
 import { parseComposerInline, parseComposerText, parsePastedReferences, referenceNodeName, referenceTriggerAllowedAfter, serializeDoc } from "./reference-serialization";
 import { ReferenceMenu, type ReferenceMenuHandle } from "./reference-menu";
 import { composerTextLimit } from "./draft";
+import styles from "./composer.module.css";
 
 export interface ComposerEditorHandle {
   focus(): void;
@@ -136,10 +137,7 @@ function createOptions(bridge: { current: EditorBridge }) {
           // ProseMirror stringifies attribute values, so absent relations are omitted rather than undefined.
           ...listId ? { "aria-controls": listId } : {},
           ...activeId ? { "aria-activedescendant": activeId } : {},
-          class: "min-h-16 max-h-60 w-full cursor-text overflow-y-auto px-3 pt-3 pb-1.5 text-base outline-none md:text-sm [&[contenteditable=false]]:cursor-default "
-            + "[&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left "
-            + "[&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-muted-foreground "
-            + "[&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
+          class: styles.editorSurface,
         };
       },
     },
@@ -197,7 +195,7 @@ export function ComposerEditor({ ref, value, placeholder, label, disabled, onCha
   useEffect(() => { editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false)); },
     [editor, placeholder, label, open, activeId]);
 
-  return <div className="relative w-full min-w-0" onCompositionStartCapture={() => setComposing(true)}
+  return <div className={styles.editorWrap} onCompositionStartCapture={() => setComposing(true)}
     onCompositionEndCapture={() => setComposing(false)} onBlur={() => setComposing(false)}>
     <EditorContent editor={editor} />
     <AnimatePresence>

@@ -1,0 +1,242 @@
+/* Shared messaging primitives */
+.statusText, .bubble { max-width: 100%; }
+.statusIconMd { width: 1rem; height: 1rem; }
+.notifyToggle { color: var(--muted-foreground); }
+.notifyToggle[data-state="on"] { color: var(--foreground); }
+.errorLine { padding-inline: 0.25rem; color: var(--destructive); }
+
+/* Conversations card */
+.emptyConnections {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.75rem;
+}
+.conversationsCard {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  overflow: hidden;
+}
+.listSection {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.loadingState { display: flex; justify-content: center; padding-block: 1.5rem; }
+.emptyDialogs { padding: 1rem 0.25rem; text-align: center; text-wrap: balance; }
+.dialogTitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Chat card & composer */
+.timelineHost { position: relative; min-height: 0; flex: 1 1 0%; }
+.composerForm {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  padding: 0.5rem;
+}
+.replyBannerMotion { overflow: hidden; }
+.replyBanner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.replyIcon { flex-shrink: 0; color: var(--primary); }
+.replyPreview {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
+  background: var(--muted);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.375;
+}
+.replyAuthor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.replyExcerpt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.composerRow { display: flex; align-items: flex-end; gap: 0.375rem; }
+.composerInput {
+  max-height: 8rem;
+  min-height: 2.25rem;
+  flex: 1 1 0%;
+  resize: none;
+}
+
+/* Chat timeline & bubbles */
+.scroller { position: absolute; inset: 0; }
+.timelineViewport { user-select: text; overflow-x: hidden; }
+.timelineContent { padding-inline: 0.75rem; padding-bottom: 0.75rem; }
+.timelineContentEmpty, .itemContinuation { padding-top: 0.25rem; }
+.emptyState {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+}
+.itemFirstDay { padding-top: 1rem; }
+.itemDay, .itemGroupStart { padding-top: 0.75rem; }
+.itemSystem { padding-top: 0.5rem; }
+.dayMarker { font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
+.systemMarker { justify-content: center; font-size: 0.75rem; line-height: 1rem; }
+.systemMarkerContent { text-align: center; }
+.scrollerButton { bottom: 0.75rem; }
+.messageContent { gap: 0.25rem; }
+.messageHeader { padding-inline: 0.25rem; }
+.rowBody {
+  position: relative;
+  display: flex;
+  width: fit-content;
+  max-width: 80%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.attachments { border-radius: var(--radius-xl); }
+.bubbleContent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  overflow-wrap: anywhere;
+}
+.messageText { white-space: pre-wrap; }
+.rowRail {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+.rowRailSelf { right: 100%; margin-right: 0.25rem; flex-direction: row-reverse; }
+.rowRailOther { left: 100%; margin-left: 0.25rem; }
+
+@media (hover: hover) { .rowBody:hover .rowRail { opacity: 1; } }
+
+.rowBody:has(:focus-visible) .rowRail { opacity: 1; }
+.timestamp { padding-inline: 0.125rem; }
+
+/* Quoted message inside bubble */
+.quote {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+}
+.quoteSelf {
+  border-left-color: color-mix(in oklab, var(--primary-foreground) 60%, transparent);
+  background: color-mix(in oklab, var(--primary-foreground) 15%, transparent);
+}
+.quoteButton {
+  outline: none;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+.quoteButton:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+
+@media (hover: hover) {
+  .quoteButton:where(:not(:disabled)):hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+  .quoteButton.quoteSelf:where(:not(:disabled)):hover {
+    background: color-mix(in oklab, var(--primary-foreground) 25%, transparent);
+  }
+}
+
+.quoteAuthor {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  font-weight: 500;
+}
+.quotePreview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  opacity: 0.8;
+}
+
+/* Tool views */
+.toolList { display: flex; min-width: 0; flex-direction: column; }
+.connectionLine {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding-block: 0.125rem;
+}
+.trailingMeta { margin-left: auto; flex-shrink: 0; }
+.connectionError {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 1.375rem;
+  color: var(--destructive);
+}
+.conversationLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.125rem;
+}
+.changeBadge { padding: 0 0.375rem; font-weight: 400; }
+.subscribeMeta { display: inline-flex; align-items: center; gap: 0.25rem; }
+.systemCaption { text-align: center; text-wrap: balance; }
+.transcriptHeader {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.transcriptSender {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.transcriptQuote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
+  padding-left: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.transcriptQuoteAuthor { font-weight: 500; color: var(--foreground); }

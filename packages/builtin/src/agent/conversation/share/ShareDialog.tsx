@@ -21,7 +21,9 @@ import { conversationTimeline } from "../timeline";
 import type { ConversationHistoryWindow } from "../history-window";
 import { shareImage, shareImageScale, ShareImageSizeError } from "./share-image";
 import { FetchShareImage } from "../../share-image-contract";
+import shared from "../../../shared/shared.module.css";
 import "./share.css";
+import styles from "./share-dialog.module.css";
 
 export interface ShareDialogProps {
   snapshot: RendererSessionSnapshot;
@@ -37,7 +39,6 @@ type Action = "copyImage" | "saveImage" | "copyMarkdown" | "saveMarkdown";
 const widths = [720, 960, 1200] as const;
 /** Printed in the image, where it cannot be clicked, so the visible text carries the address. */
 const siteUrl = "https://asterism.dearain.dev";
-const segment = "h-6 min-w-0 px-2.5 text-xs tabular-nums";
 /** The same icons name these values in the conversation's turn summary and the Agent's state view. */
 const detailIcons: Record<ShareDetailKind, LucideIcon> = { time: Clock, model: Cpu, cache: DatabaseZap, speed: Gauge, duration: Timer };
 const detailLabels = { time: messages.detailTime, model: messages.detailModel, cache: messages.detailCache, speed: messages.detailSpeed, duration: messages.detailDuration };
@@ -154,42 +155,42 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
         row.scrollIntoView({ block: "center" });
       }}
       onCloseAutoFocus={event => { event.preventDefault(); if (origin.isConnected) origin.focus(); }}
-      className="nodrag nopan nokey flex h-[min(840px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1240px,calc(100vw-2rem))]">
-      <DialogHeader className="shrink-0 px-5 py-3.5 pr-12"><DialogTitle className="type-section">{i18n.text(messages.share)}</DialogTitle></DialogHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,320px)_minmax(0,1fr)] max-sm:grid-cols-[180px_minmax(0,1fr)]">
-        <section aria-label={i18n.text(messages.messages)} className="flex min-h-0 min-w-0 flex-col">
-          <div className="flex h-11 shrink-0 items-center gap-1 px-3">
-            <span className="type-label min-w-0 flex-1 truncate tabular-nums" aria-live="polite">
+      className={cn("nodrag nopan nokey", styles.dialog)}>
+      <DialogHeader className={styles.header}><DialogTitle className="type-section">{i18n.text(messages.share)}</DialogTitle></DialogHeader>
+      <div className={styles.layout}>
+        <section aria-label={i18n.text(messages.messages)} className={styles.pane}>
+          <div className={styles.selectionToolbar}>
+            <span className={cn("type-label", styles.selectionCount)} aria-live="polite">
               {i18n.formatMessage(messages.selected, { count: chosen.length, total: candidates.length })}</span>
             <Button variant="ghost" size="xs" disabled={!idle || chosen.length === candidates.length}
               onClick={() => setSelected(new Set(candidates.map(message => message.id)))}>{i18n.text(messages.selectAll)}</Button>
             <Button variant="ghost" size="xs" disabled={!idle || !chosen.length}
               onClick={() => setSelected(new Set())}>{i18n.text(messages.clearSelection)}</Button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-            {earlier && <Button variant="ghost" size="sm" className="mb-2 w-full text-muted-foreground" disabled={loading || !idle}
+          <div className={styles.selectionList}>
+            {earlier && <Button variant="ghost" size="sm" className={styles.earlierButton} disabled={loading || !idle}
               onClick={() => { void loadEarlier(); }}>{loading && <Spinner data-icon="inline-start" />}{i18n.text(conversationMessages.earlierMessages)}</Button>}
-            {groups.map((group, index) => <div key={group[0]!.id} role="group" className={cn("flex flex-col gap-0.5", index > 0 && "mt-3")}>
+            {groups.map((group, index) => <div key={group[0]!.id} role="group" className={cn(styles.turnGroup, index > 0 && styles.turnGroupSpaced)}>
               {group.map(message => <SelectionRow key={message.id} ref={message.id === anchor ? anchorRow : undefined}
                 message={message} name={label(message)} checked={selected.has(message.id)} disabled={!idle}
                 onToggle={range => toggle(message.id, range)} />)}
             </div>)}
           </div>
         </section>
-        <section aria-label={i18n.text(messages.preview)} className="flex min-h-0 min-w-0 flex-col bg-muted/50">
-          <div className="flex h-11 shrink-0 items-center justify-between gap-3 px-3">
-            <div className="flex min-w-0 items-center gap-2">
+        <section aria-label={i18n.text(messages.preview)} className={cn(styles.pane, styles.previewPane)}>
+          <div className={styles.previewToolbar}>
+            <div className={shared.row}>
               <ToggleGroup type="single" variant="segmented" value={String(width)} aria-label={i18n.text(messages.width)} disabled={!idle}
                 onValueChange={value => { if (value) setWidth(Number(value)); }}>
-                {widths.map(value => <ToggleGroupItem key={value} value={String(value)} className={segment}>{value}</ToggleGroupItem>)}
+                {widths.map(value => <ToggleGroupItem key={value} value={String(value)} className={styles.widthSegment}>{value}</ToggleGroupItem>)}
               </ToggleGroup>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="xs" disabled={!idle}>
-                    <SlidersHorizontal data-icon="inline-start" />{i18n.text(messages.details)}<ChevronDown className="text-muted-foreground" />
+                    <SlidersHorizontal data-icon="inline-start" />{i18n.text(messages.details)}<ChevronDown className={shared.muted} />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="nodrag nopan nokey min-w-48">
+                <DropdownMenuContent align="start" className={cn("nodrag nopan nokey", styles.detailsMenu)}>
                   <ActionMenuToggleItem checked={detailsShown} onCheckedChange={setDetailsShown} onSelect={keepOpen}>
                     <MessageSquareText />{i18n.text(messages.detailsShown)}
                   </ActionMenuToggleItem>
@@ -208,31 +209,31 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
             </div>
             {chosen.length > 0 && (scale === null
               ? <StatusText tone="warning">{i18n.text(messages.tooLarge)}</StatusText>
-              : <span className="type-caption shrink-0 tabular-nums">{i18n.formatMessage(messages.size,
+              : <span className={cn("type-caption", shared.shrink, shared.tabular)}>{i18n.formatMessage(messages.size,
                 { width: Math.floor(width * scale), height: Math.floor(documentHeight * scale) })}</span>)}
           </div>
           <div tabIndex={0} role="region" aria-label={i18n.text(messages.preview)}
-            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-6 outline-offset-[-2px]">
-            <div ref={frameRef} className="w-full">
+            className={styles.previewScroll}>
+            <div ref={frameRef} className={styles.previewFrame}>
               {chosen.length > 0
-                ? <div className="mx-auto overflow-hidden rounded-lg shadow-sm ring-1 ring-border" style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
+                ? <div className={styles.previewCard} style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
                   <div style={{ width, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
                     <MarkdownDocumentImagesProvider value={images}>
                       <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} details={details} />
                     </MarkdownDocumentImagesProvider>
                   </div>
                 </div>
-                : <EmptyState className="py-24" icon={<FileText />} label={i18n.text(messages.selectMessages)} />}
+                : <EmptyState className={styles.emptyPreview} icon={<FileText />} label={i18n.text(messages.selectMessages)} />}
             </div>
           </div>
         </section>
       </div>
-      <DialogFooter className="shrink-0 items-center px-5 py-3 sm:justify-between">
+      <DialogFooter className={styles.footer}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" disabled={!chosen.length || !idle}>
               {busy === "copyMarkdown" || busy === "saveMarkdown" ? <Spinner data-icon="inline-start" /> : <FileText data-icon="inline-start" />}
-              {i18n.text(messages.markdown)}<ChevronDown className="text-muted-foreground" />
+              {i18n.text(messages.markdown)}<ChevronDown className={shared.muted} />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="nodrag nopan nokey">
@@ -242,7 +243,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="flex gap-2">
+        <div className={styles.footerActions}>
           <Button variant="outline" disabled={!chosen.length || !idle || scale === null} onClick={() => { void run("saveImage"); }}>
             {icon("saveImage", Download)}{i18n.text(messages.saveImage)}</Button>
           <Button disabled={!chosen.length || !idle || scale === null} onClick={() => { void run("copyImage"); }}>
@@ -288,18 +289,16 @@ function SelectionRow({ ref, message, name, checked, disabled, onToggle }: {
   const time = message.createdAt ? new Date(message.createdAt) : null;
   return <button ref={ref} type="button" role="checkbox" aria-checked={checked} disabled={disabled}
     onClick={event => onToggle(event.shiftKey)}
-    className={cn("group/row flex w-full min-w-0 items-start gap-2.5 rounded-md px-2 py-2 text-left outline-none transition-colors select-none",
-      "hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60", checked && "bg-accent/40")}>
-    <span aria-hidden="true" className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors",
-      checked && "border-primary bg-primary text-primary-foreground")}>{checked && <Check className="size-3" />}</span>
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="type-label flex min-w-0 items-center gap-1.5">
-        <Icon className="size-3 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        {time && <time dateTime={message.createdAt!} className="shrink-0 font-normal tabular-nums">
+    className={cn(styles.selectionRow, checked && styles.selectionRowChecked)}>
+    <span aria-hidden="true" className={cn(styles.selectionCheckbox, checked && styles.selectionCheckboxChecked)}>{checked && <Check size={12} />}</span>
+    <span className={styles.selectionBody}>
+      <span className={cn("type-label", shared.rowSm)}>
+        <Icon size={12} className={shared.shrink} aria-hidden="true" />
+        <span className={shared.truncateGrow}>{name}</span>
+        {time && <time dateTime={message.createdAt!} className={styles.selectionTime}>
           {i18n.formatDate(time.getTime(), messageTimeOptions(time, new Date()))}</time>}
       </span>
-      <span className={cn("line-clamp-2 text-xs leading-relaxed [overflow-wrap:anywhere]", checked ? "text-foreground" : "text-muted-foreground")}>{summary}</span>
+      <span className={cn(styles.selectionSummary, checked && shared.foreground)}>{summary}</span>
     </span>
   </button>;
 }

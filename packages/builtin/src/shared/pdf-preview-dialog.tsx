@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, StatefulButton, Spinner } from "@asterism-app/sdk/ui";
 import { mediaMessages as messages } from "../messages/media";
+import styles from "./shared.module.css";
 
 const PdfPreview = lazy(() => import("./pdf-preview"));
 
@@ -17,14 +18,14 @@ export function PdfPreviewDialog({ onOpenChange, name, details, openFile, saving
 }) {
   const i18n = useI18n();
   return <Dialog open onOpenChange={onOpenChange}>
-    <DialogContent className="h-[90vh] max-w-[min(90vw,80rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[min(90vw,80rem)]">
-      <DialogHeader><DialogTitle className="break-all">{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
+    <DialogContent className={styles.pdfDialog}>
+      <DialogHeader><DialogTitle className={styles.breakAll}>{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
       <PreviewBoundary fallback={<p role="alert">{i18n.text(messages.unavailable)}</p>}>
-        <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner /></div>}>
+        <Suspense fallback={<div className={styles.centeredFill}><Spinner /></div>}>
           <PdfPreview openFile={openFile} />
         </Suspense>
       </PreviewBoundary>
-      <div className="flex justify-end"><StatefulButton variant="outline" busy={saving} onClick={save}>
+      <div className={styles.dialogFooterEnd}><StatefulButton variant="outline" busy={saving} onClick={save}>
         <Download data-icon="inline-start" />{i18n.text(messages.saveAs)}
       </StatefulButton></div>
     </DialogContent>

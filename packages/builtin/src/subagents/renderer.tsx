@@ -16,7 +16,7 @@ export default {
   resources: [{
     kind: SubagentPool.kind,
     label: messages.title,
-    icon: <Boxes className="size-4" />,
+    icon: <Boxes size={16} />,
     card: appearance,
     referenceTargets: {
       kind: "list",
@@ -39,7 +39,7 @@ export default {
       return island.open({
         key: `subagent-task:${resource.sessionId}:${resource.id}:${taskId}`,
         label,
-        icon: <Boxes className="size-4" />,
+        icon: <Boxes size={16} />,
         size: "content",
         origin,
         render: () => <SubagentTaskIsland resource={resource} id={taskId} openChannel={openChannel} />,
@@ -47,20 +47,20 @@ export default {
     },
   }],
   cards: [cardRenderer(PoolView, { ...appearance, Body: ({ data }) => <SkillReferences><PoolCard data={data} /></SkillReferences>, Header: PoolHeader })],
-  creations: [creationEntry(CreateSubagentPool, { id: CreateSubagentPool.id, label: messages.title, icon: <Boxes className="size-4" />,
+  creations: [creationEntry(CreateSubagentPool, { id: CreateSubagentPool.id, label: messages.title, icon: <Boxes size={16} />,
     group: "resources", triggers: { menu: { initialInput: {} } } })],
   records: [recordRenderer(Delegation, {
-    icon: <Boxes className="size-4" />,
+    icon: <Boxes size={16} />,
     title: () => messages.delegationRecord,
     detail: data => data.input.task,
     copyText: data => data.input.task,
   })],
   tools: [
-    toolRenderer(Delegate, { ...delegateViews, icon: <GitFork className="size-3.5" /> }),
-    toolRenderer(Check, { ...checkViews, icon: <Search className="size-3.5" /> }),
-    toolRenderer(PoolList, { ...listViews, icon: <List className="size-3.5" /> }),
-    toolRenderer(Wait, { ...waitViews, icon: <Hourglass className="size-3.5" /> }),
-    toolRenderer(Steer, { ...steerViews, icon: <MessageSquarePlus className="size-3.5" /> }),
-    toolRenderer(Cancel, { ...cancelViews, icon: <Square className="size-3.5" /> }),
+    toolRenderer(Delegate, { ...delegateViews, icon: <GitFork size={14} /> }),
+    toolRenderer(Check, { ...checkViews, icon: <Search size={14} /> }),
+    toolRenderer(PoolList, { ...listViews, icon: <List size={14} /> }),
+    toolRenderer(Wait, { ...waitViews, icon: <Hourglass size={14} /> }),
+    toolRenderer(Steer, { ...steerViews, icon: <MessageSquarePlus size={14} /> }),
+    toolRenderer(Cancel, { ...cancelViews, icon: <Square size={14} /> }),
   ],
 } satisfies RendererModule;

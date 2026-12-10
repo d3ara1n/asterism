@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { Button, IconButton, type StatusTone, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, commonMessages } from "@asterism-app/sdk/ui";
+import { Button, IconButton, type StatusTone, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { Play, Power, RotateCcw } from "lucide-react";
 import { terminalMessages } from "../messages/terminal";
 import { CloseTerminal, StartTerminal } from "./contract";
@@ -12,6 +12,8 @@ import type { TerminalConfig, TerminalState } from "@asterism-app/sdk/contracts"
 import { useTerminalLink } from "./link";
 import { ScreenWriter } from "./screen-writer";
 import { terminalTypography } from "./typography";
+import shared from "../shared/shared.module.css";
+import styles from "./terminal.module.css";
 
 /** The browser copy retains input capability; the backend's sole parser answers terminal-protocol queries. */
 function passiveProtocol(terminal: Terminal) {
@@ -36,7 +38,7 @@ export function TerminalHeader({ data }: { data: TerminalConfig }) {
   };
   const warn = status.state === "running" || status.state === "unknown" || status.state === "starting";
   return <CardHeader status={{ tone: tones[status.state], label: i18n.formatMessage(terminalMessages.state, { state: status.state }) }}
-    summary={<bdi className="font-mono">{status.cwd ?? data.cwd}</bdi>} actions={<>
+    summary={<bdi className={shared.mono}>{status.cwd ?? data.cwd}</bdi>} actions={<>
     {status.state !== "inactive" && <IconButton label={i18n.formatMessage(terminalMessages.close)} disabled={closing}
       onClick={() => { if (warn) setConfirming(true); else close(); }}><Power /></IconButton>}
     <AlertDialog open={confirming} onOpenChange={open => { if (!open && !closing) setConfirming(false); }}><AlertDialogContent>
@@ -116,22 +118,22 @@ export function TerminalCard() {
   const stopped = status.state === "exited" || status.state === "failed";
   const message = end ? end.message ?? end.reason : error ?? status.error;
   // The terminal screen stays dark (ANSI colors are designed for a dark background); the bottom hint bar joins the same dark screen rather than separating from the card content surface.
-  return <div className="flex min-h-0 flex-1 flex-col bg-[#1e1e1e] text-[#d4d4d4]">
-    <div className="nodrag nopan relative min-h-0 flex-1 p-2" onKeyDown={event => event.stopPropagation()}>
+  return <div className={styles.screen}>
+    <div className={cn("nodrag nopan", styles.viewport)} onKeyDown={event => event.stopPropagation()}>
       {/* Internal xterm layers have z-index values; isolate them in a stacking context so overlays appear above them in document order. */}
-      <div ref={container} className="isolate h-full w-full" />
-      {status.state === "inactive" && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#1e1e1e] p-6 text-[#d4d4d4]">
-        <p className="text-center text-xs">{i18n.formatMessage(terminalMessages.inactive)}</p>
+      <div ref={container} className={styles.xtermHost} />
+      {status.state === "inactive" && <div className={styles.inactiveOverlay}>
+        <p className={styles.inactiveMessage}>{i18n.formatMessage(terminalMessages.inactive)}</p>
         <Button variant="secondary" size="sm" disabled={starting || !object.view.ready || !!end} onClick={() => { void start(); }}><Play />{i18n.formatMessage(terminalMessages.start)}</Button>
       </div>}
     </div>
-    {stopped && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 px-3 py-1.5">
-      <p className="type-caption min-w-0 flex-1 text-[#a0a0a0]">{status.state === "exited"
+    {stopped && <div className={styles.stoppedBar}>
+      <p className={cn("type-caption", styles.stoppedText)}>{status.state === "exited"
         ? i18n.formatMessage(terminalMessages.exited, { code: status.exitCode ?? "?" })
         : i18n.formatMessage(terminalMessages.failed, { error: status.error ?? "" })}</p>
       <Button size="xs" variant="secondary" disabled={starting || !object.view.ready || !!end} onClick={() => { void start(); }}><RotateCcw />{i18n.formatMessage(terminalMessages.restart)}</Button>
     </div>}
-    {status.state === "unknown" && !status.integration && <p className="type-caption shrink-0 border-t border-white/10 px-3 py-2 text-[#a0a0a0]">{i18n.formatMessage(terminalMessages.noIntegration)}</p>}
-    {message && !stopped && <p className="type-caption shrink-0 break-words border-t border-white/10 px-3 py-2 text-[#f48771]">{i18n.formatMessage(terminalMessages.failed, { error: message })}</p>}
+    {status.state === "unknown" && !status.integration && <p className={cn("type-caption", styles.noticeBar)}>{i18n.formatMessage(terminalMessages.noIntegration)}</p>}
+    {message && !stopped && <p className={cn("type-caption", styles.errorBar)}>{i18n.formatMessage(terminalMessages.failed, { error: message })}</p>}
   </div>;
 }

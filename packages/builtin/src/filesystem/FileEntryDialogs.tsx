@@ -1,7 +1,9 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, StatefulButton, commonMessages } from "@asterism-app/sdk/ui";
 import { filesystemMessages } from "../messages/filesystem";
+import styles from "./filesystem.module.css";
 
+import shared from "../shared/shared.module.css";
 export interface CreateEntryTarget {
   parentPath: string;
   kind: "file" | "directory";
@@ -53,13 +55,13 @@ export function FileEntryDialogs({
 
   return <>
     <Dialog open={createTarget !== null} onOpenChange={open => { if (!open && !creating) onCloseCreate(); }}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className={styles.createDialog}>
         <DialogHeader>
           <DialogTitle>
             {i18n.text(createTarget?.kind === "directory" ? filesystemMessages.newFolder : filesystemMessages.newFile)}
           </DialogTitle>
         </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); onSubmitCreate(); }}>
+        <form className={shared.toolStackSpacious} onSubmit={event => { event.preventDefault(); onSubmitCreate(); }}>
           <Field>
             <FieldLabel htmlFor="directory-create-entry">
               {createTarget?.parentPath && createTarget.parentPath !== "."

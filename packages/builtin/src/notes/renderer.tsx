@@ -1,4 +1,4 @@
-import { ScrollArea, Markdown, prepareCodeView } from "@asterism-app/sdk/ui";
+import { ScrollArea, Markdown, cn, prepareCodeView } from "@asterism-app/sdk/ui";
 import { useI18n, creationEntry, cardRenderer, recordRenderer, toolRenderer, CardHeader, type RendererModule } from "@asterism-app/sdk/renderer";
 import { FileText, FilePenLine, FilePlus2, Replace, TextSearch } from "lucide-react";
 
@@ -14,13 +14,15 @@ import { openNoteEditor } from "./open-note";
 import { SkillReferences } from "../skills/references";
 
 import { noteCard as appearance } from "../shared/card-appearance.ts";
+import styles from "./notes.module.css";
 
+import sharedStyles from "../shared/shared.module.css";
 export default {
   prepare: prepareCodeView,
   resources: [{
     kind: Note.kind,
     label: commonMessages.kindNote,
-    icon: <FileText className="size-4" />,
+    icon: <FileText size={16} />,
     card: appearance,
     async open(location, { resource, calls, island, origin, fragment, focus, subscribe }) {
       if (location !== "") return false;
@@ -31,38 +33,38 @@ export default {
   cards: [cardRenderer(NoteView, {
     ...appearance,
     Header: ({ data }) => <CardHeader actions={<NoteActions data={data} />} />,
-    Body: ({ data }) => { const i18n = useI18n(); return <ScrollArea className="min-h-0 flex-1" viewportClassName="select-text" contentClassName="p-3">
+    Body: ({ data }) => { const i18n = useI18n(); return <ScrollArea className={sharedStyles.fillY} viewportClassName={styles.bodyViewport} contentClassName={styles.bodyContent}>
       {data.text !== null ? <SkillReferences><Markdown>{data.text}</Markdown></SkillReferences>
-        : <p className="type-body text-muted-foreground">{i18n.formatMessage(textMessages.contentUnavailable)}</p>}
+        : <p className={cn("type-body", sharedStyles.muted)}>{i18n.formatMessage(textMessages.contentUnavailable)}</p>}
     </ScrollArea>; },
   })],
   tools: [
     toolRenderer(NoteGrep, {
-      label: filesystemMessages.toolDirectoryGrep, icon: <TextSearch className="size-3.5" />,
+      label: filesystemMessages.toolDirectoryGrep, icon: <TextSearch size={14} />,
       ...noteGrepViews,
     }),
     toolRenderer(NoteRead, {
-      label: textMessages.toolTextRead, icon: <FileText className="size-3.5" />,
+      label: textMessages.toolTextRead, icon: <FileText size={14} />,
       ...textReadViews,
     }),
     toolRenderer(NoteEdit, {
-      label: textMessages.toolTextEdit, icon: <FilePenLine className="size-3.5" />,
+      label: textMessages.toolTextEdit, icon: <FilePenLine size={14} />,
       ...textEditViews,
     }),
     toolRenderer(NoteReplace, {
-      label: textMessages.toolTextReplace, icon: <Replace className="size-3.5" />,
+      label: textMessages.toolTextReplace, icon: <Replace size={14} />,
       ...textReplaceViews,
     }),
     toolRenderer(NoteWrite, {
-      label: textMessages.toolTextWrite, icon: <FilePlus2 className="size-3.5" />,
+      label: textMessages.toolTextWrite, icon: <FilePlus2 size={14} />,
       ...textWriteViews,
     }),
   ],
-  creations: [creationEntry(CreateNote, { id: "asterism.builtin/note.blank", label: commonMessages.kindNote, icon: <FileText className="size-4" />, group: "resources", InputView: NoteInput,
+  creations: [creationEntry(CreateNote, { id: "asterism.builtin/note.blank", label: commonMessages.kindNote, icon: <FileText size={16} />, group: "resources", InputView: NoteInput,
     triggers: { menu: {}, drop: { accepts: { text: true }, toInput: item => item.kind === "text" ? { title: item.text.split("\n")[0]!.trim().slice(0, 160) || "Untitled note", content: item.text.slice(0, 100_000) } : null } } })],
   records: [
     recordRenderer(NoteChanged, {
-      icon: <FilePenLine className="size-4" />,
+      icon: <FilePenLine size={16} />,
       title: () => textMessages.noteUpdatedRecord,
       detail: data => {
         if (data.kind === "snapshot") {

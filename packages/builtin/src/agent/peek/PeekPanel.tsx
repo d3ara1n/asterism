@@ -7,7 +7,9 @@ import { peekMessages as messages } from "../../messages/peek";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import type { PeekConversation, PeekTurn } from "./conversation";
+import styles from "../agent.module.css";
 
+import shared from "../../shared/shared.module.css";
 /** Investigations accept no follow-up input while running; the composer becomes the phase and stop control. */
 export function PeekPanel({ conversation, ready, onClose }: { conversation: PeekConversation; ready: boolean; onClose(): void }) {
   const i18n = useI18n();
@@ -23,32 +25,32 @@ export function PeekPanel({ conversation, ready, onClose }: { conversation: Peek
   }, [pending]);
   const phase = turns.at(-1)?.progress?.phase ?? "investigating";
   const send = () => { if (ready) void conversation.submit(draft); };
-  return <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex shrink-0 items-center gap-2 px-4 py-3">
-      <Dialog.Title className="type-label min-w-0 flex-1 truncate">{i18n.text(messages.explain)}</Dialog.Title>
+  return <div className={shared.fillColumn}>
+    <div className={styles.peekHeader}>
+      <Dialog.Title className={cn("type-label", shared.truncateGrow)}>{i18n.text(messages.explain)}</Dialog.Title>
       <Button variant="ghost" size="icon-sm" aria-label={i18n.text(uiMessages.close)} onClick={onClose}><X /></Button>
     </div>
     {turns.length === 0
-      ? <EmptyState className="p-6" icon={<ScanSearch />} label={i18n.text(messages.question)} />
+      ? <EmptyState className={styles.peekEmpty} icon={<ScanSearch />} label={i18n.text(messages.question)} />
       : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <PeekTimeline turns={turns} />
       </MessageScrollerProvider>}
-    <form ref={form} className="mx-auto w-full max-w-3xl shrink-0 p-3" onSubmit={event => { event.preventDefault(); send(); }}>
+    <form ref={form} className={styles.peekForm} onSubmit={event => { event.preventDefault(); send(); }}>
       <InputGroup>
         {pending
-          ? <div className="flex min-w-0 flex-1 items-center self-stretch px-3">
-            <span role="status" className="min-w-0"><StatusText tone="progress">{i18n.text(messages[phase])}</StatusText></span>
+          ? <div className={styles.peekPendingStatus}>
+            <span role="status" className={shared.minW0}><StatusText tone="progress">{i18n.text(messages[phase])}</StatusText></span>
           </div>
           : <InputGroupTextarea value={draft} rows={1} onChange={event => conversation.setDraft(event.target.value)}
             aria-label={i18n.text(messages.ask)} placeholder={i18n.text(messages.ask)} disabled={!ready}
-            className="min-h-0 max-h-[calc(3lh+1rem)] py-2"
+            className={styles.peekTextarea}
             onKeyDown={event => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
                 send();
               }
             }} />}
-        <InputGroupAddon align="inline-end" className="self-end py-1.5">
+        <InputGroupAddon align="inline-end" className={styles.peekAddon}>
           {pending
             ? <InputGroupButton size="icon-xs" aria-label={i18n.text(conversationMessages.stop)} onClick={conversation.stop}><Square /></InputGroupButton>
             : <InputGroupButton type="submit" size="icon-xs" variant="default" disabled={!ready || !draft.trim()}
@@ -63,12 +65,12 @@ export function PeekPanel({ conversation, ready, onClose }: { conversation: Peek
 function PeekTimeline({ turns }: { turns: readonly PeekTurn[] }) {
   const i18n = useI18n();
   const [focused, setFocused] = useState<number | null>(null);
-  return <MessageScroller className="flex-1">
+  return <MessageScroller className={styles.peekScroller}>
     <VirtualMessageList data={turns}
-      viewportProps={{ "aria-label": i18n.text(messages.title), className: "select-text overflow-x-hidden" }}
-      contentClassName="mx-auto w-full max-w-3xl pb-4" keepMounted={focused === null ? [] : [focused]}>
+      viewportProps={{ "aria-label": i18n.text(messages.title), className: styles.peekViewport }}
+      contentClassName={styles.peekContent} keepMounted={focused === null ? [] : [focused]}>
       {(turn, index) => <MessageScrollerItem key={index} messageId={String(index)}
-        className={cn("px-4", index === 0 ? "pt-1" : "pt-5")}
+        className={cn(styles.peekTurnItem, index === 0 ? styles.peekTurnItemFirst : styles.peekTurnItemNext)}
         onFocusCapture={() => setFocused(index)}>
         <PeekTurnView turn={turn} />
       </MessageScrollerItem>}
@@ -82,9 +84,9 @@ const PeekTurnView = memo(function PeekTurnView({ turn }: { turn: PeekTurn }) {
   const i18n = useI18n();
   const report = (turn.result?.data ?? turn.progress)?.report;
   const outcome = turn.result?.kind;
-  return <div className="flex min-w-0 flex-col gap-3">
+  return <div className={shared.toolStackSpacious}>
     <Message align="end"><MessageContent>
-      <Bubble variant="muted"><BubbleContent className="whitespace-pre-wrap">{turn.question}</BubbleContent></Bubble>
+      <Bubble variant="muted"><BubbleContent className={styles.peekQuestion}>{turn.question}</BubbleContent></Bubble>
     </MessageContent></Message>
     {report && <Markdown streaming={!turn.result}>{report}</Markdown>}
     {(outcome === "partial" || outcome === "cancelled") && <div>

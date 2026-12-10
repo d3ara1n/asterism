@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IslandPanel, useI18n } from "@asterism-app/sdk/renderer";
 import { Maximize, Minus, Plus } from "lucide-react";
-import { Button, IconButton, Alert, AlertDescription, Spinner, commonMessages } from "@asterism-app/sdk/ui";
+import { Button, IconButton, Alert, AlertDescription, Spinner, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./filesystem.module.css";
 
 /** An independent content surface using the same island shell as the text editor. */
 export default function ImageViewer({ path, mediaType, base64, source, actions }: { path: string; mediaType: string; base64: string; source?: ReactNode; actions?: ReactNode }) {
@@ -30,8 +31,8 @@ export default function ImageViewer({ path, mediaType, base64, source, actions }
     {actions}
   </>}>
     {failed && <Alert variant="destructive"><AlertDescription>{i18n.text(messages.imageFailed)}</AlertDescription></Alert>}
-    <div ref={viewport} className="min-h-0 flex-1 overflow-auto overscroll-contain bg-muted/30">
-      <div className="flex h-max min-h-full w-max min-w-full items-center justify-center">
+    <div ref={viewport} className={styles.imageViewport}>
+      <div className={styles.imageStage}>
         {!dimensions.width && !failed && <span role="status" aria-label={i18n.text(commonMessages.loading)}><Spinner /></span>}
         <img src={`data:${mediaType};base64,${base64}`} alt={path} draggable={false}
           style={{ width: dimensions.width ? dimensions.width * scale : undefined, maxWidth: "none", visibility: dimensions.width ? "visible" : "hidden" }}
@@ -39,7 +40,7 @@ export default function ImageViewer({ path, mediaType, base64, source, actions }
           onError={() => setFailed(true)} />
       </div>
     </div>
-    <footer className="type-caption shrink-0 border-t px-3 py-1.5 text-muted-foreground">
+    <footer className={cn("type-caption", styles.imageFooter)}>
       {dimensions.width > 0 && `${dimensions.width} × ${dimensions.height} · `}{mediaType}
     </footer>
   </IslandPanel>;

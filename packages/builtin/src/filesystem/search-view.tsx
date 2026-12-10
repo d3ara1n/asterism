@@ -1,4 +1,4 @@
-import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, CodeSections } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, CodeSections, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { FileSearch, TextSearch } from "lucide-react";
 import { toolRenderer, useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
@@ -9,6 +9,8 @@ import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { DirectoryFind, DirectoryGrep, type FindResult, type GrepResult, type SearchStopReason } from "./search-contract";
 import { searchSummary } from "./search-presentation";
 import { displayPath, grepFiles, searchEntries, searchFilters, searchOptions, type GrepFile, type SearchOption } from "./search-layout";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
 
 type Props = ToolRenderProps<FindResult | GrepResult>;
 
@@ -33,7 +35,7 @@ function Header(props: Props & { grep?: boolean }) {
   const truncated = counts ? !counts.complete : false;
   return <ToolHeader label={i18n.text(props.grep ? messages.toolDirectoryGrep : messages.toolDirectoryFind)}
     subject={useToolResourceSubject(props.invocation.resource)}
-    summary={summary && <TooltipHint content={summary}><span className="font-mono">{summary}</span></TooltipHint>}
+    summary={summary && <TooltipHint content={summary}><span className={shared.mono}>{summary}</span></TooltipHint>}
     meta={counts && [
       counts.matches !== null && i18n.formatMessage(messages.toolSearchMatches, { count: counts.matches, truncated }),
       i18n.formatMessage(messages.toolSearchFiles, { count: counts.files, truncated }),
@@ -52,10 +54,10 @@ export function SearchOptions({ args, target }: { args: Props["args"]; target: P
       case "flag": return i18n.text(flagMessages[option.flag]);
       case "context": return i18n.formatMessage(messages.toolSearchOptionContext, { count: option.value });
       case "limit": return i18n.formatMessage(messages.toolSearchOptionLimit, { count: option.value });
-      case "glob": return <span className="font-mono">{option.value}</span>;
+      case "glob": return <span className={shared.mono}>{option.value}</span>;
     }
   };
-  return <p className="type-caption break-all text-muted-foreground">
+  return <p className={cn("type-caption", styles.searchOptions)}>
     {options.map((option, index) => <span key={index}>{index > 0 && " · "}{label(option)}</span>)}
   </p>;
 }
@@ -63,13 +65,13 @@ export function SearchOptions({ args, target }: { args: Props["args"]; target: P
 /** Every file is one row at the same depth: the relative path names its location, so nesting would only repeat it. */
 function GrepFileRow({ file, name }: { file: GrepFile; name: string }) {
   const i18n = useI18n();
-  return <div className="flex min-w-0 flex-col gap-1">
-    <p className="flex min-w-0 items-baseline gap-2 px-1 font-mono">
-      <TooltipHint content={file.path}><span className="min-w-0 truncate">{name}</span></TooltipHint>
-      <span className="ml-auto shrink-0 type-caption tabular-nums text-muted-foreground">{file.matches}</span>
+  return <div className={shared.stackXs}>
+    <p className={styles.grepFileHeader}>
+      <TooltipHint content={file.path}><span className={shared.truncate}>{name}</span></TooltipHint>
+      <span className={cn("type-caption", styles.grepFileCount)}>{file.matches}</span>
     </p>
-    <CodeSections sections={file.segments} filename={file.path} className="pl-3" />
-    {file.omitted > 0 && <p className="type-caption pl-3">{i18n.formatMessage(textMessages.toolTextPreviewOmitted, { count: file.omitted })}</p>}
+    <CodeSections sections={file.segments} filename={file.path} className={styles.grepCodeSections} />
+    {file.omitted > 0 && <p className={cn("type-caption", styles.grepOmitted)}>{i18n.formatMessage(textMessages.toolTextPreviewOmitted, { count: file.omitted })}</p>}
   </div>;
 }
 
@@ -82,29 +84,29 @@ function Results({ data, selection }: { data: FindResult | GrepResult; selection
   if ("rows" in data && data.mode === "content") {
     const listing = searchEntries(grepFiles(data.rows, TOOL_BODY_LINE_LIMIT), file => path(file.path), TOOL_BODY_LINE_LIMIT);
     omitted = listing.omitted;
-    content = <div className="flex flex-col gap-3">
+    content = <div className={shared.toolStackSpacious}>
       {listing.entries.map(entry => <GrepFileRow key={entry.path} file={entry.item} name={entry.path} />)}
     </div>;
   } else if ("rows" in data) {
     const listing = searchEntries(data.files, file => path(file.path), TOOL_BODY_LINE_LIMIT);
     omitted = listing.omitted;
-    content = <div className="flex flex-col gap-1.5">
-      {listing.entries.map(entry => <div key={entry.path} className="flex min-w-0 items-baseline gap-2">
-        <span className="min-w-0 break-all">{entry.path}</span>
-        {entry.item.count !== null && <span className="ml-auto shrink-0 type-caption tabular-nums text-muted-foreground">{entry.item.count}</span>}
+    content = <div className={shared.stackSm}>
+      {listing.entries.map(entry => <div key={entry.path} className={styles.grepFilesEntry}>
+        <span className={styles.grepFilesPath}>{entry.path}</span>
+        {entry.item.count !== null && <span className={cn("type-caption", styles.grepFileCount)}>{entry.item.count}</span>}
       </div>)}
     </div>;
   } else {
     const listing = searchEntries(data.files, path, TOOL_BODY_LINE_LIMIT);
     omitted = listing.omitted;
-    content = <div className="flex flex-col gap-1">
-      {listing.entries.map(entry => <span key={entry.path} className="break-all">{entry.path}</span>)}
+    content = <div className={shared.stackXs}>
+      {listing.entries.map(entry => <span key={entry.path} className={shared.breakAll}>{entry.path}</span>)}
     </div>;
   }
   return <>
-    {summary.empty === null ? <ToolScrollArea className="max-h-80">{content}</ToolScrollArea> : <p className="type-caption">{i18n.text(summary.empty === "incomplete"
+    {summary.empty === null ? <ToolScrollArea className={shared.toolScrollTall}>{content}</ToolScrollArea> : <p className="type-caption">{i18n.text(summary.empty === "incomplete"
       ? messages.toolSearchEmptyIncomplete : summary.unit === "rows" ? messages.toolSearchNoLines : messages.directoryNoMatches)}</p>}
-    {summary.empty === "no_matches" && filters && <p className="type-caption text-muted-foreground">
+    {summary.empty === "no_matches" && filters && <p className={cn("type-caption", shared.muted)}>
       {i18n.formatMessage(messages.toolSearchFiltered, { filters })}</p>}
     {omitted > 0 && <p className="type-caption">{i18n.formatMessage(messages.toolSearchFilesOmitted, { count: omitted })}</p>}
     {data.stopReason !== null && <p className="type-caption">{i18n.formatMessage(stopMessages[data.stopReason], { unit: summary.unit })}</p>}
@@ -116,7 +118,7 @@ function Body({ args, target, result }: Props) {
   const data = result?.data;
   const options = searchOptions(args, target);
   if (!data && !options.length) return null;
-  return <div className="flex flex-col gap-2">
+  return <div className={shared.toolStack}>
     <SearchOptions args={args} target={target} />
     {data && <Results data={data} selection={"rows" in data ? target : args} />}
   </div>;
@@ -135,11 +137,11 @@ export const grepViews = {
 
 export const searchToolRenderers = [
   toolRenderer(DirectoryFind, {
-    label: messages.toolDirectoryFind, icon: <FileSearch className="size-3.5" />,
+    label: messages.toolDirectoryFind, icon: <FileSearch size={14} />,
     ...findViews,
   }),
   toolRenderer(DirectoryGrep, {
-    label: messages.toolDirectoryGrep, icon: <TextSearch className="size-3.5" />,
+    label: messages.toolDirectoryGrep, icon: <TextSearch size={14} />,
     ...grepViews,
   }),
 ];

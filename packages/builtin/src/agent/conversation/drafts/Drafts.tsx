@@ -14,6 +14,14 @@ import { ComposerSection } from "../../ui/ComposerSection";
 import { conversationEase, conversationTransition, immediateTransition } from "../motion";
 import type { AgentDraft, DraftMode } from "../../drafts-contract";
 import { messageAppearance, messageSenderLabel } from "../../message-presentation";
+import shared from "../../../shared/shared.module.css";
+import styles from "./drafts.module.css";
+
+const senderSurface = {
+  user: styles.senderUser,
+  agent: styles.senderAgent,
+  event: styles.senderEvent,
+} as const;
 
 /** Draft box panel; mounted while items or an unconfirmed exchange exist, and folds away as one motion when the last item leaves. */
 export function AgentDraftsPanel({ onTake }: { onTake(): void }) {
@@ -116,17 +124,17 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
 
   return (
     // Content is bottom-anchored, so the box rises out of the editor and folds back into it.
-    <motion.div className="flex shrink-0 flex-col justify-end overflow-hidden" inert={!present} {...boxMotion(reducedMotion)}>
+    <motion.div className={styles.box} inert={!present} {...boxMotion(reducedMotion)}>
       <ComposerSection title={messages.drafts} icon={<Inbox />} count={current.length}
         summary={summaryParts.join(" · ")} open={open} onOpenChange={onOpenChange}
-        indicator={pendingTake && !open && <AlertTriangle aria-hidden className="size-3 shrink-0 text-warning" />}>
+        indicator={pendingTake && !open && <AlertTriangle aria-hidden size={12} className={styles.warningIcon} />}>
         {/* Exchange awaiting confirmation notice */}
         <AnimatePresence initial={false}>
           {pendingTake && <motion.div key="pending-take"
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }} transition={transition}
-            className="mb-1 flex items-center gap-2 px-2 py-1">
-            <StatusText tone="warning" className="min-w-0 flex-1">
+            className={styles.pendingBanner}>
+            <StatusText tone="warning" className={styles.pendingMessage}>
               {i18n.text(messages.draftExchangePending)}
             </StatusText>
             <Button type="button" size="xs" variant="outline"
@@ -138,7 +146,7 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
         </AnimatePresence>
 
         {/* Item list; row spacing lives inside each clipped wrapper so a collapsing row ends at zero height */}
-        <div className="max-h-[min(12rem,35cqh)] overflow-y-auto py-0.5"
+        <div className={styles.list}
           role="list">
           <AnimatePresence initial={false}>
             {drafts.map((item, index) => (
@@ -165,9 +173,9 @@ function DraftsBox({ drafts: current, pendingTake, open, onOpenChange, onTake }:
 
 /** Exchange replaces a row's content in place: the old content turns away and the new content turns in. */
 function DraftContentSwap({ swapKey, reducedMotion, children }: { swapKey: string; reducedMotion: boolean; children: ReactNode }) {
-  return <span className="relative flex min-w-0 flex-1 items-center [perspective:400px]">
+  return <span className={styles.swapContainer}>
     <AnimatePresence initial={false} mode="popLayout">
-      <motion.span key={swapKey} className="flex min-w-0 flex-1 items-center gap-1.5"
+      <motion.span key={swapKey} className={styles.swapContent}
         initial={{ opacity: 0, rotateX: -80 }} animate={{ opacity: 1, rotateX: 0 }} exit={{ opacity: 0, rotateX: 80 }}
         transition={reducedMotion ? immediateTransition : { duration: 0.22, ease: conversationEase }}>
         {children}
@@ -200,8 +208,8 @@ function AnimatedDraftRow(props: Omit<DraftRowProps, "onIntent">) {
     return () => setIntent(current => current?.signature === signature ? null : current);
   };
   const departure = intent?.signature === signature ? intent.kind : "send";
-  return <motion.div className="overflow-hidden" {...rowMotion(props.item, departure, props.reducedMotion)}>
-    <div className="pb-0.5"><DraftRow {...props} onIntent={onIntent} /></div>
+  return <motion.div className={styles.rowClip} {...rowMotion(props.item, departure, props.reducedMotion)}>
+    <div className={styles.rowSpacer}><DraftRow {...props} onIntent={onIntent} /></div>
   </motion.div>;
 }
 
@@ -242,7 +250,7 @@ function DraftRow({
     });
   };
 
-  const { Icon: SenderIcon, surface } = messageAppearance[item.sender.kind];
+  const { Icon: SenderIcon } = messageAppearance[item.sender.kind];
   const editorHasContent = useSyncExternalStore(interaction.draft.subscribe, () => {
     const state = interaction.draft.getSnapshot();
     return Boolean(state.text.trim() || state.files.length);
@@ -251,10 +259,9 @@ function DraftRow({
   // Source marker
   const senderName = i18n.text(messageSenderLabel(item.sender));
   const senderChip = (
-    <TooltipHint content={senderName}><span className={cn("inline-flex max-w-[7rem] shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4",
-      surface)}>
-      <SenderIcon className="size-2.5 shrink-0" aria-hidden />
-      <span className={item.sender.kind === "user" ? "sr-only" : "truncate"}>{senderName}</span>
+    <TooltipHint content={senderName}><span className={cn(styles.senderChip, senderSurface[item.sender.kind])}>
+      <SenderIcon size={10} className={shared.shrink} aria-hidden />
+      <span className={item.sender.kind === "user" ? shared.srOnly : styles.truncate}>{senderName}</span>
     </span></TooltipHint>
   );
 
@@ -266,13 +273,13 @@ function DraftRow({
   return (
     <>
       {isDragOver && (
-        <div className="mx-1 h-0.5 rounded-full bg-primary" aria-hidden />
+        <div className={styles.dropIndicator} aria-hidden />
       )}
       <ActionMenu>
         <ActionMenuTarget asChild disabled={!interaction.editable}>
           <div
             role="listitem"
-            className="group/draft flex items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-accent/40"
+            className={styles.row}
             onDragOver={onDragOver}
             onDrop={onDrop}
           >
@@ -286,9 +293,9 @@ function DraftRow({
               onDragEnd={onDragEnd}
               onKeyDown={onGripKey}
               aria-label={`${i18n.text(messages.drafts)} ${index + 1} – Alt+↑/↓ ${i18n.text(messages.moveUp)}/${i18n.text(messages.moveDown)}`}
-              className="-mr-1.5 flex w-0 shrink-0 cursor-grab touch-none items-center justify-center overflow-hidden rounded py-0.5 text-muted-foreground opacity-0 outline-none transition-[width,margin,opacity] duration-150 ease-out motion-reduce:transition-none group-hover/draft:mr-0 group-hover/draft:w-4 group-hover/draft:opacity-60 focus-visible:mr-0 focus-visible:w-4 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-30"
+              className={styles.grip}
             >
-              <GripVertical aria-hidden className="size-3 shrink-0" />
+              <GripVertical aria-hidden size={12} className={shared.shrink} />
             </button>
 
             {/* Source, preview, and attachments turn over together when an exchange replaces the content */}
@@ -298,19 +305,19 @@ function DraftRow({
               {/* Body preview (with preview Tooltip) */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="type-caption min-w-0 flex-1 cursor-default select-none truncate">
+                  <span className={cn("type-caption", styles.previewText)}>
                     {hasText ? text : files.length > 0
                       ? i18n.formatMessage(messages.draftFilesOnly, { count: files.length })
                       : "…"}
                   </span>
                 </TooltipTrigger>
-                <TooltipContent side="top" className="space-y-1.5 text-left whitespace-pre-wrap">
+                <TooltipContent side="top" className={styles.previewTooltip}>
                   {hasText && <p className="type-body">{text}</p>}
                   {files.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className={styles.tooltipFiles}>
                       {files.map((f, i) => (
-                        <span key={i} className="surface-tint inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 type-label text-foreground">
-                          <Paperclip className="size-2.5 shrink-0" aria-hidden />
+                        <span key={i} className={cn("surface-tint type-label", styles.tooltipFileChip)}>
+                          <Paperclip size={10} className={shared.shrink} aria-hidden />
                           {inputFileName(f)}
                         </span>
                       ))}
@@ -321,8 +328,8 @@ function DraftRow({
 
               {/* Attachment count badge */}
               {files.length > 0 && (
-                <span className="shrink-0 inline-flex items-center gap-0.5 type-label text-muted-foreground">
-                  <Paperclip className="size-2.5" aria-hidden />{files.length}
+                <span className={cn("type-label", styles.fileCount)}>
+                  <Paperclip size={10} aria-hidden />{files.length}
                 </span>
               )}
             </DraftContentSwap>
@@ -334,15 +341,15 @@ function DraftRow({
                   type="button"
                   disabled={!interaction.editable || modePending}
                   aria-label={`${i18n.text(messages.draftMode)}: ${i18n.text(modeLabel)}`}
-                  className="shrink-0 inline-flex items-center gap-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  className={styles.modeTrigger}
                 >
-                  <Badge variant={modeTone} className="h-4 px-1.5 text-[10px] gap-0.5 cursor-pointer">
+                  <Badge variant={modeTone} className={styles.modeBadge}>
                     {i18n.text(modeLabel)}
-                    <ChevronDown className="size-2.5 text-inherit" aria-hidden />
+                    <ChevronDown size={10} className={styles.modeChevron} aria-hidden />
                   </Badge>
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-52">
+              <DropdownMenuContent side="top" align="start" className={styles.modeMenu}>
                 <DropdownMenuRadioGroup
                   value={item.mode}
                   onValueChange={async value => {
@@ -372,7 +379,7 @@ function DraftRow({
                   {editorHasContent ? <ArrowLeftRight aria-hidden /> : <ArrowDownToLine aria-hidden />}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-56 space-y-0.5 text-left">
+              <TooltipContent side="top" className={styles.takeTooltip}>
                 <p>{i18n.text(editorHasContent ? messages.exchangeDraft : messages.takeDraftHint)}</p>
                 {editorHasContent && <p className="type-caption">{i18n.text(messages.exchangeDraftHint)}</p>}
               </TooltipContent>
@@ -388,7 +395,7 @@ function DraftRow({
             </ActionMenuTrigger>
           </div>
         </ActionMenuTarget>
-        <ActionMenuContent side="top" align="end" className="w-36"
+        <ActionMenuContent side="top" align="end" className={styles.actionsMenu}
           onCloseAutoFocus={event => { if (confirmDiscard) event.preventDefault(); }}>
           <ActionMenuGroup>
             <ActionMenuItem
@@ -416,9 +423,9 @@ function DraftRow({
           </ActionMenuGroup>
           <ActionMenuSeparator />
           <ActionMenuItem
-            className="text-destructive focus:text-destructive"
+            className={styles.discardItem}
             onSelect={() => setConfirmDiscard(true)}>
-            <Trash2 aria-hidden className="size-3.5" />
+            <Trash2 aria-hidden size={14} className={styles.discardIcon} />
             {i18n.text(messages.discardDraft)}
           </ActionMenuItem>
         </ActionMenuContent>
@@ -431,7 +438,7 @@ function DraftRow({
             <AlertDialogTitle>{i18n.text(messages.discardDraftTitle)}</AlertDialogTitle>
             <AlertDialogDescription>
               {hasText
-                ? <span className="line-clamp-3 break-words font-mono text-xs">{text}</span>
+                ? <span className={cn(shared.mono, styles.discardPreview)}>{text}</span>
                 : i18n.text(messages.discardDraftDescription)}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -457,10 +464,10 @@ function DraftRow({
 
 function ModeItem({ value, label, hint }: { value: string; label: string; hint: string }) {
   return (
-    <DropdownMenuRadioItem value={value} className="items-start gap-2 pr-2">
-      <div className="min-w-0">
-        <p className="text-sm font-medium leading-none">{label}</p>
-        <p className="mt-0.5 type-caption leading-snug">{hint}</p>
+    <DropdownMenuRadioItem value={value} className={styles.modeOption}>
+      <div className={styles.modeOptionBody}>
+        <p className={styles.modeOptionLabel}>{label}</p>
+        <p className={cn("type-caption", styles.modeOptionHint)}>{hint}</p>
       </div>
     </DropdownMenuRadioItem>
   );

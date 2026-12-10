@@ -1,0 +1,411 @@
+/* Shared Git status & summary tokens */
+.statusAdded, .statusUntracked { color: var(--success); }
+.branchBadge {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+}
+.branchWorktreeBadge {
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--secondary);
+  padding: 1px 0.25rem;
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--secondary-foreground);
+}
+.treeChanges {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.discardIconButton { color: var(--muted-foreground); }
+
+@media (hover: hover) { .discardIconButton:where(:not(:disabled)):hover { color: var(--destructive); } }
+
+/* ChangesList */
+.changesEmpty { padding: 0.5rem; color: var(--muted-foreground); }
+.changesList {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-y: auto;
+  padding: 0.25rem 0.375rem;
+}
+.changesSection, .branchPanel { display: flex; flex-direction: column; }
+.changesGroupHeader {
+  display: flex;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.changesGroupToggle {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: left;
+  font-weight: 500;
+}
+
+@media (hover: hover) { .changesGroupToggle:where(:not(:disabled)):hover { color: var(--foreground); } }
+
+.changesGroupCount, .commitFilterCount, .branchTabCount {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.changesGroupAction { opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
+
+@media (hover: hover) { .changesGroupHeader:hover .changesGroupAction { opacity: 1; } }
+
+.changesGroupHeader:focus-within .changesGroupAction { opacity: 1; }
+.changeRow {
+  position: relative;
+  display: flex;
+  height: 1.75rem;
+  align-items: center;
+  border-radius: calc(var(--radius) - 2px);
+  padding-right: 0.25rem;
+}
+.changeRow:focus-within { background: var(--accent); }
+
+@media (hover: hover) { .changeRow:hover { background: var(--accent); } }
+
+.changeRowTrigger {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 0.375rem;
+  padding-left: 0.5rem;
+  padding-right: 0.25rem;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  outline: none;
+}
+.changeRowTriggerStatic { cursor: default; }
+.changeStatusBadge {
+  width: 0.75rem;
+  flex-shrink: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.changeNameDeleted { text-decoration-line: line-through; color: var(--muted-foreground); }
+.changeDir {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.changeActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+@media (hover: hover) { .changeRow:hover .changeActions { opacity: 1; } }
+
+.changeRow:focus-within .changeActions { opacity: 1; }
+
+/* DirectoryDiff */
+.diffToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+}
+.diffScopeItem, .branchTabItem {
+  height: 1.5rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.diffNav {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.diffNavCounter { padding-inline: 0.125rem; font-variant-numeric: tabular-nums; }
+.diffActions, .commitControlGroup { display: flex; align-items: center; gap: 0.25rem; }
+.diffDiscardButton { color: var(--destructive); }
+
+@media (hover: hover) { .diffDiscardButton:where(:not(:disabled)):hover { color: var(--destructive); } }
+
+.diffHunkCard { overflow: hidden; border-radius: var(--radius-md); border: 1px solid var(--border); }
+.diffHunkHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.25rem 0.625rem;
+}
+.diffHunkTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.diffHunkActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* GitCommitPanel */
+.commitPanel {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem;
+}
+.commitComposerRow { display: flex; align-items: flex-start; gap: 0.375rem; }
+.commitTextarea {
+  min-height: 2.25rem;
+  max-height: 7rem;
+  flex: 1 1 0%;
+  resize: none;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.commitControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+.commitFilterItem {
+  height: 1.5rem;
+  min-width: 0;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.commitAmendLabel {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+  user-select: none;
+}
+
+@media (hover: hover) { .commitAmendLabel:hover { color: var(--foreground); } }
+
+/* GitBranchPopover */
+.branchTrigger {
+  display: inline-flex;
+  height: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-sm);
+  padding-inline: 0.25rem;
+  color: var(--muted-foreground);
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .branchTrigger:where(:not(:disabled)):hover { background: var(--accent); color: var(--foreground); }
+}
+
+.branchTriggerChevron { flex-shrink: 0; opacity: 0.6; }
+.branchPopover { width: 20rem; padding: 0; }
+.branchPopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.625rem;
+}
+.branchHeaderActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+.branchAheadBehind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.branchAheadBehindPart { display: inline-flex; align-items: center; }
+.branchLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 1.5rem;
+}
+.branchSearchWrap { border-bottom: 1px solid var(--border); }
+.branchList { max-height: 14rem; overflow-y: auto; padding: 0.25rem; }
+.branchCreateButton {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--primary-text);
+}
+.branchCreateButton:disabled { opacity: 0.5; }
+
+@media (hover: hover) { .branchCreateButton:where(:not(:disabled)):hover { background: var(--accent); } }
+
+.branchEmpty { padding: 0.75rem 0.5rem; text-align: center; color: var(--muted-foreground); }
+.branchItem {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+@media (hover: hover) { .branchItem:where(:not(:disabled)):hover { background: var(--accent); } }
+
+.branchItemCurrent, .worktreeTagCurrent { background: var(--selected); color: var(--selected-foreground); }
+.branchItemCheckVisible { opacity: 1; }
+.branchItemCheckHidden { opacity: 0; }
+.branchItemName {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.branchItemDelta {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.branchItemHead {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.worktreeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.375rem 0.5rem;
+}
+
+@media (hover: hover) { .worktreeRow:hover { background: color-mix(in oklab, var(--accent) 70%, transparent); } }
+
+.worktreeIcon { margin-top: 0.125rem; flex-shrink: 0; color: var(--muted-foreground); }
+.worktreeName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+}
+.worktreeTag {
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  padding: 1px 0.25rem;
+  font-size: 10px;
+}
+.worktreeTagSecondary { background: var(--secondary); color: var(--secondary-foreground); }
+.worktreeTagLocked { background: var(--secondary); color: var(--muted-foreground); }
+.worktreeTagPrunable {
+  background: color-mix(in oklab, var(--destructive) 15%, transparent);
+  color: var(--destructive);
+}
+.worktreePath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.worktreeActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+}
+.worktreeForm {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-top: 1px solid var(--border);
+  padding: 0.5rem;
+}
+.worktreeInput {
+  height: 1.75rem;
+  flex: 1 1 0%;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.worktreePruneBar {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding: 0.375rem 0.5rem;
+}
+.worktreeDeleteBranchOption {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}

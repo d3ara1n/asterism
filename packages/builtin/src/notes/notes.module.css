@@ -1,0 +1,44 @@
+/* Note card body */
+.bodyViewport { user-select: text; }
+.bodyContent { padding: 0.75rem; }
+
+/* Note creation form */
+.contentInput { field-sizing: fixed; max-height: 40dvh; }
+
+/* Note editor island & banners */
+.errorDescription {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.unavailableBanner {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--destructive-surface);
+  padding: 0.375rem 0.75rem;
+  color: var(--destructive);
+}
+.externalBanner {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
+  padding: 0.375rem 0.75rem;
+  color: var(--foreground);
+}
+.warningIcon { flex-shrink: 0; color: var(--warning); }
+.bannerActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}

@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
+import styles from "./shared.module.css";
 
 const pageVariants = {
   enter: (direction: number) => ({ opacity: 0, x: direction * 8 }),
@@ -20,7 +21,7 @@ export function SlidePage({ children, direction, ref }: { children: ReactNode; d
     variants={pageVariants} initial={reducedMotion ? false : "enter"}
     animate={reducedMotion ? { opacity: 1, x: 0, transition: { duration: 0 } } : "center"}
     exit={reducedMotion ? { opacity: 0, x: 0, transition: { duration: 0 } } : "exit"}
-    className="flex min-h-0 min-w-0 flex-1 flex-col">
+    className={styles.slidePage}>
     {children}
   </motion.div>;
 }

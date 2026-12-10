@@ -5,6 +5,7 @@ import { SearchQuery, setSearchQuery, findNext, findPrevious, replaceNext, repla
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from "lucide-react";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./editor.module.css";
 
 export function SearchPanel({ view, query, readOnly }: { view: EditorView; query: SearchQuery; readOnly: boolean }) {
   const i18n = useI18n();
@@ -13,7 +14,7 @@ export function SearchPanel({ view, query, readOnly }: { view: EditorView; query
   useLayoutEffect(() => { input.current?.focus(); input.current?.select(); view.requestMeasure(); }, [view]);
   const update = (patch: Partial<SearchQuery>) => view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ ...query, ...patch })) });
   const close = () => { closeSearchPanel(view); view.focus(); };
-  return <div className="flex flex-col gap-2 p-3" role="search" aria-label={i18n.text(readOnly ? messages.searchText : messages.find)}
+  return <div className={styles.searchPanel} role="search" aria-label={i18n.text(readOnly ? messages.searchText : messages.find)}
     onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); return; }
@@ -44,7 +45,7 @@ export function SearchPanel({ view, query, readOnly }: { view: EditorView; query
         <InputGroupButton disabled={!query.valid} onClick={() => replaceAll(view)}>{i18n.text(messages.replaceAll)}</InputGroupButton>
       </InputGroupAddon>
     </InputGroup>}
-    <div className="flex items-center justify-between gap-2">
+    <div className={styles.searchActions}>
       <ToggleGroup type="multiple" size="sm"
         value={[query.caseSensitive && "case", query.wholeWord && "word", query.regexp && "regexp"].filter((value): value is string => !!value)}
         onValueChange={values => update({ caseSensitive: values.includes("case"), wholeWord: values.includes("word"), regexp: values.includes("regexp") })}>

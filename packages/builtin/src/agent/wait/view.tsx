@@ -12,6 +12,6 @@ function Header({ invocation, result, phase }: Props) {
     meta={data ? i18n.formatMessage(messages.state, { state: data.executionState }) : undefined} />;
 }
 export const waitToolRenderer = toolRenderer(AgentWait, {
-  label: messages.title, icon: <Hourglass className="size-3.5" />,
+  label: messages.title, icon: <Hourglass size={14} />,
   input: { headerRenderer: Header }, execution: { headerRenderer: Header }, result: { headerRenderer: Header },
 });

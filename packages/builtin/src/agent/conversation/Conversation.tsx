@@ -1,4 +1,4 @@
-import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages } from "@asterism-app/sdk/ui";
+import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { VirtualConversationTimeline } from "./ConversationTimeline";
@@ -33,7 +33,9 @@ import { useConversationProcesses } from "./use-conversation-processes";
 import { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
 import { ExecutionEdge, ExecutionStatus } from "./ExecutionStatus";
+import styles from "./timeline.module.css";
 
+import sharedStyles from "../../shared/shared.module.css";
 /** Live execution status in the Agent card title bar. */
 /** Only active work is announced; an idle conversation is the ordinary state. */
 export function ConversationHeader({ data }: { data: { executionState: AgentExecutionState } }) {
@@ -292,34 +294,34 @@ export function Conversation({ feedback, compressions, activity = null, executio
   };
   return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
     <AgentUIRegion position="top" />
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className={styles.body}>
       <ConversationNavigation ref={navigation} timeline={timeline} scroll={scroll} list={list} startMargin={startMargin} onSelect={jumpTo} />
       {/* Virtua owns anchoring. Overlay scrollbars keep width stable without a native scrollbar gutter. */}
-      <ScrollArea ref={area} viewportRef={scroll} className="min-h-0 min-w-0 flex-1"
-        viewportClassName="scroll-pt-4 select-text overscroll-contain [overflow-anchor:none]"
+      <ScrollArea ref={area} viewportRef={scroll} className={styles.scrollArea}
+        viewportClassName={styles.scrollViewport}
         viewportProps={{ onScroll: event => { onScroll(event); navigation.current?.update(); if (!isFollowing() || isGesturing()) checkEdgePrefetch(); } }}>
         <div ref={header}>
           {read.data?.earlier && activeLoadingDirection === "earlier" && (
-            <div className="flex h-8 items-center justify-center gap-1.5 px-4 pt-2 text-xs text-muted-foreground" role="status">
-              <StatusIcon tone="progress" className="size-3.5 text-current" />
+            <div className={cn(styles.edgeLoading, styles.edgeLoadingTop)} role="status">
+              <StatusIcon tone="progress" className={styles.loadingIcon} />
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {read.status === "loading" && !read.data && <p className="type-caption p-4" role="status">{i18n.text(commonMessages.loading)}</p>}
-          {read.status === "error" && <div className="px-4 pt-2"><ConversationSeam onClick={read.retry}>
-            <StatusIcon tone="warning" className="size-3.5" />
-            <span className="truncate">{i18n.text(conversationMessages.historyReadFailed)}</span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-foreground"><RotateCw aria-hidden="true" className="size-3" />{i18n.text(commonMessages.retry)}</span>
+          {read.status === "loading" && !read.data && <p className={cn("type-caption", styles.initialLoading)} role="status">{i18n.text(commonMessages.loading)}</p>}
+          {read.status === "error" && <div className={styles.errorSeamRow}><ConversationSeam onClick={read.retry}>
+            <StatusIcon tone="warning" className={sharedStyles.iconSm} />
+            <span className={sharedStyles.truncate}>{i18n.text(conversationMessages.historyReadFailed)}</span>
+            <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
         <VirtualConversationTimeline ref={list} items={timeline} viewState={viewState} scrollRef={scroll} startMargin={startMargin}
           target={target} presence={presence} reducedMotion={reducedMotion}
           onResize={() => { onResize(); navigation.current?.update(); }} onScrollEnd={handleScrollEnd} onProcessMount={onProcessMount}
           onToggleProcess={id => { preserveItem(id); toggle(id); }} />
-        <div className="px-4 pb-4">
+        <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
-            <div className="flex h-8 items-center justify-center gap-1.5 text-xs text-muted-foreground" role="status">
-              <StatusIcon tone="progress" className="size-3.5 text-current" />
+            <div className={styles.edgeLoading} role="status">
+              <StatusIcon tone="progress" className={styles.loadingIcon} />
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
@@ -327,13 +329,13 @@ export function Conversation({ feedback, compressions, activity = null, executio
             startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
         </div>
       </ScrollArea>
-      {read.status === "ready" && !timeline.length && !running && <EmptyState className="pointer-events-none absolute inset-0 p-6"
+      {read.status === "ready" && !timeline.length && !running && <EmptyState className={styles.emptyState}
         icon={<MessageSquare />} label={i18n.formatMessage(conversationMessages.emptyHint)} />}
       {/* Output fades as it passes under the floating input tray. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-t from-card to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+      <div aria-hidden className={styles.bottomFade} />
+      <div className={styles.jumpToLatestAnchor}>
         <AnimatePresence>
-          {awayFromBottom && <motion.div className="surface-floating pointer-events-auto"
+          {awayFromBottom && <motion.div className={cn("surface-floating", styles.jumpToLatestPill)}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
@@ -346,8 +348,8 @@ export function Conversation({ feedback, compressions, activity = null, executio
     <AgentUIRegion position="bottom" />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
-      ? <div className="relative mx-2 mb-2 h-px shrink-0">{edge}</div>
-      : <footer className="shrink-0 px-2 pt-1 pb-2">
+      ? <div className={styles.hiddenComposerEdge}>{edge}</div>
+      : <footer className={styles.composerFooter}>
         <AgentStepsHud steps={steps?.steps ?? null} running={running} />
         <ComposerTray>
           {edge}
@@ -357,7 +359,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
             ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
             onSave={() => interaction.save()} onCancel={interaction.cancel} onContinue={resume}
             onAttachDirectories={attachDirectories} />
-          <AgentToolbar className="px-0.5 pt-1" />
+          <AgentToolbar className={styles.toolbar} />
         </ComposerTray>
       </footer>}
   </ConversationSharing>;

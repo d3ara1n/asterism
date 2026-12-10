@@ -7,6 +7,8 @@ import { commandMessages } from "../../messages/command";
 import { CommandPalette, firstEntry, type CommandHost, type CommandPage } from "./CommandPalette";
 import { useSavedTextCommands } from "./saved-text";
 import { useConversationCommands } from "./conversation";
+import shared from "../../shared/shared.module.css";
+import styles from "./command.module.css";
 
 /** Each Agent view owns its keyboard scope and a command surface that is modal only within that view. */
 export function AgentCommands({ children, composerHidden }: { children: ReactNode; composerHidden: boolean }) {
@@ -49,7 +51,7 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
   function close() { if (!busy) setOpen(false); }
   const back = () => { if (stack.length > 1) navigate(stack.slice(0, -1)); };
 
-  return <div tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none [container-type:size]"
+  return <div tabIndex={-1} className={styles.scope}
     onPointerDown={event => {
       if (!event.currentTarget.contains(event.target as Node)) return;
       // Blank content can own the shortcut without taking focus from controls or editors.
@@ -68,7 +70,7 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
     <Dialog.Root open={open} modal={false} onOpenChange={next => { if (!next) close(); }}>
       <AnimatePresence>
         {open && <motion.div key="scrim" ref={scrim} aria-hidden
-          className="nodrag nopan absolute inset-0 z-30 bg-background/40 backdrop-blur-[2px]"
+          className={cn("nodrag nopan", styles.scrim)}
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reducedMotion ? 0 : commandMotion.exit, ease: commandMotion.exitEase } }}
           transition={{ duration: reducedMotion ? 0 : commandMotion.enter, ease: commandMotion.ease }} />}
         {open && <Dialog.Content key="panel" forceMount asChild aria-describedby={undefined}
@@ -85,14 +87,13 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
           }}>
           {/* The dialog node stays fixed: FocusScope restarts when it changes, restoring the opener's focus and dismissing as focus-outside.
               It spans the Agent view without taking pointer input, so outside presses still reach the scrim; the surface inside carries the exit motion. */}
-          <div className="nodrag nopan nokey pointer-events-none absolute inset-0 z-40 outline-none">
+          <div className={cn("nodrag nopan nokey", styles.dialogFrame)}>
             {/* Lists float near the top; a panel fills the Agent view within its margins. Switching remounts with an entry motion. */}
             <motion.div key={panel ?? "list"}
-              className={cn("surface-floating pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden",
-                panel ? "inset-3" : "inset-x-3 top-[12%] mx-auto max-h-[calc(100%-12%-0.75rem)] max-w-lg")}
+              className={cn("surface-floating", styles.surface, panel ? styles.surfacePanel : styles.surfacePalette)}
               {...commandSurfaceMotion(!!reducedMotion)}>
               {panel ? panels[panel]() : <>
-                <Dialog.Title className="sr-only">{i18n.text(commandMessages.title)}</Dialog.Title>
+                <Dialog.Title className={shared.srOnly}>{i18n.text(commandMessages.title)}</Dialog.Title>
                 <CommandPalette page={page} depth={stack.length - 1} disabled={busy} search={search} onSearch={setSearch}
                   value={value} onValue={setValue} onBack={back} />
               </>}

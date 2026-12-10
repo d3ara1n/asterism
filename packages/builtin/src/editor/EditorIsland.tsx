@@ -3,10 +3,11 @@ import type { Text } from "@codemirror/state";
 import { IslandPanel, useI18n, useRendererCloseGuard } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Link2, Save, Search, WrapText } from "lucide-react";
-import { useDelayedBusy, IconButton, Alert, AlertDescription, StatefulButton, commonMessages, failureDisplay } from "@asterism-app/sdk/ui";
+import { useDelayedBusy, IconButton, Alert, AlertDescription, StatefulButton, cn, commonMessages, failureDisplay } from "@asterism-app/sdk/ui";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
 import type { TextEditorLineRange, TextEditorNavigation } from "./navigation";
 import { editorMessages as messages } from "../messages/editor";
+import styles from "./editor.module.css";
 
 export interface EditorIslandHandle {
   replaceText(text: string | Text, options?: { addToHistory?: boolean }): void;
@@ -87,7 +88,7 @@ export function EditorIsland({ ref, title, source, actions, banner, filename, te
         console.error("Editor language support could not be loaded.", failure);
         setError(messages.languageFailed);
       }} />
-    <footer className="type-caption flex shrink-0 items-center justify-between gap-3 border-t px-3 py-1.5 text-muted-foreground">
+    <footer className={cn("type-caption", styles.statusBar)}>
       <span role="status">{i18n.text(showSaving ? commonMessages.statusBusy : dirty ? messages.unsaved : messages.saved)}
         {status && <> · {status}</>}</span>
       <span>{i18n.formatMessage(messages.position, position)}{format && <> · {format}</>}</span>

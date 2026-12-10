@@ -1,10 +1,11 @@
 import { ScanSearch } from "lucide-react";
 import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
-import { HeaderExcerpt, StreamingScrollArea, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
+import { HeaderExcerpt, StreamingScrollArea, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, Markdown, cn } from "@asterism-app/sdk/ui";
 import type { PeekResult } from "@asterism-app/builtin-api/contracts";
 import { peekMessages as messages } from "../messages/peek";
 import { messageTarget } from "./message-target";
 import { inputText, toolTextTail } from "./tool-preview";
+import styles from "./shared.module.css";
 
 function Header({ args, phase, invocation, result, target }: ToolRenderProps<PeekResult>) {
   const i18n = useI18n(), resource = useToolResourceSubject(invocation.resource);
@@ -19,19 +20,19 @@ function Header({ args, phase, invocation, result, target }: ToolRenderProps<Pee
 
 function InputBody({ args }: ToolRenderProps<PeekResult>) {
   const question = inputText(args, "question");
-  return question ? <StreamingPreview><p className="type-body whitespace-pre-wrap wrap-anywhere">{toolTextTail(question)}</p></StreamingPreview> : null;
+  return question ? <StreamingPreview><p className={cn("type-body", styles.preWrapAnywhere)}>{toolTextTail(question)}</p></StreamingPreview> : null;
 }
 
 /** Keep the question outside the report viewport, including before the first report delta. */
 function Body({ args, phase, result }: ToolRenderProps<PeekResult>) {
   const i18n = useI18n(), question = inputText(args, "question"), report = result?.data?.report;
   const settled = phase === "settled", reportLabel = i18n.text(messages.report);
-  return <div className="flex min-w-0 flex-col gap-3">
-    {question && <section className="flex min-w-0 flex-col gap-1">
+  return <div className={styles.toolStackSpacious}>
+    {question && <section className={styles.peekSection}>
       <h4 className="type-caption">{i18n.text(messages.questionLabel)}</h4>
-      <ToolScrollArea className="max-h-28"><p className="type-body whitespace-pre-wrap wrap-anywhere">{question}</p></ToolScrollArea>
+      <ToolScrollArea className={styles.peekQuestionScroll}><p className={cn("type-body", styles.preWrapAnywhere)}>{question}</p></ToolScrollArea>
     </section>}
-    <section className="flex min-w-0 flex-col gap-1">
+    <section className={styles.peekSection}>
       <h4 className="type-caption">{reportLabel}</h4>
       <StreamingScrollArea label={reportLabel} initialScrollPosition={settled ? "start" : "end"}>
         {report ? <Markdown streaming={phase === "executing"}>{report}</Markdown>
@@ -42,7 +43,7 @@ function Body({ args, phase, result }: ToolRenderProps<PeekResult>) {
 }
 
 export const peekViews = {
-  label: messages.title, icon: <ScanSearch className="size-3.5" />,
+  label: messages.title, icon: <ScanSearch size={14} />,
   input: { headerRenderer: Header, bodyRenderer: InputBody, streaming: ({ args }) => !!inputText(args, "question") },
   execution: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ result }) => !!result?.data?.report },
   result: { headerRenderer: Header, bodyRenderer: Body },

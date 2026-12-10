@@ -25,7 +25,7 @@ export function openDirectoryDiff({ resource, path, island, openWatchChannel, sc
     key: `diff:${resource.sessionId}:${resource.id}:${path}`,
     label: pathBasename(path),
     description: path,
-    icon: <GitCompare className="size-4" />,
+    icon: <GitCompare size={16} />,
     size: "content",
     origin,
     render: nav => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>

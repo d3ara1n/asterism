@@ -22,6 +22,8 @@ import { subscriptionKey } from "./subscriptions";
 import { chatEntries, chatEntryKey, chatReadingAnchorIndex } from "./timeline";
 import { chatFiles, chatTexts, kindIcon, relativeTime, statusLabel, statusTone } from "./presentation";
 import { messagingToolRenderers } from "./tool-views";
+import shared from "../shared/shared.module.css";
+import styles from "./messaging.module.css";
 
 const addressTarget = (connectionId: string, address: { conversationId: string; threadId?: string }): SubscriptionTarget =>
   ({ connectionId, conversationId: address.conversationId, ...(address.threadId ? { threadId: address.threadId } : {}) });
@@ -70,15 +72,15 @@ function ChatHeader({ data }: { data: z.infer<typeof ChatView.schema> }) {
 function ConnectionStatus({ connection, showTooltip = true }: { connection: Pick<MessagingConnectionInfo, "status" | "error">; showTooltip?: boolean }) {
   const i18n = useI18n();
   const detail = connection.error;
-  return <StatusText tone={statusTone[connection.status]} className="max-w-full">
-    <TooltipHint content={showTooltip ? detail || undefined : undefined}><span className="truncate">{i18n.text(statusLabel[connection.status])}{detail ? ` · ${detail}` : ""}</span></TooltipHint>
+  return <StatusText tone={statusTone[connection.status]} className={styles.statusText}>
+    <TooltipHint content={showTooltip ? detail || undefined : undefined}><span className={shared.truncate}>{i18n.text(statusLabel[connection.status])}{detail ? ` · ${detail}` : ""}</span></TooltipHint>
   </StatusText>;
 }
 function NotifyToggle({ label, pressed, pending, onChange }: { label: string; pressed: boolean; pending: boolean; onChange(value: boolean): void }) {
   return <Tooltip>
     <TooltipTrigger asChild>
       <Toggle size="sm" aria-label={label} aria-busy={pending || undefined} pressed={pressed} onPressedChange={onChange}
-        className="text-muted-foreground data-[state=on]:text-foreground">
+        className={styles.notifyToggle}>
         {pending ? <Spinner aria-hidden="true" /> : pressed ? <Bell /> : <BellOff />}
       </Toggle>
     </TooltipTrigger>
@@ -86,7 +88,7 @@ function NotifyToggle({ label, pressed, pending, onChange }: { label: string; pr
   </Tooltip>;
 }
 function ErrorLine({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="type-caption px-1 text-destructive">{error}</p> : null;
+  return error ? <p role="alert" className={cn("type-caption", styles.errorLine)}>{error}</p> : null;
 }
 
 const pageVariants = {
@@ -100,7 +102,7 @@ function Page({ children, direction }: { children: ReactNode; direction: number 
   return <motion.div inert={!present} custom={direction} variants={pageVariants} initial={reducedMotion ? false : "enter"}
     animate={reducedMotion ? { opacity: 1, x: 0, transition: { duration: 0 } } : "center"}
     exit={reducedMotion ? { opacity: 0, x: 0, transition: { duration: 0 } } : "exit"}
-    className="flex min-h-0 min-w-0 flex-1 flex-col">
+    className={shared.slidePage}>
     {children}
   </motion.div>;
 }
@@ -126,22 +128,22 @@ function ConversationsCard({ data }: { data: z.infer<typeof ConversationsView.sc
       onChange={enabled => void operations.run(key, () => object.invoke(ConfigureSubscription, { target, enabled, title }))} />;
   };
 
-  if (!data.connections.length) return <div className="nodrag nopan flex min-h-0 flex-1 flex-col justify-center p-3">
+  if (!data.connections.length) return <div className={cn("nodrag nopan", styles.emptyConnections)}>
     <EmptyState icon={<MessageSquare />} label={i18n.text(messages.noConnections)}
       action={<Button size="sm" variant="outline" onClick={() => settings.openHost("providers")}>
         <Settings data-icon="inline-start" />{i18n.text(messages.openSettings)}</Button>} />
   </div>;
-  return <div className="nodrag nopan relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  return <div className={cn("nodrag nopan", styles.conversationsCard)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <Page key={selected ? `connection:${selected.id}` : "list"} direction={direction.current}>
         {selected ? <ConnectionConversations connection={selected} back={() => select(null)} notify={notify} error={operations.error} />
-          : <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+          : <div className={styles.listSection}>
             <CardHeader />
-            <ItemGroup className="min-h-0 flex-1"><VirtualList data={data.connections} keepMounted={focusedIndex >= 0 ? [focusedIndex] : []}>
+            <ItemGroup className={shared.fillY}><VirtualList data={data.connections} keepMounted={focusedIndex >= 0 ? [focusedIndex] : []}>
               {connection => <div key={connection.id} onFocusCapture={() => setFocusedId(connection.id)}>
                 <ListRow inactive={connection.status === "disabled"}
                   onOpen={() => select(connection.id)} mediaVariant="icon"
-                  media={<StatusIcon tone={statusTone[connection.status]} className="size-4" />} title={connection.name}
+                  media={<StatusIcon tone={statusTone[connection.status]} className={styles.statusIconMd} />} title={connection.name}
                   description={[connection.identity, connection.providerLabel && i18n.text(connection.providerLabel)].filter(Boolean).join(" · ") || undefined}
                   tooltip={connection.status !== "connected" ? connection.error ?? undefined : undefined}
                   details={connection.status !== "connected" ? <ConnectionStatus connection={connection} showTooltip={false} /> : undefined}
@@ -190,17 +192,17 @@ function ConnectionConversations({ connection, back, notify, error }: {
       </StatefulIconButton>
       {notify({ connectionId: connection.id }, connection.name, i18n.formatMessage(messages.subscribeConnection, { name: connection.name }))}
     </>} />
-    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-      {loading && dialogs === null && !loadError && <div className="flex justify-center py-6"><Spinner aria-hidden="true" /></div>}
-      {dialogs?.length === 0 && <p className="type-caption px-1 py-4 text-center text-balance">{i18n.text(messages.empty)}</p>}
-      {dialogs && dialogs.length > 0 && <ItemGroup className="min-h-0 flex-1"><VirtualList data={dialogs} keepMounted={focusedIndex >= 0 ? [focusedIndex] : []}>{dialog => {
+    <div className={styles.listSection}>
+      {loading && dialogs === null && !loadError && <div className={styles.loadingState}><Spinner aria-hidden="true" /></div>}
+      {dialogs?.length === 0 && <p className={cn("type-caption", styles.emptyDialogs)}>{i18n.text(messages.empty)}</p>}
+      {dialogs && dialogs.length > 0 && <ItemGroup className={shared.fillY}><VirtualList data={dialogs} keepMounted={focusedIndex >= 0 ? [focusedIndex] : []}>{dialog => {
         const target = addressTarget(connection.id, dialog), Icon = dialog.threadId ? Hash : kindIcon[dialog.kind] ?? MessageSquare;
         const key = subscriptionKey(target);
         return <Item key={key} size="sm" onFocusCapture={() => setFocusedKey(key)}>
           <ItemMedia variant="icon"><Icon /></ItemMedia>
-          <ItemContent className="min-w-0">
-            <TooltipHint content={dialog.title}><ItemTitle className="max-w-full truncate">{dialog.title}</ItemTitle></TooltipHint>
-            {dialog.activity && <ItemDescription className="truncate">{relativeTime(i18n, dialog.activity)}</ItemDescription>}
+          <ItemContent className={shared.minW0}>
+            <TooltipHint content={dialog.title}><ItemTitle className={styles.dialogTitle}>{dialog.title}</ItemTitle></TooltipHint>
+            {dialog.activity && <ItemDescription className={shared.truncate}>{relativeTime(i18n, dialog.activity)}</ItemDescription>}
           </ItemContent>
           <ItemActions>{notify(target, dialog.title, i18n.formatMessage(messages.subscribeConversation, { name: dialog.title }))}</ItemActions>
         </Item>;
@@ -255,32 +257,32 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
     }, message => toast.error(message));
   };
   const reply = (message: MessagingMessage) => { setReplyTo(message); composer.current?.focus(); };
-  return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
-    <div className="relative min-h-0 flex-1">
+  return <div className={cn("nodrag nopan", shared.fillColumn)}>
+    <div className={styles.timelineHost}>
       {items ? <MessageScrollerProvider autoScroll defaultScrollPosition="end" scrollEdgeThreshold={liveEdgeThreshold}>
         <ChatTimeline items={items} truncated={truncated} externalJump={externalJump} follow={follow} usable={usable} nameOf={nameOf} onReply={reply} />
       </MessageScrollerProvider>
-        : usable && !loadError && <div className="flex h-full items-center justify-center"><Spinner aria-hidden="true" /></div>}
+        : usable && !loadError && <div className={shared.centeredFill}><Spinner aria-hidden="true" /></div>}
     </div>
     <ErrorLine error={loadError} />
-    <form className="flex flex-col border-t p-2" onSubmit={event => { event.preventDefault(); send(); }}>
+    <form className={styles.composerForm} onSubmit={event => { event.preventDefault(); send(); }}>
       <AnimatePresence initial={false}>
-        {replyTo && <motion.div key="reply" className="overflow-hidden"
+        {replyTo && <motion.div key="reply" className={styles.replyBannerMotion}
           initial={reducedMotion ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
           exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0 }} transition={entrance}>
-          <div className="flex min-w-0 items-center gap-2 pb-2">
-            <CornerUpLeft className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <div className="flex min-w-0 flex-1 flex-col rounded-md border-l-2 border-primary/60 bg-muted px-2 py-1 text-xs leading-snug">
-              <span className="truncate font-medium">{i18n.formatMessage(messages.replyingTo, { name: nameOf(replyTo) })}</span>
-              <span className="truncate text-muted-foreground">{messagingText(replyTo)}</span>
+          <div className={styles.replyBanner}>
+            <CornerUpLeft size={14} className={styles.replyIcon} aria-hidden="true" />
+            <div className={styles.replyPreview}>
+              <span className={styles.replyAuthor}>{i18n.formatMessage(messages.replyingTo, { name: nameOf(replyTo) })}</span>
+              <span className={styles.replyExcerpt}>{messagingText(replyTo)}</span>
             </div>
             <IconButton size="icon-xs" label={i18n.text(messages.cancelReply)} onClick={() => setReplyTo(null)}><X /></IconButton>
           </div>
         </motion.div>}
       </AnimatePresence>
-      <div className="flex items-end gap-1.5">
+      <div className={styles.composerRow}>
         <Textarea ref={composer} rows={1} value={text} disabled={!usable} readOnly={sending} aria-label={i18n.text(messages.text)}
-          placeholder={i18n.text(messages.composerHint)} className="max-h-32 min-h-9 flex-1 resize-none"
+          placeholder={i18n.text(messages.composerHint)} className={styles.composerInput}
           onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -378,32 +380,32 @@ function ChatTimeline({ items, truncated, externalJump, follow, usable, nameOf, 
       toast.info(i18n.text(messages.jumpNotFound));
     }
   }, [externalJump, byId, follow, truncated, entries.length, reducedMotion, i18n]);
-  return <MessageScroller className="absolute inset-0"
+  return <MessageScroller className={styles.scroller}
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
     <VirtualMessageList ref={virtual} viewportRef={viewport} data={entries}
-      viewportProps={{ "aria-label": i18n.text(messages.chat), className: "select-text overflow-x-hidden", onScroll: captureReadingPosition }}
-      contentClassName={cn("px-3 pb-3", !entries.length && "pt-1")}
+      viewportProps={{ "aria-label": i18n.text(messages.chat), className: styles.timelineViewport, onScroll: captureReadingPosition }}
+      contentClassName={cn(styles.timelineContent, !entries.length && styles.timelineContentEmpty)}
       keepMounted={[jumpIndex, focusedIndex].filter(index => index >= 0)}
-      empty={<MessageScrollerItem className="flex flex-1 items-center justify-center">
+      empty={<MessageScrollerItem className={styles.emptyState}>
         <p className="type-caption">{i18n.text(messages.noMessages)}</p>
       </MessageScrollerItem>}>
       {(entry, index) => {
         const key = chatEntryKey(entry);
-        if (entry.kind === "day") return <MessageScrollerItem key={key} className={index === 0 ? "pt-4" : "pt-3"}>
-          <Marker variant="separator" className="text-xs tabular-nums"><MarkerContent>{i18n.formatDate(Date.parse(entry.sentAt), { dateStyle: "medium" })}</MarkerContent></Marker>
+        if (entry.kind === "day") return <MessageScrollerItem key={key} className={index === 0 ? styles.itemFirstDay : styles.itemDay}>
+          <Marker variant="separator" className={styles.dayMarker}><MarkerContent>{i18n.formatDate(Date.parse(entry.sentAt), { dateStyle: "medium" })}</MarkerContent></Marker>
         </MessageScrollerItem>;
         const { message } = entry;
-        if (entry.kind === "system") return <MessageScrollerItem key={key} messageId={message.id} className="pt-2">
-          <Marker className="justify-center text-xs"><MarkerContent className="text-center">{messagingText(message)}</MarkerContent></Marker>
+        if (entry.kind === "system") return <MessageScrollerItem key={key} messageId={message.id} className={styles.itemSystem}>
+          <Marker className={styles.systemMarker}><MarkerContent className={styles.systemMarkerContent}>{messagingText(message)}</MarkerContent></Marker>
         </MessageScrollerItem>;
-        return <MessageScrollerItem key={key} messageId={message.id} className={entry.first ? "pt-3" : "pt-1"}
+        return <MessageScrollerItem key={key} messageId={message.id} className={entry.first ? styles.itemGroupStart : styles.itemContinuation}
           onFocusCapture={() => setFocusedId(message.id)}>
           <ChatRow message={message} first={entry.first} fresh={!known.has(message.id)} usable={usable} nameOf={nameOf}
             quoted={message.replyTo ? byId.get(message.replyTo) : undefined} onReply={onReply} onJump={jump} />
         </MessageScrollerItem>;
       }}
     </VirtualMessageList>
-    <MessageScrollerButton className="bottom-3" />
+    <MessageScrollerButton className={styles.scrollerButton} />
   </MessageScroller>;
 }
 
@@ -421,20 +423,19 @@ function ChatRow({ message, first, fresh, usable, quoted, nameOf, onReply, onJum
   return <motion.div initial={fresh && !reducedMotion ? { opacity: 0, y: 8, scale: 0.98 } : false} animate={{ opacity: 1, y: 0, scale: 1 }}
     transition={entrance} style={{ transformOrigin: self ? "bottom right" : "bottom left" }}>
     <Message align={align}>
-      <MessageContent className="gap-1">
-        {first && <MessageHeader className="px-1"><span className="truncate">{nameOf(message)}</span></MessageHeader>}
-        <div data-slot="chat-body" className="group/row relative flex w-fit max-w-[80%] min-w-0 flex-col gap-1">
-          <MessageAttachments parts={chatFiles(message)} content={object.content} align={align} className="rounded-xl" />
-          {(texts.length > 0 || message.replyTo || message.quote) && <Bubble variant={self ? "default" : "muted"} align={align} className="max-w-full">
-            <BubbleContent className="flex flex-col gap-1.5 px-2.5 py-1.5 wrap-anywhere">
+      <MessageContent className={styles.messageContent}>
+        {first && <MessageHeader className={styles.messageHeader}><span className={shared.truncate}>{nameOf(message)}</span></MessageHeader>}
+        <div data-slot="chat-body" className={styles.rowBody}>
+          <MessageAttachments parts={chatFiles(message)} content={object.content} align={align} className={styles.attachments} />
+          {(texts.length > 0 || message.replyTo || message.quote) && <Bubble variant={self ? "default" : "muted"} align={align} className={styles.bubble}>
+            <BubbleContent className={styles.bubbleContent}>
               {(message.replyTo || message.quote) && <Quote id={message.replyTo} quote={message.quote} quoted={quoted} self={self} nameOf={nameOf} onJump={onJump} />}
-              {texts.map((text, index) => <p key={index} className="whitespace-pre-wrap">{text}</p>)}
+              {texts.map((text, index) => <p key={index} className={styles.messageText}>{text}</p>)}
             </BubbleContent>
           </Bubble>}
-          <div className={cn("absolute bottom-0 flex items-center gap-0.5 whitespace-nowrap opacity-0 transition-opacity duration-150",
-            "group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100", self ? "right-full mr-1 flex-row-reverse" : "left-full ml-1")}>
+          <div className={cn(styles.rowRail, self ? styles.rowRailSelf : styles.rowRailOther)}>
             <TooltipHint content={i18n.formatDate(sentAt, { dateStyle: "full", timeStyle: "medium" })}><time dateTime={message.sentAt}
-              className="type-caption px-0.5 tabular-nums">{i18n.formatDate(sentAt, { hour: "2-digit", minute: "2-digit" })}</time></TooltipHint>
+              className={cn("type-caption", styles.timestamp, shared.tabular)}>{i18n.formatDate(sentAt, { hour: "2-digit", minute: "2-digit" })}</time></TooltipHint>
             {usable && <IconButton size="icon-xs" label={i18n.text(messages.reply)} onClick={() => onReply(message)}><CornerUpLeft /></IconButton>}
             <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} onClick={() => {
               const snippet = sliceSnippet(messagingText(message));
@@ -459,16 +460,14 @@ function Quote({ id, quote, quoted, self, nameOf, onJump }: {
 }) {
   const i18n = useI18n(), object = useRendererObject(), snapshot = quote ?? quoted;
   const name = quoted ? nameOf(quoted) : id ?? i18n.text(messages.reply), label = i18n.formatMessage(messages.inReplyTo, { name });
-  const className = cn("flex min-w-0 flex-col rounded-md border-l-2 px-2 py-1 text-left text-xs leading-snug wrap-anywhere",
-    self ? "border-primary-foreground/60 bg-primary-foreground/15" : "border-primary/60 bg-foreground/5");
+  const className = cn(styles.quote, self && styles.quoteSelf);
   const body = <>
-    <span className="line-clamp-1 font-medium">{name}</span>
-    {snapshot && <span className="line-clamp-2 opacity-80">{messagingText(snapshot)}</span>}
+    <span className={styles.quoteAuthor}>{name}</span>
+    {snapshot && <span className={styles.quotePreview}>{messagingText(snapshot)}</span>}
   </>;
-  return <div className="flex min-w-0 flex-col gap-1">
+  return <div className={shared.stackXs}>
     {quoted
-      ? <TooltipHint content={label}><button type="button" aria-label={label} onClick={() => onJump(quoted.id)} className={cn(className,
-        "transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", self ? "hover:bg-primary-foreground/25" : "hover:bg-foreground/10")}>{body}</button></TooltipHint>
+      ? <TooltipHint content={label}><button type="button" aria-label={label} onClick={() => onJump(quoted.id)} className={cn(className, styles.quoteButton)}>{body}</button></TooltipHint>
       : <TooltipHint content={label}><div className={className}>{body}</div></TooltipHint>}
     {quote && <MessageAttachments parts={chatFiles(quote)} content={object.content} />}
   </div>;
@@ -525,15 +524,15 @@ function ChatInput({ initialInput, busy, resolve, cancel }: CreationInputProps<z
       <TextField label={i18n.text(messages.conversation)} value={conversationId} onChange={setConversationId} required />
       <TextField label={i18n.text(messages.thread)} value={threadId} onChange={setThreadId} />
     </>}
-    {error && <p role="alert" className="type-caption text-destructive">{error}</p>}
+    {error && <p role="alert" className={cn("type-caption", shared.destructive)}>{error}</p>}
   </CreationForm>;
 }
 
 export default {
   resources: [
-    { kind: Conversations.kind, label: messages.conversations, icon: <List className="size-4" />, card: conversationsCard },
+    { kind: Conversations.kind, label: messages.conversations, icon: <List size={16} />, card: conversationsCard },
     {
-      kind: Chat.kind, label: messages.chat, icon: <MessageSquare className="size-4" />, card: chatCard,
+      kind: Chat.kind, label: messages.chat, icon: <MessageSquare size={16} />, card: chatCard,
       open: createJumpOpener(parseChatMessageLocation),
     },
   ],
@@ -542,18 +541,18 @@ export default {
     cardRenderer(ChatView, { ...chatCard, Body: ChatCard, Header: ChatHeader }),
   ],
   creations: [
-    creationEntry(CreateConversations, { id: CreateConversations.id, label: messages.conversations, icon: <List className="size-4" />,
+    creationEntry(CreateConversations, { id: CreateConversations.id, label: messages.conversations, icon: <List size={16} />,
       group: "resources", triggers: { menu: { initialInput: {} } } }),
-    creationEntry(CreateChat, { id: CreateChat.id, label: messages.chat, icon: <MessageSquare className="size-4" />,
+    creationEntry(CreateChat, { id: CreateChat.id, label: messages.chat, icon: <MessageSquare size={16} />,
       group: "resources", triggers: { menu: {} }, InputView: ChatInput }),
   ],
   records: [recordRenderer(ChatMessageSent, {
-    icon: <Send className="size-4" />,
+    icon: <Send size={16} />,
     title: () => messages.sentRecord,
     detail: data => messagingText(data),
     copyText: data => data.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n").trim() || undefined,
   }), recordRenderer(SubscriptionChanged, {
-    icon: data => data.enabled ? <Bell className="size-4" /> : <BellOff className="size-4" />,
+    icon: data => data.enabled ? <Bell size={16} /> : <BellOff size={16} />,
     title: data => data.enabled ? messages.notificationOn : messages.notificationOff,
     detail: data => data.title ?? data.target.conversationId ?? data.target.connectionId,
   })],

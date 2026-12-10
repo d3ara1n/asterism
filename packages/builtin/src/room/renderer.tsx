@@ -27,6 +27,8 @@ import {
 import { readRoomWindow } from "./read-window";
 import { roomMessageText } from "./timeline";
 import { roomToolRenderers } from "./tool-views";
+import shared from "../shared/shared.module.css";
+import styles from "./room.module.css";
 
 const liveEdgeThreshold = 24;
 const roomWindowKey = "asterism.builtin/room.timeline-window";
@@ -266,13 +268,13 @@ function RoomCard({ data }: { data: RoomCardData }) {
   };
 
   return <SkillReferences>
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b px-3 py-1.5">
+    <div className={shared.fillColumn}>
+      <div className={styles.topicBar}>
         {editingTopic ? (
-          <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={event => { event.preventDefault(); void saveTopic(); }}>
+          <form className={styles.topicForm} onSubmit={event => { event.preventDefault(); void saveTopic(); }}>
             <Input value={topicDraft} onChange={event => setTopicDraft(event.target.value)}
               placeholder={i18n.text(messages.topicPlaceholder)} autoFocus disabled={savingTopic}
-              className="h-7 flex-1 text-xs"
+              className={styles.topicInput}
               onKeyDown={event => { if (event.key === "Escape") { setEditingTopic(false); setTopicDraft(data.topic ?? ""); } }} />
             <StatefulIconButton type="submit" size="icon-xs" label={i18n.text(messages.saveTopic)} busy={savingTopic}>
               <Check />
@@ -283,8 +285,8 @@ function RoomCard({ data }: { data: RoomCardData }) {
             </IconButton>
           </form>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <p className={cn("type-caption min-w-0 flex-1 truncate", data.topic ? "text-foreground" : "text-muted-foreground")}>
+          <div className={styles.topicDisplay}>
+            <p className={cn("type-caption", shared.truncateGrow, data.topic && shared.foreground)}>
               {data.topic ?? i18n.text(messages.topicEmpty)}
             </p>
             <IconButton size="icon-xs" label={i18n.text(messages.editTopic)} onClick={() => setEditingTopic(true)}>
@@ -294,18 +296,18 @@ function RoomCard({ data }: { data: RoomCardData }) {
         )}
         <Popover>
           <PopoverTrigger asChild>
-            <button type="button" className="type-caption inline-flex shrink-0 items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <Users className="size-3" aria-hidden />
-              <span className="tabular-nums">{data.members.length}</span>
+            <button type="button" className={cn("type-caption", styles.membersTrigger)}>
+              <Users size={12} aria-hidden />
+              <span className={shared.tabular}>{data.members.length}</span>
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-60 space-y-2 p-2.5">
+          <PopoverContent align="end" className={styles.membersPopover}>
             <p className="type-label">{i18n.text(messages.members)}</p>
             {data.members.length ? (
-              <ul className="space-y-1">
+              <ul className={shared.stackXs}>
                 {data.members.map(member => (
-                  <li key={member.resourceId} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 hover:bg-muted/60">
-                    <div className="min-w-0 flex-1">
+                  <li key={member.resourceId} className={styles.memberRow}>
+                    <div className={shared.grow}>
                       <ReferenceChip href={agentUrl(member.title)} sessionId={object.ref.sessionId} appearance="link" openable>
                         {member.title}
                       </ReferenceChip>
@@ -317,15 +319,15 @@ function RoomCard({ data }: { data: RoomCardData }) {
                 ))}
               </ul>
             ) : (
-              <p className="type-caption text-muted-foreground">{i18n.text(messages.noMembers)}</p>
+              <p className="type-caption">{i18n.text(messages.noMembers)}</p>
             )}
           </PopoverContent>
         </Popover>
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div className={styles.timelineHost}>
         {loading ? (
-          <div className="flex h-full items-center justify-center"><Spinner /></div>
+          <div className={shared.centeredFill}><Spinner /></div>
         ) : (
           <MessageScrollerProvider autoScroll={!later} defaultScrollPosition="end">
             <RoomTimeline items={items} earlier={earlier} later={later} fetching={fetching}
@@ -337,24 +339,24 @@ function RoomCard({ data }: { data: RoomCardData }) {
         )}
       </div>
 
-      {error && <p role="alert" className="type-caption px-3 pt-1 text-destructive">{error}</p>}
+      {error && <p role="alert" className={cn("type-caption", styles.errorBanner)}>{error}</p>}
 
-      <form className="flex flex-col gap-1.5 border-t px-3 py-2" onSubmit={event => { event.preventDefault(); void send(); }}>
+      <form className={styles.composerForm} onSubmit={event => { event.preventDefault(); void send(); }}>
         <AnimatePresence initial={false}>
           {replyTo && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden">
-              <div className="flex items-center gap-1.5">
-                <div className="flex min-w-0 flex-1 flex-col rounded-md border-l-2 border-primary/60 bg-muted px-2 py-1 text-xs leading-snug">
-                  <span className="truncate font-medium">{i18n.formatMessage(messages.replyingTo, { name: nameOf(replyTo.sender) })}</span>
-                  <span className="truncate text-muted-foreground">{roomMessageText(replyTo.parts)}</span>
+              className={styles.replyBannerMotion}>
+              <div className={shared.rowSm}>
+                <div className={styles.replyPreview}>
+                  <span className={styles.replyAuthor}>{i18n.formatMessage(messages.replyingTo, { name: nameOf(replyTo.sender) })}</span>
+                  <span className={styles.replyExcerpt}>{roomMessageText(replyTo.parts)}</span>
                 </div>
                 <IconButton size="icon-xs" label={i18n.text(messages.cancelReply)} onClick={() => setReplyTo(null)}><X /></IconButton>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="flex items-end gap-1.5">
+        <div className={styles.composerRow}>
           {data.members.length > 0 && (
             <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
               <PopoverTrigger asChild>
@@ -362,15 +364,15 @@ function RoomCard({ data }: { data: RoomCardData }) {
                   <AtSign />
                 </IconButton>
               </PopoverTrigger>
-              <PopoverContent side="top" align="start" className="w-56 p-1.5">
-                <ul className="space-y-0.5">
+              <PopoverContent side="top" align="start" className={styles.mentionPopover}>
+                <ul className={styles.mentionList}>
                   {data.members.map(member => (
                     <li key={member.resourceId}>
                       <button type="button" onClick={() => insertMention(member)}
-                        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground">
-                        <AtSign className="size-3.5 shrink-0 text-folder-amber" aria-hidden />
-                        <span className="min-w-0 flex-1 truncate font-medium" translate="no">{member.title}</span>
-                        <span className="truncate text-[11px] text-muted-foreground" translate="no">{member.type}</span>
+                        className={styles.mentionOption}>
+                        <AtSign size={14} className={styles.mentionIcon} aria-hidden />
+                        <span className={styles.mentionTitle} translate="no">{member.title}</span>
+                        <span className={styles.mentionType} translate="no">{member.type}</span>
                       </button>
                     </li>
                   ))}
@@ -379,7 +381,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
             </Popover>
           )}
           <Textarea ref={composer} rows={1} value={text} readOnly={sending} aria-label={i18n.text(messages.composerLabel)}
-            placeholder={i18n.text(messages.composerHint)} className="max-h-32 min-h-9 flex-1 resize-none"
+            placeholder={i18n.text(messages.composerHint)} className={styles.composerInput}
             onChange={event => {
               const next = event.target.value;
               setText(next);
@@ -557,23 +559,23 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFresh, locating
     }
   }, [externalJump, handledExternalToken, byId, follow, i18n]);
 
-  return <MessageScroller className="absolute inset-0"
+  return <MessageScroller className={styles.scroller}
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
     <VirtualMessageList ref={virtual} viewportRef={viewport} data={rows} shift={current.shift}
       onScrollEnd={handleScrollEnd}
-      viewportProps={{ "aria-label": i18n.text(messages.room), className: "select-text overflow-x-hidden", onScroll: captureReadingPosition }}
-      contentClassName={cn("px-3 pb-3", !rows.length && "pt-1")}
+      viewportProps={{ "aria-label": i18n.text(messages.room), className: styles.timelineViewport, onScroll: captureReadingPosition }}
+      contentClassName={cn(styles.timelineContent, !rows.length && styles.timelineContentEmpty)}
       keepMounted={[jumpIndex, focusedIndex].filter(index => index >= 0)}
-      empty={<MessageScrollerItem className="flex flex-1 items-center justify-center">
-        <p className="type-caption text-muted-foreground">{i18n.text(messages.noMessages)}</p>
+      empty={<MessageScrollerItem className={styles.emptyState}>
+        <p className="type-caption">{i18n.text(messages.noMessages)}</p>
       </MessageScrollerItem>}>
       {(row, index) => (
         <MessageScrollerItem key={row.key} messageId={row.entry.id}
-          className={row.showDay ? (index === 0 ? "pt-4" : "pt-3") : (row.first ? "pt-3" : "pt-1")}
+          className={row.showDay ? (index === 0 ? styles.itemFirstDay : styles.itemDay) : (row.first ? styles.itemGroupStart : styles.itemContinuation)}
           onFocusCapture={() => setFocusedId(row.entry.id)}>
           {row.showDay && (
-            <div className="pb-3">
-              <Marker variant="separator" className="text-xs tabular-nums">
+            <div className={styles.dayDivider}>
+              <Marker variant="separator" className={styles.dayMarker}>
                 <MarkerContent>{i18n.formatDate(Date.parse(row.entry.sentAt), { dateStyle: "medium" })}</MarkerContent>
               </Marker>
             </div>
@@ -587,10 +589,10 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFresh, locating
     {later
       ? <Button type="button" variant="secondary" size="icon-sm" onClick={onJumpToLatest}
         aria-label={i18n.text(commonMessages.scrollToEnd)}
-        className="absolute bottom-3 inset-s-1/2 -translate-x-1/2 border border-border bg-background text-foreground hover:bg-muted">
+        className={styles.jumpToLatest}>
         <ArrowDown />
       </Button>
-      : <MessageScrollerButton className="bottom-3" />}
+      : <MessageScrollerButton className={styles.scrollerButton} />}
   </MessageScroller>;
 }
 
@@ -612,46 +614,42 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
     animate={{ opacity: 1, y: 0, scale: 1 }} transition={entrance}
     style={{ transformOrigin: self ? "bottom right" : "bottom left" }}>
     <Message align={align}>
-      <MessageContent className="gap-1">
+      <MessageContent className={styles.messageContent}>
         {first && (
-          <MessageHeader className="px-1">
+          <MessageHeader className={styles.messageHeader}>
             {entry.sender.kind === "user"
-              ? <span className="truncate">{i18n.text(messages.you)}</span>
+              ? <span className={shared.truncate}>{i18n.text(messages.you)}</span>
               : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>
                 {entry.sender.title}
               </ReferenceChip>}
           </MessageHeader>
         )}
-        <div className="group/row relative flex w-fit max-w-[85%] min-w-0 flex-col gap-1">
-          <Bubble variant={self ? "default" : "muted"} align={align} className="max-w-full">
-            <BubbleContent className="flex flex-col gap-1.5 px-2.5 py-1.5 wrap-anywhere">
+        <div className={styles.rowBody}>
+          <Bubble variant={self ? "default" : "muted"} align={align} className={styles.bubble}>
+            <BubbleContent className={styles.bubbleContent}>
               {entry.replyTo && (
                 <RoomQuote id={entry.replyTo} quoted={quoted} self={self} nameOf={nameOf} onJump={onJump} />
               )}
               {text && (
                 self
-                  ? <div className="prose-sm text-primary-foreground [&_[data-reference-link]]:text-primary-foreground"><Markdown>{text}</Markdown></div>
-                  : <div className="prose-sm"><Markdown>{text}</Markdown></div>
+                  ? <div className={styles.selfMarkdown}><Markdown>{text}</Markdown></div>
+                  : <Markdown>{text}</Markdown>
               )}
               {files.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
+                <div className={styles.fileBadges}>
                   {files.map((file, index) => (
-                    <Badge key={index} variant={self ? "secondary" : "outline"} className="max-w-full gap-1 font-normal">
-                      <Paperclip className="size-3 shrink-0" aria-hidden />
-                      <span className="truncate">{file.name}</span>
+                    <Badge key={index} variant={self ? "secondary" : "outline"} className={styles.fileBadge}>
+                      <Paperclip size={12} className={shared.shrink} aria-hidden />
+                      <span className={shared.truncate}>{file.name}</span>
                     </Badge>
                   ))}
                 </div>
               )}
             </BubbleContent>
           </Bubble>
-          <div className={cn(
-            "absolute bottom-0 flex items-center gap-0.5 whitespace-nowrap opacity-0 transition-opacity duration-150",
-            "group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100",
-            self ? "right-full mr-1 flex-row-reverse" : "left-full ml-1",
-          )}>
+          <div className={cn(styles.rowRail, self ? styles.rowRailSelf : styles.rowRailOther)}>
             <TooltipHint content={i18n.formatDate(sentAt, { dateStyle: "full", timeStyle: "medium" })}>
-              <time dateTime={entry.sentAt} className="type-caption px-0.5 tabular-nums">
+              <time dateTime={entry.sentAt} className={cn("type-caption", styles.timestamp, shared.tabular)}>
                 {i18n.formatDate(sentAt, { hour: "2-digit", minute: "2-digit" })}
               </time>
             </TooltipHint>
@@ -683,15 +681,12 @@ function RoomQuote({ id, quoted, self, nameOf, onJump }: {
   const name = quoted ? nameOf(quoted.sender) : id;
   const label = i18n.formatMessage(messages.inReplyTo, { name });
   const preview = quoted ? roomMessageText(quoted.parts) : undefined;
-  const className = cn("flex min-w-0 flex-col rounded-md border-l-2 px-2 py-1 text-left text-xs leading-snug wrap-anywhere",
-    self ? "border-primary-foreground/60 bg-primary-foreground/15" : "border-primary/60 bg-foreground/5");
   const body = <>
-    <span className="line-clamp-1 font-medium">{name}</span>
-    {preview && <span className="line-clamp-2 opacity-80">{preview}</span>}
+    <span className={styles.quoteAuthor}>{name}</span>
+    {preview && <span className={styles.quotePreview}>{preview}</span>}
   </>;
   return <TooltipHint content={label}><button type="button" aria-label={label} onClick={() => onJump(quoted?.id ?? id)}
-    className={cn(className, "transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      self ? "hover:bg-primary-foreground/25" : "hover:bg-foreground/10")}>{body}</button></TooltipHint>;
+    className={cn(styles.quote, self && styles.quoteSelf)}>{body}</button></TooltipHint>;
 }
 
 function RoomInput({ initialInput, busy, resolve, cancel }: CreationInputProps<z.input<typeof roomCreateSchema>>) {
@@ -712,24 +707,24 @@ export default {
   resources: [{
     kind: Room.kind,
     label: messages.room,
-    icon: <MessagesSquare className="size-4" />,
+    icon: <MessagesSquare size={16} />,
     card: appearance,
     open: createJumpOpener(parseRoomMessageLocation),
   }],
   cards: [cardRenderer(RoomView, { ...appearance, Body: RoomCard, Header: RoomHeader })],
   creations: [creationEntry(CreateRoom, {
-    id: CreateRoom.id, label: messages.room, icon: <MessagesSquare className="size-4" />,
+    id: CreateRoom.id, label: messages.room, icon: <MessagesSquare size={16} />,
     group: "resources", triggers: { menu: {} }, InputView: RoomInput,
   })],
   records: [
     recordRenderer(RoomMessage, {
-      icon: <MessagesSquare className="size-4" />,
+      icon: <MessagesSquare size={16} />,
       title: () => messages.messageRecord,
       detail: data => inputSummary(data.parts),
       copyText: data => roomMessageText(data.parts) || undefined,
     }),
     recordRenderer(RoomTopicChanged, {
-      icon: <PenLine className="size-4" />,
+      icon: <PenLine size={16} />,
       title: data => data.topic ? messages.topicSetRecord : messages.topicClearedRecord,
       detail: data => data.topic ?? undefined,
       copyText: data => data.topic ?? undefined,

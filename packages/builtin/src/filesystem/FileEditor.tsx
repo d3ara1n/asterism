@@ -15,7 +15,9 @@ import { subscribeDirectoryWatch } from "./directory-watch-hub";
 import { ReadDirectoryFile, ReadDirectoryGitBase, SaveDirectoryText } from "./editor-contract";
 import { formatDirectoryReference } from "./line-fragment";
 import { openDirectoryDiff } from "./open-diff";
+import styles from "./filesystem.module.css";
 
+import shared from "../shared/shared.module.css";
 function parentDirectoryOf(path: string): string {
   const normalized = path.replaceAll("\\", "/").replace(/^\/+|\/+$/gu, "");
   const slash = normalized.lastIndexOf("/");
@@ -156,10 +158,10 @@ export default function FileEditor({ resource, path, text, source, actions, navi
   ) : null;
 
   const banner = externalNotice ? (
-    <Alert variant={externalNotice === "deleted" ? "destructive" : "default"} className="rounded-none border-x-0 border-t-0 py-2">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <Alert variant={externalNotice === "deleted" ? "destructive" : "default"} className={styles.externalBanner}>
+      <AlertDescription className={styles.externalBannerBody}>
         <span>{i18n.text(externalNotice === "deleted" ? messages.externalDeleted : messages.externalChanged)}</span>
-        <div className="flex items-center gap-1.5">
+        <div className={shared.rowSm}>
           {externalNotice === "changed" && pendingDiskTextRef.current !== null && (
             <Button type="button" size="xs" variant="outline" onClick={() => {
               if (pendingDiskTextRef.current !== null) applyDiskText(pendingDiskTextRef.current);

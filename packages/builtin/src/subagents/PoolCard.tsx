@@ -13,6 +13,8 @@ import { PoolChannel, CancelSubagent, SteerSubagent, subagentTaskLocation, type 
 import { formatSubagentTaskMarkdown } from "./format";
 import { ActivityList, InstructionList } from "./ActivityTail";
 import { TaskStatus, Usage, stateOf, stateTones } from "./task-parts";
+import shared from "../shared/shared.module.css";
+import styles from "./subagents.module.css";
 
 const shortcut = "⌘ / Ctrl + Enter";
 
@@ -31,15 +33,15 @@ function Outcome({ status }: { status: FinishedStatus }) {
   if (status.outcome === "succeeded") return null;
   const tone = stateTones[status.outcome];
   return <Alert role="status" variant={status.outcome === "failed" ? "destructive" : "default"}
-    className={cn("px-3 py-2", status.outcome === "partial" && "[&>svg]:text-warning")}>
+    className={cn(styles.compactAlert, status.outcome === "partial" && styles.partialAlert)}>
     <StatusIcon tone={tone} icon={status.outcome === "cancelled" ? CircleSlash : undefined} />
     <AlertTitle>{i18n.formatMessage(messages.state, { state: status.outcome })}</AlertTitle>
-    {status.message && <AlertDescription className="break-words">{status.message}</AlertDescription>}
+    {status.message && <AlertDescription className={styles.wrapWords}>{status.message}</AlertDescription>}
   </Alert>;
 }
 
 function Section({ title, children, ref }: { title: string; children: ReactNode; ref?: Ref<HTMLElement> }) {
-  return <section ref={ref} className="flex min-w-0 flex-col gap-2"><h3 className="type-label">{title}</h3>{children}</section>;
+  return <section ref={ref} className={shared.toolStack}><h3 className="type-label">{title}</h3>{children}</section>;
 }
 
 function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready = true, allowOpenInIsland = false, container }: {
@@ -93,9 +95,9 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
     <IconButton label={i18n.text(messages.cancel)} disabled={blocked} asChild>
       <PopoverTrigger><Square /></PopoverTrigger>
     </IconButton>
-    <PopoverContent align="end" className="flex w-64 flex-col gap-3 p-3 text-sm">
+    <PopoverContent align="end" className={styles.cancelPopover}>
       <PopoverDescription>{i18n.text(messages.cancelConfirm)}</PopoverDescription>
-      <div className="flex justify-end gap-2">
+      <div className={styles.cancelPopoverActions}>
         <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>{i18n.text(messages.keepRunning)}</Button>
         <Button size="sm" variant="destructive" disabled={blocked}
           onClick={() => { setConfirming(false); void act("cancel"); }}>{i18n.text(messages.cancel)}</Button>
@@ -112,24 +114,24 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
     onOpenInIsland={allowOpenInIsland ? () => { void navigation.open(resource, subagentTaskLocation(id)); } : undefined}
   /> : null;
   const cancelAction = (headerMenu || cancelButton)
-    ? <div className="flex items-center gap-0.5">{headerMenu}{cancelButton}</div>
+    ? <div className={styles.headerActions}>{headerMenu}{cancelButton}</div>
     : null;
 
   const body = <>
-    <ScrollArea viewportRef={scroll} className="relative min-h-0 min-w-0 flex-1"
+    <ScrollArea viewportRef={scroll} className={styles.detailScroll}
       viewportProps={{ onScroll: event => {
         const element = event.currentTarget;
         pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
       } }}>
-      <div className="flex min-w-0 flex-col gap-4 p-3">
-        {disconnected && onReconnect && <Alert variant="destructive" className="px-3 py-2">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+      <div className={styles.detailBody}>
+        {disconnected && onReconnect && <Alert variant="destructive" className={styles.compactAlert}>
+          <AlertDescription className={styles.disconnectedDescription}>
             {i18n.text(messages.disconnected)}
             <Button size="xs" variant="outline" onClick={onReconnect}>{i18n.text(messages.reconnect)}</Button>
           </AlertDescription>
         </Alert>}
-        {frame?.error && <Alert className="px-3 py-2"><AlertDescription>{i18n.text(messages.unavailable)}</AlertDescription></Alert>}
-        {!frame && !disconnected && <div className="flex justify-center py-6"><Spinner className="text-muted-foreground" /></div>}
+        {frame?.error && <Alert className={styles.compactAlert}><AlertDescription>{i18n.text(messages.unavailable)}</AlertDescription></Alert>}
+        {!frame && !disconnected && <div className={styles.loadingState}><Spinner className={shared.muted} /></div>}
         {task && <>
           <Section title={i18n.text(messages.task)}>
             <Markdown>{task.input.task}</Markdown>
@@ -151,23 +153,23 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
             <InstructionList activity={task.output.activity} undelivered={task.output.undelivered} />
           </Section>}
         </>}
-        {error && <p role="alert" className="type-caption text-destructive break-words">{error}</p>}
+        {error && <p role="alert" className={cn("type-caption", styles.errorText)}>{error}</p>}
       </div>
     </ScrollArea>
 
-    {working && <form className="border-t p-2" onSubmit={event => { event.preventDefault(); steer(); }}>
+    {working && <form className={styles.steerForm} onSubmit={event => { event.preventDefault(); steer(); }}>
       <InputGroup data-disabled={blocked ? "true" : undefined}>
         <InputGroupTextarea value={text} rows={1} aria-label={i18n.text(messages.steer)}
           placeholder={i18n.text(messages.instructions)} disabled={disconnected}
-          className="max-h-32 min-h-0 py-2 text-xs md:text-xs"
+          className={styles.steerTextarea}
           onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); steer(); }
           }} />
-        <InputGroupAddon align="inline-end" className="self-end">
+        <InputGroupAddon align="inline-end" className={styles.steerAddon}>
           <TooltipHint content={i18n.formatMessage(messages.send, { shortcut })}><InputGroupButton type="submit" size="icon-xs" disabled={blocked || !text.trim()}
             aria-label={i18n.text(messages.steer)}>
-            {pending === "steer" ? <Spinner className="size-3.5" /> : <Send />}
+            {pending === "steer" ? <Spinner className={styles.spinnerSm} /> : <Send />}
           </InputGroupButton></TooltipHint>
         </InputGroupAddon>
       </InputGroup>
@@ -210,9 +212,9 @@ function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: bool
   return <TaskDetailView id={id} resource={object.ref} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={object.view.ready} allowOpenInIsland
     container={({ task, cancelAction, body }) => {
       const name = task?.input.name;
-      return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+      return <div className={cn("nodrag nopan", shared.fillColumn)}>
         <CardHeader page={{ title: name ?? id, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
-          summary={<>{name !== undefined && <span className="font-mono">{id}</span>}{name !== undefined && task && " · "}{task?.input.role}</>}
+          summary={<>{name !== undefined && <span className={shared.mono}>{id}</span>}{name !== undefined && task && " · "}{task?.input.role}</>}
           status={task ? { tone: stateTones[stateOf(task.status)], label: i18n.formatMessage(messages.state, { state: stateOf(task.status) }) } : undefined}
           actions={cancelAction} />
         {body}
@@ -268,22 +270,21 @@ export function PoolCard({ data }: { data: { tasks: TaskSummary[] } }) {
     direction.current = id === null ? -1 : 1;
     retained.id = id; setSelected(id); setOpened(id !== null);
   };
-  return <div className="nodrag nopan relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  return <div className={cn("nodrag nopan", styles.poolCard)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={selected ? `task:${selected}` : "list"} direction={direction.current}>
         {selected ? <TaskDetail id={selected} back={() => select(null)} focus={opened} /> : <>
           <CardHeader summary={activeSummary(i18n, data.tasks)} />
-          {data.tasks.length ? <ItemGroup className="min-h-0 flex-1"><VirtualList data={data.tasks.toReversed()} viewportClassName="p-1">{task =>
-              <ListRow key={task.id} title={<>
-                {task.name !== undefined && <bdi className="min-w-0 truncate">{task.name}</bdi>}
-                <span className={cn("min-w-0 shrink-0", task.name !== undefined && "type-caption")}>{task.id}</span>
-                <span className="min-w-0 truncate type-caption">{task.role}</span>
+          {data.tasks.length ? <ItemGroup className={shared.fillY}><VirtualList data={data.tasks.toReversed()} viewportClassName={styles.taskListViewport}>{task =>
+              <ListRow key={task.id} size="sm" title={<>
+                {task.name !== undefined && <bdi className={shared.truncate}>{task.name}</bdi>}
+                <span className={cn(styles.taskRowId, task.name !== undefined && "type-caption")}>{task.id}</span>
+                <span className={cn("type-caption", shared.truncate)}>{task.role}</span>
               </>} tooltip={task.name === undefined ? task.task : `${task.name}\n${task.task}`} onOpen={() => select(task.id)}
-                className="[--list-row-gap:--spacing(2)] [--list-row-x:--spacing(3)] [--list-row-y:--spacing(1.5)] [&_[data-slot=item-title]]:text-xs [&_[data-slot=item-description]]:text-xs [&_[data-slot=item-description]]:leading-snug"
-                contentClassName="gap-0.5"
-                description={<span className="block truncate">{task.task}</span>}
+                contentClassName={styles.taskRowContent}
+                description={<span className={styles.taskRowDescription}>{task.task}</span>}
                 trailing={<TaskStatus status={task.status} />} />}</VirtualList></ItemGroup>
-            : <p className="type-caption p-3">{i18n.text(messages.empty)}</p>}
+            : <p className={cn("type-caption", styles.emptyPool)}>{i18n.text(messages.empty)}</p>}
         </>}
       </SlidePage>
     </AnimatePresence>

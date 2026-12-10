@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { ScrollArea, Markdown, ResourceSource, Button, IconButton, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, PopoverDescription, Separator, Spinner, StatefulButton, StatefulIconButton, commonMessages } from "@asterism-app/sdk/ui";
+import { ScrollArea, Markdown, ResourceSource, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, PopoverDescription, Separator, Spinner, StatefulButton, StatefulIconButton, cn, commonMessages } from "@asterism-app/sdk/ui";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, FilePenLine, NotebookPen, Pencil, Trash2, Undo2, UserRoundCheck } from "lucide-react";
 import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
@@ -10,7 +10,9 @@ import { SkillReferences } from "../skills/references";
 import { MutateTodo, ReadTodoItem, todoItemLocation } from "./contract";
 import { formatTodoMarkdown, type Todo } from "./model";
 import { ConfirmButton, TodoError, actorName, formatMoment, isNotFound, todoFailure, todoTones, useTodoMutation } from "./ui";
+import styles from "./todo.module.css";
 
+import sharedStyles from "../shared/shared.module.css";
 const EditorIsland = lazy(() => import("../editor/EditorIsland").then(module => ({ default: module.EditorIsland })));
 
 /** The current task, refreshed on list changes while the previous value stays on screen. */
@@ -40,19 +42,19 @@ function CompletionComposer({ todo, invoke, onSuccess, onDone }: { todo: Todo; i
     if (await run({ action: "complete", id: todo.id, ...(note.trim() ? { note } : {}) })) onDone();
   };
   const label = i18n.text(messages.complete);
-  return <form className="flex flex-col gap-2 border-t p-2" onSubmit={event => { event.preventDefault(); void submit(); }}>
+  return <form className={styles.detailFooter} onSubmit={event => { event.preventDefault(); void submit(); }}>
     <TodoError error={error} />
     <InputGroup>
       <InputGroupTextarea autoFocus value={note} rows={2} aria-label={i18n.text(messages.completionNote)}
         placeholder={i18n.text(messages.completionNote)} disabled={pending}
-        className="max-h-40 min-h-0 py-2 text-xs md:text-xs"
+        className={styles.completionInput}
         onChange={event => setNote(event.target.value)}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDone(); }
           else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); }
         }} />
-      <InputGroupAddon align="block-end" className="justify-end gap-1">
+      <InputGroupAddon align="block-end" className={styles.completionActions}>
         <InputGroupButton size="xs" disabled={pending} onClick={onDone}>{i18n.text(commonMessages.cancel)}</InputGroupButton>
         <InputGroupButton type="submit" size="xs" variant="default" disabled={pending} aria-busy={pending}>
           {pending ? <Spinner /> : <Check />}{label}
@@ -66,14 +68,14 @@ function ActionBar({ todo, invoke, onSuccess, onComplete }: { todo: Todo; invoke
   const i18n = useI18n();
   const { run, pending, error } = useTodoMutation(undefined, { invoke, onSuccess });
   const act = (action: "claim" | "release" | "reopen") => { void run({ action, id: todo.id }); };
-  return <div className="flex flex-col gap-2 border-t p-2">
+  return <div className={styles.detailFooter}>
     <TodoError error={error} />
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={styles.actionRow}>
       {todo.status !== "done" && <Button size="sm" disabled={pending} onClick={onComplete}><Check />{i18n.text(messages.complete)}</Button>}
       {todo.status === "pending" && <Button size="sm" variant="outline" disabled={pending} onClick={() => act("claim")}><UserRoundCheck />{i18n.text(messages.claim)}</Button>}
       {todo.status === "in_progress" && <Button size="sm" variant="outline" disabled={pending} onClick={() => act("release")}><Undo2 />{i18n.text(messages.release)}</Button>}
       {todo.status === "done" && <Button size="sm" variant="outline" disabled={pending} onClick={() => act("reopen")}><Undo2 />{i18n.text(messages.reopen)}</Button>}
-      {pending && <Spinner className="text-muted-foreground" />}
+      {pending && <Spinner className={sharedStyles.muted} />}
     </div>
   </div>;
 }
@@ -127,7 +129,7 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
       onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>
       <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
       <TodoError error={removal.error} />
-      <div className="flex justify-end gap-2">
+      <div className={styles.confirmActions}>
         <Button size="sm" variant="ghost" disabled={removal.pending} onClick={() => setConfirming(false)}>{i18n.text(commonMessages.cancel)}</Button>
         <StatefulButton size="sm" variant="destructive" busy={removal.pending} onClick={async () => {
           if (await removal.run({ action: "delete", id: todo.id })) { setConfirming(false); back(); }
@@ -137,15 +139,15 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
   </>;
 
   const content = <>
-    <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-3 p-3">
-      {gone ? <div className="flex flex-col items-center gap-3 py-6 text-center">
+    <ScrollArea className={sharedStyles.fillY} contentClassName={styles.detailBody}>
+      {gone ? <div className={styles.goneState}>
         <p className="type-caption">{i18n.text(messages.taskGone)}</p>
         {!isIsland && <Button size="sm" variant="outline" onClick={back}><ArrowLeft />{i18n.text(messages.back)}</Button>}
       </div>
-        : !todo ? !error && <div className="flex justify-center py-6"><Spinner className="text-muted-foreground" /></div>
+        : !todo ? !error && <div className={styles.loadingState}><Spinner className={sharedStyles.muted} /></div>
           : <>
-            <div className="flex min-w-0 flex-col gap-1">
-              <h3 className="type-section select-text break-words">{todo.title}</h3>
+            <div className={sharedStyles.stackXs}>
+              <h3 className={cn("type-section", styles.detailTitle)}>{todo.title}</h3>
               <p className="type-caption">{[
                 todo.assignee && i18n.formatMessage(messages.assignedTo, { actor: actorName(i18n, todo.assignee) }),
                 i18n.formatMessage(messages.createdBy, { actor: actorName(i18n, todo.createdBy) }),
@@ -153,14 +155,14 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
               ].filter(Boolean).join(" · ")}</p>
             </div>
             {todo.content.trim()
-              ? <div className="select-text"><SkillReferences><Markdown>{todo.content}</Markdown></SkillReferences></div>
-              : <Button size="sm" variant="ghost" className="self-start text-muted-foreground" disabled={!!opening}
+              ? <div className={styles.selectableContent}><SkillReferences><Markdown>{todo.content}</Markdown></SkillReferences></div>
+              : <Button size="sm" variant="ghost" className={styles.emptyContentAction} disabled={!!opening}
                 onClick={event => { void edit(event.currentTarget); }}><FilePenLine />{i18n.text(messages.noContent)}</Button>}
             {todo.completion && <>
               <Separator />
-              <section className="flex flex-col gap-1.5">
+              <section className={sharedStyles.stackSm}>
                 <p className="type-label">{i18n.formatMessage(messages.completedBy, { actor: actorName(i18n, todo.completion.completedBy) })} · {formatMoment(i18n, todo.completion.completedAt)}</p>
-                {todo.completion.note !== null && <div className="select-text"><SkillReferences><Markdown>{todo.completion.note}</Markdown></SkillReferences></div>}
+                {todo.completion.note !== null && <div className={styles.selectableContent}><SkillReferences><Markdown>{todo.completion.note}</Markdown></SkillReferences></div>}
               </section>
             </>}
           </>}
@@ -180,7 +182,7 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
     </IslandPanel>;
   }
 
-  return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+  return <div className={cn("nodrag nopan", sharedStyles.fillColumn)}>
     <CardHeader page={{ title: todo?.title ?? "", backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
       status={todo && !gone ? { tone: todoTones[todo.status], label: i18n.text(messages[todo.status]), still: true } : undefined}
       actions={actions} />

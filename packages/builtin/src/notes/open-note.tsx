@@ -2,13 +2,15 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, type RendererIsland, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { FilePenLine } from "lucide-react";
-import { Alert, AlertDescription, Button, Spinner, commonMessages as uiCommonMessages, failureDisplay, ResourceSource } from "@asterism-app/sdk/ui";
+import { Alert, AlertDescription, Button, Spinner, cn, commonMessages as uiCommonMessages, failureDisplay, ResourceSource } from "@asterism-app/sdk/ui";
 import type { TextEditorNavigation } from "../editor/navigation";
 import { parseLineFragment } from "../filesystem/line-fragment";
 import { commonMessages } from "../messages/common";
 import { textMessages } from "../messages/text";
 import { ReadNoteText } from "./contract";
+import styles from "./notes.module.css";
 
+import shared from "../shared/shared.module.css";
 const NoteEditor = lazy(() => import("./NoteEditor"));
 
 function NoteEditorIsland({ resource, navigation, save, subscribe }: {
@@ -37,7 +39,7 @@ function NoteEditorIsland({ resource, navigation, save, subscribe }: {
   const source = <ResourceSource resource={resource} />;
   const fallbackTitle = loaded?.title ?? i18n.text(commonMessages.kindNote);
   const loading = <IslandPanel title={fallbackTitle} source={source}>
-    <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(uiCommonMessages.loading)}</p>
+    <p className={cn("type-caption", shared.row)} role="status"><Spinner />{i18n.text(uiCommonMessages.loading)}</p>
   </IslandPanel>;
 
   if (loaded) {
@@ -48,7 +50,7 @@ function NoteEditorIsland({ resource, navigation, save, subscribe }: {
   }
   return error
     ? <IslandPanel title={fallbackTitle} source={source}>
-      <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+      <Alert variant="destructive"><AlertDescription className={styles.errorDescription}>
         {i18n.text(error)}
         <Button variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>{i18n.text(uiCommonMessages.retry)}</Button>
       </AlertDescription></Alert>
@@ -67,7 +69,7 @@ export function openNoteEditor(resource: ResourceRef, island: RendererIsland, op
   return island.open({
     key: `note:${resource.sessionId}:${resource.id}`,
     label: options?.title ?? commonMessages.kindNote,
-    icon: <FilePenLine className="size-4" />,
+    icon: <FilePenLine size={16} />,
     size: "content",
     origin: options?.origin,
     render: navigation => <NoteEditorIsland resource={resource}

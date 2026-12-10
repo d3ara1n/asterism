@@ -13,13 +13,15 @@ import { diagnosticModel } from "../diagnostics/cost";
 import { ease, PanelBody, percent, Section, Swatch, SystemComposition } from "../panel-kit";
 import { WindowMeter } from "./WindowMeter";
 import { allocateTiles, conversationCategories, type ContextInsight, type ConversationCategory } from "./insight";
+import shared from "../../shared/shared.module.css";
+import styles from "./context.module.css";
 
 const COLUMNS = 20, ROWS = 5;
 /** Categories take chart colors in a fixed order. */
 const fill: Record<ConversationCategory, string> = {
-  user: "bg-chart-1", assistant: "bg-chart-2", thinking: "bg-chart-4", toolcall: "bg-chart-6",
-  result: "bg-chart-3", context: "bg-chart-7", summary: "bg-chart-8", agentMessage: "bg-chart-5",
-  eventMessage: "bg-chart-9",
+  user: styles.categoryUser, assistant: styles.categoryAssistant, thinking: styles.categoryThinking, toolcall: styles.categoryToolcall,
+  result: styles.categoryResult, context: styles.categoryContext, summary: styles.categorySummary, agentMessage: styles.categoryAgentMessage,
+  eventMessage: styles.categoryEventMessage,
 };
 /** Window usage: used capacity comes from reported input, while the window and reserve come from the measured request's model configuration. */
 function WindowUsage({ insight, selection }: { insight: ContextInsight; selection: z.infer<typeof AgentView.schema>["selection"] }) {
@@ -33,12 +35,12 @@ function WindowUsage({ insight, selection }: { insight: ContextInsight; selectio
   if (usage.compressedAfter) return <Section title={i18n.text(messages.window)}><p className="type-caption">{i18n.text(messages.compressed)}</p></Section>;
   const window = measured?.contextWindow ?? null;
   return <Section title={i18n.text(messages.window)} aside={window ? percent(i18n, usage.input, window) : undefined}>
-    <div className="flex items-baseline gap-1.5">
-      <span className="type-page tabular-nums">{formatCount(usage.input)}</span>
-      <span className="type-caption tabular-nums">{window ? i18n.formatMessage(messages.windowOf, { window: formatCount(window) }) : i18n.text(messages.tokens)}</span>
+    <div className={styles.usageReadout}>
+      <span className={cn("type-page", shared.tabular)}>{formatCount(usage.input)}</span>
+      <span className={cn("type-caption", shared.tabular)}>{window ? i18n.formatMessage(messages.windowOf, { window: formatCount(window) }) : i18n.text(messages.tokens)}</span>
     </div>
     <WindowMeter input={usage.input} window={window} />
-    {(!window || changed) && <div className="space-y-1">
+    {(!window || changed) && <div className={styles.usageNotes}>
       {!window && <p className="type-caption">{i18n.text(messages.windowUnknown)}</p>}
       {changed && <p className="type-caption">{i18n.formatMessage(messages.modelChanged, { model: measured.name })}</p>}
     </div>}
@@ -57,24 +59,22 @@ function ConversationMix({ conversation }: { conversation: ContextInsight["conve
   const total = conversation.total;
   return <Section title={i18n.text(messages.conversation)} aside={total > 0 ? i18n.formatMessage(messages.conversationTotal, { count: formatCount(total) }) : undefined}>
     {total === 0 ? <p className="type-caption">{i18n.text(messages.conversationEmpty)}</p> : <>
-      <div aria-hidden="true" className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}
+      <div aria-hidden="true" className={styles.tileGrid} style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}
         onMouseLeave={() => setActive(null)}>
         {tiles.map((category, index) => <motion.span key={index} onMouseEnter={() => setActive(category)}
-          className={cn("aspect-square rounded-[3px] transition-opacity duration-200 motion-reduce:transition-none", fill[category],
-            active && active !== category && "opacity-20")}
+          className={cn(styles.tile, fill[category], active && active !== category && styles.tileDimmed)}
           initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: index * 0.004, duration: 0.25, ease }} />)}
       </div>
-      <ul className="space-y-0.5" onMouseLeave={() => setActive(null)}>
+      <ul className={styles.legendList} onMouseLeave={() => setActive(null)}>
         {present.map(category => {
           const value = conversation.characters[category];
           return <li key={category} tabIndex={0} onMouseEnter={() => setActive(category)} onFocus={() => setActive(category)} onBlur={() => setActive(null)}
-            className={cn("-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-              active === category && "bg-accent")}>
+            className={cn(styles.legendRow, active === category && styles.legendRowActive)}>
             <Swatch className={fill[category]} />
-            <span className="type-body min-w-0 flex-1 truncate">{i18n.text(messages[category])}</span>
-            <span className="type-caption tabular-nums">{i18n.formatMessage(messages.characters, { count: formatCount(value) })}</span>
-            <span className="type-label w-10 text-right tabular-nums">{percent(i18n, value, total)}</span>
+            <span className={cn("type-body", shared.truncateGrow)}>{i18n.text(messages[category])}</span>
+            <span className={cn("type-caption", shared.tabular)}>{i18n.formatMessage(messages.characters, { count: formatCount(value) })}</span>
+            <span className={cn("type-label", styles.legendPercent, shared.tabular)}>{percent(i18n, value, total)}</span>
           </li>;
         })}
       </ul>

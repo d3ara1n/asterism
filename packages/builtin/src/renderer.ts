@@ -1,4 +1,3 @@
-import "./styles.css";
 import { defineRendererPlugin, type RendererModule } from "@asterism-app/sdk/renderer";
 import { builtinSettingsPages } from "./settings/SettingsPage";
 import { ConversationEntry, prepareHomeEntry } from "./home/Entry";

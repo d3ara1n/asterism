@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { CreationForm, Field, FieldLabel, FieldError, Input, Textarea } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../messages/common";
+import styles from "./notes.module.css";
 
 type Value = { title: string; content: string };
 
@@ -30,7 +31,7 @@ export function NoteInput({ initialInput, busy, resolve, cancel }: CreationInput
     </Field>
     <Field>
       <FieldLabel htmlFor="note-content">{i18n.formatMessage(commonMessages.content)}</FieldLabel>
-      <Textarea id="note-content" className="field-sizing-fixed max-h-[40dvh]" maxLength={100_000} rows={7}
+      <Textarea id="note-content" className={styles.contentInput} maxLength={100_000} rows={7}
         value={content} onChange={e => setContent(e.target.value)} />
     </Field>
   </CreationForm>;

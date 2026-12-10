@@ -1,4 +1,4 @@
-import { CreationForm, Field, FieldLabel, FieldTitle, Input, Alert, AlertDescription, ConfigurationChoice as Choice } from "@asterism-app/sdk/ui";
+import { CreationForm, Field, FieldLabel, FieldTitle, Input, Alert, AlertDescription, ConfigurationChoice as Choice, cn } from "@asterism-app/sdk/ui";
 
 
 
@@ -13,6 +13,7 @@ import type { ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { useSettingsConfiguration } from "../configuration/renderer-state";
 import { ModelChoices } from "../configuration/ModelChoices";
+import styles from "./agent.module.css";
 
 
 /**
@@ -39,7 +40,7 @@ export function AgentInput({ busy, resolve, cancel }: CreationInputProps<{ selec
     <Field aria-labelledby="agent-configuration-label">
       <FieldTitle id="agent-configuration-label">{i18n.formatMessage(commonMessages.agent)}</FieldTitle>
       {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
-      <div className="surface-group flex min-w-0 flex-wrap items-center gap-0.5 px-1.5 py-1">
+      <div className={cn("surface-group", styles.creationChoices)}>
         <Choice icon={<Bot />} label={i18n.formatMessage(commonMessages.agent)} value={agent?.id ?? i18n.formatMessage(creationMessages.chooseAgent)} disabled={!configuration || busy}
           selected={agent?.id ?? ""} onSelect={setAgentId} options={agents.map(item => ({ value: item.id, label: item.id }))} />
         <ModelChoices configuration={configuration} agent={agentId} model={modelId} thinking={thinking} disabled={busy}

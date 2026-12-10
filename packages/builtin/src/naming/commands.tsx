@@ -5,6 +5,7 @@ import { namingMessages } from "../messages/naming";
 import { commandMessages } from "../messages/command";
 import { GenerateSessionName } from "./contract";
 
+import shared from "../shared/shared.module.css";
 /** User-requested naming belongs to the session, not to an Agent card. */
 function useSessionCommands(context: RendererCommandContext): readonly RendererCommand[] {
   const i18n = useI18n();
@@ -15,7 +16,7 @@ function useSessionCommands(context: RendererCommandContext): readonly RendererC
     icon: busy ? <Spinner /> : <WandSparkles />,
     when: context.session !== null,
     disabled: !context.ready || busy,
-    detail: error ? <span role="alert" className="text-destructive">{i18n.text(error)}</span> : undefined,
+    detail: error ? <span role="alert" className={shared.destructive}>{i18n.text(error)}</span> : undefined,
     onAction() {
       const session = context.session;
       if (!session || !context.ready || busy) return;

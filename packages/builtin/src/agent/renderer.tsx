@@ -28,7 +28,7 @@ export default {
   resources: [{
     kind: Agent.kind,
     label: commonMessages.kindAgent,
-    icon: <Bot className="size-4" />,
+    icon: <Bot size={16} />,
     card: appearance,
     open: createJumpOpener(parseAgentTurnLocation),
   }],
@@ -40,7 +40,7 @@ export default {
   })],
   tools: [peekToolRenderer, sendToolRenderer, waitToolRenderer, agentStateToolRenderer, updateStepsToolRenderer],
   records: agentRecordViews,
-  creations: [creationEntry(CreateAgent, { id: "asterism.builtin/agent.configured", label: commonMessages.kindAgent, icon: <Bot className="size-4" />, group: "agents", InputView: AgentInput, triggers: { menu: {} } })],
+  creations: [creationEntry(CreateAgent, { id: "asterism.builtin/agent.configured", label: commonMessages.kindAgent, icon: <Bot size={16} />, group: "agents", InputView: AgentInput, triggers: { menu: {} } })],
   async prepare({ signal }) {
     agentUI.register({ id: builtin.name("agent.configuration"), Component: ConfigurationToolbarItem }, { signal });
     agentUI.register({ id: builtin.name("agent.context"), Component: ContextToolbarItem }, { signal });

@@ -2,9 +2,11 @@ import { useState, useSyncExternalStore } from "react";
 import { RefreshCw, Folder, CheckCircle2, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { ScrollArea, IconButton, failureDisplay } from "@asterism-app/sdk/ui";
+import { ScrollArea, IconButton, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { RefreshSessionManager, type SessionManagerCardData } from "./contract";
 import { sessionManagerMessages as messages } from "../messages/sessions";
+import shared from "../shared/shared.module.css";
+import styles from "./sessions.module.css";
 
 type SnapshotStore = {
   base: SessionManagerCardData;
@@ -55,9 +57,9 @@ function publishCardData(sessionId: string, objectId: string, base: SessionManag
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="surface-group flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
-    <dt className="type-label truncate">{label}</dt>
-    <dd className="type-body truncate font-medium tabular-nums">{value}</dd>
+  return <div className={cn("surface-group", styles.metric)}>
+    <dt className={cn("type-label", shared.truncate)}>{label}</dt>
+    <dd className={cn("type-body", styles.metricValue)}>{value}</dd>
   </div>;
 }
 
@@ -92,7 +94,7 @@ export function SessionManagerHeader({ data: initial }: { data: SessionManagerCa
       disabled={refreshing}
       onClick={() => void onRefresh()}
     >
-      <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
+      <RefreshCw size={14} className={refreshing ? shared.spin : undefined} />
     </IconButton>}
   />;
 }
@@ -102,27 +104,27 @@ export function SessionManagerCard({ data: initial }: { data: SessionManagerCard
   const data = useLiveCardData(initial);
   const { current, counts } = data;
 
-  return <ScrollArea className="nodrag nopan min-h-0 min-w-0 flex-1">
-    <div className="flex min-w-0 flex-col gap-3 p-2">
-      <section className="surface-group flex min-w-0 flex-col gap-1.5 px-2.5 py-2">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <h4 className="type-label truncate">{i18n.text(messages.currentSession)}</h4>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {current.keepAwake && <span className="type-caption inline-flex items-center gap-1 text-muted-foreground">
-              <Flame className="size-3" aria-hidden="true" />
+  return <ScrollArea className={cn("nodrag nopan", styles.cardScroll)}>
+    <div className={styles.cardBody}>
+      <section className={cn("surface-group", styles.currentSection)}>
+        <div className={styles.sectionHeader}>
+          <h4 className={cn("type-label", shared.truncate)}>{i18n.text(messages.currentSession)}</h4>
+          <div className={styles.statusBadges}>
+            {current.keepAwake && <span className={cn("type-caption", styles.statusBadge)}>
+              <Flame size={12} aria-hidden="true" />
               {i18n.text(messages.keepAwake)}
             </span>}
-            {current.completed && <span className="type-caption inline-flex items-center gap-1 text-muted-foreground">
-              <CheckCircle2 className="size-3" aria-hidden="true" />
+            {current.completed && <span className={cn("type-caption", styles.statusBadge)}>
+              <CheckCircle2 size={12} aria-hidden="true" />
               {i18n.text(messages.completed)}
             </span>}
           </div>
         </div>
-        <p className="type-body truncate font-medium select-text" translate="no">{current.title}</p>
-        <div className="type-caption flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground tabular-nums">
-          <span className="inline-flex min-w-0 items-center gap-1">
-            <Folder className="size-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">{current.folderName ?? i18n.text(messages.noFolder)}</span>
+        <p className={cn("type-body", styles.sessionTitle)} translate="no">{current.title}</p>
+        <div className={cn("type-caption", styles.metaRow)}>
+          <span className={styles.folderTag}>
+            <Folder size={12} className={shared.shrink} aria-hidden="true" />
+            <span className={shared.truncate}>{current.folderName ?? i18n.text(messages.noFolder)}</span>
           </span>
           <span>·</span>
           <span>{i18n.formatMessage(messages.resourcesCount, { count: current.resourceCount })}</span>
@@ -139,7 +141,7 @@ export function SessionManagerCard({ data: initial }: { data: SessionManagerCard
         </div>
       </section>
 
-      <dl className="grid grid-cols-3 gap-1.5">
+      <dl className={styles.metricsGrid}>
         <Metric label={i18n.text(messages.active)} value={i18n.formatNumber(counts.active)} />
         <Metric label={i18n.text(messages.sleeping)} value={i18n.formatNumber(counts.sleeping)} />
         <Metric label={i18n.text(messages.archived)} value={i18n.formatNumber(counts.archived)} />

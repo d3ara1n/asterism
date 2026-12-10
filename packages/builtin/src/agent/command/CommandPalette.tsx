@@ -3,7 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, filterCommandLabels, CommandBack, isCommandBackKey, useCommandPageMotion, commandDetail, commandEmpty, commandHeading, commandRow, cn } from "@asterism-app/sdk/ui";
 import { commandMessages as messages } from "../../messages/command";
+import styles from "./command.module.css";
 
+import sharedStyles from "../../shared/shared.module.css";
 export interface CommandEntry {
   id: string;
   label: string;
@@ -68,25 +70,25 @@ export function CommandPalette({ page, depth, disabled, search, onSearch, value,
   const input = useRef<HTMLInputElement>(null);
   const body = useCommandPageMotion<HTMLDivElement>(page.id, depth);
   return <Command label={i18n.text(messages.title)} filter={filterCommandLabels} value={value} onValueChange={onValue}
-    className="h-auto min-h-0 bg-transparent **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:px-4">
+    className={styles.palette}>
     {page.title && <CommandBack label={page.title} onBack={() => { onBack(); input.current?.focus({ preventScroll: true }); }} />}
-    <CommandInput ref={input} value={search} onValueChange={onSearch} placeholder={page.placeholder} className="h-12"
+    <CommandInput ref={input} value={search} onValueChange={onSearch} placeholder={page.placeholder} className={styles.paletteInput}
       onKeyDown={event => {
         if (page.title && isCommandBackKey(event, search)) { event.preventDefault(); onBack(); }
       }} />
-    <CommandList className="max-h-[min(24rem,calc(100cqh-9rem))] min-h-0 scroll-py-2">
-      <div ref={body} className="p-1.5">
+    <CommandList className={styles.paletteList}>
+      <div ref={body} className={styles.paletteBody}>
         <CommandEmpty className={commandEmpty}>{i18n.text(messages.empty)}</CommandEmpty>
         {/* The heading element carries the shared style; cmdk's wrapper keeps only its accessible labelling. */}
         {visibleGroups(page).map(group => <CommandGroup key={group.id} heading={group.heading && <div className={commandHeading}>{group.heading}</div>}
-          className="p-0 [&_[cmdk-group-heading]]:p-0">
+          className={styles.paletteGroup}>
           {group.entries.map(entry => <CommandItem key={entry.id} value={entry.id} keywords={[entry.label, group.heading ?? page.title ?? "", ...entry.keywords ?? []]}
             disabled={disabled || entry.disabled} onSelect={entry.onSelect}
             className={commandRow}>
             {entry.icon}
-            <span className="min-w-0 shrink truncate">{entry.label}</span>
-            {entry.detail && <span className={cn("min-w-0 flex-1 truncate", commandDetail)}>{entry.detail}</span>}
-            {entry.submenu && <ChevronRight className="ml-auto" />}
+            <span className={styles.entryLabel}>{entry.label}</span>
+            {entry.detail && <span className={cn(sharedStyles.truncateGrow, commandDetail)}>{entry.detail}</span>}
+            {entry.submenu && <ChevronRight className={styles.submenuChevron} />}
           </CommandItem>)}
         </CommandGroup>)}
       </div>

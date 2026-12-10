@@ -11,7 +11,9 @@ import { createComposerVisibility } from "./composer-visibility";
 import { ScrollArea } from "./ScrollArea";
 import { AgentCommands } from "../command/AgentCommands";
 import { ComposerPanel } from "./ComposerPanel";
+import styles from "./agent-ui.module.css";
 
+import shared from "../../shared/shared.module.css";
 type RegionPosition = AgentOverlayPosition | "toolbar" | "composerPanels";
 interface CardUI {
   targets: Record<RegionPosition, HTMLDivElement | null>;
@@ -50,8 +52,8 @@ export function AgentUI({ selection, children }: { selection: AgentSelection | n
   return <Context.Provider value={value}><AgentUIRendererProvider value={renderer}><AgentModelSelectionProvider value={modelSelection}>
     <AgentCommands composerHidden={composerHidden}>
       {children}
-      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-        <div ref={setCenter} className="flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto p-3 empty:hidden" />
+      <div className={styles.centerOverlayHost}>
+        <div ref={setCenter} className={styles.centerOverlayStack} />
       </div>
       <Contributions />
     </AgentCommands>
@@ -60,18 +62,18 @@ export function AgentUI({ selection, children }: { selection: AgentSelection | n
 
 export function AgentToolbar({ className }: { className?: string }) {
   const { refs } = useCardUI();
-  return <div ref={refs.toolbar} className={cn("flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden", className)} />;
+  return <div ref={refs.toolbar} className={cn(styles.toolbar, className)} />;
 }
 
 /** Plugin sections at the top of the composer tray; they leave with the tray when an overlay hides the composer. */
 export function AgentComposerPanels() {
   const { refs } = useCardUI();
-  return <div ref={refs.composerPanels} className="flex min-w-0 shrink-0 flex-col empty:hidden" />;
+  return <div ref={refs.composerPanels} className={styles.composerPanels} />;
 }
 
 export function AgentUIRegion({ position }: { position: "top" | "bottom" }) {
   const { refs } = useCardUI();
-  return <div ref={refs[position]} className="relative z-10 flex min-h-0 shrink-0 flex-col gap-3 p-3 empty:hidden" />;
+  return <div ref={refs[position]} className={styles.region} />;
 }
 
 function Contributions() {
@@ -99,18 +101,18 @@ function Overlay({ position, hideComposer = false, children }: AgentOverlayProps
   useHideComposer(hideComposer);
   // The shell does not clip; AgentScrollArea consistently provides local scrolling viewports and focus-ring clearance.
   return <ContributionPortal position={position}>
-    <div className="surface-floating nokey pointer-events-auto min-h-0 p-3">{children}</div>
+    <div className={cn("surface-floating nokey", styles.overlaySurface)}>{children}</div>
   </ContributionPortal>;
 }
 function ToolbarItem({ children }: AgentToolbarItemProps) {
-  return <ContributionPortal position="toolbar" className="nodrag nopan nokey flex min-w-0 max-w-full items-center">
+  return <ContributionPortal position="toolbar" className={cn("nodrag nopan nokey", styles.toolbarItem)}>
     {children}
   </ContributionPortal>;
 }
 function ComposerPanelPortal(props: AgentComposerPanelProps) {
   const contribution = useContext(ContributionContext);
   if (!contribution) throw new Error("AgentComposerPanel requires a registered Agent UI contribution.");
-  return <ContributionPortal position="composerPanels" className="nodrag nopan nokey min-w-0">
+  return <ContributionPortal position="composerPanels" className={cn("nodrag nopan nokey", shared.minW0)}>
     <ComposerPanel key={props.id} contributionId={contribution.id} {...props} />
   </ContributionPortal>;
 }
@@ -141,7 +143,7 @@ function Modal({ open, onOpenChange, title, description, size = "default", hideC
   const previousFocus = useRef<HTMLElement | null>(null);
   useHideComposer(open && hideComposer);
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className={`nodrag nopan nokey ${size === "wide" ? "sm:max-w-4xl" : ""}`}
+    <DialogContent className={cn("nodrag nopan nokey", size === "wide" && styles.wideModal)}
       showCloseButton={!!onOpenChange} aria-describedby={description ? descriptionId : undefined}
       onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
       onCloseAutoFocus={event => {

@@ -20,16 +20,19 @@ import { openDirectoryDiff } from "./open-diff";
 import { parentOf, referenceDragPayload } from "./tree-model";
 import type { TreeState, TreeStore } from "./tree-store";
 import type { DirectoryDiffScope } from "./diff-hunks";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
+import gitStyles from "./git.module.css";
 
 /** Compact passive Git branch + optional linked-worktree indicator (kept exported for non-interactive contexts). */
 export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head" | "linkedWorktree"> }) {
   const i18n = useI18n();
   const { label, tooltip } = gitBranchDisplay(i18n, git);
   return <TooltipHint content={tooltip}>
-    <span aria-label={tooltip} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
-      <GitBranch aria-hidden className="size-3 shrink-0" />
-      <span className="min-w-0 truncate">{label}</span>
-      {git.linkedWorktree && <span className="shrink-0 rounded-sm bg-secondary px-1 py-px text-[10px] leading-tight font-medium text-secondary-foreground">
+    <span aria-label={tooltip} className={gitStyles.branchBadge}>
+      <GitBranch aria-hidden size={12} className={shared.shrink} />
+      <span className={shared.truncate}>{label}</span>
+      {git.linkedWorktree && <span className={gitStyles.branchWorktreeBadge}>
         {i18n.text(filesystemMessages.gitWorktreeBadge)}
       </span>}
     </span>
@@ -39,10 +42,10 @@ export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head
 /** Header summary: working-tree line changes against HEAD, when any. */
 export function FileTreeChanges({ state }: { state: TreeState }) {
   const i18n = useI18n();
-  return state.changes && <span className="inline-flex items-center gap-1 tabular-nums">
-    <span className="sr-only">{i18n.formatMessage(filesystemMessages.directoryChanges, state.changes)}</span>
-    <span aria-hidden className="text-success">+{state.changes.added}</span>
-    <span aria-hidden className="text-destructive">−{state.changes.removed}</span>
+  return state.changes && <span className={gitStyles.treeChanges}>
+    <span className={shared.srOnly}>{i18n.formatMessage(filesystemMessages.directoryChanges, state.changes)}</span>
+    <span aria-hidden className={shared.success}>+{state.changes.added}</span>
+    <span aria-hidden className={shared.destructive}>−{state.changes.removed}</span>
   </span>;
 }
 
@@ -56,7 +59,7 @@ export function FileTreeActions({ store, state }: { store: TreeStore; state: Tre
       <FolderMinus />
     </IconButton>}
     <IconButton label={i18n.text(filesystemMessages.directoryRefresh)} disabled={busy} onClick={() => void store.refresh()}>
-      <RefreshCw className={cn(busy && "animate-spin")} />
+      <RefreshCw className={cn(busy && shared.spin)} />
     </IconButton>
   </>;
 }
@@ -84,9 +87,6 @@ const treeStyle = {
   "--trees-item-padding-x-override": "4px",
   "--trees-item-row-gap-override": "8px",
 } as CSSProperties;
-
-/** Compact segment inside the filter bar; the selected segment is raised against the muted track. */
-const viewItem = "h-6 min-w-0 gap-1 px-2 text-xs";
 
 /** Card body: edge-aligned filter bar + file tree; explanatory text fills empty-directory, no-match, and root-failure states. */
 export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
@@ -254,14 +254,14 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
         : state.empty ? i18n.text(filesystemMessages.toolDirectoryEmpty)
         : state.noMatches ? i18n.text(filesystemMessages.directoryNoMatches) : null;
 
-  return <div className="nodrag nopan flex min-h-0 flex-1 flex-col">
+  return <div className={cn("nodrag nopan", shared.fillColumn)}>
     {/* One edge-aligned bar: the filter fills the row, followed by file creation shortcuts (in Files mode) and the view switch. */}
-    <div className="flex shrink-0 items-center border-b">
-      <div className="min-w-0 flex-1">
+    <div className={styles.treeTopBar}>
+      <div className={shared.grow}>
         <SearchInput variant="inline" value={state.query} onChange={value => store.setFilter(value)}
           label={i18n.formatMessage(filesystemMessages.directorySearch)} />
       </div>
-      {!changing && rowMenu && <div className="mr-1 flex shrink-0 items-center gap-0.5">
+      {!changing && rowMenu && <div className={styles.treeCreateActions}>
         <IconButton size="icon-xs" label={i18n.text(filesystemMessages.newFile)} onClick={() => openCreateDialog(".", "file")}>
           <FilePlus2 />
         </IconButton>
@@ -270,17 +270,17 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
         </IconButton>
       </div>}
       {store.changeTree && <ToggleGroup type="single" variant="segmented" value={state.mode} aria-label={i18n.text(filesystemMessages.viewLabel)}
-        className="mr-2 shrink-0"
+        className={styles.treeViewSwitch}
         onValueChange={value => { if (value === "files" || value === "changes") store.setMode(value); }}>
-        <ToggleGroupItem value="files" className={viewItem}>{i18n.text(filesystemMessages.filesView)}</ToggleGroupItem>
-        <ToggleGroupItem value="changes" className={viewItem}>{i18n.text(filesystemMessages.changesView)}
-          {state.git && state.git.files.length > 0 && <span className="tabular-nums text-muted-foreground">{state.git.files.length}</span>}
+        <ToggleGroupItem value="files" className={styles.treeViewItem}>{i18n.text(filesystemMessages.filesView)}</ToggleGroupItem>
+        <ToggleGroupItem value="changes" className={styles.treeViewItem}>{i18n.text(filesystemMessages.changesView)}
+          {state.git && state.git.files.length > 0 && <span className={styles.treeViewCount}>{state.git.files.length}</span>}
         </ToggleGroupItem>
       </ToggleGroup>}
     </div>
-    {state.watchFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.watchFailure)}</p>}
-    {state.gitFailure && <p role="status" className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.gitFailure)}</p>}
-    {!changing && !state.error && state.failure && <p className="type-caption shrink-0 px-2 pt-1 text-destructive">{i18n.text(state.failure)}</p>}
+    {state.watchFailure && <p role="status" className={cn("type-caption", styles.treeErrorBanner)}>{i18n.text(state.watchFailure)}</p>}
+    {state.gitFailure && <p role="status" className={cn("type-caption", styles.treeErrorBanner)}>{i18n.text(state.gitFailure)}</p>}
+    {!changing && !state.error && state.failure && <p className={cn("type-caption", styles.treeErrorBanner)}>{i18n.text(state.failure)}</p>}
     {changing && state.git && <GitCommitPanel
       store={store}
       state={state}
@@ -289,7 +289,7 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
       onStageAll={() => stagePaths()}
       onUnstageAll={() => unstagePaths()}
     />}
-    <div className="relative min-h-0 flex-1 pt-1">
+    <div className={styles.treeContent}>
       {searchingFiles && !notice && <FileSearchResults
         resourceId={object.ref.id}
         paths={state.searchResults ?? []}
@@ -312,7 +312,7 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
           onDiscard={(paths, label) => setDiscardTarget({ paths, label })}
         />
       ) : (
-        <div className={cn("h-full", searchingFiles && "hidden", !searchingFiles && (notice || blank) && "invisible")}><FileTree key={`${state.mode}:${state.changeFilter}`} model={model} style={treeStyle}
+        <div className={cn(styles.treeCanvas, searchingFiles && styles.treeCanvasHidden, !searchingFiles && (notice || blank) && styles.treeCanvasInvisible)}><FileTree key={`${state.mode}:${state.changeFilter}`} model={model} style={treeStyle}
           renderContextMenu={rowMenu ? (item, context) => {
             const entry = changes?.entry(item.path);
             // Git directory summaries are leaves in the Changes tree, but not files on disk.
@@ -403,13 +403,13 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
             openFile(item.getPath(), row ?? event.currentTarget);
           }} /></div>
       )}
-      {blank && <EmptyState className="pointer-events-none absolute inset-0 p-6" icon={blank.icon} label={blank.label} />}
-      {notice && <p className={cn("type-caption absolute inset-x-0 top-0 px-2 py-2", (state.error || state.searchError) && "text-destructive")}>{notice}</p>}
+      {blank && <EmptyState className={styles.treeEmptyOverlay} icon={blank.icon} label={blank.label} />}
+      {notice && <p className={cn("type-caption", styles.treeNotice, (state.error || state.searchError) && shared.destructive)}>{notice}</p>}
     </div>
-    {(state.git || directoryPath) && <div className="type-caption flex h-6 shrink-0 items-center justify-between gap-2 border-t px-1.5">
+    {(state.git || directoryPath) && <div className={cn("type-caption", styles.treeFooter)}>
       {state.git ? <GitBranchPopover git={state.git} onMutated={() => void store.refresh()} /> : <span />}
       {directoryPath && <TooltipHint content={directoryPath}>
-        <span className="min-w-0 truncate text-right text-muted-foreground/80">{directoryPath}</span>
+        <span className={styles.treeFooterPath}>{directoryPath}</span>
       </TooltipHint>}
     </div>}
 

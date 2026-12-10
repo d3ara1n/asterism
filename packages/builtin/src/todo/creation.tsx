@@ -4,9 +4,11 @@ import { Plus } from "lucide-react";
 import { useI18n, useRendererCalls, type CreationInputProps } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { todoMessages as messages } from "../messages/todo";
+import shared from "../shared/shared.module.css";
 import { BrowseTodoLists, CreateSharedTodoList } from "./contract";
 import { listCreationSchema, type TodoList } from "./model";
 import { TodoError, todoFailure } from "./ui";
+import styles from "./todo.module.css";
 
 const NEW = "new";
 
@@ -49,36 +51,36 @@ export function TodoListInput({ initialInput, busy, resolve, cancel }: CreationI
     submitLabel={creating ? messages.createAndConnect : messages.connect}>
     <Field>
       <FieldTitle id={`${id}-label`}>{i18n.text(messages.sharedList)}</FieldTitle>
-      {lists === null ? <div className="flex justify-center py-4"><Spinner className="text-muted-foreground" /></div>
+      {lists === null ? <div className={styles.creationLoading}><Spinner className={shared.muted} /></div>
         : <RadioGroup value={choice ?? ""} onValueChange={setChoice} aria-labelledby={`${id}-label`}
-          className="surface-group max-h-[50dvh] gap-1 overflow-y-auto p-1"
+          className={cn("surface-group", styles.listChoiceGroup)}
           // Radix radios swallow Enter; in this form Enter submits the current choice.
           onKeyDown={event => { if (event.key === "Enter" && ready) { event.preventDefault(); form.current?.requestSubmit(); } }}>
           {lists.map(list => <Label key={list.id} htmlFor={option(list.id)}
             onDoubleClick={() => { setChoice(list.id); queueMicrotask(() => form.current?.requestSubmit()); }}
-            className={cn("flex min-w-0 cursor-pointer items-center gap-3 rounded-sm px-2 py-2 font-normal hover:bg-accent/60", choice === list.id && "bg-accent")}>
+            className={cn(styles.listChoice, choice === list.id && styles.listChoiceSelected)}>
             <RadioGroupItem id={option(list.id)} value={list.id} />
-            <TooltipHint content={list.title}><span className="min-w-0 flex-1 truncate">{list.title}</span></TooltipHint>
-            <span className="type-caption shrink-0 tabular-nums">
+            <TooltipHint content={list.title}><span className={shared.truncateGrow}>{list.title}</span></TooltipHint>
+            <span className={cn("type-caption", shared.shrink, shared.tabular)}>
               {i18n.formatMessage(messages.listCounts, { open: list.counts.pending + list.counts.in_progress, done: list.counts.done })}
             </span>
           </Label>)}
-          <Label htmlFor={option(NEW)} className={cn("flex cursor-pointer items-center gap-3 rounded-sm px-2 py-2 font-normal hover:bg-accent/60", creating && "bg-accent")}>
+          <Label htmlFor={option(NEW)} className={cn(styles.listChoice, creating && styles.listChoiceSelected)}>
             <RadioGroupItem id={option(NEW)} value={NEW} />
-            <Plus className="size-3.5 text-muted-foreground" />
+            <Plus size={14} className={shared.shrinkMuted} />
             <span>{i18n.text(messages.newListOption)}</span>
           </Label>
         </RadioGroup>}
     </Field>
-    {creating && <div className="flex flex-col gap-3 rounded-md bg-muted/50 p-3">
-      <Field className="gap-1.5">
+    {creating && <div className={styles.newListPanel}>
+      <Field className={styles.compactField}>
         <FieldLabel htmlFor={`${id}-name`}>{i18n.text(messages.listName)}</FieldLabel>
         <Input id={`${id}-name`} autoFocus maxLength={160} value={title} onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))} />
       </Field>
-      <div className="flex min-h-8 items-center gap-2">
+      <div className={styles.limitRow}>
         <Checkbox id={`${id}-limit`} checked={limited} onCheckedChange={value => setLimited(value === true)} />
-        <Label htmlFor={`${id}-limit`} className="font-normal">{i18n.text(messages.limitCompleted)}</Label>
-        {limited && <Input type="number" min={0} step={1} inputMode="numeric" className="ml-auto h-8 w-20 tabular-nums"
+        <Label htmlFor={`${id}-limit`} className={styles.limitLabel}>{i18n.text(messages.limitCompleted)}</Label>
+        {limited && <Input type="number" min={0} step={1} inputMode="numeric" className={styles.limitInput}
           aria-label={i18n.text(messages.maxCompleted)} value={maximum} onChange={event => setMaximum(event.target.value)} />}
       </div>
     </div>}

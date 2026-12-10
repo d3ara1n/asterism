@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { commonMessages, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea } from "@asterism-app/sdk/ui";
+import { commonMessages, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
+import shared from "../shared/shared.module.css";
 import { boardStatuses, type BoardGroup, type BoardStatus, type BoardTask, type BoardViewAgent } from "./model";
 import { ActorSelect, statusLabels, useBoardMutation, valueToActorSelector } from "./ui";
+import styles from "./board.module.css";
 
 export function NewTaskDialog({
   groups,
@@ -56,24 +58,24 @@ export function NewTaskDialog({
   };
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent className="sm:max-w-xl">
+    <DialogContent className={styles.newTaskDialog}>
       <DialogHeader>
         <DialogTitle>{i18n.text(messages.newTask)}</DialogTitle>
-        <DialogDescription className="sr-only">{i18n.text(messages.newTask)}</DialogDescription>
+        <DialogDescription className={shared.srOnly}>{i18n.text(messages.newTask)}</DialogDescription>
       </DialogHeader>
-      <form className="flex flex-col gap-3.5" onSubmit={event => { void submit(event); }}>
-        <FieldGroup className="gap-3">
+      <form className={styles.taskForm} onSubmit={event => { void submit(event); }}>
+        <FieldGroup className={styles.taskFieldGroup}>
           <Field>
             <FieldLabel htmlFor={`${id}-title`}>{i18n.text(messages.title)}</FieldLabel>
             <Input id={`${id}-title`} autoFocus required maxLength={160} disabled={pending} value={title}
               onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))} />
           </Field>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className={styles.metaGrid}>
             <Field>
               <FieldLabel>{i18n.text(messages.fieldStatus)}</FieldLabel>
               <Select value={status} onValueChange={value => setStatus(value as BoardStatus)} disabled={pending}>
-                <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {boardStatuses.map(item => (
                     <SelectItem key={item} value={item}>{i18n.text(statusLabels[item])}</SelectItem>
@@ -84,7 +86,7 @@ export function NewTaskDialog({
             <Field>
               <FieldLabel>{i18n.text(messages.fieldGroup)}</FieldLabel>
               <Select value={groupId} onValueChange={setGroupId} disabled={pending}>
-                <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
                   {groups.map(group => (
@@ -106,13 +108,13 @@ export function NewTaskDialog({
           {tasks.length > 0 && (
             <Field>
               <FieldLabel>{i18n.text(messages.fieldBlockedBy)}</FieldLabel>
-              <ScrollArea className="max-h-28 rounded-md border bg-muted/25 p-2">
-                <div className="space-y-1.5">
+              <ScrollArea className={styles.depScrollArea}>
+                <div className={shared.stackSm}>
                   {tasks.map(task => (
-                    <label key={task.id} className="flex cursor-pointer items-center gap-2 text-xs">
+                    <label key={task.id} className={styles.depOption}>
                       <Checkbox checked={blockedBy.includes(task.id)} onCheckedChange={() => toggleDep(task.id)} disabled={pending} />
-                      <span className="font-mono text-[11px] text-muted-foreground">{task.id}</span>
-                      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                      <span className={styles.itemCode}>{task.id}</span>
+                      <span className={shared.truncateGrow}>{task.title}</span>
                     </label>
                   ))}
                 </div>
@@ -122,20 +124,20 @@ export function NewTaskDialog({
 
           <Field>
             <FieldLabel htmlFor={`${id}-desc`}>{i18n.text(messages.fieldDescription)}</FieldLabel>
-            <Textarea id={`${id}-desc`} rows={4} className="field-sizing-fixed text-xs" disabled={pending} value={description}
+            <Textarea id={`${id}-desc`} rows={4} className={styles.fixedTextarea} disabled={pending} value={description}
               placeholder={i18n.text(messages.descriptionPlaceholder)}
               onChange={event => setDescription(event.target.value)} />
           </Field>
 
           <Field>
             <FieldLabel htmlFor={`${id}-acc`}>{i18n.text(messages.fieldAcceptance)}</FieldLabel>
-            <Textarea id={`${id}-acc`} rows={2} className="field-sizing-fixed text-xs" disabled={pending} value={acceptance}
+            <Textarea id={`${id}-acc`} rows={2} className={styles.fixedTextarea} disabled={pending} value={acceptance}
               placeholder={i18n.text(messages.acceptancePlaceholder)}
               onChange={event => setAcceptance(event.target.value)} />
           </Field>
         </FieldGroup>
 
-        {error && <p className="type-caption text-destructive">{error}</p>}
+        {error && <p className={cn("type-caption", shared.destructive)}>{error}</p>}
 
         <DialogFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
@@ -189,49 +191,49 @@ export function GroupsDialog({
   };
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent className="sm:max-w-lg">
+    <DialogContent>
       <DialogHeader>
         <DialogTitle>{i18n.text(messages.manageGroups)}</DialogTitle>
-        <DialogDescription className="sr-only">{i18n.text(messages.manageGroups)}</DialogDescription>
+        <DialogDescription className={shared.srOnly}>{i18n.text(messages.manageGroups)}</DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-4">
-        <form className="flex flex-col gap-2 rounded-md border bg-muted/25 p-2.5" onSubmit={event => { void create(event); }}>
-          <div className="flex items-center gap-2">
+      <div className={styles.groupsBody}>
+        <form className={styles.groupCreateForm} onSubmit={event => { void create(event); }}>
+          <div className={shared.row}>
             <Input maxLength={160} value={title} onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
-              placeholder={i18n.text(messages.groupTitle)} disabled={pending} className="h-8 flex-1 text-xs" />
+              placeholder={i18n.text(messages.groupTitle)} disabled={pending} className={styles.groupInputInline} />
             <StatefulButton type="submit" size="sm" busy={pending} disabled={!title.trim()}>
               <Plus />{i18n.text(messages.newGroup)}
             </StatefulButton>
           </div>
           <Input value={description} onChange={event => setDescription(event.target.value)}
-            placeholder={i18n.text(messages.groupDescription)} disabled={pending} className="h-8 text-xs" />
+            placeholder={i18n.text(messages.groupDescription)} disabled={pending} className={styles.groupInput} />
         </form>
 
         {groups.length === 0 ? (
-          <p className="type-caption py-4 text-center text-muted-foreground">{i18n.text(messages.noGroups)}</p>
+          <p className={cn("type-caption", styles.emptyColumnHint)}>{i18n.text(messages.noGroups)}</p>
         ) : (
-          <ScrollArea className="max-h-60">
-            <ul className="divide-y rounded-md border">
+          <ScrollArea className={styles.groupsScroll}>
+            <ul className={styles.groupList}>
               {groups.map(group => (
-                <li key={group.id} className="flex items-center gap-2 px-3 py-2">
+                <li key={group.id} className={styles.groupRow}>
                   {editingId === group.id ? (
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className={styles.groupEditFields}>
                       <Input maxLength={160} value={editTitle} onChange={event => setEditTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
-                        autoFocus disabled={pending} className="h-7 text-xs" />
+                        autoFocus disabled={pending} className={styles.compactInput} />
                       <Input value={editDesc} onChange={event => setEditDesc(event.target.value)}
-                        placeholder={i18n.text(messages.groupDescription)} disabled={pending} className="h-7 text-xs" />
+                        placeholder={i18n.text(messages.groupDescription)} disabled={pending} className={styles.compactInput} />
                     </div>
                   ) : (
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[11px] text-muted-foreground">{group.id}</span>
-                        <span className="truncate text-xs font-medium">{group.title}</span>
+                    <div className={shared.grow}>
+                      <div className={shared.rowSm}>
+                        <span className={styles.itemCode}>{group.id}</span>
+                        <span className={styles.groupTitle}>{group.title}</span>
                       </div>
-                      {group.description && <p className="type-caption truncate text-muted-foreground">{group.description}</p>}
+                      {group.description && <p className={cn("type-caption", styles.groupDescription)}>{group.description}</p>}
                     </div>
                   )}
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className={styles.groupActions}>
                     {editingId === group.id ? (
                       <>
                         <IconButton size="icon-xs" label={i18n.text(messages.save)} disabled={pending || !editTitle.trim()} onClick={() => { void saveEdit(); }}>
@@ -249,13 +251,13 @@ export function GroupsDialog({
                         </IconButton>
                         <Popover>
                           <PopoverTrigger asChild>
-                            <IconButton size="icon-xs" className="text-destructive hover:text-destructive" label={i18n.text(messages.deleteGroup)} disabled={pending}>
+                            <IconButton size="icon-xs" className={styles.deleteTrigger} label={i18n.text(messages.deleteGroup)} disabled={pending}>
                               <Trash2 />
                             </IconButton>
                           </PopoverTrigger>
-                          <PopoverContent align="end" className="w-60 space-y-2 p-3">
-                            <PopoverDescription className="text-xs">{i18n.text(messages.deleteGroupConfirm)}</PopoverDescription>
-                            <div className="flex justify-end">
+                          <PopoverContent align="end" className={styles.deleteGroupPopover}>
+                            <PopoverDescription className={styles.popoverDescription}>{i18n.text(messages.deleteGroupConfirm)}</PopoverDescription>
+                            <div className={shared.dialogFooterEnd}>
                               <Button size="xs" variant="destructive" disabled={pending}
                                 onClick={() => { void run({ action: "delete_group", id: group.id, moveTasksTo: null }); }}>
                                 {i18n.text(messages.deleteGroup)}
@@ -272,7 +274,7 @@ export function GroupsDialog({
           </ScrollArea>
         )}
 
-        {error && <p className="type-caption text-destructive">{error}</p>}
+        {error && <p className={cn("type-caption", shared.destructive)}>{error}</p>}
       </div>
     </DialogContent>
   </Dialog>;

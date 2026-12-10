@@ -23,11 +23,11 @@ export default {
   resources: [], cards: [],
   tools: [
     toolRenderer(SessionNameResult, {
-      label: namingMessages.name, icon: <TextCursorInput className="size-3.5" />,
+      label: namingMessages.name, icon: <TextCursorInput size={14} />,
       input: nameView, execution: nameView, result: nameView,
     }),
     toolRenderer(SessionRenameResult, {
-      label: namingMessages.rename, icon: <PenLine className="size-3.5" />,
+      label: namingMessages.rename, icon: <PenLine size={14} />,
       input: renameView, execution: renameView, result: renameView,
     }),
   ],

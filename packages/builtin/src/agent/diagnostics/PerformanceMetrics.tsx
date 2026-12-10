@@ -1,12 +1,14 @@
 import { Info } from "lucide-react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/sdk/ui";
+import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@asterism-app/sdk/ui";
 import { performanceMessages as messages } from "../../messages/performance";
 import { Section, Stat, Stats } from "../panel-kit";
 import type { DiagnosticRequest } from "./history";
 import { outputDuration, performanceOverview, rateKeys, rateSamples, requestTiming, tokensPerSecond } from "./performance";
 import { formatDuration } from "./format";
+import shared from "../../shared/shared.module.css";
+import styles from "./diagnostics.module.css";
 
 const formatRate = (i18n: I18n, rate: number | null) => rate === null ? "—"
   : i18n.formatMessage(messages.tps, { value: i18n.formatNumber(rate, { maximumFractionDigits: 2 }) });
@@ -14,8 +16,8 @@ const formatRate = (i18n: I18n, rate: number | null) => rate === null ? "—"
 function Metric({ label, hint, value, caption }: { label: UiMessage; hint: UiMessage; value: string; caption?: string }) {
   const i18n = useI18n();
   return <Stat label={<Tooltip>
-    <TooltipTrigger asChild><span tabIndex={0} className="inline-flex max-w-full items-center gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span>{i18n.text(label)}</span><Info className="size-3 shrink-0" aria-hidden="true" />
+    <TooltipTrigger asChild><span tabIndex={0} className={styles.metricLabelTrigger}>
+      <span>{i18n.text(label)}</span><Info size={12} className={shared.shrink} aria-hidden="true" />
     </span></TooltipTrigger>
     <TooltipContent>{i18n.text(hint)}</TooltipContent>
   </Tooltip>} value={value} caption={caption} />;
@@ -28,10 +30,10 @@ export function RequestPerformance({ request }: { request: DiagnosticRequest }) 
   return <>
     <Section title={i18n.text(messages.timing)}>
       {timing ? <>
-        <dl className="space-y-2">
+        <dl className={styles.metaList}>
           {([[messages.startedAt, timing.startedAt], [messages.endedAt, timing.endedAt]] as const).map(([label, value]) =>
             <div key={label.id}><dt className="type-caption">{i18n.text(label)}</dt>
-              <dd className="type-caption text-foreground select-text tabular-nums">{i18n.formatDate(Date.parse(value),
+              <dd className={cn("type-caption", styles.metaValue, shared.tabular)}>{i18n.formatDate(Date.parse(value),
                 { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 })}</dd></div>)}
         </dl>
         <Stats>

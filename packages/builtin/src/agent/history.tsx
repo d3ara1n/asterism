@@ -6,6 +6,7 @@ import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMe
 import { conversationMessages } from "../messages/conversation";
 import { messageAppearance } from "./message-presentation";
 
+import shared from "../shared/shared.module.css";
 type ToolCallBlock = Extract<AgentResponseBlock, { kind: "toolcall" }>;
 
 function unwrapToolName(block: Pick<ToolCallBlock, "name" | "input" | "draft">): string {
@@ -32,13 +33,13 @@ function inputCopyText(parts: readonly AgentInputPart[]): string | undefined {
 /** History rows identify event types uniformly while carrying concise landmarks and copyable bodies. */
 export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(ToolExecution, {
-    icon: <Wrench className="size-4" />,
+    icon: <Wrench size={16} />,
     title: () => conversationMessages.recordToolCall,
     detail: (data, context) => toolCallDetail(data.input, data.output, context),
     status: data => data.output === null ? "incomplete" : undefined,
   }),
   recordRenderer(ContextSummary, {
-    icon: <Info className="size-4" />,
+    icon: <Info size={16} />,
     title: () => conversationMessages.recordContextSummary,
     detail: data => data.summary,
     copyText: data => data.summary,
@@ -46,7 +47,7 @@ export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(AgentInputMessage, {
     icon: data => {
       const { Icon } = messageAppearance[data.sender.kind];
-      return <Icon className={data.sender.kind === "user" ? "size-4 text-primary-text" : "size-4"} />;
+      return <Icon size={16} className={data.sender.kind === "user" ? shared.primaryText : undefined} />;
     },
     title: data => data.sender.kind === "user" ? conversationMessages.recordUserMessage
       : data.sender.kind === "agent" ? conversationMessages.recordAgentMessage
@@ -55,8 +56,8 @@ export const agentRecordViews: RecordRenderer[] = [
     copyText: data => inputCopyText(displayInputParts(data)),
   }),
   recordRenderer(Execution, {
-    icon: data => data.block.kind === "thinking" ? <Brain className="size-4" />
-      : data.block.kind === "toolcall" ? <Wrench className="size-4" /> : <MessageSquareText className="size-4" />,
+    icon: data => data.block.kind === "thinking" ? <Brain size={16} />
+      : data.block.kind === "toolcall" ? <Wrench size={16} /> : <MessageSquareText size={16} />,
     title: data => data.block.kind === "thinking" ? conversationMessages.recordThinking
       : data.block.kind === "toolcall" ? conversationMessages.recordToolCall : conversationMessages.recordModelReply,
     detail: (data, context) => {

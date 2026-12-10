@@ -6,10 +6,12 @@ import { useI18n } from "@asterism-app/sdk/renderer";
 import { type AgentSelection, resolveAgentModelSelection } from "@asterism-app/builtin-api/contracts";
 import { useSettingsConfiguration } from "../../../configuration/renderer-state";
 import { useAgentModelSelection } from "@asterism-app/builtin-api/renderer";
-import { commonMessages, modelSelectionMessages, thinkingLabels, Button, Popover, PopoverContent, PopoverTrigger, commandPageVariants, reducedCommandPageVariants, useCommandContentHeight, Separator, Tooltip, TooltipContent, TooltipTrigger, formatCount, StatusText } from "@asterism-app/sdk/ui";
+import { commonMessages, modelSelectionMessages, thinkingLabels, Button, Popover, PopoverContent, PopoverTrigger, commandPageVariants, reducedCommandPageVariants, useCommandContentHeight, Separator, Tooltip, TooltipContent, TooltipTrigger, formatCount, StatusText, cn } from "@asterism-app/sdk/ui";
 import { configurationMessages } from "../../../messages/configuration";
+import shared from "../../../shared/shared.module.css";
 import { ConfigurationOptions, type ConfigurationChoice } from "./ConfigurationOptions";
 import { ProviderOptions, ProviderModels } from "./ModelPicker";
+import styles from "./configuration.module.css";
 
 type Page = "agent" | "model" | "thinking";
 const FOLLOW = "__agent_default";
@@ -112,13 +114,13 @@ export function AgentConfigurationPicker({ selection, disabled, onChange }: {
       <TooltipTrigger asChild>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="xs" disabled={disabled || !configuration}
-            className="min-w-0 max-w-full shrink gap-1.5"
+            className={styles.trigger}
             aria-label={`${labels.agent}: ${values.agent}, ${labels.model}: ${modelName}, ${labels.thinking}: ${thinkingName}, ${i18n.text(configurationMessages.contextWindow)}: ${contextWindow}`}>
             <Bot data-icon="inline-start" />
-            <span className="max-w-44 truncate">{modelName}</span>
-            <Separator orientation="vertical" className="mx-0.5 self-center data-[orientation=vertical]:h-3" />
-            <span className="shrink-0 text-muted-foreground">{thinkingName}</span>
-            <ChevronDown data-icon="inline-end" className="text-muted-foreground" />
+            <span className={styles.triggerModel}>{modelName}</span>
+            <Separator orientation="vertical" className={styles.triggerSeparator} />
+            <span className={shared.shrinkMuted}>{thinkingName}</span>
+            <ChevronDown data-icon="inline-end" className={shared.muted} />
           </Button>
         </PopoverTrigger>
       </TooltipTrigger>
@@ -135,14 +137,14 @@ export function AgentConfigurationPicker({ selection, disabled, onChange }: {
         if (page !== null) { event.preventDefault(); back(); }
       }}>
       {/* Every route replaces one complete page; the shared footer stays outside page transitions. */}
-      <div className="relative flex min-h-0 flex-col overflow-hidden">
+      <div className={styles.pageViewport}>
         <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
           <motion.div key={pageKey}
             custom={direction.current}
             variants={variants}
             initial="enter" animate="center" exit="exit"
-            className="flex min-h-0 flex-col">
-            {page === null ? <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1">
+            className={styles.page}>
+            {page === null ? <div className={styles.homeList}>
               {(["agent", "model", "thinking"] as const).map(field => <ConfigurationRow key={field}
                 ref={element => { rows.current[field] = element; }} icon={icons[field]} label={labels[field]} value={values[field]}
                 disabled={blocked || (field === "thinking" && unsupported)}
@@ -152,9 +154,9 @@ export function AgentConfigurationPicker({ selection, disabled, onChange }: {
                   navigate(field, 1);
                 }} />)}
             </div> : <>
-              <div className="flex shrink-0 items-center gap-2 px-2 py-1.5">
+              <div className={styles.pageHeader}>
                 <Button variant="ghost" size="icon-xs" aria-label={i18n.text(commonMessages.back)} onClick={back}><ArrowLeft /></Button>
-                <span className="type-label truncate">{browsingModels ? provider?.name ?? providerId : labels[page]}</span>
+                <span className={cn("type-label", shared.truncate)}>{browsingModels ? provider?.name ?? providerId : labels[page]}</span>
               </div>
               <Separator />
               {page === "model" ? (
@@ -181,7 +183,7 @@ export function AgentConfigurationPicker({ selection, disabled, onChange }: {
         </AnimatePresence>
       </div>
       <Separator />
-      <p aria-live="polite" className="type-caption shrink-0 px-3 py-2 text-muted-foreground">
+      <p aria-live="polite" className={cn("type-caption", styles.footerHint)}>
         {i18n.text(saving ? commonMessages.statusBusy : configurationMessages.nextRequestHint)}
       </p>
     </ConfigurationPopover>
@@ -195,14 +197,14 @@ function ConfigurationPopover({ wide, pageKey, reducedMotion, children, ...props
   const { ref: setContent, height } = useCommandContentHeight(pageKey);
 
   return <PopoverContent {...props} motionPreset="command"
-    className="nodrag nopan relative max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] overflow-hidden p-0"
+    className={cn("nodrag nopan", styles.popover)}
     style={{
       boxSizing: "content-box",
       width: wide ? "42rem" : "20rem",
       height,
       transition: reducedMotion ? "none" : "width var(--command-resize-duration) var(--command-ease), height var(--command-resize-duration) var(--command-ease)",
     }}>
-    <div ref={setContent} className="flex max-h-(--radix-popover-content-available-height) w-full flex-col"
+    <div ref={setContent} className={styles.popoverBody}
       style={height === undefined ? undefined : { position: "absolute", bottom: 0 }}>
       {children}
     </div>
@@ -212,10 +214,10 @@ function ConfigurationPopover({ wide, pageKey, reducedMotion, children, ...props
 function ConfigurationRow({ icon: Icon, label, value, ...props }: ComponentProps<typeof Button> & {
   icon: LucideIcon; label: string; value: string;
 }) {
-  return <Button variant="ghost" size="sm" className="w-full justify-start gap-2" {...props}>
-    <Icon data-icon="inline-start" className="text-muted-foreground" />
-    <span className="shrink-0">{label}</span>
-    <span className="ml-auto truncate text-muted-foreground">{value}</span>
-    <ChevronRight data-icon="inline-end" className="text-muted-foreground" />
+  return <Button variant="ghost" size="sm" className={styles.rowButton} {...props}>
+    <Icon data-icon="inline-start" className={shared.muted} />
+    <span className={shared.shrink}>{label}</span>
+    <span className={styles.rowValue}>{value}</span>
+    <ChevronRight data-icon="inline-end" className={shared.muted} />
   </Button>;
 }

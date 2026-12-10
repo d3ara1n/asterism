@@ -1,1 +1,1 @@
-export { hostModules, hostPackageNames, hostStylesheets, isHostModule } from "@asterism-app/plugin-build/artifact";
+export { hostModules, hostPackageNames, isHostModule } from "@asterism-app/plugin-build/artifact";

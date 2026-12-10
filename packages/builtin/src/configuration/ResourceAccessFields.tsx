@@ -2,8 +2,10 @@ import { useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererResources } from "@asterism-app/sdk/renderer";
-import { Button, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, Popover, PopoverTrigger, PopoverContent, ToggleGroup, ToggleGroupItem, ModifiedNote, commonMessages } from "@asterism-app/sdk/ui";
+import { Button, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, Popover, PopoverTrigger, PopoverContent, ToggleGroup, ToggleGroupItem, ModifiedNote, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { agentsMessages } from "../messages/agents";
+import shared from "../shared/shared.module.css";
+import styles from "./configuration.module.css";
 
 type Policy = Pick<AgentConfiguration, "resources" | "excludeResources">;
 export function ResourceAccessFields({ value, onChange, modified, onRestore }: {
@@ -19,7 +21,7 @@ export function ResourceAccessFields({ value, onChange, modified, onRestore }: {
   const toggle = (kind: string) => setList(selected.includes(kind) ? selected.filter(item => item !== kind) : [...selected, kind]);
   return <FieldGroup>
     <Field>
-      <div className="flex items-center justify-between gap-2">
+      <div className={styles.fieldLabelRow}>
         <FieldLabel id={`${id}-mode`}>{i18n.formatMessage(agentsMessages.resourceAccessMode)}</FieldLabel>
         {modified && <ModifiedNote onRestore={onRestore} />}
       </div>
@@ -38,11 +40,11 @@ export function ResourceAccessFields({ value, onChange, modified, onRestore }: {
       <FieldDescription>{i18n.formatMessage(mode === "allow" ? agentsMessages.resourcesAllowHint : agentsMessages.resourcesExcludeHint)}</FieldDescription>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" className="w-full justify-between" aria-expanded={open}>
+          <Button type="button" variant="outline" className={styles.pickerTrigger} aria-expanded={open}>
             {i18n.formatMessage(agentsMessages.chooseResourceTypes)}<ChevronDown data-icon="inline-end" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent motionPreset="command" align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+        <PopoverContent motionPreset="command" align="start" className={styles.pickerPopover}>
           <Command>
             <CommandInput placeholder={i18n.formatMessage(agentsMessages.searchResourceTypes)} />
             <CommandList>
@@ -51,9 +53,9 @@ export function ResourceAccessFields({ value, onChange, modified, onRestore }: {
                 {known.map(resource => <CommandItem key={resource.kind} value={resource.kind} keywords={[i18n.text(resource.label)]}
                   onSelect={() => toggle(resource.kind)}>
                   <span aria-hidden="true">{resource.icon}</span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className={styles.pickerOptionText}>
                     <span>{i18n.text(resource.label)}</span>
-                    <span className="type-caption break-all">{resource.kind}</span>
+                    <span className={cn("type-caption", shared.breakAll)}>{resource.kind}</span>
                   </span>
                   {selected.includes(resource.kind) && <Check aria-label={i18n.formatMessage(agentsMessages.resourceSelected)} />}
                 </CommandItem>)}
@@ -62,15 +64,15 @@ export function ResourceAccessFields({ value, onChange, modified, onRestore }: {
           </Command>
         </PopoverContent>
       </Popover>
-      {selected.length > 0 && <ul className="flex flex-col gap-3">
+      {selected.length > 0 && <ul className={shared.toolStackSpacious}>
         {known.filter(resource => selected.includes(resource.kind)).map(resource => {
           const { kind } = resource;
           const name = i18n.text(resource.label);
-          return <li key={kind} className="flex items-center gap-3">
+          return <li key={kind} className={styles.selectedItem}>
             <span aria-hidden="true">{resource.icon}</span>
-            <div className="min-w-0 flex-1">
+            <div className={shared.grow}>
               <p className="type-label">{name}</p>
-              <p className="type-caption break-all">{kind}</p>
+              <p className={cn("type-caption", shared.breakAll)}>{kind}</p>
             </div>
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => toggle(kind)}
               aria-label={i18n.formatMessage(agentsMessages.removeResourceType, { name })}><X /></Button>

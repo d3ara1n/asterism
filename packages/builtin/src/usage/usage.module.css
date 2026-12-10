@@ -1,0 +1,9 @@
+.compactBar { width: 3.5rem; height: 0.375rem; }
+.detailBar { margin-block: 0.125rem; height: 0.375rem; }
+.item > * + * { margin-top: 0.25rem; }
+.itemHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}

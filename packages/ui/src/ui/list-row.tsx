@@ -18,7 +18,7 @@ const revealActions = "[--list-row-action-reveal:0] hover:[--list-row-action-rev
 const titleClipped = (button: HTMLElement) => textClipped(button.querySelector("[data-slot=item-title]"));
 
 /** One visual row. Display content belongs inside the primary button; interactive slots are its siblings. */
-export function ListRow({ title, description, descriptionLines = 1, details, media, mediaVariant, trailing, leadingActions, actions, opens = false, selected = false, disabled, inactive, onOpen, className, contentClassName, variant = "default", buttonProps, tooltip, fullTitle }: {
+export function ListRow({ title, description, descriptionLines = 1, details, media, mediaVariant, trailing, leadingActions, actions, opens = false, selected = false, disabled, inactive, onOpen, className, contentClassName, variant = "default", size = "default", buttonProps, tooltip, fullTitle }: {
   /** Primary button content (including media, description, details, and trailing) must be non-interactive phrasing content. */
   title: ReactNode; description?: ReactNode; media?: ReactNode; mediaVariant?: "default" | "icon";
   /** A hint with information beyond the row's text, shown whenever the row is hovered or focused. */
@@ -35,13 +35,16 @@ export function ListRow({ title, description, descriptionLines = 1, details, med
   selected?: boolean; disabled?: boolean; inactive?: boolean; onOpen: (origin: HTMLElement, event: React.MouseEvent<HTMLButtonElement>) => void;
   className?: string; contentClassName?: string;
   variant?: "default" | "navigation";
+  size?: "default" | "sm";
   buttonProps?: Omit<ComponentProps<"button">, "children" | "onClick" | "disabled">;
 }) {
   const navigation = variant === "navigation";
+  const compact = size === "sm" && !navigation;
   const id = useId();
   const titleId = `${id}-title`, descriptionId = `${id}-description`, detailsId = `${id}-details`, trailingId = `${id}-trailing`;
   const describedBy = [description && descriptionId, details && detailsId, trailing && trailingId, buttonProps?.["aria-describedby"]].filter(Boolean).join(" ") || undefined;
   return <Item size="sm" className={cn("group/list-row gap-0 p-0 transition-colors [--list-row-x:--spacing(4)] [--list-row-y:--spacing(3)] [--list-row-gap:--spacing(2.5)]",
+    compact && "[--list-row-x:--spacing(3)] [--list-row-y:--spacing(1.5)] [--list-row-gap:--spacing(2)]",
     navigation && "h-9 w-full min-w-0 flex-nowrap border-0 text-sm font-medium whitespace-nowrap [--list-row-x:--spacing(3)] [--list-row-y:--spacing(2)] [--list-row-gap:--spacing(2)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     selected ? "bg-selected text-selected-foreground" : !disabled && highlightTones[variant],
     actions && revealActions, inactive && "opacity-70", className)}>
@@ -54,8 +57,8 @@ export function ListRow({ title, description, descriptionLines = 1, details, med
         {media && <span data-slot="item-media" className={cn("flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
           description && "mt-0.5 self-start", mediaVariant === "icon" && "size-8 rounded-sm border bg-muted [&_svg:not([class*='size-'])]:size-4")}>{media}</span>}
         <span data-slot="item-content" className={cn("flex min-w-0 flex-1 flex-col gap-1", contentClassName)}>
-          <span id={titleId} data-slot="item-title" className={navigation ? "block min-w-0" : "flex w-fit max-w-full items-center gap-2 text-sm leading-snug font-medium"}>{title}</span>
-          {description && <span id={descriptionId} data-slot="item-description" className={cn("text-sm leading-normal font-normal text-muted-foreground", descriptionLines === 1 ? "block truncate" : "line-clamp-2 text-pretty")}>{description}</span>}
+          <span id={titleId} data-slot="item-title" className={navigation ? "block min-w-0" : cn("flex w-fit max-w-full items-center gap-2 leading-snug font-medium", compact ? "text-xs" : "text-sm")}>{title}</span>
+          {description && <span id={descriptionId} data-slot="item-description" className={cn("font-normal text-muted-foreground", compact ? "text-xs leading-snug" : "text-sm leading-normal", descriptionLines === 1 ? "block truncate" : "line-clamp-2 text-pretty")}>{description}</span>}
           {details && <span id={detailsId} data-slot="item-description" className="type-caption block truncate">{details}</span>}
         </span>
         {trailing && <span id={trailingId} className="shrink-0">{trailing}</span>}

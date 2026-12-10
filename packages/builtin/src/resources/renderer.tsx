@@ -1,4 +1,4 @@
-import { TooltipHint, ToolScrollArea, useToolResourceTypeSubject, ToolHeader, ItemGroup, Item, ItemContent, ItemTitle, ItemMedia, StatusText, Separator, Badge } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolScrollArea, useToolResourceTypeSubject, ToolHeader, ItemGroup, Item, ItemContent, ItemTitle, ItemMedia, StatusText, Separator, Badge, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import { ListPlus, ScanSearch, CirclePlus, CircleMinus, Users, Bot, MessageSquareText, PenLine, Link } from "lucide-react";
@@ -9,9 +9,11 @@ import { inputField, inputText } from "../shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceLinkResult } from "./contract";
 import { useCreationDirectory, prepareCreationDirectory } from "./directory";
+import shared from "../shared/shared.module.css";
+import styles from "./resources.module.css";
 
 function ResourceType({ kind }: { kind: string }) {
-  return <Badge variant="secondary" className="max-w-full py-0 type-caption font-normal">
+  return <Badge variant="secondary" className={cn("type-caption", styles.resourceTypeBadge)}>
     {useToolResourceTypeSubject(kind)}
   </Badge>;
 }
@@ -28,9 +30,9 @@ function CreationHeader({ label, creationId, kind, title }: {
 }
 
 function Field({ label, children, monospace = true }: { label: string; children: ReactNode; monospace?: boolean }) {
-  return <div className="space-y-1">
-    <dt className="type-caption text-muted-foreground">{label}</dt>
-    <dd className={monospace ? "type-caption break-all font-mono" : "type-caption"}>{children}</dd>
+  return <div className={shared.stackXs}>
+    <dt className="type-caption">{label}</dt>
+    <dd className={cn("type-caption", monospace && styles.fieldCode)}>{children}</dd>
   </div>;
 }
 
@@ -46,37 +48,37 @@ function AgentListBody({ result }: AgentListProps) {
   const entries = result?.data;
   if (!entries) return null;
   if (!entries.length) return <p className="type-caption">{i18n.text(messages.noAgents)}</p>;
-  return <div className="@container/agents flex flex-col gap-3">
-    <ToolScrollArea className="max-h-80"><ItemGroup className="grid grid-cols-1 items-stretch gap-3 @min-[36rem]/agents:grid-cols-2">
+  return <div className={styles.agentsContainer}>
+    <ToolScrollArea className={shared.toolScrollTall}><ItemGroup className={styles.agentsGrid}>
       {entries.slice(0, TOOL_BODY_LINE_LIMIT).map(entry => <Item key={entry.id} role="listitem"
-        size="sm" className="min-w-0 flex-col items-stretch gap-3 bg-card">
-        <div className="flex min-w-0 items-center gap-3">
-          <ItemMedia variant="icon" className="text-muted-foreground"><Bot aria-hidden="true" /></ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="w-full break-words">{entry.id}</ItemTitle>
+        size="sm" className={styles.agentCard}>
+        <div className={styles.agentHeader}>
+          <ItemMedia variant="icon" className={shared.muted}><Bot aria-hidden="true" /></ItemMedia>
+          <ItemContent className={shared.minW0}>
+            <ItemTitle className={styles.cardTitle}>{entry.id}</ItemTitle>
           </ItemContent>
         </div>
-        {entry.description && <p className="type-caption whitespace-pre-wrap break-words text-pretty text-muted-foreground">
+        {entry.description && <p className={cn("type-caption", styles.cardDescription)}>
           {entry.description}
         </p>}
         <dl><Field label={i18n.formatMessage(agentsMessages.delegateTargets)} monospace={false}>
           {entry.delegates === null ? i18n.formatMessage(agentsMessages.resourcesAll)
             : entry.delegates.length ? entry.delegates.join(", ") : i18n.formatMessage(agentsMessages.none)}
         </Field></dl>
-        {!!entry.examples.length && <div className="mt-auto space-y-2">
+        {!!entry.examples.length && <div className={styles.examplesSection}>
           <Separator />
-          <p className="flex items-center gap-1.5 type-label text-muted-foreground">
-            <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
+          <p className={cn("type-label", shared.rowSm)}>
+            <MessageSquareText size={14} className={shared.shrink} aria-hidden="true" />
             {i18n.text(messages.examples)}
           </p>
-          <ul className="space-y-2 pl-4 type-caption list-disc marker:text-muted-foreground">
+          <ul className={cn("type-caption", styles.examplesList)}>
             {entry.examples.map((example, index) => <li key={index}
-              className="whitespace-pre-wrap break-words text-pretty">{example}</li>)}
+              className={styles.exampleItem}>{example}</li>)}
           </ul>
         </div>}
       </Item>)}
     </ItemGroup></ToolScrollArea>
-    {entries.length > TOOL_BODY_LINE_LIMIT && <p className="type-caption text-muted-foreground">
+    {entries.length > TOOL_BODY_LINE_LIMIT && <p className="type-caption">
       {i18n.formatMessage(messages.omitted, { count: entries.length - TOOL_BODY_LINE_LIMIT })}
     </p>}
   </div>;
@@ -90,12 +92,12 @@ function ListHeader({ result }: ListProps) {
 function CreationCard({ entry }: { entry: z.infer<typeof CreationListResult.schema>[number] }) {
   const i18n = useI18n();
   const resource = useRendererResources().get(entry.resourceKind);
-  return <Item role="listitem" size="sm" className="min-w-0 flex-nowrap items-start gap-3 bg-card px-3 py-2.5">
-    <ItemMedia variant="icon" className="text-muted-foreground">{resource.icon}</ItemMedia>
-    <ItemContent className="min-w-0 gap-0.5">
-      <ItemTitle className="w-full break-words">{i18n.text(resource.label)}</ItemTitle>
-      <p className="type-caption whitespace-pre-wrap break-words text-pretty text-muted-foreground">{entry.description}</p>
-      {entry.notice && <TooltipHint content={entry.notice}><div className="mt-1">
+  return <Item role="listitem" size="sm" className={styles.creationCard}>
+    <ItemMedia variant="icon" className={shared.muted}>{resource.icon}</ItemMedia>
+    <ItemContent className={styles.creationContent}>
+      <ItemTitle className={styles.cardTitle}>{i18n.text(resource.label)}</ItemTitle>
+      <p className={cn("type-caption", styles.cardDescription)}>{entry.description}</p>
+      {entry.notice && <TooltipHint content={entry.notice}><div className={styles.notice}>
         <StatusText tone="warning">{i18n.text(messages.restricted)}</StatusText>
       </div></TooltipHint>}
     </ItemContent>
@@ -106,11 +108,11 @@ function ListBody({ result }: ListProps) {
   const entries = result?.data;
   if (!entries) return null;
   if (!entries.length) return <p className="type-caption">{i18n.text(messages.empty)}</p>;
-  return <div className="@container/creations flex flex-col gap-2">
-    <ToolScrollArea className="max-h-80"><ItemGroup className="grid grid-cols-1 items-stretch gap-2 @min-[36rem]/creations:grid-cols-2">
+  return <div className={styles.creationsContainer}>
+    <ToolScrollArea className={shared.toolScrollTall}><ItemGroup className={styles.creationsGrid}>
       {entries.slice(0, TOOL_BODY_LINE_LIMIT).map(entry => <CreationCard key={entry.id} entry={entry} />)}
     </ItemGroup></ToolScrollArea>
-    {entries.length > TOOL_BODY_LINE_LIMIT && <p className="type-caption text-muted-foreground">
+    {entries.length > TOOL_BODY_LINE_LIMIT && <p className="type-caption">
       {i18n.formatMessage(messages.omitted, { count: entries.length - TOOL_BODY_LINE_LIMIT })}
     </p>}
   </div>;
@@ -126,11 +128,11 @@ function InspectBody({ result }: InspectProps) {
   const i18n = useI18n();
   const entry = result?.data;
   if (!entry) return null;
-  return <ToolScrollArea contentClassName="flex flex-col gap-3">
-    <p className="type-caption whitespace-pre-wrap break-words">{entry.description}</p>
-    {!!entry.guidelines.length && <section className="space-y-2">
+  return <ToolScrollArea contentClassName={shared.toolStackSpacious}>
+    <p className={cn("type-caption", shared.preWrap)}>{entry.description}</p>
+    {!!entry.guidelines.length && <section className={shared.toolStack}>
       <p className="type-label">{i18n.text(messages.guidelines)}</p>
-      <ul className="list-disc space-y-1 pl-4 type-caption whitespace-pre-wrap break-words">
+      <ul className={cn("type-caption", styles.guidelinesList)}>
         {entry.guidelines.map((line, index) => <li key={index}>{line}</li>)}
       </ul>
     </section>}
@@ -149,7 +151,7 @@ function CreateBody({ result }: CreateProps) {
   const i18n = useI18n();
   const resource = result?.data;
   if (!resource) return null;
-  return <dl className="space-y-2">
+  return <dl className={shared.toolStack}>
     {"resource_id" in resource && <Field label={i18n.text(messages.resourceId)}>{resource.resource_id}</Field>}
     <Field label={i18n.text(messages.kind)} monospace={false}><ResourceType kind={resource.type} /></Field>
   </dl>;
@@ -160,13 +162,13 @@ function RemoveHeader({ args, result }: RemoveProps) {
   const i18n = useI18n();
   const id = result?.data?.resource_id ?? inputText(args, "resource_id");
   return <ToolHeader label={i18n.text(messages.remove)}
-    subject={id && <TooltipHint content={id}><span className="font-mono">{id}</span></TooltipHint>} />;
+    subject={id && <TooltipHint content={id}><span className={shared.mono}>{id}</span></TooltipHint>} />;
 }
 function RemoveBody({ result }: RemoveProps) {
   const i18n = useI18n();
   const resource = result?.data;
   if (!resource) return null;
-  return <div className="space-y-3">
+  return <div className={shared.toolStackSpacious}>
     {result.kind === "succeeded" && <p className="type-caption">{i18n.text(messages.removed)}</p>}
     <dl><Field label={i18n.text(messages.resourceId)}>{resource.resource_id}</Field></dl>
   </div>;
@@ -175,7 +177,7 @@ function RemoveBody({ result }: RemoveProps) {
 function RenameHeader({ args, result }: ToolRenderProps<z.infer<typeof ResourceRenameResult.schema>>) {
   const id = result?.data?.resource_id ?? inputText(args, "resource_id");
   return <ToolHeader label={useI18n().text(messages.rename)}
-    subject={id && <TooltipHint content={id}><span className="font-mono">{id}</span></TooltipHint>}
+    subject={id && <TooltipHint content={id}><span className={shared.mono}>{id}</span></TooltipHint>}
     summary={result?.data?.title ?? inputText(args, "title")} />;
 }
 const renameView = { headerRenderer: RenameHeader };
@@ -189,7 +191,7 @@ function LinkHeader({ args, result }: ToolRenderProps<z.infer<typeof ResourceLin
     : (linked === true ? messages.linkResource : linked === false ? messages.unlinkResource : messages.link);
   const subjectText = isSelf ? receiverId : receiverId ? `${resourceId} → ${receiverId}` : resourceId;
   return <ToolHeader label={useI18n().text(label)}
-    subject={subjectText && <TooltipHint content={subjectText}><span className="font-mono">{subjectText}</span></TooltipHint>} />;
+    subject={subjectText && <TooltipHint content={subjectText}><span className={shared.mono}>{subjectText}</span></TooltipHint>} />;
 }
 const linkView = { headerRenderer: LinkHeader };
 const listView = { headerRenderer: ListHeader, bodyRenderer: ListBody };
@@ -203,31 +205,31 @@ export default {
   resources: [], cards: [],
   tools: [
     toolRenderer(AgentListResult, {
-      label: messages.agents, icon: <Users className="size-3.5" />,
+      label: messages.agents, icon: <Users size={14} />,
       input: { headerRenderer: AgentListHeader }, execution: agentListView, result: agentListView,
     }),
     toolRenderer(CreationListResult, {
-      label: messages.list, icon: <ListPlus className="size-3.5" />,
+      label: messages.list, icon: <ListPlus size={14} />,
       input: { headerRenderer: ListHeader }, execution: listView, result: listView,
     }),
     toolRenderer(CreationInspectResult, {
-      label: messages.inspect, icon: <ScanSearch className="size-3.5" />,
+      label: messages.inspect, icon: <ScanSearch size={14} />,
       input: { headerRenderer: InspectHeader }, execution: inspectView, result: inspectView,
     }),
     toolRenderer(ResourceCreateResult, {
-      label: messages.create, icon: <CirclePlus className="size-3.5" />,
+      label: messages.create, icon: <CirclePlus size={14} />,
       input: { headerRenderer: CreateHeader }, execution: createView, result: createView,
     }),
     toolRenderer(ResourceRemoveResult, {
-      label: messages.remove, icon: <CircleMinus className="size-3.5" />,
+      label: messages.remove, icon: <CircleMinus size={14} />,
       input: { headerRenderer: RemoveHeader }, execution: removeView, result: removeView,
     }),
     toolRenderer(ResourceRenameResult, {
-      label: messages.rename, icon: <PenLine className="size-3.5" />,
+      label: messages.rename, icon: <PenLine size={14} />,
       input: renameView, execution: renameView, result: renameView,
     }),
     toolRenderer(ResourceLinkResult, {
-      label: messages.link, icon: <Link className="size-3.5" />,
+      label: messages.link, icon: <Link size={14} />,
       input: linkView, execution: linkView, result: linkView,
     }),
   ],

@@ -4,6 +4,8 @@ import { Brain, Clock, MessageSquarePlus, Minimize2, TextQuote, Wrench, type Luc
 import { useI18n, useRendererTools } from "@asterism-app/sdk/renderer";
 import { subagentMessages as messages } from "../messages/subagents";
 import type { ActivityEntry } from "./contract";
+import shared from "../shared/shared.module.css";
+import styles from "./subagents.module.css";
 
 const toolTones: Record<Extract<ActivityEntry, { kind: "tool" }>["state"], StatusTone> = {
   running: "progress", succeeded: "success", partial: "warning", rejected: "error", failed: "error", cancelled: "neutral", unknown: "neutral",
@@ -13,13 +15,13 @@ const compressionTones: Record<Extract<ActivityEntry, { kind: "compression" }>["
 };
 
 function Row({ tone, icon, children }: { tone: StatusTone; icon?: LucideIcon; children: ReactNode }) {
-  return <li className="flex min-w-0 items-center gap-2"><StatusIcon tone={tone} icon={icon} className="size-3.5 shrink-0" />{children}</li>;
+  return <li className={shared.row}><StatusIcon tone={tone} icon={icon} className={shared.iconSm} />{children}</li>;
 }
 /** Quoted italic text on one line: the icon tells model output from instructions; the closing quote survives truncation. */
 function Quoted({ label, text, title, muted }: { label: string; text: string; title?: string; muted?: boolean }) {
-  return <TooltipHint content={title ?? text}><span className={cn("flex min-w-0 italic", muted && "text-muted-foreground")}>
-    <span className="sr-only">{label}: </span>
-    <span aria-hidden="true">“</span><span className="min-w-0 truncate">{text}</span><span aria-hidden="true">”</span>
+  return <TooltipHint content={title ?? text}><span className={cn(styles.quotedText, muted && shared.muted)}>
+    <span className={shared.srOnly}>{label}: </span>
+    <span aria-hidden="true">“</span><span className={shared.truncate}>{text}</span><span aria-hidden="true">”</span>
   </span></TooltipHint>;
 }
 
@@ -29,7 +31,7 @@ export function SteerRow({ text, state = "delivered" }: { text: string; state?: 
   const i18n = useI18n();
   return <Row tone={state === "undelivered" ? "warning" : "neutral"} icon={state === "pending" ? Clock : MessageSquarePlus}>
     <Quoted label={i18n.text(messages.steering)} text={text} muted={state === "pending"} />
-    {state !== "delivered" && <span className="shrink-0 text-muted-foreground">{i18n.text(state === "pending" ? messages.pending : messages.undelivered)}</span>}
+    {state !== "delivered" && <span className={shared.shrinkMuted}>{i18n.text(state === "pending" ? messages.pending : messages.undelivered)}</span>}
   </Row>;
 }
 
@@ -39,7 +41,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   switch (entry.kind) {
     case "steer": return <SteerRow text={entry.text} />;
     case "compression": return <Row tone={compressionTones[entry.state]} icon={entry.state === "running" ? undefined : Minimize2}>
-      <span className={cn(entry.state === "done" || entry.state === "cancelled" ? "text-muted-foreground" : undefined)}>
+      <span className={entry.state === "done" || entry.state === "cancelled" ? shared.muted : undefined}>
         {i18n.formatMessage(messages.compression, { state: entry.state })}
       </span>
     </Row>;
@@ -48,9 +50,9 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
     case "tool": {
       const label = tools.label(entry.name, entry.implementation);
       return <Row tone={toolTones[entry.state]} icon={entry.state === "running" ? undefined : Wrench}>
-        {label ? <TooltipHint content={entry.name}><span className="shrink-0">{label}</span></TooltipHint> : <span className="shrink-0 font-mono">{entry.name}</span>}
-        {entry.subject && <TooltipHint content={entry.subject}><span className="min-w-0 truncate font-mono text-muted-foreground">{entry.subject}</span></TooltipHint>}
-        <span className="sr-only">{i18n.formatMessage(messages.toolState, { state: entry.state })}</span>
+        {label ? <TooltipHint content={entry.name}><span className={shared.shrink}>{label}</span></TooltipHint> : <span className={cn(shared.shrink, shared.mono)}>{entry.name}</span>}
+        {entry.subject && <TooltipHint content={entry.subject}><span className={styles.toolSubject}>{entry.subject}</span></TooltipHint>}
+        <span className={shared.srOnly}>{i18n.formatMessage(messages.toolState, { state: entry.state })}</span>
       </Row>;
     }
   }
@@ -59,9 +61,9 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
 /** Process steps in order, followed by instructions still waiting in the task's input queue. */
 export function ActivityList({ entries, queued = [], hidden = 0 }: { entries: readonly ActivityEntry[]; queued?: readonly string[]; hidden?: number }) {
   const i18n = useI18n();
-  return <div className="flex min-w-0 flex-col gap-1 text-xs">
+  return <div className={styles.activityContainer}>
     {hidden > 0 && <p className="type-caption">{i18n.formatMessage(messages.earlierSteps, { count: hidden })}</p>}
-    <ul className="flex min-w-0 flex-col gap-1">
+    <ul className={shared.stackXs}>
       {entries.map((entry, index) => <ActivityRow key={hidden + index} entry={entry} />)}
       {queued.map((text, index) => <SteerRow key={`queued:${index}`} text={text} state="pending" />)}
     </ul>
@@ -75,7 +77,7 @@ export function ActivityTail({ entries, total }: { entries: readonly ActivityEnt
 export function InstructionList({ activity, undelivered }: { activity: readonly ActivityEntry[]; undelivered: readonly string[] }) {
   const delivered = activity.flatMap(entry => entry.kind === "steer" ? [entry.text] : []);
   if (!delivered.length && !undelivered.length) return null;
-  return <ul className="flex min-w-0 flex-col gap-1 text-xs">
+  return <ul className={styles.instructionList}>
     {delivered.map((text, index) => <SteerRow key={`d:${index}`} text={text} />)}
     {undelivered.map((text, index) => <SteerRow key={`u:${index}`} text={text} state="undelivered" />)}
   </ul>;

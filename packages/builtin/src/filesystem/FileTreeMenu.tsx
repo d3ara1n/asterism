@@ -7,6 +7,7 @@ import { commonMessages, useResourceLocationActions, DropdownMenu, DropdownMenuC
 import { editorMessages } from "../messages/editor";
 import { filesystemMessages } from "../messages/filesystem";
 import { formatDirectoryReference } from "./line-fragment";
+import styles from "./filesystem.module.css";
 
 export interface FileTreeGitMenuActions {
   readonly disabled?: boolean;
@@ -62,7 +63,7 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
   return <DropdownMenu open modal={false} onOpenChange={open => { if (!open) context.close(); }}>
     {/* Use the tree's viewport coordinates outside the transformed workbench canvas. */}
     {createPortal(<DropdownMenuTrigger asChild>
-      <span aria-hidden className="pointer-events-none fixed" style={{ left: anchorRect.left, top: anchorRect.top, width: anchorRect.width, height: anchorRect.height }} />
+      <span aria-hidden className={styles.menuAnchor} style={{ left: anchorRect.left, top: anchorRect.top, width: anchorRect.width, height: anchorRect.height }} />
     </DropdownMenuTrigger>, anchorElement.ownerDocument.body)}
     <DropdownMenuContent align="start" data-file-tree-context-menu-root="true"
       aria-label={item.name} aria-labelledby={undefined} onCloseAutoFocus={event => event.preventDefault()}>

@@ -1,10 +1,11 @@
 import { Archive, ArchiveRestore, Eye, FileJson, History, Layers, List, Search, SlidersHorizontal } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { Json } from "@asterism-app/sdk/contracts";
-import { ToolHeader, ToolScrollArea, useToolResourceSubject, JsonView } from "@asterism-app/sdk/ui";
+import { ToolHeader, ToolScrollArea, useToolResourceSubject, JsonView, cn } from "@asterism-app/sdk/ui";
 import { settledBodyViews } from "../shared/tool-views";
 import { sessionManagerCard as appearance } from "../shared/card-appearance";
 import { sessionManagerMessages as messages } from "../messages/sessions";
+import shared from "../shared/shared.module.css";
 import {
   CreateSessionManager, SessionArchive, SessionArchiveResult, SessionHistory, SessionHistoryResult,
   SessionInspect, SessionInspectResult, SessionList, SessionListResult, SessionManager, SessionManagerView,
@@ -12,6 +13,7 @@ import {
   SessionSearch, SessionSearchResult, SessionSetState, SessionStateResult,
 } from "./contract";
 import { SessionManagerCard, SessionManagerHeader } from "./SessionManagerCard";
+import styles from "./sessions.module.css";
 
 const stringField = (value: Json | undefined, key: string) =>
   value && typeof value === "object" && !Array.isArray(value) && typeof value[key] === "string" ? value[key] : undefined;
@@ -32,18 +34,18 @@ function ListBody({ result }: ToolRenderProps) {
   const parsed = result?.data ? SessionListResult.schema.safeParse(result.data) : null;
   if (!parsed?.success) return null;
   const { sessions, folders, currentSessionId } = parsed.data;
-  if (!sessions.length) return <p className="type-caption text-muted-foreground">{i18n.text(messages.noSessions)}</p>;
+  if (!sessions.length) return <p className="type-caption">{i18n.text(messages.noSessions)}</p>;
   const folderNames = new Map(folders.map(folder => [folder.id, folder.name]));
   return <ToolScrollArea>
-    <ol className="flex flex-col gap-1.5 select-text">
-      {sessions.map(session => <li key={session.id} className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="type-label truncate text-foreground" translate="no">
+    <ol className={styles.sessionList}>
+      {sessions.map(session => <li key={session.id} className={styles.listItem}>
+        <div className={styles.sectionHeader}>
+          <span className={cn("type-label", styles.itemTitle)} translate="no">
             {session.title}{session.id === currentSessionId ? ` (${i18n.text(messages.currentSession)})` : ""}
           </span>
-          <span className="type-caption shrink-0 text-muted-foreground">{i18n.text(messages[session.lifecycle])}</span>
+          <span className={cn("type-caption", shared.shrink)}>{i18n.text(messages[session.lifecycle])}</span>
         </div>
-        <p className="type-caption truncate text-muted-foreground tabular-nums">
+        <p className={cn("type-caption", styles.metaLine)}>
           {[
             session.folderId ? folderNames.get(session.folderId) : null,
             session.keepAwake ? i18n.text(messages.keepAwake) : null,
@@ -72,8 +74,8 @@ function InspectBody({ result }: ToolRenderProps) {
   const parsed = result?.data ? SessionInspectResult.schema.safeParse(result.data) : null;
   if (!parsed?.success) return null;
   const { session, folderName } = parsed.data;
-  return <div className="flex flex-col gap-2 select-text">
-    <p className="type-caption text-muted-foreground tabular-nums">
+  return <div className={styles.toolBody}>
+    <p className={cn("type-caption", shared.tabular)}>
       {[
         folderName ?? i18n.text(messages.noFolder),
         i18n.formatMessage(messages.resourcesCount, { count: session.resources.length }),
@@ -82,10 +84,10 @@ function InspectBody({ result }: ToolRenderProps) {
       ].filter(Boolean).join(" · ")}
     </p>
     {session.resources.length > 0 && <ToolScrollArea>
-      <ul className="flex flex-col gap-1">
-        {session.resources.map(resource => <li key={resource.id} className="type-caption flex min-w-0 items-center justify-between gap-2">
-          <span className="truncate text-foreground" translate="no">{resource.title}</span>
-          <span className="shrink-0 font-mono text-muted-foreground">{resource.kind}</span>
+      <ul className={shared.stackXs}>
+        {session.resources.map(resource => <li key={resource.id} className={cn("type-caption", styles.sectionHeader)}>
+          <span className={styles.itemTitle} translate="no">{resource.title}</span>
+          <span className={cn(shared.shrinkMuted, shared.mono)}>{resource.kind}</span>
         </li>)}
       </ul>
     </ToolScrollArea>}
@@ -107,14 +109,14 @@ function HistoryBody({ result }: ToolRenderProps) {
   const i18n = useI18n();
   const parsed = result?.data ? SessionHistoryResult.schema.safeParse(result.data) : null;
   if (!parsed?.success) return null;
-  if (!parsed.data.items.length) return <p className="type-caption text-muted-foreground">{i18n.text(messages.noRecords)}</p>;
+  if (!parsed.data.items.length) return <p className="type-caption">{i18n.text(messages.noRecords)}</p>;
   return <ToolScrollArea>
-    <ol className="flex flex-col gap-1 select-text">
-      {parsed.data.items.map(item => <li key={item.id} className="type-caption flex min-w-0 items-center gap-2 tabular-nums">
-        <span className="shrink-0 font-mono text-muted-foreground">#{item.sequence}</span>
-        <span className="shrink-0 text-muted-foreground">{item.level}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-foreground">{item.contract.id}</span>
-        {item.sourceTitle && <span className="shrink-0 truncate text-muted-foreground" translate="no">{item.sourceTitle}</span>}
+    <ol className={styles.compactListSelectable}>
+      {parsed.data.items.map(item => <li key={item.id} className={cn("type-caption", styles.historyRow)}>
+        <span className={cn(shared.shrinkMuted, shared.mono)}>#{item.sequence}</span>
+        <span className={shared.shrinkMuted}>{item.level}</span>
+        <span className={styles.historyContract}>{item.contract.id}</span>
+        {item.sourceTitle && <span className={styles.historySource} translate="no">{item.sourceTitle}</span>}
       </li>)}
     </ol>
   </ToolScrollArea>;
@@ -142,13 +144,13 @@ function ReadRecordsBody({ result }: ToolRenderProps) {
   if (parsed.data.mode === "field") {
     const { slice } = parsed.data;
     return <ToolScrollArea>
-      <pre className="type-caption whitespace-pre-wrap break-words font-mono select-text">{slice.text}</pre>
+      <pre className={cn("type-caption", styles.fieldSlice)}>{slice.text}</pre>
     </ToolScrollArea>;
   }
   return <ToolScrollArea>
-    <div className="flex flex-col gap-2 select-text">
-      {parsed.data.records.map(record => <div key={record.id} className="flex flex-col gap-1">
-        <p className="type-caption font-mono text-muted-foreground">#{record.sequence} · {record.contract.id} · {record.id}</p>
+    <div className={styles.toolBody}>
+      {parsed.data.records.map(record => <div key={record.id} className={shared.stackXs}>
+        <p className={cn("type-caption", shared.mono)}>#{record.sequence} · {record.contract.id} · {record.id}</p>
         <JsonView value={record.data} />
       </div>)}
     </div>
@@ -172,15 +174,15 @@ function SearchBody({ result }: ToolRenderProps) {
   const i18n = useI18n();
   const parsed = result?.data ? SessionSearchResult.schema.safeParse(result.data) : null;
   if (!parsed?.success) return null;
-  if (!parsed.data.matches.length) return <p className="type-caption text-muted-foreground">{i18n.text(messages.noMatches)}</p>;
+  if (!parsed.data.matches.length) return <p className="type-caption">{i18n.text(messages.noMatches)}</p>;
   return <ToolScrollArea>
-    <ol className="flex flex-col gap-2 select-text">
-      {parsed.data.matches.map((match, index) => <li key={`${match.sessionId}/${match.recordId}/${match.jsonPath}/${index}`} className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="type-label truncate text-foreground" translate="no">{match.sessionTitle}</span>
-          <span className="type-caption shrink-0 font-mono text-muted-foreground">#{match.sequence} · {match.jsonPath}</span>
+    <ol className={styles.toolBody}>
+      {parsed.data.matches.map((match, index) => <li key={`${match.sessionId}/${match.recordId}/${match.jsonPath}/${index}`} className={styles.listItem}>
+        <div className={styles.sectionHeader}>
+          <span className={cn("type-label", styles.itemTitle)} translate="no">{match.sessionTitle}</span>
+          <span className={cn("type-caption", shared.shrink, shared.mono)}>#{match.sequence} · {match.jsonPath}</span>
         </div>
-        <p className="type-caption line-clamp-2 text-muted-foreground">{match.snippet}</p>
+        <p className={cn("type-caption", styles.matchSnippet)}>{match.snippet}</p>
       </li>)}
     </ol>
   </ToolScrollArea>;
@@ -215,11 +217,11 @@ function ArchiveBody({ result }: ToolRenderProps) {
   const parsed = result?.data ? SessionArchiveResult.schema.safeParse(result.data) : null;
   if (!parsed?.success || parsed.data.archived) return null;
   if (parsed.data.warnings.length === 0) {
-    return <p className="type-caption text-muted-foreground">{i18n.text(messages.archiveBusy)}</p>;
+    return <p className="type-caption">{i18n.text(messages.archiveBusy)}</p>;
   }
-  return <div className="flex flex-col gap-1 select-text">
-    {parsed.data.warnings.map(item => <p key={item.objectId} className="type-caption text-muted-foreground">
-      <span className="font-medium text-foreground" translate="no">{item.title}</span>: {i18n.text(item.warning)}
+  return <div className={styles.compactListSelectable}>
+    {parsed.data.warnings.map(item => <p key={item.objectId} className="type-caption">
+      <span className={styles.warningTitle} translate="no">{item.title}</span>: {i18n.text(item.warning)}
     </p>)}
   </div>;
 }
@@ -242,23 +244,23 @@ const headerOnly = (headerRenderer: (props: ToolRenderProps) => React.ReactNode)
 });
 
 export default {
-  resources: [{ kind: SessionManager.kind, label: messages.title, icon: <Layers className="size-4" />, card: appearance }],
+  resources: [{ kind: SessionManager.kind, label: messages.title, icon: <Layers size={16} />, card: appearance }],
   cards: [cardRenderer(SessionManagerView, { ...appearance, Body: SessionManagerCard, Header: SessionManagerHeader })],
   creations: [creationEntry(CreateSessionManager, {
     id: "asterism.builtin/session-manager.open",
     label: messages.title,
-    icon: <Layers className="size-4" />,
+    icon: <Layers size={16} />,
     group: "resources",
     triggers: { menu: { initialInput: {} } },
   })],
   tools: [
-    toolRenderer(SessionList, { label: messages.toolList, icon: <List className="size-3.5" />, ...settledBodyViews(ListHeader, ListBody) }),
-    toolRenderer(SessionInspect, { label: messages.toolInspect, icon: <Eye className="size-3.5" />, ...settledBodyViews(InspectHeader, InspectBody) }),
-    toolRenderer(SessionHistory, { label: messages.toolHistory, icon: <History className="size-3.5" />, ...settledBodyViews(HistoryHeader, HistoryBody) }),
-    toolRenderer(SessionReadRecords, { label: messages.toolReadRecords, icon: <FileJson className="size-3.5" />, ...settledBodyViews(ReadRecordsHeader, ReadRecordsBody) }),
-    toolRenderer(SessionSearch, { label: messages.toolSearch, icon: <Search className="size-3.5" />, ...settledBodyViews(SearchHeader, SearchBody) }),
-    toolRenderer(SessionSetState, { label: messages.toolSetState, icon: <SlidersHorizontal className="size-3.5" />, ...headerOnly(SetStateHeader) }),
-    toolRenderer(SessionArchive, { label: messages.toolArchive, icon: <Archive className="size-3.5" />, ...settledBodyViews(ArchiveHeader, ArchiveBody) }),
-    toolRenderer(SessionRestore, { label: messages.toolRestore, icon: <ArchiveRestore className="size-3.5" />, ...headerOnly(RestoreHeader) }),
+    toolRenderer(SessionList, { label: messages.toolList, icon: <List size={14} />, ...settledBodyViews(ListHeader, ListBody) }),
+    toolRenderer(SessionInspect, { label: messages.toolInspect, icon: <Eye size={14} />, ...settledBodyViews(InspectHeader, InspectBody) }),
+    toolRenderer(SessionHistory, { label: messages.toolHistory, icon: <History size={14} />, ...settledBodyViews(HistoryHeader, HistoryBody) }),
+    toolRenderer(SessionReadRecords, { label: messages.toolReadRecords, icon: <FileJson size={14} />, ...settledBodyViews(ReadRecordsHeader, ReadRecordsBody) }),
+    toolRenderer(SessionSearch, { label: messages.toolSearch, icon: <Search size={14} />, ...settledBodyViews(SearchHeader, SearchBody) }),
+    toolRenderer(SessionSetState, { label: messages.toolSetState, icon: <SlidersHorizontal size={14} />, ...headerOnly(SetStateHeader) }),
+    toolRenderer(SessionArchive, { label: messages.toolArchive, icon: <Archive size={14} />, ...settledBodyViews(ArchiveHeader, ArchiveBody) }),
+    toolRenderer(SessionRestore, { label: messages.toolRestore, icon: <ArchiveRestore size={14} />, ...headerOnly(RestoreHeader) }),
   ],
 } satisfies RendererModule;

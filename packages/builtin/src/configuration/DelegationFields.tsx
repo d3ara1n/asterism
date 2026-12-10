@@ -2,9 +2,11 @@ import { useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, Field, FieldDescription, FieldGroup, FieldLabel, Popover, PopoverTrigger, PopoverContent, ToggleGroup, ToggleGroupItem, ModifiedNote, commonMessages } from "@asterism-app/sdk/ui";
+import { Button, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, Field, FieldDescription, FieldGroup, FieldLabel, Popover, PopoverTrigger, PopoverContent, ToggleGroup, ToggleGroupItem, ModifiedNote, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { agentsMessages } from "../messages/agents";
+import styles from "./configuration.module.css";
 
+import shared from "../shared/shared.module.css";
 export function DelegationFields({ value, agents, onChange, modified, onRestore }: {
   value: string[] | null; agents: readonly AgentConfiguration[]; onChange(value: string[] | null): void;
   modified: boolean; onRestore(): void;
@@ -15,7 +17,7 @@ export function DelegationFields({ value, agents, onChange, modified, onRestore 
   const toggle = (agent: string) => onChange(selected.includes(agent) ? selected.filter(item => item !== agent) : [...selected, agent]);
   return <FieldGroup>
     <Field>
-      <div className="flex items-center justify-between gap-2">
+      <div className={styles.fieldLabelRow}>
         <FieldLabel id={id}>{i18n.formatMessage(agentsMessages.delegateTargets)}</FieldLabel>
         {modified && <ModifiedNote onRestore={onRestore} />}
       </div>
@@ -28,15 +30,15 @@ export function DelegationFields({ value, agents, onChange, modified, onRestore 
     </Field>
     {value !== null && <Field>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild><Button type="button" variant="outline" className="w-full justify-between" aria-expanded={open}>
+        <PopoverTrigger asChild><Button type="button" variant="outline" className={styles.pickerTrigger} aria-expanded={open}>
           {i18n.formatMessage(agentsMessages.chooseDelegates)}<ChevronDown data-icon="inline-end" />
         </Button></PopoverTrigger>
-        <PopoverContent motionPreset="command" align="start" className="w-[var(--radix-popover-trigger-width)] p-0"><Command>
+        <PopoverContent motionPreset="command" align="start" className={styles.pickerPopover}><Command>
           <CommandInput placeholder={i18n.formatMessage(agentsMessages.searchDelegates)} />
           <CommandList><CommandEmpty>{i18n.formatMessage(commonMessages.noMatches)}</CommandEmpty><CommandGroup>
             {agents.filter(agent => agent.enabled && agent.availableToAgents).map(agent => <CommandItem key={agent.id} value={agent.id} keywords={[agent.description]} onSelect={() => toggle(agent.id)}>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span>{agent.id}</span><span className="type-caption line-clamp-2">{agent.description}</span>
+              <span className={styles.pickerOptionText}>
+                <span>{agent.id}</span><span className={cn("type-caption", styles.clampedDescription)}>{agent.description}</span>
               </span>
               {selected.includes(agent.id) && <Check aria-label={i18n.formatMessage(agentsMessages.resourceSelected)} />}
             </CommandItem>)}
@@ -44,11 +46,11 @@ export function DelegationFields({ value, agents, onChange, modified, onRestore 
         </Command></PopoverContent>
       </Popover>
       <FieldDescription>{i18n.formatMessage(agentsMessages.delegatesAllowHint)}</FieldDescription>
-      {selected.length > 0 && <ul className="flex flex-col gap-3">
-        {agents.filter(agent => selected.includes(agent.id)).map(agent => <li key={agent.id} className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
+      {selected.length > 0 && <ul className={shared.toolStackSpacious}>
+        {agents.filter(agent => selected.includes(agent.id)).map(agent => <li key={agent.id} className={styles.selectedItem}>
+          <div className={shared.grow}>
             <p className="type-label">{agent.id}{!agent.enabled ? i18n.formatMessage(agentsMessages.disabledSuffix) : !agent.availableToAgents && ` · ${i18n.formatMessage(agentsMessages.userSelectionOnly)}`}</p>
-            <p className="type-caption line-clamp-2">{agent.description}</p>
+            <p className={cn("type-caption", styles.clampedDescription)}>{agent.description}</p>
           </div>
           <Button type="button" variant="ghost" size="icon-sm" onClick={() => toggle(agent.id)}
             aria-label={i18n.formatMessage(agentsMessages.removeDelegate, { name: agent.id })}><X /></Button>

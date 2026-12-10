@@ -7,6 +7,8 @@ import { inputText } from "../shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { DirectoryList } from "./contract";
 import { entryPath, sortEntries } from "./list-entries";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
 
 type ListProps = ToolRenderProps<z.infer<typeof DirectoryList.schema>>;
 type Entry = z.infer<typeof DirectoryList.schema>["entries"][number];
@@ -16,12 +18,11 @@ function ListHeader({ target, invocation, result }: ListProps) {
   const path = inputText(target, "path");
   return <ToolHeader label={i18n.formatMessage(filesystemMessages.toolDirectoryList)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && path !== "." && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>}
+    summary={path && path !== "." && <TooltipHint content={path}><span className={shared.mono}>{path}</span></TooltipHint>}
     meta={result?.data && i18n.formatMessage(filesystemMessages.toolEntryCount, { count: result.data.entries.length, truncated: result.data.truncated })} />;
 }
 
 const entryIcons = { directory: Folder, file: File, other: FileQuestion } as const;
-const rowClass = "h-6 w-full min-w-0 justify-start gap-1.5 px-1 font-mono text-xs font-normal";
 
 /** Files open in the listing resource's own file surface; directories and special entries are labels only. */
 function EntryRow({ entry, path, resource }: { entry: Entry; path: string; resource: ListProps["invocation"]["resource"] }) {
@@ -29,11 +30,11 @@ function EntryRow({ entry, path, resource }: { entry: Entry; path: string; resou
   const navigation = useRendererResourceNavigation();
   const Icon = entryIcons[entry.type];
   const content = <>
-    <Icon className={cn("size-3.5 shrink-0", entry.type === "directory" ? "text-primary-text" : "text-muted-foreground")} />
-    <span className={cn("min-w-0 truncate", entry.name.startsWith(".") && "text-muted-foreground")}>{entry.name}</span>
+    <Icon size={14} className={cn(shared.iconSm, entry.type === "directory" ? shared.primaryText : shared.muted)} />
+    <span className={cn(shared.truncate, entry.name.startsWith(".") && shared.muted)}>{entry.name}</span>
   </>;
-  if (entry.type !== "file" || !resource) return <TooltipHint content={path}><span className={cn(rowClass, "inline-flex items-center")}>{content}</span></TooltipHint>;
-  return <TooltipHint content={path}><Button variant="ghost" size="xs" className={rowClass}
+  if (entry.type !== "file" || !resource) return <TooltipHint content={path}><span className={cn(styles.entryRow, styles.entryRowStatic)}>{content}</span></TooltipHint>;
+  return <TooltipHint content={path}><Button variant="ghost" size="xs" className={styles.entryRow}
     onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
     onAuxClick={event => {
       if (event.button !== 1) return;
@@ -59,16 +60,16 @@ export function DirectoryListing({ data, resource }: { data: z.infer<typeof Dire
   if (!data.entries.length) return <p className="type-caption">{i18n.formatMessage(filesystemMessages.toolDirectoryEmpty)}</p>;
   const entries = sortEntries(data.entries);
   const shown = expanded ? entries : entries.slice(0, TOOL_BODY_LINE_LIMIT);
-  return <div className="flex flex-col gap-1.5">
-    <ToolScrollArea className="max-h-80"><ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-x-1">
-      {shown.map(entry => <li key={entry.name} className="min-w-0">
+  return <div className={shared.stackSm}>
+    <ToolScrollArea className={shared.toolScrollTall}><ul className={styles.listGrid}>
+      {shown.map(entry => <li key={entry.name} className={shared.minW0}>
         <EntryRow entry={entry} path={resource ? entryPath(data.path, entry.name) : entry.name} resource={resource} />
       </li>)}
     </ul></ToolScrollArea>
-    {shown.length < entries.length && <Button variant="ghost" size="xs" className="self-start text-muted-foreground" onClick={() => setExpanded(true)}>
+    {shown.length < entries.length && <Button variant="ghost" size="xs" className={styles.listShowMore} onClick={() => setExpanded(true)}>
       {i18n.formatMessage(filesystemMessages.toolDirectoryShowMore, { count: entries.length - shown.length })}
     </Button>}
-    {data.truncated && <p className="type-caption text-muted-foreground">{i18n.formatMessage(filesystemMessages.toolDirectoryTruncated)}</p>}
+    {data.truncated && <p className={cn("type-caption", shared.muted)}>{i18n.formatMessage(filesystemMessages.toolDirectoryTruncated)}</p>}
   </div>;
 }
 const listView = { headerRenderer: ListHeader, bodyRenderer: ListBody };

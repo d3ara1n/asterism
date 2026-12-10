@@ -1,0 +1,57 @@
+/* AgentCommands overlay & keyboard scope */
+.scope {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  outline: none;
+  container-type: size;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background-color: color-mix(in oklab, var(--background) 40%, transparent);
+  backdrop-filter: blur(2px);
+}
+.dialogFrame {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  outline: none;
+}
+.surface {
+  pointer-events: auto;
+  position: absolute;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.surfacePanel { inset: 0.75rem; }
+.surfacePalette {
+  inset-inline: 0.75rem;
+  top: 12%;
+  margin-inline: auto;
+  max-height: calc(100% - 12% - 0.75rem);
+  max-width: 32rem;
+}
+
+/* CommandPalette */
+.palette { height: auto; min-height: 0; background-color: transparent; }
+.palette [data-slot="command-input-wrapper"] { height: 3rem; padding-inline: 1rem; }
+.paletteInput { height: 3rem; }
+.paletteList { max-height: min(24rem, calc(100cqh - 9rem)); min-height: 0; scroll-padding-block: 0.5rem; }
+.paletteBody { padding: 0.375rem; }
+.paletteGroup { padding: 0; }
+.paletteGroup [cmdk-group-heading] { padding: 0; }
+.entryLabel {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.submenuChevron { margin-left: auto; }

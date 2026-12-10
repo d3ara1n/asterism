@@ -1,4 +1,4 @@
-import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, Markdown, StreamingPreview, CodeRows } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, Markdown, StreamingPreview, CodeRows, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import { ArrowRight, Users } from "lucide-react";
@@ -9,31 +9,33 @@ import { SkillReferences } from "../skills/references";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";
 import { TOOL_BODY_LINE_LIMIT } from "../shared/tool-body";
 import { displayText } from "../shared/text-row";
+import shared from "../shared/shared.module.css";
 import type { BrowseTodoLists, CreateSharedTodoList, DeleteSharedTodoList, TodoGrep, TodoListItems, TodoRead } from "./contract";
 import type { Actor, Todo, TodoList, TodoSummary } from "./model";
 import { TodoStatusIcon, actorName } from "./ui";
+import styles from "./todo.module.css";
 
 type Mutation = { changed: boolean; todo: Todo; retained: boolean };
-const Mono = ({ children }: { children: string }) => <span className="font-mono">{children}</span>;
+const Mono = ({ children }: { children: string }) => <span className={shared.mono}>{children}</span>;
 const statusOrder = ["pending", "in_progress", "done"] as const;
 
 /** The resulting status as an icon with its name; an unchanged call or a pruned task is marked instead. */
 function MutationMeta({ data }: { data: Mutation | null | undefined }) {
   const i18n = useI18n();
   if (!data) return null;
-  if (!data.retained) return <Badge variant="outline" className="font-normal">{i18n.text(messages.pruned)}</Badge>;
-  return <span className="inline-flex items-center gap-1.5">
+  if (!data.retained) return <Badge variant="outline" className={styles.prunedBadge}>{i18n.text(messages.pruned)}</Badge>;
+  return <span className={styles.inlineMeta}>
     {!data.changed && <span>{i18n.text(messages.unchanged)} ·</span>}
     <TodoStatusIcon status={data.todo.status} /><span>{i18n.text(messages[data.todo.status])}</span>
   </span>;
 }
 function MarkdownBody({ text }: { text: string }) {
-  return <ToolScrollArea className="select-text"><SkillReferences><Markdown>{text}</Markdown></SkillReferences></ToolScrollArea>;
+  return <ToolScrollArea className={styles.selectableContent}><SkillReferences><Markdown>{text}</Markdown></SkillReferences></ToolScrollArea>;
 }
 /** Who holds the task after the change; the header already names the task and its status. */
 function Holder({ actor }: { actor: Actor | null }) {
   const i18n = useI18n();
-  return actor ? <p className="type-caption inline-flex items-center gap-1.5"><Users className="size-3" aria-hidden />{actorName(i18n, actor)}</p> : null;
+  return actor ? <p className={cn("type-caption", styles.inlineMeta)}><Users size={12} aria-hidden />{actorName(i18n, actor)}</p> : null;
 }
 
 /* ---------- task lifecycle ---------- */
@@ -47,7 +49,7 @@ function CreateHeader(props: CreateProps) {
 function CreateBody(props: CreateProps) {
   const content = props.phase === "settled" ? props.result.data?.todo.content ?? inputText(props.args, "content") : inputText(props.args, "content");
   if (!content?.trim()) return null;
-  return props.phase === "input" ? <StreamingPreview><p className="type-body whitespace-pre-wrap break-words">{toolTextTail(content)}</p></StreamingPreview>
+  return props.phase === "input" ? <StreamingPreview><p className={cn("type-body", shared.preWrap)}>{toolTextTail(content)}</p></StreamingPreview>
     : <MarkdownBody text={content} />;
 }
 export const createViews = {
@@ -95,9 +97,9 @@ function FilterIcons({ target }: { target: Json }) {
   const statuses = statusFilter(target), assignee = inputField(target, "assignee");
   const i18n = useI18n();
   if (!statuses.length && assignee === undefined) return null;
-  return <span className="inline-flex items-center gap-1">
+  return <span className={styles.filterGroup}>
     {statuses.map(status => <TodoStatusIcon key={status} status={status} />)}
-    {assignee !== undefined && <span className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden />
+    {assignee !== undefined && <span className={styles.filterGroup}><Users size={12} aria-hidden />
       {assignee === "self" ? i18n.text(messages.self) : assignee === "unassigned" ? i18n.text(messages.unassigned)
         : typeof assignee === "object" && assignee && !Array.isArray(assignee) && typeof assignee.title === "string" ? assignee.title : i18n.text(messages.user)}
     </span>}
@@ -105,11 +107,11 @@ function FilterIcons({ target }: { target: Json }) {
 }
 function TaskRows({ todos }: { todos: readonly TodoSummary[] }) {
   const i18n = useI18n();
-  return <ToolScrollArea className="max-h-80"><ul className="flex min-w-0 flex-col gap-1">
-    {todos.map(todo => <li key={todo.id} className="flex min-w-0 items-center gap-2">
+  return <ToolScrollArea className={shared.toolScrollTall}><ul className={shared.stackXs}>
+    {todos.map(todo => <li key={todo.id} className={shared.row}>
       <TodoStatusIcon status={todo.status} />
-      <TooltipHint content={todo.title}><span className="min-w-0 flex-1 truncate">{todo.title}</span></TooltipHint>
-      {todo.assignee && <span className="type-caption shrink-0 truncate">{actorName(i18n, todo.assignee)}</span>}
+      <TooltipHint content={todo.title}><span className={shared.truncateGrow}>{todo.title}</span></TooltipHint>
+      {todo.assignee && <span className={cn("type-caption", styles.toolRowAssignee)}>{actorName(i18n, todo.assignee)}</span>}
     </li>)}
   </ul></ToolScrollArea>;
 }
@@ -137,7 +139,7 @@ function ReadHeader(props: ReadProps) {
   const id = inputText(props.target, "id");
   return <ToolHeader label={i18n.text(messages.read)} subject={useToolResourceSubject(props.invocation.resource)}
     summary={data ? data.todo.title : id && <Mono>{id}</Mono>}
-    meta={data && <span className="inline-flex items-center gap-1.5"><TodoStatusIcon status={data.todo.status} />
+    meta={data && <span className={styles.inlineMeta}><TodoStatusIcon status={data.todo.status} />
       {i18n.formatMessage(messages.lines, { shown: data.content.rows.length, total: data.content.totalLines })}</span>} />;
 }
 /** Reads the selected Markdown as people would see it; edit anchors stay in the model projection. */
@@ -145,10 +147,10 @@ function ReadBody({ result }: ReadProps) {
   const i18n = useI18n(), data = result?.data;
   if (!data) return null;
   const { todo, content } = data;
-  return <div className="flex min-w-0 flex-col gap-3">
+  return <div className={shared.toolStackSpacious}>
     <Holder actor={todo.assignee} />
     {content.rows.length ? <MarkdownBody text={content.rows.map(displayText).join("\n")} /> : <p className="type-caption">{i18n.text(messages.noContent)}</p>}
-    {todo.completion && <div className="flex flex-col gap-1.5 border-l-2 border-success/60 pl-3">
+    {todo.completion && <div className={styles.readCompletion}>
       <p className="type-label">{i18n.formatMessage(messages.completedBy, { actor: actorName(i18n, todo.completion.completedBy) })}</p>
       {todo.completion.note && <MarkdownBody text={todo.completion.note} />}
     </div>}
@@ -163,7 +165,7 @@ function GrepHeader({ args, target, invocation, result }: GrepProps) {
   const i18n = useI18n(), data = result?.data, pattern = inputText(args, "pattern");
   const count = data?.matches.reduce((sum, group) => sum + group.rows.filter(row => row.match).length, 0);
   return <ToolHeader label={i18n.text(messages.search)} subject={useToolResourceSubject(invocation.resource)}
-    summary={<span className="inline-flex min-w-0 items-center gap-2">{pattern !== undefined && <span className="truncate font-mono">"{pattern}"</span>}<FilterIcons target={target} /></span>}
+    summary={<span className={styles.grepSummary}>{pattern !== undefined && <span className={styles.grepPattern}>"{pattern}"</span>}<FilterIcons target={target} /></span>}
     meta={data && i18n.formatMessage(messages.matches, { count: count ?? 0, tasks: data.matches.length, truncated: data.stopReason !== null })} />;
 }
 /** One group per task under its title; context lines are dimmed. */
@@ -172,7 +174,7 @@ function GrepBody({ result }: GrepProps) {
   if (!data) return null;
   if (!data.matches.length) return <p className="type-caption">{i18n.text(messages.noMatches)}</p>;
   let budget = TOOL_BODY_LINE_LIMIT;
-  return <ToolScrollArea><div className="flex min-w-0 flex-col gap-3">{data.matches.map(group => {
+  return <ToolScrollArea><div className={shared.toolStackSpacious}>{data.matches.map(group => {
     const rows = group.rows.slice(0, Math.max(0, budget)); budget -= rows.length;
     if (!rows.length) return null;
     const segments: (typeof rows)[] = [];
@@ -180,8 +182,8 @@ function GrepBody({ result }: GrepProps) {
       const last = segments.at(-1);
       if (last && last.at(-1)!.line + 1 === row.line) last.push(row); else segments.push([row]);
     }
-    return <section key={group.target.id} className="flex min-w-0 flex-col gap-1">
-      <TooltipHint content={group.title}><p className="type-label truncate">{group.title}</p></TooltipHint>
+    return <section key={group.target.id} className={shared.stackXs}>
+      <TooltipHint content={group.title}><p className={cn("type-label", shared.truncate)}>{group.title}</p></TooltipHint>
       {segments.map(segment => <CodeRows key={segment[0]!.line} filename="task.md"
         rows={segment.map(row => ({ line: row.line, content: displayText(row) }))}
         dimmed={segment.flatMap((row, index) => row.match ? [] : [index])} />)}
@@ -195,8 +197,8 @@ export const grepViews = {
 /* ---------- shared lists ---------- */
 
 function ListCounts({ list }: { list: TodoList }) {
-  return <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
-    {statusOrder.map(status => <span key={status} className="inline-flex items-center gap-1"><TodoStatusIcon status={status} />{list.counts[status]}</span>)}
+  return <span className={styles.listCounts}>
+    {statusOrder.map(status => <span key={status} className={styles.listCountItem}><TodoStatusIcon status={status} />{list.counts[status]}</span>)}
   </span>;
 }
 type ListsProps = ToolRenderProps<z.output<typeof BrowseTodoLists.output>>;
@@ -208,8 +210,8 @@ function ListsBody({ result }: ListsProps) {
   const i18n = useI18n(), lists = result?.data;
   if (!lists) return null;
   if (!lists.length) return <p className="type-caption">{i18n.text(messages.noLists)}</p>;
-  return <ToolScrollArea className="max-h-80"><ul className="flex min-w-0 flex-col gap-1">{lists.map(list => <li key={list.id} className="flex min-w-0 items-center gap-2">
-    <TooltipHint content={list.title}><span className="min-w-0 flex-1 truncate">{list.title}</span></TooltipHint><ListCounts list={list} />
+  return <ToolScrollArea className={shared.toolScrollTall}><ul className={shared.stackXs}>{lists.map(list => <li key={list.id} className={shared.row}>
+    <TooltipHint content={list.title}><span className={shared.truncateGrow}>{list.title}</span></TooltipHint><ListCounts list={list} />
   </li>)}</ul></ToolScrollArea>;
 }
 export const listsViews = {
@@ -231,7 +233,7 @@ type DeleteListProps = ToolRenderProps<z.output<typeof DeleteSharedTodoList.outp
 function DeleteListHeader({ args, result }: DeleteListProps) {
   const i18n = useI18n(), id = inputText(args, "listId"), destination = inputText(args, "transferOpenTodosTo");
   return <ToolHeader label={i18n.text(messages.deleteList)}
-    summary={id && <span className="inline-flex items-center gap-1.5"><Mono>{id}</Mono>{destination && <><ArrowRight className="size-3" aria-hidden /><Mono>{destination}</Mono></>}</span>}
+    summary={id && <span className={styles.inlineMeta}><Mono>{id}</Mono>{destination && <><ArrowRight size={12} aria-hidden /><Mono>{destination}</Mono></>}</span>}
     meta={result?.data && destination !== undefined && i18n.formatMessage(messages.transferred, { count: result.data.transferred })} />;
 }
 export const deleteListViews = {

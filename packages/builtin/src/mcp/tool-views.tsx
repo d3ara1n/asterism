@@ -1,4 +1,4 @@
-import { TooltipHint, ToolHeader, ToolScrollArea, StreamingPreview, characterCount, formatCount, mcpMessages as messages } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolHeader, ToolScrollArea, StreamingPreview, characterCount, cn, formatCount, mcpMessages as messages } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { z } from "zod";
 import { FileSearch, ListTree, Plug, Search, Zap } from "lucide-react";
@@ -12,6 +12,8 @@ import { settledBodyViews } from "../shared/tool-views";
 import { FilePreview } from "../shared/attachments";
 import { extraStructured, displayText } from "./content";
 import { Instructions, PageNote, ServerItem, ServerItems, ToolList, type ServerSummaryData, type ToolEntryData } from "./views";
+import shared from "../shared/shared.module.css";
+import styles from "./mcp.module.css";
 
 // --- Display parsing of saved results: permissive fields; unrecognized results retain only raw details ---
 
@@ -47,7 +49,7 @@ const parse = <T extends z.ZodType>(schema: T, data: Json | undefined) => {
 };
 
 function Empty({ text }: { text: UiText }) {
-  return <p className="type-caption text-muted-foreground">{useI18n().text(text)}</p>;
+  return <p className={cn("type-caption", shared.muted)}>{useI18n().text(text)}</p>;
 }
 
 // --- Headers: server subject, tool or query summary, and trailing counts or progress ---
@@ -57,20 +59,20 @@ function ToolTargetHeader({ label, tool, meta }: { label: string; tool: string |
   const split = tool?.indexOf("/") ?? -1;
   const server = tool && split > 0 ? tool.slice(0, split) : undefined;
   const name = tool && split > 0 ? tool.slice(split + 1) : tool;
-  return <ToolHeader label={label} subject={server && <span className="font-mono">{server}</span>}
-    summary={name && <TooltipHint content={tool}><span className="font-mono">{name}</span></TooltipHint>} meta={meta} />;
+  return <ToolHeader label={label} subject={server && <span className={shared.mono}>{server}</span>}
+    summary={name && <TooltipHint content={tool}><span className={shared.mono}>{name}</span></TooltipHint>} meta={meta} />;
 }
 
 function ListHeader(props: ToolRenderProps) {
   const i18n = useI18n(), data = parse(listSchema, props.result?.data), server = inputText(props.args, "server_id");
-  return <ToolHeader label={i18n.text(messages.list)} subject={server && <span className="font-mono">{server}</span>}
+  return <ToolHeader label={i18n.text(messages.list)} subject={server && <span className={shared.mono}>{server}</span>}
     meta={data && i18n.formatMessage("server" in data ? messages.tools : messages.serverCount, { count: data.total })} />;
 }
 function SearchHeader(props: ToolRenderProps) {
   const i18n = useI18n(), data = parse(searchSchema, props.result?.data);
   const server = inputText(props.args, "server_id"), query = inputText(props.args, "query");
   return <ToolHeader label={i18n.text(messages.search)}
-    subject={server && <span className="font-mono">{server}</span>} summary={query}
+    subject={server && <span className={shared.mono}>{server}</span>} summary={query}
     meta={data && i18n.formatMessage(messages.matchCount, { count: data.matches.total })} />;
 }
 function InspectHeader(props: ToolRenderProps) {
@@ -80,7 +82,7 @@ function InspectHeader(props: ToolRenderProps) {
 }
 function ConnectHeader(props: ToolRenderProps) {
   const i18n = useI18n(), data = parse(serverSchema, props.result?.data), server = inputText(props.args, "server_id");
-  return <ToolHeader label={i18n.text(messages.connectTool)} subject={server && <span className="font-mono">{server}</span>}
+  return <ToolHeader label={i18n.text(messages.connectTool)} subject={server && <span className={shared.mono}>{server}</span>}
     meta={data?.indexed && i18n.formatMessage(messages.tools, { count: data.tool_count })} />;
 }
 
@@ -103,12 +105,12 @@ function ListBody({ result }: ToolRenderProps) {
   const data = parse(listSchema, result?.data);
   if (!data) return null;
   if (!("server" in data)) return data.items.length
-    ? <div className="flex flex-col gap-1.5">
+    ? <div className={shared.stackSm}>
       <PageNote shown={data.items.length} total={data.total} />
       <ToolScrollArea><ServerItems servers={data.items.map(server => toSummary(server))} /></ToolScrollArea>
     </div>
     : <Empty text={messages.empty} />;
-  return <div className="flex flex-col gap-2">
+  return <div className={shared.toolStack}>
     <ServerItem server={toSummary(data.server)} />
     {!data.server.indexed ? <Empty text={messages.unindexedHint} />
       : data.items.length ? <>
@@ -122,12 +124,12 @@ function SearchBody({ result }: ToolRenderProps) {
   const i18n = useI18n(), data = parse(searchSchema, result?.data);
   if (!data) return null;
   const { items, total } = data.matches;
-  return <div className="flex flex-col gap-2">
+  return <div className={shared.toolStack}>
     {items.length ? <>
       <PageNote shown={items.length} total={total} />
       <ToolScrollArea><ToolList tools={items.map(tool => toTool(tool, true))} /></ToolScrollArea>
     </> : <Empty text={messages.noMatches} />}
-    {data.unindexed_servers.length > 0 && <p className="type-caption text-muted-foreground">
+    {data.unindexed_servers.length > 0 && <p className={cn("type-caption", shared.muted)}>
       {i18n.formatMessage(messages.unindexedServers, { names: data.unindexed_servers.map(server => server.name).join(", ") })}
     </p>}
   </div>;
@@ -138,20 +140,20 @@ function InspectBody({ result }: ToolRenderProps) {
   if (!data) return null;
   const params = Object.entries(data.inputSchema?.properties ?? {});
   const required = data.inputSchema?.required ?? [];
-  return <div className="flex flex-col gap-3 select-text">
-    {data.description && <ToolScrollArea><p className="type-caption whitespace-pre-wrap break-words">{data.description}</p></ToolScrollArea>}
-    <div className="flex flex-col gap-1.5">
+  return <div className={styles.inspectBody}>
+    {data.description && <ToolScrollArea><p className={cn("type-caption", shared.preWrap)}>{data.description}</p></ToolScrollArea>}
+    <div className={shared.stackSm}>
       <p className="type-label">{i18n.text(messages.parameters)}</p>
-      {params.length ? <ToolScrollArea><ul className="flex flex-col gap-2">
+      {params.length ? <ToolScrollArea><ul className={shared.toolStack}>
         {params.map(([name, param]) => {
           const type = parameterType(param.type);
-          return <li key={name} className="flex min-w-0 flex-col gap-0.5">
-            <span className="type-code flex items-baseline gap-1 text-xs">
+          return <li key={name} className={styles.paramItem}>
+            <span className={cn("type-code", styles.paramHeader)}>
               <span>{name}</span>
-              {type && <span className="text-muted-foreground">{type}</span>}
-              {required.includes(name) && <span className="text-muted-foreground">*</span>}
+              {type && <span className={shared.muted}>{type}</span>}
+              {required.includes(name) && <span className={shared.muted}>*</span>}
             </span>
-            {param.description && <TooltipHint content={param.description}><span className="type-caption line-clamp-2 text-muted-foreground">{param.description}</span></TooltipHint>}
+            {param.description && <TooltipHint content={param.description}><span className={cn("type-caption", styles.paramDescription)}>{param.description}</span></TooltipHint>}
           </li>;
         })}
       </ul></ToolScrollArea> : <Empty text={messages.noParameters} />}
@@ -168,35 +170,35 @@ function ConnectBody({ result }: ToolRenderProps) {
 // --- Call body: arguments, progress, and remotely returned content ---
 
 function Section({ label, children }: { label: UiText; children: ReactNode }) {
-  return <section className="min-w-0 space-y-1 text-xs leading-relaxed">
+  return <section className={styles.callSection}>
     <h4 className="type-caption">{useI18n().text(label)}</h4>
     {children}
   </section>;
 }
-const codeBlock = "type-code m-0 whitespace-pre-wrap break-all";
+const codeBlock = cn("type-code", styles.codeBlock);
 
 /** Arguments come from the call itself; results show text and files in part order, appending structured output only when the text contains no equivalent JSON. */
 function CallBody({ args, phase, result }: ToolRenderProps<McpCallData>) {
   const i18n = useI18n(), object = useRendererObject();
   const callArguments = inputField(args, "arguments");
   if (phase === "input") return callArguments !== undefined ? <StreamingPreview>
-    <pre className="type-code m-0 whitespace-pre-wrap break-all">{toolTextTail(JSON.stringify(callArguments, null, 2))}</pre>
+    <pre className={codeBlock}>{toolTextTail(JSON.stringify(callArguments, null, 2))}</pre>
   </StreamingPreview> : null;
   const data = result?.data, settled = phase === "settled";
   const progress = !settled ? data?.progress?.message : undefined;
   const extra = settled && data ? extraStructured(data) : null;
-  return <div className="flex flex-col gap-3">
-    {data && <p className="type-caption min-w-0 break-all text-muted-foreground">{data.serverName} · <span className="type-code">{data.toolName}</span></p>}
+  return <div className={shared.toolStackSpacious}>
+    {data && <p className={cn("type-caption", styles.callTarget)}>{data.serverName} · <span className="type-code">{data.toolName}</span></p>}
     {callArguments !== undefined && <Section label={messages.arguments}>
       <ToolScrollArea><pre className={codeBlock}>{JSON.stringify(callArguments, null, 2)}</pre></ToolScrollArea>
     </Section>}
-    {progress && <p className="type-caption text-muted-foreground">{progress}</p>}
+    {progress && <p className={cn("type-caption", shared.muted)}>{progress}</p>}
     {settled && data && <Section label={messages.output}>
-      {data.parts.length || extra ? <ToolScrollArea><div className="flex flex-col gap-2">
+      {data.parts.length || extra ? <ToolScrollArea><div className={shared.toolStack}>
         {data.parts.map((part, index) => part.kind === "text"
           ? <pre key={index} className={codeBlock}>{displayText(part.text)}</pre>
           : <FilePreview key={index} part={part} content={object.content} />)}
-      </div></ToolScrollArea> : <p className="type-caption text-muted-foreground">{i18n.text(messages.noContent)}</p>}
+      </div></ToolScrollArea> : <p className={cn("type-caption", shared.muted)}>{i18n.text(messages.noContent)}</p>}
     </Section>}
     {extra && <Section label={messages.structured}><ToolScrollArea><pre className={codeBlock}>{JSON.stringify(extra.value, null, 2)}</pre></ToolScrollArea></Section>}
   </div>;
@@ -205,9 +207,9 @@ function CallBody({ args, phase, result }: ToolRenderProps<McpCallData>) {
 const callView = { headerRenderer: CallHeader, bodyRenderer: CallBody };
 
 export const mcpToolRenderers = [
-  toolRenderer(McpList, { label: messages.list, icon: <ListTree className="size-3.5" />, ...settledBodyViews(ListHeader, ListBody) }),
-  toolRenderer(McpSearch, { label: messages.search, icon: <Search className="size-3.5" />, ...settledBodyViews(SearchHeader, SearchBody) }),
-  toolRenderer(McpInspect, { label: messages.inspect, icon: <FileSearch className="size-3.5" />, ...settledBodyViews(InspectHeader, InspectBody) }),
-  toolRenderer(McpConnect, { label: messages.connectTool, icon: <Plug className="size-3.5" />, ...settledBodyViews(ConnectHeader, ConnectBody) }),
-  toolRenderer(McpCall, { label: messages.call, icon: <Zap className="size-3.5" />, input: { ...callView, streaming: ({ args }) => inputField(args, "arguments") !== undefined }, execution: callView, result: callView }),
+  toolRenderer(McpList, { label: messages.list, icon: <ListTree size={14} />, ...settledBodyViews(ListHeader, ListBody) }),
+  toolRenderer(McpSearch, { label: messages.search, icon: <Search size={14} />, ...settledBodyViews(SearchHeader, SearchBody) }),
+  toolRenderer(McpInspect, { label: messages.inspect, icon: <FileSearch size={14} />, ...settledBodyViews(InspectHeader, InspectBody) }),
+  toolRenderer(McpConnect, { label: messages.connectTool, icon: <Plug size={14} />, ...settledBodyViews(ConnectHeader, ConnectBody) }),
+  toolRenderer(McpCall, { label: messages.call, icon: <Zap size={14} />, input: { ...callView, streaming: ({ args }) => inputField(args, "arguments") !== undefined }, execution: callView, result: callView }),
 ];

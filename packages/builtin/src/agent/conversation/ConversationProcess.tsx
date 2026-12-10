@@ -1,4 +1,4 @@
-import { TooltipHint, StatusLabel } from "@asterism-app/sdk/ui";
+import { TooltipHint, StatusLabel, cn } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererTools } from "@asterism-app/sdk/renderer";
 import { AlignLeft, Brain, ChevronsDownUp, ChevronsUpDown, Wrench } from "lucide-react";
 import { conversationMessages } from "../../messages/conversation";
@@ -7,6 +7,8 @@ import type { TimelineItem } from "./timeline";
 import { ConversationSeam } from "./ConversationSeam";
 import { IconSwap } from "./IconSwap";
 import type { ToolCallNode } from "./tool-state";
+import shared from "../../shared/shared.module.css";
+import styles from "./timeline.module.css";
 
 /** Distinct tools shown before the remainder collapses into a count. */
 const visibleTools = 5;
@@ -36,30 +38,30 @@ export function ConversationProcess({ node, onToggle, onMount }: {
   const tools = useRendererTools();
   const groups = toolGroups(node.tools);
   const { errors, partial, notices, compressions } = node.summary;
-  return <ConversationSeam open={node.open} aria-expanded={node.open} onClick={onToggle} className="h-6"
+  return <ConversationSeam open={node.open} aria-expanded={node.open} onClick={onToggle} className={styles.processSeam}
     ref={button => { if (button) onMount(node.id, button); }}>
-    <IconSwap swapKey={node.open ? "open" : "folded"}>{node.open ? <ChevronsDownUp className="size-3.5" /> : <ChevronsUpDown className="size-3.5" />}</IconSwap>
-    <span className="shrink-0">{i18n.formatMessage(conversationMessages.executionProcess)}</span>
-    {node.content.map(kind => <span key={kind} className="inline-flex shrink-0">
-      {kind === "thinking" ? <Brain aria-hidden="true" className="size-3.5" /> : <AlignLeft aria-hidden="true" className="size-3.5" />}
-      <span className="sr-only">{i18n.text(kind === "thinking" ? thinkingMessages.thinkingTitle : conversationMessages.processText)}</span>
+    <IconSwap swapKey={node.open ? "open" : "folded"}>{node.open ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}</IconSwap>
+    <span className={shared.shrink}>{i18n.formatMessage(conversationMessages.executionProcess)}</span>
+    {node.content.map(kind => <span key={kind} className={styles.processKind}>
+      {kind === "thinking" ? <Brain aria-hidden="true" size={14} /> : <AlignLeft aria-hidden="true" size={14} />}
+      <span className={shared.srOnly}>{i18n.text(kind === "thinking" ? thinkingMessages.thinkingTitle : conversationMessages.processText)}</span>
     </span>)}
     {node.tools.length > 0 && <>
-      <span className="sr-only">{i18n.formatMessage(conversationMessages.processToolCount, { count: node.tools.length })}</span>
-      <span aria-hidden="true" className="flex min-w-0 items-center gap-2 overflow-hidden">
+      <span className={shared.srOnly}>{i18n.formatMessage(conversationMessages.processToolCount, { count: node.tools.length })}</span>
+      <span aria-hidden="true" className={styles.processTools}>
         {groups.slice(0, visibleTools).map(group => {
           const icon = tools.icon(group.node.name, implementation(group.node));
           const label = tools.label(group.node.name, implementation(group.node)) ?? group.node.name;
-          return <TooltipHint key={group.key} content={label}><span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums [&_svg]:size-3.5">
+          return <TooltipHint key={group.key} content={label}><span className={styles.processToolGroup}>
             {icon ?? <Wrench />}{group.count > 1 && group.count}
           </span></TooltipHint>;
         })}
-        {groups.length > visibleTools && <span className="shrink-0 tabular-nums">+{groups.length - visibleTools}</span>}
+        {groups.length > visibleTools && <span className={cn(shared.shrink, shared.tabular)}>+{groups.length - visibleTools}</span>}
       </span>
     </>}
-    {errors > 0 && <span className="shrink-0">· <StatusLabel tone="error">{i18n.formatMessage(conversationMessages.processErrorCount, { count: errors })}</StatusLabel></span>}
-    {partial > 0 && <span className="shrink-0">· <StatusLabel tone="warning">{i18n.formatMessage(conversationMessages.processPartialCount, { count: partial })}</StatusLabel></span>}
-    {notices > 0 && <span className="shrink-0">· {i18n.formatMessage(conversationMessages.processNoticeCount, { count: notices })}</span>}
-    {compressions > 0 && <span className="shrink-0">· {i18n.formatMessage(conversationMessages.processCompressionCount, { count: compressions })}</span>}
+    {errors > 0 && <span className={shared.shrink}>· <StatusLabel tone="error">{i18n.formatMessage(conversationMessages.processErrorCount, { count: errors })}</StatusLabel></span>}
+    {partial > 0 && <span className={shared.shrink}>· <StatusLabel tone="warning">{i18n.formatMessage(conversationMessages.processPartialCount, { count: partial })}</StatusLabel></span>}
+    {notices > 0 && <span className={shared.shrink}>· {i18n.formatMessage(conversationMessages.processNoticeCount, { count: notices })}</span>}
+    {compressions > 0 && <span className={shared.shrink}>· {i18n.formatMessage(conversationMessages.processCompressionCount, { count: compressions })}</span>}
   </ConversationSeam>;
 }

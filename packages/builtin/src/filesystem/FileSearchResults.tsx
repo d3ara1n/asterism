@@ -5,13 +5,16 @@ import { Spinner, cn } from "@asterism-app/sdk/ui";
 import type { GitChange, GitChangeStatus } from "./contract";
 import { filesystemMessages } from "../messages/filesystem";
 import { referenceDragPayload } from "./tree-model";
+import shared from "../shared/shared.module.css";
+import styles from "./filesystem.module.css";
+import gitStyles from "./git.module.css";
 
 const STATUS_BADGE: Record<GitChangeStatus, { label: string; className: string }> = {
-  added: { label: "A", className: "text-success" },
-  deleted: { label: "D", className: "text-destructive" },
-  modified: { label: "M", className: "text-warning" },
-  renamed: { label: "R", className: "text-primary-text" },
-  untracked: { label: "U", className: "text-success" },
+  added: { label: "A", className: gitStyles.statusAdded },
+  deleted: { label: "D", className: shared.destructive },
+  modified: { label: "M", className: shared.warning },
+  renamed: { label: "R", className: shared.primaryText },
+  untracked: { label: "U", className: gitStyles.statusUntracked },
 };
 
 function splitPath(path: string): { name: string; dir: string } {
@@ -57,13 +60,13 @@ export function FileSearchResults({
   };
 
   if (loading && paths.length === 0) {
-    return <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground" role="status">
-      <Spinner className="size-3.5" />
+    return <div className={styles.searchLoadingRow} role="status">
+      <Spinner className={styles.searchSpinner} />
       <span>{i18n.text(filesystemMessages.directorySearch)}</span>
     </div>;
   }
 
-  return <div className="flex h-full flex-col overflow-y-auto px-1.5 py-1 outline-none" tabIndex={0} role="listbox"
+  return <div className={styles.searchList} tabIndex={0} role="listbox"
     aria-label={i18n.text(filesystemMessages.directorySearch)} onKeyDown={onKeyDown}>
     {paths.map((path, index) => {
       const { name, dir } = splitPath(path);
@@ -93,21 +96,18 @@ export function FileSearchResults({
           if (background) event.preventDefault();
           onOpen(path, event.currentTarget, !background);
         }}
-        className={cn(
-          "group flex h-7 w-full shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] px-2 text-left text-sm transition-colors",
-          index === clampedIndex ? "bg-accent text-accent-foreground" : "text-card-foreground hover:bg-accent/70",
-        )}>
-        <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate">{name}</span>
-        {dir && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{dir}</span>}
-        {badge && <span className={cn("ml-auto shrink-0 font-mono text-[11px] font-medium", badge.className)}>{badge.label}</span>}
+        className={cn(styles.searchRow, index === clampedIndex && styles.searchRowActive)}>
+        <FileText size={14} className={shared.shrinkMuted} aria-hidden />
+        <span className={shared.truncate}>{name}</span>
+        {dir && <span className={styles.searchFileDir}>{dir}</span>}
+        {badge && <span className={cn(styles.searchStatusBadge, badge.className)}>{badge.label}</span>}
       </button>;
     })}
-    {limited && <p className="type-caption px-2 py-1.5 text-muted-foreground">
+    {limited && <p className={cn("type-caption", styles.searchLimitedNote)}>
       {i18n.formatMessage(filesystemMessages.directorySearchLimited, { count: paths.length })}
     </p>}
-    {loading && paths.length > 0 && <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground" role="status">
-      <Spinner className="size-3" />
+    {loading && paths.length > 0 && <div className={styles.searchMoreLoading} role="status">
+      <Spinner className={styles.searchSpinnerSmall} />
     </div>}
   </div>;
 }

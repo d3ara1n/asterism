@@ -7,8 +7,10 @@ import {
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { TooltipHint, Badge, IconButton, ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
+import shared from "../shared/shared.module.css";
 import type { BoardStatus, BoardTask, BoardTaskDerived } from "./model";
 import { actorDisplayName, BoardStatusIcon } from "./ui";
+import styles from "./board.module.css";
 
 export type QuickFilter = "all" | "ready" | "blocked" | "review";
 export type PipelineStage = "todo" | "in_progress" | "review" | "done";
@@ -60,11 +62,11 @@ export function PipelineTaskCard({
 
   const nextAction: { label: string; icon: ReactNode; status: BoardStatus } | null =
     task.status === "todo" && derived.isReady
-      ? { label: i18n.text(messages.startTask), icon: <Play className="size-3" />, status: "in_progress" }
+      ? { label: i18n.text(messages.startTask), icon: <Play size={12} />, status: "in_progress" }
       : task.status === "in_progress"
-        ? { label: i18n.text(messages.submitReview), icon: <Eye className="size-3" />, status: "review" }
+        ? { label: i18n.text(messages.submitReview), icon: <Eye size={12} />, status: "review" }
         : task.status === "review"
-          ? { label: i18n.text(messages.approveDone), icon: <CheckCircle2 className="size-3" />, status: "done" }
+          ? { label: i18n.text(messages.approveDone), icon: <CheckCircle2 size={12} />, status: "done" }
           : null;
 
   const ownerLabel = task.owner ? actorDisplayName(i18n, task.owner) : null;
@@ -82,44 +84,44 @@ export function PipelineTaskCard({
     onMouseEnter={() => onHover(task.id)}
     onMouseLeave={() => onHover(null)}
     className={cn(
-      "group/task relative rounded-lg border bg-card transition-all duration-150",
-      compact ? "p-2" : "p-2.5",
-      task.status === "review" && "border-warning/40 bg-warning/[0.03]",
-      task.status === "in_progress" && "border-primary/35 shadow-[0_1px_2px_rgba(0,0,0,0.04)]",
-      task.status === "done" && "opacity-80 hover:opacity-100",
-      task.status === "cancelled" && "opacity-60",
-      isUpstream && "ring-2 ring-warning/70",
-      isDownstream && "ring-2 ring-primary/70",
-      dimmed && "opacity-40",
+      styles.taskCard,
+      compact && styles.taskCardCompact,
+      task.status === "review" && styles.taskCardReview,
+      task.status === "in_progress" && styles.taskCardInProgress,
+      task.status === "done" && styles.taskCardDone,
+      task.status === "cancelled" && styles.taskCardCancelled,
+      isUpstream && styles.taskCardUpstream,
+      isDownstream && styles.taskCardDownstream,
+      dimmed && styles.taskCardDimmed,
     )}
   >
     <button
       type="button"
       onClick={() => onOpen(task.id)}
-      className="flex w-full min-w-0 flex-col gap-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={styles.taskCardTrigger}
     >
       {/* Top line: ID + topology pill + refine round + group */}
-      <div className="flex items-center gap-1.5">
-        <BoardStatusIcon status={task.status} blocked={derived.isBlocked} className="size-3.5" />
-        <span className="font-mono text-[11px] text-muted-foreground">{task.id}</span>
+      <div className={shared.rowSm}>
+        <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
+        <span className={styles.itemCode}>{task.id}</span>
         {task.revision > 0 && task.status !== "done" && (
-          <Badge variant="outline" className="h-4 gap-0.5 border-warning/45 bg-warning/10 px-1 font-mono text-[10px] text-warning">
-            <RotateCcw className="size-2.5" aria-hidden />
+          <Badge variant="outline" className={styles.refineBadge}>
+            <RotateCcw size={10} aria-hidden />
             {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
           </Badge>
         )}
         {isUpstream && (
-          <Badge variant="outline" className="h-4 border-warning/50 bg-warning/10 px-1 text-[10px] text-warning">
+          <Badge variant="outline" className={styles.upstreamBadge}>
             ← {i18n.text(messages.prerequisiteTag)}
           </Badge>
         )}
         {isDownstream && (
-          <Badge variant="outline" className="h-4 border-primary/50 bg-primary/10 px-1 text-[10px] text-primary-text">
+          <Badge variant="outline" className={styles.downstreamBadge}>
             → {i18n.text(messages.unblocksTag)}
           </Badge>
         )}
         {groupTitle && (
-          <span className="ms-auto max-w-24 truncate rounded bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground">
+          <span className={styles.taskGroupTag}>
             {groupTitle}
           </span>
         )}
@@ -127,52 +129,52 @@ export function PipelineTaskCard({
 
       {/* Title */}
       <p className={cn(
-        "line-clamp-2 text-xs font-medium leading-snug break-words",
-        (task.status === "done" || task.status === "cancelled") && "text-muted-foreground line-through",
+        styles.taskTitle,
+        (task.status === "done" || task.status === "cancelled") && styles.taskTitleMuted,
       )}>
         {task.title}
       </p>
 
       {/* Refine feedback preview on active cards */}
       {task.status === "in_progress" && task.reviewNote && (
-        <p className="line-clamp-1 rounded bg-warning/10 px-1.5 py-0.5 text-[11px] text-warning">
+        <p className={styles.taskReviewNote}>
           ↳ {task.reviewNote}
         </p>
       )}
 
       {/* External blocker preview */}
       {task.blocker && task.status !== "done" && task.status !== "cancelled" && (
-        <p className="flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[11px] text-destructive">
-          <AlertTriangle className="size-3 shrink-0" aria-hidden />
-          <span className="line-clamp-1">{task.blocker}</span>
+        <p className={styles.taskBlocker}>
+          <AlertTriangle size={12} className={shared.shrink} aria-hidden />
+          <span className={styles.clampOne}>{task.blocker}</span>
         </p>
       )}
 
       {/* Waiting dependency chip */}
       {derived.isDependencyBlocked && task.status === "todo" && (
-        <p className="type-caption line-clamp-1 font-mono text-[10px] text-muted-foreground">
+        <p className={cn("type-caption", styles.taskWaitingDep)}>
           {i18n.formatMessage(messages.blockedByLabel, { ids: task.blockedBy.join(", ") })}
         </p>
       )}
 
       {/* Footer: owner / reviewer / deliverable indicator */}
       {(ownerLabel || reviewerLabel || task.outcome) && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px] text-muted-foreground">
+        <div className={styles.taskFooter}>
           {ownerLabel && (
-            <span className="inline-flex max-w-28 items-center gap-1 truncate">
-              <span className="size-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden />
-              <span className="truncate">{ownerLabel}</span>
+            <span className={styles.taskOwner}>
+              <span className={styles.taskOwnerDot} aria-hidden />
+              <span className={shared.truncate}>{ownerLabel}</span>
             </span>
           )}
           {reviewerLabel && (
-            <span className="inline-flex max-w-28 items-center gap-0.5 truncate">
-              <ArrowRight className="size-2.5 shrink-0 opacity-60" aria-hidden />
-              <span className="truncate">{reviewerLabel}</span>
+            <span className={styles.taskReviewer}>
+              <ArrowRight size={10} className={styles.taskReviewerArrow} aria-hidden />
+              <span className={shared.truncate}>{reviewerLabel}</span>
             </span>
           )}
           {task.outcome && (
-            <span className="ms-auto inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-              <Paperclip className="size-2.5" aria-hidden />
+            <span className={styles.taskOutcomeIcon}>
+              <Paperclip size={10} aria-hidden />
             </span>
           )}
         </div>
@@ -181,7 +183,7 @@ export function PipelineTaskCard({
 
     {/* Hover quick-advance action */}
     {nextAction && (
-      <div className="absolute top-1.5 right-1.5 opacity-0 transition-opacity duration-150 group-hover/task:opacity-100 group-has-[:focus-visible]/task:opacity-100">
+      <div className={styles.taskQuickAction}>
         <TooltipHint content={nextAction.label}>
           <button
             type="button"
@@ -190,7 +192,7 @@ export function PipelineTaskCard({
               event.stopPropagation();
               onTransition(task.id, nextAction.status);
             }}
-            className="inline-flex size-6 items-center justify-center rounded-md border bg-background/95 text-foreground shadow-xs transition-colors hover:bg-accent"
+            className={styles.taskQuickActionButton}
           >
             {nextAction.icon}
           </button>
@@ -234,19 +236,19 @@ export function CollapsedRail({
         if (taskId) onDropTask(taskId);
       }}
       className={cn(
-        "flex w-9 shrink-0 flex-col items-center gap-2 rounded-lg border bg-muted/35 py-2.5 text-muted-foreground transition-colors hover:bg-muted/65 hover:text-foreground",
-        dragOver && "border-dashed border-primary bg-primary/10 text-primary-text",
+        styles.collapsedRail,
+        dragOver && styles.collapsedRailDragOver,
       )}
     >
-      {side === "left" ? <ChevronRight className="size-3.5 shrink-0" /> : <ChevronLeft className="size-3.5 shrink-0" />}
-      <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-foreground">
+      {side === "left" ? <ChevronRight size={14} className={shared.shrink} /> : <ChevronLeft size={14} className={shared.shrink} />}
+      <span className={styles.railCount}>
         {count}
       </span>
-      <span className="text-[11px] font-medium tracking-wide [writing-mode:vertical-rl]">
+      <span className={styles.railTitle}>
         {title}
       </span>
       {badgeText && (
-        <span className="mt-auto rounded bg-primary/15 px-1 py-1 text-[9px] font-medium text-primary-text [writing-mode:vertical-rl]">
+        <span className={styles.railBadge}>
           {badgeText}
         </span>
       )}
@@ -293,21 +295,21 @@ export function StageColumn({
       if (taskId) onDropTask(taskId, stage);
     }}
     className={cn(
-      "flex min-h-0 flex-col rounded-lg border transition-colors",
-      emphasis === "cold" && "w-[216px] shrink-0 bg-muted/25 xl:w-[238px]",
-      emphasis === "active" && "min-w-[200px] flex-1 border-primary/25 bg-muted/35",
-      emphasis === "review" && "min-w-[200px] flex-1 border-warning/30 bg-warning/[0.025]",
-      dragOver && "border-dashed border-primary bg-primary/5",
+      styles.stageColumn,
+      emphasis === "cold" && styles.stageColumnCold,
+      emphasis === "active" && styles.stageColumnActive,
+      emphasis === "review" && styles.stageColumnReview,
+      dragOver && styles.stageColumnDragOver,
     )}
   >
-    <div className="flex items-center gap-1.5 border-b px-2.5 py-2">
+    <div className={styles.stageHeader}>
       <BoardStatusIcon status={stage} />
-      <span className="type-label truncate">{title}</span>
-      <span className="rounded-full bg-background/80 px-1.5 py-0.25 font-mono text-[10px] tabular-nums text-muted-foreground">
+      <span className={cn("type-label", shared.truncate)}>{title}</span>
+      <span className={styles.stageCount}>
         {count}
       </span>
-      {subtitle && <span className="type-caption truncate text-primary-text">{subtitle}</span>}
-      <div className="ms-auto flex items-center gap-0.5">
+      {subtitle && <span className={cn("type-caption", styles.stageSubtitle)}>{subtitle}</span>}
+      <div className={styles.stageHeaderActions}>
         {onAddTask && (
           <IconButton size="icon-xs" label={i18n.text(messages.newTask)} onClick={onAddTask}>
             <Plus />
@@ -320,8 +322,8 @@ export function StageColumn({
         )}
       </div>
     </div>
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="space-y-2 p-2">{children}</div>
+    <ScrollArea className={shared.fillY}>
+      <div className={styles.stageBody}>{children}</div>
     </ScrollArea>
   </div>;
 }
@@ -341,17 +343,17 @@ export function NarrowDrawer({
   onToggle(): void;
   children: ReactNode;
 }) {
-  return <div className="rounded-lg border bg-muted/25">
+  return <div className={styles.narrowDrawer}>
     <button
       type="button"
       onClick={onToggle}
-      className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50"
+      className={styles.narrowDrawerToggle}
     >
-      {open ? <ChevronDown className="size-3.5 text-muted-foreground" /> : <ChevronRight className="size-3.5 text-muted-foreground" />}
+      {open ? <ChevronDown size={14} className={shared.shrinkMuted} /> : <ChevronRight size={14} className={shared.shrinkMuted} />}
       <span className="type-label">{title}</span>
-      <span className="rounded-full bg-background/80 px-1.5 font-mono text-[10px] tabular-nums text-muted-foreground">{count}</span>
-      {meta && <span className="type-caption ms-auto truncate text-muted-foreground">{meta}</span>}
+      <span className={styles.narrowDrawerCount}>{count}</span>
+      {meta && <span className={cn("type-caption", styles.narrowDrawerMeta)}>{meta}</span>}
     </button>
-    {open && <div className="space-y-1.5 border-t p-2">{children}</div>}
+    {open && <div className={styles.narrowDrawerBody}>{children}</div>}
   </div>;
 }

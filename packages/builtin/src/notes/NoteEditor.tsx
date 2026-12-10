@@ -3,7 +3,7 @@ import { useI18n, useRendererCalls, type RendererReceipt } from "@asterism-app/s
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { Button, commonMessages } from "@asterism-app/sdk/ui";
+import { Button, cn, commonMessages } from "@asterism-app/sdk/ui";
 import { EditorIsland, type EditorIslandHandle } from "../editor/EditorIsland";
 import type { TextEditorLineRange, TextEditorNavigation } from "../editor/navigation";
 import { parseEditorText, serializeEditorText, type TextFormat } from "../editor/text-format";
@@ -11,7 +11,9 @@ import { editorMessages as messages } from "../messages/editor";
 import { ReadNoteText, SaveNoteCall } from "./contract";
 import { hasLiveNoteObserver, reconcileExternalNote, subscribeNoteObserver } from "./editor-sync";
 import { formatNoteReference } from "./reference";
+import styles from "./notes.module.css";
 
+import shared from "../shared/shared.module.css";
 const FALLBACK_SYNC_DEBOUNCE_MS = 150;
 
 export default function NoteEditor({ resource, title, text, source, navigation, save, subscribe }: {
@@ -142,17 +144,17 @@ export default function NoteEditor({ resource, title, text, source, navigation, 
   };
 
   const banner = unavailable
-    ? <div role="alert" className="type-caption flex shrink-0 items-center gap-1.5 border-b bg-destructive-surface px-3 py-1.5 text-destructive">
-      <CircleAlert className="size-3.5 shrink-0" />
-      <span className="min-w-0">{i18n.text(messages.noteUnavailable)}</span>
+    ? <div role="alert" className={cn("type-caption", styles.unavailableBanner)}>
+      <CircleAlert size={14} className={shared.shrink} />
+      <span className={shared.minW0}>{i18n.text(messages.noteUnavailable)}</span>
     </div>
     : externalBannerText !== null
-      ? <div role="status" className="type-caption flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-warning/10 px-3 py-1.5 text-foreground">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <TriangleAlert className="size-3.5 shrink-0 text-warning" />
-          <span className="min-w-0">{i18n.text(messages.externalChanged)}</span>
+      ? <div role="status" className={cn("type-caption", styles.externalBanner)}>
+        <span className={shared.rowSm}>
+          <TriangleAlert size={14} className={styles.warningIcon} />
+          <span className={shared.minW0}>{i18n.text(messages.externalChanged)}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className={styles.bannerActions}>
           <Button size="xs" variant="outline" onClick={reloadExternal}>{i18n.text(commonMessages.reload)}</Button>
           <Button size="xs" variant="ghost" onClick={dismissExternal}>{i18n.text(messages.dismiss)}</Button>
         </span>

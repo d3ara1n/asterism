@@ -26,6 +26,7 @@ import { fileOpener } from "./open-file";
 import { directoryFileLocation, parseLineFragment } from "./line-fragment";
 
 import { directoryCard as appearance } from "../shared/card-appearance.ts";
+import shared from "../shared/shared.module.css";
 const DirectoryFile = lazy(() => import("./DirectoryFile"));
 const openDirectoryFile = fileOpener(DirectoryFile, parseLineFragment);
 
@@ -35,7 +36,7 @@ function SeeHeader({ target, invocation }: SeeProps) {
   const path = inputText(target, "path");
   return <ToolHeader label={i18n.formatMessage(filesystemMessages.toolDirectorySee)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>} />;
+    summary={path && <TooltipHint content={path}><span className={shared.mono}>{path}</span></TooltipHint>} />;
 }
 function SeeBody({ result }: SeeProps) {
   const object = useRendererObject();
@@ -50,7 +51,7 @@ function DeleteHeader({ target, invocation, result }: DeleteProps) {
   const path = result?.data?.path ?? inputText(target, "path");
   return <ToolHeader label={i18n.formatMessage(filesystemMessages.toolDirectoryDelete)}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={path && <TooltipHint content={path}><span className="font-mono">{path}</span></TooltipHint>} />;
+    summary={path && <TooltipHint content={path}><span className={shared.mono}>{path}</span></TooltipHint>} />;
 }
 const deleteViews = { input: { headerRenderer: DeleteHeader }, execution: { headerRenderer: DeleteHeader }, result: { headerRenderer: DeleteHeader } };
 
@@ -61,7 +62,7 @@ function TransferHeader({ label, target, invocation, result }: TransferProps & {
   const summary = from && to ? `${from} → ${to}` : from ?? to;
   return <ToolHeader label={label}
     subject={useToolResourceSubject(invocation.resource)}
-    summary={summary && <TooltipHint content={summary}><span className="font-mono">{summary}</span></TooltipHint>} />;
+    summary={summary && <TooltipHint content={summary}><span className={shared.mono}>{summary}</span></TooltipHint>} />;
 }
 function MoveHeader(props: TransferProps) {
   const i18n = useI18n();
@@ -97,7 +98,7 @@ function DirectoryTreeBody({ data }: { data: { path: string } }) {
 
 export default {
   prepare: prepareCodeView,
-  resources: [{ kind: Directory.kind, label: filesystemMessages.directory, icon: <Folder className="size-4" />, card: appearance, referenceTargets: fileReferenceProvider(SearchDirectoryReferences),
+  resources: [{ kind: Directory.kind, label: filesystemMessages.directory, icon: <Folder size={16} />, card: appearance, referenceTargets: fileReferenceProvider(SearchDirectoryReferences),
     open: (location, context) => openDirectoryFile(directoryFileLocation(location), context),
     async locationFiles(location, { resource, calls }) {
       const { path, directory, filename } = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
@@ -116,43 +117,43 @@ export default {
     ...searchToolRenderers,
     execToolRenderer,
     toolRenderer(DirectoryRead, {
-      label: textMessages.toolTextRead, icon: <FileText className="size-3.5" />,
+      label: textMessages.toolTextRead, icon: <FileText size={14} />,
       ...textReadViews,
     }),
     toolRenderer(DirectoryEdit, {
-      label: textMessages.toolTextEdit, icon: <FilePenLine className="size-3.5" />,
+      label: textMessages.toolTextEdit, icon: <FilePenLine size={14} />,
       ...textEditViews,
     }),
     toolRenderer(DirectoryReplace, {
-      label: textMessages.toolTextReplace, icon: <Replace className="size-3.5" />,
+      label: textMessages.toolTextReplace, icon: <Replace size={14} />,
       ...textReplaceViews,
     }),
     toolRenderer(DirectoryWrite, {
-      label: textMessages.toolTextWrite, icon: <FilePlus2 className="size-3.5" />,
+      label: textMessages.toolTextWrite, icon: <FilePlus2 size={14} />,
       ...textWriteViews,
     }),
     toolRenderer(DirectoryDelete, {
-      label: filesystemMessages.toolDirectoryDelete, icon: <Trash2 className="size-3.5" />,
+      label: filesystemMessages.toolDirectoryDelete, icon: <Trash2 size={14} />,
       ...deleteViews,
     }),
     toolRenderer(DirectoryMove, {
-      label: filesystemMessages.toolDirectoryMove, icon: <FileSymlink className="size-3.5" />,
+      label: filesystemMessages.toolDirectoryMove, icon: <FileSymlink size={14} />,
       ...moveViews,
     }),
     toolRenderer(DirectoryCopy, {
-      label: filesystemMessages.toolDirectoryCopy, icon: <Copy className="size-3.5" />,
+      label: filesystemMessages.toolDirectoryCopy, icon: <Copy size={14} />,
       ...copyViews,
     }),
     toolRenderer(DirectorySee, {
-      label: filesystemMessages.toolDirectorySee, icon: <Eye className="size-3.5" />,
+      label: filesystemMessages.toolDirectorySee, icon: <Eye size={14} />,
       input: { headerRenderer: SeeHeader }, execution: { headerRenderer: SeeHeader }, result: seeView,
     }),
     toolRenderer(DirectoryList, {
       label: filesystemMessages.toolDirectoryList,
-      icon: <ListTree className="size-3.5" />,
+      icon: <ListTree size={14} />,
       ...listViews,
     }),
   ],
-  creations: [creationEntry(CreateDirectory, { id: "asterism.builtin/directory.local", label: filesystemMessages.directoryLabel, icon: <Folder className="size-4" />, group: "resources", InputView: DirectoryInput,
+  creations: [creationEntry(CreateDirectory, { id: "asterism.builtin/directory.local", label: filesystemMessages.directoryLabel, icon: <Folder size={16} />, group: "resources", InputView: DirectoryInput,
     triggers: { menu: {}, drop: { accepts: { files: { directories: true } }, toInput: item => item.kind === "file" && item.directory && item.path ? { path: item.path } : null } } })],
 } satisfies RendererModule;

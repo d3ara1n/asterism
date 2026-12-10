@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useAnimate, useReducedMotion } from "motion/react";
+import styles from "./timeline.module.css";
 
 const durationMs = 700;
 
@@ -16,5 +17,5 @@ export function NoticeRipple({ at }: { at?: number }) {
       { duration: remaining / 1000, ease: "easeOut" });
     return () => { animation.stop(); };
   }, [at, reducedMotion, scope, animate]);
-  return <span ref={scope} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit] border border-warning" style={{ opacity: 0 }} />;
+  return <span ref={scope} aria-hidden="true" className={styles.noticeRipple} style={{ opacity: 0 }} />;
 }

@@ -13,24 +13,26 @@ import type { TurnReports } from "./turn-reports";
 
 import { ConversationShareContext } from "./share/share-context";
 import { shareMessages } from "../../messages/share";
+import styles from "./blocks.module.css";
 
+import shared from "../../shared/shared.module.css";
 export function TurnFooter({ inputId, metrics, changes, sent, scheduled, incomplete, replyMarkdown, replyCreatedAt }: TurnReports & {
   inputId: string; metrics: TurnMetricsData; incomplete: boolean; replyMarkdown: string | null; replyCreatedAt: string | null;
 }) {
   const share = useContext(ConversationShareContext);
   const i18n = useI18n();
-  return <div className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2">
+  return <div className={styles.turnFooter}>
     {/* Measurements describe how the turn ran; reports describe what it did. */}
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+    <div className={styles.turnFooterSummary}>
       <TurnMetrics metrics={metrics} incomplete={incomplete} />
-      {(changes || sent.length > 0 || scheduled.length > 0) && <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-3.5" />}
+      {(changes || sent.length > 0 || scheduled.length > 0) && <Separator orientation="vertical" className={styles.turnFooterDivider} />}
       {changes && <TurnChangesButton changes={changes} />}
       {sent.length > 0 && <TurnSentButton reports={sent} />}
       {scheduled.length > 0 && <TurnScheduledButton reports={scheduled} />}
     </div>
-    {replyMarkdown !== null && <div className="flex items-center gap-2">
+    {replyMarkdown !== null && <div className={shared.row}>
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}
-      <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover/turn:opacity-100 has-[:focus-visible]:opacity-100">
+      <div className={styles.turnFooterActions}>
         <CopyReply markdown={replyMarkdown} />
         {share && <IconButton size="icon-xs" label={i18n.text(shareMessages.share)} onClick={event => share(`turn-metrics:${inputId}`, event.currentTarget)}><Share2 /></IconButton>}
       </div>

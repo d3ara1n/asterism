@@ -24,7 +24,7 @@ export function fileOpener<Navigation>(
     if (!path) return false;
     return island.open({
       key: `file:${resource.sessionId}:${resource.id}:${path}`, label: pathBasename(path), description: path,
-      icon: <FileText className="size-4" />, size: "content", origin,
+      icon: <FileText size={16} />, size: "content", origin,
       render: navigation => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
         <FileView key={path} resource={resource} path={path} navigation={navigation?.target as Navigation | undefined} openChannel={openChannel} />
       </Suspense>,

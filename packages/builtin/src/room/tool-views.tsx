@@ -2,13 +2,15 @@ import type { z } from "zod";
 import { AtSign, MessageSquareText, PenLine, Send, Users } from "lucide-react";
 import { agentUrl } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge } from "@asterism-app/sdk/ui";
+import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { partsOf } from "../shared/send-view";
 import { inputText } from "../shared/tool-preview";
 import { roomMessages as messages } from "../messages/room";
 import { RoomList, RoomRead, RoomSend, RoomSetTopic } from "./contract";
 import { roomMessageText } from "./timeline";
+import shared from "../shared/shared.module.css";
+import styles from "./room.module.css";
 
 type ListProps = ToolRenderProps<z.infer<typeof RoomList.schema>>;
 function ListHeader({ invocation, result }: ListProps) {
@@ -24,17 +26,17 @@ function ListBody({ result }: ListProps) {
   const object = useRendererObject();
   const data = result?.data;
   if (!data) return null;
-  return <SkillReferences><div className="space-y-2.5 select-text">
-    {data.topic && <p className="type-caption text-muted-foreground">{data.topic}</p>}
+  return <SkillReferences><div className={styles.toolSection}>
+    {data.topic && <p className="type-caption">{data.topic}</p>}
     {data.members.length
-      ? <div className="flex flex-wrap gap-1.5">
+      ? <div className={styles.chipGroup}>
         {data.members.map((member, index) => (
           <ReferenceChip key={`${member.title}:${member.type}:${index}`} href={agentUrl(member.title)} sessionId={object.ref.sessionId} openable>
             {member.title}
           </ReferenceChip>
         ))}
       </div>
-      : <p className="type-caption text-muted-foreground">{i18n.text(messages.noMembers)}</p>}
+      : <p className="type-caption">{i18n.text(messages.noMembers)}</p>}
   </div></SkillReferences>;
 }
 
@@ -51,23 +53,23 @@ function ReadBody({ result }: ReadProps) {
   const object = useRendererObject();
   const data = result?.data;
   if (!data) return null;
-  if (!data.messages.length) return <p className="type-caption text-muted-foreground">{i18n.text(messages.noMessages)}</p>;
-  return <SkillReferences><ToolScrollArea className="max-h-72">
-    <ul className="space-y-2 select-text">
+  if (!data.messages.length) return <p className="type-caption">{i18n.text(messages.noMessages)}</p>;
+  return <SkillReferences><ToolScrollArea className={styles.readScroll}>
+    <ul className={styles.readList}>
       {data.messages.map(entry => {
         const text = roomMessageText(entry.parts);
-        return <li key={entry.id} className="rounded-md bg-card px-2.5 py-2 text-xs">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="font-medium">
+        return <li key={entry.id} className={styles.readMessage}>
+          <div className={styles.readMessageHeader}>
+            <span className={styles.readMessageSender}>
               {entry.sender.kind === "user"
                 ? i18n.text(messages.you)
                 : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>{entry.sender.title}</ReferenceChip>}
             </span>
-            <time dateTime={entry.sentAt} className="type-caption tabular-nums text-muted-foreground">
+            <time dateTime={entry.sentAt} className={cn("type-caption", shared.tabular)}>
               {i18n.formatDate(Date.parse(entry.sentAt), { hour: "2-digit", minute: "2-digit" })}
             </time>
           </div>
-          {text && <div className="prose-sm"><Markdown>{text}</Markdown></div>}
+          {text && <Markdown>{text}</Markdown>}
         </li>;
       })}
     </ul>
@@ -94,11 +96,11 @@ function SendBody({ args, result }: SendProps) {
       ? [part.text] : []).join("\n").trim();
   const notified = result?.data?.notified ?? [];
   if (!text && !notified.length) return null;
-  return <SkillReferences><div className="space-y-2.5 select-text">
-    {text && <ToolScrollArea className="max-h-64"><Markdown>{text}</Markdown></ToolScrollArea>}
-    {notified.length > 0 && <div className="flex flex-wrap items-center gap-1.5">
-      <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
-        <AtSign className="size-3" aria-hidden />{i18n.text(messages.notifiedLabel)}
+  return <SkillReferences><div className={styles.toolSection}>
+    {text && <ToolScrollArea className={styles.sendScroll}><Markdown>{text}</Markdown></ToolScrollArea>}
+    {notified.length > 0 && <div className={styles.notifiedRow}>
+      <Badge variant="outline" className={styles.notifiedBadge}>
+        <AtSign size={12} aria-hidden />{i18n.text(messages.notifiedLabel)}
       </Badge>
       {notified.map((agent, index) => (
         <ReferenceChip key={`${agent.title}:${agent.type}:${index}`} href={agentUrl(agent.title)} sessionId={object.ref.sessionId} openable>
@@ -125,19 +127,19 @@ const topicView = { headerRenderer: TopicHeader };
 
 export const roomToolRenderers = [
   toolRenderer(RoomList, {
-    label: messages.listTool, icon: <Users className="size-3.5" />,
+    label: messages.listTool, icon: <Users size={14} />,
     input: { headerRenderer: ListHeader }, execution: listView, result: listView,
   }),
   toolRenderer(RoomRead, {
-    label: messages.readTool, icon: <MessageSquareText className="size-3.5" />,
+    label: messages.readTool, icon: <MessageSquareText size={14} />,
     input: { headerRenderer: ReadHeader }, execution: readView, result: readView,
   }),
   toolRenderer(RoomSend, {
-    label: messages.sendTool, icon: <Send className="size-3.5" />,
+    label: messages.sendTool, icon: <Send size={14} />,
     input: { headerRenderer: SendHeader }, execution: sendView, result: sendView,
   }),
   toolRenderer(RoomSetTopic, {
-    label: messages.setTopicTool, icon: <PenLine className="size-3.5" />,
+    label: messages.setTopicTool, icon: <PenLine size={14} />,
     input: topicView, execution: topicView, result: topicView,
   }),
 ];

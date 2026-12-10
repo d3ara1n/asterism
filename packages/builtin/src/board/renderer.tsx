@@ -30,7 +30,7 @@ export default {
   resources: [{
     kind: Board.kind,
     label: messages.board,
-    icon: <FolderKanban className="size-4" />,
+    icon: <FolderKanban size={16} />,
     card: appearance,
     referenceTargets: {
       kind: "list",
@@ -53,7 +53,7 @@ export default {
       return island.open({
         key: `board-task:${resource.sessionId}:${resource.id}:${taskId}`,
         label,
-        icon: <FolderKanban className="size-4" />,
+        icon: <FolderKanban size={16} />,
         size: "content",
         origin,
         render: () => <BoardTaskIsland resource={resource} taskId={taskId} invoke={invoke} subscribe={subscribe} />,
@@ -64,14 +64,14 @@ export default {
   creations: [creationEntry(CreateBoard, {
     id: CreateBoard.id,
     label: messages.board,
-    icon: <FolderKanban className="size-4" />,
+    icon: <FolderKanban size={16} />,
     group: "resources",
     triggers: { menu: {} },
     InputView: BoardInput,
   })],
   records: [
     recordRenderer(BoardChanged, {
-      icon: <FolderKanban className="size-4" />,
+      icon: <FolderKanban size={16} />,
       title: () => messages.changedRecord,
       detail: data => data.summary,
       copyText: data => data.summary,

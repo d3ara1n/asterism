@@ -1,26 +1,28 @@
 import { useId } from "react";
 import { Info } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Button, Badge, Checkbox, RadioGroup, RadioGroupItem, Textarea, Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, ScrollArea, Popover, PopoverContent, PopoverTrigger, Markdown } from "@asterism-app/sdk/ui";
+import { Button, Badge, Checkbox, RadioGroup, RadioGroupItem, Textarea, Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, ScrollArea, Popover, PopoverContent, PopoverTrigger, Markdown, cn } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import type { Question } from "./contract";
 import type { AnswerDraft } from "./drafts";
+import styles from "./questions.module.css";
 
+import shared from "../shared/shared.module.css";
 /** Option details are read in a popover; its trigger is inside the option label and stops propagation so clicking does not change selection. */
 function OptionDetail({ label, detail }: { label: string; detail: string }) {
   const i18n = useI18n();
   return <Popover>
     <PopoverTrigger asChild>
-      <Button type="button" variant="ghost" size="icon-xs" className="-my-1 text-muted-foreground"
+      <Button type="button" variant="ghost" size="icon-xs" className={styles.detailTrigger}
         aria-label={i18n.formatMessage(messages.detail, { option: label })} onClick={event => event.stopPropagation()}>
         <Info />
       </Button>
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} aria-label={label}
-      className="w-[min(28rem,calc(100vw-2rem))] overflow-hidden p-0">
-      <ScrollArea className="max-h-[min(24rem,60dvh,calc(var(--radix-popover-content-available-height)-2px))]"
-        viewportClassName="h-auto" contentClassName="flex flex-col gap-2 p-4">
-        <p className="type-label break-words">{label}</p>
+      className={styles.detailPopover}>
+      <ScrollArea className={styles.detailScroll}
+        viewportClassName={styles.detailViewport} contentClassName={styles.detailContent}>
+        <p className={cn("type-label", styles.wrapWord)}>{label}</p>
         <Markdown>{detail}</Markdown>
       </ScrollArea>
     </PopoverContent>
@@ -44,7 +46,7 @@ export function QuestionFields({ question, value, update, invalid }: {
       <Field orientation="horizontal">
         {control(index, option)}
         <FieldContent>
-          <FieldTitle className="flex-wrap break-words">{option.label}
+          <FieldTitle className={styles.optionTitle}>{option.label}
             {question.recommendation?.optionId === option.id && <Badge variant="secondary">{i18n.text(messages.recommended)}</Badge>}
             {option.detail && <OptionDetail label={option.label} detail={option.detail} />}
           </FieldTitle>
@@ -55,14 +57,14 @@ export function QuestionFields({ question, value, update, invalid }: {
     </FieldLabel>)}
     {/* The custom answer holds its own text field, so its row is a div rather than the control's label. */}
     <FieldLabel asChild><div>
-      <Field orientation="horizontal" className="items-start">
+      <Field orientation="horizontal" className={styles.customField}>
         {question.type === "single"
-          ? <RadioGroupItem id={`${id}-custom-choice`} value="custom" className="mt-1" aria-label={i18n.text(messages.custom)}
+          ? <RadioGroupItem id={`${id}-custom-choice`} value="custom" className={styles.customControl} aria-label={i18n.text(messages.custom)}
             aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined} />
-          : <Checkbox id={`${id}-custom-choice`} checked={value.custom} className="mt-1" aria-label={i18n.text(messages.custom)}
+          : <Checkbox id={`${id}-custom-choice`} checked={value.custom} className={styles.customControl} aria-label={i18n.text(messages.custom)}
             aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
             onCheckedChange={checked => patch({ custom: checked === true })} />}
-        <Textarea rows={1} className="input-embedded min-h-0 resize-none py-0.5 text-sm leading-snug font-medium md:text-sm" value={value.text}
+        <Textarea rows={1} className={cn("input-embedded", styles.customInput)} value={value.text}
           aria-label={i18n.text(messages.custom)} placeholder={i18n.text(messages.customPlaceholder)}
           aria-invalid={invalid && value.custom} aria-describedby={invalid && value.custom ? `${id}-error` : undefined}
           onChange={event => patch({ text: event.target.value, custom: true })}
@@ -79,15 +81,15 @@ export function QuestionFields({ question, value, update, invalid }: {
     onValueChange={selected => patch(selected === "custom" ? { custom: true } : { custom: false, selected: [selected.slice(7)] })}>
     {options}
   </RadioGroup> : options && <FieldGroup data-slot="checkbox-group" role="group" className="choice-rows" aria-labelledby={`${id}-title`}>{options}</FieldGroup>;
-  return <FieldSet className="min-w-0 gap-3">
-    <FieldLegend id={`${id}-title`} className="mb-0 type-section break-words">{question.question}</FieldLegend>
-    <p className="type-caption text-muted-foreground">{i18n.text(messages[question.type])} · {i18n.text(question.required ? messages.required : messages.optional)}</p>
+  return <FieldSet className={styles.questionFieldSet}>
+    <FieldLegend id={`${id}-title`} className={cn("type-section", styles.questionLegend)}>{question.question}</FieldLegend>
+    <p className="type-caption">{i18n.text(messages[question.type])} · {i18n.text(question.required ? messages.required : messages.optional)}</p>
     {question.context && <Markdown>{question.context}</Markdown>}
-    {value.skipped ? <div className="space-y-2">
-      <p className="type-body text-muted-foreground">{i18n.text(messages.skipped)}</p>
+    {value.skipped ? <div className={styles.skippedBox}>
+      <p className={cn("type-body", shared.muted)}>{i18n.text(messages.skipped)}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => patch({ skipped: false })}>{i18n.text(messages.resume)}</Button>
     </div> : <>
-      <div className="min-w-0 space-y-3">
+      <div className={shared.toolStackSpacious}>
         {choiceFields}
         {question.type === "text" && <Field>
           <FieldLabel htmlFor={`${id}-text`}>{i18n.text(messages.text)}</FieldLabel>

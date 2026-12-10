@@ -2,7 +2,7 @@ import { ArrowLeft, FileText, MessagesSquare } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import type { UiMessage, Usage, CostIssue } from "@asterism-app/sdk/contracts";
-import { Alert, AlertDescription, Badge, StatusBadge, type StatusTone, Button, commonMessages, ItemGroup, ItemSeparator, ListRow, Tabs, TabsContent, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, JsonView, formatCount } from "@asterism-app/sdk/ui";
+import { Alert, AlertDescription, Badge, StatusBadge, type StatusTone, Button, commonMessages, ItemGroup, ItemSeparator, ListRow, Tabs, TabsContent, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, JsonView, formatCount, cn } from "@asterism-app/sdk/ui";
 import { diagnosticMessages as messages } from "../../messages/diagnostics";
 import { ConversationTimeline } from "../conversation/ConversationTimeline";
 import { savedTimelineBlock, type TimelineItem } from "../conversation/timeline";
@@ -14,6 +14,8 @@ import { InputTrend } from "./InputTrend";
 import { formatEstimate, formatMoney, formatPrice, formatQuantity, formatDuration } from "./format";
 import { RequestPerformance, PerformanceOverview } from "./PerformanceMetrics";
 import { requestTiming } from "./performance";
+import shared from "../../shared/shared.module.css";
+import styles from "./diagnostics.module.css";
 
 const issueMessages: Record<CostIssue, UiMessage> = {
   quantity: messages.quantityMissing, price: messages.priceMissing, unit: messages.unitMismatch,
@@ -62,18 +64,18 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   if (request.completion?.providerResponseId) metadata.push([messages.providerResponseId, request.completion.providerResponseId]);
   const count = (value: number | null | undefined) => value == null ? "—" : formatCount(value);
   return <>
-    <div className="space-y-3">
-      <Button ref={back} variant="ghost" size="sm" className="-ml-2" onClick={onBack}><ArrowLeft />{i18n.text(messages.back)}</Button>
-      <div className="space-y-2">
-        <h4 className="type-section break-all">{request.configuredModel?.name ?? request.model}</h4>
-        <div className="flex flex-wrap gap-1.5">
+    <div className={styles.detailHeader}>
+      <Button ref={back} variant="ghost" size="sm" className={styles.backButton} onClick={onBack}><ArrowLeft />{i18n.text(messages.back)}</Button>
+      <div className={styles.detailHeadingGroup}>
+        <h4 className={cn("type-section", shared.breakAll)}>{request.configuredModel?.name ?? request.model}</h4>
+        <div className={styles.badgeRow}>
           <Badge variant="outline">{i18n.text(request.kind === "compression" ? messages.compression : messages.conversation)}</Badge>
           <StatusBadge tone={status.tone}>{i18n.text(status.label)}</StatusBadge>
           {!request.onTimeline && <Badge variant="outline">{i18n.text(messages.otherBranch)}</Badge>}
         </div>
       </div>
-      <dl className="space-y-2">{metadata.map(([label, value]) => <div key={label.id}>
-        <dt className="type-caption">{i18n.text(label)}</dt><dd className="type-caption text-foreground select-text break-all">{value}</dd>
+      <dl className={styles.metaList}>{metadata.map(([label, value]) => <div key={label.id}>
+        <dt className="type-caption">{i18n.text(label)}</dt><dd className={cn("type-caption", shared.breakAll, styles.metaValue)}>{value}</dd>
       </div>)}</dl>
     </div>
     <Section title={i18n.text(messages.usage)}>
@@ -91,14 +93,14 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
       {request.sent ? <SystemComposition diagnostics={request.sent} /> : <p className="type-caption">{i18n.text(messages.compositionMissing)}</p>}
     </Section>}
     <Section title={i18n.text(messages.pricing)} aside={formatEstimate(i18n, estimate.amount, estimate.status === "partial")}>
-      <ul className="space-y-2.5">{estimate.lines.map(line => <li key={`${line.modality}/${line.item}`} className="space-y-0.5">
-        <div className="flex items-baseline justify-between gap-3"><span className="type-body">{i18n.text(messages[line.item])}</span>
-          <span className="type-body tabular-nums">{line.amount === null ? "—" : formatMoney(i18n, line.amount)}</span></div>
-        <p className="type-caption tabular-nums">{line.quantity === null ? "—" : formatQuantity(i18n, line.quantity, line.unit)} {line.unit === "token" ? "toks" : i18n.text(messages[line.unit])}
+      <ul className={styles.pricingList}>{estimate.lines.map(line => <li key={`${line.modality}/${line.item}`} className={styles.pricingItem}>
+        <div className={shared.between}><span className="type-body">{i18n.text(messages[line.item])}</span>
+          <span className={cn("type-body", shared.tabular)}>{line.amount === null ? "—" : formatMoney(i18n, line.amount)}</span></div>
+        <p className={cn("type-caption", shared.tabular)}>{line.quantity === null ? "—" : formatQuantity(i18n, line.quantity, line.unit)} {line.unit === "token" ? "toks" : i18n.text(messages[line.unit])}
           {line.price && <> · {formatPrice(i18n, line.price)}</>}</p>
         {line.issue && <p className="type-caption">{i18n.text(issueMessages[line.issue])}</p>}
       </li>)}</ul>
-      <div className="space-y-1">
+      <div className={styles.noteStack}>
         <p className="type-caption">{pricingLabel}</p>
         {request.inputHasFiles !== false && <p className="type-caption">{i18n.text(messages.inputNotText)}</p>}
         {!estimate.lines.some(line => line.item === "reasoning") && <p className="type-caption">{i18n.text(messages.reasoningIncluded)}</p>}
@@ -106,12 +108,12 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
     </Section>
     <Section title={i18n.text(messages.contents)} aside={content.length > 0 && <ToggleGroup type="single" variant="segmented" size="sm"
       value={contentView} onValueChange={value => { if (value === "rendered" || value === "raw") setContentView(value); }} aria-label={i18n.text(messages.contentView)}>
-      <ToggleGroupItem value="rendered" className="h-6 px-2 type-caption">{i18n.text(messages.contentRendered)}</ToggleGroupItem>
-      <ToggleGroupItem value="raw" className="h-6 px-2 type-caption">{i18n.text(messages.contentRaw)}</ToggleGroupItem>
+      <ToggleGroupItem value="rendered" className={cn("type-caption", styles.viewToggleItem)}>{i18n.text(messages.contentRendered)}</ToggleGroupItem>
+      <ToggleGroupItem value="raw" className={cn("type-caption", styles.viewToggleItem)}>{i18n.text(messages.contentRaw)}</ToggleGroupItem>
     </ToggleGroup>}>
       {content.length === 0 ? <p className="type-caption">{i18n.text(messages.noContent)}</p>
-        : contentView === "raw" ? <JsonView scrollable={false} className="select-text" value={raw} />
-        : <div className="space-y-4"><ConversationTimeline items={content} /></div>}
+        : contentView === "raw" ? <JsonView scrollable={false} className={styles.selectable} value={raw} />
+        : <div className={styles.timelineWrap}><ConversationTimeline items={content} /></div>}
     </Section>
   </>;
 }
@@ -141,7 +143,7 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
         {path ? <Headroom headroom={headroom} />
           : <Stat label={i18n.text(messages.compressionCount)} value={i18n.formatNumber(compressions.length)} />}
       </Stats>
-      <div className="space-y-1">
+      <div className={styles.noteStack}>
         <p className="type-caption">{i18n.text(messages.currentPrices)}</p>
         {data.total.incomplete > 0 && <p className="type-caption">{i18n.formatMessage(messages.incompleteCount, { count: data.total.incomplete })}</p>}
         {data.unreadable > 0 && <p className="type-caption">{i18n.formatMessage(messages.unreadable, { count: data.unreadable })}</p>}
@@ -155,12 +157,12 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
       </> : <p className="type-caption">{i18n.text(messages.trendSingle)}</p>}
     </Section>}
     {path && compressions.length > 0 && <Section title={i18n.text(messages.compressions)} aside={i18n.formatNumber(compressions.length)}>
-      <ul className="space-y-1.5">{[...compressions].reverse().map(entry => {
+      <ul className={styles.compressionList}>{[...compressions].reverse().map(entry => {
         const before = entry.tokensBefore === null ? "—" : formatCount(entry.tokensBefore);
-        return <li key={entry.id} className="flex items-baseline justify-between gap-3">
-          <span className="type-body tabular-nums">{entry.after === null ? i18n.formatMessage(messages.compressionPending, { before })
+        return <li key={entry.id} className={shared.between}>
+          <span className={cn("type-body", shared.tabular)}>{entry.after === null ? i18n.formatMessage(messages.compressionPending, { before })
             : i18n.formatMessage(messages.compressionRow, { before, after: formatCount(entry.after) })}</span>
-          <span className="type-caption shrink-0 tabular-nums">{i18n.formatDate(Date.parse(entry.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+          <span className={cn("type-caption", shared.shrink, shared.tabular)}>{i18n.formatDate(Date.parse(entry.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
         </li>;
       })}</ul>
       <p className="type-caption">{i18n.text(messages.compressionHint)}</p>
@@ -183,34 +185,34 @@ export function Diagnostics() {
     }
   }, [selected]);
   const body = selected ? <RequestDetails request={selected} onBack={() => { restoreListFocus.current = true; setSelection(null); }} /> : <>
-    <div ref={listHeading} tabIndex={-1} className="space-y-6 outline-none"><Overview data={data} scope={scope} /></div>
+    <div ref={listHeading} tabIndex={-1} className={styles.overviewStack}><Overview data={data} scope={scope} /></div>
     <Section title={i18n.text(messages.requests)}>
       {!data.requests.length ? <p className="type-caption">{i18n.text(messages.noRequests)}</p>
-        : <ItemGroup className="-mx-1">{data.requests.map((request, index) => <div key={request.id}>
+        : <ItemGroup className={styles.requestGroup}>{data.requests.map((request, index) => <div key={request.id}>
           {index > 0 && <ItemSeparator />}
-          <ListRow className="[--list-row-x:--spacing(1)]" buttonProps={{ className: "items-start" }} title={<span className="break-all">{request.configuredModel?.name ?? request.model}</span>}
+          <ListRow className={styles.requestRow} buttonProps={{ className: styles.requestRowButton }} title={<span className={shared.breakAll}>{request.configuredModel?.name ?? request.model}</span>}
             description={<>{i18n.text(request.kind === "compression" ? messages.compression : messages.conversation)} · {i18n.formatDate(Date.parse(request.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</>}
-            media={request.kind === "compression" ? <FileText className="size-4" /> : <MessagesSquare className="size-4" />}
-            trailing={<span className="flex flex-col items-end gap-0.5 text-right">
-              <span className="type-caption whitespace-nowrap tabular-nums">{formatEstimate(i18n, request.estimate.amount, request.estimate.status === "partial")}</span>
-              {request.completion?.usage?.input != null && <span className="type-caption tabular-nums">{formatCount(request.completion.usage.input)}</span>}
-              {requestTiming(request) && <span className="type-caption tabular-nums">{formatDuration(i18n, requestTiming(request)!.durationMs)}</span>}
+            media={request.kind === "compression" ? <FileText size={16} /> : <MessagesSquare size={16} />}
+            trailing={<span className={styles.requestTrailing}>
+              <span className={cn("type-caption", styles.requestEstimate, shared.tabular)}>{formatEstimate(i18n, request.estimate.amount, request.estimate.status === "partial")}</span>
+              {request.completion?.usage?.input != null && <span className={cn("type-caption", shared.tabular)}>{formatCount(request.completion.usage.input)}</span>}
+              {requestTiming(request) && <span className={cn("type-caption", shared.tabular)}>{formatDuration(i18n, requestTiming(request)!.durationMs)}</span>}
             </span>}
             onOpen={() => setSelection(request.id)} />
         </div>)}</ItemGroup>}
     </Section>
   </>;
-  return <Tabs className="flex min-h-0 min-w-0 flex-1 flex-col gap-0" value={scope}
+  return <Tabs className={styles.diagnosticsTabs} value={scope}
     onValueChange={value => { if (value === "timeline" || value === "session") { setScope(value); setSelection(null); } }}>
-    <div className="shrink-0 px-3 pt-3">
-      {data.error && <Alert variant="destructive" className="mb-3"><AlertDescription>{i18n.text(data.error)}
+    <div className={styles.tabsHeader}>
+      {data.error && <Alert variant="destructive" className={styles.errorAlert}><AlertDescription>{i18n.text(data.error)}
         {data.status === "error" && <Button variant="ghost" size="xs" onClick={data.retry}>{i18n.text(commonMessages.retry)}</Button>}
       </AlertDescription></Alert>}
-      <TabsList className="w-full" aria-label={i18n.text(messages.scope)}>
+      <TabsList className={styles.scopeTabsList} aria-label={i18n.text(messages.scope)}>
         <TabsTrigger value="timeline">{i18n.text(messages.currentPath)}</TabsTrigger><TabsTrigger value="session">{i18n.text(messages.allBranches)}</TabsTrigger>
       </TabsList>
     </div>
-    <TabsContent key={`${scope}:${selection ?? ""}`} value={scope} className="flex min-h-0 flex-1 flex-col">
+    <TabsContent key={`${scope}:${selection ?? ""}`} value={scope} className={shared.fillColumn}>
       <PanelBody>{data.status === "loading" ? <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p>
         : data.status === "ready" ? body : null}</PanelBody>
     </TabsContent>
