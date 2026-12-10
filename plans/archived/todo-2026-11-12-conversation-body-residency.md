@@ -1,5 +1,9 @@
 # Conversation body residency paging
 
+Disposition (2026-12-10): Archived after shipping automatic windowed residency and O(1) locate in `cd5f4651`.
+- Shipped: shared `RecordResidencyWindow` with forward-aligned chunking, scroll-driven bidirectional expansion, high/low watermark one-sided batch eviction, Virtua head-shift compensation (`isStartShifted`), O(1) locate teleportation (including `before-boundary` feedback for turns before the compression boundary), tip-gated live streaming/`ExecutionStatus`, decoupled Steps HUD (`readAgentSteps`), and Room migration to `RecordResidencyWindow` with unit tests.
+- Remaining caveats: eviction uses a record-count watermark rather than byte-weighted single-record trimming, the conversation outline is derived from the resident window rather than the full branch, and packaged-build renderer heap and GUI acceptance remain manual.
+
 Filed on 2026-11-12. The user deferred implementation to a later session.
 
 ## Goal

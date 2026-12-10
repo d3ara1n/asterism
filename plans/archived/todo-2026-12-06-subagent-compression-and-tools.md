@@ -1,5 +1,7 @@
 # Subagent compression and tool exclusion review
 
+Disposition on 2026-12-09: Closed and archived after `cb488c0b` shipped automatic linear in-memory pre-request subagent compression (with `audit.jsonl` checkpoints and `compressing` activity status) and excluded `get_agent_state`, session-level resource/title tools, and creation tools from the subagent tool catalog.
+
 Subagent execution in `packages/builtin/src/subagents/execution.ts` runs its own message loop under a `SubagentPool` resource without interactive prompts (`interactive: false`). Two gaps were identified during the design of Agent steps and deferred for follow-up work.
 
 ## Context compression for subagents
