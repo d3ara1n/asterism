@@ -35,10 +35,10 @@ const actions: readonly CoreAction[] = [
     } }) },
   { tool: ResourceInspect,
     resolve(args, capabilities) {
-      const { resource_id, tools, detail } = args as z.infer<typeof ResourceInspect.argsSchema>;
+      const { resource_id, detail } = args as z.infer<typeof ResourceInspect.argsSchema>;
       return { effect: "read", execution: "parallel", implementation: reference(ResourceInspectResult), ...capabilities.identity(resource_id),
         async execute() {
-          const result = await capabilities.inspect(resource_id, { tools, detail });
+          const result = await capabilities.inspect(resource_id, detail);
           return result.kind === "succeeded" ? { ...result, data: ResourceInspectResult.schema.parse(result.data) } : result;
         } };
     } },

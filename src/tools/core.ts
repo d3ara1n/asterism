@@ -9,11 +9,11 @@ export const ResourceListResult = defineData(coreId("resource-list"), z.strictOb
 }));
 export const ResourceInspectResult = defineData(coreId("resource-inspect"), z.strictObject({
   resource_id: z.string(),
-  state: jsonSchema,
+  state: jsonSchema.optional().describe("Current resource state; omitted in the schema view."),
   links: z.strictObject({
     incoming: z.array(z.string()).describe("Visible resource IDs (or \"self\") linked to this resource, making them available to it."),
     outgoing: z.array(z.string()).describe("Visible recipient IDs (or \"self\") that receive this resource."),
-  }).optional().describe("One-hop links of this resource filtered to resources in your request scope and yourself; absent only from older inspection results."),
+  }).optional().describe("One-hop links of this resource filtered to resources in your request scope and yourself; omitted in the schema view and older inspection results."),
   notice: z.string().optional(),
   tools: z.array(z.strictObject({
     name: z.string(),
@@ -26,7 +26,7 @@ export const ResourceInspectResult = defineData(coreId("resource-inspect"), z.st
     requiresInteraction: z.boolean().optional().describe("True when this tool requires a user interaction surface."),
     requiresNotice: z.boolean().optional().describe("True when starting this tool requests user attention once."),
     implementation: contractReferenceSchema,
-  })),
+  })).optional().describe("Available tool definitions; omitted in the state view."),
 }));
 
 export const scriptCallSchema = toolInvocationSchema.extend({
@@ -92,16 +92,15 @@ export const ResourceInspect = defineTool({
   name: "resource_inspect",
   description: "Read a linked resource's current state, visible one-hop links, and available tool definitions in one call.",
   guidelines: [
-    "With only resource_id, the result contains state, visible one-hop links, and all available tool definitions.",
+    "With only resource_id (or detail: \"default\"), the result contains state, visible one-hop links, and all available tool definitions for direct calls.",
     "links reports this resource's current incoming and outgoing links filtered to resources in your request scope plus \"self\" for yourself. incoming lists resources available to this resource; outgoing lists recipients that receive it. Links to resources outside your request scope are omitted.",
     "Each definition reports its input kind. Structured tools use resource_call or a script handle with target and args; freeform tools use resource_call_text or a script handle with one text string.",
-    "Resource state and links are read at inspection time. The tool catalog reflects the links, configuration, and execution policy captured for the request. Tool definitions can be reused while they remain available.",
+    "Resource state and links are read at inspection time when included (omitted in detail: \"schema\"). The tool catalog reflects the links, configuration, and execution policy captured for the request. Tool definitions can be reused while they remain available.",
   ],
   argsSchema: z.strictObject({
     resource_id: z.string().min(1).describe("The opaque ID of a resource currently linked to this agent."),
-    tools: z.array(z.string().min(1)).optional().describe("Tool filter: omit for all available definitions, pass exact names for a subset, or pass [] for state only."),
-    detail: z.enum(["default", "schema"]).optional().describe("Tool definition view. default (also used when omitted) includes descriptions, guidelines, args, and target. schema includes args, target, and result, the schema for encoded data as seen by scripts."),
-  }).describe("Identify the linked resource and optionally select which tool definitions and view to include."),
+    detail: z.enum(["default", "state", "schema"]).optional().describe("Inspection view. default (also used when omitted) returns state, links, and all available tool definitions with descriptions, guidelines, args, and target. state returns state and links without tool definitions. schema returns only tool args, target, and result schemas for scripts (without state or links)."),
+  }).describe("Identify the linked resource and optionally select the inspection view."),
 });
 
 export const ResourceCall = defineTool({

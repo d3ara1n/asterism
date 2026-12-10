@@ -88,7 +88,7 @@ describe("Freeform tool dispatch", () => {
     const cap = scope();
     for (const detail of ["default", "schema"]) {
       const { result } = await invoke(cap, "resource_inspect", structured({ resource_id: resource.id, detail }));
-      const items = ResourceInspectResult.schema.parse(result.data).tools;
+      const items = ResourceInspectResult.schema.parse(result.data).tools ?? [];
       const freeform = items.find(tool => tool.name === "patch");
       expect(freeform).toMatchObject({ kind: "freeform" });
       expect(freeform).not.toHaveProperty("args");

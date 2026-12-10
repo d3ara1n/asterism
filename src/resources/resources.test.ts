@@ -229,17 +229,29 @@ describe("Tool/resource matching and authorization", () => {
       .toMatchObject({ kind: "rejected", error: { code: "tool_unavailable" } });
   });
 
-  it("inspect narrows tools by name and rejects unknown names with the available ones", async () => {
+  it("inspect selects state, default, or schema view across the full available tool catalog", async () => {
     const { resource, scope } = setup();
     const capabilities = scope([resource], name => name === "list" || name === "read");
     const inspect = (args: Record<string, Json>) => invoke(capabilities, "resource_inspect", { resource_id: resource.id, ...args });
-    expect(await inspect({ tools: ["read"] })).toMatchObject({ kind: "succeeded", model: { tools: [{ name: "read" }] } });
-    expect(await inspect({ tools: [] })).toMatchObject({ kind: "succeeded", model: { tools: [] } });
-    const rejected = await inspect({ tools: ["list", "write"] });
-    expect(rejected).toMatchObject({ kind: "rejected", error: { code: "invalid_arguments" } });
-    const message = rejected.kind === "rejected" ? rejected.error.message : "";
-    expect(message).toContain("Unknown tools: write.");
-    expect(message).toMatch(/Available tools: (list, read|read, list)\./);
+    const state = await inspect({ detail: "state" });
+    expect(state).toMatchObject({ kind: "succeeded", model: { state: { exists: true } } });
+    if (state.kind === "succeeded") expect(state.model).not.toHaveProperty("tools");
+    const standard = await inspect({});
+    expect(standard).toMatchObject({ kind: "succeeded", model: { tools: [{ name: "list" }, { name: "read" }] } });
+    if (standard.kind === "succeeded") {
+      const tools = (standard.model as { tools: Record<string, Json>[] }).tools;
+      expect(tools[0]).toHaveProperty("description");
+      expect(tools[0]).not.toHaveProperty("result");
+    }
+    const schema = await inspect({ detail: "schema" });
+    expect(schema).toMatchObject({ kind: "succeeded", model: { tools: [{ name: "list" }, { name: "read" }] } });
+    if (schema.kind === "succeeded") {
+      const model = schema.model as { state?: Json; links?: Json; tools: Record<string, Json>[] };
+      expect(model).not.toHaveProperty("state");
+      expect(model).not.toHaveProperty("links");
+      expect(model.tools[0]).toHaveProperty("result");
+      expect(model.tools[0]).not.toHaveProperty("description");
+    }
   });
 
   it("host listing and inspect remain available when all tools are disabled; top-level entry names do not authorize actual tools", async () => {

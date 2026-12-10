@@ -11,9 +11,8 @@ import type { ToolCaller } from "@asterism-app/sdk/runtime";
 /** External tool policy; support relationships, resource links, and this policy are checked independently. */
 export type ToolPolicy = (name: string) => boolean;
 const denied = (): PreparedResult => ({ kind: "rejected", error: { code: "access_denied", message: "Resource access requires a link to the executing object." } });
-/** Inspection views: guidance with call inputs, or call inputs with result schemas. */
-export type InspectDetail = "default" | "schema";
-export interface InspectSelection { tools?: readonly string[]; detail?: InspectDetail }
+/** Inspection views: direct-call definitions with guidance, state and links only, or call and result schemas for scripts. */
+export type InspectDetail = "default" | "state" | "schema";
 
 /** Per-request capability view: linked resources × tool support, filtered by external policy. Resource and tool catalogs are independent. */
 export class AgentCapabilities {
@@ -46,14 +45,14 @@ export class AgentCapabilities {
     return (this.linked.get(id)?.tools ?? []).filter(implementation => this.interactive || !implementation.tool.requiresInteraction);
   }
 
-  /** Project the selected inspection view; `tools` narrows the listing and an empty selection returns none. */
-  describe(id: string, selection: InspectSelection = {}): Json[] {
-    return this.project(this.catalog(id), selection);
+  /** Project the selected inspection view; `state` returns no tool definitions. */
+  describe(id: string, detail: InspectDetail = "default"): Json[] {
+    return this.project(this.catalog(id), detail);
   }
 
-  private project(available: readonly ToolImplementation[], { tools, detail = "default" }: InspectSelection): Json[] {
-    const chosen = tools ? available.filter(implementation => tools.includes(implementation.tool.name)) : available;
-    return chosen.map((implementation): Json => {
+  private project(available: readonly ToolImplementation[], detail: InspectDetail = "default"): Json[] {
+    if (detail === "state") return [];
+    return available.map((implementation): Json => {
       const projected = projectTool(implementation.tool);
       const { name, kind, description, guidelines, requiresInteraction, requiresNotice } = projected;
       const tool: Record<string, Json> = { name, kind, implementation: implementation.reference };
@@ -81,20 +80,20 @@ export class AgentCapabilities {
     return { ...this.identity(id), ...(implementation ? { implementation: implementation.reference } : {}) };
   }
 
-  async inspect(id: string, selection: InspectSelection = {}): Promise<PreparedResult> {
+  async inspect(id: string, detail: InspectDetail = "default"): Promise<PreparedResult> {
     const target = this.linked.get(id);
     if (!target) return denied();
     const available = this.catalog(id);
-    const names = available.map(implementation => implementation.tool.name);
-    // Unknown names are reported with the current catalog so a stale name is corrected rather than silently dropped.
-    const unknown = selection.tools?.filter(name => !names.includes(name)) ?? [];
-    if (unknown.length) return { kind: "rejected", error: { code: "invalid_arguments",
-      message: `Unknown tools: ${unknown.join(", ")}. Available tools: ${names.join(", ") || "none"}.` } };
     const notice = this.resourceToolRestriction(target.resource.kind);
-    const links = this.visibleLinks(id);
-    const value = { resource_id: id, state: await this.resources.inspect(target.resource),
-      ...(links ? { links } : {}), tools: this.project(available, selection),
-      ...(notice ? { notice } : {}) };
+    const includeState = detail !== "schema";
+    const links = includeState ? this.visibleLinks(id) : undefined;
+    const value = {
+      resource_id: id,
+      ...(includeState ? { state: await this.resources.inspect(target.resource) } : {}),
+      ...(links ? { links } : {}),
+      ...(detail === "state" ? {} : { tools: this.project(available, detail) }),
+      ...(notice ? { notice } : {}),
+    };
     return { kind: "succeeded", data: value };
   }
 

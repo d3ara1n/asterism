@@ -948,7 +948,7 @@ describe("Agent resource operation entries", () => {
     f.session.link(hidden, worker);
 
     const run = runner(f, actor, target);
-    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, tools: [] } }];
+    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, detail: "state" } }];
     const before = await run();
     expect(before.tools[0]).toMatchObject({
       kind: "succeeded",
@@ -961,7 +961,7 @@ describe("Agent resource operation entries", () => {
     calls = [{ name: "resource_link", args: { receiver_id: worker.id, resource_id: shared.id, linked: true } }];
     expect((await run()).tools[0]).toMatchObject({ kind: "succeeded" });
 
-    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, tools: [] } }];
+    calls = [{ name: "resource_inspect", args: { resource_id: worker.id, detail: "state" } }];
     const after = await run();
     expect(after.tools[0]).toMatchObject({
       kind: "succeeded",

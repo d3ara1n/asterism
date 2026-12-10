@@ -62,17 +62,13 @@ const list = toolRenderer(ResourceListResult, {
 });
 
 type InspectProps = ToolRenderProps<z.infer<typeof ResourceInspectResult.schema>>;
-type InspectedTool = z.infer<typeof ResourceInspectResult.schema>["tools"][number];
-/** An explicit empty tools selection requests state only, so the result's empty tool list is not a resource fact. */
-function stateOnly(args: Json): boolean {
-  return !!args && typeof args === "object" && !Array.isArray(args) && Array.isArray(args.tools) && args.tools.length === 0;
-}
-function ResourceInspectHeader({ invocation, args, result }: InspectProps) {
+type InspectedTool = NonNullable<z.infer<typeof ResourceInspectResult.schema>["tools"]>[number];
+function ResourceInspectHeader({ invocation, result }: InspectProps) {
   const i18n = useI18n();
   const tools = result?.data?.tools;
   return <ToolHeader label={i18n.formatMessage(toolsMessages.toolResourceInspect)}
     subject={useToolResourceSubject(invocation.resource)}
-    meta={tools && !stateOnly(args) && i18n.formatMessage(toolsMessages.toolCount, { count: tools.length })} />;
+    meta={tools && i18n.formatMessage(toolsMessages.toolCount, { count: tools.length })} />;
 }
 
 function StateFields({ fields, path }: { fields: readonly StateField[]; path: string }) {
@@ -166,13 +162,12 @@ function LinkEndpoints({ ids }: { ids: readonly string[] }) {
   </span>;
 }
 
-function ResourceInspectBody({ invocation, args, result }: InspectProps) {
+function ResourceInspectBody({ invocation, result }: InspectProps) {
   const i18n = useI18n();
   if (!result?.data) return null;
   const { state, links, notice, tools } = result.data;
-  const fields = resourceStateFields(state, invocation.resource);
+  const fields = state === undefined ? [] : resourceStateFields(state, invocation.resource);
   const showLinks = !!links && (links.incoming.length > 0 || links.outgoing.length > 0);
-  const showTools = !stateOnly(args);
   return <div className="space-y-4 select-text">
     {fields.length > 0 && <section className="space-y-2">
       <p className="type-label">{i18n.formatMessage(toolsMessages.toolResourceState)}</p>
@@ -192,7 +187,7 @@ function ResourceInspectBody({ invocation, args, result }: InspectProps) {
       </dl>
     </section>}
     {notice && <p className="type-caption">{notice}</p>}
-    {showTools && <section className="space-y-2">
+    {tools !== undefined && <section className="space-y-2">
       <p className="type-label">{i18n.formatMessage(toolsMessages.toolAvailableTools)}</p>
       {tools.length ? <ToolChips tools={tools} /> : <p className="type-caption">{i18n.formatMessage(toolsMessages.toolNoTools)}</p>}
     </section>}
