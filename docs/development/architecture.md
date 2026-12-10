@@ -95,7 +95,7 @@ Each application startup discovers the configured packages, validates their preb
 
 Bundled packages use the ordinary package list, artifact validation, and enablement mechanisms. A plugin can provide its own public export or declare separate public API libraries. Package-name ownership is unique across both mechanisms, and the enabled provider supplies the shared module instance in each environment.
 
-Shared third-party renderer modules, such as React, Motion, and Radix through `radix-ui`, have one host instance so application-wide state such as context, motion configuration, and the overlay layer stack stays single; the standalone builder (`@asterism-app/plugin-build`) consumes that shared host specifier list when bundling renderer entries. The host's shared UI module table is generated from the package's existing exports, including subpath patterns.
+Shared renderer modules, including React, Motion, Radix (`radix-ui`), and the host-styled UI kit (`@asterism-app/sdk/ui`), have one host instance bound through the renderer import map so application-wide state such as context, motion configuration, focus rings, and the overlay layer stack stays single; the standalone builder (`@asterism-app/plugin-build`) consumes that shared host specifier list when bundling renderer entries and rejects private imports of `@asterism-app/ui/*`. Both the built-in plugin and external plugins consume `@asterism-app/sdk/ui` and optional `@asterism-app/sdk/ui/theme.css` utilities through the exact same pipeline.
 
 Startup captures descriptor paths and public bindings once per launch; a later startup re-discovers installed packages and updated selection candidates and refreshes `startup.json`. Build artifacts contain neither running instances nor service state.
 
