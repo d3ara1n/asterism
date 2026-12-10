@@ -194,6 +194,7 @@ describe("Tool/resource matching and authorization", () => {
       ["git-worktree", "# Git Worktree Workflow"],
       ["parallel-research", "# Parallel Research Workflow"],
       ["supervisor", "# Supervisor Workflow"],
+      ["widget", "# Inline Widget Preview"],
     ] as const) {
       expect(initial.find(skill => skill.name === name)).toMatchObject({
         name, source: { id: "asterism.builtin:builtin", plugin: "asterism.builtin" },

@@ -1,0 +1,92 @@
+.inlineShell {
+  position: relative;
+  margin-block: 0.75rem;
+  min-width: 0;
+}
+
+.inlineFrame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.inlineFrameLoading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.inlineFrameReady {
+  opacity: 1;
+}
+
+.loadingOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.625rem 0.75rem;
+}
+
+.expandAction {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--card) 85%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.inlineShell:hover .expandAction,
+.inlineShell:focus-within .expandAction {
+  opacity: 1;
+}
+
+.islandViewport {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  padding: 0.75rem 1rem;
+  background: var(--background);
+}
+
+.islandFrame {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  border: 0;
+  background: transparent;
+}
+
+.placeholder {
+  margin-block: 0.75rem;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.625rem 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.errorNotice {
+  margin-top: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inlineFrame,
+  .expandAction {
+    transition: none;
+  }
+}

@@ -80,6 +80,7 @@ function required<T>(value: T | null, name: string): T {
 }
 /** Available within resource cards, plugin main views, settings pages, and islands they open. Opened content has its own region; pass domain inputs explicitly. */
 export function useRendererIsland(): RendererIsland { return required(useContext(Island), "island"); }
+export function useOptionalRendererIsland(): RendererIsland | null { return useContext(Island); }
 /** Keep an editor bound to its current persisted identity. Use a distinct creation key until the first successful save. */
 export function useRendererIslandKey(key: string) {
   const island = useRendererIsland();

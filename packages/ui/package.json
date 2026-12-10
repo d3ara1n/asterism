@@ -27,6 +27,7 @@
     "./icon-summary": "./src/icon-summary.tsx",
     "./streaming-preview": "./src/streaming-preview.tsx",
     "./streaming-scroll-area": "./src/streaming-scroll-area.tsx",
+    "./reveal-height": "./src/reveal-height.tsx",
     "./json-view": "./src/json-view.tsx",
     "./utils": "./src/utils.ts",
     "./format-count": "./src/format-count.ts",

@@ -20,6 +20,7 @@ if (typeof document !== "undefined") {
 export const hostCapabilities = {
   desktop: isDesktopHost,
   liveSurface: isDesktopHost,
+  htmlPreview: isDesktopHost,
   pathForFile: isDesktopHost,
   openLocalFile: isDesktopHost,
   showLocalFile: isDesktopHost,

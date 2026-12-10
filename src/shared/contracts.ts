@@ -148,6 +148,8 @@ export interface DesktopBridge {
   reportFailure(failure: RendererFailure): void;
   /** Local paths for dropped files, resolved by Electron webUtils; renderers cannot fabricate File.path. */
   pathForFile(file: File): string;
+  /** Desktop-only isolated HTML preview protocol bridge; absent in Web Access. */
+  htmlPreview?: import("./html-preview.ts").HtmlPreviewBridge;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
   /**
    * Request a direct task-process connection, accepted once per page. Deliver ports through window messages (connectionPortMessage),

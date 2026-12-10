@@ -7,6 +7,7 @@ import { Check, ChevronDown, Clock, Copy, Cpu, DatabaseZap, Download, FileText, 
 import { toast } from "sonner";
 import { Markdown, MarkdownDocumentImagesProvider, type MarkdownDocumentImages, BrandMark, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ActionMenuToggleItem, EmptyState, Spinner, StatusText, ToggleGroup, ToggleGroupItem, useLifetimeSignal, cn } from "@asterism-app/sdk/ui";
 import { shareMessages as messages } from "../../../messages/share";
+import { WidgetMarkdownProvider } from "../../../widget/provider";
 import { conversationMessages } from "../../../messages/conversation";
 import { commonMessages } from "../../../messages/common";
 import { turnMetricMessages } from "../../../messages/turn-metrics";
@@ -219,7 +220,9 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
                 ? <div className={styles.previewCard} style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
                   <div style={{ width, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
                     <MarkdownDocumentImagesProvider value={images}>
-                      <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} details={details} />
+                      <WidgetMarkdownProvider>
+                        <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} details={details} />
+                      </WidgetMarkdownProvider>
                     </MarkdownDocumentImagesProvider>
                   </div>
                 </div>

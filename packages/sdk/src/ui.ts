@@ -1176,6 +1176,23 @@ export interface MarkdownDocumentImages {
   load(url: string): Promise<string>;
 }
 export const MarkdownDocumentImagesProvider: Provider<MarkdownDocumentImages | null> = hostUi("MarkdownDocumentImagesProvider");
+export interface MarkdownCodeBlockProps {
+  readonly language: string;
+  readonly code: string;
+  readonly streaming: boolean;
+  readonly document: boolean;
+}
+export type MarkdownCodeBlockRenderer = ComponentType<MarkdownCodeBlockProps>;
+export type MarkdownCodeBlocks = Readonly<Record<string, MarkdownCodeBlockRenderer>>;
+export const MarkdownCodeBlocksProvider: Provider<MarkdownCodeBlocks | null> = hostUi("MarkdownCodeBlocksProvider");
+export interface RevealHeightProps {
+  height?: number | null;
+  transitionKey?: string | number | boolean;
+  animate?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+export const RevealHeight: UiComponent<RevealHeightProps> = hostUi("RevealHeight");
 export const Markdown: UiComponent<{ children: string; streaming?: boolean; document?: boolean }> = hostUi("Markdown");
 
 export type ReferenceKind = "skill" | "resource" | "model" | "agent";

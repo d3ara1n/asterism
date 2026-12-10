@@ -4,6 +4,7 @@ import { languageGetChannel, languageSetChannel, languageChangedChannel, languag
 import { desktopBridgeKey } from "../shared/core.ts";
 import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "../shared/desktop.ts";
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
+import { htmlPreviewMountChannel, htmlPreviewMountInputSchema, htmlPreviewMountOutputSchema, htmlPreviewSandboxUrl, htmlPreviewUnmountChannel, htmlPreviewUnmountInputSchema } from "../shared/html-preview.ts";
 import { connectionPortMessage, connectionRequestChannel } from "../shared/connection.ts";
 import { liveSurfaceFrameMessage } from "../shared/live-surface.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "../shared/file-save.ts";
@@ -203,6 +204,17 @@ const bridge: DesktopBridge = {
   },
   reportFailure: failure => ipcRenderer.send(rendererFailureChannel, failure),
   pathForFile: file => webUtils.getPathForFile(file),
+  htmlPreview: {
+    sandboxUrl: htmlPreviewSandboxUrl,
+    async mountDirectory(root, entry) {
+      return htmlPreviewMountOutputSchema.parse(
+        await ipcRenderer.invoke(htmlPreviewMountChannel, htmlPreviewMountInputSchema.parse({ root, entry })),
+      );
+    },
+    async unmountDirectory(token) {
+      await ipcRenderer.invoke(htmlPreviewUnmountChannel, htmlPreviewUnmountInputSchema.parse({ token }));
+    },
+  },
   platform: process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "win32" : "linux",
   window: {
     setUnsavedChanges: titles => ipcRenderer.send(desktopUnsavedChangesChannel, unsavedChangesSchema.parse(titles)),

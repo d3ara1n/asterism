@@ -1409,5 +1409,17 @@
   "filesystem.git.worktreePrune": "清理失效记录",
   "filesystem.git.worktreePruned": "已清理失效的工作树记录",
   "filesystem.git.detailsFailed": "无法读取 Git 仓库详情。",
-  "filesystem.creation.recent": "最近使用的文件夹"
+  "filesystem.creation.recent": "最近使用的文件夹",
+  "editor.html.viewMode": "HTML 视图模式",
+  "editor.html.preview": "预览",
+  "editor.html.source": "源码",
+  "editor.html.desktopOnly": "交互式 HTML 预览仅在桌面端应用中可用。",
+  "editor.html.previewFailed": "无法打开 HTML 预览。",
+  "widget.title": "交互预览",
+  "widget.rendering": "正在准备交互预览…",
+  "widget.desktopOnly": "交互预览仅在桌面端应用中可用。",
+  "widget.documentPlaceholder": "交互预览",
+  "widget.expand": "在独立面板中打开",
+  "widget.failed": "无法渲染交互预览。",
+  "widget.scriptError": "预览脚本错误：{message}"
 }

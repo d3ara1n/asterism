@@ -10,12 +10,14 @@ import { MarkdownCode } from "./code";
 import { MarkdownLink } from "./link";
 import { markdownOptions } from "./options";
 import { rehypeScopedAnchors } from "./anchors";
-import { MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 
-export type { MarkdownDocumentImages } from "./presentation";
+export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlocks, MarkdownDocumentImages } from "./presentation";
 /** Supplies embedded remote images to document presentation below it; without a provider, documents show no remote images. */
 export const MarkdownDocumentImagesProvider = MarkdownDocumentImagesContext.Provider;
+/** Supplies custom fenced code block renderers (keyed by lowercase language) below it, bypassing the default code shell. */
+export const MarkdownCodeBlocksProvider = MarkdownCodeBlocksContext.Provider;
 
 const components: NonNullable<StreamdownProps["components"]> = {
   a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,

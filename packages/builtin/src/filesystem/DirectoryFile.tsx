@@ -5,8 +5,10 @@ import type { TextEditorNavigation } from "../editor/navigation";
 import { DirectoryWatch } from "./contract";
 import { ReadDirectoryFile } from "./editor-contract";
 import { FileView } from "./FileView";
+import { isHtmlFilePath } from "./html-preview";
 
 const FileEditor = lazy(() => import("./FileEditor"));
+const HtmlViewer = lazy(() => import("./HtmlViewer"));
 
 export default function DirectoryFile({ resource, path, navigation, openChannel }: {
   resource: ResourceRef;
@@ -18,11 +20,12 @@ export default function DirectoryFile({ resource, path, navigation, openChannel 
     () => openChannel!(DirectoryWatch),
     [openChannel],
   );
+  const resolvedPath = path || ".";
   return <FileView
     resource={resource}
-    path={path || "."}
+    path={resolvedPath}
     readFile={ReadDirectoryFile}
-    TextView={FileEditor}
+    TextView={isHtmlFilePath(resolvedPath) ? HtmlViewer : FileEditor}
     navigation={navigation}
     openWatchChannel={openChannel ? openWatchChannel : undefined}
   />;

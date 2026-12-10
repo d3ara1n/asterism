@@ -24,6 +24,7 @@ import type { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
 import { isStartShifted } from "../../shared/record-window";
+import { WidgetMarkdownProvider } from "../../widget/provider";
 import styles from "./timeline.module.css";
 
 import sharedStyles from "../../shared/shared.module.css";
@@ -117,7 +118,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
       const line = blockLine(node);
       return <article className={styles.textBlock}>
         {line && <BlockStateLine state={line} outset />}
-        <Markdown streaming={streaming}>{node.text}</Markdown>
+        <WidgetMarkdownProvider><Markdown streaming={streaming}>{node.text}</Markdown></WidgetMarkdownProvider>
       </article>;
     }
     case "thinking": return node.text.trim() ? <ThinkingBlock node={node} /> : null;

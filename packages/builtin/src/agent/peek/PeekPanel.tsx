@@ -4,6 +4,7 @@ import { ArrowUp, ScanSearch, Square, X } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Button, Alert, AlertDescription, EmptyState, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, Message, MessageContent, Bubble, BubbleContent, StatusBadge, StatusText, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, commonMessages as uiMessages, Markdown, VirtualMessageList, cn } from "@asterism-app/sdk/ui";
 import { peekMessages as messages } from "../../messages/peek";
+import { WidgetMarkdownProvider } from "../../widget/provider";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import type { PeekConversation, PeekTurn } from "./conversation";
@@ -88,7 +89,7 @@ const PeekTurnView = memo(function PeekTurnView({ turn }: { turn: PeekTurn }) {
     <Message align="end"><MessageContent>
       <Bubble variant="muted"><BubbleContent className={styles.peekQuestion}>{turn.question}</BubbleContent></Bubble>
     </MessageContent></Message>
-    {report && <Markdown streaming={!turn.result}>{report}</Markdown>}
+    {report && <WidgetMarkdownProvider><Markdown streaming={!turn.result}>{report}</Markdown></WidgetMarkdownProvider>}
     {(outcome === "partial" || outcome === "cancelled") && <div>
       <StatusBadge tone={outcome === "partial" ? "warning" : "neutral"}>{i18n.text(messages[outcome])}</StatusBadge>
     </div>}

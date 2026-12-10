@@ -8,7 +8,7 @@ import { CodeText } from "../code-view";
 import { commonMessages } from "../messages/common";
 import { markdownMessages } from "../messages/markdown";
 import { MermaidDiagram } from "./mermaid";
-import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownStreamingContext, type MarkdownCodeBlockRenderer } from "./presentation";
 
 /** Subscribes to streaming state only for Mermaid blocks so regular code blocks do not rerender when generation ends. */
 function StreamingMermaidDiagram({ code, children }: { code: string; children: ReactNode }) {
@@ -16,12 +16,28 @@ function StreamingMermaidDiagram({ code, children }: { code: string; children: R
   return <MermaidDiagram code={code} streaming={streaming}>{children}</MermaidDiagram>;
 }
 
+/** Subscribes to streaming state only for custom code blocks so regular code blocks do not rerender when generation ends. */
+function StreamingCustomCodeBlock({ Renderer, language, code, document }: {
+  Renderer: MarkdownCodeBlockRenderer;
+  language: string;
+  code: string;
+  document: boolean;
+}) {
+  const streaming = useContext(MarkdownStreamingContext);
+  return <Renderer language={language} code={code} streaming={streaming} document={document} />;
+}
+
 /** The fenced code body and language come directly from the Markdown AST; highlighting is handled by the shared Pierre view. */
 export const MarkdownCode = memo(function MarkdownCode({ code, language }: { code: string; language: string }) {
   const i18n = useI18n();
   const documentMode = useContext(MarkdownDocumentContext);
+  const customBlocks = useContext(MarkdownCodeBlocksContext);
+  const CustomRenderer = customBlocks?.[language.toLowerCase()];
   const [copying, setCopying] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(false);
+  if (CustomRenderer) {
+    return <StreamingCustomCodeBlock Renderer={CustomRenderer} language={language} code={code} document={documentMode} />;
+  }
   const copy = async () => {
     setCopying(true);
     try {

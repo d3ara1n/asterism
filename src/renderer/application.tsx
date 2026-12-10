@@ -108,8 +108,27 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       openLocalFile: hostCapabilities.openLocalFile,
       showLocalFile: hostCapabilities.showLocalFile,
       liveSurface: hostCapabilities.liveSurface,
+      htmlPreview: hostCapabilities.htmlPreview,
     },
     liveSurface: hostCapabilities.liveSurface ? desktopLiveSurface : undefined,
+    htmlPreview: hostCapabilities.htmlPreview && host.htmlPreview
+      ? {
+          sandboxUrl: host.htmlPreview.sandboxUrl,
+          async mountDirectory(root: string, entry: string) {
+            const bridge = host.htmlPreview!;
+            const { token, url } = await bridge.mountDirectory(root, entry);
+            let disposed = false;
+            return {
+              url,
+              async dispose() {
+                if (disposed) return;
+                disposed = true;
+                await bridge.unmountDirectory(token).catch(() => {});
+              },
+            };
+          },
+        }
+      : undefined,
     preferences: pluginPreferences,
     files: rendererFiles,
     pathForFile(file: File) {

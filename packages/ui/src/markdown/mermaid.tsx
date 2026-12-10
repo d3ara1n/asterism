@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { MermaidConfig } from "mermaid";
 import { Alert, AlertDescription } from "../ui/alert";
 import { StatusText } from "../ui/status";
+import { RevealHeight } from "../reveal-height";
 import { markdownMessages } from "../messages/markdown";
 import { useMermaidTheme } from "./mermaid-theme";
 
@@ -72,5 +73,8 @@ export function MermaidDiagram({ code, streaming, children }: { code: string; st
   }
   const settled = theme && (cached?.svg || (rendered?.code === code && diagramKey(code, rendered.theme) === diagramKey(code, theme)));
   const pending = !streaming && !!code.trim() && !settled;
-  return <div ref={container} data-render-pending={pending ? "" : undefined}>{content}</div>;
+  const viewKey = !streaming && code.trim() && theme && current?.svg ? "diagram" : current?.error ? "error" : "source";
+  return <RevealHeight transitionKey={viewKey} animate={!streaming}>
+    <div ref={container} data-render-pending={pending ? "" : undefined}>{content}</div>
+  </RevealHeight>;
 }

@@ -20,6 +20,8 @@ import { initialWindowState, trackWindowState } from "./window-state.ts";
 import { initialTitleBar, serveDesktopWindow, titleBarMode } from "./window-titlebar.ts";
 import { servePreferences } from "./ui-state.ts";
 import { serveFileSaves } from "./file-save.ts";
+import { HtmlPreviewRegistry, serveHtmlPreviewProtocol, serveHtmlPreviewWindow } from "./html-preview.ts";
+import { htmlPreviewScheme } from "../shared/html-preview.ts";
 import { serveLanguage, readLanguage } from "./language.ts";
 import { startupText } from "./startup-text.ts";
 import { startupMessages } from "../shared/error-display.ts";
@@ -48,6 +50,7 @@ let quitAllowed = false;
 let quitRequest: Promise<boolean> | null = null;
 let publishDesktopWindow: (() => void) | null = null;
 let unsavedTitles: string[] = [];
+const htmlPreviewRegistry = new HtmlPreviewRegistry();
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
 let notifications: DesktopNotifications | null = null;
@@ -375,10 +378,12 @@ function createWindow(): void {
   current.webContents.on("did-navigate", () => {
     // A cancelled reload retains its live connection and unsaved buffer.
     closeConnection();
+    htmlPreviewRegistry.clear();
     unsavedTitles = [];
     current.setDocumentEdited(false);
   });
   const stopFileSaves = serveFileSaves(current, trusted);
+  const stopHtmlPreview = serveHtmlPreviewWindow(current, htmlPreviewRegistry, trusted);
   ipcMain.handle(openLocalFileChannel, async (event, raw: unknown) => {
     if (!trusted(event)) return "Untrusted application frame.";
     const parsed = localFilePathSchema.safeParse(raw);
@@ -408,6 +413,7 @@ function createWindow(): void {
   });
   current.on("closed", () => {
     stopFileSaves();
+    stopHtmlPreview();
     unsavedTitles = [];
     ipcMain.removeListener(desktopUnsavedChangesChannel, updateUnsaved);
     ipcMain.removeListener(desktopWindowShowChannel, showRequested);
@@ -428,7 +434,10 @@ function createWindow(): void {
 }
 
 // Plugin output is served only through the roots captured by this startup's preparation.
-protocol.registerSchemesAsPrivileged([{ scheme: "asterism-plugin", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: "asterism-plugin", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: htmlPreviewScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+]);
 function servePluginArtifacts(_root: string): void {
   protocol.handle("asterism-plugin", async request => {
     const url = new URL(request.url);
@@ -546,6 +555,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
       permitted(contents, permission, details.isMainFrame));
     servePluginArtifacts(dataRoot);
+    serveHtmlPreviewProtocol(htmlPreviewRegistry);
     createTray();
     // Development runs have no application bundle icon; explicitly use the production icon in the Dock.
     if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(applicationIconFile("asterism.png"));

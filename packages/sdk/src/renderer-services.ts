@@ -99,6 +99,23 @@ export interface LiveSurfaceServices {
   subscribe(surfaceId: string, onFrame: (frame: LiveSurfaceFrame) => void): () => void;
 }
 
+/** One active read-only directory preview mounted on an isolated cross-origin preview origin. */
+export interface HtmlPreviewMount {
+  readonly url: string;
+  dispose(): Promise<void>;
+}
+
+/**
+ * Generic host capability for isolated HTML previews:
+ * - `sandboxUrl`: offline isolated sandbox frame URL communicating over `postMessage` (no network, no local files).
+ * - `mountDirectory`: mounts a local directory on an isolated cross-origin preview origin for raw HTML file preview.
+ * Absent on hosts that do not provide isolated preview origins (such as single-origin Web Access).
+ */
+export interface HtmlPreviewServices {
+  readonly sandboxUrl: string;
+  mountDirectory(root: string, entry: string): Promise<HtmlPreviewMount>;
+}
+
 /** Application-wide frontend capabilities shared by plugin interfaces. */
 export interface RendererApplicationServices {
   readonly platform: "darwin" | "win32" | "linux";
@@ -109,9 +126,12 @@ export interface RendererApplicationServices {
     readonly openLocalFile?: boolean;
     readonly showLocalFile?: boolean;
     readonly liveSurface?: boolean;
+    readonly htmlPreview?: boolean;
   };
   /** Available on desktop hosts that support zero-copy GPU frame delivery (`capabilities.liveSurface === true`). */
   readonly liveSurface?: LiveSurfaceServices;
+  /** Available on hosts that provide isolated cross-origin HTML preview origins (`capabilities.htmlPreview === true`). */
+  readonly htmlPreview?: HtmlPreviewServices;
   preferences(pluginId: string): import("./renderer-creation.ts").RendererPreferences;
   /** Choose an existing directory on the runtime machine. Cancellation returns null. */
   pickDirectory(initialPath?: string): Promise<string | null>;
