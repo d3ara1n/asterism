@@ -28,7 +28,7 @@ import { listToModel } from "./list-entries.ts";
 import { watchDirectory } from "./watch.ts";
 import { readGitIdentity } from "./git-repository.ts";
 import { fileFailure } from "./file-io.ts";
-import { editorCalls } from "./editor-runtime.ts";
+import { createEditorCalls } from "./editor-runtime.ts";
 import { directoryCreation } from "./creation-runtime.ts";
 import { inspectPathTool } from "./inspect-path.ts";
 import { readAgentContext } from "./agent-context.ts";
@@ -209,7 +209,7 @@ export function createFilesystemModule(shell: ShellServices) {
     channel.onMessage(message => { if (message.type === "refresh") refresh(); });
   })],
   calls: [
-    ...editorCalls,
+    ...createEditorCalls(plugin),
     implementCall(ReadDirectoryDefaults, async () => ({ path: homedir() })),
     implementCall(SearchDirectoryReferences, ({ query }, { object, signal }) =>
       searchReferencePaths([{ root: rootOf(object), prefix: "" }], query, signal)),

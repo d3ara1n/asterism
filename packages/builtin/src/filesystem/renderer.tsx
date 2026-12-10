@@ -17,11 +17,11 @@ import { inputText } from "../shared/tool-preview";
 import { Directory, CreateDirectory, DirectoryView, DirectoryChildren, DirectoryWatch, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectoryDelete, DirectoryMove, DirectoryCopy, DirectorySee } from "./contract";
 import { FilePreview } from "../shared/attachments";
 import { mediaMessages } from "../messages/media";
-import { RenameDirectoryEntry, ResolveDirectoryLocation } from "./editor-contract";
+import { RenameDirectoryEntry, ResolveDirectoryLocation, SearchDirectoryPaths } from "./editor-contract";
 import { DirectoryInput } from "./creation";
 import { execToolRenderer } from "./exec-view";
 import { useTreeStore } from "./tree-store";
-import { openDirectoryWatch } from "./watch-client";
+import { subscribeDirectoryWatch } from "./directory-watch-hub";
 import { FileTreeBody, FileTreeActions, FileTreeChanges } from "./FileTree";
 import { searchToolRenderers } from "./search-view";
 import { listViews } from "./list-view";
@@ -80,8 +80,9 @@ const copyViews = { input: { headerRenderer: CopyHeader }, execution: { headerRe
 
 const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (calls, ref, object) => ({
   children: (path, signal) => calls.invoke(DirectoryChildren, { path }, { object: ref, signal }),
-  watch: receive => openDirectoryWatch(() => object.openChannel(DirectoryWatch), receive),
+  watch: receive => subscribeDirectoryWatch(ref, () => object.openChannel(DirectoryWatch), receive),
   rename: (path, name, signal) => calls.invoke(RenameDirectoryEntry, { path, name }, { object: ref, signal }),
+  search: (query, signal) => calls.invoke(SearchDirectoryPaths, { query, limit: 200 }, { object: ref, signal }),
 }));
 
 function DirectoryTreeHeader() {
@@ -93,9 +94,9 @@ function DirectoryTreeHeader() {
   </>} />;
 }
 
-function DirectoryTreeBody() {
+function DirectoryTreeBody({ data }: { data: { path: string } }) {
   const { store, state } = useDirectoryTree();
-  return <FileTreeBody store={store} state={state} rowMenu />;
+  return <FileTreeBody store={store} state={state} rowMenu directoryPath={data.path} />;
 }
 
 export default {

@@ -1,5 +1,5 @@
 import { Suspense, type ComponentType } from "react";
-import { IslandPanel, type RendererResourceOpener } from "@asterism-app/sdk/renderer";
+import { IslandPanel, type RendererResourceOpenContext, type RendererResourceOpener } from "@asterism-app/sdk/renderer";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { FileText } from "lucide-react";
@@ -12,16 +12,21 @@ export function pathBasename(path: string): string {
 
 /** File resources choose their viewer; every entry shares island identity and close coordination. */
 export function fileOpener<Navigation>(
-  FileView: ComponentType<{ resource: ResourceRef; path: string; navigation?: Navigation }>,
+  FileView: ComponentType<{
+    resource: ResourceRef;
+    path: string;
+    navigation?: Navigation;
+    openChannel?: RendererResourceOpenContext["openChannel"];
+  }>,
   navigationTarget?: (fragment: string | undefined) => Navigation | undefined,
 ): RendererResourceOpener {
-  return (path, { resource, island, origin, fragment, focus }) => {
+  return (path, { resource, island, origin, fragment, focus, openChannel }) => {
     if (!path) return false;
     return island.open({
       key: `file:${resource.sessionId}:${resource.id}:${path}`, label: pathBasename(path), description: path,
       icon: <FileText className="size-4" />, size: "content", origin,
       render: navigation => <Suspense fallback={<IslandPanel title={path}><Spinner /></IslandPanel>}>
-        <FileView key={path} resource={resource} path={path} navigation={navigation?.target as Navigation | undefined} />
+        <FileView key={path} resource={resource} path={path} navigation={navigation?.target as Navigation | undefined} openChannel={openChannel} />
       </Suspense>,
     }, { navigation: navigationTarget?.(fragment), focus });
   };

@@ -81,6 +81,37 @@ export function referencePathOutput(prefix: () => string, query: string) {
   return findOutput(".", prefix, 20, path => path.toLowerCase().includes(needle));
 }
 
+/** Match full resource-relative paths with whitespace-separated tokens, stopping early once the bounded cap is met. */
+export function directoryPathSearchOutput(query: string, limit = 200) {
+  const tokens = query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
+  return findOutput(".", "", limit, path => {
+    const lower = path.toLowerCase();
+    return tokens.every(token => lower.includes(token));
+  });
+}
+
+/** Rank bounded file-search results so exact/prefix basename hits surface ahead of deep path-only hits. */
+export function rankDirectorySearchPaths(paths: readonly string[], query: string): string[] {
+  const needle = query.trim().toLowerCase();
+  const tokens = needle.split(/\s+/u).filter(Boolean);
+  const score = (path: string): number => {
+    const lower = path.toLowerCase();
+    const slash = lower.lastIndexOf("/");
+    const base = slash < 0 ? lower : lower.slice(slash + 1);
+    if (base === needle) return 0;
+    if (base.startsWith(needle)) return 1;
+    if (tokens.length > 0 && tokens.every(token => base.includes(token))) return 2;
+    if (base.includes(needle)) return 3;
+    return 4;
+  };
+  return [...paths].sort((a, b) => {
+    const diff = score(a) - score(b);
+    if (diff !== 0) return diff;
+    if (a.length !== b.length) return a.length - b.length;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
 interface RgEvent {
   type: string;
   data: {

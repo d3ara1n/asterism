@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { readViewerFile, renameDirectoryEntry } from "./file-io.ts";
+import { createDirectoryEntry, readViewerFile, renameDirectoryEntry } from "./file-io.ts";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -68,4 +68,24 @@ it("renames files, directories, and symlinks in place while refusing to overwrit
 
   expect(await renameDirectoryEntry(f.root, "sub", "renamed-sub", f.signal)).toEqual({ path: "renamed-sub" });
   expect(readFileSync(join(f.root, "renamed-sub/A.txt"), "utf8")).toBe("A");
+});
+
+it("creates nested files and folders safely while rejecting traversal or overwriting existing targets", async () => {
+  const f = fixture("seed");
+  expect(await createDirectoryEntry(f.root, ".", "src/utils/helper.ts", "file", f.signal)).toEqual({
+    path: "src/utils/helper.ts",
+    kind: "file",
+  });
+  expect(readFileSync(join(f.root, "src/utils/helper.ts"), "utf8")).toBe("");
+
+  expect(await createDirectoryEntry(f.root, "src", "components/ui", "directory", f.signal)).toEqual({
+    path: "src/components/ui",
+    kind: "directory",
+  });
+  expect(lstatSync(join(f.root, "src/components/ui")).isDirectory()).toBe(true);
+
+  await expect(createDirectoryEntry(f.root, ".", "file", "file", f.signal)).rejects.toMatchObject({ code: "conflict", reason: "entry_exists" });
+  for (const invalid of ["", ".", "..", "../escape.ts", "a/../b.ts", "a\0b"]) {
+    await expect(createDirectoryEntry(f.root, ".", invalid, "file", f.signal)).rejects.toMatchObject({ code: "invalid_argument", reason: "invalid_entry_name" });
+  }
 });

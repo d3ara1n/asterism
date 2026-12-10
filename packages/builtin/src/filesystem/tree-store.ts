@@ -13,17 +13,21 @@ import { childPath, diffPaths, filterPaths, isKnownMissing, loadedPaths, parentO
 type Calls = ReturnType<typeof useRendererCalls>;
 type TreeWatch = { refresh(): void; close(): void };
 
-/** Resource implementations supply one-level reads and, optionally, git state and inline entry renaming. Paths use '.' for the root. */
+export type ChangeViewMode = "list" | "tree";
+
+/** Resource implementations supply one-level reads and, optionally, git state, inline renaming, and bounded path search. Paths use '.' for the root. */
 export interface TreeSource {
   children(path: string, signal: AbortSignal): Promise<{ entries: TreeEntry[] }>;
   watch?(receive: (event: DirectoryWatchEvent) => void): TreeWatch;
   rename?(path: string, name: string, signal: AbortSignal): Promise<{ path: string }>;
+  search?(query: string, signal: AbortSignal): Promise<{ paths: string[]; limited: boolean }>;
 }
 
 export interface TreeState {
   /** The first root read is in progress. */
   loading: boolean;
   mode: "files" | "changes";
+  changeView: ChangeViewMode;
   changeFilter: ChangeFilterMode;
   stagedCount: number;
   unstagedCount: number;
@@ -40,6 +44,12 @@ export interface TreeState {
   empty: boolean;
   noMatches: boolean;
   query: string;
+  /** Full-directory search results when `query` is non-empty in Files mode and `source.search` is available. */
+  searchResults: readonly string[] | null;
+  searchLoading: boolean;
+  searchLimited: boolean;
+  searchError: UiText | null;
+  hasExpanded: boolean;
   changes: { added: number; removed: number } | null;
 }
 
@@ -51,15 +61,29 @@ function listedIn(children: ReadonlyMap<string, readonly TreeEntry[]>, path: str
 }
 const depth = (path: string) => path.split("/").length;
 
+/** Filter already-loaded file paths locally for immediate feedback while the bounded backend search debounces. */
+function localLoadedFileMatches(children: ReadonlyMap<string, readonly TreeEntry[]>, query: string): string[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
+  if (!tokens.length) return [];
+  const matches: string[] = [];
+  for (const path of loadedPaths(children)) {
+    if (path.endsWith("/")) continue;
+    const lower = path.toLowerCase();
+    if (tokens.every(token => lower.includes(token))) matches.push(path);
+    if (matches.length >= 200) break;
+  }
+  return matches;
+}
+
 /**
- * Card tree state: directories load when first expanded, refresh re-reads loaded directories, and the filter
- * hides non-matching loaded paths. The model receives incremental operations, so expansion, selection and
- * scroll position survive refreshes. Expansion intent is kept here because filtered paths leave the model.
+ * Card tree state: directories load lazily when first expanded, refresh re-reads loaded directories, and
+ * full-directory search runs bounded, cancellable backend queries without mutating the lazy tree cache.
  */
 export class TreeStore {
   readonly model: FileTree;
   readonly changeTree: ChangesTree | undefined;
   readonly canRename: boolean;
+  readonly canSearch: boolean;
   private readonly gitRefreshListeners = new Set<() => void>();
   private users = 0;
   private disposed = false;
@@ -67,14 +91,18 @@ export class TreeStore {
   private renameErrorHandler: ((error: UiText) => void) | undefined;
   private watch: TreeWatch | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+  private searchController: AbortController | null = null;
   private invalidated = new Set<string>();
   /** null queues a full listing read, independent of addressed watcher invalidations. */
   private queuedListings: Set<string> | null = new Set();
   private state: TreeState = {
-    mode: "files", changeFilter: "all", stagedCount: 0, unstagedCount: 0,
+    mode: "files", changeView: "list", changeFilter: "all", stagedCount: 0, unstagedCount: 0,
     query: "", git: undefined, gitRefreshing: false, gitFailure: null, changes: null,
     loading: true, refreshing: false, error: null, failure: null, watchFailure: null,
     empty: false, noMatches: false, changeNoMatches: false,
+    searchResults: null, searchLoading: false, searchLimited: false, searchError: null,
+    hasExpanded: false,
   };
   private children = new Map<string, readonly TreeEntry[]>();
   /** Directories the user left expanded, including ones currently hidden by the filter or a collapsed ancestor. */
@@ -93,6 +121,7 @@ export class TreeStore {
   constructor(source: TreeSource) {
     this.source = source;
     this.canRename = typeof source.rename === "function";
+    this.canSearch = typeof source.search === "function";
     this.model = new FileTree({
       paths: [], initialExpansion: "closed", itemHeight: 28, stickyFolders: true,
       icons: { set: "complete", colored: false },
@@ -163,13 +192,42 @@ export class TreeStore {
   setMode(mode: TreeState["mode"]) {
     if (this.state.mode === mode) return;
     this.setState({ mode });
-    if (mode === "files") void this.refreshFiles();
+    if (mode === "files") {
+      void this.refreshFiles();
+      if (this.canSearch && this.state.query.trim()) this.scheduleSearch(this.state.query, true);
+    } else {
+      this.cancelSearch();
+    }
+  }
+  setChangeView(changeView: ChangeViewMode) {
+    if (this.state.changeView === changeView) return;
+    this.setState({ changeView });
   }
   setChangeFilter(changeFilter: ChangeFilterMode) {
     if (this.state.changeFilter === changeFilter) return;
     this.changeTree?.update(this.state.git?.files ?? [], changeFilter);
     this.setState({ changeFilter });
     this.updateChangeFilter();
+  }
+
+  /** Collapse every currently expanded directory in Files mode without discarding loaded metadata. */
+  collapseAll() {
+    if (this.expanded.size === 0) return;
+    const toCollapse = [...this.expanded];
+    this.expanded.clear();
+    this.failed.clear();
+    this.applying = true;
+    try {
+      for (const path of toCollapse) {
+        const dir = this.directory(path);
+        if (dir?.isExpanded()) dir.collapse();
+      }
+    } finally {
+      this.applying = false;
+    }
+    this.rendered.clear();
+    this.setState({ hasExpanded: false });
+    this.observe();
   }
 
   /** The header, body and diff share a view channel. Only snapshots survive the last consumer. */
@@ -182,6 +240,9 @@ export class TreeStore {
       const { signal } = this.controller;
       this.watch = source.watch?.(event => { if (!signal.aborted) this.receive(event); });
       void this.refreshFiles();
+      if (this.canSearch && this.state.mode === "files" && this.state.query.trim()) {
+        this.scheduleSearch(this.state.query, false);
+      }
     }
     return () => {
       if (--this.users > 0) return;
@@ -192,7 +253,12 @@ export class TreeStore {
 
   private receive(event: DirectoryWatchEvent) {
     switch (event.type) {
-      case "filesChanged": this.requestListings(event.parents); return;
+      case "filesChanged":
+        this.requestListings(event.parents);
+        if (this.canSearch && this.state.mode === "files" && this.state.query.trim()) {
+          this.scheduleSearch(this.state.query, false);
+        }
+        return;
       case "watchReady":
         if (this.state.watchFailure) {
           this.setState({ watchFailure: null });
@@ -233,8 +299,68 @@ export class TreeStore {
     }, 1000);
   }
 
+  private cancelSearch() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = undefined;
+    this.searchController?.abort();
+    this.searchController = null;
+  }
+
+  private scheduleSearch(query: string, immediateLocalPreview: boolean) {
+    this.cancelSearch();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      this.setState({ searchResults: null, searchLoading: false, searchLimited: false, searchError: null });
+      return;
+    }
+    if (immediateLocalPreview) {
+      this.setState({
+        searchResults: localLoadedFileMatches(this.children, trimmed),
+        searchLoading: true,
+        searchLimited: false,
+        searchError: null,
+      });
+    } else {
+      this.setState({ searchLoading: true, searchError: null });
+    }
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = undefined;
+      void this.runSearchQuery(trimmed);
+    }, 120);
+  }
+
+  private async runSearchQuery(trimmed: string) {
+    const source = this.source;
+    if (!source?.search || !this.controller || this.state.query.trim() !== trimmed || this.state.mode !== "files") return;
+    this.searchController?.abort();
+    const controller = new AbortController();
+    this.searchController = controller;
+    const onParentAbort = () => controller.abort();
+    this.controller.signal.addEventListener("abort", onParentAbort, { once: true });
+    try {
+      const result = await source.search(trimmed, controller.signal);
+      if (controller.signal.aborted || this.state.query.trim() !== trimmed) return;
+      this.setState({
+        searchResults: result.paths,
+        searchLoading: false,
+        searchLimited: result.limited,
+        searchError: null,
+      });
+    } catch (error) {
+      if (controller.signal.aborted || this.state.query.trim() !== trimmed) return;
+      this.setState({
+        searchLoading: false,
+        searchError: failureDisplay(error, messages.directorySearchFailed),
+      });
+    } finally {
+      this.controller?.signal.removeEventListener("abort", onParentAbort);
+      if (this.searchController === controller) this.searchController = null;
+    }
+  }
+
   private pause() {
     if (!this.controller) return;
+    this.cancelSearch();
     this.controller.abort();
     this.controller = null;
     this.watch?.close();
@@ -255,18 +381,26 @@ export class TreeStore {
     } finally { this.applying = false; }
     this.visible = [];
     this.setState({ loading: true, refreshing: false, gitRefreshing: false, gitFailure: null, error: null, failure: null,
-      watchFailure: null, empty: false, noMatches: false });
+      watchFailure: null, empty: false, noMatches: false, searchLoading: false, searchError: null });
   }
 
   setFilter(query: string) {
     this.setState({ query });
-    this.sync();
+    if (this.canSearch) {
+      if (this.state.mode === "files") this.scheduleSearch(query, true);
+      else if (!query.trim()) this.scheduleSearch("", false);
+    } else {
+      this.sync();
+    }
     this.updateChangeFilter();
   }
 
   /** Explicit refresh invalidates both lanes, even if the native watcher has failed. */
   refresh(): Promise<void> {
     this.watch?.refresh();
+    if (this.canSearch && this.state.mode === "files" && this.state.query.trim()) {
+      this.scheduleSearch(this.state.query, false);
+    }
     return this.refreshFiles();
   }
 
@@ -335,10 +469,10 @@ export class TreeStore {
     for (const listener of this.listeners) listener();
   }
 
-  /** Apply loaded listings and the filter to the model as incremental operations. */
+  /** Apply loaded listings and (when backend search is absent) local filter to the model as incremental operations. */
   private sync() {
     const listed = loadedPaths(this.children);
-    const next = filterPaths(listed, this.state.query);
+    const next = this.canSearch ? listed : filterPaths(listed, this.state.query);
     const operations = diffPaths(this.visible, next);
     if (operations.length > 0) {
       this.applying = true;
@@ -351,7 +485,8 @@ export class TreeStore {
     const rootLoaded = this.children.has("");
     this.setState({
       empty: rootLoaded && listed.length === 0,
-      noMatches: listed.length > 0 && next.length === 0,
+      noMatches: !this.canSearch && listed.length > 0 && next.length === 0,
+      hasExpanded: this.expanded.size > 0,
     });
     this.observe();
   }
@@ -368,6 +503,7 @@ export class TreeStore {
    */
   private observe() {
     if (this.applying || !this.controller) return;
+    const prevHasExpanded = this.expanded.size > 0;
     this.applying = true;
     try {
       for (const path of this.visible) {
@@ -387,6 +523,9 @@ export class TreeStore {
         }
       }
     } finally { this.applying = false; }
+    if ((this.expanded.size > 0) !== prevHasExpanded) {
+      this.setState({ hasExpanded: this.expanded.size > 0 });
+    }
     if (this.state.mode === "files") {
       for (const path of this.rendered) {
         if (this.expanded.has(path) && !this.children.has(path) && !this.pending.has(path) && !this.failed.has(path)) void this.load(path);

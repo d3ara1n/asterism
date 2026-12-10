@@ -14,7 +14,7 @@ export const ReadDirectoryFile = defineCall(builtin.name("directory.file.read"),
 });
 export const ReadDirectoryGitBase = defineCall(builtin.name("directory.file.git-base"), {
   scope: "object",
-  input: z.strictObject({ path: z.string().min(1) }),
+  input: z.strictObject({ path: z.string().min(1), scope: z.enum(["head", "index"]).optional() }),
   output: z.strictObject({ text: z.string().nullable() }),
 });
 export const diffScopeSchema = z.enum(["all", "staged", "unstaged"]);
@@ -55,8 +55,17 @@ export const ApplyDirectoryHunk = defineCall(builtin.name("directory.git.apply-h
 });
 export const CommitDirectoryChanges = defineCall(builtin.name("directory.git.commit"), {
   scope: "object",
-  input: z.strictObject({ message: z.string().trim().min(1).max(20_000) }),
+  input: z.strictObject({
+    message: z.string().trim().min(1).max(20_000),
+    amend: z.boolean().optional(),
+    stageAll: z.boolean().optional(),
+  }),
   output: z.strictObject({ hash: z.string().min(1), subject: z.string() }),
+});
+export const ReadLastCommitMessage = defineCall(builtin.name("directory.git.last-commit-message"), {
+  scope: "object",
+  input: z.strictObject({}),
+  output: z.strictObject({ message: z.string().nullable() }),
 });
 export const SaveDirectoryText = defineCall(builtin.name("directory.editor.save"), {
   scope: "object",
@@ -67,6 +76,115 @@ export const RenameDirectoryEntry = defineCall(builtin.name("directory.entry.ren
   scope: "object",
   input: z.strictObject({ path: z.string().min(1), name: z.string().min(1) }),
   output: z.strictObject({ path: z.string().min(1) }),
+});
+export const CreateDirectoryEntry = defineCall(builtin.name("directory.entry.create"), {
+  scope: "object",
+  input: z.strictObject({
+    parentPath: z.string().max(4096),
+    name: z.string().trim().min(1).max(1024),
+    kind: z.enum(["file", "directory"]),
+  }),
+  output: z.strictObject({ path: z.string().min(1), kind: z.enum(["file", "directory"]) }),
+});
+export const DeleteDirectoryEntry = defineCall(builtin.name("directory.entry.delete"), {
+  scope: "object",
+  input: z.strictObject({ path: z.string().min(1).max(4096) }),
+  output: z.strictObject({ path: z.string().min(1) }),
+});
+export const SearchDirectoryPaths = defineCall(builtin.name("directory.paths.search"), {
+  scope: "object",
+  input: z.strictObject({ query: z.string().trim().min(1).max(512), limit: z.number().int().min(1).max(500).optional() }),
+  output: z.strictObject({ paths: z.array(z.string()), limited: z.boolean() }),
+});
+
+const gitWorktreeEntrySchema = z.strictObject({
+  path: z.string(),
+  head: z.string().nullable(),
+  branch: z.string().nullable(),
+  detached: z.boolean(),
+  bare: z.boolean(),
+  locked: z.boolean(),
+  prunable: z.boolean(),
+  isMain: z.boolean(),
+  isCurrent: z.boolean(),
+  mountedResourceId: z.string().nullable(),
+});
+const gitBranchEntrySchema = z.strictObject({
+  name: z.string(),
+  current: z.boolean(),
+  head: z.string(),
+  upstream: z.string().nullable(),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+});
+export const ReadDirectoryGitDetails = defineCall(builtin.name("directory.git.details"), {
+  scope: "object",
+  input: z.strictObject({}),
+  output: z.strictObject({
+    repoRoot: z.string(),
+    currentWorktree: z.string(),
+    currentBranch: z.string().nullable(),
+    head: z.string().nullable(),
+    linkedWorktree: z.boolean(),
+    ahead: z.number().int().nonnegative(),
+    behind: z.number().int().nonnegative(),
+    upstream: z.string().nullable(),
+    worktrees: z.array(gitWorktreeEntrySchema),
+    branches: z.array(gitBranchEntrySchema),
+  }).nullable(),
+});
+export type DirectoryGitDetailsOutput = NonNullable<z.infer<typeof ReadDirectoryGitDetails.output>>;
+
+export const CheckoutDirectoryBranch = defineCall(builtin.name("directory.git.checkout"), {
+  scope: "object",
+  input: z.strictObject({
+    branch: z.string().trim().min(1).max(256),
+    create: z.boolean().optional(),
+    startPoint: z.string().trim().min(1).max(256).optional(),
+  }),
+  output: z.strictObject({ branch: z.string() }),
+});
+export const CreateDirectoryWorktree = defineCall(builtin.name("directory.git.worktree.create"), {
+  scope: "object",
+  input: z.strictObject({
+    branch: z.string().trim().min(1).max(256).optional(),
+    path: z.string().trim().min(1).max(4096).optional(),
+    baseRef: z.string().trim().min(1).max(256).optional(),
+    detach: z.boolean().optional(),
+    mount: z.boolean().optional(),
+  }),
+  output: z.strictObject({
+    path: z.string(),
+    branch: z.string().nullable(),
+    title: z.string(),
+    mountedResourceId: z.string().nullable(),
+  }),
+});
+export const MountDirectoryWorktree = defineCall(builtin.name("directory.git.worktree.mount"), {
+  scope: "object",
+  input: z.strictObject({
+    path: z.string().trim().min(1).max(4096),
+    title: z.string().trim().min(1).max(160).optional(),
+  }),
+  output: z.strictObject({ resourceId: z.string(), alreadyMounted: z.boolean() }),
+});
+export const RemoveDirectoryWorktree = defineCall(builtin.name("directory.git.worktree.remove"), {
+  scope: "object",
+  input: z.strictObject({
+    path: z.string().trim().min(1).max(4096),
+    force: z.boolean().optional(),
+    deleteBranch: z.boolean().optional(),
+  }),
+  output: z.strictObject({
+    path: z.string(),
+    branchDeleted: z.boolean(),
+    branchError: z.string().optional(),
+  }),
+});
+export const PruneDirectoryWorktrees = defineCall(builtin.name("directory.git.worktree.prune"), {
+  scope: "object",
+  input: z.strictObject({}),
+  output: z.null(),
 });
 
 /** Describe a selected host path and identify regular files available for delivery. */

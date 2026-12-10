@@ -2,8 +2,8 @@ import { dirname, relative, sep } from "node:path";
 import { MAX_TEXT_BYTES, validateTextSize } from "./text-io.ts";
 import { git, GitExit, insideWorkTree } from "./git.ts";
 
-/** Capture HEAD once for this read; missing HEAD or an untracked file has an empty baseline. */
-export async function readGitBase(path: string, signal: AbortSignal): Promise<string | null> {
+/** Capture HEAD or staged index once for this read; missing HEAD or an untracked file has an empty baseline. */
+export async function readGitBase(path: string, signal: AbortSignal, scope: "head" | "index" = "head"): Promise<string | null> {
   const directory = dirname(path);
   if (!await insideWorkTree(directory, signal)) return null;
   // Exit status 1 reports absence for check-ignore and `rev-parse --verify --quiet`.
@@ -15,6 +15,13 @@ export async function readGitBase(path: string, signal: AbortSignal): Promise<st
   const root = (await read(directory, ["rev-parse", "--show-toplevel"])).replace(/\r?\n$/, "");
   const file = relative(root, path).split(sep).join("/");
   if (await read(root, ["check-ignore", "--", file], true)) return null;
+  if (scope === "index") {
+    const staged = await read(root, ["--literal-pathspecs", "ls-files", "-z", "--", file]);
+    if (!staged) return "";
+    const text = await read(root, ["show", `:${file}`]);
+    validateTextSize(text);
+    return text;
+  }
   const head = (await read(root, ["rev-parse", "--verify", "--quiet", "HEAD"], true)).trim();
   if (!head || !await read(root, ["--literal-pathspecs", "ls-tree", "-z", head, "--", file])) return "";
   const text = await read(root, ["show", `${head}:${file}`]);

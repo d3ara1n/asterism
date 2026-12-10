@@ -1,4 +1,4 @@
-import { FileTree, type FileTreeLabelsOption } from "@pierre/trees";
+import { FileTree, type FileTreeDirectoryHandle, type FileTreeLabelsOption } from "@pierre/trees";
 import { buildChanges, type ChangeEntry } from "./changes-model.ts";
 import { diffPaths } from "./tree-model.ts";
 
@@ -7,7 +7,7 @@ export type ChangeFilterMode = "all" | "staged" | "unstaged";
 /** Directory-only projection of Git entries; summary directories remain terminal model leaves. */
 export class ChangesTree {
   readonly model = new FileTree({
-    paths: [], initialExpansion: "closed", flattenEmptyDirectories: false, itemHeight: 28, stickyFolders: true,
+    paths: [], initialExpansion: "open", flattenEmptyDirectories: true, itemHeight: 28, stickyFolders: true,
     icons: { set: "complete", colored: false }, fileTreeSearchMode: "hide-non-matches",
     dragAndDrop: { canDrop: () => false },
     renderRowDecoration: ({ item }) => {
@@ -35,9 +35,18 @@ export class ChangesTree {
         ? files.filter(entry => entry.unstaged != null).map(entry => ({ ...entry, status: entry.unstaged! }))
         : files;
     const tree = buildChanges(filtered);
+    const operations = diffPaths(this.paths, tree.paths);
     this.entries = tree.entries;
-    this.model.batch(diffPaths(this.paths, tree.paths));
+    if (operations.length > 0) this.model.batch(operations);
     this.paths = tree.paths;
+    // Keep newly added change folders expanded so deep edits stay immediately visible.
+    for (const op of operations) {
+      if (op.type !== "add" || !op.path.endsWith("/")) continue;
+      const item = this.model.getItem(op.path);
+      if (item?.isDirectory() && !(item as FileTreeDirectoryHandle).isExpanded()) {
+        (item as FileTreeDirectoryHandle).expand();
+      }
+    }
     this.model.setGitStatus([...tree.entries].map(([path, entry]) => ({ path, status: entry.status })));
   }
 

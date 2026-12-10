@@ -1,4 +1,4 @@
-import { lstat, open, readFile, rename, stat } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { z } from "zod";
@@ -54,6 +54,48 @@ export async function renameDirectoryEntry(root: string, path: string, name: str
   signal.throwIfAborted();
   await rename(source.path, target);
   return { path: relativePath };
+}
+
+/** Create a new empty file or directory relative to `parentPath` (use '.' for root), supporting nested segments without overwriting. */
+export async function createDirectoryEntry(
+  root: string,
+  parentPath: string,
+  rawName: string,
+  kind: "file" | "directory",
+  signal: AbortSignal,
+): Promise<{ path: string; kind: "file" | "directory" }> {
+  signal.throwIfAborted();
+  const trimmed = rawName.trim().replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
+  const segments = trimmed.split("/");
+  if (!trimmed || segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\0"))) {
+    throw new PluginApiError("invalid_argument", "Enter a valid relative file or folder name.",
+      "invalid_entry_name", filesystemMessages.createEntryInvalidName);
+  }
+  const cleanParent = parentPath.replace(/\/+$/u, "") || ".";
+  const parent = await directoryEntryTarget(root, cleanParent);
+  const parentInfo = await stat(parent.path).catch(() => null);
+  if (!parentInfo?.isDirectory()) {
+    throw new PluginApiError("invalid_argument", "The parent location is not a directory.",
+      "not_directory", filesystemMessages.createEntryFailed);
+  }
+  const target = join(parent.path, ...segments);
+  if (!insideDirectory(parent.root, target)) {
+    throw new PluginApiError("invalid_argument", "The destination resolves outside this directory resource.",
+      "outside_resource", filesystemMessages.createEntryFailed);
+  }
+  const existing = await lstat(target).catch(() => null);
+  if (existing) {
+    throw new PluginApiError("conflict", "An entry with that path already exists.",
+      "entry_exists", filesystemMessages.renameExists);
+  }
+  signal.throwIfAborted();
+  if (kind === "directory") {
+    await mkdir(target, { recursive: true });
+  } else {
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, "", { flag: "wx" });
+  }
+  return { path: relative(parent.root, target).replaceAll("\\", "/"), kind };
 }
 
 /** Classify a resolved location for an internal preview. Unsupported formats remain usable through source-owned actions. */

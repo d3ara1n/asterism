@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { GitCompare, Link2, Minus, Pencil, Plus, Undo2 } from "lucide-react";
+import { FilePlus2, FolderPlus, GitCompare, Link2, Minus, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ContextMenuItem, ContextMenuOpenContext } from "@pierre/trees";
 import { useI18n, useRendererObject, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
@@ -22,13 +22,16 @@ export interface FileTreeGitMenuActions {
 }
 
 /** The tree owns triggering, dismissal on scroll, and focus restoration across virtualized rows. */
-export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRename, gitActions }: {
+export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRename, onNewFile, onNewFolder, onDelete, gitActions }: {
   item: ContextMenuItem;
   context: ContextMenuOpenContext;
   directory: boolean;
   deleted: boolean;
   openDiff?: (origin?: HTMLElement) => void;
   onRename?: () => void;
+  onNewFile?: () => void;
+  onNewFolder?: () => void;
+  onDelete?: () => void;
   gitActions?: FileTreeGitMenuActions;
 }) {
   const i18n = useI18n();
@@ -51,9 +54,12 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
         }
       },
     }] : []),
+    ...(onNewFile && !deleted ? [{ id: "new-file", label: filesystemMessages.newFile, icon: <FilePlus2 />, run: () => { onNewFile(); } }] : []),
+    ...(onNewFolder && !deleted ? [{ id: "new-folder", label: filesystemMessages.newFolder, icon: <FolderPlus />, run: () => { onNewFolder(); } }] : []),
     ...(onRename && !deleted ? [{ id: "rename", label: filesystemMessages.rename, icon: <Pencil />, run: () => { requestAnimationFrame(onRename); } }] : []),
   ];
   const hasGitActions = !!(gitActions?.canStage || gitActions?.canUnstage || gitActions?.canDiscard);
+  const hasDelete = Boolean(onDelete && !deleted);
   const { anchorElement, anchorRect } = context;
 
   return <DropdownMenu open modal={false} onOpenChange={open => { if (!open) context.close(); }}>
@@ -75,7 +81,7 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
         }}>{action.icon}{i18n.text(action.label)}</DropdownMenuItem>)}
         {!deleted && (loading ? <DropdownMenuItem disabled><Spinner />{i18n.text(commonMessages.loading)}</DropdownMenuItem>
           : error ? <DropdownMenuItem disabled>{i18n.text(error)}</DropdownMenuItem> : null)}
-        {!menuActions.length && !hasGitActions && (deleted || (!loading && !error)) && <DropdownMenuItem disabled>{i18n.text(commonMessages.noLocationActions)}</DropdownMenuItem>}
+        {!menuActions.length && !hasGitActions && !hasDelete && (deleted || (!loading && !error)) && <DropdownMenuItem disabled>{i18n.text(commonMessages.noLocationActions)}</DropdownMenuItem>}
       </DropdownMenuGroup>
       {hasGitActions && <>
         {menuActions.length > 0 && <DropdownMenuSeparator />}
@@ -89,6 +95,14 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
           {gitActions?.canDiscard && gitActions.onDiscard && <DropdownMenuItem variant="destructive" disabled={gitActions.disabled} onSelect={event => {
             event.preventDefault(); context.close(); gitActions.onDiscard!();
           }}><Undo2 />{i18n.text(filesystemMessages.gitDiscard)}</DropdownMenuItem>}
+        </DropdownMenuGroup>
+      </>}
+      {hasDelete && <>
+        {(menuActions.length > 0 || hasGitActions) && <DropdownMenuSeparator />}
+        <DropdownMenuGroup>
+          <DropdownMenuItem variant="destructive" onSelect={event => {
+            event.preventDefault(); context.close(); onDelete!();
+          }}><Trash2 />{i18n.text(filesystemMessages.deleteEntry)}</DropdownMenuItem>
         </DropdownMenuGroup>
       </>}
     </DropdownMenuContent>

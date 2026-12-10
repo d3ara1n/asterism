@@ -261,13 +261,35 @@ export async function applyDirectoryHunk(
   }
 }
 
-export async function commitDirectoryChanges(root: string, message: string, signal: AbortSignal): Promise<{ hash: string; subject: string }> {
+export async function readLastCommitMessage(root: string, signal: AbortSignal): Promise<string | null> {
+  signal.throwIfAborted();
+  const { root: scopedRoot } = await resolveGitRoot(root, signal);
+  if (!await hasHeadCommit(scopedRoot, signal)) return null;
+  try {
+    const message = await git(scopedRoot, ["log", "-1", "--pretty=%B"], signal);
+    return message.trim() || null;
+  } catch (error) {
+    signal.throwIfAborted();
+    wrapGitError(error, "Read last commit message");
+  }
+}
+
+export async function commitDirectoryChanges(
+  root: string,
+  message: string,
+  signal: AbortSignal,
+  options?: { amend?: boolean; stageAll?: boolean },
+): Promise<{ hash: string; subject: string }> {
   signal.throwIfAborted();
   const trimmed = message.trim();
   if (!trimmed) throw new FilesystemError(rejected("empty_message", "Enter a commit message."));
   const { root: scopedRoot } = await resolveGitRoot(root, signal);
+  if (options?.stageAll) {
+    await stageDirectoryChanges(scopedRoot, undefined, signal);
+  }
+  const args = ["commit", ...(options?.amend ? ["--amend"] : []), "-F", "-"];
   try {
-    await gitWrite(scopedRoot, ["commit", "-F", "-"], signal, { stdin: `${trimmed}\n` });
+    await gitWrite(scopedRoot, args, signal, { stdin: `${trimmed}\n` });
     const hash = (await git(scopedRoot, ["rev-parse", "--short", "HEAD"], signal)).trim();
     const subject = trimmed.split(/\r?\n/u, 1)[0] ?? trimmed;
     return { hash, subject };

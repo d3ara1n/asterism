@@ -1,7 +1,7 @@
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { filesystemFailure } from "./errors.ts";
 import { searchScope } from "./search.ts";
-import { referencePathOutput } from "./search-output.ts";
+import { directoryPathSearchOutput, rankDirectorySearchPaths, referencePathOutput } from "./search-output.ts";
 import { referencePathArguments, runSearch } from "./search-process.ts";
 
 export async function searchReferencePaths(scopes: readonly { root: string; prefix: string }[], query: string, signal: AbortSignal) {
@@ -19,6 +19,23 @@ export async function searchReferencePaths(scopes: readonly { root: string; pref
   } catch (error) {
     signal.throwIfAborted();
     const { error: failure } = filesystemFailure(error, "Find reference paths");
+    throw new PluginApiError("unavailable", failure.message, failure.code);
+  }
+}
+
+/** Bounded streaming ripgrep path search for the lazy Directory file tree; respects ignore rules and aborts immediately on limit or cancellation. */
+export async function searchDirectoryPaths(root: string, query: string, signal: AbortSignal, limit = 200) {
+  const trimmed = query.trim();
+  if (!trimmed) return { paths: [] as string[], limited: false };
+  const { result, records } = directoryPathSearchOutput(trimmed, limit);
+  try {
+    signal.throwIfAborted();
+    const { cwd, operand } = await searchScope(root, ".", true);
+    result.stopReason = await runSearch(cwd, referencePathArguments(operand), records, signal);
+    return { paths: rankDirectorySearchPaths(result.files, trimmed), limited: result.stopReason !== null };
+  } catch (error) {
+    signal.throwIfAborted();
+    const { error: failure } = filesystemFailure(error, "Search directory files");
     throw new PluginApiError("unavailable", failure.message, failure.code);
   }
 }

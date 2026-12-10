@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "./git.ts";
 import { readDirectoryDiff, splitPatchHunks } from "./git-diff.ts";
-import { applyDirectoryHunk, commitDirectoryChanges, discardDirectoryChanges, stageDirectoryChanges, unstageDirectoryChanges } from "./git-actions.ts";
+import { applyDirectoryHunk, commitDirectoryChanges, discardDirectoryChanges, readLastCommitMessage, stageDirectoryChanges, unstageDirectoryChanges } from "./git-actions.ts";
+import { readGitBase } from "./git-base.ts";
 import { discoverGitWorktree } from "./git-repository.ts";
 import { readDirectoryStatus } from "./git-status.ts";
 
@@ -296,5 +297,25 @@ describe("Directory Git actions", () => {
     await expect(discardDirectoryChanges(root, ["base.txt"], signal)).rejects.toMatchObject({
       outcome: { kind: "rejected", error: { code: "unmerged_entry" } },
     });
+  });
+
+  it("supports stageAll, amend, reading the last commit message, and reading index vs HEAD git base", async () => {
+    const root = await createRepo();
+    const target = join(root, "doc.txt");
+    await writeFile(target, "v1\n");
+    const first = await commitDirectoryChanges(root, "Initial commit", signal, { stageAll: true });
+    expect(first.subject).toBe("Initial commit");
+    expect(await readLastCommitMessage(root, signal)).toBe("Initial commit");
+
+    await writeFile(target, "v2\n");
+    await stageDirectoryChanges(root, ["doc.txt"], signal);
+    await writeFile(target, "v3\n");
+    expect(await readGitBase(target, signal, "head")).toBe("v1\n");
+    expect(await readGitBase(target, signal, "index")).toBe("v2\n");
+
+    const amended = await commitDirectoryChanges(root, "Amended commit", signal, { amend: true });
+    expect(amended.subject).toBe("Amended commit");
+    expect(await readLastCommitMessage(root, signal)).toBe("Amended commit");
+    expect((await git(root, ["rev-list", "--count", "HEAD"], signal)).trim()).toBe("1");
   });
 });
