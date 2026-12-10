@@ -48,17 +48,25 @@ Use the same interaction for the same kind of choice, whichever library supplies
 
 Tooltips share the popover tone. Keep their delay, placement, and width consistent. If a tooltip explains why an action is unavailable, make the explanation reachable even when the control is disabled.
 
-## Use shared readers when they fit
+## Use `@asterism-app/sdk/ui` for host-styled controls
 
-The host supplies optional presentation controls through the SDK renderer. Tool titles can use `ToolHeader` with a subject, summary, and metadata. `ToolResourceSubject` puts the resource recorded with the call in the subject slot, and `HeaderExcerpt` shortens long inputs without truncating the operation name. `ToolScrollArea` provides a default height for settled results; `StreamingScrollArea` follows growing content. A view can use its own layout when those defaults do not fit.
+Import shared workbench and base controls from `@asterism-app/sdk/ui`. Built-in and external plugins share this exact entry point, supplied by the host through the renderer import map so controls inherit the active light/dark theme, accent, radius, density, motion, reduced-motion, focus rings, and Radix layer stack with no duplicate styling code:
 
-`Diff` renders a unified diff of one file. Set wrapping or word-level change highlighting as needed, and turn line numbers off when hunk positions are not real file positions. The view owns its toolbar, preferences, and scroll layout. A plugin can also use its own diff viewer or other controls without changing how it connects to islands, cards, or tool views.
+- **Actions and feedback**: `Button`, `IconButton`, `StatefulButton`, `StatefulIconButton`, `Toggle`, `ToggleGroup`, `Alert`, `Badge`, `StatusIcon`, `StatusBadge`, `StatusText`, `Spinner`, `Progress`, `ProgressRing`, `EmptyState`, `PageState`.
+- **Forms and settings**: `Input`, `InputGroup`, `Textarea`, `NumberInput`, `SearchInput`, `Checkbox`, `Switch`, `OptimisticSwitch`, `RadioGroup`, `Select`, `Label`, `Field` (`FieldSet`, `FieldGroup`, `FieldLabel`, `FieldDescription`, `FieldError`), `CreationForm`, `SettingsSection`, `SettingsGroup`, `SettingsRow`.
+- **Overlays, navigation, and lists**: `Tooltip`, `TooltipHint`, `HoverCard`, `Popover`, `Dialog`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `ActionMenu`, `Command`, `Tabs`, `Collapsible`, `Item` (`ItemGroup`, `ItemSeparator`), `ListRow`, `PanelList`, `ScrollArea`, `VirtualList`, `Separator`.
+- **Workbench viewers**: `ToolHeader`, `ToolResourceSubject`, `HeaderExcerpt`, `ToolScrollArea`, `StreamingScrollArea`, `StreamingPreview`, `ToolOutcomeNotice`, `Diff`, `CodeRows`, `CodeText`, `CodeSections`, `JsonView`, `Markdown`, `ReferenceChip`, `ResourceSource`, `ResourceLocationActions`.
 
-## Style your own controls with workbench tokens
+## Layout and custom styling
 
-Shared controls cover the workbench-specific presentations above. For ordinary controls such as buttons, checkboxes, menus, popovers, and tooltips, compose the Radix primitives the application supplies through `radix-ui` and style them yourself; shadcn component sources are a good starting point. Declare `radix-ui` as a peer dependency. The shared instance keeps your popovers, menus, and dialogs in the application's layer stack, so outside clicks, Escape, and focus behave correctly alongside the application's own dialogs, and tooltips follow the application's delay. Other control libraries remain your choice; overlays they draw with their own layer logic do not coordinate with the application's.
+For plugin layout and custom surfaces (such as a canvas, terminal, or specialized visualization), choose either of two equally supported paths:
 
-The application defines CSS custom properties on the document root. They follow the user's accent, gray, radius, and color scheme, so styles written with them stay in place across themes:
+- **Host-aligned Tailwind utilities**: Create a stylesheet with `@import "@asterism-app/sdk/ui/theme.css";` and import it from your renderer entry. `@asterism-app/plugin-build` compiles only the `@layer utilities` classes your plugin actually references against the host's live CSS custom properties and `[data-mode=dark]` variant—without emitting Tailwind preflight or `:root` token overrides.
+- **CSS Modules or plain CSS**: Write scoped styles with the documented CSS custom properties below and host layer/type classes (`.surface`, `.surface-inset`, `.surface-group`, `.surface-tint`, `.surface-floating`, `.type-section`, `.type-body`, `.type-caption`, `.type-label`, `.type-code`), without needing Tailwind.
+
+When you need custom overlay primitives not covered by `@asterism-app/sdk/ui`, declare `radix-ui` as a peer dependency and compose the application-supplied Radix primitives so popovers, menus, and dialogs still share the host's layer stack and tooltip provider.
+
+The application defines CSS custom properties on the document root. They follow the user's accent, gray, radius, font, and color scheme settings, so styles written with them stay in place across themes:
 
 | Property | Use |
 | --- | --- |
@@ -72,6 +80,7 @@ The application defines CSS custom properties on the document root. They follow 
 | `--border`, `--input`, `--ring` | Hairlines; control edges at rest; the focus ring |
 | `--success`, `--warning`, `--destructive` | Status text and icons, each with a `-foreground` pair for solid fills; `--destructive-surface` is the light failure fill |
 | `--radius` | The corner radius of cards; derive smaller control radii from it |
+| `--font-sans`, `--font-mono` | Interface and monospace font families following appearance settings |
 | `--motion-fast`, `--ease-out` | Duration and curve for short state transitions |
 
 Text inherits the user's interface font. Type sizes are relative to the root font size, which follows the density setting, so size text in `rem` or inherit it from the host container. Resting list rows have no fill; hover and focus take `--accent`, and rows separate by spacing or hairlines. Status color pairs with an icon or label.

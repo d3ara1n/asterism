@@ -19,7 +19,9 @@
     "./package.json": "./package.json",
     "./contracts": "./src/contracts.ts",
     "./runtime": "./src/runtime.ts",
-    "./renderer": "./src/renderer.ts"
+    "./renderer": "./src/renderer.ts",
+    "./ui": "./src/ui.ts",
+    "./ui/theme.css": "./src/ui-theme.css"
   },
   "peerDependencies": {
     "zod": "^4.6.5",

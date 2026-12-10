@@ -71,15 +71,15 @@ test('nested helpers record only used realm-specific peer requests; public-only 
   const root = await fixture(t);
   await manifest(root, 'fixture.public', { public: { runtime: ['@fixture/api/runtime'], renderer: ['@fixture/api/renderer'] } }, {
     name: '@fixture/api', exports: { './runtime': './runtime.ts', './renderer': './renderer.ts' },
-    peerDependencies: { '@other/api': '*', '@unused/api': '*', zod: '*', react: '*', '@asterism-app/sdk': '*', '@asterism-app/ui': '*', 'radix-ui': '*' },
+    peerDependencies: { '@other/api': '*', '@unused/api': '*', zod: '*', react: '*', '@asterism-app/sdk': '*', 'radix-ui': '*' },
   });
   await put(root, 'runtime.ts', 'export * from "./runtime-helper.ts"; throw new Error("Never execute at build time");');
   await put(root, 'runtime-helper.ts', 'export { external } from "@other/api/contracts"; export { z } from "zod"; export { definePlugin } from "@asterism-app/sdk/runtime";');
   await put(root, 'renderer.ts', 'export * from "./renderer-helper.ts"; throw new Error("Never execute at build time");');
-  await put(root, 'renderer-helper.ts', 'export { Button } from "@asterism-app/ui/ui/button"; export { Tooltip } from "radix-ui"; export { external } from "@other/api/renderer"; export { createElement } from "react";');
+  await put(root, 'renderer-helper.ts', 'export { Button } from "@asterism-app/sdk/ui"; export { Tooltip } from "radix-ui"; export { external } from "@other/api/renderer"; export { createElement } from "react";');
   const result = await buildPlugin({ root });
   assert.deepEqual(result.artifact.imports.runtime, ['@asterism-app/sdk/runtime', '@other/api/contracts', 'zod']);
-  assert.deepEqual(result.artifact.imports.renderer, ['@asterism-app/ui/ui/button', '@other/api/renderer', 'radix-ui', 'react']);
+  assert.deepEqual(result.artifact.imports.renderer, ['@asterism-app/sdk/ui', '@other/api/renderer', 'radix-ui', 'react']);
   assert.equal(result.artifact.runtime, undefined);
   assert.equal(result.artifact.renderer, undefined);
   assert.deepEqual(Object.keys(result.artifact.public.runtime), ['@fixture/api/runtime']);
@@ -96,6 +96,9 @@ test('application-supplied modules must be peer dependencies; undeclared backend
   await manifest(root, 'fixture.boundaries', { renderer: 'entry.ts' }, { dependencies: { 'radix-ui': '*' } });
   await put(root, 'entry.ts', 'export { Tooltip } from "radix-ui";');
   await assert.rejects(buildPlugin({ root }), /radix-ui is supplied by the application; declare radix-ui in peerDependencies/u);
+  await manifest(root, 'fixture.boundaries', { renderer: 'entry.ts' }, { peerDependencies: { '@asterism-app/ui': '*' } });
+  await put(root, 'entry.ts', 'export { Button } from "@asterism-app/ui/ui/button";');
+  await assert.rejects(buildPlugin({ root }), /@asterism-app\/ui\/ui\/button is not a module the application supplies in renderer/u);
   await manifest(root, 'fixture.boundaries', { runtime: 'entry.ts' });
   await put(root, 'entry.ts', 'export { thing } from "undeclared";');
   await assert.rejects(buildPlugin({ root }), /Backend import undeclared is not declared/u);
@@ -250,4 +253,24 @@ test('both executable realms reject imported test sources before publishing an a
     await assert.rejects(buildPlugin({ root }), /Runtime entry imports a test module/);
     await assert.rejects(readFile(join(root, 'dist/artifact.json')), { code: 'ENOENT' });
   }
+});
+
+test('renderer styles importing @asterism-app/sdk/ui/theme.css emit Tailwind utilities without preflight or :root tokens', async t => {
+  const root = await fixture(t);
+  await manifest(root, 'fixture.tailwind', { renderer: 'src/entry.tsx' }, { peerDependencies: { '@asterism-app/sdk': '*', react: '*' } });
+  const sdkTheme = await readFile(new URL('../../sdk/src/ui-theme.css', import.meta.url), 'utf8');
+  await put(root, 'node_modules/@asterism-app/sdk/package.json', JSON.stringify({ name: '@asterism-app/sdk', type: 'module', exports: { './ui': './src/ui.ts', './ui/theme.css': './src/ui-theme.css' } }));
+  await put(root, 'node_modules/@asterism-app/sdk/src/ui-theme.css', sdkTheme);
+  await put(root, 'src/styles.css', '@import "@asterism-app/sdk/ui/theme.css";\n');
+  await put(root, 'src/entry.tsx', 'import "./styles.css"; export function View() { return <div className="flex flex-col gap-3 bg-card-shell text-muted-foreground dark:bg-input/30" />; }\n');
+  const result = await buildPlugin({ root });
+  assert.equal(result.artifact.stylesheets.length, 1);
+  const css = await readFile(join(result.outputDirectory, result.artifact.stylesheets[0]), 'utf8');
+  assert.match(css, /@layer utilities\b/u);
+  assert.match(css, /\.flex\b/u);
+  assert.match(css, /\.bg-card-shell\b/u);
+  assert.match(css, /var\(--card-shell\)/u);
+  assert.match(css, /\[data-mode="?dark"?\]/u);
+  assert.doesNotMatch(css, /@layer base\b/u);
+  assert.doesNotMatch(css, /:root\s*\{/u);
 });

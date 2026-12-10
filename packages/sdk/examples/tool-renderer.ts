@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { z } from "zod";
 import { defineData, type Json } from "@asterism-app/sdk/contracts";
-import { HeaderExcerpt, StreamingScrollArea, ToolHeader, ToolResourceSubject, toolRenderer, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { HeaderExcerpt, StreamingScrollArea, ToolHeader, ToolResourceSubject } from "@asterism-app/sdk/ui";
 
 const Result = defineData("example.writer/write", z.object({ written: z.number() }));
 const targetSchema = z.object({ path: z.string() });

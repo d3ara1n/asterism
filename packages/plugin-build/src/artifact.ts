@@ -38,19 +38,23 @@ export type PluginArtifact = z.infer<typeof artifactSchema>;
 /**
  * Module specifiers whose instances the application supplies to plugins, per realm. Plugins declare their packages
  * as peer dependencies; the builder rejects a private copy because it would split React context, Zod classes, Radix
- * layer stacks, or SDK registrations. Every public subpath of the shared UI package is also a renderer host module.
+ * layer stacks, or SDK registrations.
  */
 export const hostModules = {
   runtime: ["zod", "@asterism-app/sdk/contracts", "@asterism-app/sdk/runtime"],
   renderer: [
     "react", "react/jsx-runtime", "react-dom", "react-dom/client", "react-intl", "zod",
-    "@asterism-app/sdk/contracts", "@asterism-app/sdk/renderer", "sonner", "motion/react", "radix-ui",
+    "@asterism-app/sdk/contracts", "@asterism-app/sdk/renderer", "@asterism-app/sdk/ui",
+    "sonner", "motion/react", "radix-ui",
   ],
 } as const satisfies Record<"runtime" | "renderer", readonly string[]>;
-export const sharedUiPackage = "@asterism-app/ui";
+/** Compile-time stylesheet assets exported by host packages (bundled into plugin CSS, never externalized at runtime). */
+export const hostStylesheets: ReadonlySet<string> = new Set(["@asterism-app/sdk/ui/theme.css"]);
+const reservedHostPackages = ["@asterism-app/ui"] as const;
 export function isHostModule(realm: keyof typeof hostModules, specifier: string): boolean {
-  return (hostModules[realm] as readonly string[]).includes(specifier) || (realm === "renderer" && specifier.startsWith(`${sharedUiPackage}/`));
+  return (hostModules[realm] as readonly string[]).includes(specifier);
 }
 /** Package names owned by the host in any realm; their other subpaths are not supplied and plugins cannot provide them. */
-export const hostPackageNames: ReadonlySet<string> = new Set([...hostModules.runtime, ...hostModules.renderer, sharedUiPackage]
-  .map(specifier => /^(?:@[^/]+\/)?[^/]+/u.exec(specifier)![0]));
+export const hostPackageNames: ReadonlySet<string> = new Set([
+  ...hostModules.runtime, ...hostModules.renderer, ...reservedHostPackages,
+].map(specifier => /^(?:@[^/]+\/)?[^/]+/u.exec(specifier)![0]));

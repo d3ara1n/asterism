@@ -13,9 +13,11 @@ The table lists the modules the application supplies as public plugin interfaces
 | Realm | Modules |
 | --- | --- |
 | Backend | `zod`, `@asterism-app/sdk/contracts`, `@asterism-app/sdk/runtime` |
-| Renderer | `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `react-intl`, `zod`, `@asterism-app/sdk/contracts`, `@asterism-app/sdk/renderer`, `motion/react`, `sonner`, `radix-ui` |
+| Renderer | `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `react-intl`, `zod`, `@asterism-app/sdk/contracts`, `@asterism-app/sdk/renderer`, `@asterism-app/sdk/ui`, `motion/react`, `sonner`, `radix-ui` |
 
 Use the exact specifier listed for the realm; other subpaths of these packages are not supplied. The application's major version of each package is part of its plugin interface; declare a compatible peer range. A shared module that a newer application adds is available only to plugins loaded by that application, and an artifact that imports it fails to load in an older one. Artifacts built earlier keep their private copies and still load.
+
+To use Tailwind v4 layout utilities aligned with the host theme, add a stylesheet containing `@import "@asterism-app/sdk/ui/theme.css";` and import it from your renderer entry. The builder compiles only `@layer utilities` referenced by your plugin without emitting Tailwind preflight or `:root` token overrides. Plugins that prefer CSS Modules or plain CSS do not need this import.
 
 If a component library imports `radix-ui`, declare `radix-ui` as a peer of your plugin even if your own code never imports it. The builder then leaves the library's `radix-ui` import external, so its popovers use the application's layer stack and its tooltips use the application's tooltip provider. Without that peer, the builder can bundle a private Radix instance instead. The peer only matches `radix-ui`: it does not redirect imports from `@radix-ui/react-*` or replace Radix code already bundled into a library.
 

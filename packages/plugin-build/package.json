@@ -32,7 +32,9 @@
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.3.5",
     "zod": "^4.6.7"
   },
