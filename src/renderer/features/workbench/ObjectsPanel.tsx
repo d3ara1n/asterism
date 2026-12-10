@@ -1,9 +1,10 @@
 import { Panel } from "../../shared/weave/Panel";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
-import { Eye, EyeClosed, SquareArrowLeftEnter, SquareArrowRightExit, X } from "lucide-react";
+import { Eye, EyeClosed, ListTree, Search, SquareArrowLeftEnter, SquareArrowRightExit, X } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
@@ -12,7 +13,11 @@ import { useState } from "react";
 import { useWorkbench } from "./context";
 import { useModuleViews } from "../../modules/views";
 
-/** Each object appears once; rows reflect open-island state and open, focus, locate, or close its island. */
+/**
+ * Each object appears once. Selection highlights only the currently focused object island; open-island state
+ * is carried by the subtitle, leading icon tone, and trailing action. Clicking a row focuses an open island,
+ * opens it when the canvas is hidden, or locates its card on the canvas otherwise.
+ */
 export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   const i18n = useI18n();
   const { session, ready, canvas, islands, run } = useWorkbench();
@@ -31,21 +36,23 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
       <ToggleGroupItem value="hidden">{i18n.formatMessage(objectsMessages.hiddenObjects)}</ToggleGroupItem>
     </ToggleGroup>}
   </>}>
-    {objects.map(object => {
+    {objects.length > 0 ? <div className="space-y-0.5">{objects.map(object => {
       const descriptor = registry.resource(object.kind);
       const inIsland = islands.openObjects.has(object.id);
+      const focused = islands.focusedObjectId === object.id;
       const isHidden = hidden.has(object.id);
+      const openInIsland = inIsland || !islands.canvasVisible;
       const status = [
         i18n.text(descriptor.label),
         ...(inIsland ? [i18n.text(objectsMessages.inIsland)] : []),
         ...(islands.canvasVisible && isHidden ? [i18n.text(objectsMessages.cardHidden)] : []),
       ].join(" · ");
-      const openActionLabel = islands.canvasVisible
-        ? i18n.formatMessage(objectsMessages.locateObject, { title: object.title })
-        : inIsland
-          ? i18n.formatMessage(objectsMessages.focusIsland, { title: object.title })
+      const openActionLabel = inIsland
+        ? i18n.formatMessage(objectsMessages.focusIsland, { title: object.title })
+        : islands.canvasVisible
+          ? i18n.formatMessage(objectsMessages.locateObject, { title: object.title })
           : i18n.text(objectsMessages.openInIsland);
-      return <ListRow key={object.id} variant="navigation" selected={inIsland} className="h-auto [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]"
+      return <ListRow key={object.id} variant="navigation" selected={focused} className="h-auto [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]"
         title={<>
           <span className="block truncate leading-5">{object.title}</span>
           <span className="type-caption block truncate leading-4 font-normal">{status}</span>
@@ -63,8 +70,8 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
         disabled={!ready} onOpen={(_origin, event) => {
           const background = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
           if (background) islands.openObject(object.id, null, { focus: false });
-          else if (islands.canvasVisible) void canvas.locateObjects([object.id], { select: true });
-          else islands.openObject(object.id, null);
+          else if (openInIsland) islands.openObject(object.id, null);
+          else void canvas.locateObjects([object.id], { select: true });
         }}
         actions={<>
           {inIsland
@@ -93,7 +100,8 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
             {isHidden ? <EyeClosed /> : <Eye />}
           </IconButton>}
         </>} />;
-    })}
-    {!objects.length && <p className="type-caption px-2 py-6 text-center">{session.objects.length ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(objectsMessages.noObjects)}</p>}
+    })}</div> : <EmptyState icon={session.objects.length ? <Search /> : <ListTree />}
+      label={session.objects.length ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(objectsMessages.noObjects)}
+      className="py-6" />}
   </Panel>;
 }

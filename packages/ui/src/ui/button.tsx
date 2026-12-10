@@ -56,10 +56,11 @@ function Button({
   return (
     <Comp
       data-slot="button"
-      data-variant={variant}
-      data-size={resolvedSize}
       className={cn(buttonVariants({ variant, size: resolvedSize, className }))}
       {...props}
+      data-button=""
+      data-variant={variant}
+      data-size={resolvedSize}
     />
   )
 }

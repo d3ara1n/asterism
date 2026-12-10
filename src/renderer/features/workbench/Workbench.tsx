@@ -123,11 +123,17 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
     return ids.join("\0");
   }, [stripState.scope?.id, stripState.islands, session.id]);
   const openObjects = useMemo<ReadonlySet<string>>(() => new Set(openObjectIds ? openObjectIds.split("\0") : []), [openObjectIds]);
+  const focusedObjectId = useMemo<string | null>(() => {
+    if (stripState.scope?.id !== session.id || !stripState.focus) return null;
+    const focused = stripState.islands.find(item => item.id === stripState.focus);
+    return focused?.spec.restore?.kind === "object" ? focused.spec.restore.objectId : null;
+  }, [stripState.scope?.id, stripState.islands, stripState.focus, session.id]);
   const latest = useRef({ session, onHome });
   latest.current = { session, onHome };
   const islands = useMemo<WorkbenchIslands>(() => ({
     canvasVisible,
     openObjects,
+    focusedObjectId,
     openObject: (objectId, origin, options) => {
       const { session } = latest.current;
       const object = session.objects.find(item => item.id === objectId);
@@ -155,7 +161,7 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
       }
       strip.focus(island.id);
     },
-  }), [canvasVisible, openObjects, island, strip, store, registry]);
+  }), [canvasVisible, openObjects, focusedObjectId, island, strip, store, registry]);
   // Assemble the environment by field, notifying cards and islands only when fields actually change.
   const context = useMemo<WorkbenchView>(
     () => ({ controller, session, ready, run, canvas, islands }),

@@ -6,7 +6,7 @@ import { cn } from "../utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { toggleVariants } from "./toggle"
-import { useTravellingIndicator } from "../travelling-indicator"
+import { raisedIndicatorSurface, recessedTrackSurface, useTravellingIndicator } from "../travelling-indicator"
 
 // Local change: the segmented variant draws a track with one indicator that travels to the selected item.
 type ToggleGroupVariant = VariantProps<typeof toggleVariants>["variant"] | "segmented"
@@ -50,13 +50,16 @@ function ToggleGroup({
       style={{ "--gap": gap } as React.CSSProperties}
       className={cn(
         "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
-        segmented && "relative isolate bg-muted p-0.5",
+        segmented && cn("relative isolate p-0.5", recessedTrackSurface),
         className
       )}
       {...props}
     >
       {segmented && <span aria-hidden="true" data-slot="toggle-group-indicator"
-        className="pointer-events-none absolute inset-y-0.5 left-0 -z-10 rounded-sm bg-background shadow-xs group-data-[indicator-ready=true]/toggle-group:transition-[translate,width,opacity] group-data-[indicator-ready=true]/toggle-group:duration-250 group-data-[indicator-ready=true]/toggle-group:ease-(--ease-out)"
+        className={cn(
+          "pointer-events-none absolute inset-y-0.5 left-0 -z-10 rounded-sm group-data-[indicator-ready=true]/toggle-group:transition-[translate,width,opacity] group-data-[indicator-ready=true]/toggle-group:duration-250 group-data-[indicator-ready=true]/toggle-group:ease-(--ease-out)",
+          raisedIndicatorSurface,
+        )}
         style={{ translate: "var(--indicator-x, 0) 0", width: "var(--indicator-width, 0)", opacity: "var(--indicator-opacity, 0)" }} />}
       <ToggleGroupContext.Provider value={{ variant, size, spacing: gap }}>
         {children}

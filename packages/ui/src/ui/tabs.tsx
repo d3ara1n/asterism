@@ -2,7 +2,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../utils"
 import { Tabs as TabsPrimitive } from "radix-ui"
-import { useTravellingIndicator } from "../travelling-indicator"
+import { raisedIndicatorSurface, recessedTrackSurface, useTravellingIndicator } from "../travelling-indicator"
 
 function Tabs({
   className,
@@ -28,7 +28,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        default: recessedTrackSurface,
         line: "gap-1 bg-transparent",
       },
     },
@@ -66,7 +66,7 @@ function TabsList({
           "pointer-events-none absolute top-0 left-0 -z-10 opacity-[var(--indicator-opacity,0)] group-data-[indicator-ready=true]/tabs-list:transition-[translate,width,height,opacity] group-data-[indicator-ready=true]/tabs-list:duration-250 group-data-[indicator-ready=true]/tabs-list:ease-(--ease-out)",
           variant === "line"
             ? "bg-foreground group-data-[orientation=horizontal]/tabs:h-0.5 group-data-[orientation=horizontal]/tabs:w-[var(--indicator-width,0px)] group-data-[orientation=horizontal]/tabs:[translate:var(--indicator-x,0px)_calc(var(--indicator-y,0px)+var(--indicator-height,0px)+3px)] group-data-[orientation=vertical]/tabs:h-[var(--indicator-height,0px)] group-data-[orientation=vertical]/tabs:w-0.5 group-data-[orientation=vertical]/tabs:[translate:calc(var(--indicator-x,0px)+var(--indicator-width,0px)+2px)_var(--indicator-y,0px)]"
-            : "h-[var(--indicator-height,0px)] w-[var(--indicator-width,0px)] rounded-md bg-background shadow-sm [translate:var(--indicator-x,0px)_var(--indicator-y,0px)] dark:border dark:border-input dark:bg-input/30"
+            : cn("h-[var(--indicator-height,0px)] w-[var(--indicator-width,0px)] rounded-md [translate:var(--indicator-x,0px)_var(--indicator-y,0px)]", raisedIndicatorSurface)
         )}
       />
       {children}

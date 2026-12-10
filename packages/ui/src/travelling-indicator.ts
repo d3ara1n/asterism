@@ -1,5 +1,13 @@
 import { useLayoutEffect, type RefObject } from "react"
 
+/**
+ * Shared recessed track and raised travelling indicator surfaces for segmented ToggleGroup and default TabsList.
+ * In dark mode `--muted` equals `--card-shell` (groups and panel toolbars), so the track recesses to `--background`
+ * and the indicator rises to `--accent` with `--shadow-sheet` (which carries the dark scheme's faint light edge).
+ */
+export const recessedTrackSurface = "bg-muted dark:bg-background"
+export const raisedIndicatorSurface = "bg-background shadow-(--shadow-sheet) dark:bg-accent"
+
 /** Offset of an element from the padding box of a positioned ancestor, in unscaled layout pixels. */
 function offsetWithin(element: HTMLElement, root: HTMLElement) {
   let x = 0, y = 0

@@ -1,9 +1,10 @@
 import { Panel } from "../../shared/weave/Panel";
 import { Button } from "@asterism-app/ui/ui/button";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
 
-import { ChevronDown, Check, Link2 } from "lucide-react";
+import { ChevronDown, Check, Link2, Search } from "lucide-react";
 
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@asterism-app/ui/ui/command";
 
@@ -55,12 +56,15 @@ export function AccessPanel({ onClose }: { onClose: () => void }) {
     <SearchInput value={query} onChange={setQuery} label={byReceiver ? i18n.formatMessage(objectsMessages.searchResources) : i18n.formatMessage(objectsMessages.searchObjects)} />
   </>}>
     {selected && <h3 className="type-section mb-2 break-words">{byReceiver ? i18n.formatMessage(accessMessages.canAccess, { title: selected.title }) : i18n.formatMessage(accessMessages.accessibleBy, { title: selected.title })}</h3>}
-    {selected && targets.map(object => {
-      const receiver = byReceiver ? selected : object, resource = byReceiver ? object : selected;
-      return <AccessRow key={`${receiver.id}:${resource.id}`} receiver={receiver} resource={resource} object={object} />;
-    })}
-    {(!selected || !targets.length) && <p className="type-caption py-6 text-center">{query ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(accessMessages.accessEmpty)}</p>}
-    <Separator className="mt-5 mb-4" /><div className="space-y-2"><p className="type-caption">{i18n.formatMessage(accessMessages.accessRequestBoundary)}</p><p className="type-caption">{i18n.formatMessage(accessMessages.accessRules)}</p></div>
+    {selected && targets.length > 0 ? <div role="list" className="divide-y">
+      {targets.map(object => {
+        const receiver = byReceiver ? selected : object, resource = byReceiver ? object : selected;
+        return <AccessRow key={`${receiver.id}:${resource.id}`} receiver={receiver} resource={resource} object={object} />;
+      })}
+    </div> : <EmptyState icon={query ? <Search /> : <Link2 />}
+      label={query ? i18n.formatMessage(commonMessages.noMatches) : i18n.formatMessage(accessMessages.accessEmpty)}
+      className="py-6" />}
+    <Separator className="mt-2 mb-4" /><div className="space-y-2"><p className="type-caption">{i18n.formatMessage(accessMessages.accessRequestBoundary)}</p><p className="type-caption">{i18n.formatMessage(accessMessages.accessRules)}</p></div>
   </Panel>;
 }
 function ResourcePicker({ objects, selected, onSelect, label }: { objects: WorkbenchObject[]; selected?: WorkbenchObject; onSelect: (id: string) => void; label: string }) {
@@ -99,15 +103,18 @@ function AccessRow({ receiver, resource, object }: { receiver: WorkbenchObject; 
     else setError(errorDisplay(result.error));
   };
   const id = `access-${receiver.id}-${resource.id}`;
-  return <div className="flex items-start gap-3 border-b py-3 last:border-0">
-    <span className="pt-1 text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>
+  return <div role="listitem" className="flex items-start gap-3 py-3">
+    <span className="pt-0.5 text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>
     <div className="min-w-0 flex-1"><label htmlFor={id} className="type-section block cursor-pointer truncate">{object.title}</label>
-      <p className="type-caption mt-0.5">{i18n.text(descriptor.label)}</p>
-      <p className="mt-1" role={showPending || saved ? "status" : undefined}>
-        <StatusText tone={showPending ? "progress" : linked ? "success" : "neutral"} icon={showPending ? undefined : linked ? Check : Link2}>
-          {showPending ? i18n.formatMessage(commonMessages.statusBusy) : `${linked ? i18n.formatMessage(accessMessages.linked) : i18n.formatMessage(accessMessages.notLinked)}${saved ? ` · ${i18n.text(saved)}` : ""}`}
-        </StatusText>
-      </p>
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className="type-caption">{i18n.text(descriptor.label)}</span>
+        <span aria-hidden="true" className="type-caption">·</span>
+        <span role={showPending || saved ? "status" : undefined}>
+          <StatusText tone={showPending ? "progress" : linked ? "success" : "neutral"} icon={showPending ? undefined : linked ? Check : Link2}>
+            {showPending ? i18n.formatMessage(commonMessages.statusBusy) : `${linked ? i18n.formatMessage(accessMessages.linked) : i18n.formatMessage(accessMessages.notLinked)}${saved ? ` · ${i18n.text(saved)}` : ""}`}
+          </StatusText>
+        </span>
+      </div>
       {error && <p role="alert" className="mt-1"><StatusText tone="error">{i18n.text(error)}</StatusText></p>}
     </div><OptimisticSwitch id={id} checked={linked} disabled={!ready || state.status !== "ready"}
       aria-label={i18n.formatMessage(accessMessages.changeAccess, { receiver: receiver.title, resource: resource.title })} aria-busy={pending || undefined} onCommit={change} />

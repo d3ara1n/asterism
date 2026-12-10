@@ -17,6 +17,8 @@ export interface WorkbenchIslands {
   readonly canvasVisible: boolean;
   /** Object IDs currently open in object islands for this session. */
   readonly openObjects: ReadonlySet<string>;
+  /** Object ID of the currently focused object island, or null when focus is elsewhere (such as the canvas or a detail panel). */
+  readonly focusedObjectId: string | null;
   openObject(objectId: string, origin: HTMLElement | null, options?: { hideCanvas?: boolean; focus?: boolean }): void;
   closeObject(objectId: string): void;
   setCanvasVisible(visible: boolean): void;

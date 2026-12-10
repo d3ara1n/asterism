@@ -28,11 +28,13 @@ function Tooltip({
 
 function TooltipTrigger({
   onFocus,
+  asChild,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   return (
     <TooltipPrimitive.Trigger
-      data-slot="tooltip-trigger"
+      data-slot={asChild ? undefined : "tooltip-trigger"}
+      asChild={asChild}
       {...props}
       onFocus={(event) => {
         onFocus?.(event)
