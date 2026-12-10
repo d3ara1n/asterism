@@ -7,12 +7,25 @@ import { IconButton } from "../ui/icon-button";
 import { CodeText } from "../code-view";
 import { commonMessages } from "../messages/common";
 import { markdownMessages } from "../messages/markdown";
+import { isCodeBlockComplete } from "./code-complete";
 import { MermaidDiagram } from "./mermaid";
-import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownStreamingContext, type MarkdownCodeBlockRenderer } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownRawSourceContext, MarkdownStreamingContext, type MarkdownCodeBlockRenderer } from "./presentation";
+
+/**
+ * True while the message is still streaming OR Streamdown's smoothing queue is still
+ * draining a truncated prefix of this fenced code block.
+ */
+function useCodeBlockStreaming(code: string): boolean {
+  const streaming = useContext(MarkdownStreamingContext);
+  const rawSource = useContext(MarkdownRawSourceContext);
+  if (streaming) return true;
+  if (rawSource === null) return false;
+  return !isCodeBlockComplete(rawSource, code);
+}
 
 /** Subscribes to streaming state only for Mermaid blocks so regular code blocks do not rerender when generation ends. */
 function StreamingMermaidDiagram({ code, children }: { code: string; children: ReactNode }) {
-  const streaming = useContext(MarkdownStreamingContext);
+  const streaming = useCodeBlockStreaming(code);
   return <MermaidDiagram code={code} streaming={streaming}>{children}</MermaidDiagram>;
 }
 
@@ -23,7 +36,7 @@ function StreamingCustomCodeBlock({ Renderer, language, code, document }: {
   code: string;
   document: boolean;
 }) {
-  const streaming = useContext(MarkdownStreamingContext);
+  const streaming = useCodeBlockStreaming(code);
   return <Renderer language={language} code={code} streaming={streaming} document={document} />;
 }
 

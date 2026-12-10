@@ -10,7 +10,7 @@ import { MarkdownCode } from "./code";
 import { MarkdownLink } from "./link";
 import { markdownOptions } from "./options";
 import { rehypeScopedAnchors } from "./anchors";
-import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownRawSourceContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 
 export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlocks, MarkdownDocumentImages } from "./presentation";
@@ -58,12 +58,15 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const [streamed, setStreamed] = useState(streaming);
   if (streaming && !streamed) setStreamed(true);
   const reducedMotion = useReducedMotion();
+  const useStreamdown = !document && streamed && !reducedMotion;
   return <MarkdownDocumentContext value={document}><MarkdownStreamingContext value={streaming}>
-    <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
-      {!document && streamed && !reducedMotion
-        ? <Streamdown {...options} components={components} content={children} smoothing="balanced" granularity="word" remend={streamRemend} />
-        : <CachedMarkdown {...options} components={components}>{children}</CachedMarkdown>}
-    </div>
+    <MarkdownRawSourceContext value={useStreamdown ? children : null}>
+      <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
+        {useStreamdown
+          ? <Streamdown {...options} components={components} content={children} smoothing="balanced" granularity="word" remend={streamRemend} />
+          : <CachedMarkdown {...options} components={components}>{children}</CachedMarkdown>}
+      </div>
+    </MarkdownRawSourceContext>
   </MarkdownStreamingContext></MarkdownDocumentContext>;
 });
 

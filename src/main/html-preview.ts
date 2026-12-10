@@ -438,7 +438,9 @@ export function sandboxFrameHtml(): string {
       });
 
       window.addEventListener("error", event => {
-        reportError(event.error || event.message || "Runtime error.");
+        const msg = typeof event.message === "string" ? event.message : "";
+        if (msg.startsWith("ResizeObserver loop")) return;
+        reportError(event.error || msg || "Runtime error.");
       });
       window.addEventListener("unhandledrejection", event => {
         reportError(event.reason || "Unhandled promise rejection.");
