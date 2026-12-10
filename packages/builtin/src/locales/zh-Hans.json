@@ -85,7 +85,6 @@
   "conversation.input.copy": "复制文本",
   "conversation.input.copied": "已复制",
   "conversation.input.copyFailed": "无法复制输入。",
-  "conversation.jump.earlier": "引用的轮次位于更早的历史中，加载更早消息后可再次跳转。",
   "conversation.jump.compacted": "引用的轮次位于上下文压缩边界之前。",
   "conversation.jump.notFound": "未找到引用的轮次。",
   "conversation.input.moreActions": "更多操作",

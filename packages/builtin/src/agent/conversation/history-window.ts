@@ -1,7 +1,7 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, ContextSummary, executionRecordIds } from "@asterism-app/builtin-api/contracts";
 import type { StepsPrefixCache } from "../steps/projection.ts";
-import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordWindowConfig } from "../../shared/record-window.ts";
+import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordEvictOptions, type RecordWindowConfig } from "../../shared/record-window.ts";
 
 export interface HistoryBoundary { summaryId: string; keptFrom: string }
 export interface HistoryRange {
@@ -46,8 +46,12 @@ export class ConversationHistoryWindow {
     this.residency = residency;
   }
 
+  get highWatermark(): number {
+    return this.residency.highWatermark;
+  }
+
   observe(path: readonly RecordInfo[], summary: HistoryBoundary | null): HistoryRange {
-    if (!this.initialized || (this.tip !== null && !path.some(record => record.id === this.tip))) {
+    if (!this.initialized || (this.tip === null && path.length > 0) || (this.tip !== null && !path.some(record => record.id === this.tip))) {
       this.boundary = summary;
       this.residency.reset();
       this.initialized = true;
@@ -110,7 +114,7 @@ export class ConversationHistoryWindow {
 
   evict(
     path: readonly RecordInfo[],
-    options: { readonly anchorId?: string | null; readonly atBottom?: boolean } = {},
+    options: RecordEvictOptions = {},
   ): EvictionSide {
     const bound = this.lowerBound(path);
     return this.residency.evict(this.conversationRecords(path, bound), options);

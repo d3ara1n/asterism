@@ -122,7 +122,6 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   referenceSearchLimited: { id: "conversation.references.searchLimited", defaultMessage: "Refine your search" },
   referenceUnavailable: { id: "conversation.references.unavailable", defaultMessage: "References unavailable" },
   referenceMenu: { id: "conversation.references.title", defaultMessage: "References" },
-  jumpEarlier: { id: "conversation.jump.earlier", defaultMessage: "Referenced turn is in earlier history. Load earlier messages to jump to it." },
   jumpCompacted: { id: "conversation.jump.compacted", defaultMessage: "Referenced turn precedes the context compaction boundary." },
   jumpNotFound: { id: "conversation.jump.notFound", defaultMessage: "Referenced turn was not found." },
 }));

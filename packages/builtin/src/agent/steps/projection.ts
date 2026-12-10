@@ -50,6 +50,13 @@ function isPendingStepsBlock(block: AgentResponseBlock): boolean {
   return block.name === "update_steps";
 }
 
+function mergeStepsHit(newer: StepsHit | null, older: StepsHit | null): StepsHit | null {
+  if (!newer) return older;
+  if (!older) return newer;
+  if (older.responseId === newer.responseId && older.ordinal > newer.ordinal) return older;
+  return newer;
+}
+
 function scanRecords(records: readonly SessionRecord[], initial: StepsHit | null): {
   best: StepsHit | null; done: boolean; sawPending: boolean;
 } {
@@ -114,6 +121,9 @@ export function* agentStepsRead(
 
   let best: StepsHit | null = null;
   let before: string | undefined;
+  let stopAt: string | undefined;
+  let cachedHit: StepsHit | null = null;
+  let mergeCachedHit = false;
   let shouldScan = true;
   let cachingPrefix = false;
   let sawPending = false;
@@ -124,11 +134,31 @@ export function* agentStepsRead(
     const hasEarlierExecution = fromPos > 0 && index.slice(0, fromPos).some(
       record => record.source?.resource?.id === agentId && executionRecordIds.includes(record.contract.id),
     );
+    const cachedEntry = options.cache?.entry ?? null;
+    const cachedPos = cachedEntry ? index.findIndex(record => record.id === cachedEntry.before) : -1;
+
     if (windowScan.done || !hasEarlierExecution) {
       shouldScan = false;
-    } else if (!best && options.from && options.cache?.entry?.before === options.from) {
-      best = options.cache.entry.hit;
+    } else if (cachedEntry && options.from && cachedPos === fromPos) {
+      best = mergeStepsHit(best, cachedEntry.hit);
       shouldScan = false;
+    } else if (cachedEntry && options.from && cachedPos >= 0 && cachedPos < fromPos) {
+      const hasDeltaExecution = index.slice(cachedPos, fromPos).some(
+        record => record.source?.resource?.id === agentId && executionRecordIds.includes(record.contract.id),
+      );
+      cachingPrefix = !best && Boolean(options.cache);
+      if (!hasDeltaExecution) {
+        best = mergeStepsHit(best, cachedEntry.hit);
+        shouldScan = false;
+        if (cachingPrefix && options.cache) {
+          options.cache.entry = { before: options.from, hit: best };
+        }
+      } else {
+        before = options.from;
+        stopAt = cachedEntry.before;
+        cachedHit = cachedEntry.hit;
+        mergeCachedHit = true;
+      }
     } else {
       before = options.from;
       cachingPrefix = !best && Boolean(options.from && options.cache);
@@ -136,16 +166,30 @@ export function* agentStepsRead(
   }
 
   if (shouldScan) {
+    let done = false;
     for (;;) {
       const records: readonly SessionRecord[] = yield {
-        scope: "timeline", contracts: executionRecordIds, source: agentId, edge: "last", limit: pageSize, before,
+        scope: "timeline",
+        contracts: executionRecordIds,
+        source: agentId,
+        edge: "last",
+        limit: pageSize,
+        ...(stopAt ? { from: stopAt } : {}),
+        before,
       };
       if (!records.length) break;
       const batch = scanRecords(records, best);
       best = batch.best;
       if (batch.sawPending) sawPending = true;
-      if (batch.done) break;
+      if (batch.done) {
+        done = true;
+        break;
+      }
+      if (records.length < pageSize || (stopAt && records[0]!.id === stopAt)) break;
       before = records[0]!.id;
+    }
+    if (!done && mergeCachedHit) {
+      best = mergeStepsHit(best, cachedHit);
     }
     if (cachingPrefix && !sawPending && options?.from && options.cache) {
       options.cache.entry = { before: options.from, hit: best };

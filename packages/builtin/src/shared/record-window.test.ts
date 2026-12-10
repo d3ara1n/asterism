@@ -146,6 +146,54 @@ describe("RecordResidencyWindow bidirectional loading, hysteresis eviction, and 
     expect(next.later).toBe(false);
     expect(next.before).toBeUndefined();
   });
+
+  it("resets to a bounded tail window when transitioning from empty to multi-chunk records", () => {
+    const window = new RecordResidencyWindow({ chunkSize: 64, maxChunkSize: 64, initialSize: 80 });
+    expect(window.observe([])).toMatchObject({ from: undefined, before: undefined, earlier: false, later: false, residentCount: 0 });
+
+    // Chunks: [0,64), [64,128), [128,192), [192,256), [256,260).
+    // Must load only the bounded tail [128, 260) instead of all chunks [0, 260).
+    const populated = makeRecords(260);
+    expect(window.observe(populated)).toMatchObject({
+      from: "r-128",
+      before: undefined,
+      earlier: true,
+      later: false,
+      residentCount: 132,
+    });
+  });
+
+  it("protects every chunk spanning the visible viewport range and respects allowHead/allowTail guards during eviction", () => {
+    // 7 chunks of 64 records = 448 records total.
+    const records = makeRecords(448);
+    const window = new RecordResidencyWindow({
+      chunkSize: 64,
+      maxChunkSize: 64,
+      initialSize: 64,
+      highWatermark: 320,
+      lowWatermark: 192,
+      safeChunkMargin: 1,
+    });
+    window.observe(records);
+    while (window.loadEarlier(records)) { /* load all 7 chunks [0, 7) */ }
+    expect(window.observe(records)).toMatchObject({ startChunk: 0, endChunk: 7, residentCount: 448 });
+
+    // Viewport spans chunks 1..4 (r-70 at top, r-300 at bottom) -> safe range is [0, 6).
+    // Only chunk 6 (tail) is evictable; head chunk 0 is protected by safeChunkMargin.
+    expect(window.evict(records, { anchorId: "r-70", endAnchorId: "r-300", atBottom: false })).toBe("tail");
+    expect(window.observe(records)).toMatchObject({ startChunk: 0, endChunk: 6 });
+
+    // Even when pinned at bottom, a tall/folded viewport starting in chunk 2 protects chunks [1, 7).
+    window.loadLater(records);
+    expect(window.observe(records)).toMatchObject({ startChunk: 0, endChunk: 7 });
+    expect(window.evict(records, { anchorId: "r-130", endAnchorId: "r-447", atBottom: true })).toBe("head");
+    expect(window.observe(records)).toMatchObject({ startChunk: 1, endChunk: 7 });
+
+    // Disallowing head eviction prevents trimming when the top margin is still inside the prefetch band.
+    window.loadEarlier(records);
+    expect(window.evict(records, { anchorId: "r-390", endAnchorId: "r-447", atBottom: true, allowHead: false })).toBeNull();
+    expect(window.observe(records)).toMatchObject({ startChunk: 0, endChunk: 7 });
+  });
 });
 
 describe("isStartShifted detection for virtua shift prop", () => {

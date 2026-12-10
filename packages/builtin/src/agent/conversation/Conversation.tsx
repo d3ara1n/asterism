@@ -17,8 +17,9 @@ import { failureDisplay } from "@asterism-app/ui/error-display";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
 import { usePendingResourceJump } from "../../shared/resource-jump";
+import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
-import { useOutputFollow } from "./output-follow";
+import { followThreshold, useOutputFollow } from "./output-follow";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
@@ -37,9 +38,6 @@ import { useConversationProcesses } from "./use-conversation-processes";
 import { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
 import { ExecutionEdge, ExecutionStatus } from "./ExecutionStatus";
-
-/** Pixel distance from the loaded edge at which adjacent chunks load automatically. */
-const prefetchMarginPx = 600;
 
 /** Live execution status in the Agent card title bar. */
 /** Only active work is announced; an idle conversation is the ordinary state. */
@@ -66,22 +64,29 @@ function recordIdOf(item: TimelineItem): string | null {
   }
 }
 
-function nearestRecordId(items: readonly TimelineItem[], startIndex: number): string | null {
+function nearestRecordId(items: readonly TimelineItem[], startIndex: number, prefer: "backward" | "forward"): string | null {
   if (!items.length) return null;
   const clamped = Math.max(0, Math.min(items.length - 1, startIndex));
-  for (let delta = 0; delta < items.length; delta++) {
-    const forward = clamped + delta;
-    if (forward < items.length) {
-      const id = recordIdOf(items[forward]!);
+  const direct = recordIdOf(items[clamped]!);
+  if (direct) return direct;
+  if (prefer === "backward") {
+    for (let i = clamped - 1; i >= 0; i--) {
+      const id = recordIdOf(items[i]!);
       if (id) return id;
     }
-    if (delta > 0) {
-      const backward = clamped - delta;
-      if (backward >= 0) {
-        const id = recordIdOf(items[backward]!);
-        if (id) return id;
-      }
+    for (let i = clamped + 1; i < items.length; i++) {
+      const id = recordIdOf(items[i]!);
+      if (id) return id;
     }
+    return null;
+  }
+  for (let i = clamped + 1; i < items.length; i++) {
+    const id = recordIdOf(items[i]!);
+    if (id) return id;
+  }
+  for (let i = clamped - 1; i >= 0; i--) {
+    const id = recordIdOf(items[i]!);
+    if (id) return id;
   }
   return null;
 }
@@ -109,10 +114,14 @@ export function Conversation({ feedback, compressions, activity = null, executio
     snapshot, historyWindow, models.blocks, running, feedback, compressions,
   );
   const later = read.data?.later ?? false;
-  const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, running);
+  const tipRunning = running && !later;
+  const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, tipRunning);
   const reducedMotion = useReducedMotion() === true;
-  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data !== null);
+  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data !== null, read.data);
+  const { skipEntrances, suppressNext } = presence;
   const timeline = presence.items;
+  const timelineRef = useRef(timeline);
+  timelineRef.current = timeline;
   const header = useRef<HTMLDivElement>(null);
   const [startMargin, setStartMargin] = useState(0);
   const hasSnapshot = snapshot !== null;
@@ -128,37 +137,60 @@ export function Conversation({ feedback, compressions, activity = null, executio
   const {
     area, scroll, list, awayFromBottom, isFollowing, isGesturing, latest, jumpTo, prepareTeleport,
     preserveItem, onProcessMount, onScroll, onResize, onScrollEnd,
-  } = useOutputFollow(timeline, processOwners, presence.skipEntrances, startMargin, later);
+  } = useOutputFollow(timeline, processOwners, skipEntrances, startMargin, later);
   const navigation = useRef<ConversationNavigationHandle>(null);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
   const pendingLocate = useRef<{ id: string; afterData: unknown } | null>(null);
   const pendingLatest = useRef<{ afterData: unknown } | null>(null);
-  const loadingDirection = useRef<"earlier" | "later" | null>(null);
+  const [loadingDirection, setLoadingDirection] = useState<"earlier" | "later" | null>(null);
+  const activeLoadingDirection = read.status === "loading" ? loadingDirection : null;
+
+  const evictFromViewport = useCallback((atBottom: boolean) => {
+    const element = scroll.current;
+    const virtualizer = list.current;
+    if (!element || !virtualizer) return null;
+    const currentTimeline = timelineRef.current;
+    const topIndex = virtualizer.findItemIndex(element.scrollTop);
+    const bottomIndex = virtualizer.findItemIndex(element.scrollTop + element.clientHeight);
+    const anchorId = nearestRecordId(currentTimeline, topIndex, "backward");
+    const endAnchorId = nearestRecordId(currentTimeline, bottomIndex, "forward");
+    const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    return evict({
+      anchorId,
+      endAnchorId,
+      atBottom,
+      allowHead: element.scrollTop > windowEvictionMarginPx,
+      allowTail: distanceBottom > windowEvictionMarginPx,
+    });
+  }, [scroll, list, evict]);
 
   const checkEdgePrefetch = useCallback(() => {
     if (read.status !== "ready" || !read.data) return;
+    if (pendingLocate.current || pendingLatest.current) return;
     const element = scroll.current;
     if (!element) return;
-    if (read.data.earlier && element.scrollTop <= prefetchMarginPx) {
-      loadingDirection.current = "earlier";
-      presence.suppressNext();
-      if (!loadEarlier()) loadingDirection.current = null;
+    if (read.data.earlier && element.scrollTop <= windowPrefetchMarginPx) {
+      if (loadEarlier()) {
+        setLoadingDirection("earlier");
+        suppressNext(read.data);
+      }
       return;
     }
     const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (read.data.later && distanceBottom <= prefetchMarginPx) {
-      loadingDirection.current = "later";
-      presence.suppressNext();
-      if (!loadLater()) loadingDirection.current = null;
+    if (read.data.later && distanceBottom <= windowPrefetchMarginPx) {
+      if (loadLater()) {
+        setLoadingDirection("later");
+        suppressNext(read.data);
+      }
     }
-  }, [read.status, read.data, scroll, presence, loadEarlier, loadLater]);
+  }, [read.status, read.data, scroll, suppressNext, loadEarlier, loadLater]);
 
-  // Clear edge loading indicator once a read settles, and keep filling if an expanded chunk still sits inside the prefetch band.
+  // Clear edge loading indicator once a read settles, fill unscrollable folded viewports, and evict distant chunks.
   useEffect(() => {
-    if (read.status !== "ready") return;
-    loadingDirection.current = null;
-    if (pendingLatest.current && read.data !== pendingLatest.current.afterData && !read.data?.later) {
+    if (read.status !== "loading") setLoadingDirection(null);
+    if (read.status !== "ready" || !read.data) return;
+    if (pendingLatest.current && read.data !== pendingLatest.current.afterData && !read.data.later) {
       pendingLatest.current = null;
       latest();
       return;
@@ -171,23 +203,38 @@ export function Conversation({ feedback, compressions, activity = null, executio
       }
       return;
     }
+    if (pendingLatest.current || pendingLocate.current) return;
+    const element = scroll.current;
+    // When heavily folded turns leave no vertical overflow, expand earlier history up to the high watermark
+    // so the user is never locked out of earlier turns with an unscrollable viewport.
+    if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + followThreshold
+      && read.data.earlier && read.data.residentCount < historyWindow.highWatermark) {
+      if (loadEarlier()) {
+        setLoadingDirection("earlier");
+        suppressNext(read.data);
+      }
+      return;
+    }
     // When following at the tip, batch-evict distant head chunks once resident count exceeds the high watermark.
     if (isFollowing()) {
-      const evicted = evict({ atBottom: true });
+      const evicted = evictFromViewport(true);
       if (evicted) {
-        presence.suppressNext();
+        suppressNext(read.data);
         return;
       }
     }
     if (!isFollowing() && !isGesturing()) checkEdgePrefetch();
-  }, [read.status, read.data, timeline, latest, isFollowing, isGesturing, evict, presence, checkEdgePrefetch, i18n]);
+  }, [
+    read.status, read.data, historyWindow, latest, isFollowing, isGesturing,
+    loadEarlier, evictFromViewport, suppressNext, checkEdgePrefetch, scroll, i18n,
+  ]);
 
   usePendingResourceJump(object.ref, read.status === "ready" && read.data !== null, id => {
     if (navigation.current?.jumpToTurn(id)) return;
     const outcome = locate(id);
     if (outcome === "teleported") {
       prepareTeleport();
-      presence.suppressNext();
+      suppressNext(read.data);
       pendingLocate.current = { id, afterData: read.data };
     } else if (outcome === "before-boundary") {
       toast.info(i18n.text(conversationMessages.jumpCompacted));
@@ -201,27 +248,23 @@ export function Conversation({ feedback, compressions, activity = null, executio
   const handleScrollEnd = useCallback(() => {
     onScrollEnd();
     if (read.status !== "ready" || !read.data) return;
-    const element = scroll.current;
-    const virtualizer = list.current;
-    if (!element || !virtualizer) return;
-    const anchorIndex = virtualizer.findItemIndex(element.scrollTop);
-    const anchorId = nearestRecordId(timeline, anchorIndex);
-    const evicted = evict({ anchorId, atBottom: isFollowing() });
+    if (pendingLocate.current || pendingLatest.current) return;
+    const evicted = evictFromViewport(isFollowing());
     if (evicted) {
-      presence.suppressNext();
+      suppressNext(read.data);
       return;
     }
     checkEdgePrefetch();
-  }, [onScrollEnd, read.status, read.data, scroll, list, timeline, evict, isFollowing, presence, checkEdgePrefetch]);
+  }, [onScrollEnd, read.status, read.data, evictFromViewport, isFollowing, suppressNext, checkEdgePrefetch]);
 
   const returnToLatest = useCallback(() => {
-    presence.suppressNext();
     if (later && jumpToLatest()) {
+      suppressNext(read.data);
       pendingLatest.current = { afterData: read.data };
     } else {
       latest();
     }
-  }, [presence, later, jumpToLatest, latest, read.data]);
+  }, [suppressNext, later, jumpToLatest, latest, read.data]);
 
   // The share of the execution status row inside the viewport; the composer edge light takes over as it scrolls out.
   // It starts visible so a run starting at the end shows no edge light before the row is first measured.
@@ -259,9 +302,9 @@ export function Conversation({ feedback, compressions, activity = null, executio
       {/* Virtua owns anchoring. Overlay scrollbars keep width stable without a native scrollbar gutter. */}
       <ScrollArea ref={area} viewportRef={scroll} className="min-h-0 min-w-0 flex-1"
         viewportClassName="scroll-pt-4 select-text overscroll-contain [overflow-anchor:none]"
-        viewportProps={{ onScroll: event => { onScroll(event); navigation.current?.update(); checkEdgePrefetch(); } }}>
+        viewportProps={{ onScroll: event => { onScroll(event); navigation.current?.update(); if (!isFollowing() || isGesturing()) checkEdgePrefetch(); } }}>
         <div ref={header}>
-          {read.data?.earlier && read.status === "loading" && loadingDirection.current === "earlier" && (
+          {read.data?.earlier && activeLoadingDirection === "earlier" && (
             <div className="flex h-8 items-center justify-center gap-1.5 px-4 pt-2 text-xs text-muted-foreground" role="status">
               <StatusIcon tone="progress" className="size-3.5 text-current" />
               <span>{i18n.text(commonMessages.loading)}</span>
@@ -279,7 +322,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
           onResize={() => { onResize(); navigation.current?.update(); }} onScrollEnd={handleScrollEnd} onProcessMount={onProcessMount}
           onToggleProcess={id => { preserveItem(id); toggle(id); }} />
         <div className="px-4 pb-4">
-          {later && read.status === "loading" && loadingDirection.current === "later" && (
+          {later && activeLoadingDirection === "later" && (
             <div className="flex h-8 items-center justify-center gap-1.5 text-xs text-muted-foreground" role="status">
               <StatusIcon tone="progress" className="size-3.5 text-current" />
               <span>{i18n.text(commonMessages.loading)}</span>

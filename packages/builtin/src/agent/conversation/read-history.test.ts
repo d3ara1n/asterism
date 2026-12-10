@@ -107,6 +107,44 @@ describe("Conversation display reads", () => {
     expect(steps?.steps).toEqual([{ title: "Ship residency window", status: "in_progress" }]);
   });
 
+  it("advances the Steps prefix cache incrementally without rescanning early history after growing past the refresh limit", async () => {
+    const path: ReturnType<typeof node>[] = [];
+    const stepTool = call("a", "early-resp", 0, "update_steps", { outcome: null });
+    const stepOutcome: ToolOutcome = {
+      kind: "succeeded",
+      implementation: { id: UpdateStepsResult.id },
+      data: { steps: [{ title: "Keep incremental refresh", status: "in_progress" }] },
+      model: [{ kind: "text", text: "Updated" }],
+    };
+    path.push(node("m-0", null, message("a", "Start")));
+    path.push(node("early-steps", "m-0", event(ToolExecution.id, {
+      input: (stepTool.data as { block: SessionRecord["data"] }).block,
+      output: stepOutcome,
+    }, { source: agentSource("a") })));
+    for (let i = 1; i <= 120; i++) {
+      path.push(node(`c-${i}`, path.at(-1)!.id, call("a", `resp-${i}`, 0, `call-${i}`)));
+    }
+
+    const window = new ConversationHistoryWindow("a");
+    const first = await readAgentSteps(fixture(path).remote, "a", window.stepsPrefix);
+    expect(first?.steps).toEqual([{ title: "Keep incremental refresh", status: "in_progress" }]);
+    const firstCachedBefore = window.stepsPrefix.entry?.before;
+    expect(firstCachedBefore).toBeDefined();
+
+    // Grow by 80 more calls (> stepsRefreshLimit = 64) so `from` advances ahead of `firstCachedBefore`.
+    for (let i = 121; i <= 200; i++) {
+      path.push(node(`c-${i}`, path.at(-1)!.id, call("a", `resp-${i}`, 0, `call-${i}`)));
+    }
+    const { remote, reads } = fixture(path);
+    const second = await readAgentSteps(remote, "a", window.stepsPrefix);
+    expect(second?.steps).toEqual([{ title: "Keep incremental refresh", status: "in_progress" }]);
+    // Must not rescan early history (c-1..c-80 or early-steps); only the recent window + delta after firstCachedBefore.
+    expect(reads).not.toContain("early-steps");
+    expect(reads).not.toContain("c-1");
+    expect(reads).not.toContain("c-50");
+    expect(window.stepsPrefix.entry?.before).not.toBe(firstCachedBefore);
+  });
+
   // Generic operations and other Agents may carry large bodies; positional feedback still belongs after those records.
   it("reads only this Agent's conversation bodies while preserving unrelated feedback anchors and turn measurements", async () => {
     const tool = call("a", "work", 0, "c", { outcome: null });

@@ -1,5 +1,10 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 
+/** Pixel distance from the loaded edge at which adjacent chunks load automatically. */
+export const windowPrefetchMarginPx = 600;
+/** Minimum off-viewport margin required on a side before chunks on that side may be evicted. */
+export const windowEvictionMarginPx = windowPrefetchMarginPx * 2;
+
 export interface RecordWindowConfig {
   /** Target number of records per chunk before splitting at a preferred boundary. */
   readonly chunkSize?: number;
@@ -45,6 +50,19 @@ export interface RecordWindowRange {
 
 export type LocateWindowResult = "inside" | "teleported" | "missing";
 export type EvictionSide = "head" | "tail" | null;
+
+export interface RecordEvictOptions {
+  /** Record ID near the top of the visible viewport. */
+  readonly anchorId?: string | null;
+  /** Record ID near the bottom of the visible viewport; defaults to `anchorId`. */
+  readonly endAnchorId?: string | null;
+  /** True when the viewport is pinned to the live bottom edge. */
+  readonly atBottom?: boolean;
+  /** Whether head eviction is allowed (defaults to true). */
+  readonly allowHead?: boolean;
+  /** Whether tail eviction is allowed (defaults to true). */
+  readonly allowTail?: boolean;
+}
 
 /**
  * Returns true when `next` differs from `previous` solely by adding or removing items at the start.
@@ -118,7 +136,7 @@ export class RecordResidencyWindow {
   private readonly chunkSize: number;
   private readonly maxChunkSize: number;
   private readonly initialSize: number;
-  private readonly highWatermark: number;
+  readonly highWatermark: number;
   private readonly lowWatermark: number;
   private readonly safeChunkMargin: number;
   private readonly preferBoundary?: (record: RecordInfo) => boolean;
@@ -149,8 +167,9 @@ export class RecordResidencyWindow {
       (this.firstId !== null && headId !== this.firstId)
       || (this.lastTipId !== null && !records.some(record => record.id === this.lastTipId))
     );
+    const becameNonEmpty = this.firstId === null && headId !== null;
 
-    if (!this.initialized || pathChanged) {
+    if (!this.initialized || pathChanged || becameNonEmpty) {
       this.resetToTail(chunks);
       this.initialized = true;
     } else if (chunks.length === 0) {
@@ -234,12 +253,13 @@ export class RecordResidencyWindow {
 
   /**
    * Batch-evicts off-viewport chunks from at most ONE side when resident records exceed highWatermark,
-   * shrinking down to lowWatermark while always preserving [anchorChunk - margin, anchorChunk + margin].
+   * shrinking down to lowWatermark while always preserving every chunk spanning the visible viewport
+   * plus `safeChunkMargin` chunks on each side.
    * Returning a single side guarantees a pure head-trim or pure tail-trim for virtual list shift stability.
    */
   evict(
     records: readonly RecordInfo[],
-    options: { readonly anchorId?: string | null; readonly atBottom?: boolean } = {},
+    options: RecordEvictOptions = {},
   ): EvictionSide {
     if (!this.initialized) return null;
     const chunks = this.chunksOf(records);
@@ -248,11 +268,11 @@ export class RecordResidencyWindow {
     const resident = chunks[this.endChunk - 1]!.end - chunks[this.startChunk]!.start;
     if (resident <= this.highWatermark) return null;
 
-    const anchorChunk = this.resolveAnchorChunk(records, chunks, options);
-    const safeStart = Math.max(this.startChunk, anchorChunk - this.safeChunkMargin);
-    const safeEnd = Math.min(this.endChunk, anchorChunk + this.safeChunkMargin + 1);
-    const headAvail = safeStart - this.startChunk;
-    const tailAvail = this.endChunk - safeEnd;
+    const [anchorStart, anchorEnd] = this.resolveAnchorRange(records, chunks, options);
+    const safeStart = Math.max(this.startChunk, anchorStart - this.safeChunkMargin);
+    const safeEnd = Math.min(this.endChunk, anchorEnd + this.safeChunkMargin + 1);
+    const headAvail = options.allowHead === false ? 0 : safeStart - this.startChunk;
+    const tailAvail = options.allowTail === false ? 0 : this.endChunk - safeEnd;
     if (headAvail <= 0 && tailAvail <= 0) return null;
 
     if (headAvail > 0 && (options.atBottom || headAvail >= tailAvail)) {
@@ -337,20 +357,33 @@ export class RecordResidencyWindow {
     this.pinnedToTip = true;
   }
 
-  private resolveAnchorChunk(
+  private resolveRecordChunk(records: readonly RecordInfo[], chunks: readonly RecordChunk[], id: string | null | undefined): number | null {
+    if (!id) return null;
+    const idx = records.findIndex(record => record.id === id);
+    if (idx < 0) return null;
+    const chunk = findChunkIndex(chunks, idx);
+    return chunk >= this.startChunk && chunk < this.endChunk ? chunk : null;
+  }
+
+  private resolveAnchorRange(
     records: readonly RecordInfo[],
     chunks: readonly RecordChunk[],
-    options: { readonly anchorId?: string | null; readonly atBottom?: boolean },
-  ): number {
-    if (options.atBottom && this.pinnedToTip) return this.endChunk - 1;
-    if (options.anchorId) {
-      const idx = records.findIndex(record => record.id === options.anchorId);
-      if (idx >= 0) {
-        const chunk = findChunkIndex(chunks, idx);
-        if (chunk >= this.startChunk && chunk < this.endChunk) return chunk;
-      }
+    options: RecordEvictOptions,
+  ): [number, number] {
+    const startChunk = this.resolveRecordChunk(records, chunks, options.anchorId);
+    const endChunk = this.resolveRecordChunk(records, chunks, options.endAnchorId);
+    if (options.atBottom && this.pinnedToTip) {
+      const tipChunk = this.endChunk - 1;
+      const top = startChunk !== null ? Math.min(startChunk, tipChunk) : tipChunk;
+      return [top, tipChunk];
     }
-    return Math.floor((this.startChunk + this.endChunk - 1) / 2);
+    if (startChunk !== null && endChunk !== null) {
+      return startChunk <= endChunk ? [startChunk, endChunk] : [endChunk, startChunk];
+    }
+    if (startChunk !== null) return [startChunk, startChunk];
+    if (endChunk !== null) return [endChunk, endChunk];
+    const mid = Math.floor((this.startChunk + this.endChunk - 1) / 2);
+    return [mid, mid];
   }
 
   private rangeOf(records: readonly RecordInfo[], chunks: readonly RecordChunk[]): RecordWindowRange {

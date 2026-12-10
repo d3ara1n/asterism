@@ -30,7 +30,10 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { cn } from "@asterism-app/ui/utils";
 import { CreationForm } from "../shared/creation-form";
 import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
-import { RecordResidencyWindow, isStartShifted, type EvictionSide } from "../shared/record-window";
+import {
+  RecordResidencyWindow, isStartShifted, windowEvictionMarginPx, windowPrefetchMarginPx,
+  type EvictionSide, type RecordEvictOptions,
+} from "../shared/record-window";
 import { sliceSnippet } from "../shared/reference-location";
 import { roomCard as appearance } from "../shared/card-appearance";
 import { SkillReferences } from "../skills/references";
@@ -46,13 +49,17 @@ import { roomMessageText } from "./timeline";
 import { roomToolRenderers } from "./tool-views";
 
 const liveEdgeThreshold = 24;
-const prefetchMarginPx = 600;
 const roomWindowKey = "asterism.builtin/room.timeline-window";
 const entrance = { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] } as const;
+const emptyItems: readonly RoomRecordEntry[] = [];
+const noSuppress = Symbol("no-suppress");
 
-type TimelineRow =
-  | { kind: "day"; key: string; sentAt: string }
-  | { kind: "message"; key: string; entry: RoomRecordEntry; first: boolean };
+interface TimelineRow {
+  readonly key: string;
+  readonly entry: RoomRecordEntry;
+  readonly first: boolean;
+  readonly showDay: boolean;
+}
 
 function dayKey(sentAt: string): string {
   const date = new Date(sentAt);
@@ -70,13 +77,13 @@ function buildRows(items: readonly RoomRecordEntry[]): TimelineRow[] {
   let lastSender = "";
   for (const entry of items) {
     const day = dayKey(entry.sentAt);
-    if (day !== lastDay) {
-      rows.push({ kind: "day", key: `day:${day}`, sentAt: entry.sentAt });
+    const showDay = day !== lastDay;
+    if (showDay) {
       lastDay = day;
       lastSender = "";
     }
     const sender = senderKey(entry.sender);
-    rows.push({ kind: "message", key: entry.id, entry, first: sender !== lastSender });
+    rows.push({ key: entry.id, entry, first: sender !== lastSender, showDay });
     lastSender = sender;
   }
   return rows;
@@ -98,14 +105,15 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const read = useSessionRead(snapshot,
     useCallback((snap, signal) => readRoomWindow(snap, roomId, historyWindow, signal), [roomId, historyWindow]),
     { keepPrevious: true });
-  const items = read.data?.messages ?? [];
-  const earlier = read.data?.earlier ?? false;
-  const later = read.data?.later ?? false;
-  const loading = read.status === "loading" && read.data === null;
-  const fetching = read.status === "loading";
+  const { data: readData, status: readStatus, error: readError, retry: readRetry } = read;
+  const items = readData?.messages ?? emptyItems;
+  const earlier = readData?.earlier ?? false;
+  const later = readData?.later ?? false;
+  const loading = readStatus === "loading" && readData === null;
+  const fetching = readStatus === "loading";
   const [actionError, setActionError] = useState<string | null>(null);
-  const error = actionError ?? (read.status === "error"
-    ? (read.error instanceof Error ? read.error.message : i18n.text(messages.failed))
+  const error = actionError ?? (readStatus === "error"
+    ? (readError instanceof Error ? readError.message : i18n.text(messages.failed))
     : null);
   const [follow, setFollow] = useState(0);
 
@@ -117,84 +125,100 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const [sending, setSending] = useState(false);
   const [replyTo, setReplyTo] = useState<RoomRecordEntry | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
-  const [externalJump, setExternalJump] = useState<{ id: string; token: number } | null>(null);
-  const [suppressFreshToken, setSuppressFreshToken] = useState(0);
+  const [externalJump, setExternalJump] = useState<{ id: string; token: number; immediate?: boolean } | null>(null);
+  const [suppressAfter, setSuppressAfter] = useState<unknown>(noSuppress);
+  const [locating, setLocating] = useState(false);
   const pendingLocate = useRef<{ id: string; afterData: unknown } | null>(null);
   const pendingLatest = useRef<{ afterData: unknown } | null>(null);
   const jumpToken = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
 
-  const suppressFresh = useCallback(() => { setSuppressFreshToken(value => value + 1); }, []);
+  const suppressFresh = suppressAfter !== noSuppress && readData !== null && readData !== suppressAfter;
+  useLayoutEffect(() => {
+    if (suppressAfter !== noSuppress && readData !== null && readData !== suppressAfter) {
+      setSuppressAfter(noSuppress);
+    }
+  }, [suppressAfter, readData]);
 
   const loadEarlier = useCallback(() => {
-    if (!read.data?.earlier || read.status === "loading") return false;
-    if (!historyWindow.loadEarlier(read.data.index)) return false;
-    suppressFresh();
-    read.retry();
+    if (!readData?.earlier || readStatus === "loading") return false;
+    if (!historyWindow.loadEarlier(readData.index)) return false;
+    setSuppressAfter(readData);
+    readRetry();
     return true;
-  }, [read, historyWindow, suppressFresh]);
+  }, [readData, readStatus, readRetry, historyWindow]);
 
   const loadLater = useCallback(() => {
-    if (!read.data?.later || read.status === "loading") return false;
-    if (!historyWindow.loadLater(read.data.index)) return false;
-    suppressFresh();
-    read.retry();
+    if (!readData?.later || readStatus === "loading") return false;
+    if (!historyWindow.loadLater(readData.index)) return false;
+    setSuppressAfter(readData);
+    readRetry();
     return true;
-  }, [read, historyWindow, suppressFresh]);
+  }, [readData, readStatus, readRetry, historyWindow]);
 
-  const evict = useCallback((options: { readonly anchorId?: string | null; readonly atBottom?: boolean }): EvictionSide => {
-    if (!read.data || read.status === "loading") return null;
-    const side = historyWindow.evict(read.data.index, options);
+  const evict = useCallback((options: RecordEvictOptions): EvictionSide => {
+    if (!readData || readStatus === "loading") return null;
+    const side = historyWindow.evict(readData.index, options);
     if (side) {
-      suppressFresh();
-      read.retry();
+      setSuppressAfter(readData);
+      readRetry();
     }
     return side;
-  }, [read, historyWindow, suppressFresh]);
+  }, [readData, readStatus, readRetry, historyWindow]);
 
   const jumpToLatest = useCallback(() => {
-    if (!read.data) { setFollow(count => count + 1); return; }
-    if (read.data.later && historyWindow.jumpToLatest(read.data.index)) {
-      suppressFresh();
-      pendingLatest.current = { afterData: read.data };
-      read.retry();
+    pendingLocate.current = null;
+    setLocating(false);
+    if (!readData) { setFollow(count => count + 1); return; }
+    if (readData.later && historyWindow.jumpToLatest(readData.index)) {
+      setSuppressAfter(readData);
+      pendingLatest.current = { afterData: readData };
+      readRetry();
     } else {
       setFollow(count => count + 1);
     }
-  }, [read, historyWindow, suppressFresh]);
+  }, [readData, readRetry, historyWindow]);
 
   const locateMessage = useCallback((id: string) => {
-    if (!read.data) {
+    if (!readData) {
       toast.info(i18n.text(messages.jumpNotFound));
       return;
     }
-    const outcome = historyWindow.locate(read.data.index, id);
+    const outcome = historyWindow.locate(readData.index, id);
     if (outcome === "inside") {
       setExternalJump({ id, token: ++jumpToken.current });
     } else if (outcome === "teleported") {
-      suppressFresh();
-      pendingLocate.current = { id, afterData: read.data };
-      read.retry();
+      setSuppressAfter(readData);
+      setLocating(true);
+      pendingLocate.current = { id, afterData: readData };
+      readRetry();
     } else {
       toast.info(i18n.text(messages.jumpNotFound));
     }
-  }, [read, historyWindow, suppressFresh, i18n]);
+  }, [readData, readRetry, historyWindow, i18n]);
 
   useEffect(() => {
-    if (read.status !== "ready" || !read.data) return;
-    if (pendingLatest.current && read.data !== pendingLatest.current.afterData && !read.data.later) {
+    if (readStatus === "error") {
+      pendingLocate.current = null;
+      pendingLatest.current = null;
+      setLocating(false);
+      return;
+    }
+    if (readStatus !== "ready" || !readData) return;
+    if (pendingLatest.current && readData !== pendingLatest.current.afterData && !readData.later) {
       pendingLatest.current = null;
       setFollow(count => count + 1);
       return;
     }
-    if (pendingLocate.current && read.data !== pendingLocate.current.afterData) {
+    if (pendingLocate.current && readData !== pendingLocate.current.afterData) {
       const targetId = pendingLocate.current.id;
       pendingLocate.current = null;
-      setExternalJump({ id: targetId, token: ++jumpToken.current });
+      setLocating(false);
+      setExternalJump({ id: targetId, token: ++jumpToken.current, immediate: true });
     }
-  }, [read.status, read.data]);
+  }, [readStatus, readData]);
 
-  usePendingResourceJump(object.ref, read.status === "ready" && read.data !== null, locateMessage);
+  usePendingResourceJump(object.ref, readStatus === "ready" && readData !== null, locateMessage);
 
   useEffect(() => {
     if (!editingTopic) setTopicDraft(data.topic ?? "");
@@ -325,7 +349,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
         ) : (
           <MessageScrollerProvider autoScroll={!later} defaultScrollPosition="end">
             <RoomTimeline items={items} earlier={earlier} later={later} fetching={fetching}
-              suppressFreshToken={suppressFreshToken} externalJump={externalJump} follow={follow} nameOf={nameOf}
+              suppressFresh={suppressFresh} locating={locating} externalJump={externalJump} follow={follow} nameOf={nameOf}
               onLoadEarlier={loadEarlier} onLoadLater={loadLater} onEvict={evict}
               onLocate={locateMessage} onJumpToLatest={jumpToLatest}
               onReply={entry => { setReplyTo(entry); composer.current?.focus(); }} />
@@ -396,13 +420,13 @@ function RoomCard({ data }: { data: RoomCardData }) {
   </SkillReferences>;
 }
 
-function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, externalJump, follow, nameOf,
+function RoomTimeline({ items, earlier, later, fetching, suppressFresh, locating, externalJump, follow, nameOf,
   onLoadEarlier, onLoadLater, onEvict, onLocate, onJumpToLatest, onReply }: {
   items: readonly RoomRecordEntry[]; earlier: boolean; later: boolean; fetching: boolean;
-  suppressFreshToken: number; externalJump: { id: string; token: number } | null;
+  suppressFresh: boolean; locating: boolean; externalJump: { id: string; token: number; immediate?: boolean } | null;
   follow: number; nameOf(sender: RoomRecordSender): string;
   onLoadEarlier(): boolean; onLoadLater(): boolean;
-  onEvict(options: { readonly anchorId?: string | null; readonly atBottom?: boolean }): EvictionSide;
+  onEvict(options: RecordEvictOptions): EvictionSide;
   onLocate(id: string): void; onJumpToLatest(): void; onReply(entry: RoomRecordEntry): void;
 }) {
   const i18n = useI18n();
@@ -419,21 +443,25 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, ext
   }
   const byId = useMemo(() => new Map(items.map(entry => [entry.id, entry])), [items]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [requestedJump, setJumpTarget] = useState<{ id: string; follow: number } | null>(null);
+  const [requestedJump, setJumpTarget] = useState<{ id: string; follow: number; immediate?: boolean } | null>(null);
+  const [handledExternalToken, setHandledExternalToken] = useState(0);
+  const settlingLocate = locating || (externalJump !== null && externalJump.token !== handledExternalToken);
   const jumpTarget = requestedJump?.follow === follow ? requestedJump : null;
   const { end: reading } = useMessageScrollerScrollable();
   const readingAnchor = useRef<{ id: string; offset: number } | null>(null);
-  const jumpIndex = jumpTarget ? rows.findIndex(row => row.kind === "message" && row.entry.id === jumpTarget.id) : -1;
-  const focusedIndex = focusedId ? rows.findIndex(row => row.kind === "message" && row.entry.id === focusedId) : -1;
+  const jumpIndex = jumpTarget ? rows.findIndex(row => row.entry.id === jumpTarget.id) : -1;
+  const focusedIndex = focusedId ? rows.findIndex(row => row.entry.id === focusedId) : -1;
   const seen = useRef<Set<string> | null>(null);
   seen.current ??= new Set(items.map(entry => entry.id));
-  const lastSuppressToken = useRef(suppressFreshToken);
   const known = seen.current;
   // Historical chunk loads, evictions, and teleports must not replay entrance animations on existing messages.
-  if (lastSuppressToken.current !== suppressFreshToken || later) {
-    lastSuppressToken.current = suppressFreshToken;
+  if (suppressFresh || later) {
     for (const id of byId.keys()) known.add(id);
   }
+
+  useLayoutEffect(() => {
+    if (settlingLocate) readingAnchor.current = null;
+  }, [settlingLocate]);
 
   useLayoutEffect(() => {
     for (const id of known) if (!byId.has(id)) known.delete(id);
@@ -446,43 +474,58 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, ext
 
   useLayoutEffect(() => {
     const saved = readingAnchor.current;
-    if (!saved || !reading || jumpTarget || current.shift) return;
-    const index = rows.findIndex(row => row.kind === "message" && row.entry.id === saved.id);
+    if (!saved || !reading || jumpTarget || current.shift || settlingLocate) return;
+    const index = rows.findIndex(row => row.entry.id === saved.id);
     if (index >= 0) virtual.current?.scrollToIndex(index, { align: "start", offset: -saved.offset });
-  }, [rows, reading, jumpTarget, current.shift]);
+  }, [rows, reading, jumpTarget, current.shift, settlingLocate]);
+
+  const evictFromViewport = useCallback((atBottom: boolean) => {
+    const element = viewport.current, handle = virtual.current;
+    if (!element || !handle || !rows.length) return null;
+    const topIndex = Math.max(0, Math.min(rows.length - 1, handle.findItemIndex(element.scrollTop)));
+    const bottomIndex = Math.max(0, Math.min(rows.length - 1, handle.findItemIndex(element.scrollTop + element.clientHeight)));
+    const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    return onEvict({
+      anchorId: rows[topIndex]?.entry.id ?? null,
+      endAnchorId: rows[bottomIndex]?.entry.id ?? null,
+      atBottom,
+      allowHead: element.scrollTop > windowEvictionMarginPx,
+      allowTail: distanceBottom > windowEvictionMarginPx,
+    });
+  }, [rows, onEvict]);
 
   const checkEdgePrefetch = useCallback(() => {
-    if (fetching) return;
+    if (fetching || settlingLocate) return;
     const element = viewport.current;
     if (!element) return;
-    if (earlier && element.scrollTop <= prefetchMarginPx) {
+    if (earlier && element.scrollTop <= windowPrefetchMarginPx) {
       onLoadEarlier();
       return;
     }
     const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (later && distanceBottom <= prefetchMarginPx) {
+    if (later && distanceBottom <= windowPrefetchMarginPx) {
       onLoadLater();
     }
-  }, [fetching, earlier, later, onLoadEarlier, onLoadLater]);
+  }, [fetching, settlingLocate, earlier, later, onLoadEarlier, onLoadLater]);
 
   // Evict distant head chunks once resident count exceeds the high watermark while following the live tip.
   useEffect(() => {
-    if (fetching) return;
+    if (fetching || settlingLocate) return;
     if (!reading && !later) {
-      onEvict({ atBottom: true });
+      evictFromViewport(true);
     }
-  }, [items, fetching, reading, later, onEvict]);
+  }, [items, fetching, settlingLocate, reading, later, evictFromViewport]);
 
   const captureReadingPosition = () => {
+    if (settlingLocate) return;
     const element = viewport.current, handle = virtual.current;
     if (!element || !handle) return;
     if (!later && element.scrollHeight - element.scrollTop - element.clientHeight <= liveEdgeThreshold) {
       readingAnchor.current = null;
     } else {
-      let index = handle.findItemIndex(element.scrollTop);
-      while (rows[index]?.kind === "day") index++;
+      const index = handle.findItemIndex(element.scrollTop);
       const row = rows[index];
-      if (row?.kind === "message") {
+      if (row) {
         readingAnchor.current = { id: row.entry.id, offset: handle.getItemOffset(index) - element.scrollTop };
       }
     }
@@ -490,21 +533,18 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, ext
   };
 
   const handleScrollEnd = () => {
-    if (fetching) return;
+    if (fetching || settlingLocate) return;
     const element = viewport.current, handle = virtual.current;
     if (!element || !handle) return;
     const atBottom = !later && element.scrollHeight - element.scrollTop - element.clientHeight <= liveEdgeThreshold;
-    let index = handle.findItemIndex(element.scrollTop);
-    while (rows[index]?.kind === "day") index++;
-    const row = rows[index];
-    const anchorId = row?.kind === "message" ? row.entry.id : null;
-    if (!onEvict({ anchorId, atBottom })) checkEdgePrefetch();
+    if (!evictFromViewport(atBottom)) checkEdgePrefetch();
   };
 
   useLayoutEffect(() => {
     if (!jumpTarget || jumpIndex < 0) return;
-    if (scrollToMessage(jumpTarget.id, { align: "center", behavior: reducedMotion ? "auto" : "smooth" })) {
-      virtual.current?.scrollToIndex(jumpIndex, { align: "center", smooth: !reducedMotion });
+    const instant = Boolean(jumpTarget.immediate || reducedMotion);
+    if (scrollToMessage(jumpTarget.id, { align: "center", behavior: instant ? "auto" : "smooth" })) {
+      virtual.current?.scrollToIndex(jumpIndex, { align: "center", smooth: !instant });
     }
   }, [jumpTarget, jumpIndex, scrollToMessage, reducedMotion]);
 
@@ -526,17 +566,16 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, ext
     else onLocate(id);
   };
   const clearJump = () => setJumpTarget(null);
-  const handledExternal = useRef(0);
 
   useEffect(() => {
-    if (!externalJump || externalJump.token === handledExternal.current) return;
-    handledExternal.current = externalJump.token;
+    if (!externalJump || externalJump.token === handledExternalToken) return;
+    setHandledExternalToken(externalJump.token);
     if (byId.has(externalJump.id)) {
-      setJumpTarget({ id: externalJump.id, follow });
+      setJumpTarget({ id: externalJump.id, follow, immediate: externalJump.immediate });
     } else {
       toast.info(i18n.text(messages.jumpNotFound));
     }
-  }, [externalJump, byId, follow, i18n]);
+  }, [externalJump, handledExternalToken, byId, follow, i18n]);
 
   return <MessageScroller className="absolute inset-0"
     onWheelCapture={clearJump} onTouchStartCapture={clearJump} onPointerDownCapture={clearJump} onKeyDownCapture={clearJump}>
@@ -548,19 +587,22 @@ function RoomTimeline({ items, earlier, later, fetching, suppressFreshToken, ext
       empty={<MessageScrollerItem className="flex flex-1 items-center justify-center">
         <p className="type-caption text-muted-foreground">{i18n.text(messages.noMessages)}</p>
       </MessageScrollerItem>}>
-      {(row, index) => {
-        if (row.kind === "day") return <MessageScrollerItem key={row.key} className={index === 0 ? "pt-4" : "pt-3"}>
-          <Marker variant="separator" className="text-xs tabular-nums">
-            <MarkerContent>{i18n.formatDate(Date.parse(row.sentAt), { dateStyle: "medium" })}</MarkerContent>
-          </Marker>
-        </MessageScrollerItem>;
-        return <MessageScrollerItem key={row.key} messageId={row.entry.id} className={row.first ? "pt-3" : "pt-1"}
+      {(row, index) => (
+        <MessageScrollerItem key={row.key} messageId={row.entry.id}
+          className={row.showDay ? (index === 0 ? "pt-4" : "pt-3") : (row.first ? "pt-3" : "pt-1")}
           onFocusCapture={() => setFocusedId(row.entry.id)}>
+          {row.showDay && (
+            <div className="pb-3">
+              <Marker variant="separator" className="text-xs tabular-nums">
+                <MarkerContent>{i18n.formatDate(Date.parse(row.entry.sentAt), { dateStyle: "medium" })}</MarkerContent>
+              </Marker>
+            </div>
+          )}
           <RoomRow entry={row.entry} first={row.first} fresh={!known.has(row.entry.id)}
             quoted={row.entry.replyTo ? byId.get(row.entry.replyTo) : undefined}
             nameOf={nameOf} onReply={onReply} onJump={jump} />
-        </MessageScrollerItem>;
-      }}
+        </MessageScrollerItem>
+      )}
     </VirtualMessageList>
     {later
       ? <Button type="button" variant="secondary" size="icon-sm" onClick={onJumpToLatest}

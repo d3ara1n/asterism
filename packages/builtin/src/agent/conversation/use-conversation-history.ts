@@ -4,7 +4,7 @@ import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import type { CompressionActivity, InlineFeedback } from "../feedback";
 import { readAgentSteps, readConversation } from "./read-history";
 import type { ConversationHistoryWindow, ConversationLocateResult } from "./history-window";
-import type { EvictionSide } from "../../shared/record-window";
+import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
 import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from "./timeline";
 
 /** Owns the reading window, independent logical steps read, and handoff from live output to saved records. */
@@ -18,10 +18,12 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     useCallback((snapshot, signal) => readAgentSteps(snapshot, window.agentId, window.stepsPrefix, signal), [window]),
     { keepPrevious: true });
 
-  const later = read.data?.later ?? false;
-  const saved = useMemo(() => read.data ? conversationTimeline(read.data.projection, running, feedback, compressions) : null,
-    [read.data, running, feedback, compressions]);
-  const retaining = read.status === "loading" && read.data !== null && !later;
+  const { data, status, retry } = read;
+  const later = data?.later ?? false;
+  const tipRunning = running && !later;
+  const saved = useMemo(() => data ? conversationTimeline(data.projection, tipRunning, feedback, compressions) : null,
+    [data, tipRunning, feedback, compressions]);
+  const retaining = status === "loading" && data !== null && !later;
   const [observed, setObserved] = useState(() => liveTimeline(null, blocks, retaining));
   const output = liveTimeline(observed, blocks, retaining);
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
@@ -32,39 +34,39 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const steps = stepsRead.data ?? null;
 
   const loadEarlier = useCallback(() => {
-    if (!read.data?.earlier || read.status === "loading") return false;
-    if (!window.loadEarlier(read.data.index)) return false;
-    read.retry();
+    if (!data?.earlier || status === "loading") return false;
+    if (!window.loadEarlier(data.index)) return false;
+    retry();
     return true;
-  }, [read, window]);
+  }, [data, status, retry, window]);
 
   const loadLater = useCallback(() => {
-    if (!read.data?.later || read.status === "loading") return false;
-    if (!window.loadLater(read.data.index)) return false;
-    read.retry();
+    if (!data?.later || status === "loading") return false;
+    if (!window.loadLater(data.index)) return false;
+    retry();
     return true;
-  }, [read, window]);
+  }, [data, status, retry, window]);
 
   const locate = useCallback((targetId: string): ConversationLocateResult => {
-    if (!read.data) return "missing";
-    const outcome = window.locate(read.data.index, targetId);
-    if (outcome === "teleported") read.retry();
+    if (!data) return "missing";
+    const outcome = window.locate(data.index, targetId);
+    if (outcome === "teleported") retry();
     return outcome;
-  }, [read, window]);
+  }, [data, retry, window]);
 
   const jumpToLatest = useCallback(() => {
-    if (!read.data) return false;
-    if (!window.jumpToLatest(read.data.index)) return false;
-    read.retry();
+    if (!data) return false;
+    if (!window.jumpToLatest(data.index)) return false;
+    retry();
     return true;
-  }, [read, window]);
+  }, [data, retry, window]);
 
-  const evict = useCallback((options: { readonly anchorId?: string | null; readonly atBottom?: boolean }): EvictionSide => {
-    if (!read.data || read.status === "loading") return null;
-    const side = window.evict(read.data.index, options);
-    if (side) read.retry();
+  const evict = useCallback((options: RecordEvictOptions): EvictionSide => {
+    if (!data || status === "loading") return null;
+    const side = window.evict(data.index, options);
+    if (side) retry();
     return side;
-  }, [read, window]);
+  }, [data, status, retry, window]);
 
   return { read, items, steps, loadEarlier, loadLater, locate, jumpToLatest, evict };
 }

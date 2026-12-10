@@ -161,4 +161,49 @@ describe("Agent steps timeline projection", () => {
     })).toEqual({ steps: latest, fromEarlierTurn: false });
     expect(queries).toBe(0);
   });
+
+  it("Scans only the delta and merges the cached hit when from advances past cache.entry.before", () => {
+    const earlySteps: AgentStep[] = [{ title: "Ongoing task", status: "in_progress" }];
+    const oldCalls = Array.from({ length: 80 }, (_, i) => call("a", `old-${i}`, 0, `c-old-${i}`));
+    const deltaCalls = Array.from({ length: 10 }, (_, i) => call("a", `delta-${i}`, 0, `c-delta-${i}`));
+    const recentCalls = Array.from({ length: 10 }, (_, i) => call("a", `recent-${i}`, 0, `c-recent-${i}`));
+    const values = [
+      message("a", "Turn 1"),
+      stepsCall("a", "r-steps", 0, "c-steps", earlySteps),
+      ...oldCalls,
+      message("a", "Turn 2"),
+      ...deltaCalls,
+      message("a", "Turn 3"),
+      ...recentCalls,
+    ];
+    const path = values.map((value, i) => node(String(i), i ? String(i - 1) : null, value));
+    const snapshot = sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
+    const index = snapshot.records.index({ scope: "timeline" });
+
+    // Seed cache at Turn 2 start (index 82).
+    const firstFrom = String(2 + oldCalls.length);
+    const cache = { entry: null as { before: string; hit: { recordId: string; responseId: string; ordinal: number; steps: readonly AgentStep[] } | null } | null };
+    const firstLoaded = snapshot.records.all({ scope: "timeline", from: firstFrom, source: "a" });
+    expect(readRecords(agentStepsRead(index, "a", { loaded: firstLoaded, from: firstFrom, cache }), snapshot.records.all))
+      .toEqual({ steps: earlySteps, fromEarlierTurn: true });
+    expect(cache.entry?.before).toBe(firstFrom);
+
+    // Advance `from` to Turn 3 start (index 93). Only the 10 delta calls between firstFrom and nextFrom may be queried.
+    const nextFrom = String(2 + oldCalls.length + 1 + deltaCalls.length);
+    const nextLoaded = snapshot.records.all({ scope: "timeline", from: nextFrom, source: "a" });
+    const queriedIds: string[] = [];
+    const trackedAll: typeof snapshot.records.all = query => {
+      const records = snapshot.records.all(query);
+      queriedIds.push(...records.map(record => record.id));
+      return records;
+    };
+    expect(readRecords(agentStepsRead(index, "a", { loaded: nextLoaded, from: nextFrom, cache }), trackedAll))
+      .toEqual({ steps: earlySteps, fromEarlierTurn: true });
+    // Never re-reads anything before `firstFrom` (oldCalls or the original steps record at id "1").
+    expect(queriedIds.every(id => Number(id) >= Number(firstFrom) && Number(id) < Number(nextFrom))).toBe(true);
+    expect(queriedIds.length).toBe(deltaCalls.length);
+    // Cache checkpoint advances to nextFrom with the merged hit.
+    expect(cache.entry?.before).toBe(nextFrom);
+    expect(cache.entry?.hit?.steps).toEqual(earlySteps);
+  });
 });

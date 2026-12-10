@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { isModelBlock, timelineKey, type TimelineItem } from "./timeline";
 
 function isSavedAnchor(item: TimelineItem): boolean {
@@ -87,21 +87,35 @@ export function retainExitingItems(
   return [...target.flatMap(item => [...(before.get(timelineKey(item)) ?? []), item]), ...(before.get(null) ?? [])];
 }
 
+const noSuppress = Symbol("no-suppress");
+
 /** Coordinates only item presence in the virtual list; AnimatePresence handles animation timing and mid-animation reversal. */
-export function useTimelinePresence(target: readonly TimelineItem[], owners: ReadonlyMap<string, string>, reducedMotion: boolean, loaded = true) {
+export function useTimelinePresence(
+  target: readonly TimelineItem[],
+  owners: ReadonlyMap<string, string>,
+  reducedMotion: boolean,
+  loaded = true,
+  source?: unknown,
+) {
   const mounted = useRef(new Set<string>());
   const entering = useRef(new Set<string>());
-  const suppress = useRef(false);
+  const suppressAfter = useRef<unknown>(noSuppress);
   const [state, setState] = useState(() => ({ target, items: target, hydrated: loaded }));
   let items = state.items;
+  const shouldSuppress = suppressAfter.current !== noSuppress
+    && (suppressAfter.current === undefined || (source !== null && source !== undefined && source !== suppressAfter.current));
   if (state.target !== target || state.hydrated !== loaded || (reducedMotion && state.items !== target)) {
     const ready = loaded && state.hydrated;
-    const suppressed = suppress.current;
-    suppress.current = false;
-    entering.current = !ready || reducedMotion || suppressed ? new Set() : enteringTimelineKeys(state.target, target, owners, entering.current);
-    items = !ready || reducedMotion || suppressed ? target : retainExitingItems(state.items, target, mounted.current, owners);
+    entering.current = !ready || reducedMotion || shouldSuppress ? new Set() : enteringTimelineKeys(state.target, target, owners, entering.current);
+    items = !ready || reducedMotion || shouldSuppress ? target : retainExitingItems(state.items, target, mounted.current, owners);
     setState({ target, items, hydrated: loaded });
   }
+  useLayoutEffect(() => {
+    if (suppressAfter.current !== noSuppress
+      && (suppressAfter.current === undefined || (source !== null && source !== undefined && source !== suppressAfter.current))) {
+      suppressAfter.current = noSuppress;
+    }
+  }, [source, target]);
   const onMount = useCallback((key: string) => {
     mounted.current.add(key);
     entering.current.delete(key);
@@ -112,6 +126,9 @@ export function useTimelinePresence(target: readonly TimelineItem[], owners: Rea
       : { ...current, items: current.items.filter(item => timelineKey(item) !== key) });
   }, []);
   const skipEntrances = useCallback(() => { entering.current.clear(); }, []);
-  const suppressNext = useCallback(() => { suppress.current = true; entering.current.clear(); }, []);
+  const suppressNext = useCallback((afterSource?: unknown) => {
+    suppressAfter.current = afterSource;
+    entering.current.clear();
+  }, []);
   return { items, entering: entering.current, onMount, onExitComplete, skipEntrances, suppressNext };
 }

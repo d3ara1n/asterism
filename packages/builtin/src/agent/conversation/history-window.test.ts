@@ -156,6 +156,23 @@ describe("Conversation reading range after compression", () => {
     expect(ids(project(branch, window))[0]).toBe("compression-boundary:summary");
   });
 
+  it("Adopts the compression boundary and bounded tail window when transitioning from an empty path to a compressed branch", () => {
+    const window = new ConversationHistoryWindow("a");
+    expect(window.observe([], null)).toMatchObject({ boundary: null, from: undefined, earlier: false, later: false, residentCount: 0 });
+
+    const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
+    path.push(node("summary", "349", summary("100")));
+    const index = snapshot(path).records.index({ scope: "timeline" });
+    const range = window.observe(index, { summaryId: "summary", keptFrom: "100" });
+    expect(range.boundary).toEqual({ summaryId: "summary", keptFrom: "100" });
+    expect(range.earlier).toBe(true);
+    expect(range.later).toBe(false);
+    expect(range.residentCount).toBeLessThan(250);
+
+    while (window.observe(index, null).earlier) window.loadEarlier(index);
+    expect(window.observe(index, null)).toMatchObject({ from: "100", earlier: false });
+  });
+
   // Failure and cancellation have only transient state and produce no successful summary; these states appear at their original positions, and activity outside the branch cannot enter the current conversation.
   it("Only failed and cancelled activities enter history; running compression belongs to execution status", () => {
     const path = [node("u", null, message("a", "Work"))];
