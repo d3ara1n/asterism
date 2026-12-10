@@ -527,6 +527,7 @@ export interface ListRowProps {
   className?: string;
   contentClassName?: string;
   variant?: "default" | "navigation";
+  size?: "default" | "sm";
   buttonProps?: Omit<ComponentProps<"button">, "children" | "onClick" | "disabled">;
 }
 export const ListRow: UiComponent<ListRowProps> = hostUi("ListRow");

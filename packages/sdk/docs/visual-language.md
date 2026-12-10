@@ -59,10 +59,9 @@ Import shared workbench and base controls from `@asterism-app/sdk/ui`. Built-in 
 
 ## Layout and custom styling
 
-For plugin layout and custom surfaces (such as a canvas, terminal, or specialized visualization), choose either of two equally supported paths:
+For plugin layout and custom surfaces (such as a canvas, terminal, or specialized visualization), use **CSS Modules** (`*.module.css`) with the documented host CSS custom properties below and host layer/type classes (`.surface`, `.surface-inset`, `.surface-group`, `.surface-tint`, `.surface-floating`, `.surface-block`, `.type-display`, `.type-page`, `.type-section`, `.type-body`, `.type-caption`, `.type-label`, `.type-code`).
 
-- **Host-aligned Tailwind utilities**: Create a stylesheet with `@import "@asterism-app/sdk/ui/theme.css";` and import it from your renderer entry. `@asterism-app/plugin-build` compiles only the `@layer utilities` classes your plugin actually references against the host's live CSS custom properties and `[data-mode=dark]` variant—without emitting Tailwind preflight or `:root` token overrides.
-- **CSS Modules or plain CSS**: Write scoped styles with the documented CSS custom properties below and host layer/type classes (`.surface`, `.surface-inset`, `.surface-group`, `.surface-tint`, `.surface-floating`, `.type-section`, `.type-body`, `.type-caption`, `.type-label`, `.type-code`), without needing Tailwind.
+`@asterism-app/plugin-build` scopes every CSS Module class name by plugin ID and relative file path, keeping plugin styles isolated from the host and from other plugins—including inside Radix portals mounted on `document.body`. Because CSS Module rules are unlayered, passing a scoped class to an `@asterism-app/sdk/ui` control overrides its default layout utilities deterministically; prefer adjusting control appearance through component props (such as `variant` and `size`) or CSS custom properties rather than overriding control backgrounds or borders directly, and restate hover, focus, and dark-mode rules whenever an override is intentional.
 
 When you need custom overlay primitives not covered by `@asterism-app/sdk/ui`, declare `radix-ui` as a peer dependency and compose the application-supplied Radix primitives so popovers, menus, and dialogs still share the host's layer stack and tooltip provider.
 
@@ -79,9 +78,10 @@ The application defines CSS custom properties on the document root. They follow 
 | `--secondary`, `--muted` | Neutral chip fills and recessed tracks |
 | `--border`, `--input`, `--ring` | Hairlines; control edges at rest; the focus ring |
 | `--success`, `--warning`, `--destructive` | Status text and icons, each with a `-foreground` pair for solid fills; `--destructive-surface` is the light failure fill |
-| `--radius` | The corner radius of cards; derive smaller control radii from it |
+| `--radius`, `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`, `--radius-inset` | Card and derived control corner radii following the radius setting |
+| `--shadow-sheet`, `--shadow-lift` | Inset sheet and floating overlay shadows, adapting automatically to light and dark modes |
 | `--font-sans`, `--font-mono` | Interface and monospace font families following appearance settings |
-| `--motion-fast`, `--ease-out` | Duration and curve for short state transitions |
+| `--motion-fast`, `--motion-layout`, `--ease-out` | Durations and curve for state and layout transitions |
 
 Text inherits the user's interface font. Type sizes are relative to the root font size, which follows the density setting, so size text in `rem` or inherit it from the host container. Resting list rows have no fill; hover and focus take `--accent`, and rows separate by spacing or hairlines. Status color pairs with an icon or label.
 

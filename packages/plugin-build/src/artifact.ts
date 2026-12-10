@@ -48,8 +48,6 @@ export const hostModules = {
     "sonner", "motion/react", "radix-ui",
   ],
 } as const satisfies Record<"runtime" | "renderer", readonly string[]>;
-/** Compile-time stylesheet assets exported by host packages (bundled into plugin CSS, never externalized at runtime). */
-export const hostStylesheets: ReadonlySet<string> = new Set(["@asterism-app/sdk/ui/theme.css"]);
 const reservedHostPackages = ["@asterism-app/ui"] as const;
 export function isHostModule(realm: keyof typeof hostModules, specifier: string): boolean {
   return (hostModules[realm] as readonly string[]).includes(specifier);

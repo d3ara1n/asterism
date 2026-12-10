@@ -1,12 +1,11 @@
 import { realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { createRequire, isBuiltin } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
-import tailwindcss from "@tailwindcss/vite";
+import { isBuiltin } from "node:module";
+import { join, relative, resolve } from "node:path";
 import { build as esbuild } from "esbuild";
 import { build as viteBuild, esmExternalRequirePlugin, type Plugin as VitePlugin } from "vite";
-import { artifactDirectory, artifactFile, artifactSchema, hostModules, hostPackageNames, hostStylesheets, isHostModule, type PluginArtifact } from "./artifact.js";
+import { artifactDirectory, artifactFile, artifactSchema, hostModules, hostPackageNames, isHostModule, type PluginArtifact } from "./artifact.js";
 import { isBareRequest, manifestSchema, matchesPackage, packageName, type Realm } from "./config.js";
 import { rendererAssets } from "./renderer-assets.js";
 import { assertRuntimeModules } from "./inputs.js";
@@ -68,10 +67,6 @@ export async function buildPlugin({ root: requestedRoot }: BuildPluginOptions): 
     if (matchesPackage(request, ownedPackages) && !owned.has(request))
       throw new Error(`${request} belongs to a public package of this plugin; declare it in build.public.${realm}`);
     if (matchesPackage(request, hostPackageNames)) {
-      if (realm === "renderer" && hostStylesheets.has(request)) {
-        if (!matchesPackage(request, peers)) throw new Error(`${request} is supplied by the application; declare ${packageName(request)} in peerDependencies`);
-        return;
-      }
       if (!isHostModule(realm, request)) throw new Error(`${request} is not a module the application supplies in ${realm}`);
       if (!matchesPackage(request, peers)) throw new Error(`${request} is supplied by the application; declare ${packageName(request)} in peerDependencies`);
     }
@@ -161,12 +156,9 @@ export async function buildPlugin({ root: requestedRoot }: BuildPluginOptions): 
           }
         } },
       };
-      const tailwindDir = dirname(createRequire(import.meta.url).resolve("tailwindcss/package.json"));
       await viteBuild({
         root, configFile: false, envDir: false, publicDir: false, base: "./", logLevel: "warn",
-        resolve: { alias: { tailwindcss: tailwindDir } },
         plugins: [
-          tailwindcss(),
           // CommonJS dependencies bundled for the browser reach shared peers through ESM imports, not a browser require.
           esmExternalRequirePlugin({ external: peerMatchers }),
           boundaries, rendererAssets(root),

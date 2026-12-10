@@ -255,22 +255,22 @@ test('both executable realms reject imported test sources before publishing an a
   }
 });
 
-test('renderer styles importing @asterism-app/sdk/ui/theme.css emit Tailwind utilities without preflight or :root tokens', async t => {
+test('renderer CSS Modules emit plugin-scoped classes with host tokens and zero @layer utilities, while unsupported host stylesheet imports are rejected', async t => {
   const root = await fixture(t);
-  await manifest(root, 'fixture.tailwind', { renderer: 'src/entry.tsx' }, { peerDependencies: { '@asterism-app/sdk': '*', react: '*' } });
-  const sdkTheme = await readFile(new URL('../../sdk/src/ui-theme.css', import.meta.url), 'utf8');
-  await put(root, 'node_modules/@asterism-app/sdk/package.json', JSON.stringify({ name: '@asterism-app/sdk', type: 'module', exports: { './ui': './src/ui.ts', './ui/theme.css': './src/ui-theme.css' } }));
-  await put(root, 'node_modules/@asterism-app/sdk/src/ui-theme.css', sdkTheme);
-  await put(root, 'src/styles.css', '@import "@asterism-app/sdk/ui/theme.css";\n');
-  await put(root, 'src/entry.tsx', 'import "./styles.css"; export function View() { return <div className="flex flex-col gap-3 bg-card-shell text-muted-foreground dark:bg-input/30" />; }\n');
+  await manifest(root, 'fixture.styles', { renderer: 'src/entry.tsx' }, { peerDependencies: { '@asterism-app/sdk': '*', react: '*' } });
+  await put(root, 'src/panel.module.css', '.card { display: flex; gap: 0.75rem; background: var(--card-shell); color: var(--muted-foreground); border-radius: var(--radius-md); }\n');
+  await put(root, 'src/entry.tsx', 'import styles from "./panel.module.css"; export function View() { return <div className={styles.card} />; }\n');
   const result = await buildPlugin({ root });
   assert.equal(result.artifact.stylesheets.length, 1);
   const css = await readFile(join(result.outputDirectory, result.artifact.stylesheets[0]), 'utf8');
-  assert.match(css, /@layer utilities\b/u);
-  assert.match(css, /\.flex\b/u);
-  assert.match(css, /\.bg-card-shell\b/u);
+  assert.match(css, /\.asterism_[0-9a-f]{20}_card\b/u);
   assert.match(css, /var\(--card-shell\)/u);
-  assert.match(css, /\[data-mode="?dark"?\]/u);
+  assert.match(css, /var\(--radius-md\)/u);
+  assert.doesNotMatch(css, /@layer utilities\b/u);
   assert.doesNotMatch(css, /@layer base\b/u);
   assert.doesNotMatch(css, /:root\s*\{/u);
+
+  // Removed Tailwind theme stylesheet is not supplied by the host.
+  await put(root, 'src/entry.tsx', 'import "@asterism-app/sdk/ui/theme.css"; export function View() { return <div />; }\n');
+  await assert.rejects(buildPlugin({ root }), /not a module the application supplies in renderer/u);
 });
