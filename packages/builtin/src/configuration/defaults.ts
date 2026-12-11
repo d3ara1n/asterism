@@ -15,7 +15,10 @@ export const defaultAgents: AgentConfiguration[] = [
     "enabled": true,
     "availableToAgents": false,
     "description": "Default agent for conversations.",
-    "systemPrompt": "Reuse linked resources when they meet the task's needs. If a useful resource is missing, check the creation catalog and create it yourself when available.",
+    "systemPrompt": [
+      "Reuse linked resources when they meet the task's needs. If a useful resource is missing, check the creation catalog and create it yourself when available.",
+      "During multi-step work, send a brief progress update (1–2 sentences in the user's language) alongside tool calls when starting a phase, reporting a key finding, or changing direction, then continue executing. Skip updates for quick 1–2 step tasks and avoid narrating individual tool calls.",
+    ].join("\n"),
     "modelRole": "default",
     "examples": [],
     "subagent": {
