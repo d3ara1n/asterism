@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.inlineShellExpandable {
+  margin-bottom: 0.25rem;
+}
+
 .inlineFrame {
   display: block;
   width: 100%;
@@ -33,27 +37,33 @@
 }
 
 .expandAction {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 1.75rem;
   padding-top: 0.25rem;
-  opacity: 0;
-  pointer-events: none;
+  color: var(--muted-foreground);
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 
-.expandAction > * {
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--popover);
-  box-shadow: var(--shadow-sheet);
-}
+@media (hover: hover) {
+  .expandAction {
+    opacity: 0;
+  }
 
-.inlineShell:hover .expandAction,
-.inlineShell:focus-within .expandAction {
-  opacity: 1;
-  pointer-events: auto;
+  .expandAction > * {
+    pointer-events: none;
+  }
+
+  .inlineShell:hover .expandAction,
+  .inlineShell:focus-within .expandAction {
+    opacity: 1;
+  }
+
+  .inlineShell:hover .expandAction > *,
+  .inlineShell:focus-within .expandAction > * {
+    pointer-events: auto;
+  }
 }
 
 .islandViewport {

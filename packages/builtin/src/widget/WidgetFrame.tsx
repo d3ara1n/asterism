@@ -161,7 +161,7 @@ export function WidgetFrame({ code, mode, onExpand }: {
     </div>;
   }
 
-  return <div className={styles.inlineShell} data-render-pending={!settled ? "" : undefined}>
+  return <div className={cn(styles.inlineShell, onExpand && styles.inlineShellExpandable)} data-render-pending={!settled ? "" : undefined}>
     <RevealHeight height={height} animate={animateHeight}>
       {!settled && initialCached.current === null && (
         <div className={styles.loadingOverlay}>
@@ -170,11 +170,11 @@ export function WidgetFrame({ code, mode, onExpand }: {
       )}
       {iframe}
     </RevealHeight>
-    {settled && onExpand && <div className={styles.expandAction}>
-      <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
+    {onExpand && <div className={styles.expandAction}>
+      {settled && <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
         onClick={event => onExpand(event.currentTarget)}>
         <Maximize2 />
-      </IconButton>
+      </IconButton>}
     </div>}
     {errorText && <Alert variant="destructive" className={styles.errorNotice}>
       <AlertDescription>{errorText}</AlertDescription>
