@@ -11,8 +11,8 @@ import shared from "../shared/shared.module.css";
 import styles from "./subagents.module.css";
 
 /** One task: ID, optional name, role, and status. */
-function TaskLine({ task, showStatus = true, leading }: {
-  task: Pick<TaskSummary, "id" | "name" | "role" | "status">; showStatus?: boolean; leading?: ReactNode;
+function TaskLine({ task, showStatus = true, still = false, leading }: {
+  task: Pick<TaskSummary, "id" | "name" | "role" | "status">; showStatus?: boolean; still?: boolean; leading?: ReactNode;
 }) {
   return <div className={shared.row}>
     {leading}
@@ -21,7 +21,7 @@ function TaskLine({ task, showStatus = true, leading }: {
       <bdi className={shared.truncateGrow}>{task.name}</bdi>
     </TooltipHint>
     <span className={cn("type-caption", shared.truncate)}>{task.role}</span>
-    {showStatus && <TaskStatus status={task.status} />}
+    {showStatus && <TaskStatus status={task.status} still={still} />}
   </div>;
 }
 
@@ -100,7 +100,7 @@ function WaitBody({ phase, result }: WaitProps) {
   const tasks = result?.data?.tasks;
   if (!tasks?.length) return null;
   const content = <div className={styles.waitList}>{tasks.map(task => <section key={task.id} className={shared.toolStack}>
-    <TaskLine task={task} />
+    <TaskLine task={task} still={phase === "settled"} />
     {phase === "executing" && task.status.phase === "running" && <>
       <ActivityTail entries={task.activity} total={task.steps} />
       <Usage usage={task.usage} live />

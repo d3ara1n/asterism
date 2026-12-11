@@ -1,25 +1,18 @@
 import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CircleSlash } from "lucide-react";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
-import { ScrollArea, StatusLabel, TooltipHint, cn } from "@asterism-app/sdk/ui";
+import { ScrollArea, StatusIcon, StatusLabel, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { stepsMessages as messages } from "../../messages/steps";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
-import { countSteps, type AgentStep, type StepStatus } from "./contract";
+import type { AgentStep } from "./contract";
+import { summarizeStepsHud } from "./hud-state";
 import { StepStatusIcon } from "./view";
 import shared from "../../shared/shared.module.css";
 import styles from "../agent.module.css";
 
 const disclosureKey = builtin.name("agent.steps-hud");
-
-function headerStatus(steps: readonly AgentStep[]): StepStatus {
-  if (steps.some(step => step.status === "in_progress")) return "in_progress";
-  if (steps.some(step => step.status === "pending")) return "pending";
-  if (steps.every(step => step.status === "done")) return "done";
-  if (steps.some(step => step.status === "failed")) return "failed";
-  return "skipped";
-}
 
 /**
  * Independent collapsible HUD displayed above the composer tray while the Agent has active steps.
@@ -59,9 +52,10 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
   steps: readonly AgentStep[]; running: boolean; open: boolean; contentId: string; reducedMotion: boolean; onToggle(): void;
 }) {
   const i18n = useI18n();
-  const counts = countSteps(steps);
+  const state = summarizeStepsHud(steps);
+  const { counts, progress } = state;
   const inProgress = steps.filter(step => step.status === "in_progress");
-  const leadingStatus = headerStatus(steps);
+  const progressText = i18n.formatMessage(messages.endedProgress, { ended: counts.ended, total: counts.total });
 
   let summary: ReactNode;
   if (inProgress.length > 0) {
@@ -81,19 +75,44 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
   } else if (counts.done === counts.total) {
     summary = <span className={cn("type-label", styles.stepsSummaryTitle)}>{i18n.text(messages.allCompleted)}</span>;
   } else {
-    summary = <span className={cn("type-label", styles.stepsSummaryTitle)}>{i18n.text(messages.allEnded)}</span>;
+    summary = <>
+      <span className={cn("type-label", styles.stepsSummaryTitle)}>{i18n.text(messages.allEnded)}</span>
+      {counts.failed > 0 && (
+        <StatusLabel tone={state.headerTone} className={cn("type-caption", shared.shrink, shared.tabular)}>
+          {i18n.formatMessage(messages.countFailed, { count: counts.failed })}
+        </StatusLabel>
+      )}
+    </>;
   }
 
   return <div className={styles.stepsCard}>
     <button type="button" aria-expanded={open} aria-controls={open ? contentId : undefined} onClick={onToggle}
       className={styles.stepsToggle}>
-      <StepStatusIcon status={leadingStatus} still={!running} />
+      <StatusIcon
+        tone={state.headerTone}
+        icon={state.header === "skipped" ? CircleSlash : undefined}
+        still={state.header !== "in_progress" || !running}
+        className={shared.iconSm}
+      />
       <span className={styles.stepsSummary}>{summary}</span>
-      <span className={cn("type-caption", shared.shrink, shared.tabular)}>
-        {i18n.formatMessage(messages.endedProgress, { ended: counts.ended, total: counts.total })}
-      </span>
+      <span className={cn("type-caption", shared.shrink, shared.tabular)}>{progressText}</span>
       <ChevronDown aria-hidden="true" size={14} className={cn(styles.stepsChevron, !open && styles.stepsChevronClosed)} />
     </button>
+    <div
+      role="progressbar"
+      aria-label={i18n.text(messages.label)}
+      aria-valuemin={0}
+      aria-valuemax={counts.total}
+      aria-valuenow={counts.ended}
+      aria-valuetext={progressText}
+      className={styles.stepsProgressTrack}>
+      <div
+        data-tone={state.progressTone}
+        data-complete={progress >= 1 ? "true" : undefined}
+        className={styles.stepsProgressFill}
+        style={{ transform: `translateX(-${(1 - progress) * 100}%)` }}
+      />
+    </div>
     <AnimatePresence initial={false}>
       {open && <motion.div key="steps-body" id={contentId} className={styles.stepsBody}
         initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}

@@ -433,10 +433,32 @@
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .stepsChevronClosed { transform: rotate(180deg); }
+.stepsProgressTrack {
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  background-color: color-mix(in oklab, var(--border) 55%, transparent);
+}
+.stepsProgressFill {
+  height: 100%;
+  width: 100%;
+  border-radius: 0 9999px 9999px 0;
+  transition:
+    transform var(--motion-layout) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stepsProgressFill { transition: none; }
+}
+.stepsProgressFill[data-complete="true"] { border-radius: 0; }
+.stepsProgressFill[data-tone="progress"] { background-color: var(--primary); }
+.stepsProgressFill[data-tone="success"] { background-color: var(--success); }
+.stepsProgressFill[data-tone="warning"] { background-color: var(--warning); }
+.stepsProgressFill[data-tone="error"] { background-color: var(--destructive); }
+.stepsProgressFill[data-tone="neutral"] { background-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
 .stepsBody {
   min-width: 0;
   overflow: hidden;
-  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
 .stepsScroll { max-height: min(14rem, 32cqh); }
 .stepsScrollContent { padding: 0.25rem; }

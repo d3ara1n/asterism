@@ -11,9 +11,9 @@ export function stateOf(status: TaskSnapshot["status"]) { return status.phase ==
 export const stateTones: Record<ReturnType<typeof stateOf>, StatusTone> = {
   queued: "neutral", running: "progress", succeeded: "success", partial: "warning", failed: "error", cancelled: "neutral",
 };
-export function TaskStatus({ status }: { status: TaskSnapshot["status"] }) {
+export function TaskStatus({ status, still = false }: { status: TaskSnapshot["status"]; still?: boolean }) {
   const state = stateOf(status);
-  return <StatusBadge tone={stateTones[state]}>{useI18n().formatMessage(messages.state, { state })}</StatusBadge>;
+  return <StatusBadge tone={stateTones[state]} still={still}>{useI18n().formatMessage(messages.state, { state })}</StatusBadge>;
 }
 /** Static shapes for states whose tone default does not tell them apart; the remaining states use their tone's icon. */
 const stateIcons: Partial<Record<ReturnType<typeof stateOf>, LucideIcon>> = { queued: CircleDashed, running: CircleDot, cancelled: CircleSlash };
