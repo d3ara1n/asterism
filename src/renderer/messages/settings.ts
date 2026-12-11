@@ -45,6 +45,38 @@ export const settingsMessages = pluginNamespace("asterism.host").messages("en", 
     id: "settings.about.summary",
     defaultMessage: "A personal AI workbench",
   },
+  aboutStickerPeelLabel: {
+    id: "settings.about.sticker.peel",
+    defaultMessage: "Peel off the Asterism icon sticker",
+  },
+  aboutInspectionTitle: {
+    id: "settings.about.inspection.title",
+    defaultMessage: "Factory QC · Passed",
+  },
+  aboutInspectionNoGradients: {
+    id: "settings.about.inspection.noGradients",
+    defaultMessage: "Purple AI gradients",
+  },
+  aboutInspectionNoSparkles: {
+    id: "settings.about.inspection.noSparkles",
+    defaultMessage: "Gratuitous sparkle buttons",
+  },
+  aboutInspectionNoBuzzwords: {
+    id: "settings.about.inspection.noBuzzwords",
+    defaultMessage: "“Reimagine everything” copy",
+  },
+  aboutInspectionWorkbench: {
+    id: "settings.about.inspection.workbench",
+    defaultMessage: "Hand-tuned desktop workbench",
+  },
+  aboutInspectionFootnote: {
+    id: "settings.about.inspection.footnote",
+    defaultMessage: "…okay, except for this sticker and plate.",
+  },
+  aboutInspectionRestick: {
+    id: "settings.about.inspection.restick",
+    defaultMessage: "Stick back on",
+  },
   aboutIdentity: {
     id: "settings.about.identity.label",
     defaultMessage: "Application ID",

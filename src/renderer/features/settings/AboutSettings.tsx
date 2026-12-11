@@ -6,8 +6,6 @@ import { useOptimisticValue } from "@asterism-app/ui/optimistic-value";
 import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@asterism-app/ui/ui/item";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import appIcon from "../../../../assets/icon/asterism.svg";
-import darkAppIcon from "../../../../assets/icon/asterism-dark.svg";
 import type { CrashReportsChange, CrashReportsState } from "../../../shared/crash-reports";
 import { applicationDeveloper, applicationId, applicationLicense, applicationRepository } from "../../../shared/application";
 import { appMessages } from "../../messages/app";
@@ -18,18 +16,20 @@ import { toast } from "../../shared/toast";
 import { useUpdates } from "../updates/state";
 import { UpdateAction, UpdateStatus, UpdateVersions } from "../updates/controls";
 import { Row } from "@asterism-app/ui/settings-layout";
+import { AboutIconSticker, AboutInspectionTag } from "./AboutIconEasterEgg";
 import { UserFeedbackRow } from "./UserFeedbackRow";
 import { host, hostCapabilities } from "../../host";
 
 /** About page: the application identity card (icon, name, version) presents update state, with secondary information in compact rows afterward. */
 export function AboutSettings() {
   const i18n = useI18n();
+  const [peeled, setPeeled] = useState(false);
   return <div className="pb-2">
     <header className="flex flex-col items-center pt-2 pb-8 text-center">
-      <img src={appIcon} alt="" className="size-24 select-none dark:hidden" draggable={false} />
-      <img src={darkAppIcon} alt="" className="hidden size-24 select-none dark:block" draggable={false} />
+      <AboutIconSticker peeled={peeled} onPeeledChange={setPeeled} />
       <p className="type-page mt-3">{i18n.formatMessage(appMessages.appName)}</p>
       <p className="type-caption mt-1">{i18n.text(settingsMessages.aboutSummary)}</p>
+      <AboutInspectionTag open={peeled} onRestick={() => setPeeled(false)} />
     </header>
     {hostCapabilities.updates && <UpdatePanel />}
     <ItemGroup className="surface-group mt-6">
