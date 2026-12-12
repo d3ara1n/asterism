@@ -1,5 +1,5 @@
 import type { ContentReader, RetainedContentScope } from "./content-runtime.ts";
-import type { ModelRunRequest, ModelRunResult, ModelRunObserver } from "./models.ts";
+import type { ModelRunRequest, ModelRunResult, ModelRunObserver, ModelToolDeclaration } from "./models.ts";
 import type { ResourceRef } from "./workspace.ts";
 
 export interface ResourceModelRequest extends Omit<ModelRunRequest, "tools" | "sessionId"> {
@@ -30,6 +30,8 @@ export interface ExecutionServices {
     options?: { signal?: AbortSignal }): Promise<T>;
   /** Publish an open instance of an owned resource. Release the returned marker when the instance ends or is disposed. */
   openInstanceActivity(resource: ResourceRef): () => void;
+  /** Capture the declarations for this execution policy without binding an executor. Pass them to languageModels.stream for a generation-only request. */
+  toolDeclarations(request: Pick<ResourceModelRequest, "access" | "agent" | "target" | "interactive" | "tools" | "resources">): ModelToolDeclaration[];
   /** Capture the owner's environment and hold resources through one request and tool batch. Callers own any timeline busy scope. */
   run(request: ResourceModelRequest, options?: ExecutionContentOptions): Promise<ModelRunResult>;
   /** Optional workbench output sink; the caller decides which execution events to send to it. */

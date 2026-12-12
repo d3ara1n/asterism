@@ -6,7 +6,7 @@ import type { BoundTopLevelTool } from "../top-level-tools.ts";
 import type { LiveBlock } from "../../shared/session.ts";
 import { inputReferences } from "../../model/input.ts";
 import type { SdkObjects } from "./objects.ts";
-import { bindModelTools } from "../../execution/core.ts";
+import { bindModelTools, coreDeclarations } from "../../execution/core.ts";
 import type { ContentLease } from "../../runtime/content-store.ts";
 import type { PluginEventScope } from "../event-scope.ts";
 import type { ToolUsageRecord } from "../../telemetry/types.ts";
@@ -32,7 +32,31 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
     if (!source) throw new PluginApiError("unavailable", "The execution owner is not on the current session path.");
     return { ref, source };
   };
+  const captureTools = (request: Parameters<ExecutionServices["toolDeclarations"]>[0]) => {
+    const { ref, source } = bindOwner(request.access);
+    const linked = host.sessions.linked(ref.sessionId, ref.id);
+    const linkedRefs = linked.map(resource => ({ sessionId: ref.sessionId, id: resource.id, kind: resource.kind }));
+    const allowed = request.tools?.allow ? new Set(request.tools.allow) : null;
+    const excluded = new Set(request.tools?.exclude ?? []);
+    const policy = (name: string) => (allowed === null || allowed.has(name)) && !excluded.has(name);
+    const allowedResources = request.resources?.allow ? new Set(request.resources.allow) : null;
+    const excludedResources = new Set(request.resources?.exclude ?? []);
+    const resourcePolicy = (kind: string) => (allowedResources === null || allowedResources.has(kind)) && !excludedResources.has(kind);
+    const { interactive } = request;
+    const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(request.target))?.capabilities.inputModalities;
+    const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
+      modelInputModalities: Object.freeze([...(inputModalities ?? [])]) });
+    return { ref, source, linkedRefs, bind() {
+      const capabilities = host.sessions.capabilities(linked, policy, caller, interactive, resourcePolicy);
+      const boundTools = topLevelTools(caller, policy, linkedRefs, interactive, kind => capabilities.resourceToolRestriction(kind));
+      return { capabilities, boundTools };
+    } };
+  };
   const execution: ExecutionServices = {
+    toolDeclarations(request) {
+      checkAvailable();
+      return coreDeclarations(captureTools(request).bind().boundTools);
+    },
     openInstanceActivity(resource) {
       const { ref, source } = bindOwner(resource);
       return host.shared.activities.openInstance(ref, source.title);
@@ -64,27 +88,14 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
     },
     run(request, options) {
       if (runs.closed) throw new PluginApiError("unavailable", "The execution service is closing.");
-      const { ref, source } = bindOwner(request.access);
       request.signal.throwIfAborted();
+      const { ref, source, linkedRefs, bind } = captureTools(request);
       const contentAccess = { owner, sessionId: ref.sessionId, objectId: ref.id,
         recordIds: new Set(host.sessions.view(ref.sessionId).timelineIds()), check: checkAvailable };
-      const linked = host.sessions.linked(ref.sessionId, ref.id);
-      const linkedRefs = linked.map(resource => ({ sessionId: ref.sessionId, id: resource.id, kind: resource.kind }));
-      const policyConfig = structuredClone(request.tools);
-      const allowed = policyConfig?.allow ? new Set(policyConfig.allow) : null;
-      const excluded = new Set(policyConfig?.exclude ?? []);
-      const policy = (name: string) => (allowed === null || allowed.has(name)) && !excluded.has(name);
-      const allowedResources = request.resources?.allow ? new Set(request.resources.allow) : null;
-      const excludedResources = new Set(request.resources?.exclude ?? []);
-      const resourcePolicy = (kind: string) => (allowedResources === null || allowedResources.has(kind)) && !excludedResources.has(kind);
-      const interactive = request.interactive;
       const { target, messages, userAgent, conversationId, requestParentId, purpose } = structuredClone({
         target: request.target, messages: request.messages, userAgent: request.userAgent, conversationId: request.conversationId,
         requestParentId: request.requestParentId, purpose: request.purpose,
       });
-      const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(target))?.capabilities.inputModalities;
-      const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
-        modelInputModalities: Object.freeze([...(inputModalities ?? [])]) });
       const subjects = declaredSubjects(request.usage, owner);
       const system = structuredClone(request.system);
       const release = host.holds.acquire(ref, linkedRefs);
@@ -92,8 +103,7 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
         let handover: ContentLease | undefined;
         try {
           handover = host.content?.handover(ref.sessionId, ref.id);
-          const capabilities = host.sessions.capabilities(linked, policy, caller, interactive, resourcePolicy);
-          const boundTools = topLevelTools(caller, policy, linkedRefs, interactive, kind => capabilities.resourceToolRestriction(kind));
+          const { capabilities, boundTools } = bind();
           const settledTools: ToolUsageRecord[] = [];
           return await host.languageModels.run({ target, system,
             messages, userAgent, sessionId: ref.sessionId, conversationId, requestParentId,

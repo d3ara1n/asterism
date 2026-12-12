@@ -104,6 +104,7 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
   }] };
   let activities = 0;
   const execution: ExecutionServices = {
+    toolDeclarations: () => [],
     openInstanceActivity: () => () => {},
     async withActivity(_ref, work, options) {
       activities++;
