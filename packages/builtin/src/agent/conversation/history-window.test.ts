@@ -133,7 +133,7 @@ describe("Conversation reading range after compression", () => {
     project(path, window);
     path.push(node("summary", "reply", summary("reply")));
     expect(ids(project(path, window))).toEqual(["u", "reply", "summary", "turn-metrics:u"]);
-    expect(project(path, window).items.find(item => item.id === "summary")).toEqual({ kind: "compression", id: "summary", status: "completed" });
+    expect(project(path, window).items.find(item => item.id === "summary")).toMatchObject({ kind: "compression", status: "completed" });
     const reloaded = new ConversationHistoryWindow("a");
     expect(ids(project(path, reloaded))).toEqual(["compression-boundary:summary", "reply", "summary", "turn-metrics:u"]);
     path.push(node("next", "summary", message("a", "Next")));
@@ -177,10 +177,10 @@ describe("Conversation reading range after compression", () => {
   it("Only failed and cancelled activities enter history; running compression belongs to execution status", () => {
     const path = [node("u", null, message("a", "Work"))];
     const compressions: CompressionActivity[] = [
-      { id: "failed", afterNodeId: "u", status: "failed" },
-      { id: "cancelled", afterNodeId: "u", status: "cancelled" },
-      { id: "running", afterNodeId: "u", status: "running" },
-      { id: "elsewhere", afterNodeId: "other", status: "running" },
+      { id: "failed", operation: "compact", afterNodeId: "u", status: "failed" },
+      { id: "cancelled", operation: "compact", afterNodeId: "u", status: "cancelled" },
+      { id: "running", operation: "compact", afterNodeId: "u", status: "running" },
+      { id: "elsewhere", operation: "compact", afterNodeId: "other", status: "running" },
     ];
     const saved = project(path, new ConversationHistoryWindow("a"), compressions);
     expect(ids(saved)).toEqual(["u", "failed", "cancelled"]);

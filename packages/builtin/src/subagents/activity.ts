@@ -12,8 +12,8 @@ export function currentActivity(task: Pick<TaskSnapshot, "status" | "output">): 
 
 /** Steering delivered when this many finalized blocks existed; it precedes the next request's output. */
 export interface DeliveredSteer { at: number; text: string }
-/** Context compression run when this many finalized blocks existed; it precedes the next request's output. */
-export interface RecordedCompression { at: number; state: Extract<ActivityEntry, { kind: "compression" }>["state"] }
+/** Context maintenance precedes the next request's output. */
+export type RecordedMaintenance = { at: number } & Extract<ActivityEntry, { kind: "compression" | "shake" }>;
 
 const previewLength = 120;
 function oneLine(text: string): string {
@@ -43,21 +43,23 @@ export function toolCall(name: string, input: ToolCallInput | null, draft: ToolI
 }
 
 /**
- * Compact process log: thinking, text, and tool steps in response order, with delivered steering and context compressions at their actual positions.
+ * Compact process log: thinking, text, and tool steps in response order, with delivered steering and context maintenance at their actual positions.
  * Text steps carry a one-line preview. Live blocks contribute steps that have not finalized.
  */
 export function activityOf(
   blocks: readonly ProcessBlock[],
   live: readonly ModelLiveBlock[],
   steers: readonly DeliveredSteer[],
-  compressions: readonly RecordedCompression[] = [],
+  maintenance: readonly RecordedMaintenance[] = [],
 ): ActivityEntry[] {
   const entries: ActivityEntry[] = [];
-  let steer = 0, compression = 0;
+  let steer = 0, operation = 0;
   const deliver = (count: number) => {
     while (steer < steers.length && steers[steer]!.at <= count) entries.push({ kind: "steer", text: steers[steer++]!.text });
-    while (compression < compressions.length && compressions[compression]!.at <= count)
-      entries.push({ kind: "compression", state: compressions[compression++]!.state });
+    while (operation < maintenance.length && maintenance[operation]!.at <= count) {
+      const { kind, state } = maintenance[operation++]!;
+      entries.push({ kind, state });
+    }
   };
   // Blocks of one response finalize contiguously, but parallel tool calls finish out of ordinal order.
   const groups: ProcessBlock[][] = [];

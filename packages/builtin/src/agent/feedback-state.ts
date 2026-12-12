@@ -28,8 +28,8 @@ export function createAgentFeedback() {
       });
       object.invalidate();
     },
-    beginCompression(object: ObjectExecutor) {
-      const activity: CompressionActivity = { id: `compression:${++nextId}`,
+    beginCompression(object: ObjectExecutor, operation: CompressionActivity["operation"] = "compact") {
+      const activity: CompressionActivity = { id: `compression:${++nextId}`, operation,
         afterNodeId: object.session.snapshot().position.nodeId, status: "running" };
       const previous = states.get(object.ref.id) ?? empty;
       states.set(object.ref.id, { ...previous, compressions: [...previous.compressions, activity] });

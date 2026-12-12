@@ -172,7 +172,9 @@ Keep the complete body of a group’s final response visible when it completed n
 
 Manual expansion preserves the summary’s reading position. Automatic collapse respects whether the view follows output or reads earlier content. Virtualized movement and disclosure animation have separate ownership.
 
-## Compaction and diagnostics
+## Context maintenance and diagnostics
+
+A context shake appears at its recorded position with the number of tool calls removed from working context. The original tool cards continue to show what happened. A shake does not move the reading boundary. Both shake and compaction interrupt input trend comparisons and invalidate the previous window measurement until a new work request reports usage.
 
 Compaction uses the ordinary execution status and task-wide elapsed time while running. Its saved record appears as an occurrence at the actual timeline position, without acting as a content divider. On a fresh frontend load, the latest retained boundary determines the lower bound of the conversation reading window. A collapsible summary occupies the logical position immediately before the first retained record and is attached via boundary summary lookup whenever the resident window reaches that boundary; attempting to locate a turn before the compression boundary returns `before-boundary` feedback directly instead of loading replaced history. Expanding the summary shows the saved text, not the replaced original content. The occurrence and the boundary summary come from the same saved record without rewriting history. Later compaction does not discard already visible earlier material in that mounted session.
 

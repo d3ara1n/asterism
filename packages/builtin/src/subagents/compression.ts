@@ -1,24 +1,65 @@
 import type { ModelItem } from "@asterism-app/sdk/contracts";
-import { COMPRESSION_KEEP_RECENT, estimateItems } from "../agent/compression.ts";
+import type { AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { estimateItems, retentionStart } from "../agent/context-budget.ts";
+import { applyShake, reviewResult } from "../agent/context-shake.ts";
 import { summaryItem } from "../agent/context-projection.ts";
+import { responseMessages } from "../agent/response-messages.ts";
+
+interface MessageGroup {
+  items: ModelItem[];
+  /** Only completed tools have an identity in the run audit. */
+  results?: ReadonlyMap<string, string>;
+}
 
 /** In-memory conversation state for a pool-hosted subagent run. */
 export interface SubagentContextState {
   /** Atomic message groups since the latest compression: each input/context or response + tool results. */
-  groups: ModelItem[][];
+  groups: MessageGroup[];
   summary: string | null;
   /** Latest provider-reported input token count and how many groups preceded that request's response. */
   anchor: { input: number; afterGroupCount: number } | null;
 }
 
-export function activeSubagentMessages(state: Pick<SubagentContextState, "groups" | "summary">): ModelItem[] {
-  return [...(state.summary === null ? [] : [summaryItem(state.summary)]), ...state.groups.flat()];
+export function appendSubagentResponse(state: SubagentContextState, blocks: readonly AgentResponseBlock[], submitted: ReadonlySet<string>) {
+  const items = responseMessages(blocks, submitted);
+  if (!items.length) return;
+  const results = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.kind === "toolcall" && block.outcome && !block.phantom)
+      results.set(block.callId, `${block.responseId}:${block.ordinal}`);
+  }
+  state.groups.push({ items, results });
+}
+
+export function activeSubagentMessages(state: Pick<SubagentContextState, "groups" | "summary">, targets?: Set<string>): ModelItem[] {
+  const messages = state.summary === null ? [] : [summaryItem(state.summary)];
+  for (const { items, results } of state.groups) {
+    for (const item of items) {
+      const id = item.kind === "result" && results?.get(item.callId);
+      messages.push(targets && id && item.kind === "result" ? reviewResult(item, id, targets) : item);
+    }
+  }
+  return messages;
+}
+
+export function shakeSubagentContext(state: SubagentContextState, reasons: Record<string, string>) {
+  if (!Object.keys(reasons).length) return;
+  for (const group of state.groups) {
+    const { results } = group;
+    if (!results?.size) continue;
+    group.items = applyShake(group.items, callId => {
+      const id = results.get(callId);
+      return id ? reasons[id] : undefined;
+    });
+    group.results = new Map([...results].filter(([, id]) => !Object.hasOwn(reasons, id)));
+  }
+  state.anchor = null;
 }
 
 /** Reported input already includes cached tokens and system/tools; add only groups appended after that request started. */
 export function estimateSubagentContext(state: SubagentContextState, systemTokens: number): number {
   if (state.anchor !== null) {
-    return state.anchor.input + estimateItems(state.groups.slice(state.anchor.afterGroupCount).flat());
+    return state.anchor.input + estimateItems(state.groups.slice(state.anchor.afterGroupCount).flatMap(group => group.items));
   }
   return systemTokens + estimateItems(activeSubagentMessages(state));
 }
@@ -30,15 +71,11 @@ export function estimateSubagentContext(state: SubagentContextState, systemToken
  */
 export function planSubagentCompression({ groups }: Pick<SubagentContextState, "groups">): { keptFrom: number } | null {
   if (groups.length < 2) return null;
-  let tokens = 0, desired = groups.length - 1;
-  for (; desired >= 0; desired--) {
-    tokens += estimateItems(groups[desired]!);
-    if (tokens >= COMPRESSION_KEEP_RECENT) break;
-  }
+  const desired = retentionStart(groups, group => group.items);
   if (desired < 0) return null;
   const start = desired === 0 ? 1 : desired;
   for (let cut = start; cut > 0; cut--) {
-    if (!groups[cut]!.some(item => item.kind === "input" || item.kind === "output")) continue;
+    if (!groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output")) continue;
     return { keptFrom: cut };
   }
   return null;

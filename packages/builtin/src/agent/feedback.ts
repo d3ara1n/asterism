@@ -25,8 +25,9 @@ export const inlineFeedbackSchema = z.discriminatedUnion("form", [
 ]);
 export type InlineFeedback = z.infer<typeof inlineFeedbackSchema>;
 
-/** Compression activity is runtime feedback; a persistent summary record takes over on success, and a failure carries its error details. */
+/** A persistent maintenance record takes over on success. */
 export const compressionActivitySchema = z.strictObject({
+  operation: z.enum(["shake", "compact"]),
   id: z.string(), afterNodeId: z.string().nullable(),
   status: z.enum(["running", "failed", "cancelled"]),
   details: errorDetailsSchema.optional(),

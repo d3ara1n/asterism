@@ -2,7 +2,7 @@ import type { ToolOutcome } from "@asterism-app/sdk/contracts";
 import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
-import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextSummary, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextSummary, ContextShake, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import { conversationMessages } from "../messages/conversation";
 import { messageAppearance } from "./message-presentation";
 
@@ -37,6 +37,11 @@ export const agentRecordViews: RecordRenderer[] = [
     title: () => conversationMessages.recordToolCall,
     detail: (data, context) => toolCallDetail(data.input, data.output, context),
     status: data => data.output === null ? "incomplete" : undefined,
+  }),
+  recordRenderer(ContextShake, {
+    icon: <Info size={16} />,
+    title: () => conversationMessages.recordContextShake,
+    detail: data => String(Object.keys(data.reasons).length),
   }),
   recordRenderer(ContextSummary, {
     icon: <Info size={16} />,

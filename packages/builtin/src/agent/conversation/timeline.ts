@@ -1,5 +1,5 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextSummary, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
 import type { CompressionActivity, InlineFeedback } from "../feedback.ts";
 import type { HistoryBoundary } from "./history-window.ts";
@@ -16,7 +16,8 @@ export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "message"; id: string; createdAt: string; parts: readonly AgentInputPart[]; sender: AgentMessageSender; startsTurn?: boolean }
   | { kind: "summary"; id: string; text: string }
   | { kind: "compression-summary"; id: string; text: string }
-  | { kind: "compression"; id: string; status: Exclude<CompressionActivity["status"], "running"> | "completed"; details?: CompressionActivity["details"] }
+  | { kind: "compression"; id: string; operation: CompressionActivity["operation"]; removed?: number;
+      status: Exclude<CompressionActivity["status"], "running"> | "completed"; details?: CompressionActivity["details"] }
   | ({ kind: "turn-metrics"; id: string; metrics: TurnMetricsData } & Omit<TurnMeasurement, "nextInputId" | "metrics">)
   | { kind: "conversation-process"; id: string; content: readonly ("text" | "thinking")[]; tools: readonly Extract<SavedBlock | ModelLiveBlock, { kind: "toolcall" }>[]; summary: ProcessSummary; open: boolean }
   | ({ kind: "notice" } & InlineFeedback);
@@ -47,7 +48,10 @@ type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "c
 function item(record: SessionRecord, agentId: string): RecordedItem | null {
   if (record.source?.resource?.id !== agentId) return null;
   const summary = ContextSummary.decode(record);
-  if (summary?.status === "known") return { kind: "compression", id: record.id, status: "completed" };
+  if (summary?.status === "known") return { kind: "compression", operation: "compact", id: record.id, status: "completed" };
+  const shake = ContextShake.decode(record);
+  if (shake?.status === "known") return { kind: "compression", operation: "shake", id: record.id, status: "completed",
+    removed: Object.keys(shake.data.reasons).length };
   const message = AgentInputMessage.decode(record);
   if (message?.status === "known") return { kind: "message", id: record.id, createdAt: record.createdAt, parts: message.data.parts, sender: message.data.sender, startsTurn: message.data.startsTurn };
   const execution = decodeExecution(record);
@@ -144,7 +148,7 @@ export function conversationTimeline(projection: ConversationProjection, running
   for (const value of compressions) {
     if (value.status === "running") continue;
     const items = after.get(value.afterNodeId) ?? [];
-    items.push({ kind: "compression", id: value.id, status: value.status, ...(value.details ? { details: value.details } : {}) });
+    items.push({ kind: "compression", operation: value.operation, id: value.id, status: value.status, ...(value.details ? { details: value.details } : {}) });
     after.set(value.afterNodeId, items);
   }
   for (const value of feedback) {

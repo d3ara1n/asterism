@@ -1,9 +1,9 @@
 import { completionData, type ModelBlock, type ModelCompletion, type SessionRecord, type SessionView } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextSummary, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextSummary, ContextShake, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 
 export type DiagnosticScope = "timeline" | "session";
 export interface DiagnosticRequest {
-  id: string; kind: "response" | "compression"; responseId: string | null;
+  id: string; kind: "response" | "compression" | "shake"; responseId: string | null;
   model: string; modelScope: string | null; createdAt: string; sequence: number;
   requestParentId: string | null; completion: ModelCompletion | null;
   blocks: { record: SessionRecord; block: ModelBlock }[];
@@ -48,22 +48,27 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     if (record.source?.resource?.id !== agentId) { history.set(record.id, state); continue; }
     const input = AgentInputMessage.decode(record);
     const summary = ContextSummary.decode(record);
+    const shake = ContextShake.decode(record);
     const execution = decodeExecution(record);
-    if ([input, summary, execution].some(value => value?.status === "unknown")) {
+    if ([input, summary, shake, execution].some(value => value?.status === "unknown")) {
       unreadable++; state = { input: null, lastFile: null };
     }
     if (input?.status === "known") state = {
       input: { id: record.id, createdAt: record.createdAt, startsTurn: input.data.startsTurn, parts: input.data.parts, sender: input.data.sender },
       lastFile: input.data.parts.some(part => part.kind === "file") ? record.sequence : state.lastFile,
     };
-    if (summary?.status === "known") {
-      requests.set(`summary:${record.id}`, {
-        id: `summary:${record.id}`, kind: "compression", responseId: null, model: summary.data.model, modelScope: null,
-        requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion: summary.data.completion,
-        tokensBefore: summary.data.tokensBefore, sent: null,
-        blocks: [], summary: summary.data.summary, onTimeline: timelineIds.has(record.id),
-        relatedInput: state.input, inputHasFiles: false,
+    const maintenance = summary ?? shake;
+    if (maintenance?.status === "known") {
+      const id = `${summary ? "summary" : "shake"}:${record.id}`;
+      const { model, completion, tokensBefore } = maintenance.data;
+      requests.set(id, {
+        id, kind: summary ? "compression" : "shake", responseId: null, model, modelScope: null,
+        requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
+        blocks: [], summary: "summary" in maintenance.data ? maintenance.data.summary : null, onTimeline: timelineIds.has(record.id),
+        relatedInput: state.input, inputHasFiles: state.lastFile === null ? null : state.lastFile >= 0,
       });
+    }
+    if (summary?.status === "known") {
       const kept = byId.get(summary.data.keptFrom);
       if (kept && state.lastFile !== null && state.lastFile < kept.sequence) state = { ...state, lastFile: -1 };
     }

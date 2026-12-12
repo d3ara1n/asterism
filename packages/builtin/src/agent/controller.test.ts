@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks } from "@asterism-app/sdk/runtime";
-import { AgentTurnEnded, ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { AgentTurnEnded, ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../src/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
@@ -277,6 +277,31 @@ describe("Agent controller manual compaction", () => {
     await f.driver.enter();
     expect(f.path.at(-1)?.contract).toBe(ContextSummary.id);
   });
+});
+
+it.each([false, true])("reviews once before resuming or compacting under continued pressure (still due=%s)", async stillDue => {
+  const values = [message("a", "Inspect"), call("a", "r", 0, "provider-id", { requestParentId: "0",
+    outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "discard".repeat(14000) }] } }),
+    call("a", "r", 1, "retain", { requestParentId: "0" })];
+  if (stillDue) values.push(message("a", "x".repeat(80_000)));
+  const f = fixture({ window: 32_000, values });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.stream.mockImplementationOnce(async function* () {
+    yield { type: "part.start", part: { id: "s", kind: "text" } };
+    yield { type: "part.delta", partId: "s", delta: '{"1":"Wrong file"}' };
+    yield { type: "part.end", partId: "s" };
+    yield { type: "finish", reason: "stop", usage: null };
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  const review = f.stream.mock.calls[0]![0].messages;
+  expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {
+    model: [{ text: expect.stringContaining('id="1"') }, { text: expect.stringContaining("discard") }] } });
+  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextShake.id, ContextSummary.id] : [ContextShake.id]);
+  const next = stillDue ? f.stream.mock.calls[1]![0].messages : vi.mocked(f.execution.run).mock.calls[0]![0].messages;
+  expect(JSON.stringify(next)).not.toContain("discard");
+  expect(JSON.stringify(next)).toContain("Wrong file");
+  expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
 
 it("automatic compaction resumes the original conversation with the summary and retained input", async () => {

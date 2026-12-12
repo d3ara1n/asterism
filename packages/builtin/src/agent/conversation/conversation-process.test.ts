@@ -269,9 +269,9 @@ describe("Conversation process folding by input groups", () => {
       { id: "retry", afterNodeId: "tool", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
       { id: "error", afterNodeId: "reply", form: "incident", origin: "model", code: "execution_failed", message: "Could not save the summary" },
     ];
-    const grouped = project(path, false, [], feedback, [{ id: "failed", afterNodeId: "reply", status: "failed" }]);
+    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compact", afterNodeId: "reply", status: "failed" }]);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "failed", "error", "turn-metrics:u"]);
-    expect(ids(project(path, true, [], [], [{ id: "manual", afterNodeId: "reply", status: "running" }])))
+    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compact", afterNodeId: "reply", status: "running" }])))
       .toEqual(["u", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(ids(grouped, ["conversation-process:final"]))
       .toEqual(["u", "tool", "conversation-process:final", "retry", "before", "reply", "failed", "error", "turn-metrics:u"]);
@@ -300,8 +300,8 @@ describe("Conversation process folding by input groups", () => {
       { id: "occurrence", afterNodeId: "rejected", form: "occurrence", code: "omitted", message: "Left out" },
     ];
     const compressions: CompressionActivity[] = [
-      { id: "compression-failed", afterNodeId: "unknown", status: "failed" },
-      { id: "compression-cancelled", afterNodeId: "partial", status: "cancelled" },
+      { id: "compression-failed", operation: "compact", afterNodeId: "unknown", status: "failed" },
+      { id: "compression-cancelled", operation: "compact", afterNodeId: "partial", status: "cancelled" },
     ];
     expect(project(path, false, [], feedback, compressions).items.find(item => item.kind === "conversation-process"))
       .toMatchObject({ summary: { errors: 5, partial: 1, notices: 2, compressions: 1 } });

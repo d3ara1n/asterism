@@ -3,7 +3,7 @@ import { Orb, type OrbState, cn } from "@asterism-app/sdk/ui";
 import { AnimatePresence, motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { conversationMessages } from "../../messages/conversation";
-import type { AgentActivity } from "../feedback";
+import type { AgentActivity, CompressionActivity } from "../feedback";
 import { formatElapsedTime } from "./elapsed-time";
 import { executionPhase, type ExecutionPhase } from "./execution-phase";
 import { conversationTransition, immediateTransition } from "./motion";
@@ -20,8 +20,8 @@ const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working"
  * time. `visible` receives the share of the row inside the scroll viewport. The composer edge light reads it, so the row
  * folds into the composer edge as it scrolls out under the tray and unfolds again on the way back.
  */
-export function ExecutionStatus({ activity, compressing, startedAt, viewport, visible }: {
-  activity: AgentActivity | null; compressing: boolean; startedAt: number | null;
+export function ExecutionStatus({ activity, maintenance, startedAt, viewport, visible }: {
+  activity: AgentActivity | null; maintenance: CompressionActivity["operation"] | undefined; startedAt: number | null;
   viewport: RefObject<HTMLElement | null>; visible: MotionValue<number>;
 }) {
   const i18n = useI18n();
@@ -41,9 +41,9 @@ export function ExecutionStatus({ activity, compressing, startedAt, viewport, vi
     const timer = setInterval(() => setNow(Date.now()), resumeAt === null ? 1000 : 250);
     return () => clearInterval(timer);
   }, [resumeAt, startedAt]);
-  const phase = executionPhase(activity, compressing, now);
+  const phase = executionPhase(activity, !!maintenance, now);
   const duration = formatElapsedTime(startedAt, now);
-  const label = phase.kind === "compressing" ? i18n.text(conversationMessages.compressing)
+  const label = phase.kind === "compressing" ? i18n.text(maintenance === "shake" ? conversationMessages.shaking : conversationMessages.compressing)
     : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });

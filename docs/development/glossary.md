@@ -52,6 +52,7 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Model projection | Request-specific representation of historical facts |
 | Request environment | Configuration, credentials, context, and access captured for one request |
 | Compaction | Summary substitution in model input while retaining original history |
+| Context shake | Model-selected removal of redundant tool exchanges from working context, leaving retrospective reasons in place |
 | Resource busy | Active work that depends on the current timeline |
 | Settled | Relevant work has actually finished, including required cleanup |
 | Last write wins | Later backend-processed writes replace earlier current values |

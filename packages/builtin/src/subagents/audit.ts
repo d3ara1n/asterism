@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { contentRefSchema, type ContentRef, type ErrorDetails, type ModelItem, type ModelRunEvent, type LanguageModelTarget, type SystemPrompt } from "@asterism-app/sdk/contracts";
 import type { ContentReader } from "@asterism-app/sdk/runtime";
-import type { ContextSummaryCompletion } from "../agent/compression.ts";
+import type { MaintenanceCompletion } from "../agent/maintenance-generation.ts";
 import type { DelegationInput, TaskCompletion } from "./contract.ts";
 
 export type AuditEntry =
@@ -12,8 +12,9 @@ export type AuditEntry =
   | { type: "input"; messages: ModelItem[] }
   | { type: "steering-queued"; message: string }
   | { type: "steering-delivered"; messages: string[] }
-  | { type: "compression"; status: "completed"; tokensBefore: number; model: string; summary: string; completion: ContextSummaryCompletion }
-  | { type: "compression"; status: "failed"; tokensBefore: number; model: string; error: ErrorDetails }
+  | { type: "compression"; status: "completed"; tokensBefore: number; model: string; summary: string; completion: MaintenanceCompletion }
+  | { type: "shake"; status: "completed"; tokensBefore: number; model: string; reasons: Record<string, string>; completion: MaintenanceCompletion }
+  | { type: "compression" | "shake"; status: "failed"; tokensBefore: number; model: string; error: ErrorDetails }
   | { type: "request"; index: number; target: LanguageModelTarget; system: SystemPrompt }
   | { type: "execution"; event: ModelRunEvent }
   | { type: "finished"; completion: TaskCompletion };

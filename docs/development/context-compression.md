@@ -1,12 +1,12 @@
-# Context compaction
+# Context maintenance
 
-Compaction is built-in Agent policy. It generates a checkpoint from the full active conversation and replaces only an older prefix in subsequent model requests. Recent original material remains available and recorded history stays unchanged.
+The built-in Agent relieves context pressure in two stages. A context shake removes redundant tool exchanges from model input. Compaction generates a checkpoint from the full active conversation and replaces an older prefix in subsequent requests. Both leave recorded history unchanged.
 
 ## Budget and boundaries
 
-The Agent checks its context budget between work requests and after a final response. Automatic triggering reserves 15% of the model window, rounded up, with a minimum of 16,384 tokens. This leaves room for the handoff instruction and generation, but a large addition between checks can still exceed the window. Manual compaction bypasses the threshold, including when the window is unknown. The trigger and diagnostic displays share the reserve calculation. Both paths use the same retention policy and summary operation. Compaction does not consume a work-request count.
+Workbench Agents and pool-hosted subagents check their context budget before each work request. A continuing workbench Agent also checks after a final response. Automatic triggering reserves 15% of the model window, rounded up, with a minimum of 16,384 tokens. This leaves room for the temporary instruction and generation, but a large addition between checks can still exceed the window. The trigger and diagnostic displays share the reserve calculation. Manual compaction goes directly to the same retention policy and checkpoint operation, bypassing the threshold even when the window is unknown. Neither operation consumes a work-request count.
 
-Budget estimation prefers the current model’s most recent eligible reported input usage, then estimates additions. After compaction, usage from before the summary is no longer an eligible anchor. Unknown windows do not trigger automatic compaction.
+Budget estimation prefers the current model’s most recent eligible reported input usage, then estimates additions. Requests originating before a checkpoint or a nonempty shake cannot anchor the new projection. An empty review leaves the budget unchanged. Unknown windows do not trigger automatic maintenance.
 
 Reported input already includes cached tokens. Character estimates are not persisted as reported usage and do not promise exact multimodal token counts.
 
@@ -14,9 +14,19 @@ The retention boundary targets 20,000 recent tokens and falls between complete u
 
 No legal summarizable prefix means no forced deletion of recent text.
 
+## Context shake
+
+The latest successful maintenance operation on the Agent's current path or in the delegated run determines the next automatic operation. If there are completed calls in the active projection and no shake since the last checkpoint, review the calls. Otherwise plan compaction. A successful review, including an empty selection, triggers an immediate budget check. Continued pressure or a later threshold crossing goes directly to compaction. The cycle restarts when a checkpoint is applied, independently of the retention boundary.
+
+The review uses the same one-shot continuation as compaction. Eligible tool results carry temporary `tool-record` tags. A workbench Agent uses the timeline record ID after request transforms; a pool-hosted subagent uses the response ID and block ordinal from its run. The final input asks for a JSON object mapping those IDs to brief removal reasons. There is no removal quota. The retained material must independently support continuation even if all the selected exchanges and their reasons were absent. A reason explains redundancy rather than preserving unique evidence.
+
+The complete selection must parse and refer only to tagged results, with a nonempty reason for each. Invalid output fails the review without recording a partial selection. A workbench Agent stores reasons and measurements in a `ContextShake` record. A pool-hosted subagent records them in its audit and updates its in-memory groups. Each affected assistant call becomes an escaped `removed-tool-call` text annotation in its original position, and its result is omitted. Other calls remain paired. Neither the maintenance event nor the temporary task is a conversation message.
+
+Moving before a shake excludes its effects. A later compaction reads the reviewed projection. The handoff instruction asks the model to omit maintenance annotations from the checkpoint. Replacements in the retained suffix remain effective even after the next cycle starts.
+
 ## Execution ownership
 
-Compaction is a context-only interlude. The summary operation neither starts an Agent loop nor controls turn boundaries. Automatic compaction runs inside the existing loop's task and cancellation scope; returning from it leaves continuation to that loop. Pool-hosted subagents reuse this same threshold, retention, and summary generation over linear in-memory message groups before each work request, recording checkpoints in their run audit without timeline persistence (see [Subagent Pool](subagent-pool.md)).
+Context maintenance neither starts an Agent loop nor controls turn boundaries. Both containers invoke `relieveContextPressure` inside the existing task and cancellation scope. It owns threshold checks, operation selection, one-shot generation, result validation and the budget check after a shake. The container supplies the current projection and usage estimate, legal retention boundaries, activity feedback and result application. Workbench Agents project timeline records; [pool-hosted subagents](subagent-pool.md) operate on linear in-memory groups.
 
 The independent compaction entry requires a settled Agent, whether its last turn completed or remains incomplete. The controller checks that condition and registers its task synchronously, so the condition applies to backend callers as well as interface commands. An existing conversation or compaction task rejects another independent start. No eligible prefix is a normal no-op without a model request.
 
@@ -42,6 +52,6 @@ Compaction activity and failures are transient view feedback. The saved summary 
 
 ## Failure and cancellation
 
-Empty output, incomplete streams, truncation, unexpected tools, and model errors retain the original projection and mark the transient compaction activity as failed with the error details. Cancellation does not commit a partial summary.
+Empty output, incomplete streams, truncation, unexpected tools, and model errors retain the original projection and mark the corresponding transient activity as failed with the error details. Cancellation does not commit a partial result.
 
 A persistence failure stops execution; it is not treated as a harmless summary-generation failure.

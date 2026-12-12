@@ -51,7 +51,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   content.push(...request.blocks.map(({ record, block }) => savedTimelineBlock(record, block)));
   if (request.summary) content.push({ kind: "summary", id: request.id, text: request.summary });
   const [contentView, setContentView] = useState<"rendered" | "raw">("rendered");
-  const raw = useMemo(() => request.kind === "compression"
+  const raw = useMemo(() => request.kind !== "response"
     ? { input: request.relatedInput, summary: request.summary, tokensBefore: request.tokensBefore, completion: request.completion }
     : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
   const metadata: [UiMessage, string][] = [
@@ -69,7 +69,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
       <div className={styles.detailHeadingGroup}>
         <h4 className={cn("type-section", shared.breakAll)}>{request.configuredModel?.name ?? request.model}</h4>
         <div className={styles.badgeRow}>
-          <Badge variant="outline">{i18n.text(request.kind === "compression" ? messages.compression : messages.conversation)}</Badge>
+          <Badge variant="outline">{i18n.text(request.kind === "response" ? messages.conversation : messages[request.kind])}</Badge>
           <StatusBadge tone={status.tone}>{i18n.text(status.label)}</StatusBadge>
           {!request.onTimeline && <Badge variant="outline">{i18n.text(messages.otherBranch)}</Badge>}
         </div>
@@ -191,8 +191,8 @@ export function Diagnostics() {
         : <ItemGroup className={styles.requestGroup}>{data.requests.map((request, index) => <div key={request.id}>
           {index > 0 && <ItemSeparator />}
           <ListRow className={styles.requestRow} buttonProps={{ className: styles.requestRowButton }} title={<span className={shared.breakAll}>{request.configuredModel?.name ?? request.model}</span>}
-            description={<>{i18n.text(request.kind === "compression" ? messages.compression : messages.conversation)} · {i18n.formatDate(Date.parse(request.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</>}
-            media={request.kind === "compression" ? <FileText size={16} /> : <MessagesSquare size={16} />}
+            description={<>{i18n.text(request.kind === "response" ? messages.conversation : messages[request.kind])} · {i18n.formatDate(Date.parse(request.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</>}
+            media={request.kind !== "response" ? <FileText size={16} /> : <MessagesSquare size={16} />}
             trailing={<span className={styles.requestTrailing}>
               <span className={cn("type-caption", styles.requestEstimate, shared.tabular)}>{formatEstimate(i18n, request.estimate.amount, request.estimate.status === "partial")}</span>
               {request.completion?.usage?.input != null && <span className={cn("type-caption", shared.tabular)}>{formatCount(request.completion.usage.input)}</span>}

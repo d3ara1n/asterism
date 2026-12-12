@@ -36,6 +36,8 @@ A useful report makes its scope, evidence, conclusions, and unresolved questions
 
 An execution budget bounds effort; it does not prove completeness. A partial report can contain valuable findings while still leaving the assignment unfinished. The coordinator decides whether to narrow the question, continue in another assignment, or return a decision to the user.
 
+When context space runs low, a subagent can review redundant tool calls before compacting its conversation, just like a continuing Agent. Cleanup and compaction appear in task activity. Both use time and model tokens but do not count against the task's work-request limit.
+
 ## Guide the work deliberately
 
 Additional instructions should change the task's goal, constraints, or available context for a concrete reason. A task that is still running or has not produced a new visible step is not by itself evidence that its direction is wrong. Consider whether a correction is needed before interrupting its existing reasoning.

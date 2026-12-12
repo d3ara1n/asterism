@@ -1,6 +1,6 @@
 import { PluginApiError, type ObjectExecutor, type ObjectReader, type PluginTasks, type LanguageModelServices, type ExecutionServices, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
 import { ResourceNoticeRaised, describeError, errorMessage, formatModelExpression, type ResourceRef, type ResourceNotice, type ModelRunObserver, type ModelRunResult } from "@asterism-app/sdk/contracts";
-import { Execution, ToolExecution, AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextSummary, Execution, ToolExecution, AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
 import { runAgentLoop } from "./loop.ts";
 import { agentRequestRetries } from "./retry.ts";
 import { agentRequestExtensions } from "./request-context.ts";
@@ -10,9 +10,12 @@ import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import type { createAttachmentProjection } from "./attachments.ts";
 import type { createRequestAssembly } from "./preparation.ts";
-import { projectAgentContext, projectForAgent } from "./projection.ts";
-import type { WorkMessages } from "./work-projection.ts";
-import { compressContext, compressionDue, estimateContext, estimateSystemTokens, planCompression } from "./compression.ts";
+import { projectAgentContext } from "./projection.ts";
+import { latestMaintenance } from "./context-projection.ts";
+import { createWorkProjection, type WorkMessages } from "./work-projection.ts";
+import { estimateContext, planCompression } from "./compression.ts";
+import { estimateSystemTokens } from "./context-budget.ts";
+import { planCompaction, relieveContextPressure, type MaintenanceContext } from "./context-maintenance.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { agentTurnUsage } from "./usage.ts";
@@ -36,6 +39,7 @@ interface AgentControllerDependencies {
 
 /** Bind the Agent loop to resource scheduling, timeline records, persistent drafts, and workbench feedback. */
 export function createAgentController(deps: AgentControllerDependencies) {
+  const projectMessages = deps.projectMessages ?? createWorkProjection();
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
   const active = new Map<string, { key: string; startedAt: number; entered: boolean; request: AgentRequestState | null; end(reason: AgentTurnEndReason): void }>();
   const waiters = new Map<string, Set<() => void>>();
@@ -107,9 +111,9 @@ export function createAgentController(deps: AgentControllerDependencies) {
     // A turn can append inputs after the task's object handle captured its content path.
     const requestObject = deps.requestObject(object.ref);
     const snapshot = requestObject.session.snapshot(), content = requestObject.content;
-    return { agent, target, model, snapshot, content, async prepare(signal: AbortSignal) {
+    return { agent, target, model, snapshot, content, async prepare(signal: AbortSignal, shakeTargets?: Set<string>) {
       const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot);
-      const projected = (deps.projectMessages ?? projectForAgent)(snapshot, object.ref.id);
+      const projected = projectMessages(snapshot, object.ref.id, false, shakeTargets);
       const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
       const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
       return { prepared, request: {
@@ -120,20 +124,26 @@ export function createAgentController(deps: AgentControllerDependencies) {
       } };
     } };
   };
-  const planCompaction = (object: ObjectExecutor, automatic: boolean) => {
+  const maintenance = (object: ObjectExecutor): MaintenanceContext<string> => {
     const { agent, model, snapshot, content, prepare } = captureRequest(object);
     const context = projectAgentContext(snapshot, object.ref.id);
     const systemTokens = estimateSystemTokens(deps.prepareRequest.estimate(agent).system);
-    const tokensBefore = estimateContext(context, object.ref.id, model, systemTokens);
-    if (automatic && !compressionDue(tokensBefore, deps.models.list().find(entry => entry.model === model)?.contextWindow)) return null;
-    const plan = planCompression(context);
-    if (!plan) return null;
-    return (signal: AbortSignal) => compressContext(object, { ...plan, tokensBefore }, deps, signal,
-      async () => ({ ...(await prepare(signal)).request, content }), () => deps.feedback.beginCompression(object));
-  };
-  const maybeCompact = async (object: ObjectExecutor, signal: AbortSignal) => {
-    signal.throwIfAborted();
-    await planCompaction(object, true)?.(signal);
+    return {
+      tokensBefore: estimateContext(context, object.ref.id, model, systemTokens),
+      window: deps.models.list().find(entry => entry.model === model)?.contextWindow,
+      reviewed: latestMaintenance(context.path, object.ref.id)?.contract.id === ContextShake.id,
+      hasResults: () => context.groups.some(group => group.resultRecords?.size),
+      planCompression: () => planCompression(context),
+      prepare: async (signal, targets) => ({ ...(await prepare(signal, targets)).request, content }),
+      begin: type => deps.feedback.beginCompression(object, type === "shake" ? "shake" : "compact"),
+      apply(result) {
+        object.commit(writer => {
+          const { model, completion, tokensBefore } = result;
+          if (result.type === "shake") writer.append(ContextShake, { reasons: result.reasons, model, completion, tokensBefore });
+          else writer.append(ContextSummary, { keptFrom: result.keptFrom, summary: result.summary, model, completion, tokensBefore });
+        });
+      },
+    };
   };
   return {
     running,
@@ -162,7 +172,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     /** Starts a context-only interlude. No eligible prefix is a normal no-op, not a task or a turn. */
     compact(object: ObjectExecutor): boolean {
       idle(object);
-      const compress = planCompaction(object, false);
+      const compress = planCompaction(deps, maintenance(object));
       if (!compress) return false;
       startTask(object, async signal => {
         const completed = await compress(signal);
@@ -195,10 +205,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
             object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
             return true;
           },
-          completed: async current => { await maybeCompact(object, current); },
+          completed: current => relieveContextPressure(deps, current, () => maintenance(object)),
           async request(index, current) {
             // Preparation failures end execution before consuming another input.
-            await maybeCompact(object, current);
+            await relieveContextPressure(deps, current, () => maintenance(object));
             const toolRecords = new Map<string, string>();
             const observer: ModelRunObserver = {
               event(event) {

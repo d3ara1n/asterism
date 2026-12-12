@@ -325,7 +325,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {!later && running && <ExecutionStatus activity={activity} compressing={compressions.some(item => item.status === "running")}
+          {!later && running && <ExecutionStatus activity={activity} maintenance={compressions.find(item => item.status === "running")?.operation}
             startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
         </div>
       </ScrollArea>

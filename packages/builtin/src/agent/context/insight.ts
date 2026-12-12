@@ -1,5 +1,5 @@
 import { completionData, type ModelInputPart, type ModelItem, type SessionSnapshot, type SessionRecord, type ModelBlock, type RecordInfo } from "@asterism-app/sdk/contracts";
-import { contextMessages, agentContextRead, agentSummaryRead, type AgentContext } from "../context-projection.ts";
+import { contextMessages, agentContextRead, latestMaintenance, type AgentContext } from "../context-projection.ts";
 import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
@@ -43,11 +43,10 @@ export function contextInsight(snapshot: Pick<SessionSnapshot, "records">, agent
 export function* agentInsightRead(index: readonly RecordInfo[], agentId: string): RecordRead<ContextInsight> {
   const context = yield* agentContextRead(index, agentId);
   const measurement = contextMeasurement(context.path, agentId) ?? (yield* latestMeasurementRead(agentId, context.path[0]?.id));
-  return contextInsightFromRecords(context, measurement);
+  return contextInsightFromRecords(context, measurement, latestMaintenance(index, agentId));
 }
 export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string): RecordRead<Pick<ContextInsight, "usage" | "system">> {
-  const summary = yield* agentSummaryRead(index, agentId);
-  return contextMeasurements(summary, yield* latestMeasurementRead(agentId));
+  return contextMeasurements(latestMaintenance(index, agentId), yield* latestMeasurementRead(agentId));
 }
 function* latestMeasurementRead(agentId: string, before?: string): RecordRead<ContextMeasurement | null> {
   let limit = 1;
@@ -69,7 +68,7 @@ function contextMeasurement(records: readonly SessionRecord[], agentId: string):
   }
   return null;
 }
-function contextInsightFromRecords(context: AgentContext, measurement: ContextMeasurement | null): ContextInsight {
+function contextInsightFromRecords(context: AgentContext, measurement: ContextMeasurement | null, maintenance: RecordInfo | undefined): ContextInsight {
   const conversation: ContextInsight["conversation"] = {
     characters: Object.fromEntries(conversationCategories.map(category => [category, 0])) as Record<ConversationCategory, number>,
     total: 0, files: 0,
@@ -86,13 +85,13 @@ function contextInsightFromRecords(context: AgentContext, measurement: ContextMe
     group.items.forEach(item => addItem(item, category, conversation));
   }
   conversation.total = conversationCategories.reduce((sum, category) => sum + conversation.characters[category], 0);
-  return { conversation, ...contextMeasurements(context.summary, measurement) };
+  return { conversation, ...contextMeasurements(maintenance, measurement) };
 }
-function contextMeasurements(summary: AgentContext["summary"], measurement: ContextMeasurement | null): Pick<ContextInsight, "usage" | "system"> {
+function contextMeasurements(maintenance: RecordInfo | undefined, measurement: ContextMeasurement | null): Pick<ContextInsight, "usage" | "system"> {
   let usage: ContextInsight["usage"] = null, system: ContextInsight["system"] = null;
   if (measurement?.block.completion) {
     const { block, record } = measurement;
-    const compressedAfter = summary !== null && summary.record.sequence > record.sequence;
+    const compressedAfter = maintenance !== undefined && maintenance.sequence > record.sequence;
     const diagnostics = completionData(block.completion, AgentRequestContext);
     if (diagnostics) system = { responseId: block.responseId, diagnostics };
     const input = block.completion?.usage?.input;

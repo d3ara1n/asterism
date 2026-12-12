@@ -30,10 +30,10 @@ export const inputMessageDescription = [
   "File references are JSON addresses of content provided by resources. They can be passed to operations that accept references; their bytes are fetched only when an operation consumes them.",
 ].join("\n");
 
-const escape = (text: string) => text.replace(/[&<>"']/g, char =>
+export const escapeAttribute = (text: string) => text.replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
 /** Text content needs only markup characters escaped; quotes stay literal so JSON and YAML metadata remain readable. */
-const escapeText = (text: string) => text.replace(/[&<>]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char]!);
+export const escapeText = (text: string) => text.replace(/[&<>]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char]!);
 /** A leading Markdown quote marker cannot form an XML tag. Keep it while escaping the content it introduces. */
 const escapeEventText = (text: string) => text.replace(/(^[ \t]*(?:>[ \t]*)+)|[&<>]/gmu, (token, prefix) => prefix ?? escapeText(token));
 
@@ -45,12 +45,12 @@ export function projectInputMessage(message: { sender: AgentMessageSender; parts
   const tag = sender.kind === "event" ? "resource-event" : "agent-message";
   let attributes: string;
   if (sender.kind === "event") {
-    attributes = `source-id="${escape(sender.resource.id)}" source-name="${escape(sender.name)}"`;
+    attributes = `source-id="${escapeAttribute(sender.resource.id)}" source-name="${escapeAttribute(sender.name)}"`;
   } else {
     const address = sender.mesh
-      ? `channel="${escape(sender.mesh.channel)}" ${sender.mesh.id === null ? 'sender-visible="false"' : `sender-id="${sender.mesh.id}"`}`
-      : `sender-id="${escape(sender.resource.id)}"`;
-    attributes = `${address} sender-name="${escape(sender.name)}"`;
+      ? `channel="${escapeAttribute(sender.mesh.channel)}" ${sender.mesh.id === null ? 'sender-visible="false"' : `sender-id="${sender.mesh.id}"`}`
+      : `sender-id="${escapeAttribute(sender.resource.id)}"`;
+    attributes = `${address} sender-name="${escapeAttribute(sender.name)}"`;
   }
   return { kind: "input", parts: [
     { kind: "text", text: `<${tag} ${attributes}>` },

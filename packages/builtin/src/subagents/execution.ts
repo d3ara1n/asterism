@@ -7,13 +7,15 @@ import { agentResponseBlockSchema, type AgentConfiguration, type AgentResponseBl
 import { resolveRoleTarget } from "../configuration/runtime.ts";
 import type { createRequestAssembly } from "../agent/preparation.ts";
 import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
-import { contextPhantoms, responseMessages } from "../agent/response-messages.ts";
+import { contextPhantoms } from "../agent/response-messages.ts";
 import { agentRequestRetries } from "../agent/retry.ts";
-import { compressionDue, estimateSystemTokens, generateContextSummary } from "../agent/compression.ts";
+import { estimateSystemTokens } from "../agent/context-budget.ts";
+import { relieveContextPressure } from "../agent/context-maintenance.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
-import { activityOf, toolCall, type DeliveredSteer, type RecordedCompression } from "./activity.ts";
-import { activeSubagentMessages, estimateSubagentContext, planSubagentCompression, type SubagentContextState } from "./compression.ts";
+import { activityOf, toolCall, type DeliveredSteer, type RecordedMaintenance } from "./activity.ts";
+import { activeSubagentMessages, appendSubagentResponse, estimateSubagentContext, planSubagentCompression,
+  shakeSubagentContext, type SubagentContextState } from "./compression.ts";
 import { agentTurnUsage } from "../agent/usage.ts";
 import { skillCatalogUsage } from "../skills/usage.ts";
 
@@ -35,8 +37,8 @@ export interface ActiveRun {
   queue: string[];
   /** Delivered steering with its position among finalized blocks, for the activity log. */
   steers: DeliveredSteer[];
-  /** Context compressions with their position among finalized blocks, for the activity log. */
-  compressions: RecordedCompression[];
+  /** Context maintenance with their position among finalized blocks, for the activity log. */
+  maintenance: RecordedMaintenance[];
   accepting: boolean;
   startedAt: number | null;
   blocks: ProcessBlock[];
@@ -118,17 +120,17 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
   return deps.content.withScope(async content => {
     run.audit.start(content);
     const context: SubagentContextState = {
-      groups: [
-        ...(snapshot.input.context ? [[{ kind: "context" as const, parts: [{ kind: "text" as const, text: snapshot.input.context }] }]] : []),
-        [{ kind: "input" as const, parts: [{ kind: "text" as const, text: snapshot.input.task }] }],
-      ],
+      groups: [],
       summary: null,
       anchor: null,
     };
+    if (snapshot.input.context) context.groups.push({ items: [{ kind: "context", parts: [{ kind: "text", text: snapshot.input.context }] }] });
+    const addInput = (text: string) => context.groups.push({ items: [{ kind: "input", parts: [{ kind: "text", text }] }] });
+    addInput(snapshot.input.task);
     run.audit.append({ type: "input", messages: activeSubagentMessages(context) });
     const consume = () => {
       const inputs = run.queue.splice(0);
-      for (const text of inputs) context.groups.push([{ kind: "input", parts: [{ kind: "text", text }] }]);
+      for (const text of inputs) addInput(text);
       for (const text of inputs) run.steers.push({ at: run.blocks.length, text });
       if (inputs.length) run.audit.append({ type: "steering-delivered", messages: inputs });
       return inputs.length > 0;
@@ -176,55 +178,47 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           };
           const turnUsage = agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId);
           const window = deps.models.list().find(entry => entry.model === modelExpression)?.contextWindow;
-          const tokensBefore = estimateSubagentContext(context, estimateSystemTokens(prepared.system));
-          if (compressionDue(tokensBefore, window)) {
-            const plan = planSubagentCompression(context);
-            if (plan) {
-              const marker: RecordedCompression = { at: run.blocks.length, state: "running" };
-              run.compressions.push(marker);
-              if (snapshot.status.phase === "running") snapshot.status.activity = "compressing";
-              snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
-              deps.changed();
-              try {
-                const generated = await generateContextSummary(deps, current, () => ({
-                  ...request, messages: activeSubagentMessages(context), content, usage: [turnUsage],
-                }));
-                if (generated.ok) {
-                  marker.state = "done";
-                  context.summary = generated.value.summary;
-                  context.groups = context.groups.slice(plan.keptFrom);
-                  context.anchor = null;
-                  recordUsage(generated.value.completion.usage);
-                  if (generated.value.response) deps.usage.consume(generated.value.response);
-                  run.audit.append({
-                    type: "compression",
-                    status: "completed",
-                    tokensBefore,
-                    model: generated.value.model,
-                    summary: generated.value.summary,
-                    completion: generated.value.completion,
-                  });
-                } else {
-                  marker.state = "failed";
-                  run.audit.append({
-                    type: "compression",
-                    status: "failed",
-                    tokensBefore,
-                    model: modelExpression,
-                    error: generated.error,
-                  });
-                }
-              } catch (error) {
-                if (marker.state === "running") marker.state = current.aborted ? "cancelled" : "failed";
-                throw error;
-              } finally {
-                if (snapshot.status.phase === "running" && snapshot.status.activity === "compressing")
-                  snapshot.status.activity = "starting";
+          const systemTokens = estimateSystemTokens(prepared.system);
+          await relieveContextPressure<number>(deps, current, () => {
+            const tokensBefore = estimateSubagentContext(context, systemTokens);
+            return {
+              tokensBefore, window,
+              reviewed: run.maintenance.findLast(entry => entry.state === "done")?.kind === "shake",
+              hasResults: () => context.groups.some(group => group.results?.size),
+              planCompression: () => planSubagentCompression(context),
+              prepare: (_, targets) => ({ ...request, messages: activeSubagentMessages(context, targets), content, usage: [turnUsage] }),
+              measured(completion, response) {
+                recordUsage(completion.usage);
+                if (response) deps.usage.consume(response);
+              },
+              begin(kind) {
+                const marker: RecordedMaintenance = { kind, at: run.blocks.length, state: "running" };
+                run.maintenance.push(marker);
+                if (snapshot.status.phase === "running") snapshot.status.activity = kind === "shake" ? "shaking" : "compressing";
                 snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
                 deps.changed();
-              }
-            }
-          }
+                return (status, error) => {
+                  marker.state = status === "completed" ? "done" : status;
+                  if (error) run.audit.append({ type: kind, status: "failed", tokensBefore, model: modelExpression, error });
+                  if (snapshot.status.phase === "running") snapshot.status.activity = "starting";
+                  snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+                  deps.changed();
+                };
+              },
+              apply(result) {
+                if (result.type === "shake") {
+                  shakeSubagentContext(context, result.reasons);
+                  run.audit.append({ ...result, status: "completed" });
+                } else {
+                  const { keptFrom, ...checkpoint } = result;
+                  context.summary = checkpoint.summary;
+                  context.groups = context.groups.slice(keptFrom);
+                  context.anchor = null;
+                  run.audit.append({ ...checkpoint, status: "completed" });
+                }
+              },
+            };
+          });
           const groupsBefore = context.groups.length;
           const messages = activeSubagentMessages(context);
           snapshot.output.usage.requests++;
@@ -259,8 +253,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           parent = response.responseId;
           const reportedInput = response.completion?.usage?.input;
           if (reportedInput != null) context.anchor = { input: reportedInput, afterGroupCount: groupsBefore };
-          const appended = responseMessages(blocks, submitted);
-          if (appended.length) context.groups.push(appended);
+          appendSubagentResponse(context, blocks, submitted);
           const last = [...blocks].sort((a, b) => a.ordinal - b.ordinal).findLast(block => block.kind === "text");
           if (last?.kind === "text") snapshot.output.result = last.text;
           recordUsage(response.completion?.usage ?? null);
@@ -284,7 +277,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
     }
     const interruption: RunInterruption = exhausted ? { kind: "time" } : signal.aborted ? { kind: "cancelled", reason: signal.reason } : null;
     snapshot.output.undelivered = run.queue.splice(0);
-    snapshot.output.activity = activityOf(run.blocks, [], run.steers, run.compressions);
+    snapshot.output.activity = activityOf(run.blocks, [], run.steers, run.maintenance);
     const completion: TaskCompletion = { status: classify(ending, interruption), output: snapshot.output, finishedAt: new Date().toISOString() };
     run.audit.append({ type: "finished", completion });
     try { await run.audit.close(); }

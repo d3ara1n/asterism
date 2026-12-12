@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContextSummary, Execution } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextSummary, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
-import { compressionDue, estimateContext, planCompression } from "./compression.ts";
+import { estimateContext, planCompression } from "./compression.ts";
+import { underContextPressure } from "./context-budget.ts";
+import { parseShake } from "./context-shake.ts";
 import { sessionView } from "../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../src/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
@@ -19,6 +21,45 @@ function pathOf(...values: NewNode[]): SessionNode[] {
 function append(path: SessionNode[], value: NewNode) {
   path.push(node(String(path.length), path.at(-1)?.id ?? null, value));
 }
+
+describe("Context shake", () => {
+  it("rejects the entire selection when a target is outside the review or lacks a reason", () => {
+    const targets = new Set(["a"]);
+    expect(() => parseShake('{"a":"duplicate","b":"wrong path"}', targets)).toThrow();
+    expect(() => parseShake('{"a":"  "}', targets)).toThrow();
+    expect(() => parseShake("[]", targets)).toThrow();
+    expect(parseShake("{}", targets)).toEqual({});
+  });
+
+  it("retains reported pressure when an empty selection leaves the context unchanged", () => {
+    const path = pathOf(message("a", "Inspect"),
+      call("a", "r", 0, "kept", { requestParentId: "0", completion }),
+      event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion, reasons: {} }, { source: agentSource("a") }));
+    expect(estimateContext(context(path), "a", "p/m", 0)).toBeGreaterThanOrEqual(190_000);
+  });
+
+  it("replaces one parallel call only on the reviewing Agent's path and keeps it removed across a retained boundary", () => {
+    const path = pathOf(message("a", "Old"), message("a", "Inspect"),
+      call("a", "r", 0, "discard", { requestParentId: "1", completion, arguments: "old argument" }),
+      call("a", "r", 1, "keep", { requestParentId: "1" }));
+    const shake = (agent: string) => event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion,
+      reasons: { "2": "wrong <file> & path" } }, { source: agentSource(agent) });
+    const original = projectForAgent(view(path), "a");
+    append(path, shake("b"));
+    expect(projectForAgent(view(path), "a")).toEqual(original);
+    append(path, shake("a"));
+    const current = projectForAgent(view(path), "a");
+    expect(current.slice(2)).toMatchObject([
+      { kind: "output", parts: [{ kind: "text", text: expect.stringContaining("wrong &lt;file&gt; &amp; path") }, { kind: "toolcall", callId: "keep" }] },
+      { kind: "result", callId: "keep" },
+    ]);
+    expect(JSON.stringify(current)).not.toContain("old argument");
+    expect(estimateContext(context(path), "a", "p/m", 0)).toBeLessThan(1000);
+    expect(projectForAgent(view(path.slice(0, -1)), "a")).toEqual(original);
+    append(path, checkpoint("1"));
+    expect(projectForAgent(view(path), "a").slice(1)).toEqual(current.slice(1));
+  });
+});
 
 // Compression replaces only the prefix; original text, tool pairing, branches, and request starting points remain unchanged.
 describe("Context compression boundaries", () => {
@@ -132,10 +173,10 @@ describe("Automatic compression threshold", () => {
     { window: 100_000, threshold: 83_616 },
     { window: 200_001, threshold: 170_000 },
   ])("triggers only above $threshold for a $window-token window", ({ window, threshold }) => {
-    expect(compressionDue(threshold, window)).toBe(false);
-    expect(compressionDue(threshold + 1, window)).toBe(true);
+    expect(underContextPressure(threshold, window)).toBe(false);
+    expect(underContextPressure(threshold + 1, window)).toBe(true);
   });
   it.each([null, undefined])("does not invent capacity when the window is %s", window => {
-    expect(compressionDue(2_000_000, window)).toBe(false);
+    expect(underContextPressure(2_000_000, window)).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ export function diagnosticOverview<R extends DiagnosticRequest>(requests: readon
   const trend = work.map((request, index): TrendPoint => {
     const previous = work[index - 1];
     const comparable = previous && sameSnapshot(previous, request)
-      && !compressions.some(item => item.sequence > previous.sequence && item.sequence < request.sequence);
+      && !ordered.some(item => item.kind !== "response" && item.sequence > previous.sequence && item.sequence < request.sequence);
     const input = request.completion!.usage!.input!;
     return { id: request.id, sequence: request.sequence, input, cacheRead: request.completion!.usage!.cacheRead,
       delta: comparable ? input - previous.completion!.usage!.input! : null };
@@ -43,7 +43,7 @@ export function diagnosticOverview<R extends DiagnosticRequest>(requests: readon
   let headroom: DiagnosticOverview["headroom"] = null;
   if (latest) {
     const window = windowOf(latest);
-    if (compressions.some(item => item.sequence > latest.sequence)) headroom = "compressed";
+    if (ordered.some(item => item.kind !== "response" && item.sequence > latest.sequence)) headroom = "compressed";
     else if (!window) headroom = "unknown";
     else {
       const input = latest.completion!.usage!.input!, threshold = Math.max(window - compressionReserve(window), 0);

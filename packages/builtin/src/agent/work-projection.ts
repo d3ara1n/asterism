@@ -4,9 +4,11 @@ import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { captureAgentContextTransforms, type AgentContextUnit } from "@asterism-app/builtin-api/runtime";
 import { contextMessages, projectAgentContext, type AgentContext } from "./projection.ts";
 import { turnStartRead } from "./input-message.ts";
+import { reviewResult } from "./context-shake.ts";
 import { readRecords } from "../shared/record-reading.ts";
 
-export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, startsTurn?: boolean) => ModelItem[];
+export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, startsTurn?: boolean,
+  shakeTargets?: Set<string>) => ModelItem[];
 
 function projectUnits(context: AgentContext, agentId: string, snapshot: Parameters<WorkMessages>[0]) {
   const first = context.path[0];
@@ -34,13 +36,17 @@ function projectUnits(context: AgentContext, agentId: string, snapshot: Paramete
 }
 
 /** Work and summary requests share this projection. Retention boundaries use the untransformed timeline. */
-export function createWorkProjection(plugin: Pick<PluginContext, "transformers">): WorkMessages {
-  return (snapshot, agentId, startsTurn) => {
+export function createWorkProjection(plugin?: Pick<PluginContext, "transformers">): WorkMessages {
+  return (snapshot, agentId, startsTurn, shakeTargets) => {
     const context = projectAgentContext(snapshot, agentId);
-    const run = captureAgentContextTransforms(plugin);
-    if (!run) return contextMessages(context);
+    const run = plugin && captureAgentContextTransforms(plugin);
+    if (!run && !shakeTargets) return contextMessages(context);
     const base = projectUnits(context, agentId, snapshot);
     const turn = startsTurn ? (context.path.at(-1)?.sequence ?? 0) + 1 : base.turn;
-    return run(base.units, { sessionId: snapshot.id, agentId, turn }).flatMap(unit => unit.items.map(({ item }) => item));
+    const units = run ? run(base.units, { sessionId: snapshot.id, agentId, turn }) : base.units;
+    return units.flatMap(unit => unit.items.map(({ item, origin }): ModelItem => {
+      if (!shakeTargets || item.kind !== "result" || !origin) return item;
+      return reviewResult(item, origin.recordId, shakeTargets);
+    }));
   };
 }
