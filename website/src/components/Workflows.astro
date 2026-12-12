@@ -27,17 +27,16 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     <p class="path">{t.importPath}</p>
   </div>
 
-  {roles.map(({ id, name, version, repository, license, systemPrompt }) => (
+  {roles.map(({ id, name, upstream, systemPrompt }) => (
     <article>
       <div class="identity">
         <h3>{name}</h3>
-        <div class="credits">
-          <a href={`https://github.com/${repository}/tree/${version}`}>{t.source} {version}</a>
-          <a href={`${downloads}/${id}-license.txt`}>{license}</a>
-        </div>
+        <p class="origin">
+          {t.adaptedFrom} <a href={`https://github.com/${upstream.repository}/tree/${upstream.version}`}>{upstream.repository} {upstream.version}</a>{" · "}<a href={`${downloads}/${id}-license.txt`}>{upstream.license}</a>
+        </p>
       </div>
       <p>{t[id]}</p>
-      <a class="button button-solid" download={`${id}.json`} href={`${downloads}/${id}.json`}>
+      <a class="button button-ghost" download={`${id}.json`} href={`${downloads}/${id}.json`}>
         <Icon name="download" /> {t.download}<span class="visually-hidden"> {name}</span>
       </a>
       <details>
@@ -46,7 +45,6 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
       </details>
     </article>
   ))}
-  <p class="adaptation">{t.adaptation}</p>
 </section>
 
 <style>
@@ -72,7 +70,7 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     display: block;
   }
 
-  .statement p, .intro p, article p, .adaptation, .credits {
+  .statement p, .intro p, article p {
     color: var(--ink-2);
     text-wrap: pretty;
   }
@@ -91,10 +89,15 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     padding-block: clamp(4.5rem, 9vw, 8rem);
   }
 
-  .intro {
+  /* The intro and every role share the same two columns so their text starts on one edge. */
+  .intro, article {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem 6%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 6%;
+  }
+
+  .intro {
+    row-gap: 1rem;
     margin-bottom: 3rem;
   }
 
@@ -102,45 +105,88 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     grid-row: span 2;
   }
 
-  .path, .credits {
+  .path {
     font: 0.84375rem/1.6 var(--mono);
   }
 
   article {
-    display: grid;
-    grid-template-columns: 29% minmax(0, 1fr) auto;
-    gap: 1rem 4%;
+    grid-template-areas:
+      "identity desc"
+      "get prompt";
+    row-gap: 1.25rem;
     align-items: start;
     border-top: 1px solid var(--line);
     padding-block: 2rem;
   }
 
-  h3 {
-    font-size: 2.25rem;
-    font-weight: 480;
+  .identity {
+    grid-area: identity;
   }
 
-  .credits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    margin-top: 0.75rem;
+  h3 {
+    font-size: 1.75rem;
+    font-weight: 420;
+  }
+
+  .identity .origin {
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+
+  .origin a {
+    transition: color 0.2s;
+  }
+
+  .origin a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  article p {
+    grid-area: desc;
+    max-width: 32em;
   }
 
   .button {
+    grid-area: get;
     justify-self: start;
   }
 
   details {
-    grid-column: 1 / -1;
+    grid-area: prompt;
     min-width: 0;
   }
 
   summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     width: fit-content;
-    margin-left: 33%;
+    min-height: 2.75rem;
+    list-style: none;
     cursor: pointer;
     font-size: 0.9375rem;
+    color: var(--ink-2);
+    transition: color 0.2s;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "+";
+    transition: rotate 0.3s var(--ease);
+  }
+
+  details[open] summary::after {
+    rotate: 45deg;
+  }
+
+  summary:hover {
+    color: var(--ink);
   }
 
   pre {
@@ -154,24 +200,26 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     font: 0.875rem/1.65 var(--mono);
   }
 
-  .credits a:hover, summary:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-  }
-
-  .adaptation {
-    border-top: 1px solid var(--line);
-    padding-top: 1.5rem;
-    font-size: 0.9375rem;
-  }
-
   @media (max-width: 56rem) {
     .intro, article {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    summary {
-      margin-left: 0;
+    article {
+      grid-template-areas: "identity" "desc" "get" "prompt";
+      row-gap: 0;
+    }
+
+    article p {
+      margin-top: 1rem;
+    }
+
+    .button {
+      margin-top: 1.25rem;
+    }
+
+    details {
+      margin-top: 0.5rem;
     }
   }
 
@@ -181,7 +229,7 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
     }
 
     h3 {
-      font-size: 1.75rem;
+      font-size: 1.5rem;
     }
   }
 </style>
