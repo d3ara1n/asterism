@@ -6,7 +6,6 @@ import { agentSource, attached, call, event, message, node, text, thinking } fro
 import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
 import { projectPeekRecords } from "./peek/snapshot.ts";
 import { contextInsight } from "./context/insight.ts";
-import { serializeForSummary } from "./compression-prompt.ts";
 import { sessionSnapshot } from "../../../../src/plugins/records.ts";
 import { AgentInputMessage, Execution, ToolExecution } from "@asterism-app/builtin-api/contracts";
 
@@ -93,7 +92,6 @@ describe("Agent model projection", () => {
     expect(projectPeekRecords(snapshot, "a", false).at(-1)).toMatchObject({ kind: "agent", text: expect.stringContaining('sender-id="relay"') });
     expect(contextInsight(snapshot, "a").conversation.characters).toMatchObject({ user: 4, agentMessage: expect.any(Number) });
     expect(contextInsight(snapshot, "a").conversation.characters.agentMessage).toBeGreaterThan(body.length);
-    expect(serializeForSummary(projected)).toContain('[Input]: <agent-message sender-id="relay"');
     expect(path[1]!.data).toMatchObject({ sender, parts: [{ text: body }] });
   });
 

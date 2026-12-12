@@ -168,6 +168,13 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             currentAgent.systemPrompt,
             currentAgent.subagent.instructions,
           ].filter(text => text.trim()).join("\n\n") }, deps.access, current);
+          const request = {
+            access: deps.access, interactive: false, target, agent: currentAgent.id,
+            resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
+            userAgent: deps.userAgent, conversationId: `${deps.access.sessionId}:${snapshot.input.runId}`,
+            tools: { exclude: [...subagentExcludedTools] }, system: prepared.system,
+          };
+          const turnUsage = agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId);
           const window = deps.models.list().find(entry => entry.model === modelExpression)?.contextWindow;
           const tokensBefore = estimateSubagentContext(context, estimateSystemTokens(prepared.system));
           if (compressionDue(tokensBefore, window)) {
@@ -179,12 +186,9 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
               snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
               deps.changed();
               try {
-                const generated = await generateContextSummary(target, plan, deps.models, current, {
-                  sessionId: deps.access.sessionId,
-                  userAgent: deps.userAgent,
-                  purpose: "compression",
-                  usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId)],
-                });
+                const generated = await generateContextSummary(deps, current, () => ({
+                  ...request, messages: activeSubagentMessages(context), content, usage: [turnUsage],
+                }));
                 if (generated.ok) {
                   marker.state = "done";
                   context.summary = generated.value.summary;
@@ -249,12 +253,8 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           };
           run.audit.append({ type: "request", index, target, system: prepared.system });
           const response = await deps.execution.run({
-            access: deps.access, interactive: false, target, signal: current, requestParentId: parent,
-            agent: currentAgent.id, resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
-            userAgent: deps.userAgent, conversationId: `${deps.access.sessionId}:${snapshot.input.runId}`, purpose: "subagent", messages, contextPhantoms, observer: { event },
-            tools: { exclude: [...subagentExcludedTools] },
-            usage: [agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId), ...skillCatalogUsage(prepared.catalogBlock)],
-            system: prepared.system,
+            ...request, signal: current, requestParentId: parent, purpose: "subagent", messages, contextPhantoms, observer: { event },
+            usage: [turnUsage, ...skillCatalogUsage(prepared.catalogBlock)],
           }, { content, output: content });
           parent = response.responseId;
           const reportedInput = response.completion?.usage?.input;

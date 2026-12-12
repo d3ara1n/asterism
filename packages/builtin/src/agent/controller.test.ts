@@ -5,7 +5,7 @@ import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWr
 import { AgentTurnEnded, ContextSummary } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../src/session/view.ts";
-import { agentSource, event, message, node, text } from "../../../../src/session/test-nodes.ts";
+import { agentSource, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
 import { createAgentController } from "./controller.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
@@ -131,6 +131,39 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
 }
 
 describe("Agent controller manual compaction", () => {
+  it("uses the whole continuation, including native reasoning, long tool results and the retained tail, for the checkpoint only", async () => {
+    const continuation = { reasoningEncryptedContent: "encrypted" };
+    const result = "log ".repeat(1500) + "fatal error";
+    const f = fixture({ values: [
+      message("a", "Investigate"),
+      thinking("a", "r", 0, "", { requestParentId: "0", continuation }),
+      call("a", "r", 1, "c", { requestParentId: "0",
+        outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: result }] } }),
+      message("a", "Recent correction " + "r".repeat(80_000)),
+    ] });
+    f.controller.compact(f.object);
+    await f.driver.enter();
+    const { messages } = f.stream.mock.calls[0]![0];
+    expect(messages.map(item => item.kind)).toEqual(["input", "output", "result", "input", "input"]);
+    expect(messages[1]).toMatchObject({ parts: [{ kind: "thinking", continuation }, { kind: "toolcall", callId: "c" }] });
+    expect(messages[2]).toMatchObject({ callId: "c", outcome: { model: [{ text: result }] } });
+    expect(messages[3]).toMatchObject({ parts: [{ text: expect.stringContaining("Recent correction") }] });
+    expect(projectForAgent(f.snapshot(), "a").slice(1)).toEqual([messages[3]]);
+  });
+
+  it("rejects a tool call during a summary without dispatching it or replacing history", async () => {
+    const f = fixture();
+    const before = structuredClone(f.path);
+    f.stream.mockImplementation(async function* () {
+      yield { type: "part.start", part: { kind: "toolcall", id: "c", name: "resource_call", callId: "c", inputKind: "structured" } };
+    });
+    f.controller.compact(f.object);
+    await f.driver.enter();
+    expect(f.execution.run).not.toHaveBeenCalled();
+    expect(f.notices()).toEqual(["error"]);
+    expect(f.path).toEqual(before);
+  });
+
   it.each([
     { window: 200_000, completed: true }, { window: null, completed: true },
     { window: undefined, completed: true }, { window: 200_000, completed: false },

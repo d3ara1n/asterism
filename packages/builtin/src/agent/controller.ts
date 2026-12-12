@@ -12,7 +12,7 @@ import type { createAttachmentProjection } from "./attachments.ts";
 import type { createRequestAssembly } from "./preparation.ts";
 import { projectAgentContext, projectForAgent } from "./projection.ts";
 import type { WorkMessages } from "./work-projection.ts";
-import { compressContext, compressionDue, estimateContext, estimateSystemTokens, planCompression, type PreparedCompression } from "./compression.ts";
+import { compressContext, compressionDue, estimateContext, estimateSystemTokens, planCompression } from "./compression.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { agentTurnUsage } from "./usage.ts";
@@ -99,24 +99,41 @@ export function createAgentController(deps: AgentControllerDependencies) {
     }
     object.invalidate();
   };
-  const compressionContext = (object: ObjectReader) => {
+  const captureRequest = (object: ObjectReader) => {
     const selection = selectionOf(object).selection;
+    const agent = deps.selection.agent(selection);
     const target = deps.selection.target(selection);
-    const { system } = deps.prepareRequest.estimate(deps.selection.agent(selection));
-    const systemTokens = estimateSystemTokens(system);
-    const context = projectAgentContext(object.session.snapshot(), object.ref.id);
-    const tokensBefore = estimateContext(context, object.ref.id, formatModelExpression(target), systemTokens);
-    return { target, context, tokensBefore };
+    const model = formatModelExpression(target);
+    // A turn can append inputs after the task's object handle captured its content path.
+    const requestObject = deps.requestObject(object.ref);
+    const snapshot = requestObject.session.snapshot(), content = requestObject.content;
+    return { agent, target, model, snapshot, content, async prepare(signal: AbortSignal) {
+      const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot);
+      const projected = (deps.projectMessages ?? projectForAgent)(snapshot, object.ref.id);
+      const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
+      const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
+      return { prepared, request: {
+        access: object.ref, interactive: true, target, agent: agent.id,
+        resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
+        userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`,
+        system: prepared.system, messages,
+      } };
+    } };
   };
-  const compress = (object: ObjectExecutor, target: ReturnType<AgentSelectionService["target"]>, input: PreparedCompression, signal: AbortSignal) =>
-    compressContext(object, target, input, deps.models, signal, deps.userAgent, () => deps.feedback.beginCompression(object));
+  const planCompaction = (object: ObjectExecutor, automatic: boolean) => {
+    const { agent, model, snapshot, content, prepare } = captureRequest(object);
+    const context = projectAgentContext(snapshot, object.ref.id);
+    const systemTokens = estimateSystemTokens(deps.prepareRequest.estimate(agent).system);
+    const tokensBefore = estimateContext(context, object.ref.id, model, systemTokens);
+    if (automatic && !compressionDue(tokensBefore, deps.models.list().find(entry => entry.model === model)?.contextWindow)) return null;
+    const plan = planCompression(context);
+    if (!plan) return null;
+    return (signal: AbortSignal) => compressContext(object, { ...plan, tokensBefore }, deps, signal,
+      async () => ({ ...(await prepare(signal)).request, content }), () => deps.feedback.beginCompression(object));
+  };
   const maybeCompact = async (object: ObjectExecutor, signal: AbortSignal) => {
     signal.throwIfAborted();
-    const { target, context, tokensBefore } = compressionContext(object);
-    const window = deps.models.list().find(entry => entry.model === formatModelExpression(target))?.contextWindow;
-    if (!compressionDue(tokensBefore, window)) return;
-    const plan = planCompression(context);
-    if (plan) await compress(object, target, { plan, tokensBefore }, signal);
+    await planCompaction(object, true)?.(signal);
   };
   return {
     running,
@@ -145,11 +162,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
     /** Starts a context-only interlude. No eligible prefix is a normal no-op, not a task or a turn. */
     compact(object: ObjectExecutor): boolean {
       idle(object);
-      const { target, context, tokensBefore } = compressionContext(object);
-      const plan = planCompression(context);
-      if (!plan) return false;
+      const compress = planCompaction(object, false);
+      if (!compress) return false;
       startTask(object, async signal => {
-        const completed = await compress(object, target, { plan, tokensBefore }, signal);
+        const completed = await compress(signal);
         return completed ? "completed" : "failed";
       }, (reason, entered) => {
         if (!entered) deps.feedback.beginCompression(object)(reason === "cancelled" ? "cancelled" : "failed");
@@ -183,10 +199,6 @@ export function createAgentController(deps: AgentControllerDependencies) {
           async request(index, current) {
             // Preparation failures end execution before consuming another input.
             await maybeCompact(object, current);
-            const selection = selectionOf(object).selection, agent = deps.selection.agent(selection);
-            // A turn can append inputs after the task's object handle captured its content path.
-            const requestObject = deps.requestObject(object.ref);
-            const snapshot = requestObject.session.snapshot(), content = requestObject.content;
             const toolRecords = new Map<string, string>();
             const observer: ModelRunObserver = {
               event(event) {
@@ -214,20 +226,15 @@ export function createAgentController(deps: AgentControllerDependencies) {
             let result: ModelRunResult;
             const run = active.get(object.ref.id)!;
             try {
-              const target = deps.selection.target(selection);
-              const model = formatModelExpression(target);
+              const { agent, model, target, snapshot, content, prepare } = captureRequest(object);
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
-              const prepared = await deps.prepareRequest.forRequest(agent, object.ref, current, snapshot);
+              const { prepared, request } = await prepare(current);
               if (index === 0) turn = readRecords(turnStartRead(object.ref.id), snapshot.records.all)?.id ?? null;
-              const projected = (deps.projectMessages ?? projectForAgent)(snapshot, object.ref.id);
-              const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
-              const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, current) : projected;
-              result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({ access: object.ref, interactive: true, requestParentId: snapshot.position.nodeId,
-                agent: agent.id, resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
-                userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`, purpose: "conversation", contextPhantoms,
+              result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({
+                ...request, requestParentId: snapshot.position.nodeId, purpose: "conversation", contextPhantoms,
                 completionExtensions: context => agentRequestExtensions(prepared.blocks, context),
                 usage: [agentTurnUsage(agent.id, object.ref.id, turn), ...skillCatalogUsage(prepared.catalogBlock)],
-                target, system: prepared.system, messages, signal: current,
+                signal: current,
                 observer: { event(event) { progress.event(event); return observer.event(event); } },
               }, { content }));
             } catch (error) {

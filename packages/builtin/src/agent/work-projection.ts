@@ -33,7 +33,7 @@ function projectUnits(context: AgentContext, agentId: string, snapshot: Paramete
   return { units, turn };
 }
 
-/** Request-only projection; history, UI and compaction continue to read the untransformed timeline. */
+/** Work and summary requests share this projection. Retention boundaries use the untransformed timeline. */
 export function createWorkProjection(plugin: Pick<PluginContext, "transformers">): WorkMessages {
   return (snapshot, agentId, startsTurn) => {
     const context = projectAgentContext(snapshot, agentId);

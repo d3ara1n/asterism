@@ -1,15 +1,14 @@
 import {
-  thinkingLevels, describeError, formatModelExpression, type ErrorDetails, type ModelItem, type LanguageModelTarget,
-  type ModelEvent, type ModelRequestIdentity, type ModelResponse, type RequestTiming, type SystemPrompt, type Usage,
+  thinkingLevels, describeError, formatModelExpression, type ErrorDetails, type ModelItem,
+  type ModelEvent, type ModelResponse, type RequestTiming, type SystemPrompt, type Usage,
 } from "@asterism-app/sdk/contracts";
-import type { LanguageModelServices, ObjectExecutor } from "@asterism-app/sdk/runtime";
+import type { ContentReader, ExecutionServices, LanguageModelServices, ObjectExecutor, ResourceModelRequest } from "@asterism-app/sdk/runtime";
 import { decodeExecution, ContextSummary } from "@asterism-app/builtin-api/contracts";
-import { summaryPrompt, summarySystemPrompt } from "./compression-prompt.ts";
+import { summaryPrompt } from "./compression-prompt.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
 
 import { COMPRESSION_KEEP_RECENT, compressionReserve } from "./context-budget.ts";
 
-// Window reserve and recent-content retention budgets; tool results are excerpted only for the separate summary material.
 export { COMPRESSION_KEEP_RECENT, compressionReserve } from "./context-budget.ts";
 
 /** Character-based estimates are used only for selection and triggering; they are not persisted as provider-reported measurements. */
@@ -39,9 +38,8 @@ export function estimateContext(context: AgentContext, agentId: string, model: s
   }
   return systemTokens + estimateItems(contextMessages(context));
 }
-export interface CompressionPlan { keptFrom: string; messages: ModelItem[]; previousSummary?: string }
 /** Projection can move a response before intervening events; a cut is valid only when the two resulting parts also do not interleave on the timeline. */
-export function planCompression(context: AgentContext): CompressionPlan | null {
+export function planCompression(context: AgentContext): { keptFrom: string } | null {
   const { groups, path } = context;
   if (groups.length < 2) return null;
   let tokens = 0, desired = groups.length - 1;
@@ -56,11 +54,7 @@ export function planCompression(context: AgentContext): CompressionPlan | null {
   for (let cut = desired; cut > 0; cut--) {
     if (prefixLast[cut - 1]! >= suffixFirst[cut]!) continue;
     if (!groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output")) continue;
-    return {
-      keptFrom: path[suffixFirst[cut]!]!.id,
-      messages: groups.slice(0, cut).flatMap(group => group.items),
-      ...(context.summary ? { previousSummary: context.summary.data.summary } : {}),
-    };
+    return { keptFrom: path[suffixFirst[cut]!]!.id };
   }
   return null;
 }
@@ -69,23 +63,30 @@ export function compressionDue(tokens: number, window: number | null | undefined
   return window != null && tokens > window - compressionReserve(window);
 }
 
-export interface PreparedCompression { plan: CompressionPlan; tokensBefore: number }
+type SummaryRequest = Pick<ResourceModelRequest, "access" | "agent" | "interactive" | "resources" | "tools" | "target" |
+  "system" | "messages" | "userAgent" | "conversationId" | "usage"> & { content: ContentReader };
+interface SummaryServices {
+  models: Pick<LanguageModelServices, "stream">;
+  execution: Pick<ExecutionServices, "toolDeclarations">;
+}
 
 /** Runs in the caller's task and cancellation scope. The caller chooses when to compress and whether to continue afterward. */
 export async function compressContext(
-  object: ObjectExecutor, target: LanguageModelTarget, input: PreparedCompression,
-  models: Pick<LanguageModelServices, "stream">, signal: AbortSignal,
-  userAgent?: string,
+  object: ObjectExecutor, input: { keptFrom: string; tokensBefore: number },
+  services: SummaryServices, signal: AbortSignal, prepare: () => Promise<SummaryRequest>,
   onStart?: () => (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void,
 ): Promise<boolean> {
-  const { plan, tokensBefore } = input;
   const end = onStart?.();
   let completed = false, failure: ErrorDetails | undefined;
   try {
     signal.throwIfAborted();
-    failure = await summarizeContext(object, target, models, signal, plan, tokensBefore, userAgent);
-    completed = failure === undefined;
-    return completed;
+    const generated = await generateContextSummary(services, signal, prepare);
+    if (!generated.ok) { failure = generated.error; return false; }
+    // Persistence errors stop the loop; only generation failures can leave it running.
+    const { summary, model, completion } = generated.value;
+    object.commit(writer => { writer.append(ContextSummary, { ...input, summary, model, completion }); });
+    completed = true;
+    return true;
   } finally {
     end?.(completed ? "completed" : signal.aborted ? "cancelled" : "failed", failure);
   }
@@ -110,28 +111,24 @@ export type ContextSummaryOutcome =
 
 /** Stream a structured context summary independently of timeline persistence; abort errors propagate to the caller. */
 export async function generateContextSummary(
-  target: LanguageModelTarget,
-  plan: Pick<CompressionPlan, "messages" | "previousSummary">,
-  models: Pick<LanguageModelServices, "stream">,
+  { models, execution }: SummaryServices,
   signal: AbortSignal,
-  identity: Pick<ModelRequestIdentity, "sessionId" | "userAgent" | "usage" | "purpose"> = {},
+  prepare: () => SummaryRequest | Promise<SummaryRequest>,
 ): Promise<ContextSummaryOutcome> {
-  const model = formatModelExpression(target);
+  let model: string;
   let text = "";
   const parts = new Map<string, { kind: "text" | "thinking"; ended: boolean }>();
   let finish: Extract<ModelEvent, { type: "finish" }> | undefined;
   try {
-    // Off omits reasoning parameters so models without a disabled mode use the upstream default; other levels encode like work requests.
+    const request = await prepare();
+    signal.throwIfAborted();
+    model = formatModelExpression(request.target);
     for await (const event of models.stream({
-      target: target.thinking === "off" ? { provider: target.provider, model: target.model } : target,
-      userAgent: identity.userAgent,
-      sessionId: identity.sessionId,
-      purpose: identity.purpose ?? "compression",
-      ...(identity.usage ? { usage: identity.usage } : {}),
-      system: { blocks: [{ id: "context-summary", text: summarySystemPrompt }] },
-      messages: [{ kind: "input", parts: [{ kind: "text", text: summaryPrompt(plan) }] }],
-      signal,
-    })) {
+      target: request.target, system: request.system, tools: execution.toolDeclarations(request),
+      messages: [...request.messages, { kind: "input", parts: [{ kind: "text", text: summaryPrompt }] }],
+      userAgent: request.userAgent, sessionId: request.access.sessionId, conversationId: request.conversationId,
+      purpose: "compression", usage: request.usage, signal,
+    }, { content: request.content })) {
       signal.throwIfAborted();
       if (finish) throw new Error("The summary stream continued after completion.");
       if (event.type === "part.start") {
@@ -169,24 +166,4 @@ export async function generateContextSummary(
       response: finish.response ?? null,
     },
   };
-}
-
-/** Returns undefined only after the complete summary is saved; a generation failure returns its details and preserves the original model projection. */
-async function summarizeContext(
-  object: ObjectExecutor, target: LanguageModelTarget,
-  models: Pick<LanguageModelServices, "stream">, signal: AbortSignal,
-  plan: CompressionPlan, tokensBefore: number, userAgent?: string,
-): Promise<ErrorDetails | undefined> {
-  const generated = await generateContextSummary(target, plan, models, signal, {
-    sessionId: object.ref.sessionId,
-    userAgent,
-    purpose: "compression",
-  });
-  if (!generated.ok) return generated.error;
-  // Let the agent loop report commit failures; persistence faults must not be disguised as recoverable summary failures.
-  object.commit(writer => { writer.append(ContextSummary, {
-    summary: generated.value.summary, keptFrom: plan.keptFrom, model: generated.value.model, tokensBefore,
-    completion: generated.value.completion,
-  }); });
-  return undefined;
 }

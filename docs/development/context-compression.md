@@ -1,16 +1,16 @@
 # Context compaction
 
-Compaction is built-in Agent policy. It summarizes an older input prefix while retaining recent original material and leaving recorded history unchanged.
+Compaction is built-in Agent policy. It generates a checkpoint from the full active conversation and replaces only an older prefix in subsequent model requests. Recent original material remains available and recorded history stays unchanged.
 
 ## Budget and boundaries
 
-The Agent checks its context budget between work requests and after a final response. Automatic triggering reserves a share of the model window with a fixed minimum; manual compaction bypasses that threshold, including when the window is unknown. The trigger and diagnostic displays share the reserve calculation. Both paths use the same retention policy and summary operation. Compaction does not consume a work-request count.
+The Agent checks its context budget between work requests and after a final response. Automatic triggering reserves 15% of the model window, rounded up, with a minimum of 16,384 tokens. This leaves room for the handoff instruction and generation, but a large addition between checks can still exceed the window. Manual compaction bypasses the threshold, including when the window is unknown. The trigger and diagnostic displays share the reserve calculation. Both paths use the same retention policy and summary operation. Compaction does not consume a work-request count.
 
 Budget estimation prefers the current model’s most recent eligible reported input usage, then estimates additions. After compaction, usage from before the summary is no longer an eligible anchor. Unknown windows do not trigger automatic compaction.
 
 Reported input already includes cached tokens. Character estimates are not persisted as reported usage and do not promise exact multimodal token counts.
 
-Select a retention boundary between complete projected units. Keep response blocks and their tool outcomes together, including interleaving created by projection. A long turn can retain from a complete response inside it.
+The retention boundary targets 20,000 recent tokens and falls between complete units of the untransformed timeline projection. Response blocks and their tool outcomes stay together, including interleaving created by projection. A long turn can retain from a complete response inside it.
 
 No legal summarizable prefix means no forced deletion of recent text.
 
@@ -24,9 +24,9 @@ Manual compaction owns a managed task and shares the Agent's busy state and stop
 
 ## Summary request
 
-Use the same conversation model and its current thinking level through a one-shot stream with no tools. An off level omits reasoning parameters so the upstream default applies, because some models have no disabled mode; other levels use the same encoding and compatibility mappings as work requests. The output limit is the model's configured limit. The summary system prompt is independent of the ordinary harness, Agent role, and linked context files.
+The Agent prepares the same model target, thinking level, system instructions, tool declarations, and messages as for ordinary continuation. The request includes the previous checkpoint, if present, and all active messages through the latest exchange. Recent corrections can therefore inform which earlier decisions matter even when those corrections will also be retained verbatim. Request transforms, attachment handling, and protocol rules for replaying reasoning and native continuation data apply as usual. Compaction adds no transcript conversion or tool-result truncation.
 
-Material distinguishes user messages, Agent messages, and resource event messages using the work request's source envelopes. It also identifies assistant replies, tool calls/results, and context. It omits private continuation data and thinking; file descriptions identify references without claiming to have read the files.
+A temporary final input asks for a text checkpoint. A single generation stream uses the model's configured output limit and has no tool executor. A tool call fails the summary. The instruction and streamed response are not conversation messages.
 
 The summary preserves goals, constraints, decisions, progress, unresolved work, necessary identities, and relevant skill references. Consequential inputs retain their source kind and the Agent or resource address and name; event facts remain attributable to their source. Verified facts, suggestions, and unverified claims retain distinct status. Repeated compaction updates the previous summary with newly summarized material.
 

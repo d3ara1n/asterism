@@ -7,6 +7,7 @@ import { defineCreation, pluginNamespace, thinkingLevels, type Json, type Resour
 import { definePlugin, implementCreation, implementResource, type PluginContext } from "@asterism-app/sdk/runtime";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService, configureBuiltin } from "../../packages/builtin/src/testing.ts";
+import { summaryPrompt } from "../../packages/builtin/src/agent/compression-prompt.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../packages/builtin/src/subagents/contract.ts";
 import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
 import { applicationTempRoot } from "../storage/temporary.ts";
@@ -450,10 +451,10 @@ describe("Shared Subagent Pool", () => {
   it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
     let noteId = "";
     const seenWork: ModelInput[] = [];
-    const seenSummaries: string[] = [];
+    const seenSummaries: ModelInput[] = [];
     const f = await fixture(async function* (input) {
-      if (input.system.blocks.some(block => block.id === "context-summary")) {
-        seenSummaries.push(inputText(input).join("\n"));
+      if (inputText(input).at(-1) === summaryPrompt) {
+        seenSummaries.push(input);
         yield { type: "part.start", part: { id: "s", kind: "text" } };
         yield { type: "part.delta", partId: "s", delta: "## Goal\nFinish note audit\n## Progress\nStep 1 done" };
         yield { type: "part.end", partId: "s" };
@@ -497,8 +498,12 @@ describe("Shared Subagent Pool", () => {
     expect(seenWork.map(turn => turn.conversationId)).toEqual(Array(4).fill(`${f.sessionId}:${task.input.runId}`));
     expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
     expect(seenSummaries).toHaveLength(1);
-    expect(seenSummaries[0]).toContain("update_steps");
-    expect(seenSummaries[0]).toContain("Inspect large note");
+    const summary = seenSummaries[0]!;
+    expect(summary.system).toEqual(seenWork[2]!.system);
+    expect(summary.tools).toEqual(seenWork[2]!.tools);
+    expect(summary.messages.slice(0, -1).map(item => item.kind)).toEqual(["input", "output", "result", "output", "result", "output", "result"]);
+    expect(summary.messages[1]).toMatchObject({ parts: [{ kind: "toolcall", name: "update_steps",
+      input: { value: { steps: [{ title: "Inspect large note" }, { title: "Write final report" }] } } }] });
     expect(inputText(seenWork[3]!)[0]).toContain("<summary>\n## Goal\nFinish note audit\n## Progress\nStep 1 done\n</summary>");
 
     const auditEntries = readFileSync(f.auditPath(task.input.runId), "utf8").trim().split("\n").map(line => JSON.parse(line));
@@ -513,7 +518,7 @@ describe("Shared Subagent Pool", () => {
     let failSummary = true;
     const seenWork: ModelInput[] = [];
     const f = await fixture(async function* (input) {
-      if (input.system.blocks.some(block => block.id === "context-summary")) {
+      if (inputText(input).at(-1) === summaryPrompt) {
         if (failSummary) throw new Error("Summary upstream unavailable");
         yield { type: "part.start", part: { id: "s", kind: "text" } };
         yield { type: "part.delta", partId: "s", delta: "## Goal\nSummarized background" };

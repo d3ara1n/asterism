@@ -11,12 +11,6 @@ export interface SubagentContextState {
   anchor: { input: number; afterGroupCount: number } | null;
 }
 
-export interface SubagentCompressionPlan {
-  keptFrom: number;
-  messages: ModelItem[];
-  previousSummary?: string;
-}
-
 export function activeSubagentMessages(state: Pick<SubagentContextState, "groups" | "summary">): ModelItem[] {
   return [...(state.summary === null ? [] : [summaryItem(state.summary)]), ...state.groups.flat()];
 }
@@ -34,8 +28,7 @@ export function estimateSubagentContext(state: SubagentContextState, systemToken
  * When the first group alone pushes total tokens across the recent-retention budget (for example, an oversized background context),
  * cut at index 1 so the remaining recent input/output stays verbatim.
  */
-export function planSubagentCompression(state: Pick<SubagentContextState, "groups" | "summary">): SubagentCompressionPlan | null {
-  const { groups, summary } = state;
+export function planSubagentCompression({ groups }: Pick<SubagentContextState, "groups">): { keptFrom: number } | null {
   if (groups.length < 2) return null;
   let tokens = 0, desired = groups.length - 1;
   for (; desired >= 0; desired--) {
@@ -46,11 +39,7 @@ export function planSubagentCompression(state: Pick<SubagentContextState, "group
   const start = desired === 0 ? 1 : desired;
   for (let cut = start; cut > 0; cut--) {
     if (!groups[cut]!.some(item => item.kind === "input" || item.kind === "output")) continue;
-    return {
-      keptFrom: cut,
-      messages: groups.slice(0, cut).flat(),
-      ...(summary !== null ? { previousSummary: summary } : {}),
-    };
+    return { keptFrom: cut };
   }
   return null;
 }

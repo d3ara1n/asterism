@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ContextSummary, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
 import { compressionDue, estimateContext, planCompression } from "./compression.ts";
-import { serializeForSummary, summaryPrompt } from "./compression-prompt.ts";
 import { sessionView } from "../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../src/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
@@ -60,7 +59,6 @@ describe("Context compression boundaries", () => {
     const original = structuredClone(path), full = projectForAgent(view(path), "a");
     const plan = planCompression(context(path))!;
     expect(plan.keptFrom).toBe("2");
-    expect(plan.messages).toEqual(full.slice(0, 2));
     append(path, checkpoint(plan.keptFrom));
     const projected = projectForAgent(view(path), "a");
     expect(projected.slice(1)).toEqual(full.slice(2));
@@ -94,13 +92,11 @@ describe("Context compression boundaries", () => {
     const before = contextMessages(context(path));
     const plan = planCompression(context(path))!;
     expect(plan.keptFrom).toBe("5");
-    expect(plan.previousSummary).toBe("Persistent decision");
-    const prompt = summaryPrompt(plan);
-    expect(prompt).toContain("Previously retained");
-    expect(prompt).not.toContain("Ancient detail");
-    expect(prompt).not.toContain("Newest request");
+    expect(before[0]).toMatchObject({ kind: "context", parts: [{ text: expect.stringContaining("Persistent decision") }] });
     append(path, checkpoint(plan.keptFrom, "Merged decision"));
-    expect(projectForAgent(view(path), "a").slice(1)).toEqual(before.slice(3));
+    const after = projectForAgent(view(path), "a");
+    expect(after[0]).toMatchObject({ kind: "context", parts: [{ text: expect.stringContaining("Merged decision") }] });
+    expect(after.slice(1)).toEqual(before.slice(3));
   });
 
   it("Explicitly rejects corrupt boundaries instead of silently losing content when a boundary falls within a tool response", () => {
@@ -127,25 +123,14 @@ describe("Context compression boundaries", () => {
     expect(estimateContext(context(path), "a", "p/m", 100)).toBeLessThan(7000);
   });
 
-  it("Summary material omits thinking and native data, marks truncated tool output, and preserves user text without truncation", () => {
-    const path = pathOf(message("a", "User request" + "u".repeat(3000)),
-      thinking("a", "r", 0, "Hidden thinking", { continuation: { openai: { reasoningEncryptedContent: "encrypted" } } }),
-      call("a", "r", 1, "c", { arguments: { resource_id: "directory", target: { path: "src/main.ts" } },
-        outcome: { kind: "succeeded", data: { private: "GUI only" }, model: [{ kind: "text", text: "result".repeat(1000) }] } }));
-    const serialized = serializeForSummary(projectForAgent(view(path), "a"));
-    expect(serialized).toContain("u".repeat(3000));
-    expect(serialized).toContain("4000 characters omitted");
-    expect(serialized).toContain("src/main.ts");
-    expect(serialized).not.toMatch(/Hidden thinking|encrypted|GUI only/);
-  });
 });
 
 // The reserve scales with large windows but retains headroom on smaller windows; unknown capacity cannot supply a trigger.
 describe("Automatic compression threshold", () => {
   it.each([
-    { window: 1_000_000, threshold: 900_000 },
-    { window: 128_000, threshold: 111_616 },
-    { window: 200_001, threshold: 180_000 },
+    { window: 1_000_000, threshold: 850_000 },
+    { window: 100_000, threshold: 83_616 },
+    { window: 200_001, threshold: 170_000 },
   ])("triggers only above $threshold for a $window-token window", ({ window, threshold }) => {
     expect(compressionDue(threshold, window)).toBe(false);
     expect(compressionDue(threshold + 1, window)).toBe(true);
