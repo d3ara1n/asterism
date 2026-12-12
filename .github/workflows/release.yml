@@ -35,14 +35,10 @@ jobs:
       packages: ${{ steps.version.outputs.packages }}
       publish_packages: ${{ steps.version.outputs.publish_packages }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26.12.0
-          cache: npm
-      - run: npm install --global npm@12.2.3
+      - uses: ./.github/actions/setup-node
       - name: Collect main commits and published tags
         id: collect
         env:
@@ -52,8 +48,8 @@ jobs:
           mode=prerelease
           if [[ -n "$SOURCE_TAG" ]]; then mode=release; fi
           node scripts/collect-release.ts "$mode" "$SOURCE_TAG" "$RUNNER_TEMP/release-input.json"
-      - uses: actions/checkout@v4
-        if: steps.collect.outputs.skip != 'true'
+      - uses: actions/checkout@v7
+        if: steps.collect.outputs.skip != 'true' && steps.collect.outputs.source_sha != github.sha
         with:
           ref: ${{ steps.collect.outputs.source_sha }}
       - if: steps.collect.outputs.skip != 'true'
@@ -71,7 +67,7 @@ jobs:
       - name: Validate plugin build and loading contracts
         if: steps.collect.outputs.skip != 'true'
         run: npm run test:plugins
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.collect.outputs.skip != 'true'
         with:
           name: notes
@@ -97,14 +93,13 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # Load the workflow's toolchain before checking out a promoted prerelease.
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
+      - uses: actions/checkout@v7
+        if: needs.prepare.outputs.source_sha != github.sha
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26.12.0
-          cache: npm
-      - run: npm install --global npm@12.2.3
       - run: npm ci
       - name: Set release version
         env:
@@ -171,7 +166,7 @@ jobs:
       - name: Verify macOS signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict out/mac-arm64/Asterism.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
@@ -196,20 +191,20 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
+        with:
+          registry-url: https://registry.npmjs.org
+      - uses: actions/checkout@v7
+        if: needs.prepare.outputs.source_sha != github.sha
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26.12.0
-          registry-url: https://registry.npmjs.org
-      - run: npm install --global npm@12.2.3
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: artifacts
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: notes
           path: release-notes

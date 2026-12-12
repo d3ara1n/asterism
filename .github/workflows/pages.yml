@@ -25,13 +25,10 @@ jobs:
         with:
           ref: main
           sparse-checkout: |
+            .github/actions/setup-node
             website
             packages/ui/src/brand
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.12.0
-          cache: npm
-          cache-dependency-path: website/package-lock.json
+      - uses: ./.github/actions/setup-node
       - run: npm ci
         working-directory: website
       - run: npm run build

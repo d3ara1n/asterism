@@ -1,0 +1,20 @@
+name: Set up Node.js and npm
+description: Install the workspace toolchain on a GitHub-hosted runner.
+
+inputs:
+  registry-url:
+    description: Registry for npm publication.
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 26.15.0
+        # Cache discovery runs the bundled npm before it meets the workspace's devEngines requirement.
+        package-manager-cache: false
+        registry-url: ${{ inputs.registry-url }}
+    - name: Install npm
+      shell: bash
+      run: npm install --global npm@12.2.3

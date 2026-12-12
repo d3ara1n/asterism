@@ -93,7 +93,7 @@ Asterism publishes its plugin authoring packages under `@asterism-app`:
 
 ## Develop locally
 
-Use Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` and npm `^12.2.3` for lockfile v4. CI uses Node.js `26.12.0` and npm `12.2.3`.
+Use Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` and npm `^12.2.3` for lockfile v4. The [shared CI setup](.github/actions/setup-node/action.yml) pins the exact versions used for checks, builds, and publishing.
 
 ```bash
 npm install
