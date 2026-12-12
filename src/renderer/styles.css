@@ -60,6 +60,8 @@
   /* Managed space padding: align island tops with page tops. */
   --space-inset: 0px;
   --motion-fast: 200ms;
+  --motion-dialog-exit: 140ms;
+  --ease-dialog-exit: cubic-bezier(0.4, 0, 1, 1);
   --motion-layout: 420ms;
   --motion-page: 560ms;
   --motion-busy-delay: 150ms;
@@ -185,6 +187,20 @@
 /* Surfaces: content shells match Card (solid + 1px border), overlays match Popover (solid + border + shadow), and reading or editing
    content inside a shell sits on an inset sheet. Inside a sheet, groups and process blocks separate by tone; lines add edges, state, and row structure where tone leaves them unclear. Regions inside content that can sit on any of these tones take a tint of the current text color. Use these utilities where Card components cannot be used, such as window parts,
    island bases, and animated elements. */
+/* Distinct enter/exit names let Radix Presence own the lifetime of both portal layers. */
+@utility dialog-panel-motion {
+  &[data-state="open"] { animation: dialog-panel-in var(--motion-fast) var(--ease-out); }
+  &[data-state="closed"] { animation: dialog-panel-out var(--motion-dialog-exit) var(--ease-dialog-exit) forwards; pointer-events: none; }
+}
+@utility dialog-scrim-motion {
+  &[data-state="open"] { animation: dialog-scrim-in var(--motion-fast) var(--ease-out); }
+  &[data-state="closed"] { animation: dialog-scrim-out var(--motion-dialog-exit) var(--ease-dialog-exit) forwards; }
+}
+@keyframes dialog-panel-in { from { opacity: 0; scale: 0.97; } to { opacity: 1; scale: 1; } }
+@keyframes dialog-panel-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.97; } }
+@keyframes dialog-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+
 /* Command and hover surfaces share tokens projected by commandMotionStyle; ordinary dialogs and menus keep their own motion.
    Tooltips report their open state as delayed-open or instant-open. */
 @utility command-surface-motion {
@@ -231,6 +247,13 @@
 @layer components {
   .surface { @apply rounded-lg border bg-card text-card-foreground; }
   .surface-floating { @apply rounded-lg border bg-popover text-popover-foreground shadow-md; }
+  [data-slot="dialog-content"][data-dialog-size="compact"] { --dialog-width: 24rem; }
+  [data-slot="dialog-content"][data-dialog-size="form"] { --dialog-width: 36rem; }
+  [data-slot="dialog-content"][data-dialog-size="wide"] { --dialog-width: 48rem; }
+  [data-slot="dialog-content"][data-dialog-size="preview"] { --dialog-width: min(90vw, 80rem); }
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) > [data-slot="dialog-header"] {
+    padding-inline-end: 1.5rem;
+  }
   /* Content inset within a card shell: separated from the shell by background and a faint edge shadow, without a border. */
   .surface-inset { @apply rounded-lg bg-card; box-shadow: var(--shadow-sheet); }
   /* A group of rows or fields on a sheet: a recessed tone instead of a border; hairlines between rows carry the structure. */

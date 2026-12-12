@@ -8,13 +8,17 @@ import { commandMotionStyle } from "../command-motion";
 import { commonMessages } from "../messages/common";
 import { cn } from "../utils";
 import { Button } from "./button";
+import { DialogBody, useDialogClosing } from "./dialog-slot";
+import type { DialogSize } from "@asterism-app/sdk/ui";
 
 "use client"
 
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  const closing = useDialogClosing()
+  return <DialogPrimitive.Root data-slot="dialog" {...props} open={closing ? false : props.open}
+    onOpenChange={closing ? undefined : props.onOpenChange} />
 }
 
 function DialogTrigger({
@@ -46,7 +50,7 @@ function DialogOverlay({
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-black/50",
-        motionPreset === "command" ? "command-scrim-motion" : "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+          motionPreset === "command" ? "command-scrim-motion" : "dialog-scrim-motion",
         className
       )}
       style={motionPreset === "command" ? { ...commandMotionStyle, ...style } : style}
@@ -58,12 +62,14 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
+  size,
   showCloseButton = true,
   closeLabel = commonMessages.close,
   motionPreset,
   style,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  size?: DialogSize
   showCloseButton?: boolean
   closeLabel?: UiText
   motionPreset?: "command"
@@ -74,15 +80,16 @@ function DialogContent({
       <DialogOverlay motionPreset={motionPreset} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-dialog-size={size}
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] grid-cols-1 gap-4 overflow-y-auto rounded-lg border wrap-anywhere bg-background p-6 shadow-lg outline-none sm:max-w-lg",
-          motionPreset === "command" ? "command-surface-motion" : "duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "surface-floating fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[var(--dialog-width,32rem)] translate-x-[-50%] translate-y-[-50%] grid-cols-1 gap-4 overflow-y-auto wrap-anywhere p-6 outline-none",
+          motionPreset === "command" ? "command-surface-motion" : "dialog-panel-motion",
           className
         )}
         style={motionPreset === "command" ? { ...commandMotionStyle, ...style } : style}
         {...props}
       >
-        {children}
+        <DialogBody>{children}</DialogBody>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

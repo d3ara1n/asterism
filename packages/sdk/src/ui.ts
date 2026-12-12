@@ -710,6 +710,38 @@ export const PopoverHeader: UiComponent<ComponentProps<"div">> = hostUi("Popover
 export const PopoverTitle: UiComponent<ComponentProps<"h2">> = hostUi("PopoverTitle");
 export const PopoverDescription: UiComponent<ComponentProps<"p">> = hostUi("PopoverDescription");
 
+export type DialogSize = "default" | "compact" | "form" | "wide" | "preview";
+/** Keep the slot mounted around one conditional dialog, including its stateful owner. */
+export const DialogSlot: UiComponent<{ children: ReactElement | null | undefined | false }> = hostUi("DialogSlot");
+
+/** true closes, false keeps the dialog open, UiText presents an inline failure. */
+export type DialogResult = boolean | UiText;
+interface ActionDialogProps {
+  /** Defaults to true inside a conditional DialogSlot. */
+  open?: boolean;
+  title: UiText;
+  action: UiText;
+  disabled?: boolean;
+  error?: UiText | null;
+  onClose(): void;
+  onRestoreFocus?(): void;
+  children?: ReactNode | ((busy: boolean) => ReactNode);
+}
+export interface FormDialogProps extends ActionDialogProps {
+  size?: DialogSize;
+  description?: UiText;
+  summary?: ReactNode;
+  formRef?: Ref<HTMLFormElement>;
+  onSubmit(): Promise<DialogResult>;
+}
+export interface ConfirmDialogProps extends ActionDialogProps {
+  description: UiText;
+  destructive?: boolean;
+  onConfirm(): Promise<DialogResult>;
+}
+export const FormDialog: UiComponent<FormDialogProps> = hostUi("FormDialog");
+export const ConfirmDialog: UiComponent<ConfirmDialogProps> = hostUi("ConfirmDialog");
+
 export interface DialogProps {
   children?: ReactNode;
   open?: boolean;
@@ -718,6 +750,7 @@ export interface DialogProps {
   modal?: boolean;
 }
 export interface DialogContentProps extends ComponentProps<"div"> {
+  size?: DialogSize;
   showCloseButton?: boolean;
   forceMount?: true;
   onOpenAutoFocus?: (event: Event) => void;

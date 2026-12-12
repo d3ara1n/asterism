@@ -30,6 +30,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSeparator, FieldSet, FieldTitle } from "@asterism-app/ui/ui/field";
 import { WheelPicker } from "@asterism-app/ui/ui/wheel-picker";
 import { CreationForm } from "@asterism-app/ui/creation-form";
+import { ConfirmDialog, FormDialog } from "@asterism-app/ui/ui/action-dialog";
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 
 import { Alert, AlertDescription, AlertTitle } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
@@ -157,6 +159,7 @@ function VirtualMessageList<T>({ ref, ...props }: SdkUi.VirtualMessageListProps<
 
 /** Host module bound to `@asterism-app/sdk/ui` for every plugin (built-in and external alike). */
 const sdkUi = {
+  DialogSlot, FormDialog, ConfirmDialog,
   cn, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
   errorDisplay, failureDisplay, formatCount, characterCount, formatFileSize,
 
@@ -224,6 +227,7 @@ const sdkUi = {
 } satisfies typeof SdkUi;
 
 export {
+  DialogSlot, FormDialog, ConfirmDialog,
   cn, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
   errorDisplay, failureDisplay, formatCount, characterCount, formatFileSize,
 

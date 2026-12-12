@@ -128,6 +128,18 @@ An object card or object island has one title bar and no second header inside it
 
 Panel islands, such as editors and details, are non-modal and have no bottom action bar. A panel whose content belongs to another object, such as a file in a directory, names that object before the title in muted text, separated by a short divider; the name yields width before the title, and its hover card carries the kind and current state. Operations on the island's whole subject sit in its title bar between the title and the island menu and close controls: the primary action, such as Save, as a small button, and whole-subject actions, such as delete or restore defaults, as icon buttons, destructive ones in the destructive tone and confirmed separately. Operations on part of the content sit in that section's header. Plugin islands follow the same placement.
 
+### Dialogs
+
+Use a modal for a bounded decision, short form, or focused preview that interrupts the current task. Keep ongoing work in a non-modal island, quick contextual choices and local confirmations next to their trigger, and window lifecycle prompts and system file pickers native. A command surface scoped to an Agent leaves other objects available.
+
+Use `Dialog` for forms and viewers. Give it an accessible title, and associate a description only when it adds information. Focus the first useful field or control. Escape, the close button, Cancel, and outside dismissal have the same effect when available. Return focus to the opener or a logical successor when the opener disappears. Use `AlertDialog` for a decision that needs explicit confirmation: identify the target and consequence, focus the safe choice, ignore outside clicks, and name the action rather than asking for an ambiguous OK.
+
+Use the default width for ordinary forms and decisions. The `size` prop on `FormDialog` and `DialogContent` selects `compact` for a short field, `form` for a larger set of fields, `wide` for reading details, or `preview` for media. Multi-pane work can size to its layout. Keep a viewport gutter and let the dialog scroll as a whole by default. If a long body needs independent scrolling, keep the header and actions reachable and make the scroll region keyboard accessible.
+
+`FormDialog` and `ConfirmDialog` own the standard action lifecycle. Keep the component mounted and pass `open`, or place the conditional owner of a draft or target inside a stable `DialogSlot`. The slot retains the last element while Radix closes its content. The panel fades with a small scale change while the scrim fades in step; both leave faster than they enter. Reduced motion releases both immediately. Business code clears its target on close without scheduling visual cleanup. An owner that must disappear on success, such as a deleted row, cannot host its own exit; place the slot in a surviving view when the exit must remain visible.
+
+For a submission the dialog owns, keep it open until success, block repeated submission, show busy on the action, and retain input and actionable failures inside the dialog. While an operation cannot be interrupted, disable Cancel, hide the close button, and ignore dismissal. Keep cancellation available when it actually aborts work, such as resource creation preparation. A confirmation that only hands off to an operation tracked elsewhere can close on acceptance; progress and failures then belong to that surface.
+
 ### Navigation and selection
 
 Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The selected item stays distinct from the focused control.

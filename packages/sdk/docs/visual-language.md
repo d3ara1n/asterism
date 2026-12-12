@@ -57,6 +57,16 @@ Import shared workbench and base controls from `@asterism-app/sdk/ui`. Built-in 
 - **Overlays, navigation, and lists**: `Tooltip`, `TooltipHint`, `HoverCard`, `Popover`, `Dialog`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `ActionMenu`, `Command`, `Tabs`, `Collapsible`, `Item` (`ItemGroup`, `ItemSeparator`), `ListRow`, `PanelList`, `ScrollArea`, `VirtualList`, `Separator`.
 - **Workbench viewers**: `ToolHeader`, `ToolResourceSubject`, `HeaderExcerpt`, `ToolScrollArea`, `StreamingScrollArea`, `StreamingPreview`, `ToolOutcomeNotice`, `Diff`, `CodeRows`, `CodeText`, `CodeSections`, `JsonView`, `Markdown`, `ReferenceChip`, `ResourceSource`, `ResourceLocationActions`.
 
+### Dialogs
+
+Choose `FormDialog` for a short submission or `ConfirmDialog` for an explicit decision. Provide a title, action label, and `onClose` to clear the open state. A confirmation also needs a description of the consequence; set `destructive` for irreversible actions. Pass fields or details as children, or use a function of `busy` to disable editable controls during submission.
+
+Return `true` from the asynchronous `onSubmit` or `onConfirm` to request closure, `false` to keep working (for instance after cancelling a native file picker), or `UiText` to display an inline failure. If an existing mutation hook owns the failure, pass it as `error` and return `false`. The host handles repeated activation, dismissal during submission, focus restoration, and animation. Supply `onRestoreFocus` when a transient menu opens the dialog and a different element should regain focus.
+
+For a persistent owner, render the component with `open={open}`. For a draft created on demand, keep `<DialogSlot>{target && <EditTarget target={target} />}</DialogSlot>` mounted in a stable parent. `EditTarget` renders one `FormDialog` or `ConfirmDialog` without an `open` prop. Clearing the target closes the dialog; the slot keeps the draft through the exit and releases it when the content unmounts. Removing the slot itself removes the dialog immediately.
+
+Compose `Dialog` or `AlertDialog` directly for viewers, custom actions, or genuinely cancellable workflows. The slot also supports these roots with `open` set to true while present. `FormDialog` and `DialogContent` accept `size` for compact fields, larger forms, wide detail views, and media previews.
+
 ## Layout and custom styling
 
 For plugin layout and custom surfaces (such as a canvas, terminal, or specialized visualization), use **CSS Modules** (`*.module.css`) with the documented host CSS custom properties below and host layer/type classes (`.surface`, `.surface-inset`, `.surface-group`, `.surface-tint`, `.surface-floating`, `.surface-block`, `.type-display`, `.type-page`, `.type-section`, `.type-body`, `.type-caption`, `.type-label`, `.type-code`).
