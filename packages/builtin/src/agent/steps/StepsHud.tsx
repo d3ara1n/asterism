@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { Check, ChevronDown, CircleSlash } from "lucide-react";
+import { ChevronDown, CircleSlash } from "lucide-react";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
 import { ScrollArea, StatusIcon, StatusLabel, TooltipHint, cn } from "@asterism-app/sdk/ui";
@@ -58,7 +58,7 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
 
   let summary: ReactNode;
   if (open) {
-    summary = <span className={cn("type-label", shared.truncate, shared.foreground)}>{i18n.text(messages.label)}</span>;
+    summary = <span className={cn("type-label", shared.truncate)}>{i18n.text(messages.label)}</span>;
   } else if (current) {
     summary = <>
       <TooltipHint content={current.title}>
@@ -77,15 +77,15 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
     summary = <span className={cn("type-label", shared.truncate, shared.foreground)}>{i18n.text(outcome)}</span>;
   }
 
-  return <div className={cn("surface-inset", styles.stepsCard)}>
+  return <div className={cn("surface-group", styles.stepsCard)}>
     <div className={styles.stepsHeader}>
       <button type="button" aria-expanded={open} aria-controls={open ? contentId : undefined} onClick={onToggle}
         className={styles.stepsToggle}>
         <StatusIcon
           tone={headerTone}
-          icon={header === "skipped" ? CircleSlash : header === "completed" ? Check : undefined}
-          still={!running}
-          className={cn(shared.iconSm, header === "pending" && styles.stepsPending)}
+          icon={header === "skipped" ? CircleSlash : undefined}
+          still={header !== "in_progress" || !running}
+          className={shared.iconSm}
         />
         <span className={styles.stepsSummary}>{summary}</span>
         {counts.failed > 0 && (
@@ -93,15 +93,20 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
             {i18n.formatMessage(messages.countFailed, { count: counts.failed })}
           </StatusLabel>
         )}
-        <span aria-hidden className={cn("type-caption", shared.shrink, shared.tabular)}>{counts.ended} / {counts.total}</span>
+        <span aria-hidden className={cn("type-caption", shared.shrink, shared.tabular)}>{counts.ended}/{counts.total}</span>
         <ChevronDown aria-hidden size={14} className={cn(styles.stepsChevron, !open && styles.stepsChevronClosed)} />
       </button>
-      <div role="progressbar" aria-label={i18n.text(messages.label)}
-        aria-valuemin={0} aria-valuemax={counts.total} aria-valuenow={counts.ended} aria-valuetext={progressText}
-        className={open ? shared.srOnly : styles.stepsProgressTrack}
-        style={{ columnGap: `min(3px, ${25 / counts.total}%)` }}
-        data-complete={counts.done === counts.total}>
-        {!open && steps.map((step, index) => (
+      <div
+        role="progressbar"
+        aria-label={i18n.text(messages.label)}
+        aria-valuemin={0}
+        aria-valuemax={counts.total}
+        aria-valuenow={counts.ended}
+        aria-valuetext={progressText}
+        data-hidden={open || undefined}
+        className={styles.stepsProgressTrack}
+        style={{ columnGap: `min(3px, ${25 / counts.total}%)` }}>
+        {steps.map((step, index) => (
           <span key={index} data-status={step.status} className={styles.stepsSegment} />
         ))}
       </div>
@@ -111,34 +116,36 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
         initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
         <LeavingInert>
-          <ScrollArea type="auto" className={styles.stepsScroll} contentClassName={styles.stepsScrollContent} viewportClassName={styles.stepsScrollViewport}>
-            <ol className={styles.stepsList}>
-              {steps.map((step, index) => (
-                <li key={index} className={styles.stepsRow}>
-                  <span className={styles.stepIconWrap}>
-                    {step.status === "done"
-                      ? <StatusIcon tone="success" icon={Check} className={shared.iconSm} />
-                      : <StepStatusIcon status={step.status} still={!running}
-                          className={cn(shared.iconSm, step.status === "pending" && styles.stepsPending)} />}
-                    <span className={shared.srOnly}>{i18n.text(messages[step.status])}</span>
-                  </span>
-                  <span className={cn(styles.stepTitle,
-                    step.status === "in_progress" && styles.stepTitleActive,
-                    (step.status === "pending" || step.status === "done") && shared.muted,
-                    step.status === "skipped" && styles.stepTitleSkipped,
-                    step.status === "failed" && shared.destructive)}>
-                    {step.title}
-                  </span>
-                  {step.status === "failed" && (
-                    <StatusLabel tone="error" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.failed)}</StatusLabel>
-                  )}
-                  {step.status === "skipped" && (
-                    <StatusLabel tone="neutral" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.skipped)}</StatusLabel>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </ScrollArea>
+          <div className={styles.stepsBodyWrap}>
+            <div className={cn("surface-inset", styles.stepsSheet)}>
+              <ScrollArea type="auto" className={styles.stepsScroll} contentClassName={styles.stepsScrollContent} viewportClassName={styles.stepsScrollViewport}>
+                <ol className={styles.stepsList}>
+                  {steps.map((step, index) => (
+                    <li key={index} className={styles.stepsRow}>
+                      <span className={styles.stepIconWrap}>
+                        <StepStatusIcon status={step.status} still={!running} />
+                        <span className={shared.srOnly}>{i18n.text(messages[step.status])}</span>
+                      </span>
+                      <span className={cn(styles.stepTitle,
+                        step.status === "in_progress" && styles.stepTitleActive,
+                        step.status === "pending" && shared.foreground,
+                        step.status === "done" && shared.muted,
+                        step.status === "skipped" && styles.stepTitleSkipped,
+                        step.status === "failed" && shared.destructive)}>
+                        {step.title}
+                      </span>
+                      {step.status === "failed" && (
+                        <StatusLabel tone="error" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.failed)}</StatusLabel>
+                      )}
+                      {step.status === "skipped" && (
+                        <StatusLabel tone="neutral" className={cn("type-caption", shared.shrink)}>{i18n.text(messages.skipped)}</StatusLabel>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </ScrollArea>
+            </div>
+          </div>
         </LeavingInert>
       </motion.div>}
     </AnimatePresence>
