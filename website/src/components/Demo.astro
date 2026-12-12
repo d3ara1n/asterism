@@ -699,9 +699,10 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
   .stage-wrap::before {
     content: "";
     position: absolute;
-    inset: -8% -4% -14%;
+    inset: -8% 0 -14%;
     pointer-events: none;
-    background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--surface) 90%, transparent), transparent 75%);
+    background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--surface) 90%, transparent), transparent 75%)
+      center / 108% 100% no-repeat;
   }
 
   .stage {
