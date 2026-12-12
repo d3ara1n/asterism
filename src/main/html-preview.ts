@@ -207,7 +207,8 @@ export function sandboxFrameHtml(): string {
       let runtimeLoadedKey = "";
       let lastReportedHeight = -1;
       let measureRaf = 0;
-      let holdInitialMeasure = false;
+      // The empty shell has no content height to report before the first render.
+      let holdInitialMeasure = true;
       let releaseTimer = 0;
       let headObserver = null;
 
@@ -255,9 +256,9 @@ export function sandboxFrameHtml(): string {
           headObserver.disconnect();
           headObserver = null;
         }
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(reportHeight);
-        });
+        // Offscreen sandbox frames can have animation frames suspended. The
+        // parent needs their initial layout even if they never scroll into view.
+        reportHeight();
       }
 
       function scheduleReleaseAfterSettle() {

@@ -4,7 +4,6 @@ import { StatusText, cn, type MarkdownCodeBlockProps } from "@asterism-app/sdk/u
 import { LayoutPanelTop } from "lucide-react";
 import { widgetMessages as messages } from "../messages/widget";
 import { WidgetFrame } from "./WidgetFrame";
-import { WidgetSnapshot } from "./WidgetSnapshot";
 import { widgetContentHash } from "./theme";
 import styles from "./widget.module.css";
 
@@ -51,6 +50,6 @@ export const WidgetBlock = memo(function WidgetBlock({ code, status, document: d
     </div>;
   }
 
-  if (documentMode) return <WidgetSnapshot code={code} sandboxUrl={app.htmlPreview.sandboxUrl} />;
+  if (documentMode) return <WidgetFrame code={code} mode="document" />;
   return <WidgetFrame code={code} mode="inline" onExpand={island ? openInIsland : undefined} />;
 });

@@ -1,64 +1,54 @@
-import { loadTailwindRuntime } from "./tailwind-runtime.ts";
-import { readWidgetTheme, widgetRuntimeStyles, WIDGET_TAILWIND_RUNTIME_KEY } from "./theme.ts";
-
-/** Render a fresh, non-interactive instance at document width. Keep the frame in
- * the viewport so Chromium also paints widgets below the preview's scroll fold. */
-export async function renderWidgetSnapshot(container: HTMLElement, sandboxUrl: string, code: string, signal: AbortSignal): Promise<string> {
-  const [tailwind, screenshot, capture] = await Promise.all([
-    loadTailwindRuntime(),
+export async function loadSnapshotScripts(): Promise<string[]> {
+  const [screenshot, capture] = await Promise.all([
     import("modern-screenshot/dist/index.js?raw"),
     import("./snapshot-frame.js?raw"),
   ]);
-  signal.throwIfAborted();
-  const frame = document.createElement("iframe");
-  const id = crypto.randomUUID();
-  frame.src = `${sandboxUrl}?id=${id}`;
-  frame.sandbox.add("allow-scripts");
-  frame.inert = true;
-  frame.style.cssText = `position:fixed;left:0;top:0;width:${container.clientWidth}px;height:100vh;border:0;opacity:0;pointer-events:none`;
-  const { vars } = readWidgetTheme(container);
-  const listeners = new AbortController();
+  return [screenshot.default, capture.default];
+}
+
+const frames = "iframe[data-widget-frame]";
+
+/** Each export samples the mounted frames in parallel. Only the detached document clone receives the images. */
+export async function captureWidgets(root: HTMLElement, scale: number, signal: AbortSignal) {
+  const scope = new AbortController();
+  const lifetime = AbortSignal.any([signal, scope.signal]);
+  const images = new Map<string, HTMLImageElement>();
   try {
-    const url = await new Promise<string>((resolve, reject) => {
-      let awaitingLayout = false;
-      const options = { signal: listeners.signal };
-      signal.addEventListener("abort", () => reject(signal.reason), options);
-      window.addEventListener("message", event => {
-        if (event.source !== frame.contentWindow || event.data?.id !== id) return;
-        const data = event.data;
-        switch (data.type) {
-          case "asterism-sandbox:ready":
-            frame.contentWindow!.postMessage({
-              type: "asterism-sandbox:render", id, html: code, mode: "light", vars,
-              styles: widgetRuntimeStyles(), scripts: [tailwind, screenshot.default, capture.default],
-              runtimeKey: WIDGET_TAILWIND_RUNTIME_KEY,
-            }, "*");
-            break;
-          case "widget:snapshot-installed":
-            awaitingLayout = true;
-            break;
-          case "asterism-sandbox:resize":
-            if (!awaitingLayout) return;
-            awaitingLayout = false;
-            frame.contentWindow!.postMessage({ type: "widget:capture", id }, "*");
-            break;
-          case "widget:snapshot":
-            if (typeof data.url === "string" && data.url.startsWith("data:image/png;base64,")) resolve(data.url);
-            else reject(new Error("Invalid widget image."));
-            break;
-          case "asterism-sandbox:error":
-            reject(new Error(data.message));
-            break;
-        }
-      }, options);
-      document.body.appendChild(frame);
-    });
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return url;
+    await Promise.all([...root.querySelectorAll<HTMLIFrameElement>(frames)].map(async frame => {
+      const id = frame.dataset.widgetFrame!;
+      images.set(id, await captureFrame(frame, id, scale, lifetime));
+    }));
   } finally {
-    listeners.abort();
-    frame.remove();
+    scope.abort();
+  }
+  return (clone: Node) => {
+    if (!(clone instanceof HTMLElement)) throw new Error("Invalid document clone.");
+    for (const frame of clone.querySelectorAll<HTMLIFrameElement>(frames)) {
+      const image = images.get(frame.dataset.widgetFrame!);
+      if (!image) throw new Error("Missing widget image.");
+      image.style.cssText = frame.style.cssText;
+      image.style.opacity = "1";
+      frame.replaceWith(image);
+    }
+  };
+}
+
+async function captureFrame(frame: HTMLIFrameElement, id: string, scale: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const { port1, port2 } = new MessageChannel();
+  try {
+    const image = new Image();
+    image.src = await new Promise<string>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      port1.onmessage = ({ data }) => {
+        if (typeof data?.url === "string" && data.url.startsWith("data:image/png;base64,")) resolve(data.url);
+        else reject(new Error(data?.error ?? "Invalid widget image."));
+      };
+      frame.contentWindow!.postMessage({ type: "widget:capture", id, scale }, "*", [port2]);
+    });
+    await image.decode();
+    return image;
+  } finally {
+    port1.close();
   }
 }

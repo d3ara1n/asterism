@@ -1218,7 +1218,7 @@ export interface MarkdownCodeBlockProps {
   readonly streaming: boolean;
   /** Standard source view, including copy and wrap controls outside document mode. */
   readonly source: ReactNode;
-  /** Static presentation. Mark asynchronous content with data-render-pending until ready. */
+  /** Presentation for image export. Mark asynchronous content with data-render-pending until ready. */
   readonly document: boolean;
 }
 export type MarkdownCodeBlockRenderer = ComponentType<MarkdownCodeBlockProps>;

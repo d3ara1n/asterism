@@ -1,3 +1,5 @@
+import { captureWidgets } from "../../../widget/snapshot";
+
 /** Chromium canvas dimension limit; one complete image is produced or the export fails, never a cropped or paginated one. */
 const canvasLimit = 32767;
 
@@ -48,8 +50,10 @@ export async function shareImage(node: HTMLElement, signal: AbortSignal): Promis
   const width = node.offsetWidth, height = node.offsetHeight;
   const scale = shareImageScale(width, height);
   if (scale === null) throw new ShareImageSizeError("The excerpt exceeds Chromium's canvas dimensions.");
+  const onCloneNode = await captureWidgets(node, scale, signal);
+  signal.throwIfAborted();
   let embeddingFailed = false;
-  const blob = await domToBlob(node, { scale, width, height, type: "image/png",
+  const blob = await domToBlob(node, { scale, width, height, type: "image/png", onCloneNode,
     // The library logs and absorbs failed embedding tasks. Preserve their failure for our caller.
     fetch: { requestInit: { signal }, placeholderImage: () => { embeddingFailed = true; return ""; } } });
   signal.throwIfAborted();

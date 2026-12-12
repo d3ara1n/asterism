@@ -223,7 +223,8 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
             className={styles.previewScroll}>
             <div ref={frameRef} className={styles.previewFrame}>
               {chosen.length > 0
-                ? <div className={styles.previewCard} style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
+                ? <div className={styles.previewCard} inert={busy === "copyImage" || busy === "saveImage"}
+                  style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
                   <div style={{ width, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
                     <MarkdownDocumentImagesProvider value={images}>
                       <WidgetMarkdownProvider>
@@ -326,7 +327,7 @@ function ShareDocument({ ref, width, title, messages, label, details }: {
         <span className="share-title">{title}</span>
         {first && <time className="share-date" dateTime={first}>{i18n.formatDate(Date.parse(first), { dateStyle: "long" })}</time>}
       </header>
-      <div className="share-turns">{shareTurnGroups(messages).map(turn => <section key={turn[0]!.id} className="share-turn">
+      <div className="share-turns">{shareTurnGroups(messages).map(turn => <section key={turn[0]!.turnId} className="share-turn">
         {turn.map(message => <ShareDocumentMessage key={message.id} message={message} name={label(message)}
           details={details(message).map(detail => ({ kind: detail.kind, text: formatDetail(i18n, detail, "image", first) }))} />)}
       </section>)}</div>
