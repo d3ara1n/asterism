@@ -3,7 +3,7 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
 import type { ResourceActivity } from "@asterism-app/sdk/contracts";
 import { Check, Clock, Coffee, History, Moon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { AppSnapshot } from "../../shared/contracts";
 import type { Folder } from "../../shared/folders";
 import type { SessionPreview } from "../../shared/session";
@@ -11,8 +11,8 @@ import { FolderDot } from "../features/folders/marks";
 import { appMessages } from "../messages/app";
 import { useModuleViews } from "../modules/views";
 import { useI18n } from "../shared/i18n";
-import type { ResourceNoticeMark, SessionIndicator } from "./resource-status";
-import { SessionStatusRows, hasSessionIndicator, useSessionStatusLabel } from "./SessionStatus";
+import type { ResourceNoticeMark } from "./resource-status";
+import { SessionStatusRows } from "./SessionStatus";
 import type { SessionPreviewCache } from "./session-preview-cache";
 import { selectPreviewHistory, summarizePreviewObjects } from "./session-preview-model";
 import { formatPreviewTime } from "./updated-time";
@@ -29,34 +29,25 @@ type LoadState =
  * Unified sidebar session preview card: combines full title, metadata, live resource status,
  * current workbench objects, and recent activity without waking sleeping sessions.
  */
-export function SessionPreviewCard({ session, folder, indicator, activities, notices, now, ready, menuOpen, cache, icon, children }: {
+export function SessionPreviewCard({ session, folder, activities, notices, now, ready, menuOpen, cache, children }: {
   session: SessionSummary;
   folder: Folder | undefined;
-  indicator: SessionIndicator;
   activities: readonly ResourceActivity[];
   notices: readonly ResourceNoticeMark[];
   now: number;
   ready: boolean;
   menuOpen: boolean;
   cache: SessionPreviewCache;
-  icon: ReactNode;
-  children: (controls: { pinButton: ReactNode | null; dismiss: () => void }) => ReactElement;
+  children: (dismiss: () => void) => ReactElement;
 }) {
   const i18n = useI18n();
   const views = useModuleViews();
   const [open, setOpen] = useState(false);
-  const pinned = useRef(false);
-  const pinTrigger = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState<LoadState>({ status: "idle" });
   const visible = open && !menuOpen;
-  const interactive = hasSessionIndicator(indicator);
-  const statusLabel = useSessionStatusLabel(indicator);
 
   useEffect(() => {
-    if (menuOpen) {
-      pinned.current = false;
-      setOpen(false);
-    }
+    if (menuOpen) setOpen(false);
   }, [menuOpen]);
 
   useEffect(() => {
@@ -86,36 +77,14 @@ export function SessionPreviewCard({ session, folder, indicator, activities, not
     time: formatPreviewTime(i18n.locale, Date.parse(session.updated_at), now),
   });
 
-  const dismiss = () => {
-    pinned.current = false;
-    setOpen(false);
-  };
-
-  const pinButton = interactive ? (
-    <button ref={pinTrigger} type="button" aria-label={statusLabel} aria-pressed={pinned.current && visible}
-      className="-m-1 flex cursor-pointer rounded-sm p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      onClick={() => {
-        pinned.current = !pinned.current;
-        setOpen(pinned.current);
-      }}>
-      {icon}
-    </button>
-  ) : null;
-
-  return <HoverCard open={visible} openDelay={380} closeDelay={120} onOpenChange={next => {
-    if (menuOpen) return;
-    if (next || !pinned.current) setOpen(next);
-  }}>
-    <HoverCardTrigger asChild>
-      {children({ pinButton, dismiss })}
+  return <HoverCard open={visible} closeDelay={120} onOpenChange={next => setOpen(next && !menuOpen)}>
+    <HoverCardTrigger asChild onFocus={event => {
+      if (!event.target.matches(":focus-visible")) event.preventDefault();
+    }}>
+      {children(() => setOpen(false))}
     </HoverCardTrigger>
     <HoverCardContent side="right" align="start" sideOffset={8} collisionPadding={8}
-      className="w-80 overflow-hidden p-0" aria-label={session.title}
-      onPointerDownOutside={event => {
-        if (pinTrigger.current?.contains(event.target as Node)) event.preventDefault();
-        else { pinned.current = false; setOpen(false); }
-      }}
-      onEscapeKeyDown={() => { pinned.current = false; setOpen(false); }}>
+      className="w-80 overflow-hidden p-0" aria-label={session.title}>
       <div className="space-y-1.5 px-3 pt-3 pb-2.5">
         <p className="line-clamp-2 text-sm leading-snug font-semibold break-words text-foreground">{session.title}</p>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">

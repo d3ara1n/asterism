@@ -20,7 +20,7 @@ import type { AppSnapshot, RuntimeStatus } from "../../shared/contracts";
 import type { SessionResult } from "../../shared/session";
 import { SessionActions } from "./SessionActions";
 import { indicatorItem, SelectionIndicator } from "../shared/selection-indicator";
-import { SessionGlyph } from "./SessionStatus";
+import { SessionGlyph, SessionStatusLabel } from "./SessionStatus";
 import { SessionPreviewCard } from "./SessionPreview";
 import { SessionPreviewCache } from "./session-preview-cache";
 import { sessionIndicator, type ResourceNoticeMark } from "./resource-status";
@@ -123,32 +123,32 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
     const folder = marked ? sessionFolder : undefined;
     const indicator = sessionIndicator(activities, notices);
     const icon = <SessionGlyph session={session} indicator={indicator} />;
+    // Sessions without a folder keep the dot slot so titles align.
+    const media = !marked ? icon : <span className="flex items-center gap-1.5">
+      {folder ? <FolderDot color={folder.color} /> : <span aria-hidden="true" className="size-2 shrink-0" />}
+      {icon}
+    </span>;
     return <SessionActions key={session.id} sessionId={session.id} title={session.title} folderId={session.folder_id} disabled={disabled} sleeping={session.sleeping}
       keepAwake={session.keepAwake} onKeepAwakeChange={value => onKeepAwakeChange(session.id, value)}
       completed={session.completed} onCompletedChange={completed => onCompletedChange(session.id, completed)}
       renameDisabled={renameDisabledSessionId === session.id}
       onRename={title => onRename(session.id, title)} onArchive={() => onArchive(session.id)} onTemplateSaved={onTemplateSaved} templates={snapshot?.templates ?? []}>
-      {(trigger, menuOpen) => <SessionPreviewCard session={session} folder={sessionFolder} indicator={indicator}
-        activities={activities} notices={notices} now={now} ready={status === "ready"} menuOpen={menuOpen} cache={previewCache} icon={icon}>
-        {({ pinButton, dismiss }) => {
-          const glyph = pinButton ?? icon;
-          // Sessions without a folder keep the dot slot so titles align.
-          const media = !marked ? glyph : <span className="flex items-center gap-1.5">
-            {folder ? <FolderDot color={folder.color} /> : <span aria-hidden="true" className="size-2 shrink-0" />}
-            {glyph}
-          </span>;
-          return <div className="relative">
+      {(trigger, menuOpen) => <SessionPreviewCard session={session} folder={sessionFolder}
+        activities={activities} notices={notices} now={now} ready={status === "ready"} menuOpen={menuOpen} cache={previewCache}>
+        {dismiss => (
+          <div className="relative">
             {selectedSessionId === session.id && <SelectionIndicator layoutId={selection} />}
             <ListRow variant="navigation" className={indicatorItem(selectedSessionId === session.id)}
               disabled={disabled} inactive={session.sleeping} onOpen={() => { dismiss(); onSession(session.id); }}
               buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
-              media={pinButton ? undefined : media} leadingActions={pinButton ? media : undefined}
+              media={media}
               title={<span className="flex min-w-0 items-center">
                 <span className="relative block min-w-0 flex-1 truncate">
                   {session.title}{folder && <span className="sr-only">, {folder.name}</span>}
                   {session.sleeping && <span className="sr-only">, {i18n.text(appMessages.sleeping)}</span>}
                   {!session.sleeping && session.keepAwake && <span className="sr-only">, {i18n.text(appMessages.keepAwake)}</span>}
                   {session.completed && <span className="sr-only">, {i18n.text(appMessages.completed)}</span>}
+                  <SessionStatusLabel indicator={indicator} />
                 </span>
                 {/* The update time, spacing included, yields its place to the row actions whenever they are revealed. */}
                 <time dateTime={session.updated_at}
@@ -157,8 +157,8 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
                 </time>
               </span>}
               actions={trigger} />
-          </div>;
-        }}
+          </div>
+        )}
       </SessionPreviewCard>}
     </SessionActions>;
   };

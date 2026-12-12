@@ -69,10 +69,6 @@ export function SessionGlyph({ session, indicator }: {
   </span>;
 }
 
-export function hasSessionIndicator(indicator: SessionIndicator): boolean {
-  return indicator.state !== null || indicator.instances > 0;
-}
-
 function DetailRow({ icon, title, label }: { icon: ReactNode; title: string; label: ReactNode }) {
   return <li className="flex h-7 min-w-0 items-center gap-2 rounded-sm px-2 text-xs">
     <span className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
@@ -82,12 +78,13 @@ function DetailRow({ icon, title, label }: { icon: ReactNode; title: string; lab
 }
 
 /** Accessible summary label for active work, notices, and open resource instances. */
-export function useSessionStatusLabel(indicator: SessionIndicator): string {
+export function SessionStatusLabel({ indicator }: { indicator: SessionIndicator }) {
   const i18n = useI18n();
-  return [
+  const label = [
     indicator.state && i18n.text(messages[indicator.state.kind]),
     indicator.instances > 0 && i18n.formatMessage(messages.instanceSummary, { count: indicator.instances }),
   ].filter(Boolean).join(" · ");
+  return label ? <span className="sr-only">, {label}</span> : null;
 }
 
 /** Live notices, running work, and open resource instances displayed inside the unified session preview card. */
