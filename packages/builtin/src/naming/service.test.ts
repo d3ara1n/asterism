@@ -8,7 +8,7 @@ import { event, message, node, text } from "../../../../src/session/test-nodes.t
 import { defaultParadigmConfiguration, resolveParadigmConfiguration } from "../configuration/state.ts";
 import { createSessionNaming } from "./service.ts";
 
-function fixture(explicit = false, utility = true) {
+function fixture(explicit = false, configured = true) {
   const nodes = [
     node("input", null, message("agent", "Fix login")),
     node("reply", "input", text("agent", "response", 0, "Fixed token refresh", { requestParentId: "input" })),
@@ -18,7 +18,7 @@ function fixture(explicit = false, utility = true) {
   const set = vi.fn();
   const session = { id: "s", snapshot: () => snapshot, title: { set }, commit: (work: () => undefined) => work() } as unknown as SessionExecutor;
   const config = structuredClone(defaultParadigmConfiguration);
-  if (utility) config.roles.push({ id: "utility", builtin: true, overrides: { model: "test/model" } });
+  if (configured) config.roles.push({ id: "default", builtin: true, overrides: { model: "test/model" } });
   const stream = vi.fn<LanguageModelServices["stream"]>();
   const generate = createSessionNaming({ models: { stream }, roles: () => resolveParadigmConfiguration(config).roles });
   return { snapshot, session, set, stream, generate };
@@ -38,7 +38,7 @@ function emit(events: ModelEvent[]): LanguageModelServices["stream"] {
 
 // Initial naming has no completed reply to summarize; refined and user-requested naming must retain work actually done.
 describe("shared session naming", () => {
-  it.each(["initial", "refined", "manual"] as const)("%s generation selects its material and preserves naming intent", async mode => {
+  it.each(["initial", "refined", "manual"] as const)("%s generation with only default configured selects its material and preserves naming intent", async mode => {
     const f = fixture(mode === "manual");
     f.stream.mockImplementation(emit(response('Title: “Fixed login.”')));
     const trigger = mode === "manual" ? null : { level: mode, messageId: "input" };
@@ -84,7 +84,7 @@ describe("shared session naming", () => {
     expect(f.set).not.toHaveBeenCalled();
   });
 
-  it("keeps background naming quiet without utility but reports unavailability for a user request", async () => {
+  it("keeps background naming quiet without a model but reports unavailability for a user request", async () => {
     const f = fixture(false, false);
     await f.generate(f.session, f.snapshot, { level: "refined", messageId: "input" }, signal());
     await expect(f.generate(f.session, f.snapshot, null, signal())).rejects.toMatchObject({ code: "unavailable" });

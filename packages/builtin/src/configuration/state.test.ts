@@ -212,6 +212,21 @@ describe("Builtin configuration ownership", () => {
     expect(() => resolveRoleTarget(roles, "default", { model: "other/model" })).toThrow("unavailable");
     expect(() => resolveRoleTarget(roles, "utility")).toThrow("no configured model");
   });
+  it("inherits only the current default model when a custom role leaves thinking to the provider", () => {
+    const config = resolveParadigmConfiguration(initial());
+    const standard = config.roles.find(role => role.id === "default")!;
+    standard.model = "provider/first";
+    standard.thinking = "high";
+    config.roles.push({ ...standard, builtin: false, id: "custom", model: null, thinking: null });
+    const agent = config.agents.find(agent => agent.id === "general")!;
+    agent.modelRole = "custom";
+    const service = createSelection({ agents: () => config.agents, roles: () => config.roles });
+    const selection = { agent: agent.id, model: null, thinking: null };
+    expect(service.target(selection)).toEqual({ provider: "provider", model: "first" });
+    standard.model = "provider/second";
+    expect(service.target(selection)).toEqual({ provider: "provider", model: "second" });
+    expect(service.target({ ...selection, model: "other/explicit" })).toEqual({ provider: "other", model: "explicit" });
+  });
   it("updates unoverridden fields without mutating already resolved configuration", () => {
     const oldDefaults = structuredClone(configurationDefaults), nextDefaults = structuredClone(configurationDefaults);
     oldDefaults.agents.general!.subagent.budget.maxRequests = 1200; nextDefaults.agents.general!.subagent.budget.maxRequests = 3000;

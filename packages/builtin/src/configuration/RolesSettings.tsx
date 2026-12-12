@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { availableThinkingLevels, modelReference, type ThinkingLevel } from "@asterism-app/sdk/contracts";
-import type { ModelRole, ModelRoleOverrides } from "@asterism-app/builtin-api/contracts";
+import { resolveModelRoleSelection, type ModelRole, type ModelRoleOverrides } from "@asterism-app/builtin-api/contracts";
 import type { ConfigurationSnapshot, ProviderModel } from "./renderer-state";
 import { rolesMessages } from "../messages/roles";
 import { modelSelectionMessages, thinkingLabels, Badge, Button, Input, FieldGroup, Field, FieldLabel, FieldDescription, ItemGroup, ItemSeparator, ListRow, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectSeparator, SelectLabel, OptimisticSwitch, useOptimisticValue, cn, SettingsSection as Section, Editor, TextField, ReadStatus } from "@asterism-app/sdk/ui";
@@ -20,16 +20,16 @@ const UNSET = "__unset";
 const toOverride = <T,>(next: T, inherited: T): T | undefined => next === inherited ? undefined : next;
 
 /** Inline model selection: unset means null; invalid references receive a separate warning. */
-function ModelSelect({ value, onCommit, disabled }: { value: string | null; onCommit: (value: string | null) => Promise<unknown>; disabled?: boolean }) {
+function ModelSelect({ role, onCommit }: { role: ModelRole; onCommit: (value: string | null) => Promise<unknown> }) {
   const i18n = useI18n();
   const { snapshot } = useSettingsConfiguration();
-  const [optimistic, setOptimistic] = useOptimisticValue(value, onCommit);
+  const [optimistic, setOptimistic] = useOptimisticValue(role.model, onCommit);
   if (!snapshot) return null;
   const missing = optimistic !== null && !snapshot.languageModels.some(model => modelReference(model) === optimistic);
-  return <Select value={optimistic ?? UNSET} disabled={disabled} onValueChange={next => setOptimistic(next === UNSET ? null : next)}>
+  return <Select value={optimistic ?? UNSET} onValueChange={next => setOptimistic(next === UNSET ? null : next)}>
     <SelectTrigger size="sm" className={styles.modelSelectTrigger} aria-invalid={missing || undefined} aria-label={i18n.formatMessage(rolesMessages.model)}><SelectValue /></SelectTrigger>
     <SelectContent>
-      <SelectItem value={UNSET}>{i18n.formatMessage(rolesMessages.noModel)}</SelectItem>
+      <SelectItem value={UNSET}>{i18n.formatMessage(role.id === "default" ? rolesMessages.noModel : rolesMessages.followDefault)}</SelectItem>
       {missing && <SelectItem value={optimistic} disabled>{i18n.formatMessage(rolesMessages.unavailableModel)}</SelectItem>}
       {snapshot.languageModelProviders.map(provider => {
         const models = snapshot.languageModels.filter(model => model.providerId === provider.id);
@@ -108,12 +108,13 @@ function RoleRow({ role, snapshot, selected, onOpen }: {
     queueRef.current = task.catch(() => {});
     return task;
   };
+  const effective = resolveModelRoleSelection(snapshot.roles, role.id);
   return <ListRow buttonProps={{ className: styles.roleRowButton }} selected={selected} inactive={!role.enabled} onOpen={onOpen}
     title={role.id}
     description={role.description}
     actions={<>
-      <ModelSelect value={role.model} onCommit={next => patch("model", next)} />
-      <ThinkingSelect value={role.thinking} model={snapshot.languageModels.find(model => modelReference(model) === role.model) ?? null}
+      <ModelSelect role={role} onCommit={next => patch("model", next)} />
+      <ThinkingSelect value={role.thinking} model={snapshot.languageModels.find(model => modelReference(model) === effective.model) ?? null}
         onCommit={next => patch("thinking", next)} />
       <OptimisticSwitch aria-label={i18n.formatMessage(rolesMessages.enableRole, { role_name: role.id })} checked={role.enabled} onCommit={next => patch("enabled", next)} />
     </>} />;

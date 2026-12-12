@@ -24,13 +24,15 @@ These choices apply to subsequent requests, not an already-running response. Ada
 
 ## Configure models once through model roles
 
-A model role is a named, reusable choice of model and thinking level. Open **Roles** in the builtin plugin settings and assign a model to each role you use. Changing a role changes the model for later requests that use it. You do not have to update each Agent that shares the role or choose a model again when you use a feature that already has a role.
+A model role is a named, reusable choice of model and thinking level. To get started, open **Roles** in the builtin plugin settings and assign a model to `default`. Every other enabled role without its own model uses that model and keeps its own thinking level. Changing `default` affects later requests for all roles that follow it.
+
+To use a different model for a role, select it in the list. Choose **Follow default** to share the model again. A disabled role cannot run, and an explicitly selected model that becomes unavailable is not replaced automatically.
 
 An Agent role defines what the Agent does. Its **Default model role** determines which model and thinking level it normally uses. Agent conversations and delegated subagent tasks can share a model role even when their responsibilities differ. For example, exploration and research both use `fast` in builtin's supplied Agent roles, while the `advisor` consultation role uses `smart`. An explicit choice of model can still override the default for a particular conversation or delegated task.
 
-Session title generation and Peek use builtin's `utility` role directly, not the Agent's default model role. Peek lets you ask questions about a conversation without adding them to it. If you use Peek, choose a `utility` model that supports tool calling. If `utility` is unavailable, title generation leaves the title unchanged rather than falling back to the conversation model.
+Session title generation and Peek use `utility`, independently of the model selected for the conversation. When `utility` follows `default`, both features use the `default` model and count toward its usage, including automatic title generation. Peek lets you ask questions about a conversation without adding them to it and requires a model that supports tool calling.
 
-Create a custom model role when you want a different reusable model choice for one or more Agent roles. Select it as the **Default model role** in **Agents** settings. Only Agent roles use custom model roles; to change the model for titles or Peek, edit `utility` itself.
+Create a custom model role when you want a different reusable model choice for one or more Agent roles. Select it as the **Default model role** in **Agents** settings. To choose a separate model for titles and Peek, edit `utility`.
 
 ## Read usage statistics as estimates over a permanent record
 

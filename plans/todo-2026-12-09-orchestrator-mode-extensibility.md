@@ -35,7 +35,7 @@ An Orchestrator plugin built on `builtin` extension points can evaluate and choo
 Follow *shape capabilities from current real consumers*—keep these boundaries tentative until validated by the first companion plugin:
 
 1. **Request-boundary execution override hook:** Allow a registered execution mode to participate at each Agent request boundary alongside `defineAgentPreparer` and `defineAgentContextTransform`, supplying:
-   - Effective `LanguageModelTarget` override (or `ModelRole` + `thinking` resolution) for that request;
+   - Effective `LanguageModelTarget` override (or `ModelRole` + `thinking` resolution under the [shared model role rules](../docs/development/model-configuration.md#model-targets-and-inheritance)) for that request;
    - Additional request-scoped tool filtering (for example, narrowing to `effect: "read"` during planning);
    - Phase-specific prompt blocks and mode-owned top-level/phase tools (such as phase handoff or escalation triggers).
    - Host/builtin guarantees remain intact: captured resource visibility is never broadened, and each request records its actual resolved model, thinking level, and usage in history and the ledger.
@@ -46,5 +46,4 @@ Follow *shape capabilities from current real consumers*—keep these boundaries 
 
 - **Primary cache-aware strategy:** Benchmark real cost, latency, and quality across Anthropic, OpenAI, and Gemini APIs to decide whether the first companion plugin (for example, `@asterism-plugins/orchestrator`) should lead with coarse-grained phase switching, a warm shadow executor, or thinking modulation.
 - **Entry point UX:** Determine whether modes appear as a mode selector on the Agent composer, as composite entries in the Agent/model picker, or as plugin-contributed Agent presets (and whether an optional manual Plan/Build override should coexist for users who want explicit control).
-- **Workbench `ModelRole` fallback consistency:** Subagent execution (`packages/builtin/src/subagents/execution.ts`) falls back to the `default` role's model (keeping the target role's `thinking`) when a non-default role has `model: null`, whereas Workbench Agent resolution (`packages/builtin/src/agent/selection.ts`) currently fails with `model_unavailable`. Decide whether modes and Workbench Agents should align with that fallback or require explicit role configuration.
 - **Timeline presentation:** Decide how phase transitions and per-request model changes are rendered cleanly in the conversation timeline without noisy boilerplate.

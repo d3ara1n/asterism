@@ -1,5 +1,5 @@
 import { builtin, AutomaticSessionName, type ModelRole } from "@asterism-app/builtin-api/contracts";
-import { present, type LanguageModelTarget, type SessionSnapshot } from "@asterism-app/sdk/contracts";
+import { formatModelExpression, present, type LanguageModelTarget, type SessionSnapshot } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type LanguageModelServices, type SessionExecutor } from "@asterism-app/sdk/runtime";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
 import { namingMessages } from "../messages/naming.ts";
@@ -45,13 +45,14 @@ export function createSessionNaming(deps: NamingDependencies) {
   return async (session: SessionExecutor, snapshot: SessionSnapshot, trigger: AutomaticNamingTrigger | null, signal: AbortSignal): Promise<void> => {
     const turns = collectTurns(snapshot.records.all({ scope: "timeline" }));
     if (!turns.length) throw new PluginApiError("unavailable", "The session has no conversation to name.", undefined, namingMessages.noMaterial);
-    const roles = deps.roles();
-    const model = roles.find(role => role.id === "utility" && role.enabled)?.model ?? null;
-    if (model === null) {
+    let target: LanguageModelTarget;
+    try {
+      target = resolveRoleTarget(deps.roles(), "utility");
+    } catch (error) {
+      if (!(error instanceof PluginApiError) || error.code !== "unavailable") throw error;
       if (trigger) return;
       throw new PluginApiError("unavailable", "The utility model is unavailable.", undefined, namingMessages.utilityUnavailable);
     }
-    const target = resolveRoleTarget(roles, "utility");
     const prompt = namingPrompt(trigger?.level === "initial" ? turns.slice(0, 1).map(turn => ({ user: turn.user })) : turns);
     const title = await generateTitle(deps.models, target, prompt, AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]), session.id, deps.userAgent);
     session.commit(() => {
@@ -60,7 +61,7 @@ export function createSessionNaming(deps: NamingDependencies) {
         if (namingState(current).explicit || !userMessages(current, "timeline").some(input => input.record.id === trigger.messageId)) return;
       }
       // A user-requested generation expresses explicit naming intent, even when its text is unchanged.
-      session.title.set(title, trigger ? present(AutomaticSessionName, { ...trigger, model }) : undefined);
+      session.title.set(title, trigger ? present(AutomaticSessionName, { ...trigger, model: formatModelExpression(target) }) : undefined);
     });
   };
 }

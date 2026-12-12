@@ -1,8 +1,8 @@
 import type { ConfigurationOperation, ParadigmConfiguration } from "./contract.ts";
 import { agentBaseId, normalizeAgentOverrides, normalizeOverrides } from "./layers.ts";
-import { parseModelExpression, resolveModelSelection, type LanguageModelTarget, type ThinkingLevel } from "@asterism-app/sdk/contracts";
+import { parseModelExpression, type LanguageModelTarget, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type PluginContext } from "@asterism-app/sdk/runtime";
-import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
+import { resolveModelRoleSelection, type AgentConfiguration, type ModelRole } from "@asterism-app/builtin-api/contracts";
 import { BuiltinSettings, settingsMessages } from "../settings/contract.ts";
 import { resolveParadigmConfiguration } from "./state.ts";
 
@@ -13,9 +13,8 @@ export function assertModelSelectableAgent(agents: readonly AgentConfiguration[]
     throw new PluginApiError("not_found", `Agent role ${id} is unavailable.`);
 }
 export function resolveRoleTarget(roles: readonly ModelRole[], roleId: string, overrides: { model?: string | null; thinking?: ThinkingLevel | null } = {}): LanguageModelTarget {
-  const role = roles.find(role => role.id === roleId && role.enabled);
-  if (!role) throw new PluginApiError("unavailable", `Model role ${roleId} is unavailable.`, "role_unavailable");
-  const { model, thinking } = resolveModelSelection(role, overrides);
+  const { enabled, model, thinking } = resolveModelRoleSelection(roles, roleId, overrides);
+  if (!enabled) throw new PluginApiError("unavailable", `Model role ${roleId} is unavailable.`, "role_unavailable");
   const target = model ? parseModelExpression(model) : null;
   if (!target) throw new PluginApiError("unavailable", `Model role ${roleId} has no configured model.`, "model_unavailable");
   return { ...target, ...(thinking === null ? {} : { thinking }) };

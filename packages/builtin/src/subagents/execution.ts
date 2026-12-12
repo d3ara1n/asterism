@@ -62,7 +62,7 @@ function resolveAgent(configuration: ReturnType<ExecutionDependencies["configura
   return agent;
 }
 
-/** An explicit model selection replaces the role's model and thinking level; otherwise the role's ModelRole resolves, then the default ModelRole's model. */
+/** An explicit task selection replaces both the role's model and thinking level. */
 export function resolveTask(configuration: ReturnType<ExecutionDependencies["configuration"]>, input: Pick<DelegationInput, "role" | "model">): {
   agent: AgentConfiguration; target: LanguageModelTarget;
 } {
@@ -71,15 +71,7 @@ export function resolveTask(configuration: ReturnType<ExecutionDependencies["con
     const target = parseModelExpression(input.model.model)!;
     return { agent, target: { ...target, ...(input.model.thinking === null ? {} : { thinking: input.model.thinking }) } };
   }
-  const roleId = agent.modelRole ?? "default", role = configuration.roles.find(role => role.id === roleId && role.enabled);
-  if (!role) throw new PluginApiError("unavailable", `Model role ${roleId} is unavailable.`);
-  let model = role.model;
-  if (!model && roleId !== "default") {
-    const standard = configuration.roles.find(role => role.id === "default" && role.enabled);
-    if (!standard) throw new PluginApiError("unavailable", "The default model role is unavailable.");
-    model = standard.model;
-  }
-  return { agent, target: resolveRoleTarget(configuration.roles, roleId, { model }) };
+  return { agent, target: resolveRoleTarget(configuration.roles, agent.modelRole ?? "default") };
 }
 
 const tokenFields = ["input", "output", "total", "reasoning", "cacheRead", "cacheWrite"] as const;

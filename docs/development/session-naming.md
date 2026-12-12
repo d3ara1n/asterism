@@ -18,7 +18,7 @@ Background checkpoints and builtin's application command share one generation se
 
 Material captures the invoking snapshot and associates inputs and completed assistant bodies by Agent and request. It excludes thinking, tool payloads, incomplete bodies, and sibling branches.
 
-Naming uses builtin's utility role. An unavailable utility model leaves the existing title and does not fall back to the conversation model. Naming requests do not block the Agent. The command reports an unavailable utility model instead of silently doing nothing.
+Naming resolves `utility` through the [shared model role rules](model-configuration.md#model-targets-and-inheritance), independently of the conversation model. Automatic title assignments record the resolved model, including when it comes from `default`. Naming requests do not block the Agent. If no model can be resolved, background naming leaves the title unchanged and the command reports unavailability.
 
 ## Explicit names and history
 

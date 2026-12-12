@@ -17,6 +17,10 @@ export const rolesMessages = pluginNamespace("asterism.builtin").messages("en", 
     id: "roles.model.unset",
     defaultMessage: "Not set",
   },
+  followDefault: {
+    id: "roles.model.followDefault",
+    defaultMessage: "Follow default",
+  },
   unavailableModel: {
     id: "roles.model.unavailable",
     defaultMessage: "Unavailable model",
@@ -39,7 +43,7 @@ export const rolesMessages = pluginNamespace("asterism.builtin").messages("en", 
   },
   summary: {
     id: "roles.summary",
-    defaultMessage: "Default models and thinking levels for agents and features. Thinking uses the provider default when no level is set.",
+    defaultMessage: "Choose models and thinking levels for different capability needs and reuse them across agents and features. Roles without a model use the model assigned to default.",
   },
   addRole: {
     id: "roles.add",
@@ -95,6 +99,6 @@ export const rolesMessages = pluginNamespace("asterism.builtin").messages("en", 
   },
   chooseModelHint: {
     id: "roles.chooseModelHint",
-    defaultMessage: "Choose the model and thinking level in the list after saving.",
+    defaultMessage: "After saving, you can customize the model and thinking level in the list.",
   },
 }));

@@ -54,9 +54,9 @@ A model expression identifies a provider and service model, split at the first s
 
 The shared SDK `ModelTarget` names a concrete provider and service model. `LanguageModelTarget` adds optional thinking. The host resolves the exact pair in the language model catalog; it does not interpret roles or try another category. Missing or disabled models and unavailable credentials fail explicitly. Existing `model:` links, Agent selections, and conversation history refer to the language catalog. A consumer that combines catalogs needs independent category context; it does not change the `provider/model` expression.
 
-Builtin resolves its roles and optional Agent overrides before calling the host. A missing override inherits the role. A nonempty invalid reference fails instead of falling back.
+Builtin resolves model roles at each request boundary. Workbench overrides take precedence over the role's model and thinking level independently. An explicit delegated task selection replaces both. When resolving an enabled role with no selected model, builtin uses the enabled `default` role's current model. This single lookup applies to every other role, including custom roles and `utility`. It never copies the thinking level from `default` or writes the inherited model into settings. A missing model after resolution or a nonempty invalid reference fails without trying another model.
 
-Roles are reusable selections, not workbench objects. Model roles have an enabled state but no separate discovery-visibility policy. Disabled roles do not resolve. The utility role does not fall back to the current conversation.
+Roles are reusable selections, not workbench objects. Model roles have an enabled state but no separate discovery-visibility policy. Missing and disabled roles do not resolve. Session naming and Peek resolve `utility` independently of the current conversation.
 
 Agent configurations combine optional role instructions, a default model role, resource access policy, assistant availability, and subagent settings. Empty role instructions produce no Agent role prompt block. Workbench Agents consume the shared instructions. Subagents also consume role-specific additional instructions appended to the shared prompt. Delegated-task behavior and report requirements belong to these configurable instructions.
 

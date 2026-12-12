@@ -1,12 +1,28 @@
 import { modelReference, resolveModelSelection, type CatalogLanguageModel, type LanguageModelCatalogSnapshot } from "@asterism-app/sdk/contracts";
 import type { AgentConfiguration, AgentSelection, ModelRole } from "./configuration.ts";
 
+type CatalogRole = Pick<ModelRole, "id" | "enabled" | "model" | "thinking">;
+
 /** Builtin combines host model metadata with its own effective configuration. */
 export interface ModelConfigurationSnapshot extends LanguageModelCatalogSnapshot {
-  roles: Pick<ModelRole, "id" | "enabled" | "model" | "thinking">[];
+  roles: CatalogRole[];
   agents: AgentConfiguration[];
 }
 export type { CatalogLanguageModel } from "@asterism-app/sdk/contracts";
+
+/** Only the model is inherited from the enabled default role. Keep references intact for display even when a role is unavailable. */
+export function resolveModelRoleSelection(
+  roles: readonly CatalogRole[],
+  roleId: string,
+  overrides: Partial<Pick<AgentSelection, "model" | "thinking">> = {},
+) {
+  const role = roles.find(item => item.id === roleId);
+  const selection = resolveModelSelection(role, overrides);
+  if (role?.enabled && role.id !== "default" && selection.model === null) {
+    selection.model = roles.find(item => item.id === "default" && item.enabled)?.model ?? null;
+  }
+  return { ...selection, enabled: role?.enabled ?? false };
+}
 
 export function resolveCatalogModel<M extends CatalogLanguageModel>(snapshot: Omit<ModelConfigurationSnapshot, "languageModels"> & { languageModels: M[] }, reference: string | null): M | null {
   return snapshot.languageModels.find(model => model.enabled && modelReference(model) === reference
@@ -22,11 +38,10 @@ export function resolveAgentModelSelection<M extends CatalogLanguageModel>(
   selection: Omit<AgentSelection, "agent"> & { agent: string | null },
 ) {
   const agent = snapshot.agents.find(item => item.id === selection.agent && item.enabled);
-  const role = snapshot.roles.find(item => item.id === (agent?.modelRole ?? "default"));
-  const resolved = resolveModelSelection(role, selection);
+  const resolved = resolveModelRoleSelection(snapshot.roles, agent?.modelRole ?? "default", selection);
   return {
     reference: resolved.model,
-    model: agent && role?.enabled ? resolveCatalogModel(snapshot, resolved.model) : null,
+    model: agent && resolved.enabled ? resolveCatalogModel(snapshot, resolved.model) : null,
     thinking: resolved.thinking,
   };
 }

@@ -23,7 +23,7 @@ export const agentsMessages = pluginNamespace("asterism.builtin").messages("en",
   },
   summary: {
     id: "agents.summary",
-    defaultMessage: "Shared definitions for every agent object. Changes apply from the next request.",
+    defaultMessage: "Define prompts, model roles, and resource access for different responsibilities. Workbench agents and subagents can share these roles.",
   },
   addAgent: {
     id: "agents.add",
@@ -121,7 +121,7 @@ export const agentsMessages = pluginNamespace("asterism.builtin").messages("en",
   },
   defaultModelRoleHint: {
     id: "agents.defaultModelRoleHint",
-    defaultMessage: "When unset, the default role is used. Prefills the model when this agent is chosen; you can still pick another model per conversation.",
+    defaultMessage: "Sets the agent’s default model and thinking level. If unset, the agent uses the default model role.",
   },
   prompts: {
     id: "agents.prompts",
