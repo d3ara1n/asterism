@@ -24,7 +24,7 @@ export function ExecutionErrorDetails({ code, details }: { code: string; details
     {details.httpStatus !== undefined && <Badge variant="outline">HTTP {details.httpStatus}</Badge>}
     <Dialog>
       <DialogTrigger asChild><Button variant="ghost" size="xs"><FileText />{i18n.text(messages.view)}</Button></DialogTrigger>
-      <DialogContent className={cn("nodrag nopan nokey", styles.errorDialog)}>
+      <DialogContent size="wide" className={cn("nodrag nopan nokey", styles.errorDialog)}>
         <DialogHeader className={styles.errorDialogHeader}>
           <DialogTitle>{i18n.text(messages.title)}{details.httpStatus !== undefined && ` · HTTP ${details.httpStatus}`}</DialogTitle>
         </DialogHeader>

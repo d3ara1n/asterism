@@ -101,9 +101,6 @@
 
 /* Dialogs & list creation */
 
-@media (width >= 40rem) { .newTaskDialog { max-width: 36rem; } }
-
-.newTaskForm { display: flex; flex-direction: column; gap: 1rem; }
 .newTaskContent { field-sizing: fixed; max-height: 40dvh; }
 .transferSelect { width: 100%; }
 .creationLoading { display: flex; justify-content: center; padding-block: 1rem; }

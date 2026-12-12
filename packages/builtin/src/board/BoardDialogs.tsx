@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { commonMessages, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea, cn } from "@asterism-app/sdk/ui";
+import { commonMessages, Button, Checkbox, Dialog, DialogContent, FormDialog, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
 import { boardStatuses, type BoardGroup, type BoardStatus, type BoardTask, type BoardViewAgent } from "./model";
@@ -33,121 +33,99 @@ export function NewTaskDialog({
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [acceptance, setAcceptance] = useState("");
-  const { run, pending, error } = useBoardMutation();
+  const { run, error } = useBoardMutation();
 
   const toggleDep = (taskId: string) => {
     setBlockedBy(current => current.includes(taskId) ? current.filter(item => item !== taskId) : [...current, taskId]);
   };
 
   const valid = title.trim().length > 0;
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!valid || pending) return;
-    const ok = await run({
-      action: "create_task",
-      title: title.trim(),
-      groupId: groupId === "__none__" ? null : groupId,
-      status,
-      owner: valueToActorSelector(owner),
-      reviewer: valueToActorSelector(reviewer),
-      blockedBy,
-      description,
-      acceptance: acceptance.trim() || null,
-    });
-    if (ok) onClose();
-  };
+  const submit = () => run({
+    action: "create_task",
+    title: title.trim(),
+    groupId: groupId === "__none__" ? null : groupId,
+    status,
+    owner: valueToActorSelector(owner),
+    reviewer: valueToActorSelector(reviewer),
+    blockedBy,
+    description,
+    acceptance: acceptance.trim() || null,
+  });
+  return <FormDialog size="form" title={messages.newTask} action={commonMessages.create}
+    disabled={!valid} error={error} onClose={onClose} onSubmit={submit}>
+    {pending => <FieldGroup className={styles.taskFieldGroup}>
+      <Field>
+        <FieldLabel htmlFor={`${id}-title`}>{i18n.text(messages.title)}</FieldLabel>
+        <Input id={`${id}-title`} autoFocus required maxLength={160} disabled={pending} value={title}
+          onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))} />
+      </Field>
 
-  return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent className={styles.newTaskDialog}>
-      <DialogHeader>
-        <DialogTitle>{i18n.text(messages.newTask)}</DialogTitle>
-        <DialogDescription className={shared.srOnly}>{i18n.text(messages.newTask)}</DialogDescription>
-      </DialogHeader>
-      <form className={styles.taskForm} onSubmit={event => { void submit(event); }}>
-        <FieldGroup className={styles.taskFieldGroup}>
-          <Field>
-            <FieldLabel htmlFor={`${id}-title`}>{i18n.text(messages.title)}</FieldLabel>
-            <Input id={`${id}-title`} autoFocus required maxLength={160} disabled={pending} value={title}
-              onChange={event => setTitle(event.target.value.replace(/[\r\n]+/gu, " "))} />
-          </Field>
+      <div className={styles.metaGrid}>
+        <Field>
+          <FieldLabel>{i18n.text(messages.fieldStatus)}</FieldLabel>
+          <Select value={status} onValueChange={value => setStatus(value as BoardStatus)} disabled={pending}>
+            <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {boardStatuses.map(item => (
+                <SelectItem key={item} value={item}>{i18n.text(statusLabels[item])}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel>{i18n.text(messages.fieldGroup)}</FieldLabel>
+          <Select value={groupId} onValueChange={setGroupId} disabled={pending}>
+            <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
+              {groups.map(group => (
+                <SelectItem key={group.id} value={group.id}>{group.id} · {group.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel>{i18n.text(messages.fieldOwner)}</FieldLabel>
+          <ActorSelect value={owner} agents={agents} emptyLabel={messages.unassigned} disabled={pending} onChange={setOwner} />
+        </Field>
+        <Field>
+          <FieldLabel>{i18n.text(messages.fieldReviewer)}</FieldLabel>
+          <ActorSelect value={reviewer} agents={agents} emptyLabel={messages.none} disabled={pending} onChange={setReviewer} />
+        </Field>
+      </div>
 
-          <div className={styles.metaGrid}>
-            <Field>
-              <FieldLabel>{i18n.text(messages.fieldStatus)}</FieldLabel>
-              <Select value={status} onValueChange={value => setStatus(value as BoardStatus)} disabled={pending}>
-                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {boardStatuses.map(item => (
-                    <SelectItem key={item} value={item}>{i18n.text(statusLabels[item])}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel>{i18n.text(messages.fieldGroup)}</FieldLabel>
-              <Select value={groupId} onValueChange={setGroupId} disabled={pending}>
-                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
-                  {groups.map(group => (
-                    <SelectItem key={group.id} value={group.id}>{group.id} · {group.title}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel>{i18n.text(messages.fieldOwner)}</FieldLabel>
-              <ActorSelect value={owner} agents={agents} emptyLabel={messages.unassigned} disabled={pending} onChange={setOwner} />
-            </Field>
-            <Field>
-              <FieldLabel>{i18n.text(messages.fieldReviewer)}</FieldLabel>
-              <ActorSelect value={reviewer} agents={agents} emptyLabel={messages.none} disabled={pending} onChange={setReviewer} />
-            </Field>
-          </div>
+      {tasks.length > 0 && (
+        <Field>
+          <FieldLabel>{i18n.text(messages.fieldBlockedBy)}</FieldLabel>
+          <ScrollArea className={styles.depScrollArea}>
+            <div className={shared.stackSm}>
+              {tasks.map(task => (
+                <label key={task.id} className={styles.depOption}>
+                  <Checkbox checked={blockedBy.includes(task.id)} onCheckedChange={() => toggleDep(task.id)} disabled={pending} />
+                  <span className={styles.itemCode}>{task.id}</span>
+                  <span className={shared.truncateGrow}>{task.title}</span>
+                </label>
+              ))}
+            </div>
+          </ScrollArea>
+        </Field>
+      )}
 
-          {tasks.length > 0 && (
-            <Field>
-              <FieldLabel>{i18n.text(messages.fieldBlockedBy)}</FieldLabel>
-              <ScrollArea className={styles.depScrollArea}>
-                <div className={shared.stackSm}>
-                  {tasks.map(task => (
-                    <label key={task.id} className={styles.depOption}>
-                      <Checkbox checked={blockedBy.includes(task.id)} onCheckedChange={() => toggleDep(task.id)} disabled={pending} />
-                      <span className={styles.itemCode}>{task.id}</span>
-                      <span className={shared.truncateGrow}>{task.title}</span>
-                    </label>
-                  ))}
-                </div>
-              </ScrollArea>
-            </Field>
-          )}
+      <Field>
+        <FieldLabel htmlFor={`${id}-desc`}>{i18n.text(messages.fieldDescription)}</FieldLabel>
+        <Textarea id={`${id}-desc`} rows={4} className={styles.fixedTextarea} disabled={pending} value={description}
+          placeholder={i18n.text(messages.descriptionPlaceholder)}
+          onChange={event => setDescription(event.target.value)} />
+      </Field>
 
-          <Field>
-            <FieldLabel htmlFor={`${id}-desc`}>{i18n.text(messages.fieldDescription)}</FieldLabel>
-            <Textarea id={`${id}-desc`} rows={4} className={styles.fixedTextarea} disabled={pending} value={description}
-              placeholder={i18n.text(messages.descriptionPlaceholder)}
-              onChange={event => setDescription(event.target.value)} />
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor={`${id}-acc`}>{i18n.text(messages.fieldAcceptance)}</FieldLabel>
-            <Textarea id={`${id}-acc`} rows={2} className={styles.fixedTextarea} disabled={pending} value={acceptance}
-              placeholder={i18n.text(messages.acceptancePlaceholder)}
-              onChange={event => setAcceptance(event.target.value)} />
-          </Field>
-        </FieldGroup>
-
-        {error && <p className={cn("type-caption", shared.destructive)}>{error}</p>}
-
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
-          <StatefulButton type="submit" busy={pending} disabled={!valid}>
-            {i18n.text(commonMessages.create)}
-          </StatefulButton>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>;
+      <Field>
+        <FieldLabel htmlFor={`${id}-acc`}>{i18n.text(messages.fieldAcceptance)}</FieldLabel>
+        <Textarea id={`${id}-acc`} rows={2} className={styles.fixedTextarea} disabled={pending} value={acceptance}
+          placeholder={i18n.text(messages.acceptancePlaceholder)}
+          onChange={event => setAcceptance(event.target.value)} />
+      </Field>
+    </FieldGroup>}
+  </FormDialog>;
 }
 
 export function GroupsDialog({
@@ -191,10 +169,9 @@ export function GroupsDialog({
   };
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent>
+    <DialogContent showCloseButton={!pending} aria-describedby={undefined}>
       <DialogHeader>
         <DialogTitle>{i18n.text(messages.manageGroups)}</DialogTitle>
-        <DialogDescription className={shared.srOnly}>{i18n.text(messages.manageGroups)}</DialogDescription>
       </DialogHeader>
 
       <div className={styles.groupsBody}>

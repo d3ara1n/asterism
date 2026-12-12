@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { createContext, useContext, useRef, useState } from "react";
 import { Check, ChevronDown, Folder as FolderIcon, FolderInput, FolderPlus } from "lucide-react";
 import { folderMessages } from "../../../shared/folder-messages";
@@ -78,7 +79,7 @@ export function HomeFolderPicker({ disabled }: { disabled?: boolean }) {
         <ActionMenuItem disabled={!ready} onSelect={() => setCreating(true)}><FolderPlus />{i18n.text(folderMessages.create)}…</ActionMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    {creating && <FolderDialog onSaved={state.select} onClose={() => setCreating(false)}
-      onRestoreFocus={() => trigger.current?.focus({ preventScroll: true })} />}
+    <DialogSlot>{creating && <FolderDialog onSaved={state.select} onClose={() => setCreating(false)}
+      onRestoreFocus={() => trigger.current?.focus({ preventScroll: true })} />}</DialogSlot>
   </>;
 }

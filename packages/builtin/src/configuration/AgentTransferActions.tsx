@@ -4,8 +4,7 @@ import { toast } from "sonner";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
 import {
-  Alert, AlertDescription, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter,
-  DialogHeader, DialogTitle, Input, StatefulButton, ToggleGroup, ToggleGroupItem, cn, commonMessages, useSettingsAction,
+  Button, Checkbox, DialogSlot, FormDialog, Input, StatefulButton, ToggleGroup, ToggleGroupItem, cn, useSettingsAction,
 } from "@asterism-app/sdk/ui";
 import { agentsMessages as messages } from "../messages/agents";
 import { settingsMessages } from "../settings/contract";
@@ -47,7 +46,7 @@ export function AgentTransferActions({ agents }: { agents: AgentConfiguration[] 
     <Button size="sm" variant="outline" disabled={!agents.length || read.busy} onClick={() => setDialog("export")}>
       <Download />{i18n.text(messages.exportAgents)}
     </Button>
-    {dialog && <TransferDialog agents={agents} file={dialog === "export" ? null : dialog} onClose={() => setDialog(null)} />}
+    <DialogSlot>{dialog && <TransferDialog agents={agents} file={dialog === "export" ? null : dialog} onClose={() => setDialog(null)} />}</DialogSlot>
   </>;
 }
 
@@ -62,7 +61,7 @@ function TransferDialog({ agents, file, onClose }: {
 }) {
   const i18n = useI18n(), application = useRendererApplication();
   const save = useConfigurationAction("inline"), download = useSettingsAction(messages.exportFailed);
-  const { busy, error } = file ? save : download;
+  const { error } = file ? save : download;
   const [rows, setRows] = useState<Row[]>(() => (file?.agents ?? agents).map(agent => ({
     agent, selected: !!file, replace: false, newId: "",
   })));
@@ -75,20 +74,18 @@ function TransferDialog({ agents, file, onClose }: {
   const replace = review?.entries.filter(entry => entry.replace).length ?? 0;
   const filename = file?.filename ?? (count === 1 ? `${selected[0]!.agent.id}.json` : "agents.json");
   const submit = async () => {
-    if (review) {
-      if (await save.run({ type: "agent.import", entries: review.entries })) onClose();
-    } else {
-      const ids = new Set(selected.map(row => row.agent.id));
-      const result = await download.run(() => application.files.save(filename, jsonBytes(agents.filter(agent => ids.has(agent.id)))));
-      if (result?.value) onClose();
-    }
+    if (review) return !!(await save.run({ type: "agent.import", entries: review.entries }));
+    const ids = new Set(selected.map(row => row.agent.id));
+    const result = await download.run(() => application.files.save(filename, jsonBytes(agents.filter(agent => ids.has(agent.id)))));
+    return !!result?.value;
   };
-  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <DialogContent className={styles.transferDialog}>
-      <DialogHeader>
-        <DialogTitle>{i18n.text(file ? messages.importTitle : messages.exportTitle)}</DialogTitle>
-        <DialogDescription className={shared.truncate}>{filename}</DialogDescription>
-      </DialogHeader>
+  return <FormDialog title={file ? messages.importTitle : messages.exportTitle} description={filename}
+    action={i18n.formatMessage(file ? messages.importCount : messages.exportCount, { count })}
+    disabled={!count || !!review?.errors.size} error={error} onSubmit={submit} onClose={onClose}
+    summary={review && <span className={cn("type-caption", styles.transferSummary)}>{review.errors.size
+      ? i18n.formatMessage(messages.renameCount, { count: review.errors.size })
+      : i18n.formatMessage(messages.importSummary, { created: count - replace, replaced: replace })}</span>}>
+    {busy => <>
       <div className={shared.between}>
         <label className={shared.row}>
           <Checkbox disabled={busy} checked={count === rows.length || (count > 0 && "indeterminate")}
@@ -132,16 +129,6 @@ function TransferDialog({ agents, file, onClose }: {
           </div>;
         })}
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
-      <DialogFooter>
-        {review && <span className={cn("type-caption", styles.transferSummary)}>{review.errors.size
-          ? i18n.formatMessage(messages.renameCount, { count: review.errors.size })
-          : i18n.formatMessage(messages.importSummary, { created: count - replace, replaced: replace })}</span>}
-        <Button variant="outline" disabled={busy} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
-        <StatefulButton busy={busy} disabled={!count || !!review?.errors.size} onClick={() => void submit()}>
-          {i18n.formatMessage(file ? messages.importCount : messages.exportCount, { count })}
-        </StatefulButton>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
+    </>}
+  </FormDialog>;
 }

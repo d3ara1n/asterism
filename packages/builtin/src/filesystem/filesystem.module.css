@@ -138,10 +138,6 @@
   color: var(--muted-foreground);
 }
 
-/* FileEntryDialogs */
-
-@media (min-width: 40rem) { .createDialog { max-width: 24rem; } }
-
 /* FileEditor, FileView & ImageViewer */
 .externalBanner {
   border-radius: 0;

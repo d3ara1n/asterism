@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, FolderOpen, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, commonMessages, failureDisplay, cn } from "@asterism-app/sdk/ui";
+import { ConfirmDialog, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import type { GitSummary } from "./contract";
 import {
   CheckoutDirectoryBranch, CreateDirectoryWorktree, MountDirectoryWorktree, PruneDirectoryWorktrees,
@@ -137,8 +137,6 @@ export function GitBranchPopover({
     if (!removeTarget || busy) return;
     const target = removeTarget;
     const shouldDeleteBranch = deleteBranch && target.branch !== null;
-    setRemoveTarget(null);
-    setDeleteBranch(false);
     setBusy(true);
     try {
       const result = await calls.invoke(RemoveDirectoryWorktree, {
@@ -326,28 +324,14 @@ export function GitBranchPopover({
       </PopoverContent>
     </Popover>
 
-    <AlertDialog open={removeTarget !== null} onOpenChange={nextOpen => { if (!nextOpen) setRemoveTarget(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(filesystemMessages.gitWorktreeRemoveTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {i18n.formatMessage(filesystemMessages.gitWorktreeRemoveDescription, { path: removeTarget?.path ?? "" })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {removeTarget?.branch && <label className={styles.worktreeDeleteBranchOption}>
-          <Checkbox checked={deleteBranch} onCheckedChange={checked => setDeleteBranch(checked === true)} />
-          <span>{i18n.formatMessage(filesystemMessages.gitWorktreeDeleteBranch, { branch: removeTarget.branch })}</span>
-        </label>}
-        <AlertDialogFooter>
-          <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={event => {
-            if (busy) { event.preventDefault(); return; }
-            void confirmRemoveWorktree();
-          }}>
-            {i18n.text(filesystemMessages.gitWorktreeRemove)}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog destructive open={removeTarget !== null} title={filesystemMessages.gitWorktreeRemoveTitle}
+      description={i18n.formatMessage(filesystemMessages.gitWorktreeRemoveDescription, { path: removeTarget?.path ?? "" })}
+      action={filesystemMessages.gitWorktreeRemove} disabled={busy} onClose={() => setRemoveTarget(null)}
+      onConfirm={async () => { void confirmRemoveWorktree(); return true; }}>
+      {removeTarget?.branch && <label className={styles.worktreeDeleteBranchOption}>
+        <Checkbox checked={deleteBranch} onCheckedChange={checked => setDeleteBranch(checked === true)} />
+        <span>{i18n.formatMessage(filesystemMessages.gitWorktreeDeleteBranch, { branch: removeTarget.branch })}</span>
+      </label>}
+    </ConfirmDialog>
   </>;
 }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { AlertTriangle, Check, Columns3, FolderKanban, Layers, ListFilter, PenLine, Plus, Rows3, X } from "lucide-react";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { commonMessages, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, IconButton, Input, Spinner, StatefulIconButton, cn } from "@asterism-app/sdk/ui";
+import { DialogSlot, commonMessages, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, IconButton, Input, Spinner, StatefulIconButton, cn } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { SlidePage } from "../shared/slide-page";
@@ -336,7 +336,7 @@ function BoardMainPage({
       />
     )}
 
-    {newTaskStatus && (
+    <DialogSlot>{newTaskStatus && (
       <NewTaskDialog
         groups={state.groups}
         tasks={state.tasks}
@@ -345,11 +345,11 @@ function BoardMainPage({
         defaultStatus={newTaskStatus}
         onClose={() => setNewTaskStatus(null)}
       />
-    )}
+    )}</DialogSlot>
 
-    {groupsOpen && (
+    <DialogSlot>{groupsOpen && (
       <GroupsDialog groups={state.groups} onClose={() => setGroupsOpen(false)} />
-    )}
+    )}</DialogSlot>
   </div>;
 }
 

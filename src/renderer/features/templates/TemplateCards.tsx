@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useMemo, useRef, useState } from "react";
 import { ArrowUpDown, Folder as FolderIcon, Info, LayoutTemplate, MoreHorizontal, PenLine, Trash2 } from "lucide-react";
@@ -14,12 +15,11 @@ import { Item } from "@asterism-app/ui/ui/item";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
+import { ConfirmDialog } from "@asterism-app/ui/ui/action-dialog";
 import { TemplateObjectLabel, templateKinds } from "./TemplateObjects";
 import { RenameTemplate } from "./RenameTemplate";
 import { folderMessages } from "../../../shared/folder-messages";
@@ -124,13 +124,12 @@ function TemplateCard({ template, ready, onStart, onChanged }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   const starting = busy && !deleting;
-  const run = async (action: () => Promise<UiText | null>, onSuccess?: () => void) => {
+  const run = async (action: () => Promise<UiText | null>) => {
     if (pending.current || !ready) return;
     pending.current = true; setBusy(true); setError(null);
     try {
       const err = await action();
       setError(err);
-      if (!err) onSuccess?.();
     }
     catch { setError(commonMessages.connectionLost); }
     finally { pending.current = false; setBusy(false); }
@@ -193,7 +192,7 @@ function TemplateCard({ template, ready, onStart, onChanged }: {
                 </ActionMenuItem>
                 <MoveToFolderMenu value={template.folderId} onMove={folderId => { void move(folderId); }}
                   onCreate={() => { openingDialog.current = true; setError(null); setCreatingFolder(true); }} />
-                <ActionMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                <ActionMenuItem variant="destructive" onSelect={() => { openingDialog.current = true; setError(null); setDeleting(true); }}>
                   <Trash2 />{i18n.text(templateMessages.delete)}
                 </ActionMenuItem>
               </ActionMenuGroup>
@@ -204,27 +203,19 @@ function TemplateCard({ template, ready, onStart, onChanged }: {
     </ActionMenu>
     {starting && <span role="status" className="sr-only">{i18n.text(templateMessages.starting)}</span>}
     {error && !deleting && <p role="alert" className="mt-2 text-sm"><StatusText tone="error">{i18n.text(error)}</StatusText></p>}
-    {renaming && <RenameTemplate template={template} disabled={!ready || busy} onSaved={onChanged}
-      onClose={() => setRenaming(false)} onRestoreFocus={() => trigger.current?.focus()} />}
-    {creatingFolder && <FolderDialog onSaved={folderId => { void move(folderId); }} onClose={() => setCreatingFolder(false)}
-      onRestoreFocus={() => trigger.current?.focus()} />}
-    <AlertDialog open={deleting} onOpenChange={open => { if (!pending.current) { setDeleting(open); setError(null); } }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(templateMessages.delete)}</AlertDialogTitle>
-          <AlertDialogDescription>{i18n.formatMessage(templateMessages.deleteDescription, { title: template.title })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {error && <p role="alert"><StatusText tone="error">{i18n.text(error)}</StatusText></p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <StatefulButton variant="destructive" busy={busy} disabled={!ready}
-              onClick={event => { event.preventDefault(); void run(remove, () => { setDeleting(false); onChanged(); }); }}>
-              {i18n.text(templateMessages.delete)}
-            </StatefulButton>
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <DialogSlot>{renaming && <RenameTemplate template={template} disabled={!ready || busy} onSaved={onChanged}
+      onClose={() => setRenaming(false)} onRestoreFocus={() => trigger.current?.focus()} />}</DialogSlot>
+    <DialogSlot>{creatingFolder && <FolderDialog onSaved={folderId => { void move(folderId); }} onClose={() => setCreatingFolder(false)}
+      onRestoreFocus={() => trigger.current?.focus()} />}</DialogSlot>
+    <ConfirmDialog destructive open={deleting} title={templateMessages.delete}
+      description={i18n.formatMessage(templateMessages.deleteDescription, { title: template.title })}
+      action={templateMessages.delete} disabled={!ready || busy}
+      onClose={() => setDeleting(false)} onRestoreFocus={() => trigger.current?.focus()}
+      onConfirm={async () => {
+        const failure = await remove();
+        if (failure) return failure;
+        onChanged();
+        return true;
+      }} />
   </div>;
 }

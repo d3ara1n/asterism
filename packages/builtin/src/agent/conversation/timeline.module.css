@@ -327,9 +327,7 @@
   overflow: hidden;
 }
 
-@media (min-width: 40rem) { .detailsDialog { max-width: 48rem; } }
-
-.detailsDialogHeader { flex-shrink: 0; padding-right: 1.5rem; }
+.detailsDialogHeader { flex-shrink: 0; }
 .detailsScroll {
   margin: -0.25rem;
   display: flex;

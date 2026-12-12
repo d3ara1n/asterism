@@ -114,7 +114,7 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
       </AttachmentActions>
     </Attachment>
     {preview?.url && <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-[min(90vw,80rem)] sm:max-w-[min(90vw,80rem)]">
+      <DialogContent size="preview">
         <DialogHeader>
           <DialogTitle className="break-all">{label}</DialogTitle>
           <DialogDescription>{details}</DialogDescription>

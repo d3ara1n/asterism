@@ -108,9 +108,7 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
   const [discardTarget, setDiscardTarget] = useState<DiscardChangesTarget | null>(null);
   const [createTarget, setCreateTarget] = useState<CreateEntryTarget | null>(null);
   const [createName, setCreateName] = useState("");
-  const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteEntryTarget | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   const changes = state.mode === "changes" ? store.changeTree : undefined;
   const changing = changes !== undefined;
@@ -156,11 +154,10 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
   const unstagePaths = (paths?: string[]) => {
     void runGitAction(() => calls.invoke(UnstageDirectoryChanges, paths ? { paths } : {}, { object: object.ref }));
   };
-  const confirmDiscard = async () => {
-    if (!discardTarget || gitBusy) return;
+  const confirmDiscard = () => {
+    if (!discardTarget) return;
     const { paths } = discardTarget;
-    setDiscardTarget(null);
-    await runGitAction(() => calls.invoke(DiscardDirectoryChanges, { paths }, { object: object.ref }));
+    void runGitAction(() => calls.invoke(DiscardDirectoryChanges, { paths }, { object: object.ref }));
   };
 
   const openCreateDialog = (parentPath: string, kind: "file" | "directory") => {
@@ -169,39 +166,31 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
   };
 
   const submitCreate = async () => {
-    if (!createTarget || creating || !createName.trim()) return;
-    setCreating(true);
+    if (!createTarget) return false;
     try {
       const created = await calls.invoke(CreateDirectoryEntry, {
         parentPath: createTarget.parentPath || ".",
         name: createName.trim(),
         kind: createTarget.kind,
       }, { object: object.ref });
-      setCreateTarget(null);
-      setCreateName("");
       void store.refresh();
       if (created.kind === "file") {
         void navigation.open(object.ref, created.path);
       }
+      return true;
     } catch (failure) {
-      toast.error(i18n.text(failureDisplay(failure, filesystemMessages.createEntryFailed)));
-    } finally {
-      setCreating(false);
+      return failureDisplay(failure, filesystemMessages.createEntryFailed);
     }
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    setDeleting(true);
+    if (!deleteTarget) return false;
     try {
-      await calls.invoke(DeleteDirectoryEntry, { path: target.path }, { object: object.ref });
+      await calls.invoke(DeleteDirectoryEntry, { path: deleteTarget.path }, { object: object.ref });
       void store.refresh();
+      return true;
     } catch (failure) {
-      toast.error(i18n.text(failureDisplay(failure, filesystemMessages.deleteEntryFailed)));
-    } finally {
-      setDeleting(false);
+      return failureDisplay(failure, filesystemMessages.deleteEntryFailed);
     }
   };
 
@@ -416,18 +405,16 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
     <FileEntryDialogs
       createTarget={createTarget}
       createName={createName}
-      creating={creating}
       onCreateNameChange={setCreateName}
       onCloseCreate={() => setCreateTarget(null)}
-      onSubmitCreate={() => { void submitCreate(); }}
+      onSubmitCreate={submitCreate}
       deleteTarget={deleteTarget}
-      deleting={deleting}
       onCloseDelete={() => setDeleteTarget(null)}
-      onConfirmDelete={() => { void confirmDelete(); }}
+      onConfirmDelete={confirmDelete}
       discardTarget={discardTarget}
       gitBusy={gitBusy}
       onCloseDiscard={() => setDiscardTarget(null)}
-      onConfirmDiscard={() => { void confirmDiscard(); }}
+      onConfirmDiscard={confirmDiscard}
     />
   </div>;
 }

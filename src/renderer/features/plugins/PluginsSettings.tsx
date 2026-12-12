@@ -4,7 +4,7 @@ import { useRendererApplication, type PluginSettingsPage } from "@asterism-app/s
 import type { UiMessage, UiText } from "@asterism-app/sdk/contracts";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
+import { ConfirmDialog } from "@asterism-app/ui/ui/action-dialog";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
@@ -376,18 +376,11 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
       {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
     </div>
-    <AlertDialog open={removing} onOpenChange={setRemoving}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(messages.removeTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>{i18n.text(removeHint)}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{i18n.text(messages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => { void act({ type: "plugin.remove", source: entry.source }); }}>{i18n.text(messages.remove)}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog destructive open={removing} title={messages.removeTitle} description={removeHint}
+      action={messages.remove} disabled={manager.busy} onClose={() => setRemoving(false)}
+      onConfirm={async () => (await manager.run({ type: "plugin.remove", source: entry.source })) ?? true}>
+      <p className="type-body">{name}</p>
+    </ConfirmDialog>
   </IslandPanel>;
 }
 

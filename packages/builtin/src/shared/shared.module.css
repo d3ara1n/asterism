@@ -103,8 +103,7 @@
 }
 
 /* Attachments & media previews */
-.previewDialog { max-width: min(90vw, 80rem); }
-.pdfDialog { height: 90vh; max-width: min(90vw, 80rem); grid-template-rows: auto minmax(0, 1fr) auto; }
+.pdfDialog { height: 90dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
 .breakAll { overflow-wrap: anywhere; word-break: break-all; }
 .previewImage { width: 100%; max-height: 75vh; object-fit: contain; }
 .dialogFooterEnd { display: flex; justify-content: flex-end; }

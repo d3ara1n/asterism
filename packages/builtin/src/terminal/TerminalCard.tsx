@@ -4,7 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { Button, IconButton, type StatusTone, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, commonMessages, cn } from "@asterism-app/sdk/ui";
+import { Button, IconButton, ConfirmDialog, type StatusTone, cn } from "@asterism-app/sdk/ui";
+import { toast } from "sonner";
 import { Play, Power, RotateCcw } from "lucide-react";
 import { terminalMessages } from "../messages/terminal";
 import { CloseTerminal, StartTerminal } from "./contract";
@@ -31,22 +32,27 @@ export function TerminalHeader({ data }: { data: TerminalConfig }) {
   const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n();
   const { status } = useTerminalLink(object);
   const [confirming, setConfirming] = useState(false), [closing, setClosing] = useState(false);
-  const close = () => {
+  const close = async () => {
     setClosing(true);
-    void calls.invoke(CloseTerminal, {}, { object: object.ref }).catch(error => console.error("Terminal close failed.", error))
-      .finally(() => { setClosing(false); setConfirming(false); });
+    try {
+      await calls.invoke(CloseTerminal, {}, { object: object.ref });
+      return true;
+    } catch (failure) {
+      return i18n.formatMessage(terminalMessages.failed, { error: failure instanceof Error ? failure.message : String(failure) });
+    } finally { setClosing(false); }
   };
   const warn = status.state === "running" || status.state === "unknown" || status.state === "starting";
   return <CardHeader status={{ tone: tones[status.state], label: i18n.formatMessage(terminalMessages.state, { state: status.state }) }}
     summary={<bdi className={shared.mono}>{status.cwd ?? data.cwd}</bdi>} actions={<>
     {status.state !== "inactive" && <IconButton label={i18n.formatMessage(terminalMessages.close)} disabled={closing}
-      onClick={() => { if (warn) setConfirming(true); else close(); }}><Power /></IconButton>}
-    <AlertDialog open={confirming} onOpenChange={open => { if (!open && !closing) setConfirming(false); }}><AlertDialogContent>
-      <AlertDialogHeader><AlertDialogTitle>{i18n.formatMessage(terminalMessages.closeTitle)}</AlertDialogTitle>
-        <AlertDialogDescription>{i18n.formatMessage(status.state === "running" ? terminalMessages.runningWarning : terminalMessages.unknownWarning)}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel disabled={closing}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" disabled={closing} onClick={event => { event.preventDefault(); close(); }}>{i18n.formatMessage(terminalMessages.close)}</AlertDialogAction></AlertDialogFooter>
-    </AlertDialogContent></AlertDialog>
+      onClick={async () => {
+        if (warn) { setConfirming(true); return; }
+        const result = await close();
+        if (result !== true) toast.error(result);
+      }}><Power /></IconButton>}
+    <ConfirmDialog destructive open={confirming} title={terminalMessages.closeTitle}
+      description={status.state === "running" ? terminalMessages.runningWarning : terminalMessages.unknownWarning}
+      action={terminalMessages.close} onConfirm={close} onClose={() => setConfirming(false)} />
   </>} />;
 }
 

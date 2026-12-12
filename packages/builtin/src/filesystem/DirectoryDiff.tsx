@@ -1,7 +1,7 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererEvents, useRendererIsland, useRendererResourceNavigation, type RendererChannel } from "@asterism-app/sdk/renderer";
-import { Diff, Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, commonMessages, ResourceSource, ResourceLocationActions, IconButton, Spinner, ToggleGroup, ToggleGroupItem, failureDisplay, cn } from "@asterism-app/sdk/ui";
+import { Diff, Alert, AlertDescription, ConfirmDialog, Button, commonMessages, ResourceSource, ResourceLocationActions, IconButton, Spinner, ToggleGroup, ToggleGroupItem, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { ResourcePresenceChanged, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { toast } from "sonner";
@@ -154,7 +154,6 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
   const handleConfirmDiscard = async () => {
     if (!confirmDiscard || busy || loading) return;
     const pending = confirmDiscard;
-    setConfirmDiscard(null);
     if (pending.kind === "file") {
       await runAction(() => calls.invoke(DiscardDirectoryChanges, { paths: [path] }, { object: resource }));
     } else {
@@ -245,24 +244,10 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
         : data ? <p className={cn("type-caption", shared.muted)}>{i18n.text(data.kind === "binary" ? messages.diffBinary : messages.diffEmpty)}</p>
         : loading ? <Spinner /> : null}
     </IslandPanel>
-    <AlertDialog open={confirmDiscard !== null} onOpenChange={open => { if (!open) setConfirmDiscard(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(messages.gitDiscardTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {i18n.formatMessage(confirmDiscard?.kind === "hunk" ? messages.gitDiscardHunkDescription : messages.gitDiscardDescription, { target: path })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{i18n.text(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={actionDisabled} onClick={event => {
-            if (actionDisabled) { event.preventDefault(); return; }
-            void handleConfirmDiscard();
-          }}>
-            {i18n.text(confirmDiscard?.kind === "hunk" ? messages.gitDiscardHunk : messages.gitDiscard)}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog destructive open={confirmDiscard !== null} title={messages.gitDiscardTitle}
+      description={i18n.formatMessage(confirmDiscard?.kind === "hunk" ? messages.gitDiscardHunkDescription : messages.gitDiscardDescription, { target: path })}
+      action={confirmDiscard?.kind === "hunk" ? messages.gitDiscardHunk : messages.gitDiscard}
+      disabled={actionDisabled} onClose={() => setConfirmDiscard(null)}
+      onConfirm={async () => { void handleConfirmDiscard(); return true; }} />
   </>;
 }

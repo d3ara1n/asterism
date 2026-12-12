@@ -1,9 +1,7 @@
 import { Fragment, useId, useState } from "react";
+import type { UiText } from "@asterism-app/sdk/contracts";
 import { Copy, Eye, EyeOff, Globe, KeyRound, Lock, LockOpen } from "lucide-react";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@asterism-app/ui/ui/alert-dialog";
+import { ConfirmDialog } from "@asterism-app/ui/ui/action-dialog";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
@@ -62,6 +60,7 @@ export function WebAccessAuthSection() {
   const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
+  const [confirmError, setConfirmError] = useState<UiText | null>(null);
 
   if (!state) return null;
 
@@ -115,16 +114,9 @@ export function WebAccessAuthSection() {
   };
 
   const handleRemove = async () => {
-    const result = await clearPassword();
-    if (result) {
-      setConfirmRemove(false);
-      closeEditor();
-    }
-  };
-
-  const handleRevokeAll = async () => {
-    const result = await revokeAllSessions();
-    if (result) setConfirmRevokeAll(false);
+    const result = await clearPassword(setConfirmError);
+    if (result) closeEditor();
+    return !!result;
   };
 
   return <>
@@ -272,40 +264,11 @@ export function WebAccessAuthSection() {
       </Fold>}</FoldPresence>
     </Section>
 
-    <AlertDialog open={confirmRemove} onOpenChange={open => { if (!open && !clearingPassword) setConfirmRemove(false); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(messages.authRemoveTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>{i18n.text(messages.authRemoveDescription)}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={clearingPassword}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <StatefulButton variant="destructive" busy={clearingPassword}
-              onClick={event => { event.preventDefault(); void handleRemove(); }}>
-              {i18n.text(messages.authRemovePassword)}
-            </StatefulButton>
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-
-    <AlertDialog open={confirmRevokeAll} onOpenChange={open => { if (!open && !revokingAll) setConfirmRevokeAll(false); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{i18n.text(messages.authRevokeAllTitle)}</AlertDialogTitle>
-          <AlertDialogDescription>{i18n.text(messages.authRevokeAllDescription)}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={revokingAll}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <StatefulButton variant="destructive" busy={revokingAll}
-              onClick={event => { event.preventDefault(); void handleRevokeAll(); }}>
-              {i18n.text(messages.authRevokeAll)}
-            </StatefulButton>
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog destructive open={confirmRemove} title={messages.authRemoveTitle} description={messages.authRemoveDescription}
+      action={messages.authRemovePassword} error={confirmError} onConfirm={handleRemove}
+      onClose={() => { setConfirmRemove(false); setConfirmError(null); }} />
+    <ConfirmDialog destructive open={confirmRevokeAll} title={messages.authRevokeAllTitle} description={messages.authRevokeAllDescription}
+      action={messages.authRevokeAll} error={confirmError} onConfirm={async () => !!(await revokeAllSessions(setConfirmError))}
+      onClose={() => { setConfirmRevokeAll(false); setConfirmError(null); }} />
   </>;
 }

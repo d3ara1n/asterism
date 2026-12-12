@@ -1,4 +1,4 @@
-import { formatFileSize, TooltipHint, useDelayedBusy, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Spinner, cn } from "@asterism-app/sdk/ui";
+import { DialogSlot, formatFileSize, TooltipHint, useDelayedBusy, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Spinner, cn } from "@asterism-app/sdk/ui";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
@@ -98,7 +98,7 @@ function PreviewDialog({ open, onOpenChange, name, details, url, onError, saving
 }) {
   const i18n = useI18n();
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className={styles.previewDialog}>
+    <DialogContent size="preview">
       <DialogHeader><DialogTitle className={styles.breakAll}>{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
       <img src={url} alt={name} className={styles.previewImage} onError={onError} />
       <div className={styles.dialogFooterEnd}><StatefulButton variant="outline" busy={saving} onClick={save}>
@@ -149,8 +149,8 @@ export function FilePreview({ part, content }: { part: InputFile; content: Conte
     </Attachment>
     {preview?.url && <PreviewDialog open={open} onOpenChange={setOpen} name={name} details={details} url={preview.url} onError={preview.fail}
       saving={saving} save={() => void save()} />}
-    {pdf && open && <PdfPreviewDialog key={partKey(part, 0)} onOpenChange={setOpen} name={name} details={details} openFile={openFile}
-      saving={saving} save={() => void save()} />}
+    <DialogSlot>{pdf && open && <PdfPreviewDialog key={partKey(part, 0)} onOpenChange={setOpen} name={name} details={details} openFile={openFile}
+      saving={saving} save={() => void save()} />}</DialogSlot>
   </>;
 }
 
@@ -217,7 +217,7 @@ function FileRow({ part, content }: { part: InputFile; content: ContentReader })
       <AttachmentActions><TooltipHint content={i18n.text(messages.saveAs)}><AttachmentAction aria-label={`${i18n.text(messages.saveAs)}: ${name}`}
         aria-busy={saving || undefined} onClick={() => { if (!saving) void save(); }}>{showSaving ? <Spinner /> : <Download />}</AttachmentAction></TooltipHint></AttachmentActions>
     </Attachment>
-    {pdf && open && <PdfPreviewDialog key={partKey(part, 0)} onOpenChange={setOpen} name={name} details={details} openFile={openFile}
-      saving={saving} save={() => void save()} />}
+    <DialogSlot>{pdf && open && <PdfPreviewDialog key={partKey(part, 0)} onOpenChange={setOpen} name={name} details={details} openFile={openFile}
+      saving={saving} save={() => void save()} />}</DialogSlot>
   </>;
 }

@@ -36,18 +36,19 @@ function useWebAccessService() {
     operation: Operation,
     fallback: UiText,
     action: () => Promise<WebServerState>,
+    report: (error: UiText | null) => void = setActionError,
   ): Promise<WebServerState | null> => {
     if (inFlight.current.has(operation)) return null;
     inFlight.current.add(operation);
     setPending(new Set(inFlight.current));
-    setActionError(null);
+    report(null);
     try {
       const value = await action();
       latest.current = value;
       setState(value);
       return value;
     } catch (error) {
-      setActionError(failureDisplay(error, fallback));
+      report(failureDisplay(error, fallback));
       return null;
     } finally {
       inFlight.current.delete(operation);
@@ -83,7 +84,7 @@ function useWebAccessService() {
   );
 
   const clearPassword = useCallback(
-    () => perform("clear-password", messages.authRemoveFailed, () => host.webServer.clearPassword()),
+    (report: (error: UiText | null) => void) => perform("clear-password", messages.authRemoveFailed, () => host.webServer.clearPassword(), report),
     [perform],
   );
 
@@ -93,7 +94,7 @@ function useWebAccessService() {
   );
 
   const revokeAllSessions = useCallback(
-    () => perform("revoke-all", messages.authRevokeFailed, () => host.webServer.revokeAllSessions()),
+    (report: (error: UiText | null) => void) => perform("revoke-all", messages.authRevokeFailed, () => host.webServer.revokeAllSessions(), report),
     [perform],
   );
 
@@ -101,8 +102,6 @@ function useWebAccessService() {
     setLoadError(null);
     setAttempt(value => value + 1);
   }, []);
-
-  const clearActionError = useCallback(() => setActionError(null), []);
 
   const saving = pending.has("set");
   const disconnecting = pending.has("disconnect");
@@ -123,7 +122,6 @@ function useWebAccessService() {
     isRevokingSession,
     busy: saving || disconnecting || state?.status === "starting",
     retryLoad,
-    clearActionError,
     set,
     toggle,
     retryStart,

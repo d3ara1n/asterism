@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererIslandCancel, useRendererIslandKey } from "@asterism-app/sdk/renderer";
@@ -14,7 +15,7 @@ import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@asterism-
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger, ActionMenuTarget } from "@asterism-app/ui/ui/action-menu";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@asterism-app/ui/ui/alert-dialog";
+import { ConfirmDialog } from "@asterism-app/ui/ui/action-dialog";
 import { mcpMessages as messages } from "@asterism-app/ui/messages/mcp";
 import { useMcpSettings, useSettingsConfiguration } from "../configuration/state";
 import { PluginIslandProvider } from "../plugins/scope";
@@ -140,7 +141,10 @@ function McpSettingsBody() {
           {oauth && <><ActionMenuItem
             onSelect={() => { void run(server.id, signal => calls.invoke(ResetMcpAuth, { serverId: server.id }, { signal })); }}>
             <RotateCcw />{i18n.text(messages.resetAuth)}</ActionMenuItem><ActionMenuSeparator /></>}
-          <ActionMenuItem variant="destructive" onSelect={() => setRemoving(server)}><Trash2 />{i18n.text(messages.remove)}…</ActionMenuItem>
+          <ActionMenuItem variant="destructive" onSelect={() => {
+            setFailures(({ [server.id]: _, ...rest }) => rest);
+            setRemoving(server);
+          }}><Trash2 />{i18n.text(messages.remove)}…</ActionMenuItem>
         </ActionMenuContent>
       </ActionMenu>
       {error && <pre className="type-caption mx-4 mb-3 max-h-32 overflow-auto whitespace-pre-wrap break-words text-destructive select-text">{i18n.text(error)}</pre>}
@@ -159,8 +163,10 @@ function McpSettingsBody() {
         {servers.flatMap((server, index) => index ? [<ItemSeparator key={`${server.id}-separator`} />, row(server)] : [row(server)])}
       </ItemGroup> : <p className="type-caption text-muted-foreground">{i18n.text(messages.empty)}</p>}
     </div>
-    {removing && <RemoveServer server={removing} onClose={() => setRemoving(null)}
-      remove={() => run(removing.id, signal => calls.invoke(RemoveMcpServer, { serverId: removing.id }, { signal }))} />}
+    <DialogSlot>{removing && <ConfirmDialog destructive title={messages.removeTitle}
+      description={i18n.formatMessage(messages.removeDescription, { name: removing.name })}
+      action={messages.remove} disabled={pending.has(removing.id)} error={failures[removing.id]}
+      onClose={() => setRemoving(null)} onConfirm={() => run(removing.id, signal => calls.invoke(RemoveMcpServer, { serverId: removing.id }, { signal }))} />}</DialogSlot>
   </div>;
 }
 
@@ -267,24 +273,4 @@ function McpServerEditor({ initialId }: { initialId: string | null }) {
       {failure && <p role="alert" className="type-caption text-destructive break-words">{i18n.text(failure)}</p>}
     </form>
   </IslandPanel>;
-}
-
-function RemoveServer({ server, remove, onClose }: { server: McpServerConfig; remove(): Promise<boolean>; onClose(): void }) {
-  const i18n = useI18n();
-  const [saving, setSaving] = useState(false);
-  return <AlertDialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><AlertDialogContent>
-    <AlertDialogHeader>
-      <AlertDialogTitle>{i18n.text(messages.removeTitle)}</AlertDialogTitle>
-      <AlertDialogDescription>{i18n.formatMessage(messages.removeDescription, { name: server.name })}</AlertDialogDescription>
-    </AlertDialogHeader>
-    <AlertDialogFooter>
-      <AlertDialogCancel disabled={saving}>{i18n.text(messages.cancel)}</AlertDialogCancel>
-      <AlertDialogAction asChild>
-        <StatefulButton variant="destructive" busy={saving} onClick={event => {
-          event.preventDefault(); setSaving(true);
-          void remove().then(removed => { if (removed) onClose(); else setSaving(false); });
-        }}>{i18n.text(messages.remove)}</StatefulButton>
-      </AlertDialogAction>
-    </AlertDialogFooter>
-  </AlertDialogContent></AlertDialog>;
 }

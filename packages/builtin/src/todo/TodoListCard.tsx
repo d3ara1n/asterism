@@ -1,4 +1,4 @@
-import { TooltipHint, VirtualList, IconButton, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, useDelayedBusy, Spinner, EmptyState, ItemGroup, ListRow, ListRowAction, cn } from "@asterism-app/sdk/ui";
+import { DialogSlot, TooltipHint, VirtualList, IconButton, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, useDelayedBusy, Spinner, EmptyState, ItemGroup, ListRow, ListRowAction, cn } from "@asterism-app/sdk/ui";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import type { VirtualizerHandle } from "virtua";
@@ -77,7 +77,7 @@ function ListPage({ list, latest, filter, onFilter, onOpen }: {
             </VirtualList>
             {loadingMore && <Spinner className={styles.loadingMoreSpinner} />}
           </ItemGroup>}
-      {creating && <NewTaskDialog onClose={() => setCreating(false)} onCreated={() => { if (filter === "done") onFilter("open"); }} />}
+      <DialogSlot>{creating && <NewTaskDialog onClose={() => setCreating(false)} onCreated={() => { if (filter === "done") onFilter("open"); }} />}</DialogSlot>
     </div>;
 }
 

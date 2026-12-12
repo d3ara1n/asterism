@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Folder, ArrowUp } from "lucide-react";
 import { RendererApplicationProvider, type RendererApplicationServices, useI18n } from "@asterism-app/sdk/renderer";
@@ -59,5 +60,5 @@ export function ApplicationFilesProvider({ services, children }: { services: Omi
     setRequest({ initialPath, finish(path) { pending.current = null; setRequest(null); resolve(path); } });
   }), []);
   const value = useMemo(() => ({ ...services, pickDirectory }), [services, pickDirectory]);
-  return <RendererApplicationProvider value={value}>{children}{request && <DirectoryPicker {...request} />}</RendererApplicationProvider>;
+  return <RendererApplicationProvider value={value}>{children}<DialogSlot>{request && <DirectoryPicker {...request} />}</DialogSlot></RendererApplicationProvider>;
 }

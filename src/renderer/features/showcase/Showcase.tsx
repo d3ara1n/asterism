@@ -24,7 +24,7 @@ export const showcaseSpell = "/gamemode 1";
 /** Developer component showcase: read-only validation of controls and themes; sample copy does not enter localization catalogs. */
 export function Showcase({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent closeLabel="Close" className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+    <DialogContent size="wide">
       <DialogHeader><DialogTitle>Creative mode</DialogTitle><DialogDescription>Components under the current theme.</DialogDescription></DialogHeader>
       <Section title="Button">
         {(["default", "secondary", "selected", "outline", "ghost", "destructive", "link"] as const).map(variant => <Button key={variant} size="sm" variant={variant}>{variant}</Button>)}

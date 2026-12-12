@@ -15,9 +15,7 @@
   overflow: hidden;
 }
 
-@media (width >= 40rem) { .errorDialog { max-width: 48rem; } }
-
-.errorDialogHeader { flex-shrink: 0; padding-right: 1.5rem; }
+.errorDialogHeader { flex-shrink: 0; }
 .errorScroll {
   margin: -0.25rem;
   display: flex;

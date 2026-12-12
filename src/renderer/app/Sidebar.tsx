@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -208,9 +209,9 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
     {status === "ready" && configuration?.showUsage === true && <Suspense fallback={null}>
       <UsagePanel languageModelProviders={configuration.languageModelProviders} />
     </Suspense>}
-    {folderAction?.kind === "edit" && <FolderDialog folder={folderAction.folder} onClose={() => setFolderAction(null)} onRestoreFocus={restoreFolderFocus} />}
-    {folderAction?.kind === "delete" && <DeleteFolder folder={folderAction.folder} onClose={() => { setFolderAction(null); listHeading.current?.focus({ preventScroll: true }); }} onRestoreFocus={restoreFolderFocus} />}
-    {creating && <FolderDialog onClose={() => setCreating(false)} onRestoreFocus={() => createTrigger.current?.focus({ preventScroll: true })} />}
+    <DialogSlot>{folderAction?.kind === "edit" && <FolderDialog folder={folderAction.folder} onClose={() => setFolderAction(null)} onRestoreFocus={restoreFolderFocus} />}</DialogSlot>
+    <DialogSlot>{folderAction?.kind === "delete" && <DeleteFolder folder={folderAction.folder} onClose={() => { setFolderAction(null); listHeading.current?.focus({ preventScroll: true }); }} onRestoreFocus={restoreFolderFocus} />}</DialogSlot>
+    <DialogSlot>{creating && <FolderDialog onClose={() => setCreating(false)} onRestoreFocus={() => createTrigger.current?.focus({ preventScroll: true })} />}</DialogSlot>
   </aside>;
 }
 

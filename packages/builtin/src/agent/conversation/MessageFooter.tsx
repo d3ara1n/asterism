@@ -71,7 +71,7 @@ export function MessageFooter({ node, text, children }: {
         </ActionMenuGroup>
       </ActionMenuContent>
     </ActionMenu>
-    <DialogContent aria-describedby={undefined}
+    <DialogContent size="wide" aria-describedby={undefined}
       onCloseAutoFocus={event => { event.preventDefault(); more.current?.focus(); }}
       className={cn("nodrag nopan nokey", styles.detailsDialog)}>
       <DialogHeader className={styles.detailsDialogHeader}><DialogTitle>{i18n.text(messages.inputDetails)}</DialogTitle></DialogHeader>

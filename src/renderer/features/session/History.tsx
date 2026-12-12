@@ -7,8 +7,11 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { historyMessages } from "../../messages/history";
 import { useModuleViews } from "../../modules/views";
 import { getI18n, useI18n } from "../../shared/i18n";
-import { operationSucceeded, toast } from "../../shared/toast";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@asterism-app/ui/ui/alert-dialog";
+import { toast } from "../../shared/toast";
+import { errorDisplay } from "../../../shared/error-display";
+import type { UiText } from "@asterism-app/sdk/contracts";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@asterism-app/ui/ui/alert-dialog";
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { ListRow, ListRowAction } from "@asterism-app/ui/ui/list-row";
@@ -295,6 +298,8 @@ function ContinueAction({ controller, nodeId, createdAt, directory }: { controll
   const { snapshot, state } = useSession(controller);
   const progress = useSessionActivity(controller);
   const [target, setTarget] = useState<{ id: string | null; createdAt?: string } | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [failure, setFailure] = useState<UiText | null>(null);
   const [saving, setSaving] = useState(false);
   const resources = directory?.resources;
   const remote = controller.recordSnapshot();
@@ -311,8 +316,20 @@ function ContinueAction({ controller, nodeId, createdAt, directory }: { controll
   const unsettled = progress.timelineBusy || progress.busyObjectIds.length > 0;
   const wait = i18n.formatMessage(historyMessages.waitForResources, { names: progress.busyObjectIds.map(id => resources?.get(id)?.title ?? i18n.formatMessage(historyMessages.unknownResource)).join(", ") });
   const disabled = saving || unsettled || state.navigating || state.status !== "ready" || (target !== null && leaving.status !== "ready") || warnings.status === "loading";
-  return <><TooltipHint content={unsettled ? wait : i18n.formatMessage(historyMessages.continueFromHere)}><Button size="sm" disabled={nodeId === snapshot.cursor || disabled} onClick={() => setTarget({ id: nodeId, createdAt })}><GitBranch />{i18n.formatMessage(historyMessages.continueFromHere)}</Button></TooltipHint>
-    <AlertDialog open={target !== null} onOpenChange={open => { if (!open && !saving) setTarget(null); }}><AlertDialogContent className="flex flex-col overflow-hidden">
+  const submit = async () => {
+    if (!target || disabled) return;
+    setSaving(true); setFailure(null);
+    try {
+      const result = await controller.branchFrom(target.id);
+      if (result.ok) setTarget(null);
+      else setFailure(errorDisplay(result.error));
+    } catch { setFailure(commonMessages.connectionLost); }
+    finally { setSaving(false); }
+  };
+  return <><TooltipHint content={unsettled ? wait : i18n.formatMessage(historyMessages.continueFromHere)}><Button ref={trigger} size="sm" disabled={nodeId === snapshot.cursor || disabled} onClick={() => setTarget({ id: nodeId, createdAt })}><GitBranch />{i18n.formatMessage(historyMessages.continueFromHere)}</Button></TooltipHint>
+    <DialogSlot>{target && <AlertDialog open onOpenChange={open => { if (!open && !saving) { setTarget(null); setFailure(null); } }}>
+      <AlertDialogContent className="flex flex-col overflow-hidden"
+        onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
       <AlertDialogHeader className="shrink-0"><AlertDialogTitle>{i18n.formatMessage(historyMessages.continueTitle)}</AlertDialogTitle><AlertDialogDescription>{i18n.formatMessage(historyMessages.continueDescription)}</AlertDialogDescription></AlertDialogHeader>
       <ScrollArea className="flex flex-col" contentClassName="flex flex-col gap-2 p-1 pr-3"
         viewportClassName="h-auto flex-auto focus-visible:outline-offset-[-2px]"
@@ -322,10 +339,13 @@ function ContinueAction({ controller, nodeId, createdAt, directory }: { controll
         {leaving.error && <p className="type-caption text-destructive">{i18n.text(historyMessages.readFailed)} <Button variant="ghost" size="xs" onClick={leaving.retry}>{i18n.text(commonMessages.retry)}</Button></p>}
         {leaving.status === "ready" && <DisposalWarningsNotice state={warnings} />}
         {unsettled && <p className="type-caption">{wait}</p>}
+        {failure && <p role="alert" className="type-caption text-destructive">{i18n.text(failure)}</p>}
       </ScrollArea>
-      <AlertDialogFooter className="shrink-0"><AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel><AlertDialogAction asChild><StatefulButton busy={saving} disabled={disabled && !saving} onClick={event => {
-        event.preventDefault(); if (!target) return; setSaving(true);
-        void controller.branchFrom(target.id).then(result => { if (operationSucceeded(result)) setTarget(null); }).finally(() => setSaving(false));
-      }}>{i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : historyMessages.continueConfirm)}</StatefulButton></AlertDialogAction></AlertDialogFooter>
-    </AlertDialogContent></AlertDialog></>;
+      <AlertDialogFooter className="shrink-0">
+        <AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
+        <StatefulButton busy={saving} disabled={disabled && !saving} onClick={submit}>
+          {i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : historyMessages.continueConfirm)}
+        </StatefulButton>
+      </AlertDialogFooter>
+    </AlertDialogContent></AlertDialog>}</DialogSlot></>;
 }

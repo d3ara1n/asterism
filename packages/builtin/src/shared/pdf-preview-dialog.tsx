@@ -18,7 +18,7 @@ export function PdfPreviewDialog({ onOpenChange, name, details, openFile, saving
 }) {
   const i18n = useI18n();
   return <Dialog open onOpenChange={onOpenChange}>
-    <DialogContent className={styles.pdfDialog}>
+    <DialogContent size="preview" className={styles.pdfDialog}>
       <DialogHeader><DialogTitle className={styles.breakAll}>{name}</DialogTitle><DialogDescription>{details}</DialogDescription></DialogHeader>
       <PreviewBoundary fallback={<p role="alert">{i18n.text(messages.unavailable)}</p>}>
         <Suspense fallback={<div className={styles.centeredFill}><Spinner /></div>}>

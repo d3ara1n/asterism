@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/sdk/ui";
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
 import type { TimelineItem } from "../timeline";
@@ -28,6 +29,6 @@ export function ConversationSharing({ items, historyWindow, earlier, children }:
   }, []);
   return <ConversationShareContext value={open}>
     {children}
-    {request && <Suspense fallback={null}><ShareDialog {...request} /></Suspense>}
+    <DialogSlot>{request && <Suspense fallback={null}><ShareDialog {...request} /></Suspense>}</DialogSlot>
   </ConversationShareContext>;
 }

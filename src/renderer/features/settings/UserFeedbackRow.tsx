@@ -2,6 +2,7 @@ import { useState } from "react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Row } from "@asterism-app/ui/settings-layout";
 import { Button } from "@asterism-app/ui/ui/button";
+import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@asterism-app/ui/ui/dialog";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Input } from "@asterism-app/ui/ui/input";
@@ -58,7 +59,8 @@ export function UserFeedbackRow() {
           {failed && <p role="alert" className="type-caption text-destructive">{i18n.text(messages.feedbackFailed)}</p>}
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline" disabled={sending}>{i18n.text(commonMessages.cancel)}</Button></DialogClose>
-            <Button type="submit" disabled={sending || !message.trim()}>{i18n.text(sending ? messages.feedbackSending : messages.feedbackSend)}</Button>
+            <StatefulButton type="submit" busy={sending} disabled={!message.trim()}
+              busyLabel={i18n.text(messages.feedbackSending)}>{i18n.text(messages.feedbackSend)}</StatefulButton>
           </DialogFooter>
         </form>
       </DialogContent>

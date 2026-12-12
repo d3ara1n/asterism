@@ -1,3 +1,4 @@
+import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { clientUuid } from "../../../shared/client-uuid.ts";
 import { runtime } from "../../runtime";
 import { pluginOf, reference, type Json, type UiText } from "@asterism-app/sdk/contracts";
@@ -189,7 +190,7 @@ export function useCreationCoordinator({ controller, canvas, writable, ready, li
   useStateToast(error && !input && !running ? i18n.text(error) : null, { tone: "error", onDismiss: () => setError(null) });
   const View = input?.entry.InputView;
   const element = <>
-    {input && View && <Dialog open onOpenChange={next => { if (!next) closeInput(false); }}>
+    <DialogSlot>{input && View ? <Dialog open onOpenChange={next => { if (!next) closeInput(false); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{i18n.text(input.entry.label)}</DialogTitle>
@@ -213,11 +214,11 @@ export function useCreationCoordinator({ controller, canvas, writable, ready, li
           </RendererPreferencesProvider></SlotBoundary>
         </RendererCatalogProvider>
       </DialogContent>
-    </Dialog>}
-    {choice && <RouteChooser choice={choice} onDone={(entry, remember) => {
+    </Dialog> : null}</DialogSlot>
+    <DialogSlot>{choice && <RouteChooser choice={choice} onDone={(entry, remember) => {
       if (entry && remember) writePreference(choice.key, entry.id);
       setChoice(null); choice.done(entry);
-    }} />}
+    }} />}</DialogSlot>
   </>;
   return { menu, pending, open, dropStatus, drop, element };
 }

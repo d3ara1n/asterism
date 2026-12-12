@@ -24,7 +24,6 @@
 
 /* Agents settings */
 .agentActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.375rem; }
-.transferDialog { min-width: 0; max-height: 90dvh; overflow-y: auto; }
 .transferList { min-height: 0; overflow-y: auto; max-height: 50dvh; }
 .transferRow { padding: 0.75rem; }
 .transferRow + .transferRow { border-top: 1px solid var(--border); }
