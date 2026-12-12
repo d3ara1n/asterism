@@ -32,7 +32,7 @@ const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
       <div class="identity">
         <h3>{name}</h3>
         <p class="origin">
-          {t.adaptedFrom} <a href={`https://github.com/${upstream.repository}/tree/${upstream.version}`}>{upstream.repository} {upstream.version}</a>{" · "}<a href={`${downloads}/${id}-license.txt`}>{upstream.license}</a>
+          {t.adaptedFrom} <a href={`https://github.com/${upstream.repository}/tree/${upstream.version}`}>{upstream.repository} {/^[a-f0-9]{40}$/.test(upstream.version) ? upstream.version.slice(0, 8) : upstream.version}</a>{" · "}<a href={`${downloads}/${id}-license.txt`}>{upstream.license}</a>
         </p>
       </div>
       <p>{t[id]}</p>
