@@ -46,17 +46,21 @@ Folders and session names follow your current organization. Moving a session to 
 
 The **Skills** view counts each successful read as one use. The total includes repeated reads of the same skill. Check the list of skills not read in the selected range before narrowing a large catalog. An absent record does not tell you what happened before tracking began. The catalog size describes the average number of characters in requests that included the list of skill names and descriptions. Three successful reads in one Agent turn count as three reads and one turn. Use the file and role breakdowns alongside both counts to distinguish repeated reads in one turn from use across different turns or Agents. Older reads can have unknown turn data. A successful read shows that the model loaded a file, not that its instructions shaped the result.
 
-## Put lasting responsibility in Agent instructions
+## Shape working habits with an Agent role
 
-An Agent configuration can leave its role instructions empty, though the factory conversation default (`general`) ships with brief guidance to reuse linked resources and check the creation catalog for missing ones. Shared environment instructions, selected skills, and linked resource context still apply. Add custom role instructions when you want expertise, standards, and responsibilities that should survive individual tasks. Put the current goal, permitted scope, acceptance criteria, and reserved decisions in the task. This avoids turning a reusable role into a collection of stale project instructions.
+In builtin, each model request includes the selected role's instructions when present. They can guide the whole conversation: how the Agent starts work, when it reports progress, which decisions it brings back to you, and how it verifies results. Changing a shared role affects the next request of every Agent using it, including those in existing conversations.
 
-For example, a reviewer role can define how to assess evidence and report findings. The task can identify which change to review and which risks matter this time. The role name alone does not make the review independent or give the reviewer access to the result.
+The default conversation role, `general`, has brief guidance on finding resources and reporting progress. You can start there or create a role with your own instructions. Even with empty role instructions, shared environment instructions and linked resource context still apply.
+
+Keep lasting expertise and standards in the role. For example, a reviewer role can define how to assess evidence and report findings. The task identifies the change, scope, risks, acceptance criteria, and decisions you reserve this time. The role name alone does not make the review independent or give the reviewer access to the result.
 
 Delegated tasks benefit from a clear deliverable and reporting agreement. Continuing workbench conversations are useful when a participant needs ongoing clarification or a lasting relationship with the user. Choose separate contexts because the work needs separation, not merely because roles have different names.
 
 Built-in configurations remain part of the application. Your changes override their defaults, so new built-in configurations can appear after an update without replacing your choices or custom configurations. Disable a built-in configuration when you do not want to use it; deletion is available for custom configurations only.
 
 ## Share Agent roles
+
+To try someone else's way of working, import a role under a separate ID and select it for a new conversation. Check the instructions and policies before using it. You can adapt the role without changing `general`. Importing a role does not install skills or plugins, create resources, or link them to the Agent.
 
 In **Agents** settings, **Export** saves the selected roles together in one JSON file. The file includes their effective settings, including instructions and examples. Review that text before sharing. Model roles are referenced by ID; their definitions, provider settings, and credentials are not included.
 

@@ -6,7 +6,9 @@ Asterism is a local workbench for working with agents. A session keeps the work 
 
 An **Agent paradigm** describes a general model of interaction and organization. The main paradigm is ordinary one-to-one assistance between a user and an Agent. Resources form the shared foundation across paradigms. Plugins supply capabilities: builtin can support both one-to-one assistance and Router–Worker coordination through roles and communication resources. Paradigms and plugins are not one-to-one.
 
-A **workflow** is the user-defined arrangement of responsibilities, methods, handoffs, and completion criteria. Assistant roles, skills, and the workbench arrangement express it using available capabilities; a workflow can apply or combine organizational models. Harness text describes available primitives and execution contracts rather than prescribing workflows.
+A **workflow** is how you choose to get a task done. Even with one Agent, you can decide when to discuss a plan, which decisions to reserve for yourself, and what evidence you need to accept the result. With several Agents, you also decide how to divide responsibilities and hand off results.
+
+Asterism provides **primitives**, building blocks you can use independently. For example, an Agent can show a list of steps without having to plan every task. A Subagent Pool can be on the canvas without being visible to that Agent. The harness tells the model what is available and how it works. You shape the workflow through Agent roles, skills, task instructions, and the resources you link.
 
 ## Sessions and agents
 

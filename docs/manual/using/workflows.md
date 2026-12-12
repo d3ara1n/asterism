@@ -1,19 +1,31 @@
 # User-defined workflows
 
-A workflow is the user's arrangement for accomplishing work: who acts, which methods they use, how they exchange results, and what counts as finished. In Asterism, users express that arrangement through assistant roles, skills, and the workbench's resources and links. An assistant can help construct and operate it from the user's instructions.
+Asterism does not prescribe a workflow. You can start with one Agent and decide how it should approach a task, when to involve you, and how to check the result. If you add other Agents, you also decide who does what and how they exchange results.
 
-An Agent paradigm describes a general interaction and organizational model; plugins supply the capabilities used to realize it. One plugin can support several paradigms, and a workflow can combine their organizational patterns. The harness describes available primitives, their inputs and outputs, and execution boundaries; it does not supply a prescribed workflow. The examples here illustrate user choices, not default Agent behavior or mandatory sequences.
+## Shape how one Agent works
+
+Suppose you ask an Agent to fix a bug that causes a report to omit the last day of the month. Keep the same model, project Directory, and tools. Here are three ways you could write the role instructions:
+
+| Working style | Example role instructions |
+| --- | --- |
+| Work independently | Reproduce the problem, make the smallest change that fixes it, and verify the result. Bring scope changes back to me. |
+| Plan together | Investigate the cause and show me the steps you propose. Wait for my confirmation before editing. |
+| Teach as you go | Walk me through a failing example. Explain the tradeoff behind the fix and show me how to check it myself. |
+
+These are alternatives you can try in a conversation. If you like how one works, save the instruction in an Agent role. Keep the details of this report in the task. If you often test date calculations, you could put your checks for month boundaries, leap years, and time zones in a skill that any of the three roles can use.
+
+The same tools support all three approaches. Showing a plan makes the proposed work visible. Asking the Agent to wait sets an expectation for its behavior; it does not install an approval gate on file edits.
 
 ## Expressing a workflow
 
 | Element | What the user defines |
 | --- | --- |
-| Assistant role | Responsibility, expertise, standards, and decisions entrusted to an Agent |
+| Agent role | Lasting responsibilities and habits, such as when to plan, consult you, or verify results |
 | Skill | A reusable method, task procedure, or handoff convention to read when relevant |
 | Workbench arrangement | Participating Agents, material, capabilities, communication links, and views for following the work |
 | Task instructions | The current goal, scope, deliverables, completion criteria, and decisions reserved for the user |
 
-In builtin, an Agent configuration can carry a reusable assistant role. That responsibility is distinct from the model choice used to perform the work. A workflow responsibility can also be assigned through task instructions without adding a reusable configuration.
+An Agent paradigm describes a general way to interact or organize work. A workflow can combine several such patterns using the capabilities plugins provide. For example, one Agent can work directly with you and occasionally delegate a research question to a Subagent Pool.
 
 Skills can describe detailed procedures because they are selected methods, not infrastructure contracts. A skill does not supply missing resources, executable capabilities, or permission to act.
 

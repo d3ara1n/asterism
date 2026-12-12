@@ -271,6 +271,18 @@ interface Content {
     items: Paradigm[];
     scenes: ParadigmScenes;
   };
+  workflows: {
+    title: string;
+    emphasis: string;
+    examples: string;
+    customization: string;
+    rolesTitle: string;
+    rolesBody: string;
+    importPath: string;
+    sample: string;
+    tagline: string;
+    download: string;
+  };
   resources: {
     title: string;
     body: string;
@@ -756,6 +768,18 @@ export const content: Record<Locale, Content> = {
           agentReply: "Sent today's brief with 3 highlights to Telegram.",
         },
       },
+    },
+    workflows: {
+      title: "We provide the primitives.",
+      emphasis: "You define the workflow.",
+      examples: "The patterns above are examples, not built-in modes. Asterism gives agents a tool to show their plans. You decide when they should use it. An agent can even work without knowing a subagent pool exists.",
+      customization: "Set lasting habits with agent roles, capture a reusable method in a skill, and add new capabilities with plugins.",
+      rolesTitle: "Start with a familiar routine.",
+      rolesBody: "Import a role and choose it for your next conversation. Its instructions guide the agent from the first question to the final check. Try it for a few tasks, then make it your own.",
+      importPath: "Settings → Agents → Import",
+      sample: "Sample agent role",
+      tagline: "For complex tasks, I map out the steps, track progress and verify each result.",
+      download: "Download role",
     },
     resources: {
       title: "Every capability is an object.",
@@ -1248,6 +1272,18 @@ export const content: Record<Locale, Content> = {
           agentReply: "已向 Telegram 发送今日简报，共 3 条动态。",
         },
       },
+    },
+    workflows: {
+      title: "我们提供原语，",
+      emphasis: "你定义工作流。",
+      examples: "上面展示的是协作示例，并非内置模式。Asterism 提供列计划的工具，什么时候用由你决定。智能体甚至可以完全不知道子代理池的存在。",
+      customization: "用 Agent Role 定义长期的工作习惯，用 Skill 记录可复用的方法，用插件扩展新的能力。",
+      rolesTitle: "从熟悉的方式开始。",
+      rolesBody: "导入角色，在新对话里选用它。从接手任务到核验结果，角色指令始终引导着智能体。试上几次，再按自己的习惯调整。",
+      importPath: "设置 → 助手角色 → 导入",
+      sample: "示例角色",
+      tagline: "遇到复杂任务，我会先列出步骤，随时更新进度，逐步核验结果。",
+      download: "下载角色卡",
     },
     resources: {
       title: "每项能力都是一个对象。",

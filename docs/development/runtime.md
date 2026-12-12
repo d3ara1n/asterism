@@ -87,7 +87,9 @@ The Agent stores selection and activity state, not a second message history. Sys
 - Builtin adds `~/.agents/AGENTS.md` and linked-directory `AGENTS.md` files as file context.
 - The skill catalog supplies names and descriptions for selective reading.
 
-Host-authored harness text uses declarative descriptions of primitives. Workflows come from user prompts and skills. User instructions retain their meaning, including negative requirements.
+Host-authored harness text describes primitives and their contracts. The selected Agent role, skills, and task instructions express the user's workflow. The builtin plugin ships roles and skills with detailed procedures while leaving the underlying operations available to other workflows. User instructions retain their meaning, including negative requirements.
+
+When a workflow exposes a gap, separate the missing operation from the policy for using it. For example, `update_steps` publishes an ordered progress list. When to plan and whether to wait for the user belong in the chosen instructions, not in the tool description. If a workflow needs an enforced transition, the plugin implementing that behavior must provide it at runtime. A prompt or a displayed list cannot enforce it.
 
 Context selection guides model behavior toward the user's intended work. Omitting a skill from a prompt does not make its files inaccessible, and hiding a tool does not establish an operating system sandbox. Resource identity and captured access still govern the shared resource dispatcher. Shells, terminals, and MCP operate with the configured user's access; prompt preparation does not attempt to police equivalent operations through those capabilities.
 

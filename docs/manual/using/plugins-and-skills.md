@@ -1,6 +1,10 @@
 # Use plugins and skills
 
-Plugins extend what Asterism can do. Skills describe methods an Agent can read and apply. Choose between them by asking whether the missing piece is an executable capability or a way of working.
+Consider what you want to change about a code review:
+
+- **Agent role:** If you want the Agent to lead every review with the most serious finding, make that a standing instruction.
+- **Skill:** If database changes need a particular review procedure, capture the checks for migrations, data loss, and rollback in a skill. Different roles can use it when the task calls for it.
+- **Plugin:** If the review needs a new integration with a code hosting service, a plugin can supply it. First check whether an existing resource already offers the operation and just needs to be linked.
 
 ## Choose capabilities deliberately
 
@@ -40,7 +44,7 @@ A skill supplies neither missing resources nor executable capabilities. It also 
 
 ## Make reusable instructions worth reusing
 
-Keep enduring expertise and responsibility in an Agent role. Use a skill for a method you may want across roles or only for particular tasks. Keep the current project's scope and acceptance criteria in its task or shared material.
+Keep the current project's scope and acceptance criteria in its task or shared material so the same role and skill remain useful on other projects.
 
 When adapting a skill, preserve the purpose behind its steps rather than accumulating exceptions for unrelated tasks. A useful method explains the judgment it supports, what evidence matters, and when to stop or ask for a decision. Exact operation syntax belongs to the capability that implements the operation, not to a second catalog inside the skill.
 

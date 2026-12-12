@@ -1,0 +1,196 @@
+---
+import Icon from "./Icon.astro";
+import Mark from "./Mark.astro";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].workflows;
+---
+
+<section id="workflows" class="statement">
+  <div class="wrap">
+    <h2>{t.title} <span>{t.emphasis}</span></h2>
+    <p>{t.examples}</p>
+    <p>{t.customization}</p>
+  </div>
+</section>
+
+<section id="agent-roles" class="showcase wrap">
+  <div class="intro">
+    <h2>{t.rolesTitle}</h2>
+    <p>{t.rolesBody}</p>
+    <p class="path">{t.importPath}</p>
+  </div>
+
+  <article class="card">
+    <div class="identity">
+      <div>
+        <p class="label">{t.sample}</p>
+        <h3>Pathfinder</h3>
+      </div>
+      <svg class="compass" viewBox="-52 -52 104 104" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle r="45" opacity=".35" />
+        <circle r="37" opacity=".15" />
+        {Array.from({ length: 48 }, (_, i) => (
+          <path d={i % 12 === 0 ? "M0 -50V-33" : i % 3 === 0 ? "M0 -45V-38" : "M0 -45V-42"}
+            transform={`rotate(${i * 7.5})`} opacity={i % 3 === 0 ? 1 : 0.4} />
+        ))}
+        <g transform="rotate(32)">
+          <path d="M0 -33L8 0 0 33 -8 0Z" />
+          <path d="M0 -33L8 0H-8Z" fill="currentColor" />
+        </g>
+      </svg>
+    </div>
+    <p class="tagline">{t.tagline}</p>
+    <footer>
+      <span><Mark size={17} /> Asterism</span>
+      <a download href={`${import.meta.env.BASE_URL}roles/pathfinder.json`}>
+        <Icon name="download" /> {t.download}
+      </a>
+    </footer>
+  </article>
+</section>
+
+<style>
+  .statement {
+    padding-block: clamp(4rem, 8vw, 7rem);
+    background: var(--surface);
+    text-align: center;
+  }
+
+  h2, h3 {
+    font-size: 3rem;
+    font-weight: 340;
+    font-stretch: 110%;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  :global(html:lang(zh)) h2 {
+    line-height: 1.3;
+  }
+
+  .statement span {
+    display: block;
+  }
+
+  .statement p, .intro p, .label, .tagline {
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  .statement p {
+    max-width: 39em;
+    margin: 1.75rem auto 0;
+    text-wrap: balance;
+  }
+
+  .statement p + p {
+    margin-top: 0.8rem;
+  }
+
+  .showcase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(2.5rem, 6vw, 6rem);
+    align-items: center;
+    padding-block: clamp(4.5rem, 9vw, 8rem);
+  }
+
+  .intro p {
+    margin-top: 1.25rem;
+    max-width: 27em;
+  }
+
+  .path, .label {
+    font-family: var(--mono);
+    font-size: 0.84375rem;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 32rem;
+    justify-self: center;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .identity, footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .label {
+    text-transform: uppercase;
+    font-size: 0.75rem;
+  }
+
+  h3 {
+    font-size: 2.25rem;
+    font-weight: 480;
+    margin-top: 0.4rem;
+  }
+
+  .compass {
+    width: 24%;
+    max-width: 6rem;
+  }
+
+  .tagline {
+    margin-block: 1.5rem 2.25rem;
+    max-width: 24em;
+  }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding-top: 1rem;
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+    font-weight: 520;
+  }
+
+  footer span, footer a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  footer a {
+    min-height: 2.75rem;
+    margin-block: -0.5rem;
+  }
+
+  footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+
+  @media (max-width: 56rem) {
+    .showcase {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .card {
+      justify-self: start;
+    }
+  }
+
+  @media (max-width: 42rem) {
+    h2 {
+      font-size: 2rem;
+    }
+
+    h3 {
+      font-size: 1.75rem;
+    }
+  }
+</style>

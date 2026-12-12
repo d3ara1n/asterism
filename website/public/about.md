@@ -1,6 +1,6 @@
 # Asterism: a desktop agent environment
 
-Updated 2026-12-04
+Updated 2026-12-12
 
 Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource visible to a particular agent, and what an agent sees it can use. Two agents can share a note while each keeps its own conversation and sees only the tools its own task needs. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
@@ -10,7 +10,7 @@ This article explains what Asterism is, how working in it feels, what it include
 
 ## The idea in one paragraph
 
-Asterism is organized around a piece of work, which might need one conversation or several. You create agents in Asterism using the model providers you configure, without installing or launching a separate agent CLI. Add a terminal whenever you want a shell that you and an agent can use together. It sits on the canvas like a folder or a note, ready to link to whichever agent needs it. The name refers to a recognizable pattern of stars: objects become meaningful through how a person arranges them.
+Asterism gives you building blocks without prescribing a workflow. You can start with one agent using a model provider you configure, without installing or launching a separate agent CLI. Choose how the agent works with you through its role, give it reusable methods through skills, and link the resources it needs. For example, link a terminal when you want to share a shell with the agent. The name refers to a recognizable pattern of stars: objects become meaningful through how a person arranges them.
 
 ## How working in Asterism feels
 
@@ -40,7 +40,11 @@ A path or URL mentioned in a message is information, and a card on the canvas is
 
 An agent on the canvas is a continuing conversation with its own model context. Several agents can share a session without sharing context or links.
 
-What the user picks for an agent is its agent role: a predefined identity for a kind of work. An agent role carries optional role instructions, the model role it uses by default, its resource and delegation policies, and whether other agents may create it or delegate to it. Asterism ships agent roles for common responsibilities such as code review and research, alongside a plain default with no role prompt, and users can edit these and add their own. Delegated tasks also name an agent role, so a delegating agent asks for a kind of help rather than a particular model.
+An agent role defines both a responsibility and a way of working. With the same model and project folder, one role might ask the agent to propose a fix and wait for feedback, while another asks it to carry the fix through testing. Role instructions guide the conversation across requests. A request to wait is a behavioral instruction, not a software lock on editing.
+
+The default conversation role, `general`, gives brief guidance on finding resources and reporting progress. Asterism also includes roles for code review and research. Users can edit these roles, write their own, or import a shared role. Importing a role does not install tools or skills, link resources, or configure a model provider.
+
+Alongside optional instructions, an agent role specifies a default model role, resource and delegation policies, and whether other agents may create it or delegate to it. Delegated tasks name an agent role, so a delegating agent asks for a kind of help rather than a particular model.
 
 Model roles are a separate, lower layer: named, reusable model configurations, each a model and a thinking level, set once in settings. They are meant to be the way anything in Asterism refers to a model. Agent roles point at them, and so do application features that are not agents, such as session titles and Peek, which use a lightweight utility role. Users can add model roles of their own.
 
@@ -69,7 +73,7 @@ Asterism does not require multiple agents, and a single agent is a complete expe
 
 In every arrangement, agents keep separate contexts and see only what is linked to them. A report from another agent is that agent's account; checking the underlying files takes a link to them. Messages carry their source, so an agent can tell a user request from another agent's message or a resource event.
 
-Workflows themselves come from the user. Asterism provides the primitives (agents, roles, skills, resources, links); the user decides who does what, how results are handed over, and what counts as done, through role instructions, skills, and task instructions.
+The user decides who does what, how results are handed over, and what counts as done. Built-in roles and skills offer starting points. Plugins can add capabilities or execution behavior when the available tools cannot support the desired workflow.
 
 ## Built-in capabilities
 
@@ -92,7 +96,7 @@ The bundled plugin provides a broad set of resources, and plugins can add more. 
 
 Other parts of the application include:
 
-- **Skills.** Reusable method packages (`SKILL.md` with supporting files) discovered from `~/.agents/skills` and from plugins. Agents see a catalog of names and descriptions and read a skill when it is relevant.
+- **Skills.** Reusable method packages (`SKILL.md` with supporting files) discovered from `~/.agents/skills`, plugins, and linked resources such as project directories. Agents see a catalog of names and descriptions and read a skill when it is relevant.
 - **Context files.** `~/.agents/AGENTS.md` and an `AGENTS.md` in any linked directory are added to agent context, the same convention used by many coding agents.
 - **Templates.** Saved starting arrangements of agents, resources, links, and layout.
 - **Structured questions.** Agents can ask the user single-choice, multiple-choice, or free-text questions and wait for the answer without holding a provider request open.

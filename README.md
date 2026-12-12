@@ -36,6 +36,7 @@ Start with one agent. When it helps to split the work, add another to the same s
 
 - **Objects on one canvas** — A session keeps a piece of ongoing work together. Agents, files, notes, terminals, and external services live side by side as cards with focused island views for editing, inspection, and conversation.
 - **Visible means usable** — Directed links decide which resources each agent sees and which agents can talk to each other. What an agent sees, it can use, and nothing else enters its context. Linking only what a task needs keeps an agent focused and lets several agents be composed into one arrangement. Each request captures its links and configuration at request start.
+- **You define the workflow** — Even with one agent, you can choose how you work together. Use an agent role to set habits like proposing a plan before editing, and a skill for a method you want to reuse on particular tasks. Start with a built-in role, import one, or write your own.
 - **Branching history tree** — Asterism records session history in SQLite independently of any provider or agent framework. Browse past turns or continue from an earlier point to create a branch while preserving the original path.
 - **Paradigms are plugins** — The bundled `asterism.builtin` plugin holds no private host privileges. Resources, tools, workbench views, model presets, and new agent paradigms all load through the same public SDK.
 
