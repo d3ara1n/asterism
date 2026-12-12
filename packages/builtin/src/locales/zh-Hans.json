@@ -1099,6 +1099,7 @@
   "conversation.share.messages": "消息",
   "conversation.share.open": "分享片段",
   "conversation.share.preview": "预览",
+  "conversation.share.preparing": "正在准备预览…",
   "conversation.share.saveImage": "保存 PNG",
   "conversation.share.saveMarkdown": "保存 Markdown",
   "conversation.share.saved": "已保存",
@@ -1438,7 +1439,7 @@
   "widget.title": "交互预览",
   "widget.rendering": "正在准备交互预览…",
   "widget.desktopOnly": "交互预览仅在桌面端应用中可用。",
-  "widget.documentPlaceholder": "交互预览",
+  "widget.incomplete": "交互预览未生成完整。",
   "widget.expand": "在独立面板中打开",
   "widget.failed": "无法渲染交互预览。",
   "widget.scriptError": "预览脚本错误：{message}"

@@ -1,5 +1,6 @@
 import { displayInputParts, inputFileName, type AgentMessageSender, type CatalogLanguageModel } from "@asterism-app/builtin-api/contracts";
 import { parseModelExpression, thinkingLevels } from "@asterism-app/sdk/contracts";
+import { marked, type Token } from "marked";
 import type { TimelineItem } from "../timeline";
 import type { TurnMeasurement, TurnMetricsData } from "../turn-metrics";
 import { diagnosticModel, recordedScope } from "../../diagnostics/cost";
@@ -17,6 +18,18 @@ export interface ShareMessage {
   attachments: string[];
   /** Final replies carry the recorded model and the measurements of their turn. */
   reply: { model: RecordedModel | null; metrics: TurnMetricsData } | null;
+}
+
+/** The selection list names inline components without changing the archived Markdown. */
+export function shareSelectionSummary(markdown: string, widgetTitle: string): string {
+  function summarize(token: Token): string {
+    if (token.type === "code" && token.lang?.split(/\s/u)[0]?.toLowerCase() === "widget") return widgetTitle;
+    if ((token.type === "blockquote" || token.type === "list_item") && token.tokens) return token.tokens.map(summarize).join(" ");
+    if (token.type === "list") return token.items.map(summarize).join(" ");
+    return token.raw;
+  }
+  const text = /widget/iu.test(markdown) ? marked.lexer(markdown).map(summarize).join(" ") : markdown;
+  return text.replace(/\s+/gu, " ").trim();
 }
 
 /** Only saved inputs and final replies participate; process output and live blocks never become share content. */

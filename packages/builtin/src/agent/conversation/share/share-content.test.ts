@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sessionSnapshot } from "../../../../../../src/plugins/records";
 import { nodeView } from "../../../../../../src/session/view";
 import { call, message, node, text, thinking } from "../../../../../../src/session/test-nodes";
-import { initialShareSelection, prependEarlierShareMessages, shareDetailKinds, shareDetails, shareMarkdown, shareMessages, shareModelName, shareTurnGroups,
+import { initialShareSelection, prependEarlierShareMessages, shareDetailKinds, shareDetails, shareMarkdown, shareMessages, shareModelName, shareSelectionSummary, shareTurnGroups,
   toggleShareSelection, type ShareMessage } from "./share-content";
 import { shareImageScale } from "./share-image";
 import { savedTimeline, withLive } from "../timeline";
@@ -14,6 +14,11 @@ function messages(path: ReturnType<typeof node>[], from?: string) {
 }
 
 describe("Conversation excerpts", () => {
+  it("names a nested widget in the selection summary but keeps literal code examples", () => {
+    const markdown = "Before\n\n> ~~~widget\n> <button>hidden</button>\n> ~~~\n\nAfter\n\n````md\n```widget\nexample\n```\n````";
+    expect(shareSelectionSummary(markdown, "Preview")).toBe("Before Preview After ````md ```widget example ``` ````");
+  });
+
   it("selects the anchored exchange, excluding process text, reasoning, tools, and adjacent exchanges", () => {
     const candidates = messages([
       node("u1", null, message("a", "First question")),

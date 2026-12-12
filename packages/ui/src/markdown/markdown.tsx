@@ -7,10 +7,11 @@ import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
 import { MarkdownCode } from "./code";
+import { deferPendingFence, finishFenceLine, remarkDrainingFences, streamRemend } from "./fences";
 import { MarkdownLink } from "./link";
 import { markdownOptions } from "./options";
 import { rehypeScopedAnchors } from "./anchors";
-import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownRawSourceContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 
 export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlocks, MarkdownDocumentImages } from "./presentation";
@@ -32,12 +33,12 @@ const components: NonNullable<StreamdownProps["components"]> = {
     const languageClass = Array.isArray(classes) ? classes.find(value => typeof value === "string" && value.startsWith("language-")) : undefined;
     const language = typeof languageClass === "string" ? languageClass.slice("language-".length) : "";
     const text = code.children.map(child => child.type === "text" ? child.value : "").join("");
-    return <MarkdownCode code={text} language={language} />;
+    const state = code.properties.dataFenceState;
+    return <MarkdownCode code={text} language={language}
+      fence={state === "closed" || state === "pending" ? state : "open"} />;
   },
   table: ({ children }) => <div className="surface-tint my-4 overflow-x-auto rounded-lg p-1"><table>{children}</table></div>,
 };
-
-const streamRemend = { htmlTags: false } as const;
 
 /**
  * Shared Markdown for every plugin; typography and KaTeX styles come from the host stylesheet (`.markdown-content`).
@@ -59,14 +60,16 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   if (streaming && !streamed) setStreamed(true);
   const reducedMotion = useReducedMotion();
   const useStreamdown = !document && streamed && !reducedMotion;
+  const finalSource = useStreamdown && !streaming ? children : null;
+  const remarkPlugins = useMemo(() => finalSource === null ? markdownOptions.remarkPlugins
+    : [...markdownOptions.remarkPlugins, remarkDrainingFences(finalSource)], [finalSource]);
   return <MarkdownDocumentContext value={document}><MarkdownStreamingContext value={streaming}>
-    <MarkdownRawSourceContext value={useStreamdown ? children : null}>
-      <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
-        {useStreamdown
-          ? <Streamdown {...options} components={components} content={children} smoothing="balanced" granularity="word" remend={streamRemend} />
-          : <CachedMarkdown {...options} components={components}>{children}</CachedMarkdown>}
-      </div>
-    </MarkdownRawSourceContext>
+    <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
+      {useStreamdown
+        ? <Streamdown {...options} remarkPlugins={remarkPlugins} components={components} content={streaming ? children : finishFenceLine(children)}
+            smoothing="balanced" granularity="word" remend={streamRemend} />
+        : <CachedMarkdown {...options} components={components}>{streaming ? deferPendingFence(children) : children}</CachedMarkdown>}
+    </div>
   </MarkdownStreamingContext></MarkdownDocumentContext>;
 });
 

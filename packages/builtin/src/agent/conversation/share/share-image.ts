@@ -7,21 +7,29 @@ export function shareImageScale(width: number, height: number): number | null {
   return scale >= 1 ? scale : null;
 }
 
+/** The preview and the exporter use the same readiness signal from Markdown renderers. */
+export function observeSharePending(node: HTMLElement, update: (pending: boolean) => void): () => void {
+  const check = () => update(!!node.querySelector("[data-render-pending]"));
+  const observer = new MutationObserver(check);
+  observer.observe(node, { attributeFilter: ["data-render-pending"], childList: true, subtree: true });
+  check();
+  return () => observer.disconnect();
+}
+
 /** Wait on explicit asynchronous Markdown work, not an arbitrary screenshot delay. */
 async function ready(node: HTMLElement, signal: AbortSignal) {
-  await new Promise<void>((resolve, reject) => {
-    const finish = (error?: unknown) => {
-      observer.disconnect();
-      signal.removeEventListener("abort", abort);
-      if (error) reject(error); else resolve();
-    };
-    const check = () => { if (!node.querySelector("[data-render-pending]")) finish(); };
-    const abort = () => finish(signal.reason);
-    const observer = new MutationObserver(check);
-    observer.observe(node, { attributes: true, childList: true, subtree: true });
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort(); else check();
-  });
+  signal.throwIfAborted();
+  const scope = new AbortController();
+  let disconnect: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { signal: scope.signal });
+      disconnect = observeSharePending(node, pending => { if (!pending) resolve(); });
+    });
+  } finally {
+    scope.abort();
+    disconnect?.();
+  }
   await document.fonts.ready;
   await Promise.all([...node.querySelectorAll("img")].map(image => image.decode().catch(() => {
     // Markdown renders its own failed-image label; wait for that change before capturing.

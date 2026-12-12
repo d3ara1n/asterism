@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Markdown, MarkdownDocumentImagesProvider, type MarkdownDocumentImages, BrandMark, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ActionMenuToggleItem, EmptyState, Spinner, StatusText, ToggleGroup, ToggleGroupItem, useLifetimeSignal, cn } from "@asterism-app/sdk/ui";
 import { shareMessages as messages } from "../../../messages/share";
 import { WidgetMarkdownProvider } from "../../../widget/provider";
+import { widgetMessages } from "../../../messages/widget";
 import { conversationMessages } from "../../../messages/conversation";
 import { commonMessages } from "../../../messages/common";
 import { turnMetricMessages } from "../../../messages/turn-metrics";
@@ -15,12 +16,12 @@ import { messageAppearance, messageSenderLabel } from "../../message-presentatio
 import { percent } from "../../panel-kit";
 import { formatDuration } from "../../diagnostics/format";
 import { messageTimeOptions } from "../message-time";
-import { initialShareSelection, prependEarlierShareMessages, shareDetailKinds, shareDetails, shareMarkdown, shareMessages, shareTurnGroups,
+import { initialShareSelection, prependEarlierShareMessages, shareDetailKinds, shareDetails, shareMarkdown, shareMessages, shareSelectionSummary, shareTurnGroups,
   toggleShareSelection, type ShareDetail, type ShareDetailKind, type ShareMessage } from "./share-content";
 import { readConversation } from "../read-history";
 import { conversationTimeline } from "../timeline";
 import type { ConversationHistoryWindow } from "../history-window";
-import { shareImage, shareImageScale, ShareImageSizeError } from "./share-image";
+import { observeSharePending, shareImage, shareImageScale, ShareImageSizeError } from "./share-image";
 import { FetchShareImage } from "../../share-image-contract";
 import shared from "../../../shared/shared.module.css";
 import "./share.css";
@@ -63,6 +64,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
   const preview = useRef<HTMLDivElement | null>(null);
   const [frameWidth, frameRef] = useLayoutWidth();
   const [documentHeight, setDocumentHeight] = useState(0);
+  const [preparing, setPreparing] = useState(true);
   const images = useEmbeddedImages(lifetime);
 
   useEffect(() => {
@@ -82,13 +84,15 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
   const scale = documentHeight ? shareImageScale(width, documentHeight) : 1;
   const zoom = frameWidth ? Math.min(1, frameWidth / width) : 1;
   const idle = busy === null;
+  const canExportImage = chosen.length > 0 && idle && !preparing && scale !== null;
 
   const documentRef = useCallback((element: HTMLDivElement | null) => {
     preview.current = element;
     if (!element) return;
     const observer = new ResizeObserver(() => setDocumentHeight(element.offsetHeight));
     observer.observe(element);
-    return () => { observer.disconnect(); preview.current = null; };
+    const disconnect = observeSharePending(element, setPreparing);
+    return () => { disconnect(); observer.disconnect(); preview.current = null; };
   }, []);
   const anchorRow = useRef<HTMLButtonElement>(null);
 
@@ -208,12 +212,14 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            {chosen.length > 0 && (scale === null
+            {chosen.length > 0 && (preparing
+              ? <StatusText tone="progress">{i18n.text(messages.preparing)}</StatusText>
+              : scale === null
               ? <StatusText tone="warning">{i18n.text(messages.tooLarge)}</StatusText>
               : <span className={cn("type-caption", shared.shrink, shared.tabular)}>{i18n.formatMessage(messages.size,
                 { width: Math.floor(width * scale), height: Math.floor(documentHeight * scale) })}</span>)}
           </div>
-          <div tabIndex={0} role="region" aria-label={i18n.text(messages.preview)}
+          <div tabIndex={0} role="region" aria-label={i18n.text(messages.preview)} aria-busy={chosen.length > 0 && preparing}
             className={styles.previewScroll}>
             <div ref={frameRef} className={styles.previewFrame}>
               {chosen.length > 0
@@ -247,9 +253,9 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
           </DropdownMenuContent>
         </DropdownMenu>
         <div className={styles.footerActions}>
-          <Button variant="outline" disabled={!chosen.length || !idle || scale === null} onClick={() => { void run("saveImage"); }}>
+          <Button variant="outline" disabled={!canExportImage} onClick={() => { void run("saveImage"); }}>
             {icon("saveImage", Download)}{i18n.text(messages.saveImage)}</Button>
-          <Button disabled={!chosen.length || !idle || scale === null} onClick={() => { void run("copyImage"); }}>
+          <Button disabled={!canExportImage} onClick={() => { void run("copyImage"); }}>
             {icon("copyImage", Copy)}{i18n.text(messages.copyImage)}</Button>
         </div>
       </DialogFooter>
@@ -288,7 +294,8 @@ function SelectionRow({ ref, message, name, checked, disabled, onToggle }: {
 }) {
   const i18n = useI18n();
   const Icon = senderIcon(message.sender);
-  const summary = message.markdown.replace(/\s+/gu, " ").trim() || message.attachments.join(", ");
+  const summary = useMemo(() => shareSelectionSummary(message.markdown, i18n.text(widgetMessages.title))
+    || message.attachments.join(", "), [message, i18n]);
   const time = message.createdAt ? new Date(message.createdAt) : null;
   return <button ref={ref} type="button" role="checkbox" aria-checked={checked} disabled={disabled}
     onClick={event => onToggle(event.shiftKey)}

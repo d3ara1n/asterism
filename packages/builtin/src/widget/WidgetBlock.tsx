@@ -4,11 +4,12 @@ import { StatusText, cn, type MarkdownCodeBlockProps } from "@asterism-app/sdk/u
 import { LayoutPanelTop } from "lucide-react";
 import { widgetMessages as messages } from "../messages/widget";
 import { WidgetFrame } from "./WidgetFrame";
+import { WidgetSnapshot } from "./WidgetSnapshot";
 import { widgetContentHash } from "./theme";
 import styles from "./widget.module.css";
 
 /** Flush inline renderer for fenced `widget` blocks: hides raw source, renders on completion in an offline sandbox. */
-export const WidgetBlock = memo(function WidgetBlock({ code, streaming, document: documentMode }: MarkdownCodeBlockProps) {
+export const WidgetBlock = memo(function WidgetBlock({ code, status, document: documentMode }: MarkdownCodeBlockProps) {
   const i18n = useI18n();
   const app = useRendererApplication();
   const island = useOptionalRendererIsland();
@@ -28,14 +29,14 @@ export const WidgetBlock = memo(function WidgetBlock({ code, streaming, document
     });
   }, [island, code, i18n]);
 
-  if (documentMode) {
+  if (status === "incomplete") {
     return <div className={cn("type-caption", styles.placeholder)}>
       <LayoutPanelTop size={14} aria-hidden />
-      <span>{i18n.text(messages.documentPlaceholder)}</span>
+      <span>{i18n.text(messages.incomplete)}</span>
     </div>;
   }
 
-  if (streaming) {
+  if (status === "streaming") {
     return <div className={styles.placeholder}>
       <StatusText tone="progress">{i18n.text(messages.rendering)}</StatusText>
     </div>;
@@ -50,5 +51,6 @@ export const WidgetBlock = memo(function WidgetBlock({ code, streaming, document
     </div>;
   }
 
+  if (documentMode) return <WidgetSnapshot code={code} sandboxUrl={app.htmlPreview.sandboxUrl} />;
   return <WidgetFrame code={code} mode="inline" onExpand={island ? openInIsland : undefined} />;
 });

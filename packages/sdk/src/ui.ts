@@ -1212,7 +1212,13 @@ export const MarkdownDocumentImagesProvider: Provider<MarkdownDocumentImages | n
 export interface MarkdownCodeBlockProps {
   readonly language: string;
   readonly code: string;
+  /** The lifecycle of this block, independent of later text in the message. */
+  readonly status: "streaming" | "complete" | "incomplete";
+  /** Compatibility flag: true whenever the code is not complete, including interrupted input. */
   readonly streaming: boolean;
+  /** Standard source view, including copy and wrap controls outside document mode. */
+  readonly source: ReactNode;
+  /** Static presentation. Mark asynchronous content with data-render-pending until ready. */
   readonly document: boolean;
 }
 export type MarkdownCodeBlockRenderer = ComponentType<MarkdownCodeBlockProps>;
