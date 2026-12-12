@@ -210,6 +210,8 @@ Chat Completions sends tool-result files as structured parts on the tool message
 
 Providers decide whether to accept attachments in the projected request. Rejections are exposed as request failures; the host does not replace attachments with notices or resend a reduced request.
 
+Evaluate AI SDK upgrades for concrete benefits such as security fixes, protocol corrections, or needed capabilities. Check the serialized request for both new input and replayed history: an SDK can start interpreting a media type even when the application has not opted into a new feature. Adopting native media tools, uploading files, or changing remote retention requires a separate protocol decision.
+
 Reasoning text and summaries are distinct public data. Protocol-specific signatures and encrypted continuation never replace that text. The reasoning switch controls reasoning participation; explicit off requests disabled thinking, while an unset level leaves the upstream default after inheritance.
 
 ## Diagnostics and measurement
