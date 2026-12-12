@@ -1,8 +1,7 @@
 import { RendererNavigationProvider, type DropItem } from "@asterism-app/sdk/renderer";
-import { SmartEdgeProvider, type SmartEdgeProviderOptions } from "@tisoap/react-flow-smart-edge";
 import {
-  ReactFlowProvider, ReactFlow, useReactFlow, useConnection, useNodesStore, useShallow, useEqualSelector,
-  ConnectionMode, ConnectionLineType, type NodeChangeset, type EdgeChangeset, type Edge, type Connection, type IsValidConnection,
+  ReactFlowProvider, ReactFlow, useReactFlow, useReactFlowStoreApi, useConnection, useNodesStore, useShallow,
+  ConnectionMode, ConnectionLineType, type NodeChangeset, type EdgeChangeset, type Connection, type IsValidConnection,
 } from "@xyflow/react";
 import { Crosshair, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { cubicBezier } from "motion";
@@ -16,7 +15,6 @@ import { workbenchMessages } from "../../messages/workbench";
 import { RendererCatalogProvider } from "../../modules/object-context";
 import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
-import { operationSucceeded } from "../../shared/toast";
 import { openIsland } from "../../shared/weave/model";
 import { useIsland, useIslandStrip } from "../../shared/weave/Weave";
 import { easeOut, fastDuration } from "../../shared/weave/motion";
@@ -25,25 +23,19 @@ import { dropCandidates, type DragKind, type DropStatus } from "../creation/rout
 import { dragKinds, snapshotDrop } from "../creation/snapshot";
 import type { WorkbenchOperation } from "../session/controller";
 import { useWorkbenchCanvas, type WorkbenchCanvas } from "./canvas";
-import { connectionEdges, layoutPorts, type ConnectionEdge } from "./connections";
-import { EdgeObstaclesContext, handleSizeVariables, LinkConnectionLine, linkEdgeTypes, linkRoutingOptions } from "./LinkEdge";
-import type { ObstacleRect } from "./edge-geometry";
-import { fallbackCardHeight, fallbackCardWidth } from "./layout";
+import { connectionEdges, edgeSelection, type WorkbenchEdge } from "./connections";
+import { handleSizeVariables, LinkConnectionLine, linkEdgeTypes } from "./LinkEdge";
 import { WorkbenchContext, useWorkbench, type WorkbenchEnvironment, type WorkbenchIslands, type WorkbenchStore, type WorkbenchView } from "./context";
 import { objectIslandSpec } from "./ObjectIsland";
 import { useSessionIslands } from "./session-islands";
-import { canvasProjection, routingGeometry, sameGeometry, workbenchNodes } from "./nodes";
-import { type ViewPatch } from "./ObjectCard";
+import { workbenchNodes } from "./nodes";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ObjectNode, type ObjectNodeType } from "./ObjectNode";
-import { confirmCardSizes, saveCardSize, type SizeIntent } from "./size-intents";
 import { WorkbenchBackground, WorkbenchFooter } from "./WorkbenchSurface";
 
 const nodeTypes = { object: ObjectNode };
 const zoomResetEase = cubicBezier(...easeOut);
 const connectionLineTypes = { default: ConnectionLineType.Bezier, step: ConnectionLineType.Step, smoothstep: ConnectionLineType.SmoothStep };
-// Always route: a clear endpoint-to-endpoint segment does not mean the native curve clears every card.
-const routingOptions: SmartEdgeProviderOptions = { ...linkRoutingOptions, routeOnlyWhenBlocked: false, routeWhileDragging: true };
 /** Titlebar actions reach the canvas through this handle; panels are fixed islands owned by the application. */
 export interface WorkbenchHandle {
   canvas: WorkbenchCanvas;
@@ -61,7 +53,6 @@ type Props = WorkbenchEnvironment & DropHandlers & {
   /** Application-owned environment outlet: object and panel islands obtain the same environment outside the workbench subtree through it. */ store: WorkbenchStore;
 };
 type Run = (command: WorkbenchOperation) => Promise<boolean>;
-type WorkbenchEdge = Edge<ConnectionEdge["data"]>;
 type PendingLocate =
   | { kind: "created"; objectId: string; resolve: () => void }
   | { kind: "objects"; ids: readonly string[]; options?: { select?: boolean }; resolve: () => void };
@@ -179,7 +170,9 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
 
   return <RendererNavigationProvider value={{ home: onHome }}><RendererCatalogProvider ready={ready}><WorkbenchContext.Provider value={context}>
     <div className="relative h-full">
-      {canvasVisible && <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready} dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active} /></ReactFlowProvider>}
+      {canvasVisible && <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready}
+        dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active}
+        focused={stripState.focus === null || stripState.focus === island.id} /></ReactFlowProvider>}
       {canvasVisible && session.objects.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <p className="type-caption">{i18n.formatMessage(workbenchMessages.emptyHint)}</p>
       </div>}
@@ -187,8 +180,8 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   </WorkbenchContext.Provider></RendererCatalogProvider></RendererNavigationProvider>;
 }
 
-function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview, active }: DropHandlers & {
-  ref?: Ref<WorkbenchCanvas>; session: WorkbenchSnapshot; run: Run; writable: boolean; overview?: boolean; active: boolean;
+function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview, active, focused }: DropHandlers & {
+  ref?: Ref<WorkbenchCanvas>; session: WorkbenchSnapshot; run: Run; writable: boolean; overview?: boolean; active: boolean; focused: boolean;
 }) {
   const i18n = useI18n();
   const flow = useReactFlow();
@@ -210,33 +203,18 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
   }, [dropping]);
   const scheme = useScheme();
   const { edgeStyle } = useAppearance();
-  // Callbacks read the latest session through refs while retaining stable identities, avoiding rebuilding every node on each snapshot update.
-  const latest = useRef(session);
-  latest.current = session;
-  const pendingSizes = useRef(new Map<string, SizeIntent>());
-  const onView = useCallback((objectId: string, patch: ViewPatch) => {
-    const command = { type: "view.set" as const, sessionId: latest.current.id, objectId, ...patch };
-    if (patch.size === undefined) { void run(command); return; }
-    void saveCardSize({
-      pending: pendingSizes.current, objectId, size: patch.size,
-      saveAndRead: async () => operationSucceeded(await controller.execute(command)),
-      read: () => {
-        const state = controller.getSnapshot();
-        return state.status === "ready" ? state.data?.workbench ?? null : null;
-      },
-      project: snapshot => setNodes(previous =>
-        workbenchNodes(snapshot ?? latest.current, previous, registry, onView, pendingSizes.current)),
-    });
-  }, [run, registry, controller]);
-  const toNodes = useCallback((snapshot: WorkbenchSnapshot, previous: ObjectNodeType[]) =>
-    workbenchNodes(snapshot, previous, registry, onView, pendingSizes.current), [registry, onView]);
-  const [nodes, setNodes] = useState<ObjectNodeType[]>(() => toNodes(session, []));
+  const { selectionStore } = useReactFlowStoreApi();
+  const { id: sessionId, links, pendingLinks } = session;
+  const [nodes, setNodes] = useState(() => workbenchNodes(session, [], registry));
   useEffect(() => {
-    confirmCardSizes(pendingSizes.current, session);
-    setNodes(previous => toNodes(session, previous));
-  }, [session, toNodes]);
+    setNodes(previous => workbenchNodes(session, previous, registry));
+  }, [session, registry]);
   const visibleIds = useShallow((items: ObjectNodeType[]) => items.map(node => node.id))(nodes);
-  const routingNodes = useEqualSelector(routingGeometry, sameGeometry)(nodes);
+  const syncEdges = useCallback((previous: WorkbenchEdge[]) =>
+    connectionEdges(visibleIds, [...links, ...pendingLinks ?? []], edgeStyle, writable, previous),
+  [visibleIds, links, pendingLinks, edgeStyle, writable]);
+  const [edges, setEdges] = useState(() => syncEdges([]));
+  useEffect(() => { setEdges(syncEdges); }, [syncEdges]);
   const { api: canvas, minZoom } = useWorkbenchCanvas(setNodes, viewportElement, active);
   // On template entry, frame the initially visible objects; calculate the viewport for the current window and save through the shared positioning entry.
   const [initialObjects, setInitialObjects] = useState(() => overview ? visibleIds : []);
@@ -247,57 +225,28 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     }
   }, [canvas, writable, active, initialObjects]);
   useImperativeHandle(ref, () => canvas, [canvas]);
-  const connections = useMemo(() => connectionEdges(visibleIds, [...session.links, ...session.pendingLinks ?? []]),
-    [visibleIds, session.links, session.pendingLinks]);
-  const ports = useMemo(() => layoutPorts(routingNodes, connections), [routingNodes, connections]);
-  const previous = useRef(new Map<string, ObjectNodeType>());
-  const canvasNodes = useMemo(() => canvasProjection(nodes, ports, previous.current), [nodes, ports]);
-  useLayoutEffect(() => { previous.current = new Map(canvasNodes.map(node => [node.id, node])); }, [canvasNodes]);
-  const obstacles = useMemo<ObstacleRect[]>(() => routingNodes.map(node => ({
-    id: node.id,
-    x: node.position.x,
-    y: node.position.y,
-    width: node.measured?.width ?? fallbackCardWidth,
-    height: node.measured?.height ?? fallbackCardHeight,
-  })), [routingNodes]);
-  // Snapshots determine connections, while selection stays local; otherwise controlled connections can never be selected and Delete cannot work.
-  const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set());
-  const baseEdges: WorkbenchEdge[] = useMemo(() => connections.map(edge => ({
-    ...edge, type: edgeStyle,
-    selectable: writable && edge.data.links.every(link => link.holds === undefined),
-    deletable: writable && edge.data.links.every(link => link.holds === undefined), interactionWidth: 16,
-  })), [connections, writable, edgeStyle]);
-  const edges = useMemo(() => baseEdges.map(edge => selectedEdges.has(edge.id) ? { ...edge, selected: true } : edge),
-    [baseEdges, selectedEdges]);
   const onEdgesChange = useCallback((changes: EdgeChangeset<WorkbenchEdge>) => {
-    setSelectedEdges(previous => {
-      const next = new Set(previous);
-      for (const change of changes.getByType("select")) {
-        if (change.selected) next.add(change.id);
-        else next.delete(change.id);
-      }
-      for (const change of changes.getByType("remove")) next.delete(change.id);
-      return next;
-    });
-  }, []);
+    const selection = edgeSelection(changes, !!selectionStore.getState().userSelectionRect);
+    if (!selection.isEmpty()) setEdges(current => selection.applyTo(current));
+  }, [selectionStore]);
   const objects = useMemo(() => new Map(session.objects.map(o => [o.id, o])), [session.objects]);
   // The backend projects link reception; the source can be any other object.
   const isValidConnection: IsValidConnection = useCallback(({ source, target }) =>
     !!source && !!target && source !== target
     && objects.has(source) && !objects.get(source)?.retiring
     && objects.get(target)?.receivesLinks === true
-    && !session.links.some(link => link.receiverId === target && link.resourceId === source),
-  [objects, session.links]);
+    && !links.some(link => link.receiverId === target && link.resourceId === source),
+  [objects, links]);
   const onConnect = useCallback((c: Connection) => {
-    void run({ type: "link.set", sessionId: latest.current.id, receiverId: c.target, resourceId: c.source, linked: true });
-  }, [run]);
+    void run({ type: "link.set", sessionId, receiverId: c.target, resourceId: c.source, linked: true });
+  }, [run, sessionId]);
   const onEdgesDelete = useCallback((removed: WorkbenchEdge[]) => {
     // A merged connection carries the directed relationships it represents; deleting it entirely unlinks each one, while the backend still records separate events.
     for (const edge of removed) for (const link of edge.data?.links ?? []) {
       if (link.holds !== undefined) continue;
-      void run({ type: "link.set", sessionId: latest.current.id, receiverId: link.receiverId, resourceId: link.resourceId, linked: false });
+      void run({ type: "link.set", sessionId, receiverId: link.receiverId, resourceId: link.resourceId, linked: false });
     }
-  }, [run]);
+  }, [run, sessionId]);
   const canvasDropStatus = (event: React.DragEvent) =>
     !writable || event.defaultPrevented || isEditable(event.target) || !event.dataTransfer.types.length
       ? "disabled" : dropStatus(dragKinds(event.dataTransfer));
@@ -314,22 +263,22 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     const items = snapshotDrop(event.dataTransfer);
     onDropItems(items, flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }), [...event.dataTransfer.types]);
   };
+  const saveLayout = useCallback(async (command: WorkbenchOperation) => {
+    if (await run(command)) return;
+    const snapshot = controller.getSnapshot().data?.workbench;
+    if (snapshot) setNodes(current => workbenchNodes(snapshot, current, registry));
+  }, [controller, registry, run]);
   const onNodesChange = useCallback((changes: NodeChangeset<ObjectNodeType>) => {
     setNodes(current => changes.applyTo(current));
     for (const change of changes.getByType("dimensions")) {
       if (change.resizing === false && change.dimensions) {
-        onView(change.id, { size: change.dimensions });
+        void saveLayout({ type: "view.set", sessionId, objectId: change.id, size: change.dimensions });
       }
     }
-    for (const change of changes.getByType("position")) {
-      if (change.position && change.dragging === false) {
-        void run({ type: "view.set", sessionId: latest.current.id, objectId: change.id, position: change.position }).then(saved => {
-          // On failure, roll back to the latest snapshot rather than the old position at drag start.
-          if (!saved) setNodes(previous => toNodes(latest.current, previous.map(n => ({ ...n, dragging: false }))));
-        });
-      }
-    }
-  }, [run, toNodes, onView]);
+    const positions = changes.getByType("position").flatMap(({ id, position, dragging }) =>
+      position && dragging === false ? [{ objectId: id, position }] : []);
+    if (positions.length) void saveLayout({ type: "views.position", sessionId, positions });
+  }, [sessionId, saveLayout]);
   return <div ref={viewportElement} className="relative h-full outline-none" data-connecting={connecting ? "" : undefined} onDragOver={onDragOver}
     tabIndex={-1}
     onPaste={event => {
@@ -346,20 +295,20 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     }} onDrop={onDrop}>
   {dropping && <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5">
     <p className="type-body">{i18n.formatMessage(workbenchMessages.dropHint)}</p></div>}
-  <SmartEdgeProvider nodes={routingNodes} options={routingOptions}><EdgeObstaclesContext.Provider value={obstacles}><ReactFlow<ObjectNodeType, WorkbenchEdge>
-    proOptions={{ hideAttribution: true }} forceColorMode={scheme} style={handleSizeVariables} nodes={canvasNodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={linkEdgeTypes} onNodesChange={onNodesChange}
+  <ReactFlow<ObjectNodeType, WorkbenchEdge>
+    proOptions={{ hideAttribution: true }} forceColorMode={scheme} style={handleSizeVariables} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={linkEdgeTypes} onNodesChange={onNodesChange}
     defaultViewport={session.viewport} minZoom={minZoom} maxZoom={maximumViewportZoom}
     nodesDraggable nodesConnectable={writable} connectionMode={ConnectionMode.Loose} edgesReconnectable={false} isValidConnection={isValidConnection}
     connectionLineType={connectionLineTypes[edgeStyle]} connectionLineComponent={LinkConnectionLine}
     elevateEdgesOnSelect={false}
     onConnect={onConnect} onEdgesChange={onEdgesChange} onEdgesDelete={onEdgesDelete}
-    onBeforeDelete={async ({ edges }) => ({ nodes: [], edges: edges.filter(edge => edge.selected) })}
-    deleteKeyCode={writable ? ["Backspace", "Delete"] : null} panOnScroll selectionOnDrag panOnDrag={[1]} zoomOnDoubleClick={false}
+    deleteKeyCode={active && focused && writable ? ["Backspace", "Delete"] : null}
+    panOnScroll selectionOnDrag panOnDrag={[1]} zoomOnDoubleClick={false}
     onMoveEnd={(event, viewport) => { if (event) void run({ type: "viewport.set", sessionId: session.id, viewport }); }}
   >
     <WorkbenchBackground />
     <WorkbenchFooter><ViewControls sessionId={session.id} run={run} canvas={canvas} objects={visibleIds} /></WorkbenchFooter>
-  </ReactFlow></EdgeObstaclesContext.Provider></SmartEdgeProvider></div>;
+  </ReactFlow></div>;
 }
 
 const ViewControls = memo(function ViewControls({ sessionId, run, canvas, objects }: { sessionId: string; run: Run; canvas: WorkbenchCanvas; objects: string[] }) {

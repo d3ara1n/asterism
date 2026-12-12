@@ -1,5 +1,5 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { Handle, NodeResizeControl, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, NodeResizeControl, Position, useEqualSelector, useInternalNodes, useNodeConnections, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
 import { Grip, SquareArrowLeftEnter, SquareArrowRightExit } from "lucide-react";
 import { memo, useCallback, useEffect } from "react";
 
@@ -8,7 +8,7 @@ import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { defaultConnectionPorts, type ConnectionPort } from "./connections";
+import { layoutPorts, samePorts } from "./connections";
 import { useWorkbench } from "./context";
 import { useIslandOpen } from "../../shared/weave/Weave";
 import { minimumCardHeight, minimumCardWidth } from "./layout";
@@ -19,35 +19,25 @@ import { useModuleViews } from "../../modules/views";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 
 export type ObjectNodeType = Node<{
-  object: WorkbenchObject; collapsed: boolean; expandedHeight: number;
-  resizing?: boolean;
-  ports?: ConnectionPort[];
-  /** Stable callback provided by the workbench, dispatching view changes by object ID. */
-  onView: (objectId: string, patch: ViewPatch) => void;
+  object: WorkbenchObject; collapsed: boolean;
 }, "object">;
 
-/**
- * Node shell rendered directly by ReactFlow: maintains only endpoint layout and connection anchors.
- *
- * ReactFlow passes new internal props such as xPos/yPos/dragging on each drag frame; rendering the shell is very lightweight
- * (it renders only Handle), while ObjectNodeContent handles card content and receives only
- * id/data/selected, separated from position props so it does not rerender during dragging.
- *
- * For visual effects during dragging (such as shadows), read dragging in this shell; do not pass
- * position-related props into ObjectNodeContent, or it will resume rerendering every frame.
- */
-export const ObjectNode = memo(function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
-  const ports = data.ports ?? defaultConnectionPorts;
+/** Neighbor movement affects the handles, not card content. */
+export const ObjectNode = memo(function ObjectNode({
+  id, data, selected, width, height, positionAbsoluteX: x, positionAbsoluteY: y, isConnectable,
+}: NodeProps<ObjectNodeType>) {
+  const connections = useNodeConnections();
+  const neighbors = useInternalNodes(connections.map(edge => edge.source === id ? edge.target : edge.source));
+  const ports = useEqualSelector((items: typeof neighbors) =>
+    layoutPorts({ id, position: { x, y }, width, height }, items, connections), samePorts)(neighbors);
   const updateNodeInternals = useUpdateNodeInternals();
-  const portLayout = ports.map(port => `${port.id}:${port.side}:${port.offset}`).join("|");
-  // After endpoint count or position changes, refresh connection anchors using the canvas's own measurement mechanism.
-  useEffect(() => { updateNodeInternals(id); }, [id, portLayout, updateNodeInternals]);
+  useEffect(() => { updateNodeInternals(id); }, [id, ports, updateNodeInternals]);
   return <>
     {/* Loose mode determines direction from the drag origin; the backend projection identifies valid receivers. */}
     {ports.map(port => <Handle key={port.id} id={port.id} type="source"
-      position={{ left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom }[port.side]}
-      style={port.side === "left" || port.side === "right" ? { top: `${port.offset * 100}%` } : { left: `${port.offset * 100}%` }}
-      isConnectable={!data.object.retiring} isConnectableEnd={data.object.receivesLinks} />)}
+      position={port.side}
+      style={port.side === Position.Left || port.side === Position.Right ? { top: `${port.offset * 100}%` } : { left: `${port.offset * 100}%` }}
+      isConnectable={isConnectable} isConnectableEnd={data.object.receivesLinks} />)}
     {data.object.retiring ? <RetiringObject data={data} /> : <ObjectNodeContent id={id} data={data} selected={selected} />}
   </>;
 });
@@ -57,7 +47,7 @@ function RetiringObject({ data }: { data: ObjectNodeType["data"] }) {
   const i18n = useI18n();
   const descriptor = useModuleViews().resource(data.object.kind);
   return <ObjectCard title={data.object.title} icon={descriptor.icon} kind={i18n.text(descriptor.label)}
-    collapsed={data.collapsed} expandedHeight={data.expandedHeight} resizing={false} selected={false} retiring actions={<Spinner />} onView={() => {}}>
+    collapsed={data.collapsed} selected={false} retiring actions={<Spinner />} onView={() => {}}>
     <div className="flex flex-1 items-center justify-center gap-2 p-4" role="status">
       <p className="type-caption">{i18n.text(objectsMessages.resourceRetiring)}</p>
     </div>
@@ -75,13 +65,15 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected }
   id: string; data: ObjectNodeType["data"]; selected: boolean;
 }) {
   const i18n = useI18n();
-  const { object, collapsed, onView } = data;
-  const { islands } = useWorkbench();
+  const { object, collapsed } = data;
+  const { islands, run, session: { id: sessionId } } = useWorkbench();
   const opened = useIslandOpen(objectIslandId(object.id));
   const content = useObjectView(object);
-  const onObjectView = useCallback((patch: ViewPatch) => onView(object.id, patch), [onView, object.id]);
+  const onObjectView = useCallback((patch: ViewPatch) => {
+    void run({ type: "view.set", sessionId, objectId: id, ...patch });
+  }, [run, sessionId, id]);
   return <>
-    <ObjectActions object={object} appearance={content.view} onView={onObjectView}>{(menuTrigger, renderHeader) => <ObjectCard renderHeader={renderHeader} title={object.title} collapsed={collapsed} expandedHeight={data.expandedHeight} resizing={!!data.resizing} selected={!!selected} onView={onObjectView}
+    <ObjectActions object={object} appearance={content.view} onView={onObjectView}>{(menuTrigger, renderHeader) => <ObjectCard renderHeader={renderHeader} title={object.title} collapsed={collapsed} selected={selected} onView={onObjectView}
       icon={content.icon} kind={content.kind}
       panels={opened ? undefined : content.panels}
       header={opened ? undefined : content.header}

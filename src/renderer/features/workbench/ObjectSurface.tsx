@@ -10,7 +10,6 @@ import { useI18n } from "../../shared/i18n";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@asterism-app/ui/ui/dropdown-menu";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { cn } from "@asterism-app/ui/utils";
-import { useObjectCollapse } from "./object-collapse";
 import { fadeTransition } from "../../shared/weave/motion";
 
 const noPanels: readonly CardPanelView[] = [];
@@ -19,14 +18,12 @@ const noPanels: readonly CardPanelView[] = [];
  * Shared shell for object content: titlebar, auxiliary panel container, and focus management. Cards and object islands are its two container types,
  * sharing the same content; the shell provides `@container/card`, and content adapts to its container width without knowing the container type.
  */
-export function ObjectSurface({ icon, kind, title, header, controls, panels = noPanels, collapsed = false, expandedHeight, resizing = false, onExpand, headerClassName, renderHeader, children }: {
+export function ObjectSurface({ icon, kind, title, header, controls, panels = noPanels, collapsed = false, onExpand, headerClassName, renderHeader, children }: {
   icon: ReactNode; kind: string; title: string;
   /** The resource's title bar contribution; it stays mounted while the surface is collapsed. */ header?: ReactNode;
   /** Container controls (focus toggle and collapse), at the far right of the titlebar. */ controls?: ReactNode;
   panels?: readonly CardPanelView[];
   collapsed?: boolean;
-  /** The canvas provides expanded height excluding the outer border; an island receives its height from its parent container. */ expandedHeight?: number;
-  resizing?: boolean;
   /** Selecting a panel while collapsed requires expanding first. */ onExpand?: () => void;
   headerClassName?: string;
   /** The container owns the header menu; resource content retains its own context interactions. */
@@ -34,7 +31,6 @@ export function ObjectSurface({ icon, kind, title, header, controls, panels = no
   children: ReactNode;
 }) {
   const i18n = useI18n();
-  const collapse = useObjectCollapse(collapsed, expandedHeight, resizing);
   const reducedMotion = useReducedMotion() === true;
   const [panelId, setPanelId] = useState<string | null>(null);
   const active = panels.find(panel => panel.id === panelId);
@@ -60,66 +56,62 @@ export function ObjectSurface({ icon, kind, title, header, controls, panels = no
     if (panelId !== null && activeId === null) setPanelId(null);
   }, [panelId, activeId]);
   useEffect(() => {
-    if (!collapse.interactive) return;
+    if (collapsed) return;
     if (activeId !== null) panelElement.current?.focus({ preventScroll: true });
     else if (wasOpen.current) {
       const target = returnFocus.current?.isConnected ? returnFocus.current : trigger.current;
       target?.focus({ preventScroll: true });
     }
     wasOpen.current = activeId !== null;
-  }, [activeId, collapse.interactive]);
+  }, [activeId, collapsed]);
 
   const wrapHeader = renderHeader ?? ((element: ReactElement) => element);
   const headerSurface = useHeaderSurface();
   return <RendererCardProvider value={card}><HeaderSurfaceProvider surface={headerSurface}>
-    <motion.div ref={root} className="@container/card min-w-0 overflow-hidden bg-card-shell"
-      style={{ height: expandedHeight === undefined ? "100%" : collapse.height, minHeight: collapse.headerHeight ?? undefined }}
+    <div ref={root} className={cn("@container/card flex min-h-0 min-w-0 flex-col overflow-hidden bg-card-shell", !collapsed && "h-full")}
       onKeyDown={event => {
         // Menu and dialog portals are outside the content area; let them handle Esc first.
         if (event.key !== "Escape" || event.defaultPrevented || !active || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
-      <div className="flex min-h-0 min-w-0 flex-col" style={{ height: expandedHeight ?? "100%" }}>
-        {wrapHeader(<header ref={collapse.header} className={cn("surface-header flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3", headerClassName)}>
-          {/* The kind icon's accessible name and tooltip carry the type name. */}
-          <HeaderTitle surface={headerSurface} icon={icon} kind={kind} title={title} />
-          <CardHeaderSlot value="header">{header}</CardHeaderSlot>
-          <div className="nodrag flex shrink-0 items-center gap-0.5">
-            <div ref={headerSurface.setActions} className="contents" />
-            {panels.length > 0 && <DropdownMenu>
-              <IconButton ref={trigger} variant={active ? "selected" : "ghost"}
-                aria-pressed={Boolean(active)} label={i18n.text(objectsMessages.auxiliaryPanels)} asChild>
-                <DropdownMenuTrigger><PanelsTopLeft /></DropdownMenuTrigger>
-              </IconButton>
-              <DropdownMenuContent align="end" onCloseAutoFocus={event => {
-                if (!menuSelected.current) return;
-                menuSelected.current = false;
-                event.preventDefault();
-                panelElement.current?.focus({ preventScroll: true });
-              }}>
-                <DropdownMenuRadioGroup value={activeId ?? ""} onValueChange={id => { menuSelected.current = true; openPanel(id); }}>
-                  {panels.map(panel => <DropdownMenuRadioItem key={panel.id} value={panel.id}>
-                    {panel.icon}{i18n.text(panel.label)}
-                  </DropdownMenuRadioItem>)}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>}
-            {controls}
-          </div>
-        </header>)}
-        {collapse.mounted && <motion.div data-object-content="" inert={!collapse.interactive}
-          style={{ opacity: collapse.opacity, y: collapse.y }}
-          className="nodrag nopan surface-inset relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", active && "invisible @min-[52rem]/card:visible")}>
-            <CardHeaderSlot value="body">{children}</CardHeaderSlot>
-          </div>
-          {/* popLayout takes a leaving panel out of flow at once, so wide cards reclaim the column while it fades and switches crossfade in place. */}
-          <AnimatePresence initial={false} mode="popLayout">
-            {active && <AuxiliaryPanel key={active.id} panel={active} focusRef={panelElement} reducedMotion={reducedMotion} onClose={closePanel} />}
-          </AnimatePresence>
-        </motion.div>}
-      </div>
-    </motion.div>
+      {wrapHeader(<header className={cn("surface-header flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3", headerClassName)}>
+        {/* The kind icon's accessible name and tooltip carry the type name. */}
+        <HeaderTitle surface={headerSurface} icon={icon} kind={kind} title={title} />
+        <CardHeaderSlot value="header">{header}</CardHeaderSlot>
+        <div className="nodrag flex shrink-0 items-center gap-0.5">
+          <div ref={headerSurface.setActions} className="contents" />
+          {panels.length > 0 && <DropdownMenu>
+            <IconButton ref={trigger} variant={active ? "selected" : "ghost"}
+              aria-pressed={Boolean(active)} label={i18n.text(objectsMessages.auxiliaryPanels)} asChild>
+              <DropdownMenuTrigger><PanelsTopLeft /></DropdownMenuTrigger>
+            </IconButton>
+            <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+              if (!menuSelected.current) return;
+              menuSelected.current = false;
+              event.preventDefault();
+              panelElement.current?.focus({ preventScroll: true });
+            }}>
+              <DropdownMenuRadioGroup value={activeId ?? ""} onValueChange={id => { menuSelected.current = true; openPanel(id); }}>
+                {panels.map(panel => <DropdownMenuRadioItem key={panel.id} value={panel.id}>
+                  {panel.icon}{i18n.text(panel.label)}
+                </DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>}
+          {controls}
+        </div>
+      </header>)}
+      {!collapsed && <div data-object-content=""
+        className="nodrag nopan surface-inset relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", active && "invisible @min-[52rem]/card:visible")}>
+          <CardHeaderSlot value="body">{children}</CardHeaderSlot>
+        </div>
+        {/* popLayout takes a leaving panel out of flow at once, so wide cards reclaim the column while it fades and switches crossfade in place. */}
+        <AnimatePresence initial={false} mode="popLayout">
+          {active && <AuxiliaryPanel key={active.id} panel={active} focusRef={panelElement} reducedMotion={reducedMotion} onClose={closePanel} />}
+        </AnimatePresence>
+      </div>}
+    </div>
   </HeaderSurfaceProvider></RendererCardProvider>;
 }
 

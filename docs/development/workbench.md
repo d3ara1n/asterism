@@ -54,7 +54,9 @@ Session row navigation, status access, and the action menu retain separate hit t
 
 Every object uses `ObjectCard` and the shared `ObjectSurface`. Resource declarations supply default geometry. User size, position, visibility, folding, and viewport are view data outside history.
 
-Visible object IDs and directed links determine the canvas edges. Positions and measured card shells determine port layout and routing; a moving card can obstruct a link even when it is not an endpoint. The card owns its expanded height, while React Flow measures the visible shell. Selection and content updates alone do not invalidate geometry. Keeping unchanged node and edge identities lets React Flow notify individual subscribers during a drag.
+The canvas owns one controlled React Flow graph. Session updates supply objects, links and saved layout; changesets carry selection, measurement and active gestures. A drag commits all moved positions together. Expanded nodes use their configured dimensions. Folded nodes keep their width and let React Flow measure the titlebar.
+
+Each card places handles using its connections and neighboring nodes. Native paths connect the endpoints without routing around unrelated cards. Box selection selects cards and highlights their links. Only explicitly selected edges are deletion targets; the session projection determines when a link leaves the graph.
 
 Auxiliary panels respond to card width rather than window width or canvas zoom, and the host owns their title, close action, and containment.
 

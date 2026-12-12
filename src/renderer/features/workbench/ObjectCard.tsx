@@ -16,15 +16,12 @@ import { host } from "../../host";
 /** Card drag handle selector; the canvas recognizes only this, and card content is unaware of dragging. */
 export const cardDragHandle = ".card-drag-handle";
 export type ViewPatch = { collapsed?: boolean; size?: CardSize | null };
-/** Card has a 1px border at both top and bottom; shell height is calculated from the dimensions inside the borders. */
-const cardBorderBlock = 2;
 
 /** Object container on the canvas: adds a drag handle, collapsing, and canvas wheel ownership around the shared shell. */
-export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, actions, controls, panels, collapsed, expandedHeight, resizing, selected, retiring, onView, renderHeader, children }: {
+export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, actions, controls, panels, collapsed, selected, retiring, onView, renderHeader, children }: {
   icon: ReactNode; kind: string; title: string; header?: ReactNode; actions?: ReactNode; controls?: ReactNode; panels?: readonly CardPanelView[];
   collapsed: boolean; selected: boolean;
   retiring?: boolean;
-  expandedHeight: number; resizing: boolean;
   onView: (patch: ViewPatch) => void; renderHeader?: (header: ReactElement) => ReactNode; children: ReactNode;
 }) {
   const i18n = useI18n();
@@ -45,9 +42,8 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
   }, []);
   const expand = useCallback(() => onView({ collapsed: false }), [onView]);
   const toggleLabel = collapsed ? i18n.text(commonMessages.expand) : i18n.text(commonMessages.collapse);
-  return <Card ref={root} className={cn("isolate w-full gap-0 overflow-hidden py-0 shadow-none", selected && "border-ring ring-1 ring-ring", retiring && "border-dashed")}>
+  return <Card ref={root} className={cn("isolate w-full gap-0 overflow-hidden py-0 shadow-none", !collapsed && "h-full", selected && "border-ring ring-1 ring-ring", retiring && "border-dashed")}>
     <ObjectSurface icon={icon} kind={kind} title={title} header={header} panels={panels} collapsed={collapsed} onExpand={expand}
-      expandedHeight={expandedHeight - cardBorderBlock} resizing={resizing}
       headerClassName="card-drag-handle cursor-grab active:cursor-grabbing" renderHeader={renderHeader}
       controls={retiring ? actions : <>{actions}{controls}<IconButton label={toggleLabel} aria-expanded={!collapsed} onClick={() => onView({ collapsed: !collapsed })}>
         <motion.span className="flex" initial={false} animate={{ rotate: collapsed ? 0 : 90 }}

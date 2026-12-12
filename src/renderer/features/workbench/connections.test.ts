@@ -1,58 +1,62 @@
+import { EdgeChangeset } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
-import { connectionEdges, layoutPorts } from "./connections";
+import { connectionEdges, edgeSelection, layoutPorts, type WorkbenchEdge } from "./connections";
 
-const nodes = [
-  { id: "a", position: { x: 0, y: 0 } },
-  { id: "b", position: { x: 800, y: 0 } },
-  { id: "c", position: { x: 800, y: 500 } },
-];
+const a = { id: "a", position: { x: 0, y: 0 } };
+const b = { id: "b", position: { x: 800, y: 0 } };
 const forward = { resourceId: "a", receiverId: "b" };
 const reverse = { resourceId: "b", receiverId: "a" };
-const ids = nodes.map(node => node.id);
+const ids = ["a", "b"];
 
-describe("Bidirectional connection projection", () => {
-  it("merges reverse links into one connection while retaining both directions needed to delete the entire connection", () => {
-    const links = [forward, reverse];
-    const edges = connectionEdges(ids, links);
-    const ports = layoutPorts(nodes, edges);
-    expect(edges).toHaveLength(1);
-    const edge = edges[0]!;
-    expect(edge.data.links).toEqual([forward, reverse]);
-    for (const id of ["a", "b"]) {
-      expect(ports.get(id)!.filter(port => port.id === edge.id)).toHaveLength(1);
-    }
-    expect(links).toEqual([forward, reverse]);
+describe("Workbench connections", () => {
+  it("merges active directions without losing either unlink target or changing identity on reversal", () => {
+    const mutual = connectionEdges(ids, [forward, reverse], "default", true, []);
+    expect(mutual).toHaveLength(1);
+    expect(mutual[0].data?.links).toEqual([forward, reverse]);
+    const remaining = connectionEdges(ids, [reverse], "default", true, mutual);
+    expect(remaining[0]).toMatchObject({ id: mutual[0].id, source: "b", target: "a" });
   });
 
-  it("preserves connection identity when either direction is added or removed or input is reordered, while one-way links still point to the receiving resource", () => {
-    const single = connectionEdges(ids, [forward])[0]!;
-    const mutual = connectionEdges(ids, [forward, reverse])[0]!;
-    const reordered = connectionEdges(ids, [reverse, forward])[0]!;
-    const remaining = connectionEdges(ids, [reverse])[0]!;
-    expect(mutual.id).toBe(single.id);
-    expect(reordered.id).toBe(single.id);
-    expect(remaining.id).toBe(single.id);
-    expect(single).toMatchObject({ source: "a", target: "b", data: { links: [forward] } });
-    expect(remaining).toMatchObject({ source: "b", target: "a", data: { links: [reverse] } });
+  it("keeps a held direction distinct from an active link between the same cards", () => {
+    const edges = connectionEdges(ids, [forward, { ...reverse, holds: 2 }], "default", true, []);
+    expect(edges).toHaveLength(2);
+    expect(edges[1].id).not.toBe(edges[0].id);
+    expect(edges[1]).toMatchObject({ selectable: false, deletable: false, data: { links: [{ holds: 2 }] } });
   });
 
-  it("merges only the same object pair and hides the entire relationship connection when an endpoint is hidden", () => {
-    const other = { resourceId: "a", receiverId: "c" };
-    const links = [forward, reverse, other];
-    const visible = connectionEdges(ids, links);
-    expect(visible).toHaveLength(2);
-    expect(visible.flatMap(edge => edge.data.links)).toEqual(links);
-    const hidden = connectionEdges(["a", "c"], links);
-    expect(hidden).toHaveLength(1);
-    expect(hidden[0]!.data.links).toEqual([other]);
+  it("drops selection when a card hides and its connection leaves the graph", () => {
+    const [edge] = connectionEdges(ids, [forward], "default", true, []);
+    const hidden = connectionEdges(["a"], [forward], "default", true, [{ ...edge, selected: true }]);
+    expect(hidden).toHaveLength(0);
+    expect(connectionEdges(ids, [forward], "default", true, hidden)[0].selected).toBe(false);
   });
 
-  it("moves ports to opposite sides when a neighbor crosses the source without reversing the link", () => {
-    const edges = connectionEdges(ids, [forward]);
-    const moved = nodes.map(node => node.id === "b" ? { ...node, position: { x: -800, y: 0 } } : node);
-    const from = (layout: typeof nodes) => layoutPorts(layout, edges).get("a")!.find(port => port.id === edges[0].id);
-    expect(from(nodes)?.side).toBe("right");
-    expect(from(moved)?.side).toBe("left");
-    expect(edges[0]).toMatchObject({ source: "a", target: "b" });
+  it("box selection clears previous edge selection without selecting incident links for deletion", () => {
+    const changes = new EdgeChangeset<WorkbenchEdge>([
+      { type: "select", id: "old", selected: false },
+      { type: "select", id: "incident", selected: true },
+    ]);
+    expect(edgeSelection(changes, true).toArray()).toEqual([{ type: "select", id: "old", selected: false }]);
+    expect(edgeSelection(changes, false).getForElement("incident")).toEqual([{ type: "select", id: "incident", selected: true }]);
+  });
+});
+
+describe("Local card handles", () => {
+  const edge = { source: "a", target: "b", edgeId: "ab", sourceHandle: "ab", targetHandle: "ab" };
+  it("faces the neighbor on both cards and changes sides without reversing the link", () => {
+    const left = { ...b, position: { x: -800, y: 0 } };
+    expect(layoutPorts(a, [b], [edge]).find(p => p.id === "ab")?.side).toBe("right");
+    expect(layoutPorts(b, [a], [edge]).find(p => p.id === "ab")?.side).toBe("left");
+    expect(layoutPorts(a, [left], [edge]).find(p => p.id === "ab")?.side).toBe("left");
+  });
+
+  it("distributes shared-side handles in neighbor order, including incoming links", () => {
+    const c = { id: "c", position: { x: 800, y: -100 } };
+    const incoming = { source: "c", target: "a", edgeId: "ca", sourceHandle: "ca", targetHandle: "ca" };
+    const ports = layoutPorts(a, [b, c], [edge, incoming]);
+    expect(ports.filter(p => p.side === "right")).toEqual([
+      { side: "right", id: "ca", offset: 1 / 3 },
+      { side: "right", id: "ab", offset: 2 / 3 },
+    ]);
   });
 });

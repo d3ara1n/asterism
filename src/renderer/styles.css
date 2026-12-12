@@ -783,7 +783,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .react-flow__handle.connectingto { z-index: 1; }
 .react-flow__handle::before, .react-flow__handle::after { content: ""; position: absolute; top: 50%; left: 50%; border-radius: 9999px; translate: -50% -50%; }
 .react-flow__handle::before {
-  width: var(--handle-dot); height: var(--handle-dot);
+  width: var(--handle-box); height: var(--handle-box);
   background: var(--card); border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 65%, var(--border));
   opacity: 0; scale: 0.65;
   box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 22%, transparent);

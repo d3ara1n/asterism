@@ -26,7 +26,7 @@ export interface WorkbenchCanvas {
   arrange: () => Promise<void>;
 }
 
-type LocateRequest = { objectIds: string[]; select: boolean; token: number };
+type LocateRequest = { objectIds: string[]; select: boolean; expand: boolean; token: number };
 
 /** Downstream code consumes only WorkbenchCanvas; React Flow viewport operations and waits are centralized here. */
 export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeType[]>>, element: RefObject<HTMLDivElement | null>, active: boolean) {
@@ -103,7 +103,7 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
       }))) return;
     }
     // Acceptance is separate from node projection; the canvas waits for all targets to be measured instead of guessing that a particular frame has finished rendering.
-    if (valid()) setLocating({ objectIds, select: options?.select ?? false, token });
+    if (valid()) setLocating({ objectIds, select: options?.select ?? false, expand: options?.expand ?? false, token });
   }, [controller]);
 
   const locateCreatedObject = useCallback<WorkbenchCanvas["locateCreatedObject"]>(objectId => {
@@ -146,7 +146,9 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
 
   const targetsReady = useNodesStore(({ nodeLookup }) => !!locating && locating.objectIds.every(id => {
     const node = nodeLookup.get(id);
-    return !!node?.measured?.width && !!node.measured.height;
+    if (!node?.measured.width || !node.measured.height) return false;
+    // A collapsed header is already measured. Wait for the expanded shell when revealing its content.
+    return !locating.expand || (node.height !== undefined && node.measured.height === Math.round(node.height));
   }));
   useEffect(() => {
     if (!locating || !targetsReady || !width || !height || !flow.viewportInitialized) return;
