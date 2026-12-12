@@ -382,13 +382,19 @@
   overflow: clip;
   overflow-clip-margin: 4px;
 }
-.stepsHudWrap { padding-bottom: 0.375rem; }
+/* The HUD is a tab attached to the composer tray: inset past the tray's corner radius and open at the bottom, so the tray's
+   top border is the shared seam and remains the only edge that carries focus and execution state. */
 .stepsCard {
   min-width: 0;
   overflow: hidden;
-  box-shadow: var(--shadow-sheet);
+  margin-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background-color: var(--card-shell);
+  color: var(--card-foreground);
 }
-.stepsHeader { position: relative; padding: 0.25rem; }
+.stepsHeader { padding: 0.25rem; }
 .stepsToggle {
   display: flex;
   width: 100%;
@@ -420,17 +426,12 @@
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .stepsChevronClosed { transform: rotate(180deg); }
-.stepsProgressTrack {
-  pointer-events: none;
-  position: absolute;
-  inset-inline: 0.75rem;
-  bottom: 0;
+.stepsMeter {
   display: flex;
-  height: 2px;
-  opacity: 1;
-  transition: opacity var(--motion-fast) var(--ease-out);
+  width: 2.5rem;
+  height: 4px;
+  flex-shrink: 0;
 }
-.stepsProgressTrack[data-hidden="true"] { opacity: 0; }
 .stepsSegment {
   flex: 1 1 0%;
   border-radius: 9999px;
@@ -445,13 +446,8 @@
   min-width: 0;
   overflow: hidden;
 }
-.stepsBodyWrap { padding: 1px 0.25rem 0.25rem; }
-.stepsSheet {
-  overflow: hidden;
-  border-radius: var(--radius-inset);
-}
 .stepsScroll { max-height: min(14rem, 32cqh); }
-.stepsScrollContent { padding: 0.25rem 0.5rem; }
+.stepsScrollContent { padding: 0 0.75rem 0.25rem; }
 .stepsScrollViewport { height: auto; }
 .stepsList > :not(:first-child) { border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent); }
 .stepsRow {
