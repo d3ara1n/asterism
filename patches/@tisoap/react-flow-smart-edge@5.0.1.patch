@@ -1,0 +1,9 @@
+--- a/dist/index.mjs	
++++ b/dist/index.mjs	
+@@ -1,5 +1,5 @@
+-import { BaseEdge as e, BezierEdge as t, Position as n, SimpleBezierEdge as r, SmoothStepEdge as i, StepEdge as a, StraightEdge as o, useNodes as s, useReactFlow as c, useStore as l } from "@xyflow/react";
++import { BaseEdge as e, BezierEdge as t, Position as n, SimpleBezierEdge as r, SmoothStepEdge as i, StepEdge as a, StraightEdge as o, useNodes as s, useReactFlow as c, useOptionsStore as l } from "@xyflow/react";
+ import { createContext as u, useCallback as d, useContext as f, useEffect as p, useMemo as m, useRef as h, useState as g, useSyncExternalStore as _ } from "react";
+ import { Fragment as v, jsx as y, jsxs as b } from "react/jsx-runtime";
+ //#region src/routing/routingContext.ts
+ var x = u(null), S = {}, C = (e = {}) => ({

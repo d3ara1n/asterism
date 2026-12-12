@@ -9,7 +9,7 @@ export function WorkbenchSurface({ children, overlay }: { children?: ReactNode; 
   const scheme = useScheme();
   return <div className="relative h-full overflow-hidden bg-canvas">
     {children ?? <ReactFlowProvider>
-      <ReactFlow proOptions={{ hideAttribution: true }} colorMode={scheme} nodesDraggable={false} nodesConnectable={false}
+      <ReactFlow proOptions={{ hideAttribution: true }} forceColorMode={scheme} nodesDraggable={false} nodesConnectable={false}
         elementsSelectable={false} panOnDrag={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false}>
         <WorkbenchBackground />
         <WorkbenchFooter />

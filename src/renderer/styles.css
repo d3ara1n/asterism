@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "katex/dist/katex.min.css";
 /* Load base canvas styles before the overrides below, independently of asynchronous workbench loading. */
-@import "@xyflow/react/dist/style.css";
+@import "@xyflow/react/style.css";
 @source "../../packages/ui/src";
 
 /* Theme tokens, two surfaces, window and weave layout mechanisms; public controls consume semantic tokens through packages/ui. */
@@ -712,14 +712,9 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .startup-mark path { animation: none; opacity: 0.6; }
   :root[data-startup="leaving"] .startup-splash { scale: 1; }
 }
-/* xflow cursors derive entirely from state classes, independently of keys; workbench gestures are left-button box selection on empty space,
-   middle/right-button panning, Space + left-button panning, and titlebar-only card dragging. Prefix selectors with .react-flow
-   to reliably override xflow's own styles. */
-.react-flow .react-flow__pane,
-.react-flow .react-flow__pane.selection { cursor: default; }
-/* States allowing left-button panning: holding Space (only then is draggable attached) and active panning. */
-.react-flow .react-flow__pane.draggable { cursor: grab; }
-.react-flow .react-flow__pane.dragging { cursor: grabbing; }
+/* Box selection keeps the default cursor. React Flow owns grab and grabbing on the pane pseudo-element. */
+.react-flow__pane.selection:not(.draggable, .dragging),
+.react-flow__pane.selection:not(.draggable, .dragging)::before { cursor: default; }
 /* Node shells fill cards, but only card drag handles initiate dragging; shells do not own gesture cursors,
    or content would show a grab cursor without drag behavior. Pointers often leave handles while dragging, so retain grabbing then. */
 .react-flow .react-flow__node.draggable { cursor: default; }

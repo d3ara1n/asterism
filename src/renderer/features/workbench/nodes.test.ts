@@ -4,7 +4,7 @@ import { workbenchSnapshotSchema } from "../../../shared/workbench";
 import { defineData, present } from "@asterism-app/sdk/contracts";
 import { cardRenderer } from "@asterism-app/sdk/renderer";
 import { ViewRegistry } from "../../modules/registry";
-import { workbenchNodes } from "./nodes";
+import { canvasProjection, routingGeometry, sameGeometry, workbenchNodes } from "./nodes";
 
 const contract = defineData("test.card", z.null());
 const registry = new ViewRegistry([{ resources: [], tools: [], cards: [cardRenderer(contract, {
@@ -19,6 +19,29 @@ const snapshot = () => workbenchSnapshotSchema.parse({
 const onView = () => {};
 
 describe("Card size and projection coordination", () => {
+  it("updates selection and content independently of routing, but invalidates routes on motion and measurement", () => {
+    const nodes = workbenchNodes(snapshot(), [], registry, onView, new Map());
+    const original = routingGeometry(nodes);
+    const card = nodes[0];
+    const updated = { ...card, selected: true, data: { ...card.data, object: { ...card.data.object, title: "New" } } };
+    expect(sameGeometry(original, routingGeometry([updated]))).toBe(true);
+    expect(sameGeometry(original, routingGeometry([{ ...card, position: { x: 80, y: 20 } }]))).toBe(false);
+    expect(sameGeometry(original, routingGeometry([{ ...card, measured: { width: 800, height: 40 } }]))).toBe(false);
+  });
+
+  it("retains the stationary card's subscription identity unless its ports also move", () => {
+    const [card] = workbenchNodes(snapshot(), [], registry, onView, new Map());
+    const other = { ...card, id: "b", position: { x: 900, y: 20 } };
+    const before = canvasProjection([card, other], new Map(), new Map());
+    const prior = new Map(before.map(node => [node.id, node]));
+    const moved = [card, { ...other, position: { x: 1000, y: 20 } }];
+    const after = canvasProjection(moved, new Map(), prior);
+    expect(after[0]).toBe(before[0]);
+    expect(after[1].position.x).toBe(1000);
+    const changed = canvasProjection(moved, new Map([["a", [{ id: "a:b", side: "right", offset: 0.5 }]]]), prior);
+    expect(changed[0].data.ports?.[0].side).toBe("right");
+  });
+
   it("collapsing removes only the current height, expanding restores saved width and height, and resetting defaults clears size overrides", () => {
     const state = snapshot();
     const expanded = workbenchNodes(state, [], registry, onView, new Map());

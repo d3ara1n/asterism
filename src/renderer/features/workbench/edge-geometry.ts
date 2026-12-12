@@ -95,18 +95,9 @@ export function segmentIntersectsRect(
   return clip(-dx, ax - minX) && clip(dx, maxX - ax) && clip(-dy, ay - minY) && clip(dy, maxY - ay);
 }
 
-/** True when a native connection path clips any visible card other than its own endpoints. */
-export function isNativePathBlocked(
-  path: string,
-  obstacles: readonly ObstacleRect[],
-  sourceId: string,
-  targetId: string,
-  padding: number,
-): boolean {
-  const candidates = obstacles.filter(rect => rect.id !== sourceId && rect.id !== targetId);
-  if (!candidates.length) return false;
+/** Sample once per path. Moving an unrelated obstacle changes the query, not the curve. */
+export function nativePathCollision(path: string, sourceId: string, targetId: string, padding: number) {
   const points = sampleSvgPath(path);
-  if (points.length < 2) return false;
   let pathMinX = Infinity;
   let pathMaxX = -Infinity;
   let pathMinY = Infinity;
@@ -117,16 +108,17 @@ export function isNativePathBlocked(
     if (y < pathMinY) pathMinY = y;
     if (y > pathMaxY) pathMaxY = y;
   }
-  for (const rect of candidates) {
+  return (rect: ObstacleRect) => {
+    if (rect.id === sourceId || rect.id === targetId) return false;
     if (
       pathMaxX < rect.x - padding || pathMinX > rect.x + rect.width + padding
       || pathMaxY < rect.y - padding || pathMinY > rect.y + rect.height + padding
-    ) continue;
+    ) return false;
     for (let i = 1; i < points.length; i++) {
       const [ax, ay] = points[i - 1]!;
       const [bx, by] = points[i]!;
       if (segmentIntersectsRect(ax, ay, bx, by, rect, padding)) return true;
     }
-  }
-  return false;
+    return false;
+  };
 }

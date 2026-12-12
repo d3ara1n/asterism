@@ -14,8 +14,24 @@ export type ConnectionEdge = {
   data: { links: DisplayLink[] };
 };
 
-/** Endpoints are a layout projection: choose among four sides by the other object's position, then sort and distribute on each side by the other object's coordinates, without changing link direction. */
-export function layoutConnections(nodes: readonly LayoutNode[], links: readonly DisplayLink[]) {
+/** Link identity and direction are independent of card positions and measurements. */
+export function connectionEdges(visibleIds: readonly string[], links: readonly DisplayLink[]) {
+  const visible = new Set(visibleIds);
+  const pairs = new Map<string, ConnectionEdge>();
+  for (const link of links) {
+    if (!visible.has(link.resourceId) || !visible.has(link.receiverId)) continue;
+    // Active directions share a connection; pending directions keep separate endpoints and hold labels.
+    const pair = [link.receiverId, link.resourceId].sort().map(encodeURIComponent).join(":");
+    const id = link.holds === undefined ? pair : `${pair}:held:${encodeURIComponent(link.resourceId)}`;
+    const existing = pairs.get(id);
+    if (existing) existing.data.links.push(link);
+    else pairs.set(id, { id, source: link.resourceId, target: link.receiverId, sourceHandle: id, targetHandle: id, data: { links: [link] } });
+  }
+  return [...pairs.values()];
+}
+
+/** Choose sides and distribute endpoints by their neighbors' coordinates without changing link direction. */
+export function layoutPorts(nodes: readonly LayoutNode[], edges: readonly ConnectionEdge[]) {
   const geometry = new Map(nodes.map(node => {
     const width = node.measured?.width ?? fallbackCardWidth;
     const height = node.measured?.height ?? fallbackCardHeight;
@@ -24,17 +40,6 @@ export function layoutConnections(nodes: readonly LayoutNode[], links: readonly 
   const groups = new Map(nodes.map(node => [node.id, {
     left: [] as Endpoint[], right: [] as Endpoint[], top: [] as Endpoint[], bottom: [] as Endpoint[],
   }]));
-  const pairs = new Map<string, ConnectionEdge>();
-  for (const link of links) {
-    if (!geometry.has(link.resourceId) || !geometry.has(link.receiverId)) continue;
-    // Active directions share a connection; pending directions keep separate endpoints and hold labels.
-    const pair = [link.receiverId, link.resourceId].sort().map(encodeURIComponent).join(":");
-    const id = link.holds === undefined ? pair : `${pair}:held:${encodeURIComponent(link.resourceId)}`;
-    const existing = pairs.get(id);
-    if (existing) existing.data.links.push(link);
-    else pairs.set(id, { id, source: link.resourceId, target: link.receiverId, sourceHandle: id, targetHandle: id, data: { links: [link] } });
-  }
-  const edges = [...pairs.values()];
   for (const edge of edges) {
     const { id } = edge;
     const source = geometry.get(edge.source)!;
@@ -57,7 +62,7 @@ export function layoutConnections(nodes: readonly LayoutNode[], links: readonly 
         : [{ id: side, side, offset: 0.5 }];
     }));
   }
-  return { edges, ports };
+  return ports;
 }
 
 /** Compare endpoints individually by identity, side, and offset; reuse unchanged node data identities after layout recalculation. */

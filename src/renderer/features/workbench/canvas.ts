@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { useReactFlow, useStore } from "@xyflow/react";
+import { getNodesBounds, useReactFlow, useViewportStore, useShallow, useNodesStore } from "@xyflow/react";
 import type { CardSize, Point } from "../../../shared/workbench";
 import { useModuleViews } from "../../modules/views";
 import { useWorkbench } from "./context";
@@ -29,13 +29,12 @@ export interface WorkbenchCanvas {
 type LocateRequest = { objectIds: string[]; select: boolean; token: number };
 
 /** Downstream code consumes only WorkbenchCanvas; React Flow viewport operations and waits are centralized here. */
-export function useWorkbenchCanvas(nodes: ObjectNodeType[], setNodes: Dispatch<SetStateAction<ObjectNodeType[]>>, element: RefObject<HTMLDivElement | null>, active: boolean) {
+export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeType[]>>, element: RefObject<HTMLDivElement | null>, active: boolean) {
   const { session, controller, run, ready } = useWorkbench();
   const registry = useModuleViews();
   const i18n = useI18n();
   const flow = useReactFlow<ObjectNodeType>();
-  const width = useStore(state => state.width);
-  const height = useStore(state => state.height);
+  const { width, height } = useViewportStore(useShallow(({ width, height }) => ({ width, height })));
   const available = useRef(ready && active);
   available.current = ready && active;
   const [locating, setLocating] = useState<LocateRequest | null>(null);
@@ -145,16 +144,19 @@ export function useWorkbenchCanvas(nodes: ObjectNodeType[], setNodes: Dispatch<S
     }
   }, [controller, flow, run, locateObjects, i18n, registry]);
 
-  const targetsReady = !!locating && locating.objectIds.every(id => {
-    const node = nodes.find(node => node.id === id);
+  const targetsReady = useNodesStore(({ nodeLookup }) => !!locating && locating.objectIds.every(id => {
+    const node = nodeLookup.get(id);
     return !!node?.measured?.width && !!node.measured.height;
-  });
+  }));
   useEffect(() => {
     if (!locating || !targetsReady || !width || !height || !flow.viewportInitialized) return;
     let active = true, animating = false;
     const frame = requestAnimationFrame(() => {
       if (sequence.current !== locating.token || !element.current) return;
-      if (locating.select) setNodes(current => current.map(node => ({ ...node, selected: locating.objectIds.includes(node.id) })));
+      if (locating.select) {
+        const ids = new Set(locating.objectIds);
+        setNodes(current => current.map(node => ids.has(node.id) === !!node.selected ? node : { ...node, selected: ids.has(node.id) }));
+      }
       const bounds = flow.getNodesBounds(locating.objectIds);
       const viewport = locateViewport(bounds, width, height);
       animating = true;
@@ -171,9 +173,9 @@ export function useWorkbenchCanvas(nodes: ObjectNodeType[], setNodes: Dispatch<S
     };
   }, [locating, targetsReady, width, height, flow, element, setNodes, controller, run]);
 
-  const minZoom = width && height
-    ? overviewMinZoom(flow.getNodesBounds(nodes), width, height)
-    : Math.min(defaultOverviewMinZoom, session.viewport.zoom);
+  const minZoom = useNodesStore(({ nodes, nodeLookup }) => width && height
+    ? overviewMinZoom(getNodesBounds(nodes, { nodeLookup }), width, height)
+    : Math.min(defaultOverviewMinZoom, session.viewport.zoom));
   const api = useMemo<WorkbenchCanvas>(() => ({ findPlacement, locateCreatedObject, locateObjects, arrange }),
     [findPlacement, locateCreatedObject, locateObjects, arrange]);
   return { api, minZoom };

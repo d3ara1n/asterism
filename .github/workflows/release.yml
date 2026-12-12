@@ -42,6 +42,7 @@ jobs:
         with:
           node-version: 26.12.0
           cache: npm
+      - run: npm install --global npm@12.2.3
       - name: Collect main commits and published tags
         id: collect
         env:
@@ -103,6 +104,7 @@ jobs:
         with:
           node-version: 26.12.0
           cache: npm
+      - run: npm install --global npm@12.2.3
       - run: npm ci
       - name: Set release version
         env:
@@ -201,7 +203,6 @@ jobs:
         with:
           node-version: 26.12.0
           registry-url: https://registry.npmjs.org
-      # Trusted publishing of dist-tags requires npm 11.21.0 or later.
       - run: npm install --global npm@12.2.3
       - uses: actions/download-artifact@v4
         with:

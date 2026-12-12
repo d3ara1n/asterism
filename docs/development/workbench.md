@@ -54,6 +54,8 @@ Session row navigation, status access, and the action menu retain separate hit t
 
 Every object uses `ObjectCard` and the shared `ObjectSurface`. Resource declarations supply default geometry. User size, position, visibility, folding, and viewport are view data outside history.
 
+Visible object IDs and directed links determine the canvas edges. Positions and measured card shells determine port layout and routing; a moving card can obstruct a link even when it is not an endpoint. The card owns its expanded height, while React Flow measures the visible shell. Selection and content updates alone do not invalidate geometry. Keeping unchanged node and edge identities lets React Flow notify individual subscribers during a drag.
+
 Auxiliary panels respond to card width rather than window width or canvas zoom, and the host owns their title, close action, and containment.
 
 Card size presets are Small, Medium, and Large, with Medium using the resource's default geometry. Presets respect the resource's minimum dimensions and the workbench's maximum dimensions. Double-clicking the resize handle or choosing the menu's restore action clears the size override and restores the resource's current default geometry.

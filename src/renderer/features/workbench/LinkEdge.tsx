@@ -3,17 +3,17 @@ import {
   getBezierPath,
   getSmoothStepPath,
   Position,
-  useStore,
+  useNodesStore,
   type ConnectionLineComponentProps,
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
 import { useSmartEdgePath } from "@tisoap/react-flow-smart-edge";
-import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { createContext, memo, useContext, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 
 import type { Appearance } from "../../../shared/theme";
 import type { ConnectionEdge } from "./connections";
-import { isNativePathBlocked, type ObstacleRect } from "./edge-geometry";
+import { nativePathCollision, type ObstacleRect } from "./edge-geometry";
 import { useI18n } from "../../shared/i18n";
 import { objectsMessages } from "../../messages/objects";
 
@@ -78,10 +78,7 @@ function LinkEdge({ id, source, target, kind, sourceX, sourceY, targetX, targetY
   EdgeProps<LinkEdgeType> & { kind: Appearance["edgeStyle"] }) {
   const i18n = useI18n();
   const obstacles = useContext(EdgeObstaclesContext);
-  const related = useStore(useCallback(
-    state => Boolean(state.nodeLookup.get(source)?.selected || state.nodeLookup.get(target)?.selected),
-    [source, target],
-  ));
+  const related = useNodesStore(({ nodeLookup }) => Boolean(nodeLookup.get(source)?.selected || nodeLookup.get(target)?.selected));
   const holds = data?.links.reduce((total, link) => total + (link.holds ?? 0), 0) ?? 0;
   const mutual = (data?.links.length ?? 0) === 2;
   const sourceEdge = offset(sourceX, sourceY, sourcePosition, -anchorInset);
@@ -95,10 +92,8 @@ function LinkEdge({ id, source, target, kind, sourceX, sourceY, targetX, targetY
   const { route } = useSmartEdgePath({
     id, source, target, ...endpoints, preset: kind === "default" ? "bezier" : kind, options: linkRoutingOptions,
   });
-  const blocked = useMemo(
-    () => isNativePathBlocked(nativePath, obstacles, source, target, obstaclePadding),
-    [nativePath, obstacles, source, target],
-  );
+  const collides = useMemo(() => nativePathCollision(nativePath, source, target, obstaclePadding), [nativePath, source, target]);
+  const blocked = useMemo(() => obstacles.some(collides), [obstacles, collides]);
   const [path, labelX, labelY] = blocked && route?.kind === "routed"
     ? [route.svgPathString, route.edgeCenterX, route.edgeCenterY]
     : [nativePath, nativeX, nativeY];

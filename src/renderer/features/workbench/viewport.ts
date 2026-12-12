@@ -1,7 +1,8 @@
 import { getViewportForBounds, type Rect } from "@xyflow/react";
 import { minimumViewportZoom } from "../../../shared/workbench";
 
-export const locatePadding = 0.12;
+// Fit a frame 12% larger than the target, distributing the extra room equally on both sides.
+const locatePadding = `${100 * 0.06 / 1.12}%` as const;
 export const defaultOverviewMinZoom = 0.05;
 
 /** Frame the complete target bounds, at no more than original size. */

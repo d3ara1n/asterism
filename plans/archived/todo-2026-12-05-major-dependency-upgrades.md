@@ -1,6 +1,6 @@
 # Major dependency upgrades
 
-Filed on 2026-12-05. Status: `undici` (`8.14.1`), `motion` (`15.0.1`), and `pnpm` (`12.26.0`) completed on 2026-12-05; only `@xyflow/react` remains deferred while waiting on an upstream `@tisoap/react-flow-smart-edge` v13 release.
+Filed on 2026-12-05. Implementation completed on 2026-12-12. React Flow interaction and appearance await manual acceptance.
 
 ## Completed
 
@@ -14,19 +14,17 @@ Filed on 2026-12-05. Status: `undici` (`8.14.1`), `motion` (`15.0.1`), and `pnpm
 
 React Flow 13 splits the monolithic internal store into fine-grained stores (`useNodesStore`, `useEdgesStore`, `useViewportStore`, `useSelectionStore`, etc.), adds per-item selectors (`useNode`, `useEdge`), ships React Compiler output, and wraps default styles in `@layer xyflow`. This reduces unnecessary rerenders when dragging, resizing, or panning dense workbenches.
 
-### Current blocker
+### Smart Edge compatibility
 
-- `@tisoap/react-flow-smart-edge` `5.0.1` (latest as of 2026-12-05) declares `peerDependencies: { "@xyflow/react": ">=12" }`, but its single entry bundle (`dist/index.mjs`, with no subpath exports) has a top-level named import of `useStore` (used inside `SmartFloatingConnectionLine`). `@xyflow/react@13.0.3` removed `useStore`, which breaks ESM/Vite bundling. Wait for an upstream `@tisoap/react-flow-smart-edge` release compatible with v13 before starting this migration.
+`@tisoap/react-flow-smart-edge@5.0.1` declares `@xyflow/react >=12`, but its ESM entry imports the removed `useStore` hook. The source map identifies the only consumer as `SmartEdge/ControlPoint.tsx`, which reads `domNode`. The npm patch switches that import to `useOptionsStore`. Remove the patch when upgrading to an upstream version with native v13 support.
 
 ### Adaptation tasks
 
-- [ ] Replace removed `applyNodeChanges` and `applyEdgeChanges` usage in `src/renderer/features/workbench/Workbench.tsx` with the v13 `NodeChangeset` / `EdgeChangeset` API.
-- [ ] Migrate `useStore` in `src/renderer/features/workbench/canvas.ts` to the specialized v13 store hooks (using `useShallow` where multi-field selection is needed instead of inline equality functions).
-- [ ] Audit `fitView` / `fitBounds` padding behavior (v13 changes default padding to `5%` and interprets unitless numbers as pixels) and drag threshold options (`paneDragThreshold`).
-- [ ] Verify `.react-flow` cursor and layout overrides in `src/renderer/styles.css` against v13's `@layer xyflow` and default system color mode.
-- [ ] Verify runtime compatibility with the updated `@tisoap/react-flow-smart-edge` release.
+- [x] Upgrade to `@xyflow/react@13.1.0` and use changesets and scoped store selectors. Separate topology, measured geometry, selection, and content; preserve unchanged node identities and reuse sampled curves.
+- [x] Preserve the proportional viewport margin with percentage padding, use the default one-pixel pane drag threshold, and adapt cursor, stacking and color mode handling.
+- [x] Use npm `12.2.3` in root CI and release jobs for native patches and lockfile v4.
 
 ### Validation
 
-- [ ] Run `npm run typecheck`, focused workbench tests, and `npm run build`.
+- [x] Passed `npm run typecheck`, 45 workbench tests, and `npm run build`. An isolated `npm ci --ignore-scripts` restored the patch and both Smart Edge ESM imports loaded. Remote CI and release jobs were not run.
 - [ ] Manually accept canvas panning, zooming, box selection, node dragging/resizing, link creation, smart-edge routing, and light/dark appearance switching.

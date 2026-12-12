@@ -93,7 +93,7 @@ Asterism publishes its plugin authoring packages under `@asterism-app`:
 
 ## Develop locally
 
-Requires Node.js `>= 22.15.0` and npm:
+Use Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` and npm `^12.2.3`. The root workspace uses npm's native dependency patches and lockfile v4. CI uses Node.js `26.12.0` and npm `12.2.3`.
 
 ```bash
 npm install
