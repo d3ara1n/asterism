@@ -1,7 +1,7 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import type { ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { ModelFailure } from "./contract.ts";
-import type { ThinkingMappings } from "./compatibility.ts";
+import { compatibility, type CompatibilityTarget, type ThinkingMappings } from "./compatibility.ts";
 
 export type LanguageModelV4 = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["model"];
 type CallOptions = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["params"];
@@ -39,23 +39,30 @@ export function mappedEffort(level: ThinkingLevel, mappings: ThinkingMappings, r
  * Protocols that fully encode reasoning can omit it from SDK options to avoid model-name mode substitutions.
  * Each call independently captures options and transport without shared mutable state linking concurrent requests.
  */
-export function withRequestEncoding(createModel: (transport: typeof fetch) => LanguageModelV4, transport: typeof fetch, encode: RequestEncoder,
+export function withRequestEncoding(target: CompatibilityTarget, createModel: (transport: typeof fetch) => LanguageModelV4, transport: typeof fetch, encode: RequestEncoder,
   { forwardReasoning = true, projectPrompt }: { forwardReasoning?: boolean; projectPrompt?: (prompt: RequestPrompt) => PromptProjection | null } = {}) {
+  const extra = compatibility(target).value<Body>("extraBody");
   const project = (params: CallOptions) => {
     const level = params.reasoning === undefined || params.reasoning === "provider-default" ? null
       : params.reasoning === "none" ? "off" : params.reasoning;
     const projection = projectPrompt?.(params.prompt);
-    if (!projection && level === null && params.temperature === undefined && params.topP === undefined && params.maxOutputTokens === undefined) return null;
+    if (!extra && !projection && level === null && params.temperature === undefined && params.topP === undefined && params.maxOutputTokens === undefined) return null;
     const wireFetch: typeof fetch = (url, init) => {
       if (typeof init?.body !== "string")
         throw new ModelFailure("protocol_encoding", "The request encoder requires a serialized request body.");
       const body = requestObject(JSON.parse(init.body));
+      if (extra) {
+        for (const key of Object.keys(extra)) {
+          if (Object.hasOwn(body, key)) throw new ModelFailure("configuration", `Extra request field "${key}" conflicts with the encoded request.`);
+        }
+      }
       // SDK model-name heuristics may drop or clamp configured values; endpoint acceptance belongs to the service.
       if (params.temperature !== undefined) body.temperature = params.temperature;
       if (params.topP !== undefined) body.top_p = params.topP;
-      encode(body, level, params.maxOutputTokens);
-      projection?.encode(body);
-      return transport(url, { ...init, body: JSON.stringify(body) });
+      const request = extra ? { ...body, ...extra } : body;
+      encode(request, level, params.maxOutputTokens);
+      projection?.encode(request);
+      return transport(url, { ...init, body: JSON.stringify(request) });
     };
     return { model: createModel(wireFetch), params: { ...params, prompt: projection?.prompt ?? params.prompt,
       reasoning: forwardReasoning ? params.reasoning : undefined } };

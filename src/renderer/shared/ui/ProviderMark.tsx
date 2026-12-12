@@ -1,4 +1,5 @@
 import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg?url";
+import bailian from "@lobehub/icons-static-svg/icons/bailian-color.svg?url";
 import commandcode from "@lobehub/icons-static-svg/icons/commandcode.svg?url";
 import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg?url";
 import exa from "@lobehub/icons-static-svg/icons/exa.svg?url";
@@ -15,9 +16,11 @@ import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?url";
 import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg?url";
 import perplexity from "@lobehub/icons-static-svg/icons/perplexity-color.svg?url";
 import sensenova from "@lobehub/icons-static-svg/icons/sensenova-color.svg?url";
+import siliconcloud from "@lobehub/icons-static-svg/icons/siliconcloud-color.svg?url";
 import stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?url";
 import tavily from "@lobehub/icons-static-svg/icons/tavily-color.svg?url";
 import together from "@lobehub/icons-static-svg/icons/together-color.svg?url";
+import volcengine from "@lobehub/icons-static-svg/icons/volcengine-color.svg?url";
 import xai from "@lobehub/icons-static-svg/icons/xai.svg?url";
 import xiaomimimo from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?url";
 import zai from "@lobehub/icons-static-svg/icons/zai.svg?url";
@@ -31,6 +34,7 @@ import charmHyper from "./provider-icons/charm-hyper.png?url";
 /** Select bundled brand marks explicitly; an icon ID cannot resolve to an arbitrary file or URL. */
 const providerIcons = new Map(Object.entries({
   anthropic: { src: anthropic, mono: true },
+  bailian: { src: bailian },
   "charm-hyper": { src: charmHyper },
   commandcode: { src: commandcode, mono: true },
   deepseek: { src: deepseek },
@@ -48,9 +52,11 @@ const providerIcons = new Map(Object.entries({
   openrouter: { src: openrouter, mono: true },
   perplexity: { src: perplexity },
   sensenova: { src: sensenova },
+  siliconcloud: { src: siliconcloud },
   stepfun: { src: stepfun },
   tavily: { src: tavily },
   together: { src: together },
+  volcengine: { src: volcengine },
   xai: { src: xai, mono: true },
   xiaomimimo: { src: xiaomimimo, mono: true },
   zai: { src: zai, mono: true },

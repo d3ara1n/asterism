@@ -206,7 +206,7 @@ Tool history preserves the Asterism input kind and value, not the provider's cal
 
 Structured tool parameters have explicit root types. Top-level parameter schemas project without references or definition tables for provider compatibility; recursive or named schemas fail projection rather than lose their constraints. Resource inspection returns self-contained schemas with references where needed. Validation uses the original contracts. Arbitrary JSON values inside objects and results project as the open schema without expanding recursive structure.
 
-Chat Completions sends tool-result files as structured parts on the tool message and leaves acceptance of this extension to the endpoint. The explicit `toolFilesAsUserMessage` compatibility setting instead sends the files in a following user message, with a reference in the tool result.
+Chat Completions can decode a selected reasoning field from raw stream deltas into SDK reasoning parts before metering. Historical reasoning is projected separately, only when replay is enabled for the target. Chat sends tool-result files as structured parts on the tool message and leaves acceptance of this extension to the endpoint. The explicit `toolFilesAsUserMessage` compatibility setting instead sends the files in a following user message, with a reference in the tool result.
 
 Providers decide whether to accept attachments in the projected request. Rejections are exposed as request failures; the host does not replace attachments with notices or resend a reduced request.
 

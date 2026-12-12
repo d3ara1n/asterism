@@ -52,12 +52,43 @@ const customThinkingBudgetsSchema = z.strictObject(Object.fromEntries(activeThin
 export type CustomThinkingLevels = z.infer<typeof customThinkingLevelsSchema>;
 export type CustomThinkingBudgets = z.infer<typeof customThinkingBudgetsSchema>;
 
+const chatReasoningSchema = z.strictObject({
+  control: z.enum(["reasoning_effort", "enable_thinking", "chat_template_kwargs.enable_thinking"]).optional().register(fieldCopy, {
+    title: messages.chatControl, description: messages.chatControlDescription,
+  }),
+  content: z.enum(["reasoning_content", "reasoning"]).optional().register(fieldCopy, {
+    title: messages.chatContent, description: messages.chatContentDescription,
+  }),
+  replay: z.boolean().optional().register(fieldCopy, {
+    title: messages.chatReplay, description: messages.chatReplayDescription,
+  }),
+});
+export type ChatReasoning = z.infer<typeof chatReasoningSchema>;
+
+// These fields belong to the protocol even when absent from an individual request.
+const reservedBodyFields = new Set([
+  "model", "messages", "input", "instructions", "system", "tools", "tool_choice", "functions", "function_call",
+  "stream", "stream_options", "store", "previous_response_id", "conversation", "include", "prompt", "prompt_cache_key",
+  "temperature", "top_p", "max_tokens", "max_completion_tokens", "max_output_tokens",
+  "reasoning", "reasoning_effort", "thinking", "output_config", "cache_control",
+]);
+const extraBodySchema = z.record(z.string().min(1).refine(key => !reservedBodyFields.has(key),
+  "Extra fields cannot set protocol-managed request parameters."), jsonSchema);
+
 const reservedAffinityHeaders = new Set([
   "authorization", "proxy-authorization", "x-api-key", "cookie", "user-agent",
   "host", "content-type", "content-length", "transfer-encoding", "connection", "keep-alive", "te", "upgrade", "accept", "accept-encoding",
 ]);
 
 export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinition[] = [
+  {
+    id: "extraBody",
+    kind: "options",
+    copy: { title: messages.extraBody, description: messages.extraBodyDescription },
+    initialValue: {},
+    appliesTo: { protocols: languageModelProtocolIds },
+    schema: extraBodySchema,
+  },
   {
     id: "customThinkingLevels",
     kind: "options",
@@ -120,6 +151,14 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
     }),
   },
   {
+    id: "chatReasoning",
+    kind: "options",
+    copy: { title: messages.chatReasoning, description: messages.chatReasoningDescription },
+    initialValue: {},
+    appliesTo: { protocols: ["openai-chat"] },
+    schema: chatReasoningSchema,
+  },
+  {
     id: "responsesReasoning",
     kind: "options",
     copy: { title: messages.responsesReasoning, description: messages.responsesReasoningDescription },
@@ -138,7 +177,20 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
       requireInputSummary: z.boolean().optional().register(fieldCopy, {
         title: messages.reasoningInputSummary, description: messages.reasoningInputSummaryDescription,
       }),
+      preserveInputId: z.boolean().optional().register(fieldCopy, {
+        title: messages.reasoningInputId, description: messages.reasoningInputIdDescription,
+      }),
+      requireInputStatus: z.boolean().optional().register(fieldCopy, {
+        title: messages.reasoningInputStatus, description: messages.reasoningInputStatusDescription,
+      }),
     }),
+  },
+  {
+    id: "responsesAdjacentToolResults",
+    kind: "tag",
+    copy: { title: messages.adjacentResults, description: messages.adjacentResultsDescription },
+    appliesTo: { protocols: ["openai-responses"] },
+    schema: z.undefined(),
   },
   {
     id: "responsesOmitStoredItems",

@@ -6,7 +6,8 @@ type ResponsesModel = ReturnType<ReturnType<typeof createOpenAI>["responses"]>;
 type CallOptions = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["params"];
 type ResponsesInputFields = {
   reasoningContent: "array" | "object"; encryptedContent: boolean; reasoningSummary: boolean;
-  requireInputSummary: boolean; omitStoredItems: boolean;
+  requireInputSummary: boolean; preserveInputId: boolean; requireInputStatus: boolean;
+  adjacentToolResults: boolean; omitStoredItems: boolean;
 };
 type InputStep =
   | { kind: "thinking"; item: Record<string, unknown> }
@@ -22,7 +23,7 @@ function encodingFailure(): never {
 function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: CallOptions["prompt"]; steps: InputStep[] } | null {
   const custom = new Set(options.tools?.flatMap(tool => tool.type === "provider" && tool.id === "openai.custom" ? [tool.name] : []));
   if (!options.prompt.some(message => message.role === "assistant" && message.content.some(part => part.type === "reasoning"
-    || (part.type === "tool-call" && (part.providerOptions?.asterism?.freeform === true) !== custom.has(part.toolName))))) return null;
+    || (part.type === "tool-call" && (fields.adjacentToolResults || (part.providerOptions?.asterism?.freeform === true) !== custom.has(part.toolName)))))) return null;
   const openai = options.providerOptions?.openai;
   if (openai?.store !== false || openai.conversation != null || openai.previousResponseId != null) encodingFailure();
   const steps: InputStep[] = [];
@@ -41,7 +42,6 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
           const item: Record<string, unknown> = { type: "reasoning" };
           if (typeof encrypted === "string") {
             item.encrypted_content = encrypted;
-            if (typeof native?.itemId === "string") item.id = native.itemId;
             item.summary = typeof summary === "string" && summary ? [{ type: "summary_text", text: summary }] : [];
           } else {
             if (part.text) {
@@ -51,6 +51,8 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
             if (typeof summary === "string" && summary) item.summary = [{ type: "summary_text", text: summary }];
           }
           if (Object.keys(item).length > 1) {
+            if ((fields.preserveInputId || typeof encrypted === "string") && typeof native?.itemId === "string") item.id = native.itemId;
+            if (fields.requireInputStatus) item.status = "completed";
             if (fields.requireInputSummary && item.summary === undefined) item.summary = [];
             steps.push({ kind: "thinking", item });
           }
@@ -77,7 +79,7 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
 }
 
 /** Serialized SDK input must correspond to the plan item by item; fail explicitly on upgrade-induced shape changes without guessing positions. */
-function encodeHistory(body: unknown, steps: readonly InputStep[]): unknown {
+function encodeHistory(body: unknown, steps: readonly InputStep[], adjacent: boolean): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) encodingFailure();
   const request = body as Record<string, unknown>;
   if (!Array.isArray(request.input)) encodingFailure();
@@ -117,7 +119,26 @@ function encodeHistory(body: unknown, steps: readonly InputStep[]): unknown {
     }
   }
   if (index !== request.input.length) encodingFailure();
-  return { ...request, input };
+  return { ...request, input: adjacent ? pairResults(input, steps) : input };
+}
+
+/** Pair only after SDK serialization so calls, files and results keep their original encoding. */
+function pairResults(input: unknown[], steps: readonly InputStep[]) {
+  const groups: unknown[][] = [];
+  const pending = new Map<string, unknown[]>();
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === "result") {
+      const call = pending.get(step.callId);
+      if (!call) encodingFailure();
+      call.push(input[index]);
+      pending.delete(step.callId);
+    } else {
+      const group = [input[index]];
+      groups.push(group);
+      if (step.kind === "call") pending.set(step.callId, group);
+    }
+  }
+  return groups.flat();
 }
 
 /** Native encoding of public reasoning and replay of calls independent of the active tools. */
@@ -149,7 +170,7 @@ export function withResponsesInput(createModel: (transport: typeof fetch) => Res
     if (!plan) return null;
     const projectedFetch: typeof fetch = (url, init) => {
       if (typeof init?.body !== "string") encodingFailure();
-      const body = JSON.stringify(encodeHistory(JSON.parse(init.body), plan.steps));
+      const body = JSON.stringify(encodeHistory(JSON.parse(init.body), plan.steps, fields.adjacentToolResults));
       return wireFetch(url, { ...init, body });
     };
     return { model: createModel(projectedFetch), options: { ...options, prompt: plan.prompt } };

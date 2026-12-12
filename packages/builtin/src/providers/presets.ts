@@ -4,6 +4,8 @@ import { builtin } from "@asterism-app/builtin-api/contracts";
 const presetMessages = builtin.messages("en", defineMessages({
   mainlandChina: { id: "providerPreset.mainlandChina", defaultMessage: "Mainland China" },
   international: { id: "providerPreset.international", defaultMessage: "International" },
+  beijing: { id: "providerPreset.beijing", defaultMessage: "Beijing" },
+  singapore: { id: "providerPreset.singapore", defaultMessage: "Singapore" },
 }));
 
 /** Official entry points fix connection details; the editor consumes only rules and does not recognize preset identities. */
@@ -14,6 +16,68 @@ const zaiResponses = (baseUrl: string): LanguageModelProviderPreset["connection"
   protocol: "openai-responses", baseUrl, auth: "api_key", fixedFields,
   compatibility: [{ id: "responsesReasoning", value: { content: "object", encryptedContent: false, summary: false } }],
 });
+
+function arkPreset(plan?: "Agent Plan" | "Coding Plan"): LanguageModelProviderPreset {
+  const consoleUrl = "https://ark.volcengine.com/region:cn-beijing";
+  const agent = plan === "Agent Plan";
+  const path = agent ? "plan/" : plan ? "coding/" : "";
+  return {
+    id: agent ? "volcano-ark-agent" : plan ? "volcano-ark-coding" : "volcano-ark",
+    name: "Volcano Ark", iconId: "volcengine", billing: plan ? "subscription" : "usage", ...(plan && { plan }),
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: `https://ark.cn-beijing.volces.com/api/${path}v3`, auth: "api_key",
+      compatibility: [
+        { id: "systemMessageInMessages", value: { role: "system" } },
+        { id: "responsesReasoning", value: { preserveInputId: true, requireInputStatus: true } },
+        { id: "responsesWrapFreeformTools" },
+      ] },
+    keyUrl: `${consoleUrl}/${agent ? "subscription/agent-plan" : "apiKey"}`,
+    sources: [`${consoleUrl}/docs/create-model-responses-api`, `${consoleUrl}/docs/agent-model-invocation-practice`,
+      `${consoleUrl}/docs/${agent ? "agent-plan-personal-codex" : plan ? "coding-plan-personal-ai-codex" : "base-url-and-authentication"}`],
+    verifiedOn: "2026-12-13", keywords: ["volcengine", "火山引擎", "方舟", "doubao", "豆包", "seed"],
+  };
+}
+
+function bailianPreset(product: "beijing" | "singapore" | "token" | "coding"): LanguageModelProviderPreset {
+  const docs = "https://www.alibabacloud.com/help/en/model-studio";
+  const endpoint = {
+    beijing: ["dashscope.aliyuncs.com/compatible-mode", "cn-beijing/settings/api-key"],
+    singapore: ["dashscope-intl.aliyuncs.com/compatible-mode", "ap-southeast-1/settings/api-key"],
+    token: ["token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode", "subscription/token-plan/personal"],
+    coding: ["coding-intl.dashscope.aliyuncs.com", "ap-southeast-1/subscription/coding-plan"],
+  } as const;
+  const [base, key] = endpoint[product];
+  const coding = product === "coding";
+  const plan = coding ? "Coding Plan" : product === "token" ? "Token Plan" : null;
+  return {
+    id: `bailian-${product}`, name: "Alibaba Model Studio", iconId: "bailian", billing: plan ? "subscription" : "usage",
+    ...(plan && { plan }), region: product === "beijing" ? presetMessages.beijing : presetMessages.singapore,
+    connection: { fixedFields, protocol: coding ? "openai-chat" : "openai-responses", baseUrl: `https://${base}/v1`, auth: "api_key",
+      compatibility: coding ? [
+        { id: "chatReasoning", value: { control: "enable_thinking", content: "reasoning_content", replay: true } },
+      ] : [
+        { id: "responsesReasoning", value: { encryptedContent: false, requireInputSummary: true, preserveInputId: true } },
+        { id: "responsesAdjacentToolResults" },
+      ] },
+    keyUrl: `https://modelstudio.console.alibabacloud.com/${key}`,
+    sources: [`${docs}/base-url`, `${docs}/codex`, `${docs}/${coding ? "qwen-function-calling" : "qwen-api-via-openai-responses"}`],
+    verifiedOn: "2026-12-13", keywords: ["bailian", "aliyun", "dashscope", "qwen", "阿里云", "百炼", "通义千问"],
+  };
+}
+
+function siliconFlowPreset(mainland: boolean): LanguageModelProviderPreset {
+  const domain = mainland ? "siliconflow.cn" : "siliconflow.com";
+  return {
+    id: mainland ? "siliconflow-cn" : "siliconflow", name: "SiliconFlow", iconId: "siliconcloud", billing: "usage",
+    region: mainland ? presetMessages.mainlandChina : presetMessages.international,
+    connection: { fixedFields, protocol: "openai-chat", baseUrl: `https://api.${domain}/v1`, auth: "api_key",
+      compatibility: [{ id: "chatReasoning", value: { control: "enable_thinking", content: "reasoning_content", replay: true } }] },
+    keyUrl: `https://cloud.${domain}/account/ak`,
+    sources: [`https://docs.${domain}/${mainland ? "cn" : "en"}/userguide/quickstart`,
+      "https://docs.siliconflow.com/en/userguide/guides/interleaved-thinking",
+      "https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions"],
+    verifiedOn: "2026-12-13", keywords: ["siliconcloud", "硅基流动"],
+  };
+}
 
 function miniMaxPreset(mainland: boolean, billing: "usage" | "subscription"): LanguageModelProviderPreset {
   const domain = mainland ? "minimax.cn" : "minimax.io";
@@ -116,6 +180,15 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
     sources: ["https://platform.stepfun.com/docs/zh/step-plan/integrations/codex", "https://platform.stepfun.com/docs/zh/step-plan/usage"],
     verifiedOn: "2026-12-01", keywords: ["stepfun", "阶跃星辰", "step plan", "token plan"],
   },
+  arkPreset(),
+  arkPreset("Agent Plan"),
+  arkPreset("Coding Plan"),
+  bailianPreset("beijing"),
+  bailianPreset("singapore"),
+  bailianPreset("token"),
+  bailianPreset("coding"),
+  siliconFlowPreset(true),
+  siliconFlowPreset(false),
   unisoundPreset("usage"),
   unisoundPreset("subscription"),
   senseNovaPlanPreset(true),

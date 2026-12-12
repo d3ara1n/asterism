@@ -1,12 +1,18 @@
 # Provider presets awaiting compatibility support
 
-Filed on 2026-11-04. Status: deferred.
+Filed on 2026-11-04. Status: completed on 2026-12-13 for the revised scope.
+
+## Disposition
+
+The user excluded NVIDIA hosted APIs and approved explicit compatibility extensions. The builtin catalog covers the other eight providers. Volcano Ark has three Responses connections (usage, Agent Plan, Coding Plan). Alibaba Model Studio has three Responses connections (Beijing, Singapore, Singapore Token Plan) and a Chat connection for international Coding Plan. SiliconFlow has mainland China and international Chat connections. Model-specific flags such as `tool_stream` are not provider-wide defaults.
+
+The host supports optional Responses reasoning IDs and completed input status, adjacent call results, Chat reasoning controls and replay, and additive fixed request fields. Local SDK transport tests exercised reversed parallel results, native reasoning data, Chat deltas and replay, and request field conflicts. No authenticated endpoint checks were made. In particular, the adjacency transform follows the published contract; its necessity on live parallel requests was not measured. The remaining sections preserve the investigation and its original constraints.
 
 The requested provider batch comprises Alibaba Model Studio, Volcano Ark, MiniMax, Mistral, SiliconFlow, Together AI, Fireworks AI, Hugging Face Inference Providers, and NVIDIA hosted APIs. Google Gemini and Baidu Qianfan are excluded by user decision. Prefer Responses when the existing protocol and compatibility catalog can express the provider's documented contracts. Do not extend the catalog or introduce provider-specific runtime branches as part of preset maintenance.
 
 ## Coverage in the builtin catalog (2026-12-03)
 
-Five of the nine requested providers have Responses presets: Together AI, Fireworks AI, Hugging Face, Mistral, and MiniMax. Mistral selects object-shaped reasoning content and requires a history summary field even when empty. MiniMax covers mainland China and international endpoints, each with pay-as-you-go and M Plan variants. See the [builtin preset declarations](../packages/builtin/src/providers/presets.ts) for the selected compatibility options and provider sources. Catalog coverage is not an authenticated test of every model.
+Five of the nine requested providers have Responses presets: Together AI, Fireworks AI, Hugging Face, Mistral, and MiniMax. Mistral selects object-shaped reasoning content and requires a history summary field even when empty. MiniMax covers mainland China and international endpoints, each with pay-as-you-go and M Plan variants. See the [builtin preset declarations](../../packages/builtin/src/providers/presets.ts) for the selected compatibility options and provider sources. Catalog coverage is not an authenticated test of every model.
 
 Four providers remain: Alibaba Model Studio, Volcano Ark, SiliconFlow, and NVIDIA hosted APIs. The notes below identify the contracts to verify, not observed endpoint rejections. Documentation omissions alone do not establish incompatibility.
 

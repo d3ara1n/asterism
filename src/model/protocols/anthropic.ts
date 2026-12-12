@@ -60,7 +60,7 @@ export const anthropicMessages: LanguageModelProtocol = {
   createModel(target, connection) {
     const mappings = thinkingMappings(target);
     const manual = compatibility(target).has("customThinkingBudgets");
-    return withRequestEncoding(
+    return withRequestEncoding(target,
       transport => withAnthropicThinking(fetch => createAnthropic({ ...connection, fetch }).messages(target.model.modelId), transport),
       connection.fetch,
       (body, level, maxOutputTokens) => encodeRequest(body, level, maxOutputTokens, mappings, manual),

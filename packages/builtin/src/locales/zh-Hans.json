@@ -243,6 +243,8 @@
   "resources.noAgents": "暂无可用助手角色。",
   "resources.agentExamples": "任务示例",
   "providerPreset.mainlandChina": "中国大陆",
+  "providerPreset.beijing": "北京",
+  "providerPreset.singapore": "新加坡",
   "providerPreset.international": "国际",
   "usage.title": "账户用量",
   "usage.rateLimits": "限流余量",

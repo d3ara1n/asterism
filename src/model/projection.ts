@@ -43,7 +43,7 @@ export function projectHistory(input: ModelInput): ResolvedModelItem[] {
         parts.push({ ...part, callId, continuation });
       } else if (part.kind === "text") {
         parts.push({ ...part, continuation });
-      } else if (settings.model.capabilities.reasoning && protocol.replaysThinking(part, continuation)) {
+      } else if (settings.model.capabilities.reasoning && protocol.replaysThinking(part, continuation, settings)) {
         parts.push({ ...part, continuation });
       }
     }

@@ -88,11 +88,19 @@ Conversation, naming, and compaction share encoding; minimal connectivity tests 
 
 ## Compatibility settings
 
-Compatibility packs are a finite set of declared protocol adaptations. They do not expose arbitrary request patches.
+Compatibility packs are a finite set of declared protocol adaptations. They are selected explicitly, without inferring behavior from an endpoint or model name.
 
 Provider and model lists merge by pack ID. A model entry replaces the whole provider entry, without deep inheritance or an implicit tombstone. Applicability hints assist selection but do not automatically enable behavior.
 
 Packs can adapt protocol placement, supported file transport, reasoning encoding, or request identity.
+
+`extraBody` adds fixed top-level JSON fields to generation requests on all three protocols, including connection probes. It accepts nested values, not paths, deletions or replacement operations. Protocol-managed fields are reserved even when absent, and a collision with a serialized field fails the request. Use model-level settings for requirements specific to one model, such as `tool_stream` on some Chat endpoints.
+
+`chatReasoning` independently selects a thinking control, a streamed reasoning text field and whether to replay public reasoning text. Effort controls use the level mappings. A Boolean control encodes off as false and any explicit active level as true; no level leaves the switch unset. A fixed `chat_template_kwargs` object can supply other keys alongside a dynamic switch, but assigning the same switch twice fails. Fixed fields are independent of the selected thinking level. For a model that always requires thinking off, set only the fixed switch and leave the level unset.
+
+Chat replay joins reasoning text without separators on its own assistant message, including messages following tool results. It uses the selected field or `reasoning_content` when no field is selected. Summaries and private continuation data never stand in for reasoning text.
+
+`responsesReasoning` can preserve available same-origin IDs on unencrypted reasoning items and mark replayed items as completed. This status describes the input item, not a stored copy of the upstream response status. Encrypted items retain their original ciphertext and available ID. `responsesOmitStoredItems` strips IDs at the final request boundary. `responsesAdjacentToolResults` places each result immediately after its matching call by call ID even in parallel batches. Both transforms affect requests only, never stored history.
 
 Messages prompt caching is an explicit pack, not a default of the protocol. The official Anthropic preset includes it for new connections. It requests automatic caching with the service default lifetime and leaves connectivity probes unchanged. Compatible endpoints that cache implicitly do not need this pack.
 

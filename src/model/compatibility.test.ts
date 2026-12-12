@@ -371,6 +371,96 @@ describe("Reasoning level and budget mappings", () => {
 });
 
 describe("Explicit compatibility and target projection", () => {
+  it("adds fixed JSON fields even without generation overrides and rejects ownership conflicts", async () => {
+    const current = input("openai-chat");
+    current.settings.thinking = null;
+    current.settings.model.generation.maxOutputTokens = null;
+    current.settings.provider.compatibility = modelCompatibilitySchema.parse([
+      { id: "extraBody", value: { tool_stream: true, chat_template_kwargs: { flag: false }, options: [1, null] } },
+    ]);
+    expect(await request(current)).toMatchObject({ tool_stream: true, chat_template_kwargs: { flag: false }, options: [1, null] });
+    expect(() => modelCompatibilitySchema.parse([{ id: "extraBody", value: { tools: [] } }])).toThrow();
+    current.settings.model.compatibility = [{ id: "chatReasoning", value: { control: "chat_template_kwargs.enable_thinking" } }];
+    current.settings.thinking = "off";
+    const body = await request(current);
+    expect(body.chat_template_kwargs).toEqual({ flag: false, enable_thinking: false });
+    expect(body).not.toHaveProperty("reasoning_effort");
+    current.settings.provider.compatibility = [{ id: "extraBody", value: { chat_template_kwargs: { enable_thinking: true } } }];
+    await expect(request(current)).rejects.toThrow(/already sets/);
+  });
+
+  it("decodes streamed Chat thoughts independently of level and replays only full text with its assistant turn", async () => {
+    const current = input("openai-chat");
+    current.settings.provider.compatibility = [{ id: "chatReasoning", value: { content: "reasoning_content", control: "enable_thinking", replay: true } }];
+    current.settings.thinking = null;
+    const chunk = (delta: unknown, finish_reason: string | null = null) => ({
+      id: "r", object: "chat.completion.chunk", model: "test", created: 0, choices: [{ index: 0, delta, finish_reason }],
+    });
+    const { body, events } = await wireRequest(current, [
+      chunk({ role: "assistant", reasoning_content: "  first" }), chunk({ reasoning_content: "\nsecond " }),
+      chunk({ content: "OK" }), chunk({}, "stop"),
+    ]);
+    expect(body).not.toHaveProperty("enable_thinking");
+    expect(events.slice(0, 5)).toMatchObject([
+      { type: "part.start", part: { kind: "thinking" } },
+      { type: "part.delta", delta: "  first" }, { type: "part.delta", delta: "\nsecond " },
+      { type: "part.end" }, { type: "part.start", part: { kind: "text" } },
+    ]);
+    const output = { kind: "output", adapter: "openai-chat/1", scope: modelScope(current.settings) } as const;
+    current.messages.push({ ...output, parts: [
+      { kind: "thinking", text: "  first\nsecond ", summary: "not reasoning", continuation: null },
+      { kind: "toolcall", callId: "a", name: "read", input: { kind: "structured", value: {} }, continuation: null },
+    ] }, { kind: "result", callId: "a", name: "read", error: false, parts: [{ kind: "text", text: "result" }] },
+    { ...output, parts: [
+      { kind: "thinking", text: " after ", summary: "", continuation: null },
+      { kind: "text", text: "Answer", continuation: null },
+    ] });
+    current.settings.thinking = "high";
+    const replay = await request(current);
+    expect(replay.enable_thinking).toBe(true);
+    expect(replay).not.toHaveProperty("reasoning_effort");
+    expect(replay.messages).toMatchObject([
+      { role: "system" }, { role: "user" }, { role: "assistant", reasoning_content: "  first\nsecond ", tool_calls: [{ id: "a" }] },
+      { role: "tool", tool_call_id: "a" }, { role: "assistant", reasoning_content: " after ", content: "Answer" },
+    ]);
+    current.settings.model.compatibility = [{ id: "chatReasoning", value: { content: "reasoning_content" } }];
+    expect(JSON.stringify((await request(current)).messages)).not.toContain("reasoning_content");
+  });
+
+  it("adds status without separating IDs from encrypted or unencrypted Responses history", async () => {
+    const current = input();
+    current.settings.provider.compatibility = [{ id: "responsesReasoning", value: {
+      preserveInputId: true, requireInputStatus: true, requireInputSummary: true,
+    } }];
+    current.messages = [{ kind: "output", adapter: "openai-responses/1", scope: modelScope(current.settings), parts: [
+      { kind: "thinking", text: "plain", summary: "", continuation: { itemId: "rs_1" } },
+      { kind: "thinking", text: "", summary: "", continuation: { itemId: "rs_2", reasoningEncryptedContent: "cipher" } },
+    ] }, { kind: "output", adapter: "foreign", scope: "foreign", parts: [
+      { kind: "thinking", text: "", summary: "display", continuation: { itemId: "foreign" } },
+    ] }];
+    expect((await request(current)).input).toEqual([
+      { type: "reasoning", id: "rs_1", content: [{ type: "reasoning_text", text: "plain" }], summary: [], status: "completed" },
+      { type: "reasoning", id: "rs_2", encrypted_content: "cipher", summary: [], status: "completed" },
+      { type: "reasoning", summary: [{ type: "summary_text", text: "display" }], status: "completed" },
+    ]);
+  });
+
+  it("pairs parallel Responses calls by ID even with reversed results and no reasoning items", async () => {
+    const current = input();
+    current.settings.provider.compatibility = [{ id: "responsesAdjacentToolResults" }];
+    current.messages = [{ kind: "output", adapter: "openai-responses/1", scope: modelScope(current.settings), parts: [
+      { kind: "toolcall", callId: "a", name: "read", input: { kind: "structured", value: {} }, continuation: null },
+      { kind: "toolcall", callId: "b", name: "read", input: { kind: "structured", value: {} }, continuation: null },
+    ] }, { kind: "result", callId: "b", name: "read", error: false, parts: [{ kind: "text", text: "second" }] },
+    { kind: "result", callId: "a", name: "read", error: false, parts: [{ kind: "text", text: "first" }] }];
+    const original = structuredClone(current.messages);
+    expect((await request(current)).input).toMatchObject([
+      { type: "function_call", call_id: "a" }, { type: "function_call_output", call_id: "a", output: "first" },
+      { type: "function_call", call_id: "b" }, { type: "function_call_output", call_id: "b", output: "second" },
+    ]);
+    expect(current.messages).toEqual(original);
+  });
+
   // Request identity contract: final HTTP headers follow model > provider > caller precedence, and the SDK must not append UA;
   // explicit affinity headers and Responses prompt_cache_key use conversationId (never sessionId), while identity stays outside model text.
   it.each(["openai-responses", "openai-chat", "anthropic"] as const)("%s request identity takes effect at the final transport boundary", async protocol => {

@@ -13,13 +13,16 @@ const nativeFreeform = (target: CompatibilityTarget) => !compatibility(target).h
 function responsesFields(target: CompatibilityTarget) {
   const entries = compatibility(target);
   const reasoning = entries.value<{ content?: "array" | "object"; encryptedContent?: boolean; summary?: boolean;
-    requireInputSummary?: boolean }>("responsesReasoning") ?? {};
+    requireInputSummary?: boolean; preserveInputId?: boolean; requireInputStatus?: boolean }>("responsesReasoning") ?? {};
   return {
     systemRole: entries.value<{ role: "developer" | "system" }>("systemMessageInMessages")?.role,
     reasoningContent: reasoning.content ?? "array",
     encryptedContent: reasoning.encryptedContent ?? true,
     reasoningSummary: reasoning.summary ?? true,
     requireInputSummary: reasoning.requireInputSummary ?? false,
+    preserveInputId: reasoning.preserveInputId ?? false,
+    requireInputStatus: reasoning.requireInputStatus ?? false,
+    adjacentToolResults: entries.has("responsesAdjacentToolResults"),
     omitStoredItems: entries.has("responsesOmitStoredItems"),
     omitPromptCacheKey: entries.has("responsesOmitPromptCacheKey"),
   };
@@ -79,7 +82,7 @@ export const openaiResponses: LanguageModelProtocol = {
     const fields = responsesFields(target);
     const mappings = thinkingMappings(target);
     const responses = (fetch: typeof connection.fetch) => createOpenAI({ ...connection, fetch }).responses(target.model.modelId);
-    return withRequestEncoding(
+    return withRequestEncoding(target,
       transport => withResponsesInput(responses, transport, fields),
       connection.fetch,
       (body, level) => { if (level !== null) setEffort(body, "reasoning", mappedEffort(level, mappings)); },

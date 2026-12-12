@@ -46,7 +46,7 @@ export interface LanguageModelProtocol {
   /** Convert restored continuation into SDK provider options for one replayed part. */
   replay(part: ModelPart, continuation: Record<string, Json>, target: ProtocolTarget): ProviderOptions;
   /** Whether a thinking part has input this protocol can encode. */
-  replaysThinking(part: { text: string; summary: string }, continuation: Record<string, Json>): boolean;
+  replaysThinking(part: { text: string; summary: string }, continuation: Record<string, Json>, target: ProtocolTarget): boolean;
   decoder?(): RawDecoder;
   /** Protocol-specific terminal failure events beyond the shared `error` event shape. */
   failureEvent?(raw: Record<string, unknown>): boolean;
