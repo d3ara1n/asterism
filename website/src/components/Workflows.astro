@@ -1,6 +1,6 @@
 ---
 import Icon from "./Icon.astro";
-import Mark from "./Mark.astro";
+import { roles } from "../roles";
 import { content, type Locale } from "../i18n/content";
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = content[locale].workflows;
+const downloads = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
 ---
 
 <section id="workflows" class="statement">
@@ -26,33 +27,26 @@ const t = content[locale].workflows;
     <p class="path">{t.importPath}</p>
   </div>
 
-  <article class="card">
-    <div class="identity">
-      <div>
-        <p class="label">{t.sample}</p>
-        <h3>Pathfinder</h3>
+  {roles.map(({ id, name, version, repository, license, systemPrompt }) => (
+    <article>
+      <div class="identity">
+        <h3>{name}</h3>
+        <div class="credits">
+          <a href={`https://github.com/${repository}/tree/${version}`}>{t.source} {version}</a>
+          <a href={`${downloads}/${id}-license.txt`}>{license}</a>
+        </div>
       </div>
-      <svg class="compass" viewBox="-52 -52 104 104" fill="none" stroke="currentColor" aria-hidden="true">
-        <circle r="45" opacity=".35" />
-        <circle r="37" opacity=".15" />
-        {Array.from({ length: 48 }, (_, i) => (
-          <path d={i % 12 === 0 ? "M0 -50V-33" : i % 3 === 0 ? "M0 -45V-38" : "M0 -45V-42"}
-            transform={`rotate(${i * 7.5})`} opacity={i % 3 === 0 ? 1 : 0.4} />
-        ))}
-        <g transform="rotate(32)">
-          <path d="M0 -33L8 0 0 33 -8 0Z" />
-          <path d="M0 -33L8 0H-8Z" fill="currentColor" />
-        </g>
-      </svg>
-    </div>
-    <p class="tagline">{t.tagline}</p>
-    <footer>
-      <span><Mark size={17} /> Asterism</span>
-      <a download href={`${import.meta.env.BASE_URL}roles/pathfinder.json`}>
-        <Icon name="download" /> {t.download}
+      <p>{t[id]}</p>
+      <a class="button button-solid" download={`${id}.json`} href={`${downloads}/${id}.json`}>
+        <Icon name="download" /> {t.download}<span class="visually-hidden"> {name}</span>
       </a>
-    </footer>
-  </article>
+      <details>
+        <summary>{t.preview}<span class="visually-hidden"> {name}</span></summary>
+        <pre lang="en" tabindex="0" aria-label={`${name} ${t.preview}`}>{systemPrompt}</pre>
+      </details>
+    </article>
+  ))}
+  <p class="adaptation">{t.adaptation}</p>
 </section>
 
 <style>
@@ -78,7 +72,7 @@ const t = content[locale].workflows;
     display: block;
   }
 
-  .statement p, .intro p, .label, .tagline {
+  .statement p, .intro p, article p, .adaptation, .credits {
     color: var(--ink-2);
     text-wrap: pretty;
   }
@@ -94,93 +88,90 @@ const t = content[locale].workflows;
   }
 
   .showcase {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(2.5rem, 6vw, 6rem);
-    align-items: center;
     padding-block: clamp(4.5rem, 9vw, 8rem);
   }
 
-  .intro p {
-    margin-top: 1.25rem;
-    max-width: 27em;
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem 6%;
+    margin-bottom: 3rem;
   }
 
-  .path, .label {
-    font-family: var(--mono);
-    font-size: 0.84375rem;
+  .intro h2 {
+    grid-row: span 2;
   }
 
-  .card {
-    width: 100%;
-    max-width: 32rem;
-    justify-self: center;
-    padding: clamp(1.25rem, 3vw, 2.25rem);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--surface);
-    box-shadow: var(--shadow);
+  .path, .credits {
+    font: 0.84375rem/1.6 var(--mono);
   }
 
-  .identity, footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
-  .label {
-    text-transform: uppercase;
-    font-size: 0.75rem;
+  article {
+    display: grid;
+    grid-template-columns: 29% minmax(0, 1fr) auto;
+    gap: 1rem 4%;
+    align-items: start;
+    border-top: 1px solid var(--line);
+    padding-block: 2rem;
   }
 
   h3 {
     font-size: 2.25rem;
     font-weight: 480;
-    margin-top: 0.4rem;
   }
 
-  .compass {
-    width: 24%;
-    max-width: 6rem;
-  }
-
-  .tagline {
-    margin-block: 1.5rem 2.25rem;
-    max-width: 24em;
-  }
-
-  footer {
-    border-top: 1px solid var(--line);
-    padding-top: 1rem;
+  .credits {
+    display: flex;
     flex-wrap: wrap;
-    font-size: 0.875rem;
-    font-weight: 520;
+    gap: 0.25rem 1rem;
+    margin-top: 0.75rem;
   }
 
-  footer span, footer a {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
+  .button {
+    justify-self: start;
   }
 
-  footer a {
-    min-height: 2.75rem;
-    margin-block: -0.5rem;
+  details {
+    grid-column: 1 / -1;
+    min-width: 0;
   }
 
-  footer a:hover {
+  summary {
+    width: fit-content;
+    margin-left: 33%;
+    cursor: pointer;
+    font-size: 0.9375rem;
+  }
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 60vh;
+    overflow: auto;
+    background: var(--surface);
+    margin: 1rem 0 0;
+    padding: clamp(1rem, 3vw, 2rem);
+    font: 0.875rem/1.65 var(--mono);
+  }
+
+  .credits a:hover, summary:hover {
     text-decoration: underline;
-    text-underline-offset: 0.3em;
+    text-underline-offset: 0.25em;
+  }
+
+  .adaptation {
+    border-top: 1px solid var(--line);
+    padding-top: 1.5rem;
+    font-size: 0.9375rem;
   }
 
   @media (max-width: 56rem) {
-    .showcase {
+    .intro, article {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .card {
-      justify-self: start;
+    summary {
+      margin-left: 0;
     }
   }
 

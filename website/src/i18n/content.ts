@@ -279,8 +279,11 @@ interface Content {
     rolesTitle: string;
     rolesBody: string;
     importPath: string;
-    sample: string;
-    tagline: string;
+    codex: string;
+    opencode: string;
+    adaptation: string;
+    preview: string;
+    source: string;
     download: string;
   };
   resources: {
@@ -774,11 +777,14 @@ export const content: Record<Locale, Content> = {
       emphasis: "You define the workflow.",
       examples: "The patterns above are examples, not built-in modes. Asterism gives agents a tool to show their plans. You decide when they should use it. An agent can even work without knowing a subagent pool exists.",
       customization: "Set lasting habits with agent roles, capture a reusable method in a skill, and add new capabilities with plugins.",
-      rolesTitle: "Start with a familiar routine.",
-      rolesBody: "Import a role and choose it for your next conversation. Its instructions guide the agent from the first question to the final check. Try it for a few tasks, then make it your own.",
+      rolesTitle: "Bring a familiar workflow to your model.",
+      rolesBody: "Download a role, import it, then select it in a new conversation with your own model. Ask for a plan, refine it together and say when to start building.",
       importPath: "Settings → Agents → Import",
-      sample: "Sample agent role",
-      tagline: "For complex tasks, I map out the steps, track progress and verify each result.",
+      codex: "Explore the project first, work through design decisions together and verify the result. The agent looks for independent questions it can delegate in parallel.",
+      opencode: "Keep the plan in the conversation and steer the work as it unfolds. The agent shares key findings and delegates only when explicitly instructed.",
+      adaptation: "Independent adaptations of the public GPT-5.5 template in Codex and the GPT template in OpenCode. Each editable role includes planning and implementation guidance. Your conversation guides the choice, without a mode switch or an enforced read-only state. Tools come from your workbench. Results vary by model.",
+      preview: "Read full prompt",
+      source: "Source",
       download: "Download role",
     },
     resources: {
@@ -1278,12 +1284,15 @@ export const content: Record<Locale, Content> = {
       emphasis: "你定义工作流。",
       examples: "上面展示的是协作示例，并非内置模式。Asterism 提供列计划的工具，什么时候用由你决定。智能体甚至可以完全不知道子代理池的存在。",
       customization: "用 Agent Role 定义长期的工作习惯，用 Skill 记录可复用的方法，用插件扩展新的能力。",
-      rolesTitle: "从熟悉的方式开始。",
-      rolesBody: "导入角色，在新对话里选用它。从接手任务到核验结果，角色指令始终引导着智能体。试上几次，再按自己的习惯调整。",
+      rolesTitle: "用自己的模型，延续熟悉的工作方式。",
+      rolesBody: "下载并导入角色，在新对话里选用它。你可以先让助手给出方案，一起推敲细节，准备好了再说「开始实施」。",
       importPath: "设置 → 助手角色 → 导入",
-      sample: "示例角色",
-      tagline: "遇到复杂任务，我会先列出步骤，随时更新进度，逐步核验结果。",
-      download: "下载角色卡",
+      codex: "先了解项目，和你一起敲定设计细节，实施后核验结果。遇到可以并行调查的问题，助手会主动考虑分给子代理。",
+      opencode: "在对话里打磨方案，实施中随时听取你的调整。助手会简短汇报重要发现，只在收到明确指示时才委派任务。",
+      adaptation: "两套角色分别改编自 Codex 公开的 GPT-5.5 模板和 OpenCode 的 GPT 模板，并非官方发行。每套都包含可编辑的规划和实施指令，模型根据对话判断何时采用，无需切换模式，也不会强制只读。可用工具取决于你的工作台，实际表现因模型而异。",
+      preview: "查看完整英文提示词",
+      source: "源码",
+      download: "下载角色",
     },
     resources: {
       title: "每项能力都是一个对象。",

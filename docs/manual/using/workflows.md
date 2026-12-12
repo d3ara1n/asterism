@@ -14,7 +14,9 @@ Suppose you ask an Agent to fix a bug that causes a report to omit the last day 
 
 These are alternatives you can try in a conversation. If you like how one works, save the instruction in an Agent role. Keep the details of this report in the task. If you often test date calculations, you could put your checks for month boundaries, leap years, and time zones in a skill that any of the three roles can use.
 
-The same tools support all three approaches. Showing a plan makes the proposed work visible. Asking the Agent to wait sets an expectation for its behavior; it does not install an approval gate on file edits.
+One role can also describe both planning and implementation. Try “Find out why the last day is missing and propose a fix. Leave the files alone for now.” Discuss the proposal, then say “Apply the fix we agreed on and check the end of February.” The Agent uses the conversation to interpret the same role instructions throughout. You can change direction without switching roles.
+
+The same tools support all these approaches. Showing a plan makes the proposed work visible. Asking the Agent to wait sets an expectation for its behavior; it does not install an approval gate on file edits.
 
 ## Expressing a workflow
 
