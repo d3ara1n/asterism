@@ -9,8 +9,8 @@ export type PanelListEntry<T> =
 
 /**
  * Body of a list-only island panel (`layout="fill"`): one virtualized viewport flush with the panel, no nested card.
- * Rows are inset 4px so hover and selection fills sit inside the island border while row text aligns with the panel title;
- * hairlines between consecutive items share that text inset. A notice (such as discovery issues) scrolls with the list.
+ * Rows are inset 4px so hover and selection fills stay inside the sheet. Hairlines between items align with the row text.
+ * A notice (such as discovery issues) scrolls with the list.
  * When state is present, usually an EmptyState, it replaces the list: empty, loading, failure, and no-match all use one centered presentation.
  */
 export function PanelList<T>({ entries, renderItem, notice, state }: {

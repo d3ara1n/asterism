@@ -598,11 +598,10 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .island-body { @apply relative h-full overflow-x-hidden overflow-y-auto; }
   /* Surfaced islands inset content by one border width and clip to inner radii, keeping borders and focus highlights visible without corner leakage. */
   .island[data-surface] > .island-body { position: absolute; inset: 1px; height: auto; border-radius: calc(var(--radius) - 1px); }
-  /* Panels in docks and Islands: the titlebar and toolbar sit on the shell, content scrolls on one inset sheet.
-     The header's 24px start inset lines its title up with sheet content (4px sheet inset + 20px content padding). */
+  /* Panels in docks and Islands: the titlebar and toolbar sit on the shell, content scrolls on one inset sheet. */
   .island-body:has(> .panel) { overflow: hidden; }
   .panel { @apply flex h-full min-h-0 flex-col bg-card-shell; }
-  .panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-6; }
+  .panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 p-1; }
   .panel-toolbar { @apply flex shrink-0 flex-col gap-2 px-3 pb-2; }
   .panel-sheet {
     @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card;

@@ -5,11 +5,9 @@ export const editorTheme = EditorView.theme({
   "&": { height: "100%", color: "var(--foreground)", backgroundColor: "var(--card)", fontSize: "var(--code-font-size, var(--code-view-default-size))" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)", lineHeight: "var(--code-view-line-height)", overscrollBehavior: "contain" },
-  ".cm-content": { padding: "12px 0", caretColor: "var(--foreground)" },
-  ".cm-line": { padding: "0 12px" },
+  ".cm-content": { caretColor: "var(--foreground)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
   ".cm-gutters": { backgroundColor: "var(--card)", color: "var(--muted-foreground)", border: "none" },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 12px" },
   ".cm-activeLine": { position: "relative", backgroundColor: "transparent" },
   // The scroller's stacking context keeps this fill behind CodeMirror's selection layer (z-index: -2).
   ".cm-activeLine::before": {
