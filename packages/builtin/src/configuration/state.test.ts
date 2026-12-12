@@ -5,8 +5,56 @@ import { updateParadigmConfiguration, resolveRoleTarget, assertModelSelectableAg
 import { createSelection } from "../agent/selection.ts";
 import { paradigmConfigurationSchema } from "./contract.ts";
 import { configurationDefaults, resolveAgentConfiguration, resolveRoleConfiguration } from "./layers.ts";
+import { agentFileSchema, exportAgents, reviewImport } from "./agent-transfer.ts";
 
 const initial = () => structuredClone(defaultParadigmConfiguration);
+describe("Agent transfer", () => {
+  const general = { ...configurationDefaults.agents.general!, id: "general" };
+  it("rewrites forward and self references in the selection only, without touching unrelated IDs", () => {
+    const local = updateParadigmConfiguration(initial(), { type: "agent.save", id: null,
+      value: { id: "local", delegates: ["reviewer"] } });
+    const { entries } = reviewImport([
+      { agent: { ...general, delegates: ["reviewer", "worker", "external"], modelRole: "reviewer" }, replace: true, newId: "" },
+      { agent: { ...general, id: "reviewer", delegates: ["reviewer"] }, replace: false, newId: "my-reviewer" },
+    ], new Set(["general", "reviewer", "worker"]));
+    const saved = resolveParadigmConfiguration(updateParadigmConfiguration(local, { type: "agent.import", entries }));
+    const byId = (id: string) => saved.agents.find(agent => agent.id === id);
+    expect(byId("general")).toMatchObject({ builtin: true, delegates: ["my-reviewer", "worker", "external"], modelRole: "reviewer" });
+    expect(byId("my-reviewer")).toMatchObject({ builtin: false, delegates: ["my-reviewer"] });
+    expect(byId("local")?.delegates).toEqual(["reviewer"]);
+  });
+
+  it("reserves new roles before resolving conflicts and rejects colliding destinations", () => {
+    const existing = new Set(["general", "worker"]);
+    const review = (newId: string) => reviewImport([
+      { agent: general, replace: false, newId: "copy" },
+      { agent: { ...general, id: "worker" }, replace: false, newId },
+      { agent: { ...general, id: "incoming" }, replace: false, newId: "" },
+    ], existing);
+    expect(review("").errors.get("worker")).toBe("required");
+    expect(review("copy").errors.get("worker")).toBe("taken");
+    expect(review("incoming").errors.get("worker")).toBe("taken");
+    expect(review("general").errors.get("worker")).toBe("taken");
+  });
+
+  it("carries effective inherited settings across baselines and replaces old overrides", () => {
+    const source = { ...configurationDefaults.agents.worker!, id: "worker", builtin: true, enabled: false, delegates: [] };
+    const file = agentFileSchema.parse(JSON.parse(exportAgents([source])));
+    const local = updateParadigmConfiguration(initial(), { type: "agent.save", id: null,
+      value: { id: "copy", systemPrompt: "Old prompt", delegates: ["local"] } });
+    const { entries } = reviewImport([{ agent: file.agents[0]!, replace: false, newId: "imported" }], new Set(["worker"]));
+    const saved = updateParadigmConfiguration(local, { type: "agent.import", entries: [
+      ...entries, { agent: { ...file.agents[0]!, id: "copy" }, replace: true },
+    ] });
+    const { agents } = resolveParadigmConfiguration(saved);
+    for (const id of ["copy", "imported"]) {
+      expect(agents.find(agent => agent.id === id)).toMatchObject({
+        builtin: false, enabled: false, delegates: [], systemPrompt: source.systemPrompt, subagent: source.subagent,
+      });
+    }
+  });
+});
+
 describe("Builtin configuration ownership", () => {
   it("combines saved overrides and additions with new built-ins without changing the saved default or overrides", () => {
     const saved = {

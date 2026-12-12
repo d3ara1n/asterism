@@ -1,7 +1,7 @@
 import type { ParadigmSnapshot } from "./contract.ts";
 import {
   defaultAgentPreset, agentSchema, agentOverridesSchema, modelRoleSchema, modelRoleOverridesSchema,
-  type AgentOverrides, type ModelRoleOverrides,
+  type AgentConfiguration, type AgentOverrides, type ModelRoleOverrides,
 } from "@asterism-app/builtin-api/contracts";
 import { defaultAgents, defaultRoles } from "./defaults.ts";
 
@@ -28,6 +28,37 @@ function normalizeFields(value: object): Record<string, unknown> {
     }
     return [[key, item]];
   }));
+}
+
+type AgentBase = Omit<AgentConfiguration, "id" | "builtin">;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const cleanList = (items: string[]) => [...new Set(items.map(item => item.trim()).filter(Boolean))];
+
+/** Edits and imports store only differences from the destination role's defaults. */
+export function normalizeAgentOverrides(draft: AgentOverrides, base: AgentBase): AgentOverrides {
+  const { subagent, resources, excludeResources, ...fields } = draft;
+  const result: AgentOverrides = {};
+  for (const [key, raw] of Object.entries(fields)) {
+    if (raw === undefined || (typeof raw === "string" && !raw.trim())) continue;
+    const value = Array.isArray(raw) ? cleanList(raw) : raw;
+    if (!same(value, base[key as keyof AgentBase])) Object.assign(result, { [key]: value });
+  }
+  if (subagent) {
+    const budget = Object.fromEntries(Object.entries(subagent.budget ?? {})
+      .filter(([field, item]) => item !== undefined && item !== base.subagent.budget[field as keyof typeof base.subagent.budget]));
+    const instructions = subagent.instructions;
+    const settings = {
+      ...(instructions?.trim() && instructions !== base.subagent.instructions ? { instructions } : {}),
+      ...(Object.keys(budget).length ? { budget } : {}),
+    };
+    if (Object.keys(settings).length) result.subagent = settings;
+  }
+  if (resources !== undefined || excludeResources !== undefined) {
+    const policy = { resources: resources ? cleanList(resources) : null, excludeResources: excludeResources ? cleanList(excludeResources) : null };
+    if (!same(policy.resources, base.resources) || !same(policy.excludeResources, base.excludeResources))
+      Object.assign(result, policy);
+  }
+  return result;
 }
 
 /** Built-in entries inherit their own defaults; custom and new entries inherit only behavior fields from a fixed baseline, and users supply their identities. */

@@ -1,5 +1,5 @@
 import type { ConfigurationOperation, ParadigmConfiguration } from "./contract.ts";
-import { normalizeOverrides } from "./layers.ts";
+import { agentBaseId, normalizeAgentOverrides, normalizeOverrides } from "./layers.ts";
 import { parseModelExpression, resolveModelSelection, type LanguageModelTarget, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type PluginContext } from "@asterism-app/sdk/runtime";
 import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
@@ -30,9 +30,26 @@ export function updateParadigmConfiguration(value: ParadigmConfiguration, comman
     next.defaultAgentId = command.id;
     return next;
   }
+  const effective = resolveParadigmConfiguration(value);
+  if (command.type === "agent.import") {
+    const local = new Map(effective.agents.map(agent => [agent.id, agent]));
+    const stored = new Map(next.agents.map(entry => [entry.id, entry]));
+    const targets = new Set<string>();
+    for (const { agent: { id, ...fields }, replace } of command.entries) {
+      const current = local.get(id);
+      if (targets.has(id) || (current && !replace))
+        throw new PluginApiError("conflict", "This configuration ID is already used.", undefined, settingsMessages.idTaken);
+      if (replace && !current)
+        throw new PluginApiError("not_found", "This configuration no longer exists.", undefined, settingsMessages.missing);
+      targets.add(id);
+      const overrides = normalizeAgentOverrides(fields, effective.defaults.agents[agentBaseId(current)]!);
+      stored.set(id, { id, builtin: current?.builtin ?? false, overrides });
+    }
+    next.agents = [...stored.values()];
+    return next;
+  }
   const kind = command.type === "remove" ? command.kind : command.type === "role.save" ? "role" : "agent";
   const collection = kind === "role" ? next.roles : next.agents;
-  const effective = resolveParadigmConfiguration(value);
   const configurations = kind === "role" ? effective.roles : effective.agents;
   const current = command.id === null ? undefined : configurations.find(item => item.id === command.id);
   const index = command.id === null ? -1 : collection.findIndex(item => item.id === command.id);

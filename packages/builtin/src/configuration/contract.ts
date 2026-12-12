@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineCall } from "@asterism-app/sdk/contracts";
 import { builtin, configurationIdSchema, agentInputSchema, agentSchema, agentOverridesSchema, modelRoleInputSchema, modelRoleSchema, modelRoleOverridesSchema } from "@asterism-app/builtin-api/contracts";
 import { workerAgentId } from "./defaults.ts";
+import { importEntrySchema } from "./agent-transfer.ts";
 
 // The retired model-role visibility field is accepted only while reading saved settings.
 const storedModelRoleOverridesSchema = z.codec(
@@ -38,6 +39,7 @@ export const paradigmSnapshotSchema = z.strictObject({
 export type ParadigmSnapshot = z.infer<typeof paradigmSnapshotSchema>;
 export const configurationOperationSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("agent.default"), id: configurationIdSchema }),
+  z.strictObject({ type: z.literal("agent.import"), entries: z.array(importEntrySchema).min(1) }),
   z.strictObject({ type: z.literal("role.save"), id: configurationIdSchema.nullable(), value: modelRoleOverridesSchema.extend({ id: configurationIdSchema }) }),
   z.strictObject({ type: z.literal("agent.save"), id: configurationIdSchema.nullable(), value: agentOverridesSchema.safeExtend({ id: configurationIdSchema }) }),
   z.strictObject({ type: z.literal("remove"), kind: z.enum(["role", "agent"]), id: configurationIdSchema }),

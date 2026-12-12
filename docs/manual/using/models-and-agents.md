@@ -56,6 +56,14 @@ Delegated tasks benefit from a clear deliverable and reporting agreement. Contin
 
 Built-in configurations remain part of the application. Your changes override their defaults, so new built-in configurations can appear after an update without replacing your choices or custom configurations. Disable a built-in configuration when you do not want to use it; deletion is available for custom configurations only.
 
+## Share Agent roles
+
+In **Agents** settings, **Export** saves the selected roles together in one JSON file. The file includes their effective settings, including instructions and examples. Review that text before sharing. Model roles are referenced by ID; their definitions, provider settings, and credentials are not included.
+
+**Import** lets you select roles from a file. For any ID already in use, choose **Replace** to apply the incoming settings to the local role or **Create** to enter a new ID and keep both. Replacing a built-in role preserves its built-in identity. A role created under a new ID is custom.
+
+When you assign a new ID during import, delegation lists in the selected roles follow that ID. Other local roles keep their existing references. Import related roles together to preserve those links. References to roles you skip and to unavailable model roles keep their original IDs. Renaming a role later in its editor does not rewrite delegation lists.
+
 ## Separate instructions, access, and delegation
 
 Instructions describe what an Agent should do. Resource links supply the objects it can use. Resource policies constrain calls through Asterism's resource dispatcher, while delegation policies constrain which roles it can assign tasks to. These are distinct choices: selecting a role does not supply its target resources or establish a reporting route.

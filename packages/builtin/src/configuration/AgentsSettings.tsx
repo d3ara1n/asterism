@@ -9,7 +9,8 @@ import { useRendererIsland as useIsland, useRendererIslandCancel, useRendererIsl
 import { useConfigurationAction, useSettingsConfiguration } from "./renderer-state";
 import { ResourceAccessFields } from "./ResourceAccessFields";
 import { DelegationFields } from "./DelegationFields";
-import { agentBaseId } from "./layers";
+import { AgentTransferActions } from "./AgentTransferActions";
+import { agentBaseId, normalizeAgentOverrides as normalize } from "./layers";
 import shared from "../shared/shared.module.css";
 import styles from "./configuration.module.css";
 
@@ -20,39 +21,6 @@ const agentIslandKey = (id: string | null) => id === null ? "agent:create" : `ag
 const NONE = "__none";
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const baseOf = (snapshot: ConfigurationSnapshot, agent?: AgentConfiguration): Base => snapshot.defaults.agents[agentBaseId(agent)]!;
-
-/** Override normalization: remove blank text and fields matching built-in values; subagent fields compare individually. */
-function normalize(draft: AgentOverrides, base: Base): AgentOverrides {
-  const result: Record<string, unknown> = {};
-  for (const [key, raw] of Object.entries(draft)) {
-    if (raw === undefined) continue;
-    if (key === "resources" || key === "excludeResources") continue;
-    let value = raw;
-    if (key === "subagent") {
-      const subagent = raw as NonNullable<AgentOverrides["subagent"]>;
-      const budget = Object.fromEntries(Object.entries(subagent.budget ?? {})
-        .filter(([field, item]) => item !== undefined && item !== base.subagent.budget[field as keyof Budget]));
-      const instructions = subagent.instructions;
-      const settings = {
-        ...(instructions?.trim() && instructions !== base.subagent.instructions ? { instructions } : {}),
-        ...(Object.keys(budget).length ? { budget } : {}),
-      };
-      if (Object.keys(settings).length) result.subagent = settings;
-      continue;
-    }
-    if (typeof value === "string" && !value.trim()) continue;
-    if (Array.isArray(value)) value = [...new Set(value.map(item => String(item).trim()).filter(Boolean))];
-    if (same(value, base[key as keyof Base])) continue;
-    result[key] = value;
-  }
-  if (draft.resources !== undefined || draft.excludeResources !== undefined) {
-    const clean = (items: string[] | null | undefined) => items == null ? null : [...new Set(items.map(item => item.trim()).filter(Boolean))];
-    const resources = clean(draft.resources), excludeResources = clean(draft.excludeResources);
-    if (!same(resources, base.resources) || !same(excludeResources, base.excludeResources))
-      Object.assign(result, { resources, excludeResources });
-  }
-  return result as AgentOverrides;
-}
 
 /* ---------- List ---------- */
 
@@ -70,7 +38,10 @@ export function AgentsSettings() {
     <ReadStatus loaded={!!snapshot} error={readError} onRetry={() => void load()} />
     {snapshot && <DefaultAgentSetting snapshot={snapshot} />}
     <Section title={i18n.formatMessage(agentsMessages.agents)} hint={i18n.formatMessage(agentsMessages.summary)}
-      action={<Button size="sm" disabled={!snapshot} onClick={event => open(null, event.currentTarget)}><Plus />{i18n.formatMessage(agentsMessages.addAgent)}</Button>}>
+      action={<div className={styles.agentActions}>
+        <AgentTransferActions agents={agents} />
+        <Button size="sm" disabled={!snapshot} onClick={event => open(null, event.currentTarget)}><Plus />{i18n.formatMessage(agentsMessages.addAgent)}</Button>
+      </div>}>
       {snapshot && <ItemGroup className="surface-group">{agents.map((agent, index) =>
         <div key={agent.id}>{index > 0 && <ItemSeparator />}
           <AgentRow agent={agent} snapshot={snapshot} selected={island.has(agentIslandKey(agent.id))} onOpen={origin => open(agent.id, origin)} />
