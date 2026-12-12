@@ -290,6 +290,10 @@ export default defineModule(plugin => {
       }),
     ],
     resources: [implementResource(Board, BoardView, {
+      guidelines: [
+        "Board -> Agent gives task access. Agent -> Board enables targeted notifications for owners, reviewers, and explicit [Name](agent:<name>) mentions. Unassigned tasks are not broadcast.",
+        "Assignment records responsibility without scheduling execution. A todo task is ready when all prerequisites are done and it has no explicit blocker. Cancelling a prerequisite leaves dependents blocked; deleting it removes the dependency.",
+      ],
       card: boardCard,
       links: { receive: true },
       records: [BoardChanged],
@@ -313,7 +317,7 @@ export default defineModule(plugin => {
           groupCount: folded.state.groups.length,
           exposedAgentCount: exposed.length,
           exposedAgents: exposed.map(item => item.title),
-          description: "Timeline-backed project Board for structured goals, parallel groups, DAG task dependencies, and review/refine tracking. Linking the Board to an Agent grants tool access; exposing an Agent to the Board (Agent -> Board) enables targeted notifications to explicit owners, reviewers, and [Name](agent:<name>) mentions; unassigned tasks never broadcast. Task reference URLs use location items/<task_id>.",
+          description: "Project goals, groups, task dependencies, and reviews on this session's timeline. Task reference URLs use location items/<task_id>.",
         };
       },
       actions: [

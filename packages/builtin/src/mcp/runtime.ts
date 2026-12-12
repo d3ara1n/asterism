@@ -35,6 +35,9 @@ export default defineModule(plugin => {
   };
   return {
     resources: [implementResource(McpHost, McpHostView, {
+      guidelines: [
+        "MCP Hosts share the application's servers and their enabled state. An indexed server has a cached tool catalog even when disconnected. Unindexed servers have no searchable tool entries yet.",
+      ],
       card: mcpCard,
       template: { current: [] },
       creation: implementCreation(CreateMcpHost, { create: ({ title }) => ({ title, data: {} }) }),

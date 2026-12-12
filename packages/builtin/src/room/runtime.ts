@@ -122,6 +122,10 @@ export default defineModule(plugin => {
       return { messages: page.messages, truncated: page.truncated };
     })],
     resources: [implementResource(Room, RoomView, {
+      guidelines: [
+        "Room -> Agent gives access to the shared discussion. Agent -> Room makes the Agent a member eligible for mention notifications.",
+        "Only explicit [Name](agent:<name>) references in message text notify other members. A reply alone does not notify the original author.",
+      ],
       card: roomCard,
       links: { receive: true },
       records: [RoomMessage, RoomTopicChanged],
@@ -145,7 +149,7 @@ export default defineModule(plugin => {
           memberCount: current.members.length,
           messageCount: current.messageCount,
           latestId: current.latestId,
-          description: "Timeline-backed discussion room for this session. All linked Agents can read messages; exposed members referenced with [Name](agent:<name>) in send text are notified. Message reference URLs use location messages/<message_id>.",
+          description: "Discussion on this session's timeline. Message reference URLs use location messages/<message_id>.",
         };
       },
       actions: [

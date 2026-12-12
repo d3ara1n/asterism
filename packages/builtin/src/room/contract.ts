@@ -162,7 +162,7 @@ export const RoomSend = defineImplementation({
   tool: Send,
   targetSchema: z.strictObject({
     replyTo: z.string().min(1).optional().describe("Optional message ID on the current timeline path to reply to."),
-  }).nullable().describe("Null posts a top-level message. Exposed members referenced via [Name](agent:<name>) in text parts are notified; other members can read the message without being interrupted."),
+  }).nullable().describe("Null posts a top-level message. Set replyTo to post a reply."),
   effect: "write",
   execution: "sequential",
 });

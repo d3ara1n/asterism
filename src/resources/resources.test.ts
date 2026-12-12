@@ -236,10 +236,14 @@ describe("Tool/resource matching and authorization", () => {
     const inspect = (args: Record<string, Json>) => invoke(capabilities, "resource_inspect", { resource_id: resource.id, ...args });
     const state = await inspect({ detail: "state" });
     expect(state).toMatchObject({ kind: "succeeded", model: { state: { exists: true } } });
-    if (state.kind === "succeeded") expect(state.model).not.toHaveProperty("tools");
+    if (state.kind === "succeeded") {
+      expect(state.model).not.toHaveProperty("tools");
+      expect(state.model).not.toHaveProperty("guidelines");
+    }
     const standard = await inspect({});
     expect(standard).toMatchObject({ kind: "succeeded", model: { tools: [{ name: "list" }, { name: "read" }] } });
     if (standard.kind === "succeeded") {
+      expect(standard.model).toHaveProperty("guidelines", expect.arrayContaining([expect.any(String)]));
       const tools = (standard.model as { tools: Record<string, Json>[] }).tools;
       expect(tools[0]).toHaveProperty("description");
       expect(tools[0]).not.toHaveProperty("result");
@@ -250,6 +254,7 @@ describe("Tool/resource matching and authorization", () => {
       const model = schema.model as { state?: Json; links?: Json; tools: Record<string, Json>[] };
       expect(model).not.toHaveProperty("state");
       expect(model).not.toHaveProperty("links");
+      expect(model).not.toHaveProperty("guidelines");
       expect(model.tools[0]).toHaveProperty("result");
       expect(model.tools[0]).not.toHaveProperty("description");
     }

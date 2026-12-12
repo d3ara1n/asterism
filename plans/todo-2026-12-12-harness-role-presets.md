@@ -2,7 +2,7 @@
 
 Filed: 2026-12-12. Status: Codex and OpenCode website adaptations implemented. Desktop acceptance and comparative model trials remain open.
 
-**Resume here:** Import the two built downloads into an isolated desktop configuration, then compare their behavior under matched conditions. Use the [worked task trace](archived/ref-2026-12-12-harness-role-presets.md#worked-task-trace) as a trial design, not a measured result. [Resource guidelines](todo-2026-12-12-resource-guidelines.md) are independent deferred work.
+**Resume here:** Import the two built downloads into an isolated desktop configuration, then compare their behavior under matched conditions. Use the [worked task trace](archived/ref-2026-12-12-harness-role-presets.md#worked-task-trace) as a trial design, not a measured result. [Resource guidelines](archived/todo-2026-12-12-resource-guidelines.md) are available through default inspection.
 
 ## Product intent
 

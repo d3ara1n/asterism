@@ -211,6 +211,10 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
       tools: [createPeekTool(peekAgent), createSendTool(), createWaitTool(controller)],
       channels: [createPeekChannel(peekAgent)],
       resources: [implementResource(Agent, AgentView, {
+        guidelines: [
+          "This Agent has its own continuing conversation and resource links. Sending a message shares its contents, not your conversation or access to referenced resources.",
+          "For this Agent to message you directly, it needs the reverse link with you as the resource and this Agent as the receiver. Its final response stays in its own conversation unless explicitly sent.",
+        ],
         card: agentCard,
         template: { current: [AgentSelection], createTitle: generateAgentName },
         records: [AgentInputMessage, Execution, ToolExecution, ContextSummary],

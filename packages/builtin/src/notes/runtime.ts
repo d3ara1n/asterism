@@ -49,6 +49,9 @@ function mutationFailure(error: unknown, signal: AbortSignal, operation: string)
 /** Notes store their creation text in ResourceCreated and append progressive delta/snapshot records along the timeline. */
 export default defineModule(plugin => ({
   resources: [implementResource(Note, NoteView, {
+    guidelines: [
+      "Linked Agents share the saved text on the current session timeline. Edits change that text without notifying readers. Unsaved editor drafts are separate.",
+    ],
     card: noteCard,
     records: [NoteChanged],
     template: {

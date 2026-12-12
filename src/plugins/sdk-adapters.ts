@@ -43,6 +43,7 @@ export function adaptResource(contribution: ResourceContribution, sdk: SdkContex
   };
   return {
     kind: resource.kind,
+    guidelines: contribution.guidelines,
     card: contribution.card,
     template: contribution.template,
     ...(contribution.template?.capture ? {

@@ -63,6 +63,11 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
     });
     return {
       resources: [implementResource(SubagentPool, PoolView, {
+        guidelines: [
+          "All tasks in this Pool share its incoming resource links, subject to each task's role. Tasks do not inherit the delegating Agent's links.",
+          "links.incoming shows the Pool inputs visible to you. To supply a project, resource_link takes the Directory as resource_id and this Pool as receiver_id. Link changes apply to subsequent task requests.",
+          "Tasks run without direct user interaction or control over resource links. Task IDs are local to this Pool.",
+        ],
         card: subagentPoolCard, links: { receive: true }, records: [Delegation], template: { current: [] },
         creation: implementCreation(CreateSubagentPool, { create: input => ({ title: input.title ?? "Subagent Pool", data: {} }) }),
         attach(_data, reader, lifetime) {

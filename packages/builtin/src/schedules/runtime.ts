@@ -59,6 +59,11 @@ function deliver(plugin: PluginContext, source: ResourceSnapshot, recipients: re
   }
 }
 
+const deliveryGuidelines = [
+  "Schedule -> Agent allows control. Delivery uses the reverse link: Agent -> schedule. To receive reminders yourself, link yourself as the resource with this schedule as receiver_id.",
+  "Each trigger submits the message as input to every directly linked Agent recipient. It does not notify the user directly or wait for replies. An overdue schedule fires once on resumption.",
+];
+
 /** Durable schedule state owns occurrence policy; the host owns deadline wakeups. */
 export default defineModule(plugin => {
   /** Pending registration per attached schedule; the attachment signal also cancels it. */
@@ -134,6 +139,7 @@ export default defineModule(plugin => {
   return {
     resources: [
       implementResource(Timer, TimerView, {
+        guidelines: [...deliveryGuidelines, "A repeating Timer counts the next full interval from the actual trigger time."],
         card: scheduleCard, links: { receive: true }, attach,
         creation: implementCreation(CreateTimer, {
           create({ title, ...settings }, object) {
@@ -149,6 +155,7 @@ export default defineModule(plugin => {
         ],
       }),
       implementResource(Alarm, AlarmView, {
+        guidelines: [...deliveryGuidelines, "An Alarm repeats on selected weekdays according to the computer's local clock."],
         card: scheduleCard, links: { receive: true }, attach,
         creation: implementCreation(CreateAlarm, {
           create({ title, weekdays, ...settings }, object) {

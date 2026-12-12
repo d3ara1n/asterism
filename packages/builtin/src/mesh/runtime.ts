@@ -50,6 +50,10 @@ export default defineModule(plugin => {
   return {
     observers: [{ id: builtin.name("mesh.members"), cursorChanged() { service.refresh(); } }],
     resources: [implementResource(Mesh, MeshView, {
+      guidelines: [
+        "Mesh -> Agent gives access to the selected channel. Agent -> Mesh publishes that Agent as a member whom channel users across sessions can discover, message, and investigate.",
+        "Channel membership and addresses are captured at request start. Your task description belongs to this Mesh, not to the channel as a whole.",
+      ],
       card: meshCard, links: { receive: true },
       template: { current: [MeshSelection] },
       records: [MeshChannelChanged],
@@ -62,7 +66,7 @@ export default defineModule(plugin => {
       inspect: async (_data, object) => ({
         channel: service.channel(object),
         allowAgentSwitch: service.allowAgentSwitch(object),
-        description: "Agents exposed to the connected channel can be listed, messaged, and investigated by title and numeric name disambiguator. Your task description belongs to this Mesh resource.",
+        description: "Cross-session Agent messaging and discovery on a shared channel.",
       }),
       actions: [
         implementAction(ConfigureMeshConnection, { async execute(settings, object) {

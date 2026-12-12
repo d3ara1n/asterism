@@ -20,6 +20,7 @@ Choose a primary home by the question the information answers. Another surface c
 | --- | --- |
 | What can I create, and what do I need to know before creating it? | Creation entry description, guidelines, and input schema |
 | What is this linked resource's current state? | Resource-owned discovery and inspection state |
+| How does this kind of resource work across operations? | Resource guidelines in default inspection |
 | How do I perform an operation, interpret its result, and understand its execution boundaries? | Owning tool description, guidelines, and input/output schemas |
 | What should the interface communicate at this point of use? | User-facing controls, labels, and contextual feedback |
 | When should I choose a resource, what does it relate to, and why did it behave this way? | Resource sections in the user manual, grounded in current behavior |

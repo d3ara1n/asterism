@@ -124,7 +124,7 @@ it("prepares interleaved Agent responses without qualifying an orphaned thought 
 
   expect(await prepare(root, agentToolHistoryStorage, builtin)).toEqual({ ok: true, plugins: [] });
   const [point] = listRecoveryPoints(root);
-  expect(point?.changes).toEqual([{ id: `records:${builtin}/agent-tool-history`, from: 1, to: 4 }]);
+  expect(point?.changes).toEqual([{ id: `records:${builtin}/agent-tool-history`, from: 1, to: agentToolHistoryStorage.version }]);
   const prepared = openDatabase(root);
   try {
     const view = new SessionTree(prepared);

@@ -70,6 +70,11 @@ export default defineModule(plugin => {
 
   return {
     resources: [implementResource(TodoListResource, TodoListView, {
+      guidelines: [
+        "Entries bound to the same list share current tasks across sessions and history branches. Removing an entry leaves the list intact; deleting the list makes its entries unavailable.",
+        "Todo List -> Agent gives task access. Agent -> Todo List subscribes the Agent to creation, completion, and reopening through active entries. The acting Agent is excluded; duplicate routes deliver once.",
+        "Edits, claims, releases, transfers, deletion, and retention cleanup update views without notifications. Missed notifications are not replayed.",
+      ],
       card: todoListCard, links: { receive: true },
       creation: implementCreation(CreateTodoListResource, {
         create({ listId }) {
@@ -92,7 +97,7 @@ export default defineModule(plugin => {
         const list = store.getList(listId);
         return { listId, available: list !== null, list,
           notifications: ["created", "completed", "reopened"],
-          description: "This resource is permanently bound to a shared list outside sessions. Resource links grant tool access; Agents exposed to an attached entry receive list notifications. Entries for the same list share data across active sessions. Content edits, claims, releases, deletion, and retention update views without Agent notifications. Removing an entry leaves the list intact; deleting the list leaves entries unavailable. Task reference URLs use location items/<task_id>.",
+          description: "A fixed connection to a shared list outside session history. Task reference URLs use location items/<task_id>.",
         };
       },
       actions: [implementAction(MutateTodo, {

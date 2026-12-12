@@ -21,7 +21,7 @@ export class AgentCapabilities {
   constructor(private readonly resources: ResourceRegistry, tools: ToolRegistry,
     linked: readonly FoldedObject[], policy: ToolPolicy, caller?: ToolCaller, private readonly interactive = true,
     private readonly resourcePolicy: (kind: string) => boolean = () => true,
-    private readonly readLinks?: () => readonly { receiverId: string; resourceId: string }[]) {
+    private readonly readLinks: () => readonly { receiverId: string; resourceId: string }[] = () => []) {
     this.caller = caller && Object.freeze({ ...caller, ref: Object.freeze({ ...caller.ref }) });
     for (const source of linked) {
       const resource = structuredClone(source);
@@ -85,20 +85,19 @@ export class AgentCapabilities {
     if (!target) return denied();
     const available = this.catalog(id);
     const notice = this.resourceToolRestriction(target.resource.kind);
+    const guidelines = detail === "default" ? this.resources.guidelines(target.resource.kind) : undefined;
     const includeState = detail !== "schema";
-    const links = includeState ? this.visibleLinks(id) : undefined;
     const value = {
       resource_id: id,
-      ...(includeState ? { state: await this.resources.inspect(target.resource) } : {}),
-      ...(links ? { links } : {}),
+      ...(guidelines?.length ? { guidelines: [...guidelines] } : {}),
+      ...(includeState ? { links: this.visibleLinks(id), state: await this.resources.inspect(target.resource) } : {}),
       ...(detail === "state" ? {} : { tools: this.project(available, detail) }),
       ...(notice ? { notice } : {}),
     };
     return { kind: "succeeded", data: value };
   }
 
-  private visibleLinks(id: string): { incoming: string[]; outgoing: string[] } | undefined {
-    if (!this.readLinks) return undefined;
+  private visibleLinks(id: string): { incoming: string[]; outgoing: string[] } {
     const selfId = this.caller?.ref.id;
     const endpoint = (otherId: string): string | null =>
       otherId === selfId ? "self" : this.linked.has(otherId) ? otherId : null;

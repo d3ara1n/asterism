@@ -39,6 +39,7 @@ export function implementPreparer<I, O extends Json>(contract: ActionContract<I,
 }
 export function implementResource<S extends Json, V extends Json>(
   resource: ResourceContract<S>, view: DataContract<V>, definition: {
+    guidelines?: ResourceContribution["guidelines"];
     card?: ResourceContribution["card"];
     records?: readonly RecordContract[];
     template?: {
@@ -60,7 +61,7 @@ export function implementResource<S extends Json, V extends Json>(
 ): ResourceContribution {
   const { attach, openFile, template } = definition;
   return {
-    resource, card: definition.card, records: [...definition.records ?? []], links: definition.links,
+    resource, guidelines: definition.guidelines, card: definition.card, records: [...definition.records ?? []], links: definition.links,
     template: template ? {
       current: template.current,
       ...(template.createTitle ? { createTitle: template.createTitle } : {}),

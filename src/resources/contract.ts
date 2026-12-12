@@ -35,6 +35,7 @@ export interface ResourceController {
 /** Erased backend resource adapter interface; functions do not cross process boundaries. */
 export interface ResourceBackend {
   kind: string;
+  guidelines?: readonly string[];
   template?: import("@asterism-app/sdk/runtime").ResourceContribution["template"];
   captureTemplate?(resource: FoldedObject): Json;
   card?: import("@asterism-app/sdk/contracts").CardAppearance;

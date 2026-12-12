@@ -54,6 +54,10 @@ export function createFilesystemModule(shell: ShellServices) {
   return defineModule(plugin => ({
   topLevelTools: [inspectPathTool],
   resources: [implementResource(Directory, DirectoryView, {
+    guidelines: [
+      "Directories pointing to the same path share live files across Agents, sessions, and history branches. File references resolve to the bytes on disk when consumed.",
+      "File operations use paths relative to this root. Shell commands start here and run as the current OS user.",
+    ],
     card: directoryCard,
     async *openFile(directory, locator, { signal }) {
       const parsed = z.strictObject({ path: z.string().min(1) }).safeParse(locator);

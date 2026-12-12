@@ -139,7 +139,6 @@ export const SessionList = defineImplementation({
     name: "session_list",
     description: "List workspace sessions and folders with lifecycle, completion, keep-awake, and activity status.",
     guidelines: [
-      "Reading sleeping or archived sessions never wakes them or attaches their runtime resources.",
       "Filter by lifecycles, folderId (pass null for sessions without a folder), completed, keepAwake, or title query.",
     ],
     argsSchema: z.strictObject({
@@ -171,7 +170,7 @@ export const SessionInspect = defineImplementation({
     description: "Inspect a session's metadata, active timeline resources, links, and record contract counts.",
     guidelines: [
       "Use null target to inspect the current session, or specify a sessionId for any session in the workspace.",
-      "Does not wake sleeping or archived sessions. Use the returned contract counts and resource IDs to filter session_history or session_search.",
+      "Use the returned contract counts and resource IDs to filter session_history or session_search.",
     ],
     argsSchema: z.strictObject({}).describe("No operation arguments."),
   }),
@@ -238,7 +237,6 @@ export const SessionReadRecords = defineImplementation({
     guidelines: [
       "Supply recordIds (up to 20) to read full record data with bounded string truncation; any truncated string reports its jsonPath and full length in truncatedPaths.",
       "To read further into a truncated field, supply recordId and fieldPath with optional offset and limit.",
-      "Reading is strictly read-only and never wakes sleeping or archived sessions.",
     ],
     argsSchema: z.strictObject({
       recordIds: z.array(z.string().min(1)).min(1).max(20).optional().describe("Record IDs to read from the target session."),

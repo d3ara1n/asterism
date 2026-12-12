@@ -72,7 +72,11 @@ Internal wording, file organization, naming, decomposition, and implementation p
 
 Explain implementation scope and tradeoffs before proceeding; confirmed scope authorizes its routine details. Summarize completed changes and do not commit on your own; once the user asks to commit, commit directly without asking for a second confirmation of the diff or commit message. Commit permission does not include push, release, or other remote writes.
 
-Real data cleanup requires explicit authorization. For persistent-format changes, follow the [migration rules](docs/development/architecture.md#data-preparation).
+Real data cleanup requires explicit authorization.
+
+Handle older persisted formats exclusively through versioned [migrations](docs/development/architecture.md#data-preparation), including tool results embedded in history. Runtime readers and writers use only the current format. Do not retain legacy fields, alternate decoders, or read-time defaults for backward compatibility. Optional fields must reflect valid current behavior.
+
+Public APIs may change incompatibly. Mark breaking changes in the commit as described below. An API change alone requires no data migration; any accompanying change to a persisted format follows the migration rules above.
 
 Main is the trunk; develop and commit directly on main by default. Branches and PRs are optional when useful for collaboration or review. Use Conventional Commits with a lowercase English type; commit subjects and bodies may use any language.
 

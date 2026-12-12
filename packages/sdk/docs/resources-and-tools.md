@@ -6,6 +6,10 @@ A resource is an object with identity and lifetime. A tool is an operation a mod
 
 Use a resource when the work has a recognizable subject with its own state or lifetime. Keep model-facing state with that resource; it should let a model recognize the subject and its relevant condition. A card presents the object, but hiding it neither ends its work nor revokes links.
 
+Use the optional `guidelines` array on `implementResource` for short English statements about behavior shared by all instances across operations. For example, explain which direction of a link makes an Agent a notification recipient. Default `resource_inspect` returns these guidelines alongside the instance's current state, visible links, and tool definitions. Listings, link notifications, and the `state` and `schema` inspection views omit them.
+
+Keep creation choices in the creation entry, changing facts in `inspect`, and call-specific instructions in the tool contract. Leave resource guidelines out when those surfaces already explain the behavior. Roles and skills describe the user's preferred workflow.
+
 Expose a tool when a model needs to choose and perform the operation. When application code already knows what to do, use the owning domain service or typed action rather than routing through a model. Share the same business logic behind these surfaces. Choose a resource tool for work on a linked object; choose a top-level tool for work on the execution context or shared lifecycle that has no such subject.
 
 ## Design the call around intent

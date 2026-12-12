@@ -180,6 +180,10 @@ export default defineModule(plugin => {
     ],
     resources: [
       implementResource(Conversations, ConversationsView, {
+        guidelines: [
+          "Conversations -> Agent allows browsing and subscription changes. Agent -> Conversations delivers matching notifications to that Agent. Subscriptions are shared by all recipients of this resource.",
+          "Connection subscriptions announce new conversations. Conversation or thread subscriptions deliver incoming message metadata; a Chat bound to that address can deliver the content.",
+        ],
         card: conversationsCard, links: { receive: true }, records: [SubscriptionChanged], attach,
         creation: implementCreation(CreateConversations, { create: () => ({ title: "Conversations", data: {} }) }),
         project: (_data, object) => ({ connections: plugin.messaging.connections().map(viewConnection), subscriptions: subscriptions(object) }),
@@ -189,6 +193,10 @@ export default defineModule(plugin => {
         ],
       }),
       implementResource(Chat, ChatView, {
+        guidelines: [
+          "Sending through this Chat posts to the external conversation as the configured connection. An ordinary Agent response stays in Asterism.",
+          "Chat -> Agent gives conversation access. Agent -> Chat delivers incoming message content to that Agent. Messages from the connection itself are not echoed as notifications.",
+        ],
         card: chatCard, links: { receive: true }, records: [ChatMessageSent], attach,
         async *openFile(data, locator, { signal }) {
           yield* openChatFile(await plugin.messaging.resolve(data.connectionId, { signal }), data, locator, signal);

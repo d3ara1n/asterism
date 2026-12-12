@@ -131,6 +131,8 @@ export interface ResourceDisposalWarning {
 }
 export interface ResourceContribution {
   readonly resource: ResourceContract;
+  /** Cross-operation usage facts shared by this kind, shown only in default resource inspection. */
+  readonly guidelines?: readonly string[];
   /** Geometry declarations for backend placement, shared with ResourceDescription and cardRenderer. */
   readonly card?: CardAppearance;
   readonly records: readonly RecordContract[];

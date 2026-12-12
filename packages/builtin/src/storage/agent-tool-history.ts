@@ -143,7 +143,40 @@ function migrateV3ToV4(contract: string, data: Json): Json {
   return data;
 }
 
+/** Empty endpoints represent no links reported. Preserve the original model text, not a reconstructed topology. */
+function migrateV4ToV5(contract: string, data: Json): Json {
+  const payload = object(data);
+  if (!payload) return data;
+  const block = object(contract === execution ? payload.block : contract === toolExecution ? payload.input : undefined);
+  if (block?.kind !== "toolcall" || block.name !== "resource_inspect") return data;
+
+  function convert(value: Json | undefined) {
+    const outcome = object(value);
+    if (outcome?.kind !== "succeeded") return null;
+    const result = object(outcome.data);
+    if (!result) return null;
+    const needsLinks = Object.hasOwn(result, "state") && !Object.hasOwn(result, "links");
+    let changed = needsLinks;
+    const tools = Array.isArray(result.tools) ? result.tools.map(item => {
+      const tool = object(item);
+      if (!tool || Object.hasOwn(tool, "kind")) return item;
+      // All tools were structured before freeform input introduced the kind tag.
+      changed = true;
+      return { ...tool, kind: "structured" };
+    }) : undefined;
+    if (!changed) return null;
+    return { ...outcome, data: { ...result, ...(needsLinks ? { links: { incoming: [], outgoing: [] } } : {}),
+      ...(tools ? { tools } : {}) } };
+  }
+
+  const outcome = convert(block.outcome);
+  const output = contract === toolExecution ? convert(payload.output) : null;
+  if (!outcome && !output) return data;
+  return { ...payload, ...(outcome ? { [contract === execution ? "block" : "input"]: { ...block, outcome } } : {}),
+    ...(output ? { output } : {}) };
+}
+
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 4,
-  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4 },
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 5,
+  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5 },
 } satisfies PluginStorageDeclaration;

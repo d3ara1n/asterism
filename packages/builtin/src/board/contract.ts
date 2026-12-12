@@ -198,7 +198,7 @@ export const BoardPlan = defineImplementation({
     guidelines: [
       "Use temporary intra-batch keys on groups and tasks so new tasks can reference each other in blockedBy and groupId within one call.",
       "Validation is atomic: unknown IDs, duplicate keys, or dependency cycles reject the entire batch without partial writes.",
-      "Only explicitly assigned owners of actionable tasks (and explicitly mentioned Agents) are notified when exposed via Agent -> Board links (with spaces in multi-word titles percent-encoded as %20 in [Name](agent:<name>)); unassigned tasks never broadcast.",
+      "New assignments notify exposed owners when tasks are actionable. Encode spaces in mentioned Agent titles as %20.",
       "Explicit [Name](agent:<name>) mentions are scanned in blocker, outcome, and reviewNote text.",
     ],
     argsSchema: boardPlanArgsSchema,
@@ -226,7 +226,7 @@ export const BoardUpdate = defineImplementation({
     description: "Update fields on a single Board task, including status transitions, owner/reviewer assignment, dependencies, blocker, outcome, and review feedback.",
     guidelines: [
       "Moving a task from review back to in_progress or todo increments revision and notifies the explicit owner (when exposed) with reviewNote.",
-      "Moving a task to done clears any explicit blocker and unlocks downstream tasks whose remaining blockedBy dependencies are done. Cancelling a task does not auto-unblock dependents.",
+      "Moving a task to done clears its explicit blocker and satisfies that prerequisite for downstream tasks.",
       "Notifications route strictly to explicit owner, reviewer, or [Name](agent:<name>) mentions in updated blocker, outcome, or reviewNote text; unassigned roles stay silent.",
     ],
     argsSchema: boardUpdateArgsSchema,

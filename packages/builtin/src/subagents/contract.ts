@@ -99,7 +99,7 @@ const define = <T extends ToolInput, A extends ToolInput, D extends Json>(
   targetSchema: target, effect, execution: "parallel",
 });
 export const Delegate = define("delegate",
-  "Submit an independent task to this shared pool and return its ID immediately. The task runs asynchronously with the Agent role's instructions and budget and the resources linked to the pool.",
+  "Submit an independent task and return its ID immediately. The task runs asynchronously with the selected Agent role's instructions and budget.",
   [
     "Use the returned ID to check, wait for, steer, or cancel the task.",
     "Several delegations run concurrently; the pool executes up to four at once and queues the rest.",

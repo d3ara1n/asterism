@@ -89,6 +89,10 @@ export function createTerminalModule() { return defineModule(plugin => {
   return {
     events: [TerminalImageRequested],
     resources: [implementResource(TerminalResource, TerminalView, {
+      guidelines: [
+        "The user and all linked Agents share one interactive terminal. The working directory and shell variables persist across calls in the same shell.",
+        "Input goes to the foreground program. Idle means the shell is at its prompt; unsubmitted text and background jobs can still be present.",
+      ],
       card: terminalCard,
       template: { current: [] },
       creation: implementCreation(CreateTerminal, {

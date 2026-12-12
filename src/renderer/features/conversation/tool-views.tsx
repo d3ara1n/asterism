@@ -61,11 +61,12 @@ const list = toolRenderer(ResourceListResult, {
   input: { headerRenderer: ResourceListHeader }, execution: listView, result: listView,
 });
 
-type InspectProps = ToolRenderProps<z.infer<typeof ResourceInspectResult.schema>>;
-type InspectedTool = NonNullable<z.infer<typeof ResourceInspectResult.schema>["tools"]>[number];
+type Inspection = z.infer<typeof ResourceInspectResult.schema>;
+type InspectProps = ToolRenderProps<Inspection>;
+type InspectedTool = Extract<Inspection, { tools: unknown }>["tools"][number];
 function ResourceInspectHeader({ invocation, result }: InspectProps) {
   const i18n = useI18n();
-  const tools = result?.data?.tools;
+  const tools = result?.data && "tools" in result.data ? result.data.tools : undefined;
   return <ToolHeader label={i18n.formatMessage(toolsMessages.toolResourceInspect)}
     subject={useToolResourceSubject(invocation.resource)}
     meta={tools && i18n.formatMessage(toolsMessages.toolCount, { count: tools.length })} />;
@@ -165,8 +166,11 @@ function LinkEndpoints({ ids }: { ids: readonly string[] }) {
 function ResourceInspectBody({ invocation, result }: InspectProps) {
   const i18n = useI18n();
   if (!result?.data) return null;
-  const { state, links, notice, tools } = result.data;
-  const fields = state === undefined ? [] : resourceStateFields(state, invocation.resource);
+  const { data } = result;
+  const { notice } = data;
+  const tools = "tools" in data ? data.tools : undefined;
+  const links = "links" in data ? data.links : undefined;
+  const fields = "state" in data ? resourceStateFields(data.state, invocation.resource) : [];
   const showLinks = !!links && (links.incoming.length > 0 || links.outgoing.length > 0);
   return <div className="space-y-4 select-text">
     {fields.length > 0 && <section className="space-y-2">

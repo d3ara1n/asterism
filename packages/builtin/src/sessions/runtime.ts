@@ -128,6 +128,10 @@ export default defineModule(plugin => {
 
   return {
     resources: [implementResource(SessionManager, SessionManagerView, {
+      guidelines: [
+        "Reading a session or its history leaves sleeping and archived sessions inactive. Catalog changes apply only to other sessions and leave their history intact.",
+        "Resource IDs found in session records identify objects in those sessions. Discovery here does not link them to you.",
+      ],
       card: sessionManagerCard,
       template: { current: [] },
       creation: implementCreation(CreateSessionManager, {
@@ -169,7 +173,7 @@ export default defineModule(plugin => {
             resourceCount: current.resources.length,
           },
           workspace: { active, sleeping, archived, folders: folders.length },
-          description: "Inspects session states and read-only history across the workspace without waking sleeping or archived sessions, and updates explicit state (completed, keepAwake, folderId, archive, restore) for other sessions. The current session is write-protected.",
+          description: "Workspace session catalog and read-only history browser.",
         };
       },
     })],

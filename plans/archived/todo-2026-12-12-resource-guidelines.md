@@ -1,6 +1,10 @@
 # Resource guidelines in Agent requests
 
-Filed 2026-12-12. Status: deferred. Scope includes both a contribution mechanism and the model-facing copy for builtin resources. This is independent of the [website role downloads](todo-2026-12-12-harness-role-presets.md).
+Filed 2026-12-12. Status: completed independently of the [website role downloads](../todo-2026-12-12-harness-role-presets.md).
+
+**Disposition:** The accepted design delivers optional SDK resource guidelines through default `resource_inspect` alongside the instance's visible links and available tools. Each inspection stands alone. The proposal below for per-request prompt injection, kind deduplication, and selection by receiver was not adopted. Creation guidance covers initial Pool inputs. Existing inspection records retain their original results.
+
+## Original proposal
 
 ## Goal
 
@@ -18,9 +22,9 @@ Role instructions decide when to delegate. Skills can teach a collaboration proc
 
 ## Existing paths to inspect
 
-- The [SDK contracts](../packages/sdk/src/module-contract.ts) give tools guidelines. A resource contract identifies a kind and state schema. The [agent catalog](../packages/sdk/src/runtime-agent-catalog.ts) has global instructions and linked resource skill providers, but no corresponding resource guideline contribution.
-- [Builtin request assembly](../packages/builtin/src/agent/preparation.ts) collects linked resources for context files and skills, then prepares and projects prompt blocks. [Workbench requests](../packages/builtin/src/agent/controller.ts) and [delegated requests](../packages/builtin/src/subagents/execution.ts) have different receivers and execution policies. Check the actual [discovery path](../src/execution/capabilities.ts) before choosing an input for visibility. A raw link list alone may not describe the effective set.
-- The [Pool creation entry](../packages/builtin/src/runtime.ts) exposes `resources` and passes it to creation options. The [Pool contract](../packages/builtin/src/subagents/contract.ts) describes task operations. The [parallel research skill](../packages/builtin/skills/parallel-research/SKILL.md) explains wiring, but general use of a Pool does not imply that this skill was loaded.
+- The [SDK contracts](../../packages/sdk/src/module-contract.ts) give tools guidelines. A resource contract identifies a kind and state schema. The [agent catalog](../../packages/sdk/src/runtime-agent-catalog.ts) has global instructions and linked resource skill providers, but no corresponding resource guideline contribution.
+- [Builtin request assembly](../../packages/builtin/src/agent/preparation.ts) collects linked resources for context files and skills, then prepares and projects prompt blocks. [Workbench requests](../../packages/builtin/src/agent/controller.ts) and [delegated requests](../../packages/builtin/src/subagents/execution.ts) have different receivers and execution policies. Check the actual [discovery path](../../src/execution/capabilities.ts) before choosing an input for visibility. A raw link list alone may not describe the effective set.
+- The [Pool creation entry](../../packages/builtin/src/runtime.ts) exposes `resources` and passes it to creation options. The [Pool contract](../../packages/builtin/src/subagents/contract.ts) describes task operations. The [parallel research skill](../../packages/builtin/skills/parallel-research/SKILL.md) explains wiring, but general use of a Pool does not imply that this skill was loaded.
 
 ## Work
 

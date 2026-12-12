@@ -24,6 +24,7 @@ export class ResourceRegistry {
   }
 
   has(kind: string): boolean { return this.backends.has(kind); }
+  guidelines(kind: string) { return this.backends.get(kind)?.guidelines; }
   card(kind: string) { return this.backends.get(kind)?.card; }
   template(kind: string) { return this.backends.get(kind)?.template; }
   captureTemplate(resource: FoldedObject): Json {

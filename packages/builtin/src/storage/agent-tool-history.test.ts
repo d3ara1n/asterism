@@ -125,3 +125,32 @@ describe("Agent tool history migration from version 3 to 4", () => {
     expect(migrateV4(execution, other)).toBe(other);
   });
 });
+
+describe("Agent tool history migration from version 4 to 5", () => {
+  const migrateV5 = agentToolHistoryStorage.migrations[4];
+  const inspect = { ...call, name: "resource_inspect", invocation: { implementation: { id: "core.resource-inspect" } },
+    input: { kind: "structured", value: { resource_id: "d" } }, draft: null, phantom: false };
+  const read = { name: "read", implementation: invocation.implementation, args: {}, target: {} };
+  const old = { resource_id: "d", state: null, tools: [read] };
+  const outcome = { ...inspect.invocation, kind: "succeeded", data: old, model: [{ kind: "text", text: JSON.stringify(old) }] };
+
+  it("adds unreported endpoints even for null state and tags pre-freeform tools without rewriting model feedback", () => {
+    const converted = { ...outcome, data: { ...old, links: { incoming: [], outgoing: [] }, tools: [{ ...read, kind: "structured" }] } };
+    expect(migrateV5(execution, block({ ...inspect, outcome }))).toEqual(block({ ...inspect, outcome: converted }));
+    expect(migrateV5(toolExecution, { input: inspect, output: outcome })).toEqual({ input: inspect, output: converted });
+  });
+
+  it("preserves recorded endpoints, freeform input and schema-only results", () => {
+    const tools = [{ name: "patch", implementation: { id: "test/patch" }, kind: "freeform", result: {} }];
+    const schema = { input: { ...inspect, input: { kind: "structured", value: { resource_id: "d", detail: "schema" } } },
+      output: { ...outcome, data: { resource_id: "d", tools } } };
+    expect(migrateV5(toolExecution, schema)).toBe(schema);
+    const recorded = { input: inspect, output: { ...outcome, data: { ...old, tools, links: { incoming: ["x"], outgoing: ["self"] } } } };
+    expect(migrateV5(toolExecution, recorded)).toBe(recorded);
+  });
+
+  it("leaves lookalike data from other tools alone", () => {
+    const other = { input: call, output: outcome };
+    expect(migrateV5(toolExecution, other)).toBe(other);
+  });
+});

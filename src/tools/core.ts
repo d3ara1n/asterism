@@ -7,27 +7,34 @@ import { contractReferenceSchema, defineData } from "@asterism-app/sdk/contracts
 export const ResourceListResult = defineData(coreId("resource-list"), z.strictObject({
   resources: z.array(z.strictObject({ resource_id: z.string(), type: z.string(), title: z.string(), state: jsonSchema, notice: z.string().optional() })),
 }));
-export const ResourceInspectResult = defineData(coreId("resource-inspect"), z.strictObject({
+const inspection = z.strictObject({
   resource_id: z.string(),
-  state: jsonSchema.optional().describe("Current resource state; omitted in the schema view."),
+  notice: z.string().optional(),
+});
+const inspectionState = {
+  state: jsonSchema,
   links: z.strictObject({
     incoming: z.array(z.string()).describe("Visible resource IDs (or \"self\") linked to this resource, making them available to it."),
     outgoing: z.array(z.string()).describe("Visible recipient IDs (or \"self\") that receive this resource."),
-  }).optional().describe("One-hop links of this resource filtered to resources in your request scope and yourself; omitted in the schema view and older inspection results."),
-  notice: z.string().optional(),
-  tools: z.array(z.strictObject({
-    name: z.string(),
-    kind: z.enum(["structured", "freeform"]).optional().describe("Input format; absent only from older inspection results."),
-    description: z.string().optional().describe("Present in the default view."),
-    guidelines: z.array(z.string()).optional().describe("Present in the default view."),
-    args: jsonSchema.optional().describe("Present in the default and schema views."),
-    target: jsonSchema.optional().describe("Present in the default and schema views."),
-    result: jsonSchema.optional().describe("Schema for encoded result data, present only in the schema view."),
-    requiresInteraction: z.boolean().optional().describe("True when this tool requires a user interaction surface."),
-    requiresNotice: z.boolean().optional().describe("True when starting this tool requests user attention once."),
-    implementation: contractReferenceSchema,
-  })).optional().describe("Available tool definitions; omitted in the state view."),
+  }),
+};
+const inspectedTools = z.array(z.strictObject({
+  name: z.string(),
+  kind: z.enum(["structured", "freeform"]),
+  description: z.string().optional().describe("Present in the default view."),
+  guidelines: z.array(z.string()).optional().describe("Present in the default view."),
+  args: jsonSchema.optional().describe("Structured tool arguments."),
+  target: jsonSchema.optional().describe("Structured tool target."),
+  result: jsonSchema.optional().describe("Schema for encoded result data, present only in the schema view."),
+  requiresInteraction: z.boolean().optional().describe("True when this tool requires a user interaction surface."),
+  requiresNotice: z.boolean().optional().describe("True when starting this tool requests user attention once."),
+  implementation: contractReferenceSchema,
 }));
+export const ResourceInspectResult = defineData(coreId("resource-inspect"), z.union([
+  inspection.extend({ guidelines: z.array(z.string()).optional(), ...inspectionState, tools: inspectedTools }),
+  inspection.extend(inspectionState),
+  inspection.extend({ tools: inspectedTools }),
+]));
 
 export const scriptCallSchema = toolInvocationSchema.extend({
   id: z.string(),
@@ -92,14 +99,14 @@ export const ResourceInspect = defineTool({
   name: "resource_inspect",
   description: "Read a linked resource's current state, visible one-hop links, and available tool definitions in one call.",
   guidelines: [
-    "With only resource_id (or detail: \"default\"), the result contains state, visible one-hop links, and all available tool definitions for direct calls.",
+    "With only resource_id (or detail: \"default\"), the result contains resource guidelines when provided, state, visible one-hop links, and all available tool definitions for direct calls. Top-level guidelines explain how the resource works across operations.",
     "links reports this resource's current incoming and outgoing links filtered to resources in your request scope plus \"self\" for yourself. incoming lists resources available to this resource; outgoing lists recipients that receive it. Links to resources outside your request scope are omitted.",
     "Each definition reports its input kind. Structured tools use resource_call or a script handle with target and args; freeform tools use resource_call_text or a script handle with one text string.",
     "Resource state and links are read at inspection time when included (omitted in detail: \"schema\"). The tool catalog reflects the links, configuration, and execution policy captured for the request. Tool definitions can be reused while they remain available.",
   ],
   argsSchema: z.strictObject({
     resource_id: z.string().min(1).describe("The opaque ID of a resource currently linked to this agent."),
-    detail: z.enum(["default", "state", "schema"]).optional().describe("Inspection view. default (also used when omitted) returns state, links, and all available tool definitions with descriptions, guidelines, args, and target. state returns state and links without tool definitions. schema returns only tool args, target, and result schemas for scripts (without state or links)."),
+    detail: z.enum(["default", "state", "schema"]).optional().describe("Inspection view. default (also used when omitted) includes resource guidelines when provided, state, links, and all available tool definitions with descriptions, guidelines, args, and target. state returns state and links only. schema returns tool args, target, and result schemas for scripts."),
   }).describe("Identify the linked resource and optionally select the inspection view."),
 });
 
