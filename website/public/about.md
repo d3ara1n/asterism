@@ -1,6 +1,6 @@
 # Asterism: a desktop agent environment
 
-Updated 2026-12-12
+Updated 2026-12-13
 
 Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource visible to a particular agent, and what an agent sees it can use. Two agents can share a note while each keeps its own conversation and sees only the tools its own task needs. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
@@ -135,6 +135,7 @@ These limits are worth knowing before choosing it. Some are design choices that 
 - **Branching does not roll back the world.** Continuing from an earlier point restores the session's arrangement, not files, note text, or external services. Isolated alternatives need separate folders or Git worktrees.
 - **Single user, local only.** There is no multiplayer collaboration, cloud sync, or hosted web version. Mesh connects agents inside Asterism; connecting other agent programs or other machines would require a plugin.
 - **No built-in workflow engine.** Roles and links organize responsibility; they do not enforce execution order or dependencies. Runtime-enforced graphs or state machines would be plugin territory.
+- **One working environment, not per-model workarounds.** Asterism does not split work into rigid modes to restrain models or maintain hidden fallback paths that adapt the runtime to weaker tool use. Protocol differences belong in explicit connection settings; capability differences are handled by choosing a model suited to the work.
 - **Bring your own models.** Using Asterism requires a configured model provider, and provider charges apply.
 - **Not an IDE.** Directories have file editing, search, diffs, and shell access, and Asterism works well for coding with agents, but it has no language server, debugger, or inline code completion.
 - **Desktop only.** There is no mobile version, and builds exist only for the platforms listed above.

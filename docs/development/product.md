@@ -12,6 +12,14 @@ The workbench supports research, file maintenance, programming, and other person
 
 Software-use and plugin-development guidance is maintained as English Markdown inside the project. Models read relevant topics on demand and explain them in conversation. A separate public documentation site and localized manual editions are outside this model.
 
+## Design a working environment, not a model-specific harness
+
+Asterism aims to be a durable working environment rather than a harness organized around compensating for current model weaknesses. Two product tradeoffs follow from that direction.
+
+First, avoid building rigid interaction modes, mandatory staging gates, or host-authored behavioral restrictions meant to restrain models or prescribe how they work. Guardrails invented for yesterday's model mistakes become permanent friction for users and stronger models alike. The environment states what objects exist, what operations do, and what happened; working cadence, review points, and task habits belong to user instructions, roles, skills, and explicit resource links.
+
+Second, keep the workbench's tool model, discovery contracts, and context management uniform across models instead of branching runtime behavior by model identity, probing for model quirks, or maintaining parallel degraded execution paths. Real transport and wire-protocol differences belong in explicit, user-controlled connection compatibility settings rather than hidden heuristics. This accepts an intentional tradeoff: when a model cannot work reliably with the environment's standard primitives, the expected remedy is choosing a more capable model rather than fracturing the runtime into per-model variants.
+
 ## Preserve history without claiming recovery
 
 Asterism owns the history of work independently of any provider or agent framework. Browsing history leaves current reality unchanged. Continuing from another position changes the active path and reconstructs recorded object relationships.

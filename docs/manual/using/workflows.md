@@ -18,6 +18,8 @@ One role can also describe both planning and implementation. Try “Find out why
 
 The same tools support all these approaches. Showing a plan makes the proposed work visible. Asking the Agent to wait sets an expectation for its behavior; it does not install an approval gate on file edits.
 
+Asterism intentionally avoids splitting work into rigid built-in interaction modes—such as separate modes for discussing versus acting—whose purpose is to restrain a model. As models improve, hard-coded workflow modes add state to manage without adding real capability. When you want a softer boundary, set the cadence in the conversation or in an Agent role; when you want a real context boundary, control which resources are linked, or use a separate Agent with only the materials its part of the work requires.
+
 ## Expressing a workflow
 
 | Element | What the user defines |

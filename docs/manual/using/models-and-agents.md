@@ -10,6 +10,8 @@ The **ChatGPT** connection uses an eligible ChatGPT account and plan; **OpenAI**
 
 Consider the task's demands: reasoning depth, input material, tool use, response time, and cost. A stronger model can be worthwhile for ambiguous decisions; a simpler task may not justify the same expense. A larger context can hold more material, but it does not resolve conflicting instructions or make irrelevant material useful.
 
+Asterism provides one consistent working environment across models—the same resource discovery, tool contracts, and context management—rather than probing model capabilities or silently switching into degraded execution paths per model. Wire-protocol differences across providers and relays are handled explicitly in connection compatibility settings; differences in reasoning, instruction following, or tool reliability are addressed by choosing a model suited to the work, through model roles or a per-conversation selection.
+
 Treat discovery and parameter lookup as starting information. The service you actually use determines model availability, supported capabilities, and billing. A familiar model name on a relay is not enough to establish that it behaves or costs the same as another connection.
 
 Check a connection before relying on it for substantial work. A successful test establishes that the tested request worked; it does not validate every input or capability a later task may need.
