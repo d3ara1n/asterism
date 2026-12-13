@@ -26,7 +26,11 @@ export type AgentSkillEntry = {
   /** Full parsed YAML frontmatter or provider-supplied custom fields, preserved without stripping unknown keys. */
   frontmatter?: Record<string, Json>;
 };
-export type AgentSkill = AgentSkillEntry & { source: AgentSource };
+export type AgentSkill = AgentSkillEntry & {
+  source: AgentSource;
+  /** Host-controlled enablement; resource-contributed skills are always true while their resource is linked. */
+  enabled: boolean;
+};
 export type AgentSkillIssue = { file: string; message: string };
 export type AgentSkillSource = AgentSource & {
   skills: AgentSkill[];
