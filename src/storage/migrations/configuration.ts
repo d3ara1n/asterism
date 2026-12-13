@@ -51,5 +51,6 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
           provider.usage === "kimi-plan-cn" ? { ...provider, usage: "kimi-plan" } : provider) };
       },
       20: migrateConfiguration20,
-      21: migrateConfiguration21 } });
+      21: migrateConfiguration21,
+      22: value => ({ ...(value as object), disabledSkills: [] }) } });
 }

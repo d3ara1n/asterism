@@ -147,7 +147,7 @@ describe("host skill sources", () => {
     const dirProvider = catalog.directoryProvider(source);
     const dirEntry = (await dirProvider.list(signal)).skills[0]!;
     expect(dirEntry.name).toBe("disk-guide");
-    expect(await dirProvider.read({ ...dirEntry, source: { id: source, plugin: null, directory: source } }, "SKILL.md", signal)).toContain("Instructions");
+    expect(await dirProvider.read({ ...dirEntry, source: { id: source, plugin: null, directory: source }, enabled: true }, "SKILL.md", signal)).toContain("Instructions");
     expect(catalog.parseSkillMetadata("---\nname: parsed\ndescription: Parsed\ncustom: true\n---\nBody")).toEqual({
       name: "parsed", description: "Parsed", frontmatter: { name: "parsed", description: "Parsed", custom: true },
     });
@@ -465,5 +465,81 @@ describe("host skill sources", () => {
     expect(sources[0]!.issues).toEqual([
       expect.objectContaining({ file: "plugin.dup:bundle:res-dup", message: expect.stringContaining("Duplicate resource skill source") }),
     ]);
+  });
+
+  it("tracks persisted enablement for global skills, marks resource skills enabled, and preserves toggles across refreshes", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "asterism-skills-"))); roots.push(base);
+    const source = join(base, "skills"); mkdirSync(source);
+    const projectSkills = join(base, "project-skills"); mkdirSync(projectSkills);
+    const reviewDir = skill(source, "review", "review", "User review");
+    skill(projectSkills, "review", "review", "Project review");
+
+    const saved = new Map<string, { source: string; name: string }>();
+    const store = {
+      disabledSkills: () => [...saved.values()],
+      setSkillEnabled(src: string, name: string, enabled: boolean) {
+        const key = `${src}\u0000${name}`;
+        if (enabled) saved.delete(key);
+        else saved.set(key, { source: src, name });
+      },
+    };
+    const catalog = new AgentCatalogService([source], store);
+    let releaseAsync!: () => void;
+    let asyncBlocking = false;
+    catalog.register("plugin.pack", { path: value => value }, [{
+      id: "virtual",
+      provider: {
+        list: async () => {
+          if (asyncBlocking) await new Promise<void>(resolve => { releaseAsync = resolve; });
+          return { skills: [{ name: "guide", description: "Plugin guide" }] };
+        },
+        read: () => "guide text",
+      },
+    }], [], [{
+      id: "dir",
+      kind: "example/dir",
+      resolve: () => [{ directory: projectSkills }],
+    }]);
+    const ref = { sessionId: "s1", id: "dir-1", kind: "example/dir" };
+    catalog.bindResources(refs => refs.map(item => ({ ref: item, title: item.id, data: {} })));
+
+    const initial = await catalog.refresh(signal);
+    expect(initial.find(item => item.id === source)?.skills[0]).toMatchObject({ name: "review", enabled: true });
+    expect(initial.find(item => item.id === "plugin.pack:virtual")?.skills[0]).toMatchObject({ name: "guide", enabled: true });
+    const resourceSources = await catalog.forResources([ref], signal);
+    expect(resourceSources[0]!.skills[0]!.enabled).toBe(true);
+
+    let notifications = 0;
+    catalog.subscribe(() => { notifications++; });
+    const afterDisable = catalog.setEnabled(source, "review", false);
+    expect(afterDisable).not.toBe(initial);
+    expect(notifications).toBe(1);
+    expect(afterDisable.find(item => item.id === source)?.skills[0]?.enabled).toBe(false);
+    expect(store.disabledSkills()).toEqual([{ source, name: "review" }]);
+    // Disabled skills remain readable through the host catalog for Settings preview.
+    expect(await catalog.read(afterDisable.find(item => item.id === source)!.skills[0]!, "SKILL.md", signal)).toContain("Instructions");
+    // Missing skills reject without mutating persisted state.
+    expect(() => catalog.setEnabled(source, "missing", false)).toThrow(/absent/);
+    expect(store.disabledSkills()).toEqual([{ source, name: "review" }]);
+
+    // Toggling during an in-flight async refresh must not be overwritten when the refresh settles.
+    asyncBlocking = true;
+    const refreshing = catalog.refresh(signal);
+    catalog.setEnabled("plugin.pack:virtual", "guide", false);
+    releaseAsync();
+    const afterRefresh = await refreshing;
+    expect(afterRefresh.find(item => item.id === source)?.skills[0]?.enabled).toBe(false);
+    expect(afterRefresh.find(item => item.id === "plugin.pack:virtual")?.skills[0]?.enabled).toBe(false);
+
+    // Deleting a skill retains its disabled record; restoring the skill keeps it disabled.
+    asyncBlocking = false;
+    rmSync(reviewDir, { recursive: true, force: true });
+    await catalog.refresh(signal);
+    expect(catalog.skills().find(item => item.id === source)?.skills).toEqual([]);
+    expect(store.disabledSkills()).toContainEqual({ source, name: "review" });
+    skill(source, "review", "review", "Restored review");
+    const restored = new AgentCatalogService([source], store);
+    await restored.refresh(signal);
+    expect(restored.skills().find(item => item.id === source)?.skills[0]?.enabled).toBe(false);
   });
 });

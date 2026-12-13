@@ -140,7 +140,7 @@ describe("Agent request preparation", () => {
     const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const source = { id: "example.skills:main", plugin: "example.skills", directory: "/skills" };
     const catalog = emptyCatalog({
-      skills: () => [{ ...source, issues: [], skills: ["keep", "remove"].map(name => ({ name, description: name, directory: `/skills/${name}`, source })) }],
+      skills: () => [{ ...source, issues: [], skills: ["keep", "remove"].map(name => ({ name, description: name, directory: `/skills/${name}`, source, enabled: true })) }],
       instructions: () => [{ id: "example.instructions:one", plugin: "example.instructions", text: "Original" }],
     });
     const first = new AbortController(), second = new AbortController();
@@ -173,15 +173,15 @@ describe("Agent request preparation", () => {
     const catalog = emptyCatalog({
       skills: () => [{
         ...source, issues: [], skills: [
-          { name: "drop", description: "Drop in preparer", directory: "/user/drop", source },
-          { name: "manual", description: "Manual only", directory: "/user/manual", source, "disable-model-invocation": true },
-          { name: "visible", description: "Visible", directory: "/user/visible", source, "disable-model-invocation": false },
+          { name: "drop", description: "Drop in preparer", directory: "/user/drop", source, enabled: true },
+          { name: "manual", description: "Manual only", directory: "/user/manual", source, enabled: true, "disable-model-invocation": true },
+          { name: "visible", description: "Visible", directory: "/user/visible", source, enabled: true, "disable-model-invocation": false },
         ],
       }],
       forResources: async refs => refs.some(ref => ref.id === dirRef.id) ? [{
         ...dirSource, issues: [], skills: [
-          { name: "project", description: "Project skill", directory: "/project/.agents/skills/project", source: dirSource },
-          { name: "project-manual", description: "Project manual", directory: "/project/.agents/skills/project-manual", source: dirSource, "disable-model-invocation": true },
+          { name: "project", description: "Project skill", directory: "/project/.agents/skills/project", source: dirSource, enabled: true },
+          { name: "project-manual", description: "Project manual", directory: "/project/.agents/skills/project-manual", source: dirSource, enabled: true, "disable-model-invocation": true },
         ],
       }] : [],
     });
@@ -206,7 +206,7 @@ describe("Agent request preparation", () => {
     const onlyManual = emptyCatalog({
       skills: () => [{
         ...source, issues: [], skills: [
-          { name: "manual", description: "Manual only", directory: "/user/manual", source, "disable-model-invocation": true },
+          { name: "manual", description: "Manual only", directory: "/user/manual", source, enabled: true, "disable-model-invocation": true },
         ],
       }],
     });

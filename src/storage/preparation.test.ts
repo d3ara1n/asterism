@@ -34,8 +34,8 @@ describe("Data preparation", () => {
 
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     expect(readJson(file)).toEqual({
-      version: 22, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
-      languageModels,
+      version: 23, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
+      languageModels, disabledSkills: [],
     });
   });
 
@@ -48,7 +48,7 @@ describe("Data preparation", () => {
     writeJson(file, { version: 20, languageModelProviders: [{ compatibility: [tag, other] }, untouched], languageModels: [{ compatibility: [tag] }] });
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const pack = { ...tag, value: { role: "developer" } };
-    expect(readJson(file)).toEqual({ version: 22, languageModelProviders: [{ compatibility: [pack, other] }, untouched], languageModels: [{ compatibility: [pack] }] });
+    expect(readJson(file)).toEqual({ version: 23, languageModelProviders: [{ compatibility: [pack, other] }, untouched], languageModels: [{ compatibility: [pack] }], disabledSkills: [] });
   });
 
   it("migrates legacy opencodeSession tags at both layers to affinityHeader", async () => {
@@ -60,7 +60,7 @@ describe("Data preparation", () => {
     writeJson(file, { version: 21, languageModelProviders: [{ compatibility: [legacy, other] }, untouched], languageModels: [{ compatibility: [legacy] }] });
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const migrated = { id: "affinityHeader", value: { header: "x-opencode-session" } };
-    expect(readJson(file)).toEqual({ version: 22, languageModelProviders: [{ compatibility: [migrated, other] }, untouched], languageModels: [{ compatibility: [migrated] }] });
+    expect(readJson(file)).toEqual({ version: 23, languageModelProviders: [{ compatibility: [migrated, other] }, untouched], languageModels: [{ compatibility: [migrated] }], disabledSkills: [] });
   });
 
   // Multiversion upgrades retain original values and save the complete data set, including attachments, to recovery points before rewriting.

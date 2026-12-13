@@ -16,6 +16,10 @@ const storedProviderSchema = modelProviderSchema.extend({
   oauthCredential: z.strictObject({ data: modelOAuthDataSchema, reauthorize: z.literal(true).optional() }).optional(),
 }).strip();
 const storedModelSchema = modelSchema.extend({ cost: modelCostSchema.nullable().default(null) }).strip();
+export const disabledSkillSchema = z.strictObject({ source: z.string().min(1), name: z.string().min(1) });
+export type DisabledSkill = z.infer<typeof disabledSkillSchema>;
+const disabledSkillKey = (item: DisabledSkill): string => `${item.source}\u0000${item.name}`;
+const compareStrings = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 /** Models use `<providerId>/<modelId>` identities; other entries use id. */
 const keyOf = (item: { id: string } | { providerId: string; modelId: string }): string => "id" in item ? item.id : modelReference(item);
 const documentSchema = z.strictObject({
@@ -27,6 +31,7 @@ const documentSchema = z.strictObject({
   webProviders: z.array(webProviderStateSchema),
   messagingConnections: z.array(messagingConnectionSchema),
   languageModelProviders: z.array(storedProviderSchema), languageModels: z.array(storedModelSchema),
+  disabledSkills: z.array(disabledSkillSchema),
   sessionEntry: sessionEntrySelectionSchema.nullable(),
   sessionLifecycle: sessionLifecycleSchema,
   showUsage: z.boolean(),
@@ -40,6 +45,12 @@ const documentSchema = z.strictObject({
       ids.add(key_);
     });
   }
+  const disabledSkills = new Set<string>();
+  document.disabledSkills.forEach((item, index) => {
+    const key = disabledSkillKey(item);
+    if (disabledSkills.has(key)) context.addIssue({ code: "custom", message: "Duplicate disabled skill.", path: ["disabledSkills", index] });
+    disabledSkills.add(key);
+  });
 });
 
 type ConfigurationDocument = z.infer<typeof documentSchema>;
@@ -56,6 +67,7 @@ type ConfigurationSave =
 function initialConfiguration(): ConfigurationDocument {
   return { version: configurationVersion, mcp: structuredClone(defaultMcpSettings), mcpAuthorizations: {},
     shell: structuredClone(defaultShellSettings), messagingConnections: [], languageModelProviders: [], webProviders: [], languageModels: [],
+    disabledSkills: [],
     sessionEntry: null, sessionLifecycle: structuredClone(defaultSessionLifecycle), showUsage: true, usageBudget: null };
 }
 /** Locate by old identity and replace; reject new identities that conflict with other entries. */
@@ -103,6 +115,15 @@ export class ConfigurationStore {
   setUsageBudget(value: number | null) { this.commit({ ...this.document, usageBudget: value }); }
   sessionEntry() { return structuredClone(this.document.sessionEntry); }
   selectSessionEntry(value: z.infer<typeof sessionEntrySelectionSchema>) { this.commit({ ...this.document, sessionEntry: value }); }
+  disabledSkills(): DisabledSkill[] { return structuredClone(this.document.disabledSkills); }
+  setSkillEnabled(source: string, name: string, enabled: boolean): void {
+    const exists = this.document.disabledSkills.some(item => item.source === source && item.name === name);
+    if (enabled ? !exists : exists) return;
+    const disabledSkills = enabled
+      ? this.document.disabledSkills.filter(item => !(item.source === source && item.name === name))
+      : [...this.document.disabledSkills, { source, name }].sort((a, b) => compareStrings(a.source, b.source) || compareStrings(a.name, b.name));
+    this.commit({ ...this.document, disabledSkills });
+  }
   list<K extends ConfigurationKind>(kind: K): Entry[K][] {
     return structuredClone(this.document[collections[kind]]) as Entry[K][];
   }

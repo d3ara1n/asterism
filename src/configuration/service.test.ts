@@ -471,5 +471,31 @@ describe("Real configuration and consumption boundaries", () => {
     expect(probe.mock.calls[0]![0].signal.aborted).toBe(true);
     await expect(service.execute({ type: "read" })).rejects.toMatchObject({ code: "unavailable" });
   });
+  it("migrates v22 configuration with empty disabledSkills and persists skill enablement across reopening", async () => {
+    const { root, service } = setup();
+    service.close();
+    const file = join(root, "configuration.json");
+    const v23 = JSON.parse(readFileSync(file, "utf8"));
+    delete v23.disabledSkills;
+    writeFileSync(file, JSON.stringify({ ...v23, version: 22 }));
+    await configurationStorage(root).inspect()!.apply();
+    const migrated = new ConfigurationService(root);
+    cleanups.push(() => migrated.close());
+    expect(migrated.disabledSkills()).toEqual([]);
+    migrated.setSkillEnabled("asterism.builtin:skills", "swarm", false);
+    migrated.setSkillEnabled("/user/skills", "review", false);
+    // Repeated disable is idempotent and does not create duplicates.
+    migrated.setSkillEnabled("asterism.builtin:skills", "swarm", false);
+    migrated.close();
+    const reopened = new ConfigurationService(root);
+    cleanups.push(() => reopened.close());
+    expect(reopened.disabledSkills()).toEqual([
+      { source: "/user/skills", name: "review" },
+      { source: "asterism.builtin:skills", name: "swarm" },
+    ]);
+    reopened.setSkillEnabled("/user/skills", "review", true);
+    expect(reopened.disabledSkills()).toEqual([{ source: "asterism.builtin:skills", name: "swarm" }]);
+    expect(configurationStorage(root).inspect()).toBeNull();
+  });
 
 });

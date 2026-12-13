@@ -225,7 +225,7 @@ function normalizeEntry(entry: AgentSkillEntry): AgentSkillEntry {
   if (frontmatter !== undefined) result.frontmatter = frontmatter;
   return result;
 }
-function finalizeSource(source: AgentSource, listing: AgentSkillListing): AgentSkillSource {
+function finalizeSource(source: AgentSource, listing: AgentSkillListing, isDisabled?: (sourceId: string, name: string) => boolean): AgentSkillSource {
   const stampedSource: AgentSource = {
     id: source.id,
     plugin: source.plugin,
@@ -236,7 +236,12 @@ function finalizeSource(source: AgentSource, listing: AgentSkillListing): AgentS
   const normalized: AgentSkill[] = [];
   for (const raw of listing.skills) {
     try {
-      normalized.push({ ...normalizeEntry(raw), source: { ...stampedSource } });
+      const entry = normalizeEntry(raw);
+      normalized.push({
+        ...entry,
+        source: { ...stampedSource },
+        enabled: !(isDisabled?.(stampedSource.id, entry.name) ?? false),
+      });
     } catch (error) {
       const label = typeof raw?.name === "string" && raw.name.trim() ? raw.name.trim() : source.directory ?? source.id;
       issues.push({ file: label, message: error instanceof Error ? error.message : String(error) });
@@ -290,6 +295,13 @@ export function skillDocumentBody(text: string): string {
 export const userSkillDirectory = () => join(homedir(), ".agents", "skills");
 
 export type ResourceSnapshotResolver = (resources: readonly ResourceRef[]) => readonly ResourceSnapshot[];
+
+export interface SkillEnablementStore {
+  disabledSkills(): readonly { readonly source: string; readonly name: string }[];
+  setSkillEnabled(source: string, name: string, enabled: boolean): void;
+}
+
+const skillDisableKey = (source: string, name: string): string => `${source}\u0000${name}`;
 
 interface RegisteredSource {
   readonly source: AgentSource;
@@ -359,13 +371,47 @@ export class AgentCatalogService implements AgentCatalog {
   private resourceProviderCache = new Map<string, CachedResourceProvider>();
   private snapshotResolver?: ResourceSnapshotResolver;
   private listeners = new Set<() => void>();
-  constructor(userDirectories: readonly string[]) {
+  private disabled = new Set<string>();
+  private readonly enablement?: SkillEnablementStore;
+  constructor(userDirectories: readonly string[], enablement?: SkillEnablementStore) {
+    this.enablement = enablement;
+    if (enablement) {
+      for (const item of enablement.disabledSkills()) this.disabled.add(skillDisableKey(item.source, item.name));
+    }
     for (const directory of userDirectories) {
       this.sources.set(directory, {
         source: { id: directory, plugin: null, directory },
         provider: createDirectorySkillProvider(directory),
       });
     }
+  }
+  private isDisabled(source: string, name: string): boolean {
+    return this.disabled.has(skillDisableKey(source, name));
+  }
+  private withEnablement(snapshot: AgentSkillSource): AgentSkillSource {
+    return {
+      ...snapshot,
+      skills: snapshot.skills.map(skill => ({ ...skill, enabled: !this.isDisabled(snapshot.id, skill.name) })),
+    };
+  }
+  setEnabled(source: string, name: string, enabled: boolean): AgentSkillSource[] {
+    const current = this.snapshotMap.get(source);
+    const existing = current?.skills.find(skill => skill.name === name);
+    if (!current || !existing) {
+      return failure("skill_not_found", `Skill "${name}" is absent from source "${source}".`);
+    }
+    if (existing.enabled === enabled) return this.snapshots;
+    this.enablement?.setSkillEnabled(source, name, enabled);
+    const key = skillDisableKey(source, name);
+    if (enabled) this.disabled.delete(key);
+    else this.disabled.add(key);
+    this.snapshotMap.set(source, {
+      ...current,
+      skills: current.skills.map(skill => skill.name === name ? { ...skill, enabled } : skill),
+    });
+    this.rebuildSnapshots();
+    for (const listener of this.listeners) listener();
+    return this.snapshots;
   }
   bindResources(resolver: ResourceSnapshotResolver) {
     this.snapshotResolver = resolver;
@@ -598,18 +644,19 @@ export class AgentCatalogService implements AgentCatalog {
     this.snapshots = next;
   }
   private listSource(entry: RegisteredSource, signal: AbortSignal): AgentSkillSource | Promise<AgentSkillSource> {
+    const disabled = (sourceId: string, name: string) => this.isDisabled(sourceId, name);
     try {
       const outcome = entry.provider.list(signal);
       if (outcome instanceof Promise) {
         return outcome.then(
-          listing => finalizeSource(entry.source, listing),
+          listing => finalizeSource(entry.source, listing, disabled),
           error => {
             if (signal.aborted) throw error;
             return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
           },
         );
       }
-      return finalizeSource(entry.source, outcome);
+      return finalizeSource(entry.source, outcome, disabled);
     } catch (error) {
       if (signal.aborted) throw error;
       return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
@@ -633,7 +680,7 @@ export class AgentCatalogService implements AgentCatalog {
       if (entry.pending === controller) entry.pending = undefined;
     }
     if (controller.signal.aborted || this.sources.get(id) !== entry || this.sourceVersions.get(id) !== version) return;
-    this.snapshotMap.set(id, snapshot);
+    this.snapshotMap.set(id, this.withEnablement(snapshot));
     this.rebuildSnapshots();
     for (const listener of this.listeners) listener();
   }
@@ -662,7 +709,7 @@ export class AgentCatalogService implements AgentCatalog {
         let updated = false;
         for (const { id, outcome } of resolved) {
           if (this.sources.has(id) && this.sourceVersions.get(id) === version) {
-            this.snapshotMap.set(id, outcome as AgentSkillSource);
+            this.snapshotMap.set(id, this.withEnablement(outcome as AgentSkillSource));
             updated = true;
           }
         }
@@ -683,7 +730,7 @@ export class AgentCatalogService implements AgentCatalog {
       let seeded = false;
       for (const { id, outcome } of resolved) {
         if (!(outcome instanceof Promise) && this.sources.has(id) && this.sourceVersions.get(id) === version) {
-          this.snapshotMap.set(id, outcome);
+          this.snapshotMap.set(id, this.withEnablement(outcome));
           seeded = true;
         }
       }
@@ -694,7 +741,7 @@ export class AgentCatalogService implements AgentCatalog {
       let updated = false;
       for (const { id, snapshot } of items) {
         if (this.sources.has(id) && this.sourceVersions.get(id) === version) {
-          this.snapshotMap.set(id, snapshot);
+          this.snapshotMap.set(id, this.withEnablement(snapshot));
           updated = true;
         }
       }

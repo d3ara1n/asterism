@@ -3,7 +3,7 @@ import { boundModelOAuthProvider, configurationCommandSchema, createModelInput, 
 import type { ModelCredential } from "@asterism-app/sdk/contracts";
 import { ModelOAuth } from "./oauth.ts";
 import { ConfigurationError } from "./errors.ts";
-import { ConfigurationStore, type StoredModelProvider } from "./store.ts";
+import { ConfigurationStore, type DisabledSkill, type StoredModelProvider } from "./store.ts";
 import { CredentialResolver } from "./credentials.ts";
 import { runConnectionProbe, type ConnectionProbe } from "./probe.ts";
 import { discoverModels, ModelDiscoveries, type DiscoverModels } from "./discovery.ts";
@@ -141,6 +141,11 @@ export class ConfigurationService {
   }
   sessionLifecycle() { this.assertOpen(); return this.store.sessionLifecycle(); }
   shellSettings() { this.assertOpen(); return this.store.shell(); }
+  disabledSkills(): DisabledSkill[] { this.assertOpen(); return this.store.disabledSkills(); }
+  setSkillEnabled(source: string, name: string, enabled: boolean): void {
+    this.assertOpen();
+    this.store.setSkillEnabled(source, name, enabled);
+  }
   current(): ConfigurationSnapshot { this.assertOpen(); return this.snapshot(); }
   private async authorize(command: Extract<ConfigurationCommand, { type: `languageModelProvider.oauth.${string}` }>) {
     this.assertOpen();

@@ -1,11 +1,14 @@
 import type { SubjectRow } from "../../../shared/telemetry";
 import type { SkillSource } from "../../../shared/skills";
 
-/** Skills by name across catalog sources; a name counts as used once any source has a successful read. */
+/** Enabled skills by name across catalog sources; a name counts as used once any source has a successful read. */
 export interface CatalogSkill { name: string; sources: string[] }
 export function catalogSkills(catalog: readonly SkillSource[]): CatalogSkill[] {
   const names = new Map<string, string[]>();
-  for (const source of catalog) for (const skill of source.skills) names.set(skill.name, [...names.get(skill.name) ?? [], source.id]);
+  for (const source of catalog) for (const skill of source.skills) {
+    if (!skill.enabled) continue;
+    names.set(skill.name, [...names.get(skill.name) ?? [], source.id]);
+  }
   return [...names].map(([name, sources]) => ({ name, sources })).sort((a, b) => a.name.localeCompare(b.name));
 }
 

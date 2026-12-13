@@ -28,6 +28,7 @@ export function SkillsView({ state, page, openSkill, openKey }: ViewProps) {
   const context = useTelemetry(page.filter, { kind: "subjects", subject: skillCatalogContext }, state.revision);
 
   const names = useMemo(() => catalog ? catalogSkills(catalog) : null, [catalog]);
+  const installed = useMemo(() => catalog ? new Set(catalog.flatMap(source => source.skills.map(skill => skill.name))) : null, [catalog]);
   const rows = useMemo(() => skills.data?.rows ?? [], [skills.data]);
   const unused = useMemo(() => names ? unusedSkills(names, rows, ever.data?.rows ?? null) : [], [names, rows, ever.data]);
   const known = useMemo(() => new Set(names?.map(skill => skill.name)), [names]);
@@ -44,13 +45,15 @@ export function SkillsView({ state, page, openSkill, openKey }: ViewProps) {
   const columns = useMemo<Column<SubjectRow>[]>(() => [
     { id: "name", label: i18n.text(msg.skillName), width: "minmax(14rem, 1fr)", render: row => <span className="flex min-w-0 items-center gap-2">
       <span className="min-w-0 truncate font-mono text-xs" translate="no">{row.id}</span>
-      {names && !known.has(row.id) && <Badge variant="secondary" className="shrink-0 font-normal">{i18n.text(msg.skillUnresolved)}</Badge>}
+      {names && !known.has(row.id) && <Badge variant="secondary" className="shrink-0 font-normal">
+        {i18n.text(installed?.has(row.id) ? msg.skillDisabled : msg.skillUnresolved)}
+      </Badge>}
       {row.source && <TooltipHint content={row.source}><span className="type-caption min-w-0 shrink-[2] truncate" translate="no">{row.source}</span></TooltipHint>}
     </span> },
     { id: "sessions", label: i18n.text(msg.sessions), width: "5.5rem", align: "end", value: row => row.successfulSessions, render: row => formatInteger(i18n, row.successfulSessions) },
     { id: "reads", label: i18n.text(msg.skillReads), width: "6.5rem", align: "end", value: row => row.successfulCalls, render: row => formatInteger(i18n, row.successfulCalls) },
     { id: "last", label: i18n.text(msg.skillLastRead), width: "7rem", align: "end", value: row => row.lastSuccessfulAt, render: row => <span className="type-caption">{formatRelative(i18n, row.lastSuccessfulAt, state.now)}</span> },
-  ], [i18n, names, known, state.now]);
+  ], [i18n, names, known, installed, state.now]);
 
   return <div className="flex flex-col gap-3">
     <Panel title={i18n.text(msg.viewSkills)} icon={<BookOpen />} state={[skills, context]} skeleton={<div className="h-28" />}>

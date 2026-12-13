@@ -14,7 +14,7 @@ import { DeadlineScheduler } from "./deadline-scheduler.ts";
 import { ResourceActivities } from "./resource-activities.ts";
 import { ShellHost } from "../shell/host.ts";
 import { applicationStorage } from "../shared/application.ts";
-import { ReadSkillDocument, ReadSkills, RefreshSkills, SkillsChanged } from "../shared/skills.ts";
+import { ReadSkillDocument, ReadSkills, RefreshSkills, SetSkillEnabled, SkillsChanged } from "../shared/skills.ts";
 import type { UsageRecorder } from "../telemetry/types.ts";
 
 export interface SharedServiceOptions {
@@ -40,7 +40,7 @@ export function createSharedServices(options: SharedServiceOptions): SharedServi
   const mcp = new McpApplication(options.db, configuration, () => events.publish(McpChanged, null, {}));
   const shell = new ShellHost(() => configuration.shellSettings(), join(options.dataRoot, applicationStorage.shellIntegrationDirectory),
     join(applicationTempRoot(options.dataRoot), "host", "shell"));
-  const agentCatalog = new AgentCatalogService(options.skillDirectories);
+  const agentCatalog = new AgentCatalogService(options.skillDirectories, configuration);
   const stopCatalog = agentCatalog.subscribe(() => events.publish(SkillsChanged, null, agentCatalog.skills()));
   const models = createLanguageModelProviderServices(configuration), usages = createUsageProviderServices(configuration);
   const usage = new ProviderUsageService(models, usages, {
@@ -57,6 +57,7 @@ export function createSharedServices(options: SharedServiceOptions): SharedServi
       implementCall(ReadResourceActivities, async () => activities.read()),
       implementCall(ReadSkills, async () => agentCatalog.skills()),
       implementCall(RefreshSkills, async (_input, { signal }) => agentCatalog.refresh(signal)),
+      implementCall(SetSkillEnabled, async ({ source, name, enabled }) => agentCatalog.setEnabled(source, name, enabled)),
       implementCall(ReadSkillDocument, async ({ source, name }, { signal }) => {
         const skill = agentCatalog.skills().find(item => item.id === source)?.skills.find(item => item.name === name);
         if (!skill) throw new PluginApiError("rejected", `Skill "${name}" is absent from source "${source}".`, "skill_not_found");

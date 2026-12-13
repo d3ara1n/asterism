@@ -18,7 +18,7 @@ export function createSkillsModule(catalog: SkillCatalog) {
       calls: [implementCall(SkillList, async ({ receiver }, { signal }) => {
         signal.throwIfAborted();
         const skills = await catalog.skillsFor(linkedOf(receiver), signal);
-        return skills.map(({ directory: _directory, source, ...skill }) => ({
+        return skills.map(({ directory: _directory, enabled: _enabled, source, ...skill }) => ({
           ...skill,
           source: { id: source.id, plugin: source.plugin },
         }));

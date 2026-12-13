@@ -15,7 +15,7 @@ export function effectiveSkills(sources: readonly AgentSkillSource[]): AgentSkil
     || compare(a.id, b.id));
   const active = new Map<string, AgentSkill>();
   for (const source of ordered) for (const skill of source.skills) active.set(skill.name, skill);
-  return [...active.values()].sort((a, b) => compare(a.name, b.name));
+  return [...active.values()].filter(skill => skill.enabled).sort((a, b) => compare(a.name, b.name));
 }
 
 /** Resolve skill names through one cached flattened catalog rebuilt when the host sources refresh. */
