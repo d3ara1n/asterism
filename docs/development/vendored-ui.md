@@ -26,7 +26,7 @@ Shared registry components live in `packages/ui/src/ui/` alongside project-owned
 - `progress`: forwards `value` to the Radix root so the value attributes are exposed.
 - `toggle-group`: adds the `segmented` variant, a recessed track whose single indicator travels to the selected item; items then use the default toggle styling without their own selected fill.
 - `tabs`: `TabsList` renders one indicator that travels to the trigger with `aria-selected=true`, a raised fill for the default variant and an underline for `line`; triggers drop their own active fill and underline.
-- `toggle-group`, `tabs`: indicator placement and the shared recessed-track / raised-indicator surfaces (`recessedTrackSurface`, `raisedIndicatorSurface`, recessed to `background` and raised to `accent` with `--shadow-sheet` in dark mode) come from `packages/ui/src/travelling-indicator.ts`.
+- `toggle-group`, `tabs`: indicator placement and the shared recessed-track / raised-indicator surfaces (`recessedTrackSurface`, `raisedIndicatorSurface`, recessed to `background` and raised to `secondary` with `--shadow-sheet` in dark mode) come from `packages/ui/src/travelling-indicator.ts`.
 - `radio-group`, `checkbox`: indicators use `forceMount`, so the radio dot scales between states and the check draws its stroke; the checked radio takes the primary border.
 - `radio-group`, `checkbox`, `switch`, `toggle`, `progress`: state transitions use `--motion-fast` (progress uses `--motion-layout`) with `--ease-out` instead of the registry's default timing.
 - `collapsible`: `CollapsibleContent` applies the host `disclosure-motion` utility, which folds height, padding, and opacity on open and close.

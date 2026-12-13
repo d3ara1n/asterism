@@ -145,13 +145,14 @@ export function themeTokens(appearance: Appearance, scheme: Scheme): Record<stri
     primary, "primary-foreground": solidForeground(primary),
     // Solid fills and emphasized surface text use separate colors to avoid insufficient contrast with dark-mode step 9 small text.
     "primary-text": primaryText,
-    secondary: g(3), "secondary-foreground": fg,
-    // Persistent selection is independent of neutral secondary surfaces and hover; graphite uses a gray one step deeper than hover (step 4).
-    selected: mono ? g(5) : a(3), "selected-foreground": primaryText,
-    muted: g(3), "muted-foreground": g(11),
+    // Dark surfaces shift one step up (card = g2, card-shell/popover = g3), so neutral fills and hover states shift with them to stay distinct from shell and floating surfaces.
+    secondary: dark ? g(4) : g(3), "secondary-foreground": fg,
+    // Persistent selection is independent of neutral secondary surfaces and hover; graphite uses a gray one step deeper than hover.
+    selected: mono ? (dark ? g(6) : g(5)) : a(3), "selected-foreground": primaryText,
+    muted: dark ? g(4) : g(3), "muted-foreground": g(11),
     "external-message": scale("violet", scheme)(3), "external-message-foreground": scale("violet", scheme)(12),
     "event-message": scale("blue", scheme)(3), "event-message-foreground": scale("blue", scheme)(12),
-    accent: g(4), "accent-foreground": fg,
+    accent: dark ? g(5) : g(4), "accent-foreground": fg,
     // Status colors consistently use step 11 with independent foregrounds for solid surfaces.
     destructive: red(11), "destructive-foreground": solidForeground(red(11)),
     // Status backgrounds use the scale's background step rather than a mix of the text color.
