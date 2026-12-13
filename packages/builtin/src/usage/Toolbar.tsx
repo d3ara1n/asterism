@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { AlertCircle, Coins, CircleDashed } from "lucide-react";
 import { primaryQuota, quotaRemaining, usageItemLevel, usageLevel, type UsageItem } from "@asterism-app/sdk/contracts";
 import { formatUsageAmount, formatUsageQuantity, useI18n, usageItemLabel } from "@asterism-app/sdk/renderer";
@@ -7,6 +6,7 @@ import { AgentToolbarItem, useAgentModelSelection } from "@asterism-app/builtin-
 import { QuotaBar, QuotaPaceText, formatQuotaCountdown, quotaPace, Spinner, usageLevelTones, UsageReadingStatus, cn } from "@asterism-app/sdk/ui";
 import { MetricCard } from "../agent/conversation/MetricCard";
 import { usageMessages as messages } from "../messages/usage";
+import { useVisibleClock } from "../shared/visible-clock";
 import shared from "../shared/shared.module.css";
 import styles from "./usage.module.css";
 
@@ -15,11 +15,8 @@ export function UsageToolbarItem() {
   const { model } = useAgentModelSelection();
   const { state } = useProviderUsage(model?.providerId ?? null);
   const i18n = useI18n();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const visible = Boolean(state && state.state !== "disabled" && (state.usage || state.error));
+  const now = useVisibleClock(30_000, visible);
   if (!state || state.state === "disabled" || (!state.usage && !state.error)) return null;
   const primary = primaryQuota(state.items);
   const balances = state.items.filter(item => item.type === "balance");

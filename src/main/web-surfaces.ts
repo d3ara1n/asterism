@@ -36,6 +36,7 @@ interface ManagedSurface {
   dpr: number;
   streamingDesktop: boolean;
   streamingEncoded: boolean;
+  pendingScreenshots: number;
   sendingTexture: boolean;
   debuggerAttached: boolean;
   screencastActive: boolean;
@@ -177,6 +178,8 @@ export class WebSurfaceHost {
     });
     win.setContentSize(width, height);
     win.webContents.setFrameRate(DEFAULT_FRAME_RATE);
+    // Avoid producing and discarding offscreen frames until streaming or a screenshot requests them.
+    if (win.webContents.isPainting()) win.webContents.stopPainting();
 
     const surface: ManagedSurface = {
       id,
@@ -186,6 +189,7 @@ export class WebSurfaceHost {
       dpr,
       streamingDesktop: false,
       streamingEncoded: false,
+      pendingScreenshots: 0,
       sendingTexture: false,
       debuggerAttached: false,
       screencastActive: false,
@@ -492,14 +496,21 @@ export class WebSurfaceHost {
 
     const wc = surface.window.webContents;
     wc.setFrameRate(frameRate);
-    if (wantDesktop) {
-      if (!wc.isPainting()) wc.startPainting();
-      wc.invalidate();
-    } else if (!wantEncoded && wc.isPainting()) {
-      wc.stopPainting();
-    }
+    this.syncPainting(surface, wantDesktop || wantEncoded);
 
     await this.syncEncodedScreencast(surface, false);
+  }
+
+  private syncPainting(surface: ManagedSurface, invalidate = false): void {
+    if (surface.closed || surface.window.isDestroyed()) return;
+    const wc = surface.window.webContents;
+    const wantPainting = surface.streamingDesktop || surface.streamingEncoded || surface.pendingScreenshots > 0;
+    if (wantPainting) {
+      if (!wc.isPainting()) wc.startPainting();
+      if (invalidate) wc.invalidate();
+    } else if (wc.isPainting()) {
+      wc.stopPainting();
+    }
   }
 
   private async syncEncodedScreencast(surface: ManagedSurface, forceRestart: boolean): Promise<void> {
@@ -628,24 +639,34 @@ export class WebSurfaceHost {
   private async captureScreenshot(surface: ManagedSurface, options?: WebSurfaceScreenshotOptions): Promise<Uint8Array> {
     this.ensureDebuggerAttached(surface);
     const clip = options?.clip;
-    const result = await surface.window.webContents.debugger.sendCommand("Page.captureScreenshot", {
-      format: "png",
-      ...(clip
-        ? {
-            clip: {
-              x: Math.max(0, clip.x),
-              y: Math.max(0, clip.y),
-              width: Math.max(1, clip.width),
-              height: Math.max(1, clip.height),
-              scale: clip.scale ?? 1,
-            },
-          }
-        : options?.fullPage
-          ? { captureBeyondViewport: true }
-          : {}),
-    }) as { data?: string };
-    const buf = Buffer.from(result?.data ?? "", "base64");
-    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    const wasPainting = surface.window.webContents.isPainting();
+    surface.pendingScreenshots++;
+    if (!wasPainting) this.syncPainting(surface, true);
+    try {
+      const result = await surface.window.webContents.debugger.sendCommand("Page.captureScreenshot", {
+        format: "png",
+        ...(clip
+          ? {
+              clip: {
+                x: Math.max(0, clip.x),
+                y: Math.max(0, clip.y),
+                width: Math.max(1, clip.width),
+                height: Math.max(1, clip.height),
+                scale: clip.scale ?? 1,
+              },
+            }
+          : options?.fullPage
+            ? { captureBeyondViewport: true }
+            : {}),
+      }) as { data?: string };
+      const buf = Buffer.from(result?.data ?? "", "base64");
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    } finally {
+      surface.pendingScreenshots = Math.max(0, surface.pendingScreenshots - 1);
+      if (surface.pendingScreenshots === 0 && !surface.streamingDesktop && !surface.streamingEncoded) {
+        this.syncPainting(surface);
+      }
+    }
   }
 
   private async clearPartition(partition: string): Promise<void> {

@@ -62,12 +62,14 @@ export function TerminalCard() {
   const { link, status, end } = useTerminalLink(object);
   const container = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  const pendingFocus = useRef(false);
   const [error, setError] = useState<string | null>(null), [starting, setStarting] = useState(false);
+  const active = status.state !== "inactive";
   useEffect(() => {
     const host = container.current;
-    if (!host) return;
+    if (!host || !active) return;
     const terminal = new Terminal({ cols: 100, rows: 28, scrollback: 5000, allowProposedApi: true,
-      ...terminalTypography(), cursorBlink: true,
+      ...terminalTypography(), cursorBlink: false,
       theme: { background: "#1e1e1e", foreground: "#d4d4d4", cursor: "#d4d4d4" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit); passiveProtocol(terminal);
@@ -79,6 +81,27 @@ export function TerminalCard() {
       terminal.loadAddon(webgl);
     } catch (failure) { console.warn("Terminal WebGL rendering is unavailable; using DOM rendering.", failure); }
     terminalRef.current = terminal;
+    let focused = host.contains(document.activeElement);
+    const syncBlink = () => {
+      const blink = focused && document.visibilityState === "visible" && document.hasFocus();
+      if (terminal.options.cursorBlink !== blink) terminal.options.cursorBlink = blink;
+    };
+    const onFocusIn = () => { focused = true; syncBlink(); };
+    const onFocusOut = (event: FocusEvent) => {
+      focused = event.relatedTarget instanceof Node && host.contains(event.relatedTarget);
+      syncBlink();
+    };
+    host.addEventListener("focusin", onFocusIn);
+    host.addEventListener("focusout", onFocusOut);
+    document.addEventListener("visibilitychange", syncBlink);
+    window.addEventListener("focus", syncBlink);
+    window.addEventListener("blur", syncBlink);
+    if (pendingFocus.current) {
+      pendingFocus.current = false;
+      terminal.focus();
+      focused = host.contains(document.activeElement);
+    }
+    syncBlink();
     const screen = new ScreenWriter(terminal);
     const detach = link.attach(screen);
     const input = terminal.onData(text => link.send({ type: "input", data: text }));
@@ -110,15 +133,30 @@ export function TerminalCard() {
     typographyObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
     observer.observe(host);
     return () => {
+      host.removeEventListener("focusin", onFocusIn);
+      host.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("visibilitychange", syncBlink);
+      window.removeEventListener("focus", syncBlink);
+      window.removeEventListener("blur", syncBlink);
       observer.disconnect(); typographyObserver.disconnect(); cancelAnimationFrame(scheduled);
       input.dispose(); binary.dispose(); detach(); screen.dispose();
       terminal.dispose(); terminalRef.current = null;
     };
-  }, [link]);
+  }, [link, active]);
   const start = async () => {
     setStarting(true); setError(null);
-    try { await calls.invoke(StartTerminal, {}, { object: object.ref }); terminalRef.current?.focus(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
+    pendingFocus.current = true;
+    try {
+      await calls.invoke(StartTerminal, {}, { object: object.ref });
+      if (terminalRef.current) {
+        pendingFocus.current = false;
+        terminalRef.current.focus();
+      }
+    }
+    catch (failure) {
+      pendingFocus.current = false;
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
     finally { setStarting(false); }
   };
   const stopped = status.state === "exited" || status.state === "failed";

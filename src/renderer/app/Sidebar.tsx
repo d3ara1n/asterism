@@ -35,22 +35,15 @@ import { useConfiguration } from "../features/configuration/state";
 import { sidebarListRows, type SidebarListRow } from "./sidebar-list";
 import type { RegisteredMainView } from "../features/plugins/PluginMainView";
 import { formatUpdatedTime } from "./updated-time";
+import { useVisibleClock } from "../shared/visible-clock";
 
 export { noFolderGroup } from "./sidebar-list";
 
 const UsagePanel = lazy(() => import("../features/usage/UsagePanel").then(module => ({ default: module.UsagePanel })));
 
-/** One clock for every row's relative time: ticks each minute and again when the window becomes visible. */
-function useMinuteClock(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const timer = setInterval(tick, 60_000);
-    const visible = () => { if (document.visibilityState === "visible") tick(); };
-    document.addEventListener("visibilitychange", visible);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
-  }, []);
-  return now;
+/** One clock for every row's relative time: ticks each minute while the window is visible. */
+function useMinuteClock(active: boolean): number {
+  return useVisibleClock(60_000, active);
 }
 
 type SessionSummary = AppSnapshot["sessions"][number];
@@ -79,7 +72,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   const i18n = useI18n();
   const { folders, ready } = useFolders();
   const { snapshot: configuration } = useConfiguration(status === "ready");
-  const now = useMinuteClock();
+  const now = useMinuteClock((snapshot?.sessions.length ?? 0) > 0);
   const previewCache = useMemo(() => new SessionPreviewCache(command => runtime.session.execute(command)), []);
   useEffect(() => {
     if (status !== "ready") { previewCache.clear(); return; }

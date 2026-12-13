@@ -1,5 +1,5 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronUp, Info, RotateCw, Timer } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { formatUsageAmount, formatUsageQuantity, usageItemLabel } from "@asterism-app/sdk/renderer";
@@ -19,6 +19,7 @@ import { islandTransition } from "../../shared/weave/motion";
 import { leadingItem } from "./leading-item";
 import { SignalDot } from "./SignalDot";
 import { useProviderUsages } from "./use-usage";
+import { useVisibleClock } from "../../shared/visible-clock";
 
 type I18n = ReturnType<typeof useI18n>;
 const handleSegment = "flex items-center rounded-md outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -160,12 +161,7 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
   </li>;
 }
 
-/** Countdown clock while a meter is mounted. */
+/** Shared countdown clock across all open meters; pauses while the window is hidden. */
 function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+  return useVisibleClock(30_000);
 }

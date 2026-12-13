@@ -712,23 +712,44 @@ export function mountOrb(
   const look = `${state}@${speed}`;
   draw(tick(look, performance.now(), speed));
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Only orbs on screen redraw, and only they move their look's clock on. So an orb starts from its
-  // first frame when it first comes into view, rather than partway through, and picks up where it
-  // left off when it comes back. The observer reports at once, so it starts out unseen.
-  let visible = false, raf = 0, dead = false;
-  const io = new IntersectionObserver((es) => (visible = es[es.length - 1].isIntersecting));
+  // Only visible orbs in an active document schedule animation frames, and only they advance
+  // their look's clock. When hidden, offscreen, or paused, the loop cancels completely so idle
+  // or occluded orbs do not wake the renderer every vsync.
+  let visible = false, playing = true, raf = 0, dead = false;
+  const canRun = () => playing && visible && !document.hidden && !still && !dead;
+  const stopRaf = () => {
+    if (!raf) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+  };
+  const sync = () => {
+    if (canRun()) {
+      if (!raf) raf = requestAnimationFrame(frame);
+    } else {
+      stopRaf();
+    }
+  };
+  const io = new IntersectionObserver((es) => {
+    visible = es[es.length - 1].isIntersecting;
+    sync();
+  });
   io.observe(svg);
+  const onVisibility = () => sync();
+  document.addEventListener("visibilitychange", onVisibility);
   function frame(now: number) {
-    if (visible) draw(tick(look, now, speed));
+    raf = 0;
+    if (!canRun()) return;
+    draw(tick(look, now, speed));
     raf = requestAnimationFrame(frame);
   }
   // Paused, it stops ticking too: alone it picks up where it stopped, and beside others of its look it rejoins them in step.
   const pause = () => {
-    cancelAnimationFrame(raf);
-    raf = 0;
+    playing = false;
+    stopRaf();
   };
   const play = () => {
-    if (!raf && !still && !dead) raf = requestAnimationFrame(frame);
+    playing = true;
+    sync();
   };
   play();
   return {
@@ -738,6 +759,7 @@ export function mountOrb(
       dead = true;
       pause();
       io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
       svg.replaceChildren();
     },
   };

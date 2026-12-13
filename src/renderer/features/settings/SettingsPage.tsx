@@ -233,9 +233,10 @@ const pageMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").m
 export function SettingsPage({ active, target, onCancel, weaveRef }: { active: boolean; target: SettingsTarget | null; onCancel: () => void; weaveRef: Ref<WeaveHandle> }) {
   const i18n = useI18n();
   const configuration = useConfiguration(active);
+  const [mounted, setMounted] = useState(active);
+  if (active && !mounted) setMounted(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [location, setLocation] = useState<string | undefined>();
-  const [generation, setGeneration] = useState(0);
   const manager = usePlugins(active);
   const registry = usePluginSettingsRegistry();
   const appliedTarget = useRef<SettingsTarget | null>(null);
@@ -251,13 +252,14 @@ export function SettingsPage({ active, target, onCancel, weaveRef }: { active: b
   useEffect(() => {
     if (openId?.startsWith("plugin:") && !registry.pages.has(openId)) setOpenId(null);
   }, [openId, registry.pages]);
-  // Return to the first page when leaving settings (recreate the weave and clear its islands).
-  // Reset after the page track finishes sliding and settings leave the viewport, avoiding visible reconstruction during exit.
+  // Unmount settings after the page track finishes sliding out so offscreen settings hold no DOM, observers, or islands,
+  // and reopening starts fresh without visible reconstruction during exit.
   useEffect(() => {
-    if (active) return;
-    const timer = window.setTimeout(() => { setOpenId(null); setGeneration(g => g + 1); }, pageMotion());
+    if (active || !mounted) return;
+    const timer = window.setTimeout(() => { setMounted(false); setOpenId(null); setLocation(undefined); }, pageMotion());
     return () => window.clearTimeout(timer);
-  }, [active]);
+  }, [active, mounted]);
+  if (!mounted) return null;
   const root: IslandSpec = {
     key: "settings", label: i18n.formatMessage(settingsMessages.settings),
     // Narrow windows give way to detail islands; the root then switches to one-at-a-time navigation.
@@ -268,6 +270,6 @@ export function SettingsPage({ active, target, onCancel, weaveRef }: { active: b
   // Plugin management islands render beside the root, so they read the manager and settings navigation from this provider.
   const plugins = { manager, openPage: (key: string) => { setLocation(undefined); setOpenId(key); } };
   return <ConfigurationContext.Provider value={configuration}><PluginsProvider value={plugins}>
-    <Weave ref={weaveRef} key={generation} label={i18n.formatMessage(settingsMessages.settings)} root={root} className="h-full" />
+    <Weave ref={weaveRef} label={i18n.formatMessage(settingsMessages.settings)} root={root} className="h-full" />
   </PluginsProvider></ConfigurationContext.Provider>;
 }
