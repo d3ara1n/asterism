@@ -29,10 +29,10 @@ export const modelOverrideSchema = z.strictObject({
 export const delegateSchema = z.strictObject({
   role: configurationIdSchema.describe("Target Agent role ID from list_agent. Availability is checked when the task is submitted; later visibility changes do not revoke the selection. Missing and unavailable target roles have the same selection error. The caller's delegates allowlist further determines which roles it can delegate to."),
   model: modelOverrideSchema.optional().describe("Optional model selection override. Other settings come from the Agent role."),
-  name: z.string().optional().describe("A simple task name."),
-  task: z.string().min(1).describe("The work and the requested report. The task conversation receives only task and context, so every requirement and constraint appears in one of them."),
-  context: z.string().optional().describe("Background material for the task, such as prior findings, selected code, or file lists; delivered separately from the instructions."),
-}).describe("An Agent role and explicit task material.");
+  name: z.string().optional().describe("Optional short display name for the task (not used for lookup)."),
+  task: z.string().min(1).describe("Self-contained task instructions: the goal, scope, constraints, and requested report. Delivered as the task's primary input after context."),
+  context: z.string().optional().describe("Background material needed for the task to run without the caller's conversation, such as prior decisions, findings, relevant file paths, symbols, or excerpts. Delivered before task as separate background context."),
+}).describe("An Agent role and self-contained task material.");
 export const usageSchema = modelUsageSchema.extend({
   model: z.string().nullable(), requests: z.number().int().nonnegative(), elapsedMs: z.number().nonnegative(),
 });
@@ -100,32 +100,37 @@ const define = <T extends ToolInput, A extends ToolInput, D extends Json>(
   targetSchema: target, effect, execution: "parallel",
 });
 export const Delegate = define("delegate",
-  "Submit an independent task and return its ID immediately. The task runs asynchronously with the selected Agent role's instructions and budget.",
+  "Submit an independent asynchronous task to this Pool and return its task ID immediately.",
   [
-    "Use the returned ID to check, wait for, steer, or cancel the task.",
-    "Several delegations run concurrently; the pool executes up to four at once and queues the rest.",
-    "subagent_wait blocks until selected tasks end; subagent_check then returns each report.",
+    "The task receives only task and context at startup (plus its role instructions, Pool links, and any later subagent_steer messages). task carries the goal, scope, constraints, and requested report; context carries background needed without the caller's conversation and is delivered ahead of task.",
+    "The returned task ID identifies the task for subagent_wait, subagent_check, subagent_steer, and subagent_cancel. subagent_wait waits for selected tasks to finish; subagent_check returns each report.",
+    "Multiple delegations run concurrently: the Pool executes up to four tasks at once and queues the rest, each bounded by the selected role's request and duration budget.",
   ],
   z.null().describe("Submit to this pool."), delegateSchema, snapshotSchema, "write");
 export const Check = define("check",
-  "Return an instant snapshot of one task without waiting: queued, running with its current activity and usage so far, or finished with its outcome, report, and usage. Reading does not consume the result; a finished task returns the same report on every read, including after history navigation and restart.",
+  "Return an instant snapshot of one task without waiting: current activity and usage while running, or outcome, report, usage, and undelivered steering once finished.",
   [
-    "A running status, or the same activity across consecutive checks, means the task is still working.",
+    "Reading does not consume the result; a finished task returns the same outcome, report, usage, and undelivered steering on every read, including after history navigation and restart.",
+    "A running status, or unchanged activity across consecutive checks, means the task is still working; subagent_wait blocks until selected tasks finish.",
+    "The returned runId identifies the task's diagnostic audit file described in resource_inspect.",
   ],
   taskTargetSchema, empty, snapshotSchema, "read");
 export const Wait = define("wait",
-  "Block until all selected tasks end, then return each task's status and outcome. A failed task does not fail the wait. Cancelling the wait leaves the tasks running.",
+  "Block until all selected tasks end, then return each task's status and outcome.",
   [
-    "Reports are returned by subagent_check after the wait.",
+    "The model result contains each task's status and outcome without its report; subagent_check returns the report, usage, and any undelivered steering.",
+    "A failed task does not fail the wait. Cancelling the wait leaves the tasks running.",
   ],
   z.strictObject({ ids: z.array(taskIdInputSchema).min(1) }).describe('Select tasks to wait for by ID.'), empty,
   z.strictObject({ tasks: z.array(waitEntrySchema) }).describe("Status, recent process steps, and usage for each selected task."), "read");
 export const Steer = define("steer",
-  "Append instructions or background to a queued or running task. The task receives its whole input queue at the next request boundary and keeps its progress. Steering that arrives after the final response began is returned as undelivered with the result.",
+  "Append follow-up instructions, corrections, or additional context to a queued or running task without restarting it.",
   [
-    "Steering carries a concrete change to the task's requirements. A running status or consecutive checks without a report show that the task is still working, not that its direction is wrong.",
+    "Queued steering messages are delivered together at the task's next request boundary while keeping the task's progress.",
+    "Steering carries a concrete update (changed requirements, corrections, or missing context). A running status or unchanged activity across checks indicates ongoing work rather than a stall.",
+    "Steering accepted after the final response began is returned in undelivered by subagent_check. Finished or cancelled tasks reject steering.",
   ],
-  taskTargetSchema, z.strictObject({ message: z.string().min(1).describe("The concrete correction or additional requirement.") }).describe("Material for the task's input queue."),
+  taskTargetSchema, z.strictObject({ message: z.string().min(1).describe("Follow-up instructions, corrections, or additional context to append to the task's input queue.") }).describe("Material for the task's input queue."),
   z.strictObject({ id: taskIdSchema, accepted: z.literal(true) }).describe("Confirmation that the material entered this task's input queue."), "write");
 export const Cancel = define("cancel",
   "Cancel a task in this shared pool.",
