@@ -51,8 +51,9 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Block | Output organization and persistence unit |
 | Model projection | Request-specific representation of historical facts |
 | Request environment | Configuration, credentials, context, and access captured for one request |
-| Compaction | Summary substitution in model input while retaining original history |
+| Context maintenance | Relieving working-context pressure through context shake and compaction without altering recorded history |
 | Context shake | Model-selected removal of redundant tool exchanges from working context, leaving retrospective reasons in place |
+| Compaction | Summary substitution in model input while retaining original history |
 | Resource busy | Active work that depends on the current timeline |
 | Settled | Relevant work has actually finished, including required cleanup |
 | Last write wins | Later backend-processed writes replace earlier current values |

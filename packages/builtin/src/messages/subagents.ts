@@ -31,7 +31,7 @@ export const subagentMessages = builtin.messages("en", defineMessages({
   keepRunning: { id: "subagent.keepRunning", defaultMessage: "Keep running" },
   submittedBy: { id: "subagent.submittedBy", defaultMessage: "From {title}" },
   usage: { id: "subagent.usage", defaultMessage: "{requests} requests · {seconds}s" },
-  activity: { id: "subagent.activity", defaultMessage: "{activity, select, starting {Starting} shaking {Reviewing tool calls} compressing {Compacting context} thinking {Thinking} text {Writing} retrying {Waiting to retry} finalizing {Saving result} tool {Using {tool}} other {Working}}" },
+  activity: { id: "subagent.activity", defaultMessage: "{activity, select, starting {Starting} shaking {Shaking context} compressing {Compacting context} thinking {Thinking} text {Writing} retrying {Waiting to retry} finalizing {Saving result} tool {Using {tool}} other {Working}}" },
   finished: { id: "subagent.finished", defaultMessage: "{finished}/{total} finished" },
   earlierSteps: { id: "subagent.earlierSteps", defaultMessage: "{count, plural, one {# earlier step} other {# earlier steps}}" },
   toolState: { id: "subagent.toolState", defaultMessage: "{state, select, running {running} succeeded {succeeded} partial {partially succeeded} rejected {rejected} failed {failed} cancelled {cancelled} other {unknown result}}" },
@@ -41,5 +41,5 @@ export const subagentMessages = builtin.messages("en", defineMessages({
   thinking: { id: "subagent.thinking", defaultMessage: "Thinking" },
   steering: { id: "subagent.steering", defaultMessage: "Instructions" },
   compression: { id: "subagent.compression", defaultMessage: "{state, select, running {Compacting context…} done {Context compacted} failed {Context compaction failed} cancelled {Context compaction cancelled} other {Context compaction}}" },
-  shake: { id: "subagent.shake", defaultMessage: "{state, select, running {Reviewing tool calls…} done {Context cleanup completed} failed {Context cleanup failed} cancelled {Context cleanup cancelled} other {Context cleanup}}" },
+  shake: { id: "subagent.shake", defaultMessage: "{state, select, running {Shaking context…} done {Context shake completed} failed {Context shake failed} cancelled {Context shake cancelled} other {Context shake}}" },
 }));
