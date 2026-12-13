@@ -120,10 +120,12 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
     roles: () => [{ id: "default", builtin: true, enabled: true, model: "p/m", thinking: null, description: "" }],
   });
   const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, system: { blocks: [] } });
+  const consumeUsage = vi.fn();
   const controller = createAgentController({ selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
+    usage: { consume: consumeUsage },
     requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => prepare() },
   });
-  return { activities: () => activities, controller, object, path, snapshot, driver, feedback, stream, execution, publish,
+  return { activities: () => activities, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage,
     turn: () => projectAgentTurnState(snapshot(), "a"),
     notices: () => publish.mock.calls.filter(([contract]) => contract === ResourceNoticeRaised).map(([, value]) => value.kind),
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
@@ -181,7 +183,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.turnEnds()).toEqual([]);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
     expect(f.notices()).toEqual(["success"]);
-    expect(f.feedback.get(f.object).compressions).toEqual([]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([]);
     expect(f.controller.running(f.object)).toBe(false);
   });
 
@@ -191,7 +193,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.controller.compact(f.object)).toBe(false);
     expect(f.controller.running(f.object)).toBe(false);
     expect(f.path).toEqual(before);
-    expect(f.feedback.get(f.object).compressions).toEqual([]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([]);
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.publish).not.toHaveBeenCalled();
   });
@@ -226,7 +228,7 @@ describe("Agent controller manual compaction", () => {
     f.controller.compact(f.object);
     await f.driver.enter();
 
-    expect(f.feedback.get(f.object).compressions).toEqual([expect.objectContaining({ status: "failed", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "failed", afterNodeId: "3" })]);
     expect(projectForAgent(f.snapshot(), "a")).toEqual(before);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
     expect(f.notices()).toEqual(["error"]);
@@ -239,7 +241,7 @@ describe("Agent controller manual compaction", () => {
     f.controller.compact(f.object);
     const task = f.driver.enter();
     await hold.entered.promise;
-    expect(f.feedback.get(f.object).compressions).toEqual([expect.objectContaining({ status: "running", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "running", afterNodeId: "3" })]);
     expect(f.activities()).toBe(1);
     const settled = f.controller.settled(f.object, new AbortController().signal);
     f.controller.cancel(f.object);
@@ -250,7 +252,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.path).toEqual(before);
     expect(projectForAgent(f.snapshot(), "a")).toEqual(projected);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
-    expect(f.feedback.get(f.object).compressions).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
     expect(f.notices()).toEqual([]);
     expect(f.activities()).toBe(0);
     expect(f.controller.running(f.object)).toBe(false);
@@ -269,7 +271,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.controller.running(f.object)).toBe(false);
     expect(f.path).toEqual(before);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
-    expect(f.feedback.get(f.object).compressions).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.turnEnds()).toEqual([]);
     expect(f.notices()).toEqual([]);
@@ -286,14 +288,17 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   if (stillDue) values.push(message("a", "x".repeat(80_000)));
   const f = fixture({ window: 32_000, values });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const responseMeta = { connection: { id: "p" }, endpoint: "https://example.test", model: "m", status: 200, receivedAt: 1, headers: {} };
   f.stream.mockImplementationOnce(async function* () {
     yield { type: "part.start", part: { id: "s", kind: "text" } };
     yield { type: "part.delta", partId: "s", delta: '{"1":"Wrong file"}' };
     yield { type: "part.end", partId: "s" };
-    yield { type: "finish", reason: "stop", usage: null };
+    yield { type: "finish", reason: "stop", usage: null, response: responseMeta };
   });
   f.controller.start(f.object);
   await f.driver.enter();
+  expect(f.consumeUsage).toHaveBeenCalledWith(responseMeta);
+  expect(f.stream.mock.calls[0]![0].usage).toEqual([expect.objectContaining({ id: "general", source: "a", part: stillDue ? "3" : "0" })]);
   const review = f.stream.mock.calls[0]![0].messages;
   expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {
     model: [{ text: expect.stringContaining('id="1"') }, { text: expect.stringContaining("discard") }] } });

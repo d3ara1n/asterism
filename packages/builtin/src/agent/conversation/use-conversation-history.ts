@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
-import type { CompressionActivity, InlineFeedback } from "../feedback";
+import type { MaintenanceActivity, InlineFeedback } from "../feedback";
 import { readAgentSteps, readConversation } from "./read-history";
 import type { ConversationHistoryWindow, ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
@@ -10,7 +10,7 @@ import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from 
 /** Owns the reading window, independent logical steps read, and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
   blocks: readonly ModelLiveBlock[], running: boolean, feedback: readonly InlineFeedback[],
-  compressions: readonly CompressionActivity[]) {
+  maintenance: readonly MaintenanceActivity[]) {
   const read = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readConversation(snapshot, window, signal), [window]),
     { keepPrevious: true });
@@ -21,8 +21,8 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const { data, status, retry } = read;
   const later = data?.later ?? false;
   const tipRunning = running && !later;
-  const saved = useMemo(() => data ? conversationTimeline(data.projection, tipRunning, feedback, compressions) : null,
-    [data, tipRunning, feedback, compressions]);
+  const saved = useMemo(() => data ? conversationTimeline(data.projection, tipRunning, feedback, maintenance) : null,
+    [data, tipRunning, feedback, maintenance]);
   const retaining = status === "loading" && data !== null && !later;
   const [observed, setObserved] = useState(() => liveTimeline(null, blocks, retaining));
   const output = liveTimeline(observed, blocks, retaining);

@@ -26,13 +26,15 @@ export const inlineFeedbackSchema = z.discriminatedUnion("form", [
 export type InlineFeedback = z.infer<typeof inlineFeedbackSchema>;
 
 /** A persistent maintenance record takes over on success. */
-export const compressionActivitySchema = z.strictObject({
-  operation: z.enum(["shake", "compact"]),
+export const maintenanceOperationSchema = z.enum(["shake", "compression"]);
+export type MaintenanceOperation = z.infer<typeof maintenanceOperationSchema>;
+export const maintenanceActivitySchema = z.strictObject({
+  operation: maintenanceOperationSchema,
   id: z.string(), afterNodeId: z.string().nullable(),
   status: z.enum(["running", "failed", "cancelled"]),
   details: errorDetailsSchema.optional(),
 });
-export type CompressionActivity = z.infer<typeof compressionActivitySchema>;
+export type MaintenanceActivity = z.infer<typeof maintenanceActivitySchema>;
 /** Live retry state; resumeAt is set while waiting and null once the retried request is running. */
 export const agentActivitySchema = z.strictObject({
   attempt: z.number().int().positive(), max: z.number().int().positive(), resumeAt: z.number().nullable(),

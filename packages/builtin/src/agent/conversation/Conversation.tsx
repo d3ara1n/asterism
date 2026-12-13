@@ -28,7 +28,7 @@ import { AgentComposerPanels, AgentToolbar, AgentUIRegion, useComposerHidden } f
 import { AgentDraftsPanel } from "./drafts/Drafts";
 import { AgentStepsHud } from "../steps/StepsHud";
 import type { AgentExecutionState } from "../state";
-import type { AgentActivity, CompressionActivity, InlineFeedback } from "../feedback";
+import type { AgentActivity, MaintenanceActivity, InlineFeedback } from "../feedback";
 import { useConversationProcesses } from "./use-conversation-processes";
 import { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
@@ -52,8 +52,9 @@ function recordIdOf(item: TimelineItem): string | null {
     case "text":
     case "thinking":
     case "toolcall":
-    case "compression":
-      return "createdAt" in item || item.kind === "compression" ? item.id : null;
+      return "createdAt" in item ? item.id : null;
+    case "maintenance":
+      return item.status === "completed" ? item.id : null;
     case "turn-metrics":
       return item.inputId;
     default:
@@ -89,8 +90,8 @@ function nearestRecordId(items: readonly TimelineItem[], startIndex: number, pre
 }
 
 /** Agent card content: the final view of the current path and the input area; branches are not exposed here, and rewinding takes place in session history. */
-export function Conversation({ feedback, compressions, activity = null, executionStartedAt }: {
-  feedback: readonly InlineFeedback[]; compressions: readonly CompressionActivity[];
+export function Conversation({ feedback, maintenance, activity = null, executionStartedAt }: {
+  feedback: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[];
   activity?: AgentActivity | null; executionStartedAt: number | null;
 }) {
   const i18n = useI18n();
@@ -108,7 +109,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
   }));
   const running = executionState === "running";
   const { read, items, steps, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
-    snapshot, historyWindow, models.blocks, running, feedback, compressions,
+    snapshot, historyWindow, models.blocks, running, feedback, maintenance,
   );
   const later = read.data?.later ?? false;
   const tipRunning = running && !later;
@@ -325,7 +326,7 @@ export function Conversation({ feedback, compressions, activity = null, executio
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {!later && running && <ExecutionStatus activity={activity} maintenance={compressions.find(item => item.status === "running")?.operation}
+          {!later && running && <ExecutionStatus activity={activity} maintenance={maintenance.find(item => item.status === "running")?.operation}
             startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
         </div>
       </ScrollArea>

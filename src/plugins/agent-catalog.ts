@@ -225,7 +225,7 @@ function normalizeEntry(entry: AgentSkillEntry): AgentSkillEntry {
   if (frontmatter !== undefined) result.frontmatter = frontmatter;
   return result;
 }
-function finalizeSource(source: AgentSource, listing: AgentSkillListing, isDisabled?: (sourceId: string, name: string) => boolean): AgentSkillSource {
+function finalizeSource(source: AgentSource, listing: AgentSkillListing): AgentSkillSource {
   const stampedSource: AgentSource = {
     id: source.id,
     plugin: source.plugin,
@@ -240,7 +240,7 @@ function finalizeSource(source: AgentSource, listing: AgentSkillListing, isDisab
       normalized.push({
         ...entry,
         source: { ...stampedSource },
-        enabled: !(isDisabled?.(stampedSource.id, entry.name) ?? false),
+        enabled: true,
       });
     } catch (error) {
       const label = typeof raw?.name === "string" && raw.name.trim() ? raw.name.trim() : source.directory ?? source.id;
@@ -644,19 +644,18 @@ export class AgentCatalogService implements AgentCatalog {
     this.snapshots = next;
   }
   private listSource(entry: RegisteredSource, signal: AbortSignal): AgentSkillSource | Promise<AgentSkillSource> {
-    const disabled = (sourceId: string, name: string) => this.isDisabled(sourceId, name);
     try {
       const outcome = entry.provider.list(signal);
       if (outcome instanceof Promise) {
         return outcome.then(
-          listing => finalizeSource(entry.source, listing, disabled),
+          listing => finalizeSource(entry.source, listing),
           error => {
             if (signal.aborted) throw error;
             return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };
           },
         );
       }
-      return finalizeSource(entry.source, outcome, disabled);
+      return finalizeSource(entry.source, outcome);
     } catch (error) {
       if (signal.aborted) throw error;
       return { ...entry.source, skills: [], issues: [{ file: entry.source.directory ?? entry.source.id, message: error instanceof Error ? error.message : String(error) }] };

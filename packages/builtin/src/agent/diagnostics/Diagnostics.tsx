@@ -51,9 +51,13 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   content.push(...request.blocks.map(({ record, block }) => savedTimelineBlock(record, block)));
   if (request.summary) content.push({ kind: "summary", id: request.id, text: request.summary });
   const [contentView, setContentView] = useState<"rendered" | "raw">("rendered");
-  const raw = useMemo(() => request.kind !== "response"
-    ? { input: request.relatedInput, summary: request.summary, tokensBefore: request.tokensBefore, completion: request.completion }
-    : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
+  const raw = useMemo(() => request.kind === "shake"
+    ? { input: request.relatedInput, reasons: request.reasons, tokensBefore: request.tokensBefore, completion: request.completion }
+    : request.kind === "compression"
+      ? { input: request.relatedInput, summary: request.summary, tokensBefore: request.tokensBefore, completion: request.completion }
+      : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
+  const shakeEntries = request.reasons ? Object.entries(request.reasons) : null;
+  const hasContent = content.length > 0 || shakeEntries !== null;
   const metadata: [UiMessage, string][] = [
     [messages.model, request.model],
     [messages.recordedAt, i18n.formatDate(Date.parse(request.createdAt), { dateStyle: "short", timeStyle: "medium" })],
@@ -106,14 +110,22 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
         {!estimate.lines.some(line => line.item === "reasoning") && <p className="type-caption">{i18n.text(messages.reasoningIncluded)}</p>}
       </div>
     </Section>
-    <Section title={i18n.text(messages.contents)} aside={content.length > 0 && <ToggleGroup type="single" variant="segmented" size="sm"
+    <Section title={i18n.text(messages.contents)} aside={hasContent && <ToggleGroup type="single" variant="segmented" size="sm"
       value={contentView} onValueChange={value => { if (value === "rendered" || value === "raw") setContentView(value); }} aria-label={i18n.text(messages.contentView)}>
       <ToggleGroupItem value="rendered" className={cn("type-caption", styles.viewToggleItem)}>{i18n.text(messages.contentRendered)}</ToggleGroupItem>
       <ToggleGroupItem value="raw" className={cn("type-caption", styles.viewToggleItem)}>{i18n.text(messages.contentRaw)}</ToggleGroupItem>
     </ToggleGroup>}>
-      {content.length === 0 ? <p className="type-caption">{i18n.text(messages.noContent)}</p>
+      {!hasContent ? <p className="type-caption">{i18n.text(messages.noContent)}</p>
         : contentView === "raw" ? <JsonView scrollable={false} className={styles.selectable} value={raw} />
-        : <div className={styles.timelineWrap}><ConversationTimeline items={content} /></div>}
+        : <div className={styles.timelineWrap}>
+          {content.length > 0 && <ConversationTimeline items={content} />}
+          {shakeEntries && (shakeEntries.length === 0
+            ? <p className="type-caption">{i18n.text(messages.shakeEmpty)}</p>
+            : <dl className={styles.shakeList}>{shakeEntries.map(([id, reason]) => <div key={id} className={styles.shakeItem}>
+              <dt className={cn("type-caption", shared.mono, shared.breakAll)} translate="no">{id}</dt>
+              <dd className={cn("type-body", styles.selectable)}>{reason}</dd>
+            </div>)}</dl>)}
+        </div>}
     </Section>
   </>;
 }
@@ -122,7 +134,7 @@ function Headroom({ headroom }: { headroom: DiagnosticOverview["headroom"] }) {
   const i18n = useI18n();
   if (headroom === null) return null;
   const label = i18n.text(messages.headroom);
-  if (headroom === "compressed") return <Stat label={label} value="—" caption={i18n.text(messages.headroomCompressed)} />;
+  if (headroom === "updated") return <Stat label={label} value="—" caption={i18n.text(messages.headroomUpdated)} />;
   if (headroom === "unknown") return <Stat label={label} value="—" caption={i18n.text(messages.headroomUnknown)} />;
   return <Stat label={label} value={headroom.remaining > 0 ? formatCount(headroom.remaining) : i18n.text(messages.headroomOver)}
     caption={i18n.formatMessage(messages.headroomCaption, { threshold: formatCount(headroom.threshold) })} />;
@@ -130,7 +142,7 @@ function Headroom({ headroom }: { headroom: DiagnosticOverview["headroom"] }) {
 
 function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; scope: DiagnosticScope }) {
   const i18n = useI18n();
-  const { cache, trend, compressions, headroom } = data.overview;
+  const { cache, trend, maintenance, headroom } = data.overview;
   const path = scope === "timeline";
   return <>
     <Section title={i18n.text(messages.overview)}>
@@ -141,7 +153,7 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
         <Stat label={i18n.text(messages.cacheHit)} value={cache ? percent(i18n, cache.read, cache.input) : "—"}
           caption={cache ? i18n.formatMessage(messages.cacheHitCaption, { read: formatCount(cache.read), input: formatCount(cache.input) }) : undefined} />
         {path ? <Headroom headroom={headroom} />
-          : <Stat label={i18n.text(messages.compressionCount)} value={i18n.formatNumber(compressions.length)} />}
+          : <Stat label={i18n.text(messages.maintenanceCount)} value={i18n.formatNumber(maintenance.length)} />}
       </Stats>
       <div className={styles.noteStack}>
         <p className="type-caption">{i18n.text(messages.currentPrices)}</p>
@@ -152,20 +164,23 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
     <PerformanceOverview requests={data.requests} />
     {path && trend.length > 0 && <Section title={i18n.text(messages.trend)}>
       {trend.length > 1 ? <>
-        <InputTrend points={trend} compressions={compressions} threshold={typeof headroom === "object" && headroom ? headroom.threshold : null} />
+        <InputTrend points={trend} maintenance={maintenance} threshold={typeof headroom === "object" && headroom ? headroom.threshold : null} />
         <p className="type-caption">{i18n.text(messages.trendHint)}</p>
       </> : <p className="type-caption">{i18n.text(messages.trendSingle)}</p>}
     </Section>}
-    {path && compressions.length > 0 && <Section title={i18n.text(messages.compressions)} aside={i18n.formatNumber(compressions.length)}>
-      <ul className={styles.compressionList}>{[...compressions].reverse().map(entry => {
+    {path && maintenance.length > 0 && <Section title={i18n.text(messages.maintenanceHistory)} aside={i18n.formatNumber(maintenance.length)}>
+      <ul className={styles.maintenanceList}>{[...maintenance].reverse().map(entry => {
         const before = entry.tokensBefore === null ? "—" : formatCount(entry.tokensBefore);
         return <li key={entry.id} className={shared.between}>
-          <span className={cn("type-body", shared.tabular)}>{entry.after === null ? i18n.formatMessage(messages.compressionPending, { before })
-            : i18n.formatMessage(messages.compressionRow, { before, after: formatCount(entry.after) })}</span>
+          <span className={styles.maintenanceRow}>
+            <span className="type-caption">{i18n.text(messages[entry.kind])}</span>
+            <span className={cn("type-body", shared.tabular)}>{entry.after === null ? i18n.formatMessage(messages.compressionPending, { before })
+              : i18n.formatMessage(messages.compressionRow, { before, after: formatCount(entry.after) })}</span>
+          </span>
           <span className={cn("type-caption", shared.shrink, shared.tabular)}>{i18n.formatDate(Date.parse(entry.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
         </li>;
       })}</ul>
-      <p className="type-caption">{i18n.text(messages.compressionHint)}</p>
+      <p className="type-caption">{i18n.text(messages.maintenanceHint)}</p>
     </Section>}
   </>;
 }

@@ -7,7 +7,16 @@ import { projectChatFiles } from "./openai-chat-files.ts";
 
 export function encodeThinkingSwitch(body: Body, control: "enable_thinking" | "chat_template_kwargs.enable_thinking", enabled: boolean) {
   const nested = control === "chat_template_kwargs.enable_thinking";
-  const owner = nested ? (body.chat_template_kwargs === undefined ? {} : requestObject(body.chat_template_kwargs)) : body;
+  let owner: Body;
+  if (!nested) {
+    owner = body;
+  } else if (body.chat_template_kwargs === undefined) {
+    owner = {};
+  } else if (body.chat_template_kwargs && typeof body.chat_template_kwargs === "object" && !Array.isArray(body.chat_template_kwargs)) {
+    owner = body.chat_template_kwargs as Body;
+  } else {
+    throw new ModelFailure("configuration", "Extra request field \"chat_template_kwargs\" must be a JSON object.");
+  }
   if (Object.hasOwn(owner, "enable_thinking")) throw new ModelFailure("configuration", `The request already sets ${control}.`);
   delete body.reasoning_effort;
   if (nested) body.chat_template_kwargs = { ...owner, enable_thinking: enabled };
@@ -55,11 +64,17 @@ export function withChatReasoning(model: LanguageModelV4, field: NonNullable<Cha
             }
           }
           if (open && (part.type === "text-start" || part.type === "text-delta" || part.type === "tool-input-start"
-            || part.type === "tool-call" || part.type === "finish")) {
+            || part.type === "tool-call" || part.type === "finish" || part.type === "error")) {
             controller.enqueue({ type: "reasoning-end", id: open });
             open = undefined;
           }
           controller.enqueue(part);
+        },
+        flush(controller) {
+          if (open) {
+            controller.enqueue({ type: "reasoning-end", id: open });
+            open = undefined;
+          }
         },
       })) };
     },

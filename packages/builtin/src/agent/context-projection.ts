@@ -12,6 +12,12 @@ export function latestMaintenance(path: readonly RecordInfo[], agentId: string) 
   return path.findLast(record => record.source?.resource?.id === agentId
     && (record.contract.id === ContextSummary.id || record.contract.id === ContextShake.id));
 }
+/** A checkpoint or nonempty shake changes the active projection and invalidates earlier usage anchors; an empty review does not. */
+export function isEffectiveMaintenance(record: SessionRecord): boolean {
+  if (record.contract.id === ContextSummary.id) return true;
+  const shake = ContextShake.decode(record);
+  return shake?.status === "known" && Object.keys(shake.data.reasons).length > 0;
+}
 /** A response and all its tool results are indivisible; indices address AgentContext.path. */
 export interface ContextGroup { items: ModelItem[]; first: number; last: number; resultRecords?: ReadonlyMap<string, SessionRecord>; startRecord?: string | null }
 export interface AgentContext {

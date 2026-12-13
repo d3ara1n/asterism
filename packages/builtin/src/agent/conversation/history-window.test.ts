@@ -3,7 +3,7 @@ import { ContextSummary } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "../../../../../src/plugins/records";
 import { nodeView } from "../../../../../src/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes";
-import type { CompressionActivity } from "../feedback";
+import type { MaintenanceActivity } from "../feedback";
 import { ConversationHistoryWindow } from "./history-window";
 import { savedTimeline, withLive } from "./timeline";
 import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
@@ -12,12 +12,12 @@ const completion = { finishReason: "stop", rawFinishReason: null, providerRespon
 const summary = (keptFrom: string) => event(ContextSummary.id, { summary: "Internal handoff", keptFrom,
   model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
 const snapshot = (path: ReturnType<typeof node>[]) => sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
-function project(path: ReturnType<typeof node>[], window: ConversationHistoryWindow, compressions: readonly CompressionActivity[] = []) {
+function project(path: ReturnType<typeof node>[], window: ConversationHistoryWindow, maintenance: readonly MaintenanceActivity[] = []) {
   const view = snapshot(path);
   const latest = view.records.last(ContextSummary, { scope: "timeline", source: "a" });
   const range = window.observe(view.records.index({ scope: "timeline" }), latest?.status === "known"
     ? { summaryId: latest.record.id, keptFrom: latest.data.keptFrom } : null);
-  return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, [], { ...range, compressions });
+  return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, [], { ...range, maintenance });
 }
 const ids = (saved: ReturnType<typeof project>) => withLive(saved, []).map(item => item.id);
 
@@ -133,7 +133,7 @@ describe("Conversation reading range after compression", () => {
     project(path, window);
     path.push(node("summary", "reply", summary("reply")));
     expect(ids(project(path, window))).toEqual(["u", "reply", "summary", "turn-metrics:u"]);
-    expect(project(path, window).items.find(item => item.id === "summary")).toMatchObject({ kind: "compression", status: "completed" });
+    expect(project(path, window).items.find(item => item.id === "summary")).toMatchObject({ kind: "maintenance", operation: "compression", status: "completed" });
     const reloaded = new ConversationHistoryWindow("a");
     expect(ids(project(path, reloaded))).toEqual(["compression-boundary:summary", "reply", "summary", "turn-metrics:u"]);
     path.push(node("next", "summary", message("a", "Next")));
@@ -176,14 +176,14 @@ describe("Conversation reading range after compression", () => {
   // Failure and cancellation have only transient state and produce no successful summary; these states appear at their original positions, and activity outside the branch cannot enter the current conversation.
   it("Only failed and cancelled activities enter history; running compression belongs to execution status", () => {
     const path = [node("u", null, message("a", "Work"))];
-    const compressions: CompressionActivity[] = [
-      { id: "failed", operation: "compact", afterNodeId: "u", status: "failed" },
-      { id: "cancelled", operation: "compact", afterNodeId: "u", status: "cancelled" },
-      { id: "running", operation: "compact", afterNodeId: "u", status: "running" },
-      { id: "elsewhere", operation: "compact", afterNodeId: "other", status: "running" },
+    const maintenance: MaintenanceActivity[] = [
+      { id: "failed", operation: "compression", afterNodeId: "u", status: "failed" },
+      { id: "cancelled", operation: "compression", afterNodeId: "u", status: "cancelled" },
+      { id: "running", operation: "compression", afterNodeId: "u", status: "running" },
+      { id: "elsewhere", operation: "compression", afterNodeId: "other", status: "running" },
     ];
-    const saved = project(path, new ConversationHistoryWindow("a"), compressions);
+    const saved = project(path, new ConversationHistoryWindow("a"), maintenance);
     expect(ids(saved)).toEqual(["u", "failed", "cancelled"]);
-    expect(saved.items.filter(item => item.kind === "compression").map(item => item.status)).toEqual(["failed", "cancelled"]);
+    expect(saved.items.filter(item => item.kind === "maintenance").map(item => item.status)).toEqual(["failed", "cancelled"]);
   });
 });

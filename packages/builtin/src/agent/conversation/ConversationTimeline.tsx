@@ -18,7 +18,7 @@ import { MessageSender } from "./MessageSender";
 import { MessageFooter } from "./MessageFooter";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
-import { CompressionMarker } from "./CompressionMarker";
+import { MaintenanceMarker } from "./MaintenanceMarker";
 import { CompressionSummary } from "./CompressionSummary";
 import type { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
@@ -125,7 +125,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
     case "toolcall": return <ToolCall node={node} />;
     case "summary": return <Summary text={node.text} />;
     case "compression-summary": return <CompressionSummary text={node.text} />;
-    case "compression": return <CompressionMarker node={node} />;
+    case "maintenance": return <MaintenanceMarker node={node} />;
     case "turn-metrics": return <TurnFooter {...node} />;
     case "notice": return <FeedbackNotice node={node} />;
     default: return null;

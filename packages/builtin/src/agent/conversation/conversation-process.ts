@@ -9,7 +9,7 @@ export interface ProcessTimeline {
 }
 
 type ToolCallItem = Extract<TimelineItem, { kind: "toolcall" }>;
-type FoldedEvent = Extract<TimelineItem, { kind: "notice" | "compression" }>;
+type FoldedEvent = Extract<TimelineItem, { kind: "notice" | "maintenance" }>;
 
 /**
  * Each folded item counts once, by what actually happened: any failure is an error whatever produced it, so a failed
@@ -72,7 +72,7 @@ export function groupConversationProcesses(items: readonly TimelineItem[], runni
         lastProcess = body.length - 1;
         if (entry.kind === "toolcall") tools.push(entry);
         else if ((entry.kind === "text" || entry.kind === "thinking") && entry.text.trim()) content.add(entry.kind);
-      } else if (betweenBlocks && (entry.kind === "notice" || entry.kind === "compression")) {
+      } else if (betweenBlocks && (entry.kind === "notice" || entry.kind === "maintenance")) {
         foldableEvents.push(entry);
       }
     }

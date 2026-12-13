@@ -1,5 +1,5 @@
 import type { ModelInputPart, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextSummary, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "../input-message.ts";
 
 export interface PeekRecord {
@@ -24,7 +24,8 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
       const message = AgentInputMessage.decode(record);
       const execution = decodeExecution(record);
       const summary = ContextSummary.decode(record);
-      if ([message, execution, summary].some(value => value?.status === "unknown")) {
+      const shake = ContextShake.decode(record);
+      if ([message, execution, summary, shake].some(value => value?.status === "unknown")) {
         add("notice", `Saved record ${record.contract.id} could not be decoded.`, "unreadable");
       } else if (message?.status === "known") {
         const projected = projectInputMessage(message.data);

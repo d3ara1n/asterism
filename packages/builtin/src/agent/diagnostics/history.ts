@@ -7,14 +7,21 @@ export interface DiagnosticRequest {
   model: string; modelScope: string | null; createdAt: string; sequence: number;
   requestParentId: string | null; completion: ModelCompletion | null;
   blocks: { record: SessionRecord; block: ModelBlock }[];
-  summary: string | null; onTimeline: boolean;
+  summary: string | null;
+  reasons: Record<string, string> | null;
+  onTimeline: boolean;
   relatedInput: { id: string; createdAt: string; startsTurn: boolean; parts: readonly AgentInputPart[]; sender: AgentMessageSender } | null;
   /** Determines only whether the historical projection contains files; multimodal token totals are not presented as a text breakdown. */
   inputHasFiles: boolean | null;
-  /** Pre-compression estimate saved by a compression request; null for work requests. */
+  /** Pre-maintenance estimate saved by a shake or compaction request; null for work requests. */
   tokensBefore: number | null;
   /** Domain extension in this request's completion; null when absent. */
   sent: AgentRequestContextData | null;
+}
+
+/** A checkpoint or nonempty shake changes the active projection; an empty review leaves it unchanged. */
+export function changesContext(request: Pick<DiagnosticRequest, "kind" | "reasons">): boolean {
+  return request.kind === "compression" || (request.kind === "shake" && Object.keys(request.reasons ?? {}).length > 0);
 }
 interface HistoryState { lastFile: number | null; input: DiagnosticRequest["relatedInput"] }
 export interface DiagnosticHistory { requests: DiagnosticRequest[]; unreadable: number }
@@ -37,7 +44,7 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     const state = stateAt(parentId);
     const request: DiagnosticRequest = {
       id: key, kind: "response", responseId: id, model, modelScope, requestParentId: parentId,
-      createdAt: record.createdAt, sequence: record.sequence, completion: null, blocks: [], summary: null, tokensBefore: null, sent: null,
+      createdAt: record.createdAt, sequence: record.sequence, completion: null, blocks: [], summary: null, reasons: null, tokensBefore: null, sent: null,
       onTimeline: timelineIds.has(record.id), relatedInput: state.input, inputHasFiles: state.lastFile === null ? null : state.lastFile >= 0,
     };
     requests.set(key, request);
@@ -64,7 +71,10 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
       requests.set(id, {
         id, kind: summary ? "compression" : "shake", responseId: null, model, modelScope: null,
         requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
-        blocks: [], summary: "summary" in maintenance.data ? maintenance.data.summary : null, onTimeline: timelineIds.has(record.id),
+        blocks: [],
+        summary: summary?.status === "known" ? summary.data.summary : null,
+        reasons: shake?.status === "known" ? shake.data.reasons : null,
+        onTimeline: timelineIds.has(record.id),
         relatedInput: state.input, inputHasFiles: state.lastFile === null ? null : state.lastFile >= 0,
       });
     }

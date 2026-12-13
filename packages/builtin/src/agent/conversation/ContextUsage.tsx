@@ -26,10 +26,10 @@ export function ContextUsage() {
   const measured = usage ? diagnosticModel({ model: usage.model, modelScope: usage.scope }, configuration?.languageModels ?? []) : null;
   const changed = measured && current && modelReference(measured) !== modelReference(current);
   const window = measured?.contextWindow ?? null;
-  const input = usage && !usage.compressedAfter ? usage.input : null;
+  const input = usage && !usage.staleAfterMaintenance ? usage.input : null;
   const ratio = input !== null && window ? input / window : null;
   const status = !result ? read.status === "loading" ? commonMessages.loading : messages.unavailable
-    : !usage ? messages.noUsage : usage.compressedAfter ? messages.compressed : null;
+    : !usage ? messages.noUsage : usage.staleAfterMaintenance ? messages.compressed : null;
   const value = ratio !== null ? percent(i18n, input!, window!, 1) : input !== null ? formatCount(input) : "—";
 
   return <MetricCard label={i18n.text(messages.window)} value={value}

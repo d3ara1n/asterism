@@ -4,16 +4,16 @@ import { ContextSummary } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "../../../../../src/plugins/records";
 import { nodeView } from "../../../../../src/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes";
-import type { CompressionActivity, InlineFeedback } from "../feedback";
+import type { MaintenanceActivity, InlineFeedback } from "../feedback";
 import { displayedTimeline, savedTimeline, withLive } from "./timeline";
 import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 100, output: 20, total: 120, cacheRead: null, cacheWrite: null, reasoning: null } } satisfies ModelCompletion;
 function project(path: ReturnType<typeof node>[], running = false, live: readonly ModelLiveBlock[] = [],
-  feedback: readonly InlineFeedback[] = [], compressions: readonly CompressionActivity[] = []) {
+  feedback: readonly InlineFeedback[] = [], maintenance: readonly MaintenanceActivity[] = []) {
   const snapshot = sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
-  const saved = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", running, feedback, { compressions });
+  const saved = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", running, feedback, { maintenance });
   return groupConversationProcesses(displayedTimeline(withLive(saved, live)), running);
 }
 const ids = (grouped: ReturnType<typeof project>, open: readonly string[] = []) =>
@@ -269,9 +269,9 @@ describe("Conversation process folding by input groups", () => {
       { id: "retry", afterNodeId: "tool", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
       { id: "error", afterNodeId: "reply", form: "incident", origin: "model", code: "execution_failed", message: "Could not save the summary" },
     ];
-    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compact", afterNodeId: "reply", status: "failed" }]);
+    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compression", afterNodeId: "reply", status: "failed" }]);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "failed", "error", "turn-metrics:u"]);
-    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compact", afterNodeId: "reply", status: "running" }])))
+    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compression", afterNodeId: "reply", status: "running" }])))
       .toEqual(["u", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(ids(grouped, ["conversation-process:final"]))
       .toEqual(["u", "tool", "conversation-process:final", "retry", "before", "reply", "failed", "error", "turn-metrics:u"]);
@@ -299,11 +299,11 @@ describe("Conversation process folding by input groups", () => {
       { id: "incident", afterNodeId: "failed", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
       { id: "occurrence", afterNodeId: "rejected", form: "occurrence", code: "omitted", message: "Left out" },
     ];
-    const compressions: CompressionActivity[] = [
-      { id: "compression-failed", operation: "compact", afterNodeId: "unknown", status: "failed" },
-      { id: "compression-cancelled", operation: "compact", afterNodeId: "partial", status: "cancelled" },
+    const maintenance: MaintenanceActivity[] = [
+      { id: "compression-failed", operation: "compression", afterNodeId: "unknown", status: "failed" },
+      { id: "compression-cancelled", operation: "compression", afterNodeId: "partial", status: "cancelled" },
     ];
-    expect(project(path, false, [], feedback, compressions).items.find(item => item.kind === "conversation-process"))
+    expect(project(path, false, [], feedback, maintenance).items.find(item => item.kind === "conversation-process"))
       .toMatchObject({ summary: { errors: 5, partial: 1, notices: 2, compressions: 1 } });
   });
 

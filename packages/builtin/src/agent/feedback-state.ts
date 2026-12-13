@@ -1,9 +1,9 @@
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor, ObjectReader } from "@asterism-app/sdk/runtime";
-import type { AgentFeedback, InlineFeedback, CompressionActivity, AgentActivity } from "./feedback.ts";
+import type { AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, AgentActivity } from "./feedback.ts";
 
-type FeedbackState = { inline: readonly InlineFeedback[]; compressions: readonly CompressionActivity[]; activity: AgentActivity | null };
-const empty: FeedbackState = { inline: [], compressions: [], activity: null };
+type FeedbackState = { inline: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[]; activity: AgentActivity | null };
+const empty: FeedbackState = { inline: [], maintenance: [], activity: null };
 
 /** Feedback within the resource lifecycle; positions reference only existing nodes, and neither saving nor rewinding creates history records. */
 export function createAgentFeedback() {
@@ -28,17 +28,17 @@ export function createAgentFeedback() {
       });
       object.invalidate();
     },
-    beginCompression(object: ObjectExecutor, operation: CompressionActivity["operation"] = "compact") {
-      const activity: CompressionActivity = { id: `compression:${++nextId}`, operation,
+    beginMaintenance(object: ObjectExecutor, operation: MaintenanceOperation) {
+      const activity: MaintenanceActivity = { id: `maintenance:${++nextId}`, operation,
         afterNodeId: object.session.snapshot().position.nodeId, status: "running" };
       const previous = states.get(object.ref.id) ?? empty;
-      states.set(object.ref.id, { ...previous, compressions: [...previous.compressions, activity] });
+      states.set(object.ref.id, { ...previous, maintenance: [...previous.maintenance, activity] });
       object.invalidate();
       return (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => {
         const current = states.get(object.ref.id) ?? empty;
-        const compressions = current.compressions.flatMap(value => value.id !== activity.id ? [value]
+        const maintenance = current.maintenance.flatMap(value => value.id !== activity.id ? [value]
           : status === "completed" ? [] : [{ ...value, status, ...(details ? { details } : {}) }]);
-        states.set(object.ref.id, { ...current, compressions });
+        states.set(object.ref.id, { ...current, maintenance });
         object.invalidate();
       };
     },

@@ -4,7 +4,7 @@ import { isModelBlock, timelineKey, type TimelineItem } from "./timeline";
 function isSavedAnchor(item: TimelineItem): boolean {
   return item.kind === "message"
     || item.kind === "conversation-process"
-    || (item.kind === "compression" && item.status === "completed")
+    || (item.kind === "maintenance" && item.status === "completed")
     || item.kind === "compression-summary"
     || item.kind === "summary"
     || (isModelBlock(item) && "createdAt" in item);
@@ -42,7 +42,7 @@ export function enteringTimelineKeys(
     const item = target[index]!;
     const key = timelineKey(item);
     if (previousKeys.has(key)) continue;
-    if (owners.has(key) || item.kind === "conversation-process" || item.kind === "compression") {
+    if (owners.has(key) || item.kind === "conversation-process" || item.kind === "maintenance") {
       entrances.add(key);
     } else if (item.kind === "message" && monotonic && index > tailStart) {
       entrances.add(key);

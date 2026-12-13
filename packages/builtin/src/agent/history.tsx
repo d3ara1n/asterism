@@ -1,4 +1,4 @@
-import type { ToolOutcome } from "@asterism-app/sdk/contracts";
+import { withValues, type ToolOutcome } from "@asterism-app/sdk/contracts";
 import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
@@ -41,7 +41,10 @@ export const agentRecordViews: RecordRenderer[] = [
   recordRenderer(ContextShake, {
     icon: <Info size={16} />,
     title: () => conversationMessages.recordContextShake,
-    detail: data => String(Object.keys(data.reasons).length),
+    detail: data => {
+      const count = Object.keys(data.reasons).length;
+      return count > 0 ? withValues(conversationMessages.shakeCompleted, { count }) : conversationMessages.shakeNoChanges;
+    },
   }),
   recordRenderer(ContextSummary, {
     icon: <Info size={16} />,

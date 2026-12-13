@@ -7,7 +7,7 @@ import { defineCreation, pluginNamespace, thinkingLevels, type Json, type Resour
 import { definePlugin, implementCreation, implementResource, type PluginContext } from "@asterism-app/sdk/runtime";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService, configureBuiltin } from "../../packages/builtin/src/testing.ts";
-import { summaryPrompt } from "../../packages/builtin/src/agent/compression-prompt.ts";
+import { shakePrompt, summaryPrompt } from "../../packages/builtin/src/agent/compression-prompt.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../packages/builtin/src/subagents/contract.ts";
 import { CreateNote } from "../../packages/builtin/src/notes/contract.ts";
 import { applicationTempRoot } from "../storage/temporary.ts";
@@ -451,8 +451,17 @@ describe("Shared Subagent Pool", () => {
   it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
     let noteId = "";
     const seenWork: ModelInput[] = [];
+    const seenShakes: ModelInput[] = [];
     const seenSummaries: ModelInput[] = [];
     const f = await fixture(async function* (input) {
+      if (inputText(input).at(-1) === shakePrompt) {
+        seenShakes.push(input);
+        yield { type: "part.start", part: { id: "k", kind: "text" } };
+        yield { type: "part.delta", partId: "k", delta: "{}" };
+        yield { type: "part.end", partId: "k" };
+        yield { type: "finish", reason: "stop", usage: { input: 300, output: 10, total: 310, reasoning: null, cacheRead: 0, cacheWrite: null } };
+        return;
+      }
       if (inputText(input).at(-1) === summaryPrompt) {
         seenSummaries.push(input);
         yield { type: "part.start", part: { id: "s", kind: "text" } };
@@ -496,7 +505,9 @@ describe("Shared Subagent Pool", () => {
     // 4 work requests fit within maxRequests=4 even though compression ran in between.
     expect(completed.output.usage.requests).toBe(4);
     expect(seenWork.map(turn => turn.conversationId)).toEqual(Array(4).fill(`${f.sessionId}:${task.input.runId}`));
+    expect(completed.output.activity).toContainEqual({ kind: "shake", state: "done" });
     expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
+    expect(seenShakes).toHaveLength(1);
     expect(seenSummaries).toHaveLength(1);
     const summary = seenSummaries[0]!;
     expect(summary.system).toEqual(seenWork[2]!.system);

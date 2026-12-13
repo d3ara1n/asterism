@@ -3,7 +3,7 @@ import { Orb, type OrbState, cn } from "@asterism-app/sdk/ui";
 import { AnimatePresence, motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { conversationMessages } from "../../messages/conversation";
-import type { AgentActivity, CompressionActivity } from "../feedback";
+import type { AgentActivity, MaintenanceOperation } from "../feedback";
 import { formatElapsedTime } from "./elapsed-time";
 import { executionPhase, type ExecutionPhase } from "./execution-phase";
 import { conversationTransition, immediateTransition } from "./motion";
@@ -13,7 +13,7 @@ import styles from "./timeline.module.css";
 
 const visibilitySteps = Array.from({ length: 21 }, (_, index) => index / 20);
 const orbSize = 16;
-const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working", compressing: "compacting", retrying: "retrying", waiting: "waiting" };
+const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working", shaking: "compacting", compressing: "compacting", retrying: "retrying", waiting: "waiting" };
 
 /**
  * The execution status at the end of the conversation: an orb whose motion names the phase, the phase text and the elapsed
@@ -21,7 +21,7 @@ const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working"
  * folds into the composer edge as it scrolls out under the tray and unfolds again on the way back.
  */
 export function ExecutionStatus({ activity, maintenance, startedAt, viewport, visible }: {
-  activity: AgentActivity | null; maintenance: CompressionActivity["operation"] | undefined; startedAt: number | null;
+  activity: AgentActivity | null; maintenance: MaintenanceOperation | undefined; startedAt: number | null;
   viewport: RefObject<HTMLElement | null>; visible: MotionValue<number>;
 }) {
   const i18n = useI18n();
@@ -41,9 +41,10 @@ export function ExecutionStatus({ activity, maintenance, startedAt, viewport, vi
     const timer = setInterval(() => setNow(Date.now()), resumeAt === null ? 1000 : 250);
     return () => clearInterval(timer);
   }, [resumeAt, startedAt]);
-  const phase = executionPhase(activity, !!maintenance, now);
+  const phase = executionPhase(activity, maintenance, now);
   const duration = formatElapsedTime(startedAt, now);
-  const label = phase.kind === "compressing" ? i18n.text(maintenance === "shake" ? conversationMessages.shaking : conversationMessages.compressing)
+  const label = phase.kind === "shaking" ? i18n.text(conversationMessages.shaking)
+    : phase.kind === "compressing" ? i18n.text(conversationMessages.compressing)
     : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });

@@ -4,12 +4,12 @@ import { useI18n } from "@asterism-app/sdk/renderer";
 import { formatCount, cn } from "@asterism-app/sdk/ui";
 import { diagnosticMessages as messages } from "../../messages/diagnostics";
 import { ease, percent, Swatch } from "../panel-kit";
-import type { CompressionEntry, TrendPoint } from "./overview";
+import type { MaintenanceEntry, TrendPoint } from "./overview";
 import shared from "../../shared/shared.module.css";
 import styles from "./diagnostics.module.css";
 
-/** Reported input and cache reads per request on the current path; dashed lines mark compression, and the horizontal dashed line marks the automatic compression threshold. Plots only saved actual measurements. */
-export function InputTrend({ points, compressions, threshold }: { points: readonly TrendPoint[]; compressions: readonly CompressionEntry[]; threshold: number | null }) {
+/** Reported input and cache reads per request on the current path; dashed lines mark effective context maintenance, and the horizontal dashed line marks the automatic maintenance threshold. Plots only saved actual measurements. */
+export function InputTrend({ points, maintenance, threshold }: { points: readonly TrendPoint[]; maintenance: readonly MaintenanceEntry[]; threshold: number | null }) {
   const i18n = useI18n();
   const reduced = useReducedMotion();
   const [active, setActive] = useState<number | null>(null);
@@ -22,7 +22,7 @@ export function InputTrend({ points, compressions, threshold }: { points: readon
   const y = (value: number) => 100 - value / top * 100;
   const line = (value: (point: TrendPoint) => number) => points.map((point, index) => `${index ? "L" : "M"}${x(index)},${y(value(point))}`).join(" ");
   const area = (value: (point: TrendPoint) => number) => `${line(value)} L${x(points.length - 1)},100 L${x(0)},100 Z`;
-  const markers = compressions.flatMap(entry => {
+  const markers = maintenance.flatMap(entry => {
     const next = points.findIndex(point => point.sequence > entry.sequence);
     if (next === 0) return [];
     return [{ id: entry.id, x: next === -1 ? 100 : (x(next - 1) + x(next)) / 2 }];
@@ -67,7 +67,7 @@ export function InputTrend({ points, compressions, threshold }: { points: readon
     <ul className={cn("type-caption", styles.trendLegend)}>
       <li className={shared.rowSm}><Swatch className={styles.swatchInput} />{i18n.text(messages.input)}</li>
       <li className={shared.rowSm}><Swatch className={styles.swatchCache} />{i18n.text(messages.cacheRead)}</li>
-      {markers.length > 0 && <li className={shared.rowSm}><span aria-hidden="true" className={styles.legendDashVertical} />{i18n.text(messages.compression)}</li>}
+      {markers.length > 0 && <li className={shared.rowSm}><span aria-hidden="true" className={styles.legendDashVertical} />{i18n.text(messages.maintenance)}</li>}
       {showThreshold && <li className={shared.rowSm}><span aria-hidden="true" className={styles.legendDashHorizontal} />{i18n.text(messages.threshold)}</li>}
     </ul>
   </div>;

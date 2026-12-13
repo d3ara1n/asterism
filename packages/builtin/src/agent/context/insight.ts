@@ -1,6 +1,6 @@
 import { completionData, type ModelInputPart, type ModelItem, type SessionSnapshot, type SessionRecord, type ModelBlock, type RecordInfo } from "@asterism-app/sdk/contracts";
-import { contextMessages, agentContextRead, latestMaintenance, type AgentContext } from "../context-projection.ts";
-import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
+import { contextMessages, agentContextRead, isEffectiveMaintenance, type AgentContext } from "../context-projection.ts";
+import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, ContextShake, ContextSummary, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
 /** Fixed categories and display order for conversation composition. */
@@ -9,7 +9,7 @@ export type ConversationCategory = typeof conversationCategories[number];
 
 export interface ContextInsight {
   /** Reported input from this agent's latest work request; null when no measurement is available. */
-  usage: { input: number; model: string; scope: string; compressedAfter: boolean } | null;
+  usage: { input: number; model: string; scope: string; staleAfterMaintenance: boolean } | null;
   conversation: { characters: Record<ConversationCategory, number>; total: number; files: number };
   /** Terminal extension from the same work request used for window usage. */
   system: { responseId: string; diagnostics: AgentRequestContextData } | null;
@@ -43,10 +43,25 @@ export function contextInsight(snapshot: Pick<SessionSnapshot, "records">, agent
 export function* agentInsightRead(index: readonly RecordInfo[], agentId: string): RecordRead<ContextInsight> {
   const context = yield* agentContextRead(index, agentId);
   const measurement = contextMeasurement(context.path, agentId) ?? (yield* latestMeasurementRead(agentId, context.path[0]?.id));
-  return contextInsightFromRecords(context, measurement, latestMaintenance(index, agentId));
+  const staleAfterMaintenance = measurement !== null && context.path.some(record =>
+    record.source?.resource?.id === agentId && record.sequence > measurement.record.sequence && isEffectiveMaintenance(record));
+  return contextInsightFromRecords(context, measurement, staleAfterMaintenance);
 }
 export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string): RecordRead<Pick<ContextInsight, "usage" | "system">> {
-  return contextMeasurements(latestMaintenance(index, agentId), yield* latestMeasurementRead(agentId));
+  const measurement = yield* latestMeasurementRead(agentId);
+  const staleAfterMaintenance = measurement !== null && (yield* hasEffectiveMaintenanceAfter(index, agentId, measurement.record.sequence));
+  return contextMeasurements(staleAfterMaintenance, measurement);
+}
+function* hasEffectiveMaintenanceAfter(index: readonly RecordInfo[], agentId: string, afterSequence: number): RecordRead<boolean> {
+  const shakeIds: string[] = [];
+  for (const record of index) {
+    if (record.source?.resource?.id !== agentId || record.sequence <= afterSequence) continue;
+    if (record.contract.id === ContextSummary.id) return true;
+    if (record.contract.id === ContextShake.id) shakeIds.push(record.id);
+  }
+  if (!shakeIds.length) return false;
+  const records = yield { scope: "timeline", ids: shakeIds };
+  return records.some(isEffectiveMaintenance);
 }
 function* latestMeasurementRead(agentId: string, before?: string): RecordRead<ContextMeasurement | null> {
   let limit = 1;
@@ -68,7 +83,7 @@ function contextMeasurement(records: readonly SessionRecord[], agentId: string):
   }
   return null;
 }
-function contextInsightFromRecords(context: AgentContext, measurement: ContextMeasurement | null, maintenance: RecordInfo | undefined): ContextInsight {
+function contextInsightFromRecords(context: AgentContext, measurement: ContextMeasurement | null, staleAfterMaintenance: boolean): ContextInsight {
   const conversation: ContextInsight["conversation"] = {
     characters: Object.fromEntries(conversationCategories.map(category => [category, 0])) as Record<ConversationCategory, number>,
     total: 0, files: 0,
@@ -85,17 +100,16 @@ function contextInsightFromRecords(context: AgentContext, measurement: ContextMe
     group.items.forEach(item => addItem(item, category, conversation));
   }
   conversation.total = conversationCategories.reduce((sum, category) => sum + conversation.characters[category], 0);
-  return { conversation, ...contextMeasurements(maintenance, measurement) };
+  return { conversation, ...contextMeasurements(staleAfterMaintenance, measurement) };
 }
-function contextMeasurements(maintenance: RecordInfo | undefined, measurement: ContextMeasurement | null): Pick<ContextInsight, "usage" | "system"> {
+function contextMeasurements(staleAfterMaintenance: boolean, measurement: ContextMeasurement | null): Pick<ContextInsight, "usage" | "system"> {
   let usage: ContextInsight["usage"] = null, system: ContextInsight["system"] = null;
   if (measurement?.block.completion) {
-    const { block, record } = measurement;
-    const compressedAfter = maintenance !== undefined && maintenance.sequence > record.sequence;
+    const { block } = measurement;
     const diagnostics = completionData(block.completion, AgentRequestContext);
     if (diagnostics) system = { responseId: block.responseId, diagnostics };
     const input = block.completion?.usage?.input;
-    if (input != null) usage = { input, model: block.source.model, scope: block.source.scope, compressedAfter };
+    if (input != null) usage = { input, model: block.source.model, scope: block.source.scope, staleAfterMaintenance };
   }
   return { usage, system };
 }

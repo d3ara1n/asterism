@@ -160,7 +160,7 @@ describe("Conversation display reads", () => {
     expect(new Set(reads)).toEqual(new Set(["input", "operation", "reply"]));
     const timeline = withLive(conversationTimeline(result.projection, false, [
       { id: "notice", afterNodeId: "unrelated", form: "occurrence", code: "info", message: "At this position" },
-    ], [{ id: "compression-failed", operation: "compact", afterNodeId: "other", status: "failed" }]), []);
+    ], [{ id: "compression-failed", operation: "compression", afterNodeId: "other", status: "failed" }]), []);
     expect(timeline.map(item => item.id)).toEqual(["input", "operation", "notice", "compression-failed", "reply", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ incomplete: false, replyMarkdown: "Done", metrics: { count: 2, usage: { input: { value: 100 } } } });
     expect(timeline.find(item => item.id === "operation")).toMatchObject({ kind: "toolcall", outcome });

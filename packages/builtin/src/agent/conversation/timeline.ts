@@ -1,7 +1,7 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
-import type { CompressionActivity, InlineFeedback } from "../feedback.ts";
+import type { MaintenanceActivity, MaintenanceOperation, InlineFeedback } from "../feedback.ts";
 import type { HistoryBoundary } from "./history-window.ts";
 import { isFinalReply } from "../response-messages.ts";
 
@@ -16,8 +16,8 @@ export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "message"; id: string; createdAt: string; parts: readonly AgentInputPart[]; sender: AgentMessageSender; startsTurn?: boolean }
   | { kind: "summary"; id: string; text: string }
   | { kind: "compression-summary"; id: string; text: string }
-  | { kind: "compression"; id: string; operation: CompressionActivity["operation"]; removed?: number;
-      status: Exclude<CompressionActivity["status"], "running"> | "completed"; details?: CompressionActivity["details"] }
+  | { kind: "maintenance"; id: string; operation: MaintenanceOperation; removed?: number;
+      status: Exclude<MaintenanceActivity["status"], "running"> | "completed"; details?: MaintenanceActivity["details"] }
   | ({ kind: "turn-metrics"; id: string; metrics: TurnMetricsData } & Omit<TurnMeasurement, "nextInputId" | "metrics">)
   | { kind: "conversation-process"; id: string; content: readonly ("text" | "thinking")[]; tools: readonly Extract<SavedBlock | ModelLiveBlock, { kind: "toolcall" }>[]; summary: ProcessSummary; open: boolean }
   | ({ kind: "notice" } & InlineFeedback);
@@ -44,13 +44,13 @@ export function savedTimelineBlock(record: Pick<SessionRecord, "id" | "createdAt
   return { ...display, id: record.id, createdAt: record.createdAt };
 }
 type ObservedBlock = ModelBlock & { id: string; createdAt: string };
-type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "compression" }>;
+type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "maintenance" }>;
 function item(record: SessionRecord, agentId: string): RecordedItem | null {
   if (record.source?.resource?.id !== agentId) return null;
   const summary = ContextSummary.decode(record);
-  if (summary?.status === "known") return { kind: "compression", operation: "compact", id: record.id, status: "completed" };
+  if (summary?.status === "known") return { kind: "maintenance", operation: "compression", id: record.id, status: "completed" };
   const shake = ContextShake.decode(record);
-  if (shake?.status === "known") return { kind: "compression", operation: "shake", id: record.id, status: "completed",
+  if (shake?.status === "known") return { kind: "maintenance", operation: "shake", id: record.id, status: "completed",
     removed: Object.keys(shake.data.reasons).length };
   const message = AgentInputMessage.decode(record);
   if (message?.status === "known") return { kind: "message", id: record.id, createdAt: record.createdAt, parts: message.data.parts, sender: message.data.sender, startsTurn: message.data.startsTurn };
@@ -132,7 +132,7 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
     if (value) keys.add(timelineKey(value));
     if (value?.kind === "message" && value.startsTurn) inputId = value.id;
     if (index < start) continue;
-    if (value && value.kind !== "compression" && inputId) visibleTurns.add(inputId);
+    if (value && value.kind !== "maintenance" && inputId) visibleTurns.add(inputId);
     entries.push({ id: record.id, value });
   }
   return { entries, keys, notices, failedResponses, boundary: options.boundary ?? null,
@@ -142,13 +142,13 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
 
 /** Transient feedback and execution state can change without rereading or retaining raw history bodies. */
 export function conversationTimeline(projection: ConversationProjection, running: boolean, feedback: readonly InlineFeedback[] = [],
-  compressions: readonly CompressionActivity[] = []): SavedTimeline {
+  maintenance: readonly MaintenanceActivity[] = []): SavedTimeline {
   const after = new Map<string | null, TimelineItem[]>();
   for (const notice of projection.notices) after.set(notice.afterNodeId, [...after.get(notice.afterNodeId) ?? [], notice]);
-  for (const value of compressions) {
+  for (const value of maintenance) {
     if (value.status === "running") continue;
     const items = after.get(value.afterNodeId) ?? [];
-    items.push({ kind: "compression", operation: value.operation, id: value.id, status: value.status, ...(value.details ? { details: value.details } : {}) });
+    items.push({ kind: "maintenance", operation: value.operation, id: value.id, status: value.status, ...(value.details ? { details: value.details } : {}) });
     after.set(value.afterNodeId, items);
   }
   for (const value of feedback) {
@@ -179,8 +179,8 @@ export function conversationTimeline(projection: ConversationProjection, running
 
 /** Actual blocks come from the current path; local history readers use the same projection as remote conversation reads. */
 export function savedTimeline(path: readonly SessionRecord[], agentId: string, running: boolean, feedback: readonly InlineFeedback[] = [],
-  options: ProjectionOptions & { compressions?: readonly CompressionActivity[] } = {}): SavedTimeline {
-  return conversationTimeline(projectConversation(path, agentId, options), running, feedback, options.compressions);
+  options: ProjectionOptions & { maintenance?: readonly MaintenanceActivity[] } = {}): SavedTimeline {
+  return conversationTimeline(projectConversation(path, agentId, options), running, feedback, options.maintenance);
 }
 
 /** Live blocks follow saved items using response identity; the same block is not displayed twice once persisted. */

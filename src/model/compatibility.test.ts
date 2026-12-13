@@ -387,6 +387,8 @@ describe("Explicit compatibility and target projection", () => {
     expect(body).not.toHaveProperty("reasoning_effort");
     current.settings.provider.compatibility = [{ id: "extraBody", value: { chat_template_kwargs: { enable_thinking: true } } }];
     await expect(request(current)).rejects.toThrow(/already sets/);
+    current.settings.provider.compatibility = [{ id: "extraBody", value: { chat_template_kwargs: null } }];
+    await expect(request(current)).rejects.toMatchObject({ code: "configuration" });
   });
 
   it("decodes streamed Chat thoughts independently of level and replays only full text with its assistant turn", async () => {

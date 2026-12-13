@@ -41,7 +41,8 @@ export function mappedEffort(level: ThinkingLevel, mappings: ThinkingMappings, r
  */
 export function withRequestEncoding(target: CompatibilityTarget, createModel: (transport: typeof fetch) => LanguageModelV4, transport: typeof fetch, encode: RequestEncoder,
   { forwardReasoning = true, projectPrompt }: { forwardReasoning?: boolean; projectPrompt?: (prompt: RequestPrompt) => PromptProjection | null } = {}) {
-  const extra = compatibility(target).value<Body>("extraBody");
+  const rawExtra = compatibility(target).value<Body>("extraBody");
+  const extra = rawExtra && Object.keys(rawExtra).length > 0 ? rawExtra : undefined;
   const project = (params: CallOptions) => {
     const level = params.reasoning === undefined || params.reasoning === "provider-default" ? null
       : params.reasoning === "none" ? "off" : params.reasoning;

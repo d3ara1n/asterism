@@ -1,5 +1,6 @@
 import { thinkingLevels } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution } from "@asterism-app/builtin-api/contracts";
+import { isEffectiveMaintenance } from "./context-projection.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
 import { estimateItems, retentionStart } from "./context-budget.ts";
 
@@ -7,12 +8,8 @@ import { estimateItems, retentionStart } from "./context-budget.ts";
 export function estimateContext(context: AgentContext, agentId: string, model: string, systemTokens: number): number {
   const positions = new Map(context.path.map((record, index) => [record.id, index]));
   // An empty review closes the cycle without changing the input or invalidating reported usage.
-  const maintenancePosition = context.path.findLastIndex(record => {
-    if (record.source?.resource?.id !== agentId) return false;
-    if (record.contract.id === ContextSummary.id) return true;
-    const shake = ContextShake.decode(record);
-    return shake?.status === "known" && Object.keys(shake.data.reasons).length > 0;
-  });
+  const maintenancePosition = context.path.findLastIndex(record =>
+    record.source?.resource?.id === agentId && isEffectiveMaintenance(record));
   for (let index = context.path.length - 1; index >= 0; index--) {
     const record = context.path[index]!;
     if (record.source?.resource?.id !== agentId) continue;

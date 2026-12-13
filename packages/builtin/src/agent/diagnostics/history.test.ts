@@ -3,7 +3,7 @@ import { present, type ModelCompletion } from "@asterism-app/sdk/contracts";
 import { sessionView } from "../../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../../src/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes.ts";
-import { ContextSummary, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextSummary, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { diagnosticHistory } from "./history.ts";
 
 const completion: ModelCompletion = { finishReason: "stop", rawFinishReason: null, providerResponseId: "upstream-id",
@@ -22,8 +22,18 @@ describe("Agent diagnostic history", () => {
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "summary")), "a", "timeline");
     expect(diagnosticHistory(sessionView(nodeView("s", "", nodes, "input")), "a", "timeline").requests).toEqual([]);
     expect(result.requests).toHaveLength(1);
-    expect(result.requests[0]).toMatchObject({ kind: "compression", completion: { timing: { outcome: "completed" } }, sent: null });
+    expect(result.requests[0]).toMatchObject({ kind: "compression", completion: { timing: { outcome: "completed" } }, sent: null, reasons: null });
     expect(result.unreadable).toBe(0);
+  });
+
+  it("Retains removal reasons for context shake records without fabricating a summary", () => {
+    const nodes = [
+      node("input", null, message("a", "Start")),
+      node("tool", "input", call("a", "r", 0, "c1", { requestParentId: "input", completion })),
+      node("shake", "tool", event(ContextShake.id, { reasons: { tool: "Superseded" }, model: "p/m", tokensBefore: 900, completion }, { source: agentSource("a") })),
+    ];
+    const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "shake")), "a", "timeline");
+    expect(result.requests[0]).toMatchObject({ kind: "shake", summary: null, reasons: { tool: "Superseded" }, tokensBefore: 900 });
   });
   it("Response blocks saved out of order count as one request, and current-path and all-branch views do not duplicate shared ancestors", () => {
     const nodes = [

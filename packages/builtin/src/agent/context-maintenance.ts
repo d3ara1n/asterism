@@ -4,7 +4,7 @@ import { parseShake } from "./context-shake.ts";
 import { shakePrompt, summaryPrompt } from "./compression-prompt.ts";
 import { generateMaintenanceText, type MaintenanceCompletion, type MaintenanceRequest, type MaintenanceServices } from "./maintenance-generation.ts";
 
-type Operation = "shake" | "compression";
+import type { MaintenanceOperation } from "./feedback.ts";
 type Result<Boundary> = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
   | { type: "shake"; reasons: Record<string, string> }
   | { type: "compression"; keptFrom: Boundary; summary: string }
@@ -18,7 +18,7 @@ export interface MaintenanceContext<Boundary> {
   hasResults(): boolean;
   planCompression(): { keptFrom: Boundary } | null;
   prepare(signal: AbortSignal, targets?: Set<string>): MaintenanceRequest | Promise<MaintenanceRequest>;
-  begin(operation: Operation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
+  begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
   measured?(completion: MaintenanceCompletion, response: ModelResponse | null): void;
   apply(result: Result<Boundary>): void;
 }

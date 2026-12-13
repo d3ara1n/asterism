@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { availableThinkingLevels, modelReference, type ThinkingLevel } from "@asterism-app/sdk/contracts";
-import { resolveModelRoleSelection, type ModelRole, type ModelRoleOverrides } from "@asterism-app/builtin-api/contracts";
+import type { ModelRole, ModelRoleOverrides } from "@asterism-app/builtin-api/contracts";
 import type { ConfigurationSnapshot, ProviderModel } from "./renderer-state";
 import { rolesMessages } from "../messages/roles";
 import { modelSelectionMessages, thinkingLabels, Badge, Button, Input, FieldGroup, Field, FieldLabel, FieldDescription, ItemGroup, ItemSeparator, ListRow, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectSeparator, SelectLabel, OptimisticSwitch, useOptimisticValue, cn, SettingsSection as Section, Editor, TextField, ReadStatus } from "@asterism-app/sdk/ui";
@@ -108,13 +108,14 @@ function RoleRow({ role, snapshot, selected, onOpen }: {
     queueRef.current = task.catch(() => {});
     return task;
   };
-  const effective = resolveModelRoleSelection(snapshot.roles, role.id);
+  // Resolve model metadata even when the role is disabled so toggling availability does not alter thinking options.
+  const modelRef = role.model ?? (role.id !== "default" ? snapshot.roles.find(item => item.id === "default")?.model ?? null : null);
   return <ListRow buttonProps={{ className: styles.roleRowButton }} selected={selected} inactive={!role.enabled} onOpen={onOpen}
     title={role.id}
     description={role.description}
     actions={<>
       <ModelSelect role={role} onCommit={next => patch("model", next)} />
-      <ThinkingSelect value={role.thinking} model={snapshot.languageModels.find(model => modelReference(model) === effective.model) ?? null}
+      <ThinkingSelect value={role.thinking} model={snapshot.languageModels.find(model => modelReference(model) === modelRef) ?? null}
         onCommit={next => patch("thinking", next)} />
       <OptimisticSwitch aria-label={i18n.formatMessage(rolesMessages.enableRole, { role_name: role.id })} checked={role.enabled} onCommit={next => patch("enabled", next)} />
     </>} />;
@@ -139,7 +140,7 @@ function RoleEditor({ initialId }: { initialId: string | null }) {
   const base = snapshot?.defaults.roles[roleBaseId(current)];
   if (!base || !snapshot) return null;
   const dirty = !current || slug !== id || JSON.stringify(pick(stored)) !== JSON.stringify(value);
-  const users = current ? snapshot.agents.filter(agent => agent.modelRole === current.id) : [];
+  const users = current ? snapshot.agents.filter(agent => agent.modelRole === current.id || (current.id === "default" && agent.modelRole === null)) : [];
   return <Editor form={form} title={current?.id ?? i18n.formatMessage(rolesMessages.newRole)} description={current?.builtin ? i18n.formatMessage(rolesMessages.builtinRole) : undefined} dirty={dirty} busy={formBusy} error={error}
     remove={current && !current.builtin ? { title: i18n.formatMessage(rolesMessages.deleteTitle),
       description: i18n.formatMessage(rolesMessages.deleteDescription, { current_name: current.id }),

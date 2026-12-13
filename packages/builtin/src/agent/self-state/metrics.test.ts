@@ -5,13 +5,16 @@ import { accountBalances, accountQuotas, agentContextUsage } from "./metrics.ts"
 const completion: ModelCompletion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 1200, output: 80, total: 1280, reasoning: null, cacheRead: 1000, cacheWrite: null } };
 const response = (sequence: number, report: ModelCompletion | null = completion) => ({
-  kind: "response" as const, sequence, model: "p/m:high", completion: report,
+  kind: "response" as const, reasons: null, sequence, model: "p/m:high", completion: report,
 });
 const summary = (sequence: number) => ({ ...response(sequence), kind: "compression" as const, model: "p/summary" });
+const shake = (sequence: number, reasons: Record<string, string>) => ({ ...response(sequence), kind: "shake" as const, reasons, model: "p/m:high" });
 
 describe("Agent context capacity and use", () => {
-  it("retains maximum capacity while discarding pre-compression and different-model input counts", () => {
+  it("retains maximum capacity while discarding pre-maintenance and different-model input counts, keeping empty shakes valid", () => {
     expect(agentContextUsage([summary(3), response(1), response(2)], 64000, () => true)).toEqual({ max: 64000, used: null });
+    expect(agentContextUsage([shake(3, { c1: "duplicate" }), response(2)], 64000, () => true)).toEqual({ max: 64000, used: null });
+    expect(agentContextUsage([shake(3, {}), response(2)], 64000, () => true)).toEqual({ max: 64000, used: 1200 });
     expect(agentContextUsage([response(3)], 128000, () => false)).toEqual({ max: 128000, used: null });
     expect(agentContextUsage([summary(2), response(3)], 64000, () => true)).toEqual({ max: 64000, used: 1200 });
   });

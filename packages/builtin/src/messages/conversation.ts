@@ -25,6 +25,7 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   shakeFailed: { id: "conversation.shake.failed", defaultMessage: "Context cleanup failed" },
   shakeCancelled: { id: "conversation.shake.cancelled", defaultMessage: "Context cleanup cancelled" },
   shakeCompleted: { id: "conversation.shake.completed", defaultMessage: "{count, plural, one {# tool call removed from context} other {# tool calls removed from context}}" },
+  shakeNoChanges: { id: "conversation.shake.noChanges", defaultMessage: "No redundant tool calls found" },
   recordContextShake: { id: "conversation.record.contextShake", defaultMessage: "Context cleanup" },
   compressedHistory: { id: "conversation.compression.historyCompacted", defaultMessage: "Compaction summary" },
   compressionFailed: { id: "conversation.compression.failed", defaultMessage: "Context compaction failed" },

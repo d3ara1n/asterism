@@ -1,15 +1,15 @@
 import { quotaRemaining, type ProviderUsageState, type UiText } from "@asterism-app/sdk/contracts";
-import type { DiagnosticRequest } from "../diagnostics/history.ts";
+import { changesContext, type DiagnosticRequest } from "../diagnostics/history.ts";
 
 /** Model-facing results carry plain text; message descriptors contribute their source-language text. */
 const plainText = (value: UiText) => typeof value === "string" ? value : value.defaultMessage;
 
-/** Older, different-model, and pre-compression measurements cannot describe current context use. */
-export function agentContextUsage<R extends Pick<DiagnosticRequest, "kind" | "sequence" | "completion">>(
+/** Older, different-model, and pre-maintenance measurements cannot describe current context use. */
+export function agentContextUsage<R extends Pick<DiagnosticRequest, "kind" | "reasons" | "sequence" | "completion">>(
   requests: readonly R[], max: number | null, matchesModel: (request: R) => boolean,
 ) {
   const latest = requests.filter(request => request.kind === "response").sort((a, b) => b.sequence - a.sequence)[0];
-  const usable = latest && matchesModel(latest) && !requests.some(request => request.kind !== "response" && request.sequence > latest.sequence);
+  const usable = latest && matchesModel(latest) && !requests.some(request => changesContext(request) && request.sequence > latest.sequence);
   return { max, used: usable ? latest.completion?.usage?.input ?? null : null };
 }
 

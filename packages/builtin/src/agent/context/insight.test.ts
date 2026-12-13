@@ -4,7 +4,7 @@ import { sessionView } from "../../../../../src/plugins/records.ts";
 import { nodeView } from "../../../../../src/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "../../../../../src/shared/session.ts";
-import { ContextSummary, AgentRequestContext } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextSummary, AgentRequestContext } from "@asterism-app/builtin-api/contracts";
 import { allocateTiles, contextInsight } from "./insight.ts";
 
 const completion = (input: number, file?: string): ModelCompletion => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
@@ -37,8 +37,21 @@ describe("Agent context insights", () => {
     });
     expect(result.conversation.characters.summary).toBeGreaterThan(2);
     // The summary follows the latest measurement, so the old input no longer represents window usage.
-    expect(result.usage).toMatchObject({ input: 900, compressedAfter: true });
+    expect(result.usage).toMatchObject({ input: 900, staleAfterMaintenance: true });
     expect(result.system).toMatchObject({ responseId: "old", diagnostics: { tools: ["resource_list"] } });
+  });
+
+  it("Invalidates reported window usage only after nonempty shakes, leaving empty reviews valid", () => {
+    const base = pathOf(
+      message("a", "Inspect"),
+      call("a", "r", 0, "c1", { requestParentId: "0", completion: completion(500) }),
+    );
+    const withEmptyShake = [...base, node("2", "1", event(ContextShake.id, { reasons: {}, model: "p/m", tokensBefore: 500, completion: completion(500) },
+      { source: agentSource("a") }))];
+    expect(insight(withEmptyShake).usage).toMatchObject({ input: 500, staleAfterMaintenance: false });
+    const withEffectiveShake = [...base, node("2", "1", event(ContextShake.id, { reasons: { "1": "duplicate" }, model: "p/m", tokensBefore: 500, completion: completion(500) },
+      { source: agentSource("a") }))];
+    expect(insight(withEffectiveShake).usage).toMatchObject({ input: 500, staleAfterMaintenance: true });
   });
 
   it("Rewinding to a terminal block retrieves both usage and extensions; a missing extension is not borrowed from an earlier request", () => {
@@ -50,7 +63,7 @@ describe("Agent context insights", () => {
       node("4", "2", text("a", "branch", 0, "other", { requestParentId: "2", completion: completion(300) })),
     ];
     const latest = contextInsight(sessionView(nodeView("s", "", nodes, "3")), "a");
-    expect(latest.usage).toMatchObject({ input: 250, compressedAfter: false });
+    expect(latest.usage).toMatchObject({ input: 250, staleAfterMaintenance: false });
     expect(latest.system?.diagnostics.system).toEqual([{ kind: "context", file: "/b/AGENTS.md", characters: 5 }]);
     const earlier = contextInsight(sessionView(nodeView("s", "", nodes, "1")), "a");
     expect(earlier.usage?.input).toBe(100);

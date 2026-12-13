@@ -1,6 +1,6 @@
 import type { DiagnosticRequest } from "./history.ts";
 
-/** Hit-rate numerator and denominator use the same conversation requests with complete reports, excluding compression material.
+/** Hit-rate numerator and denominator use the same conversation work requests with complete reports, excluding maintenance requests.
  * Cache writes share that basis and are known only when every counted request reports them. */
 export function cacheUsage(requests: readonly DiagnosticRequest[]) {
   const reported = requests.flatMap(request => {

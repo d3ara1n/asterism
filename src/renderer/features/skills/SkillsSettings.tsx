@@ -1,7 +1,7 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useEffect, useState } from "react";
 import { BookOpen, Folder, FolderOpen, Puzzle, RefreshCw, Search, TriangleAlert } from "lucide-react";
-import { IslandPanel, useI18n, useRendererApplication, useRendererCalls, useRendererIsland } from "@asterism-app/sdk/renderer";
+import { IslandPanel, useI18n, useRendererApplication, useRendererCalls, useRendererIsland, type I18n } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
@@ -45,6 +45,24 @@ function sourceTitle(source: Pick<SkillSource, "plugin">, names: PluginNames): U
   return source.plugin === null ? messages.userDirectory : names.get(source.plugin) ?? source.plugin;
 }
 
+function formatSkillCount(i18n: I18n, enabled: number, total: number): string {
+  return enabled === total
+    ? i18n.formatMessage(messages.count, { count: total })
+    : i18n.formatMessage(messages.enabledCount, { enabled, total });
+}
+
+function useToggleSkillEnabled() {
+  const i18n = useI18n(), calls = useRendererCalls(), lifetime = useLifetimeSignal();
+  return async (source: string, name: string, enabled: boolean) => {
+    const signal = lifetime();
+    try { await calls.invoke(SetSkillEnabled, { source, name, enabled }, { signal }); }
+    catch (error) {
+      if (!signal.aborted) toast.error(i18n.text(failureDisplay(error, messages.toggleFailed)));
+      throw error;
+    }
+  };
+}
+
 
 /**
  * Settings show the catalog entry and a source summary. Skills are browsed in one catalog island grouped by source,
@@ -71,9 +89,7 @@ function SkillSettingsBody({ names }: { names: PluginNames }) {
   const total = catalog?.reduce((sum, group) => sum + group.skills.length, 0) ?? 0;
   const enabledTotal = catalog?.reduce((sum, group) => sum + group.skills.filter(skill => skill.enabled).length, 0) ?? 0;
   const issues = catalog?.reduce((sum, group) => sum + group.issues.length, 0) ?? 0;
-  const summaryCount = enabledTotal === total
-    ? i18n.formatMessage(messages.count, { count: total })
-    : i18n.formatMessage(messages.enabledCount, { enabled: enabledTotal, total });
+  const summaryCount = formatSkillCount(i18n, enabledTotal, total);
 
   return <div className="flex flex-col gap-3">
     {(failed || refreshFailed) && <Alert variant="destructive"><AlertDescription>
@@ -115,12 +131,7 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
     </ItemContent>
     <ItemActions>
       {group.issues.length > 0 && <Badge variant="warning"><TriangleAlert />{i18n.formatMessage(messages.issueCount, { count: group.issues.length })}</Badge>}
-      <span className="type-caption tabular-nums">{(() => {
-        const enabled = group.skills.filter(skill => skill.enabled).length;
-        return enabled === group.skills.length
-          ? i18n.formatMessage(messages.count, { count: group.skills.length })
-          : i18n.formatMessage(messages.enabledCount, { enabled, total: group.skills.length });
-      })()}</span>
+      <span className="type-caption tabular-nums">{formatSkillCount(i18n, group.skills.filter(skill => skill.enabled).length, group.skills.length)}</span>
       {user && group.directory && application.capabilities?.showLocalFile !== false && <IconButton label={i18n.text(commonMessages.showInFileManager)} onClick={() => { void reveal(); }}><FolderOpen /></IconButton>}
     </ItemActions>
   </Item>;
@@ -131,21 +142,13 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
  * virtualized to accommodate thousands of entries. Discovery issues scroll with the list as its first row.
  */
 function SkillCatalogPanel({ names }: { names: PluginNames }) {
-  const i18n = useI18n(), calls = useRendererCalls(), island = useRendererIsland();
-  const lifetime = useLifetimeSignal();
+  const i18n = useI18n(), island = useRendererIsland();
+  const toggleSkill = useToggleSkillEnabled();
   const { catalog, failed, retry } = useSkillCatalog();
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const total = catalog?.reduce((sum, group) => sum + group.skills.length, 0) ?? 0;
   const enabledTotal = catalog?.reduce((sum, group) => sum + group.skills.filter(skill => skill.enabled).length, 0) ?? 0;
-  const toggle = async (skill: Skill, enabled: boolean) => {
-    const signal = lifetime();
-    try { await calls.invoke(SetSkillEnabled, { source: skill.source.id, name: skill.name, enabled }, { signal }); }
-    catch (error) {
-      if (!signal.aborted) toast.error(i18n.text(failureDisplay(error, messages.toggleFailed)));
-      throw error;
-    }
-  };
   const entries: PanelListEntry<Skill>[] = (catalog ?? []).flatMap(group => {
     const skills = group.skills.filter(skill => !q || skill.name.toLowerCase().includes(q) || skill.description.toLowerCase().includes(q));
     return skills.length ? [
@@ -167,9 +170,7 @@ function SkillCatalogPanel({ names }: { names: PluginNames }) {
     : !catalog ? <EmptyState icon={<Spinner />} label={i18n.text(messages.loading)} />
     : !total ? <EmptyState icon={<BookOpen />} label={`${i18n.text(messages.empty)} ${i18n.text(messages.emptyHint)}`} />
     : !entries.length ? <EmptyState icon={<Search />} label={i18n.text(messages.noMatch)} /> : null;
-  const description = !catalog ? undefined
-    : enabledTotal === total ? i18n.formatMessage(messages.count, { count: total })
-    : i18n.formatMessage(messages.enabledCount, { enabled: enabledTotal, total });
+  const description = catalog ? formatSkillCount(i18n, enabledTotal, total) : undefined;
   return <IslandPanel layout="fill" title={i18n.text(messages.title)} description={description}
     toolbar={total > 0 && <SearchInput value={query} onChange={setQuery} label={i18n.text(messages.search)} />}>
     <PanelList entries={entries} notice={notice || undefined} state={state}
@@ -179,7 +180,7 @@ function SkillCatalogPanel({ names }: { names: PluginNames }) {
         description={skill.description}
         trailing={skill["disable-model-invocation"] && <Badge variant="secondary" className="shrink-0 font-normal">{i18n.text(messages.manualOnly)}</Badge>}
         actions={<OptimisticSwitch checked={skill.enabled} aria-label={i18n.formatMessage(messages.enableSkill, { skill: skill.name })}
-          onCommit={enabled => toggle(skill, enabled)} />} />} />
+          onCommit={enabled => toggleSkill(skill.source.id, skill.name, enabled)} />} />} />
   </IslandPanel>;
 }
 
@@ -189,29 +190,22 @@ function SkillCatalogPanel({ names }: { names: PluginNames }) {
  */
 function SkillDetailPanel({ source, name, names }: { source: string; name: string; names: PluginNames }) {
   const i18n = useI18n(), calls = useRendererCalls(), application = useRendererApplication();
-  const lifetime = useLifetimeSignal();
+  const toggleSkill = useToggleSkillEnabled();
   const { catalog, failed, retry } = useSkillCatalog();
   const group = catalog?.find(item => item.id === source);
   const skill = group?.skills.find(item => item.name === name);
-  const toggle = async (enabled: boolean) => {
-    const signal = lifetime();
-    try { await calls.invoke(SetSkillEnabled, { source, name, enabled }, { signal }); }
-    catch (error) {
-      if (!signal.aborted) toast.error(i18n.text(failureDisplay(error, messages.toggleFailed)));
-      throw error;
-    }
-  };
   const [instructions, setInstructions] = useState<{ key: string; value: { text: string } | { error: UiText } } | null>(null);
   const currentKey = skill ? skillKey(skill.source.id, skill.name) : null;
+  const skillDirectory = skill?.directory;
   useEffect(() => {
-    if (!skill || !currentKey) return;
+    if (!currentKey) return;
     const controller = new AbortController();
     setInstructions(prev => (prev?.key === currentKey ? prev : null));
     calls.invoke(ReadSkillDocument, { source, name }, { signal: controller.signal }).then(
       value => { if (!controller.signal.aborted) setInstructions({ key: currentKey, value }); },
       error => { if (!controller.signal.aborted) setInstructions({ key: currentKey, value: { error: failureDisplay(error, messages.documentFailed) } }); });
     return () => controller.abort();
-  }, [calls, source, name, skill, currentKey]);
+  }, [calls, source, name, currentKey, skillDirectory]);
   const activeInstructions = currentKey && instructions?.key === currentKey ? instructions.value : null;
   const reveal = (path: string) => application.showLocalFile(path, true)
     .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); });
@@ -228,7 +222,7 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
         <ItemGroup className="surface-group">
           <Row label={i18n.text(messages.enabled)} hint={i18n.text(messages.enabledHint)}>
             <OptimisticSwitch checked={skill.enabled} aria-label={i18n.formatMessage(messages.enableSkill, { skill: skill.name })}
-              onCommit={toggle} />
+              onCommit={enabled => toggleSkill(source, name, enabled)} />
           </Row>
         </ItemGroup>
         <dl className="type-caption grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5">

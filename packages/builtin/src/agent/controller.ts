@@ -124,7 +124,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       } };
     } };
   };
-  const maintenance = (object: ObjectExecutor): MaintenanceContext<string> => {
+  const maintenance = (object: ObjectExecutor, turn: string | null = null): MaintenanceContext<string> => {
     const { agent, model, snapshot, content, prepare } = captureRequest(object);
     const context = projectAgentContext(snapshot, object.ref.id);
     const systemTokens = estimateSystemTokens(deps.prepareRequest.estimate(agent).system);
@@ -134,8 +134,12 @@ export function createAgentController(deps: AgentControllerDependencies) {
       reviewed: latestMaintenance(context.path, object.ref.id)?.contract.id === ContextShake.id,
       hasResults: () => context.groups.some(group => group.resultRecords?.size),
       planCompression: () => planCompression(context),
-      prepare: async (signal, targets) => ({ ...(await prepare(signal, targets)).request, content }),
-      begin: type => deps.feedback.beginCompression(object, type === "shake" ? "shake" : "compact"),
+      prepare: async (signal, targets) => ({
+        ...(await prepare(signal, targets)).request, content,
+        ...(turn !== null ? { usage: [agentTurnUsage(agent.id, object.ref.id, turn)] } : {}),
+      }),
+      measured(_completion, response) { if (response) deps.usage?.consume(response); },
+      begin: operation => deps.feedback.beginMaintenance(object, operation),
       apply(result) {
         object.commit(writer => {
           const { model, completion, tokensBefore } = result;
@@ -178,7 +182,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
         const completed = await compress(signal);
         return completed ? "completed" : "failed";
       }, (reason, entered) => {
-        if (!entered) deps.feedback.beginCompression(object)(reason === "cancelled" ? "cancelled" : "failed");
+        if (!entered) deps.feedback.beginMaintenance(object, "compression")(reason === "cancelled" ? "cancelled" : "failed");
         return () => publishResult(object, reason);
       });
       return true;
@@ -205,10 +209,11 @@ export function createAgentController(deps: AgentControllerDependencies) {
             object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
             return true;
           },
-          completed: current => relieveContextPressure(deps, current, () => maintenance(object)),
+          completed: current => relieveContextPressure(deps, current, () => maintenance(object, turn)),
           async request(index, current) {
+            if (index === 0) turn = readRecords(turnStartRead(object.ref.id), object.session.snapshot().records.all)?.id ?? null;
             // Preparation failures end execution before consuming another input.
-            await relieveContextPressure(deps, current, () => maintenance(object));
+            await relieveContextPressure(deps, current, () => maintenance(object, turn));
             const toolRecords = new Map<string, string>();
             const observer: ModelRunObserver = {
               event(event) {
@@ -239,7 +244,6 @@ export function createAgentController(deps: AgentControllerDependencies) {
               const { agent, model, target, snapshot, content, prepare } = captureRequest(object);
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
               const { prepared, request } = await prepare(current);
-              if (index === 0) turn = readRecords(turnStartRead(object.ref.id), snapshot.records.all)?.id ?? null;
               result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({
                 ...request, requestParentId: snapshot.position.nodeId, purpose: "conversation", contextPhantoms,
                 completionExtensions: context => agentRequestExtensions(prepared.blocks, context),
