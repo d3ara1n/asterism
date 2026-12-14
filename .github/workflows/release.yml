@@ -2,7 +2,7 @@ name: Release
 
 on:
   schedule:
-    - cron: "0 2 * * 1"
+    - cron: "28 1 * * 1"
   workflow_dispatch:
   workflow_call:
     inputs:
