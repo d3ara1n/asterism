@@ -19,6 +19,7 @@ const system = { blocks: [{
     "Use the supplied dialogue and summaries. When they are insufficient, search_records searches or lists the admitted records; read_records returns paginated record text behind their labels and accepts section: \"detail\" to read raw structured tool outcome data when detailLength is present.",
     "Record order is timeline append order. Context summaries coexist with their original records. Incomplete output and failed operations carry their saved status.",
     "Distinguish recorded facts from your explanations and inferences. Say when information is absent from the supplied record. Missing thinking and the main model's unrecorded reasoning are unknown.",
+    "When the requester asks to explain general concepts, terminology, or background knowledge mentioned in the conversation, answer directly using your own knowledge in the conversation's context without unnecessary record retrieval, while keeping background explanation distinct from recorded facts.",
     "Keep the Markdown report concise unless the requester asks for detail.",
     "Record IDs are internal retrieval handles, not report citations. Refer to the substance of the conversation rather than its record IDs.",
     "A response containing tool calls continues the investigation; its report text is provisional and replaced by the next response.",

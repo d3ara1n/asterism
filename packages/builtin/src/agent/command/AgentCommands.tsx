@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
+import { X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { commandMotion, commandSurfaceMotion, cn } from "@asterism-app/sdk/ui";
+import { IconButton, commandMotion, commandSurfaceMotion, commonMessages as uiMessages, cn } from "@asterism-app/sdk/ui";
 import { commandMessages } from "../../messages/command";
-import { CommandPalette, firstEntry, type CommandHost, type CommandPage } from "./CommandPalette";
+import { CommandPalette, firstEntry, type CommandHost, type CommandPage, type CommandPanelDefinition } from "./CommandPalette";
 import { useSavedTextCommands } from "./saved-text";
 import { useConversationCommands } from "./conversation";
 import shared from "../../shared/shared.module.css";
@@ -35,7 +36,8 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
   const pages: Record<string, CommandPage> = Object.assign({
     root: { id: "root", placeholder: i18n.text(commandMessages.placeholder), groups: contributions.flatMap(contribution => contribution.groups) },
   }, ...contributions.map(contribution => contribution.pages));
-  const panels: Record<string, () => ReactNode> = Object.assign({}, ...contributions.map(contribution => contribution.panels));
+  const panels: Record<string, CommandPanelDefinition> = Object.assign({}, ...contributions.map(contribution => contribution.panels));
+  const activePanel = panel ? panels[panel] ?? null : null;
   const page = pages[stack.at(-1)!];
 
   function navigate(next: readonly string[]) {
@@ -61,7 +63,7 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
     }}
     onKeyDownCapture={event => {
       if (!event.currentTarget.contains(event.target as Node) || event.defaultPrevented || event.nativeEvent.isComposing
-        || event.repeat || composerHidden || event.shiftKey || event.altKey
+        || event.repeat || event.shiftKey || event.altKey
         || !event.ctrlKey || event.metaKey || event.key.toLowerCase() !== "k") return;
       event.preventDefault(); event.stopPropagation();
       if (open) close(); else show();
@@ -88,11 +90,18 @@ export function AgentCommands({ children, composerHidden }: { children: ReactNod
           {/* The dialog node stays fixed: FocusScope restarts when it changes, restoring the opener's focus and dismissing as focus-outside.
               It spans the Agent view without taking pointer input, so outside presses still reach the scrim; the surface inside carries the exit motion. */}
           <div className={cn("nodrag nopan nokey", styles.dialogFrame)}>
-            {/* Lists float near the top; a panel fills the Agent view within its margins. Switching remounts with an entry motion. */}
-            <motion.div key={panel ?? "list"}
-              className={cn("surface-floating", styles.surface, panel ? styles.surfacePanel : styles.surfacePalette)}
+            {/* Lists float near the top; a panel fills the Agent view with shell-and-sheet layering. Switching remounts with an entry motion. */}
+            <motion.div key={activePanel ? panel! : "list"}
+              className={cn(styles.surface, activePanel ? styles.surfacePanel : cn("surface-floating", styles.surfacePalette))}
               {...commandSurfaceMotion(!!reducedMotion)}>
-              {panel ? panels[panel]() : <>
+              {activePanel ? <>
+                <div className={styles.panelHeader}>
+                  {activePanel.icon && <span aria-hidden="true" className={styles.panelIcon}>{activePanel.icon}</span>}
+                  <Dialog.Title className={cn("type-label", shared.truncateGrow)}>{activePanel.title}</Dialog.Title>
+                  <IconButton size="icon-sm" label={i18n.text(uiMessages.close)} onClick={close}><X /></IconButton>
+                </div>
+                <div className={styles.panelSheet}>{activePanel.render()}</div>
+              </> : <>
                 <Dialog.Title className={shared.srOnly}>{i18n.text(commandMessages.title)}</Dialog.Title>
                 <CommandPalette page={page} depth={stack.length - 1} disabled={busy} search={search} onSearch={setSearch}
                   value={value} onValue={setValue} onBack={back} />

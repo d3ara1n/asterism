@@ -11,7 +11,7 @@ interface PeekConversationState {
   pending: boolean;
 }
 
-/** Temporary question/report history belongs to this view, not the target Agent or the investigation's retrieval loop. */
+/** Temporary question/report exchanges belong to one panel session, not the target Agent; user-facing Peek includes saved thinking out of the box. */
 export function createPeekConversation(client: PeekClient) {
   let state: PeekConversationState = { turns: [], draft: "", pending: false };
   let controller: AbortController | null = null;
@@ -34,7 +34,7 @@ export function createPeekConversation(client: PeekClient) {
     let turn: PeekTurn = { question, progress: null, result: null };
     update({ turns: [...state.turns, turn], draft: "", pending: true });
     try {
-      const result = await client.run({ question, history }, { signal: request.signal, onProgress: progress => {
+      const result = await client.run({ question, includeThinking: true, history }, { signal: request.signal, onProgress: progress => {
         turn = { ...turn, progress };
         updateTurn(turn);
       } });

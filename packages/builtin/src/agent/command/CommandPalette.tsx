@@ -40,11 +40,17 @@ export interface CommandHost {
   openPanel(id: string): void;
   close(): void;
 }
+/** A full panel hosted inside the Agent command overlay; the framework owns its shell, title bar, and close control. */
+export interface CommandPanelDefinition {
+  title: string;
+  icon?: ReactNode;
+  render(): ReactNode;
+}
 /** One feature's commands and pending state; operation feedback belongs to the feature, outside the command list. */
 export interface CommandContribution {
   groups: readonly CommandGroupData[];
   pages?: Readonly<Record<string, CommandPage>>;
-  panels?: Readonly<Record<string, () => ReactNode>>;
+  panels?: Readonly<Record<string, CommandPanelDefinition>>;
   /** A pending operation blocks every command and dismissal until it settles. */
   busy?: boolean;
 }

@@ -20,6 +20,7 @@ describe("Temporary Peek conversation", () => {
     await conversation.submit("Explain this");
     await conversation.submit("Why?");
     await conversation.submit("And the alternative?");
+    expect(inputs.every(input => input.includeThinking === true)).toBe(true);
     expect(inputs[2].history).toEqual([
       { question: "Explain this", report: "Answer 1", outcome: "succeeded" },
       { question: "Why?", report: "Answer 2", outcome: "succeeded" },
