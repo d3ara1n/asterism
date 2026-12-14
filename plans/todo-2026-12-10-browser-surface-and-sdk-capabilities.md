@@ -1,6 +1,6 @@
 # Browser resource surface evolution and generic SDK capabilities
 
-Filed: 2026-12-10. Stages 1–3 and `@asterism-plugins/browser` Tier 3 integration are complete and manually validated; Stage 4 built-in promotion (and optional host contract harmonization) remains deferred.
+Filed: 2026-12-10. Stages 1–3 and Stage 4 built-in Browser promotion (`packages/builtin/src/browser/`, host-only `WebSurfaces` + `LiveSurface` with `@asterism-plugins/browser` removed) are complete; only the optional review of harmonizing legacy host-backed SDK contracts (such as `terminal`) remains deferred.
 
 ## Context
 
@@ -22,10 +22,10 @@ The goal of the companion plugin is to prove third-party plugin boundaries and b
   - Added `WebSurfaceServices` (`plugin.webSurfaces`) to `@asterism-app/sdk/runtime`, backed by `src/main/web-surfaces.ts` (strictly isolated offscreen `BrowserWindow`s inheriting `ApplicationNetwork.proxyConfig()`, non-blocking `dom-ready` navigation, native cursor mapping, safe macOS `Meta`-key isolation, encoded screencast fallback for Web Access, and raw CDP via `webContents.debugger`) and `src/runtime/web-surfaces-client.ts`.
 - **Companion plugin wired**: `@asterism-plugins/browser` now prefers Tier 3 host `WebSurfaces` + `LiveSurface` on desktop (zero extra Chromium download) and automatically falls back to Tier 2 WebCodecs / Tier 1 pipelined screencast on Web Access or custom external browser binaries. Manual desktop GUI acceptance passed.
 
-## Remaining work (Stage 4: built-in promotion & contract cleanup)
+## Stage 4 status (2026-12-14)
 
-- Review whether existing host-backed SDK contracts (such as `terminal` sessions/channels) should be harmonized with the newer capability conventions before stabilizing the next major SDK line.
-- After extended real-world use across desktop and Web Access, move `@asterism-plugins/browser` into `packages/builtin` consuming only the public SDK contracts, with no special host lifecycle or coupling.
+- **Built-in promotion completed**: Browser now ships inside `packages/builtin/src/browser/` as `asterism.builtin/browser` consuming only public `@asterism-app/sdk` (`plugin.webSurfaces` + `LiveSurface`) and `@asterism-app/builtin-api` contracts, with zero `playwright-core` or external Chromium dependencies. Desktop renders via zero-copy GPU `LiveSurface` and Web Access falls back automatically to host-encoded `Page.startScreencast`. `@asterism-plugins/browser` has been removed from `asterism-plugins`.
+- **Remaining optional follow-up**: Review whether existing host-backed SDK contracts (such as `terminal` sessions/channels) should be harmonized with the newer capability conventions before stabilizing the next major SDK line.
 
 ## Acceptance
 

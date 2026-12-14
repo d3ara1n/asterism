@@ -40,6 +40,7 @@ import schedules from "./schedules/runtime.ts";
 import { CreateAlarm, CreateTimer } from "./schedules/contract.ts";
 import sessions from "./sessions/runtime.ts";
 import { CreateSessionManager } from "./sessions/contract.ts";
+import browser, { browserCreation } from "./browser/runtime.ts";
 
 /** Composes only plugin business logic; the application owns loading, host services, and external plugin dependencies. */
 export default definePlugin({ namespace: builtin,
@@ -57,11 +58,12 @@ export default definePlugin({ namespace: builtin,
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
         defineAgentSkills([{ id: "builtin", path: "skills" }]),
         providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
-        resourceOperations, mcp, web, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
+        resourceOperations, mcp, web, browser, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateWeb.id, creation: CreateWeb,
           description: "Create a Web resource to search for sources and retrieve content from URLs.",
           guidelines: [] }),
+        browserCreation,
         defineAgentCreation({ id: CreateTerminal.id, creation: CreateTerminal,
           description: "Create a shared interactive terminal. Its shell and screen remain available between tool calls and while viewing other sessions.",
           guidelines: ["The terminal runs as the current OS user. Input, screen observation and waiting for the shell are separate resource tools.",

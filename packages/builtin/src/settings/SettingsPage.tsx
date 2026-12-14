@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Bot, Cpu, PanelsTopLeft, MessageSquare } from "lucide-react";
+import { Bot, Cpu, Globe, PanelsTopLeft, MessageSquare } from "lucide-react";
 import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
 import { Item, ItemContent, ItemTitle, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch, StatefulButton, Alert, AlertDescription, Spinner, useSettingsAction, cn } from "@asterism-app/sdk/ui";
@@ -10,6 +10,8 @@ import { rolesMessages } from "../messages/roles";
 import { agentsMessages } from "../messages/agents";
 import { savedTextMessages } from "../messages/saved-text";
 import { SavedTextSettings } from "../saved-text/SavedTextSettings";
+import { browserMessages } from "../messages/browser";
+import { BrowserSettingsPage } from "../browser/BrowserSettings";
 import styles from "./settings.module.css";
 
 import shared from "../shared/shared.module.css";
@@ -54,4 +56,5 @@ export const builtinSettingsPages: readonly PluginSettingsPage[] = [
   { id: "agents", title: agentsMessages.agents, summary: agentsMessages.overviewSummary, icon: Bot, Body: AgentsSettings },
   { id: "streaming", title: messages.toolCallView, summary: messages.toolCallViewSummary, icon: PanelsTopLeft, Body: ToolCallSettingsPage },
   { id: "saved-text", title: savedTextMessages.title, summary: savedTextMessages.summary, icon: MessageSquare, Body: SavedTextSettings },
+  { id: "browser", title: browserMessages.settingsTitle, summary: browserMessages.settingsSummary, icon: Globe, Body: BrowserSettingsPage },
 ];
