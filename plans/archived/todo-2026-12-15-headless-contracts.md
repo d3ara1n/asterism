@@ -1,6 +1,6 @@
 # Make headless execution independent of the desktop
 
-Filed 2026-12-15. Implementation handoff and disposition record for the runtime extraction in `asterism` and companion updates in `asterism-plugins`. Follow the [Harbor evaluation plan](todo-2026-12-15-harbor-evaluation.md) separately for benchmark execution.
+Filed 2026-12-15. Implementation handoff and disposition record for the runtime extraction in `asterism` and companion updates in `asterism-plugins`. Follow the [Harbor evaluation plan](../todo-2026-12-15-harbor-evaluation.md) separately for benchmark execution.
 
 ## P0 — Verify standalone operation and ownership of started work
 
@@ -36,6 +36,7 @@ Filed 2026-12-15. Implementation handoff and disposition record for the runtime 
 - [x] **Reconcile documentation and CLI examples.**
   - **Disposition (updated)**: Updated `docs/development/runtime.md`, `docs/development/plugin-sdk.md`, and `docs/manual/using/headless.md` (removing obsolete `claimInteraction`, `EntryStdio`, `src/headless`, `asterism start`, and invalid relative `"."` directory path examples).
 
-## Remaining manual acceptance before archiving
+## Manual acceptance
 
-- [ ] Manually accept desktop Electron GUI startup, Home entry handoff, and `resources/cli/asterism` attachment against a running desktop window, then archive this plan to `plans/archived/`.
+- [x] Manually accept desktop Electron GUI startup, Home entry handoff, and `resources/cli/asterism` attachment against a running desktop window, then archive this plan to `plans/archived/`.
+  - **Accepted (2026-12-15)**: Confirmed desktop startup and basic usage work cleanly; archived after fixing `applicationVersion` resolution, CLI symlink handling, `applicationRoot` anchoring, and local IPC framing/stdio lifecycle (`7c363281`).
