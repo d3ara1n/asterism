@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineEntry, defineHeadlessCommand, pluginNamespace } from "@asterism-app/sdk/contracts";
 import {
-  definePlugin, implementEntry, implementHeadlessCommand, type ResourceRef,
+  definePlugin, implementEntry, implementHeadlessCommand, PluginApiError, type ResourceRef,
 } from "@asterism-app/sdk/runtime";
 import {
   AgentTurnEnded, AnswerQuestion, ConversationEntry, CreateAgent, QuestionsChanged, RunConversationCommand, SubmitAgentInput,
@@ -467,6 +467,11 @@ describe("headless CLI", () => {
       title: "Echo stdio",
       description: "Bridges stdin/stdout over local IPC.",
     });
+    const QuickExitStdio = defineHeadlessCommand(ns.name("quick-exit"), {
+      kind: "stdio",
+      title: "Quick exit stdio",
+      description: "Writes output and exits immediately before stdin closes.",
+    });
     const WakeTask = defineHeadlessCommand(ns.name("wake"), {
       kind: "task",
       title: "Wake session",
@@ -486,6 +491,10 @@ describe("headless CLI", () => {
                 chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
               }
               ctx.stdout.write(`ipc:${Buffer.concat(chunks).toString("utf8")}`);
+              return 0;
+            }),
+            implementHeadlessCommand(QuickExitStdio, async (_input, ctx) => {
+              ctx.stdout.write("flushed-before-exit\n");
               return 0;
             }),
             implementHeadlessCommand(WakeTask, async ({ sessionId }, ctx) => {
@@ -592,6 +601,59 @@ describe("headless CLI", () => {
     const stdioRes = await runAttached(["run", EchoStdio.id, "--data-dir", dataDir], "stream-payload");
     expect(stdioRes.code).toBe(0);
     expect(stdioRes.stdout).toBe("ipc:stream-payload");
+
+    // Pre-buffered stdin written before runStdio must not be dropped (run_stdio frame precedes stdin_data).
+    {
+      let stdout = "";
+      const preBuffered = new PassThrough();
+      preBuffered.end("pre-buffered-chunk");
+      const outStream = new PassThrough();
+      outStream.on("data", chunk => { stdout += chunk.toString("utf8"); });
+      const code = await runHeadlessCommand(
+        parseHeadlessArgs(["run", EchoStdio.id, "--data-dir", dataDir]),
+        coldBoot,
+        {
+          readStdin: async () => "",
+          writeOut: text => { stdout += text; },
+          writeErr: () => {},
+          stdio: { stdin: preBuffered, stdout: outStream, stderr: new PassThrough() },
+        },
+        new AbortController().signal,
+        dataDir,
+        dir => connectLocalIpc(dir),
+      );
+      expect(code).toBe(0);
+      expect(stdout).toBe("ipc:pre-buffered-chunk");
+    }
+
+    // Early-exit stdio command flushes stdout before exit and pauses open stdin so the CLI does not hang.
+    {
+      let stdout = "";
+      const openStdin = new PassThrough();
+      const outStream = new PassThrough();
+      outStream.on("data", chunk => { stdout += chunk.toString("utf8"); });
+      const code = await runHeadlessCommand(
+        parseHeadlessArgs(["run", QuickExitStdio.id, "--data-dir", dataDir]),
+        coldBoot,
+        {
+          readStdin: async () => "",
+          writeOut: text => { stdout += text; },
+          writeErr: () => {},
+          stdio: { stdin: openStdin, stdout: outStream, stderr: new PassThrough() },
+        },
+        new AbortController().signal,
+        dataDir,
+        dir => connectLocalIpc(dir),
+      );
+      expect(code).toBe(0);
+      expect(stdout).toBe("flushed-before-exit\n");
+      expect(openStdin.isPaused()).toBe(true);
+      openStdin.destroy();
+    }
+
+    // Structured PluginApiError codes survive across attached IPC just like local execution.
+    await expect(runAttached(["run", "nonexistent.plugin/cmd", "--data-dir", dataDir]))
+      .rejects.toSatisfy(error => error instanceof PluginApiError && error.code === "not_found");
 
     // Attached RunConversationCommand defaults to interactive: false (unattended even on a desktop host),
     // while explicit interactive: true opts into the desktop host's workspace interaction provider.

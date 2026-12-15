@@ -22,7 +22,7 @@
     "dev": "npm run build:plugins && electron-vite dev",
     "build:headless": "npm run build --workspace @asterism-app/headless",
     "build": "npm run build:plugins && npm run build:headless && electron-vite build",
-    "package:headless": "npm run build:plugins && ASTERISM_BUILD_PACKAGED=1 npm run build:headless && node scripts/package-headless.ts",
+    "package:headless": "npm run build:plugins && node scripts/package-headless.ts",
     "preview": "electron-vite preview",
     "package": "npm run build && electron-builder --config electron-builder.config.ts --dir --publish never",
     "make": "npm run build && electron-builder --config electron-builder.config.ts --publish never",

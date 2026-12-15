@@ -19,7 +19,10 @@ async function readStdin(): Promise<string> {
 const controller = new AbortController();
 let signalExitCode: number | null = null;
 const handleSignal = (name: NodeJS.Signals, code: number) => {
-  signalExitCode ??= code;
+  if (signalExitCode !== null) {
+    process.exit(code);
+  }
+  signalExitCode = code;
   controller.abort(new Error(`Interrupted by ${name}.`));
 };
 process.on("SIGINT", () => handleSignal("SIGINT", 130));
@@ -47,4 +50,7 @@ try {
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = signalExitCode ?? 1;
+} finally {
+  // Ensure stdio commands that exit before stdin reaches EOF do not keep the Node event loop ref'd.
+  process.stdin.pause();
 }

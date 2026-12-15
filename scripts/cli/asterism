@@ -1,6 +1,15 @@
 #!/usr/bin/env sh
 set -eu
-SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+TARGET="$0"
+while [ -L "$TARGET" ]; do
+  LINK_DIR="$(CDPATH= cd -- "$(dirname -- "$TARGET")" && pwd)"
+  TARGET="$(readlink "$TARGET")"
+  case "$TARGET" in
+    /*) ;;
+    *) TARGET="$LINK_DIR/$TARGET" ;;
+  esac
+done
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$TARGET")" && pwd)"
 RESOURCES_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 HEADLESS_JS="$RESOURCES_DIR/app.asar/packages/headless/dist/headless.js"
 

@@ -1,4 +1,4 @@
-import packageMetadata from "../../package.json" with { type: "json" };
+import packageMetadata from "../../../../package.json" with { type: "json" };
 
 /** Centralized public branding; system identity stays stable after user distribution and does not follow display-name changes. */
 export const applicationId = "dev.dearain.asterism";

@@ -8,12 +8,13 @@ import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { applicationVersion } from "../shared/application.ts";
 import type { ApplicationService } from "../runtime/service.ts";
 import {
+  attachNdjsonReader,
   ipcClientFrameSchema,
   localIpcEndpointPath,
   localIpcProtocolVersion,
   localIpcSocketPath,
+  writeIpcFrame,
   type IpcClientFrame,
-  type IpcServerFrame,
   type LocalIpcEndpoint,
 } from "./protocol.ts";
 
@@ -22,9 +23,18 @@ export interface LocalIpcServer {
   close(): Promise<void>;
 }
 
-function sendFrame(socket: Socket, frame: IpcServerFrame): void {
-  if (socket.destroyed || !socket.writable) return;
-  socket.write(`${JSON.stringify(frame)}\n`);
+function endAndDrain(stream: PassThrough): Promise<void> {
+  if (stream.readableEnded || stream.destroyed) return Promise.resolve();
+  return new Promise(resolveDrain => {
+    const finish = () => {
+      stream.off("end", finish);
+      stream.off("close", finish);
+      resolveDrain();
+    };
+    stream.once("end", finish);
+    stream.once("close", finish);
+    if (!stream.writableEnded) stream.end();
+  });
 }
 
 function writeEndpointAtomic(path: string, endpoint: LocalIpcEndpoint): void {
@@ -68,7 +78,6 @@ export async function startLocalIpcServer(
     let authenticated = false;
     let activeAbort: AbortController | null = null;
     let activeStdin: PassThrough | null = null;
-    let buffer = "";
 
     const cleanupConnection = () => {
       sockets.delete(socket);
@@ -79,7 +88,7 @@ export async function startLocalIpcServer(
     };
 
     const fail = (code: string, message: string) => {
-      sendFrame(socket, { type: "error", code, message });
+      writeIpcFrame(socket, { type: "error", code, message });
       socket.end();
     };
 
@@ -98,7 +107,7 @@ export async function startLocalIpcServer(
           return;
         }
         authenticated = true;
-        sendFrame(socket, { type: "ready", version });
+        writeIpcFrame(socket, { type: "ready", version });
         return;
       }
 
@@ -123,21 +132,21 @@ export async function startLocalIpcServer(
       }
 
       if (frame.type === "list_entries") {
-        sendFrame(socket, { type: "result", data: service.sessions.entries.list() as unknown as Json });
+        writeIpcFrame(socket, { type: "result", data: service.sessions.entries.list() as unknown as Json });
         return;
       }
       if (frame.type === "list_commands") {
-        sendFrame(socket, { type: "result", data: service.sessions.headlessCommands.list() as unknown as Json });
+        writeIpcFrame(socket, { type: "result", data: service.sessions.headlessCommands.list() as unknown as Json });
         return;
       }
       if (frame.type === "resolve_command") {
         try {
           const resolved = service.sessions.headlessCommands.resolve(frame.target);
-          sendFrame(socket, { type: "result", data: resolved as unknown as Json });
+          writeIpcFrame(socket, { type: "result", data: resolved as unknown as Json });
         } catch (error) {
           const code = error instanceof PluginApiError ? error.code : "failed";
           const message = error instanceof Error ? error.message : String(error);
-          sendFrame(socket, { type: "error", code, message });
+          writeIpcFrame(socket, { type: "error", code, message });
         }
         return;
       }
@@ -151,7 +160,7 @@ export async function startLocalIpcServer(
       const reportError = (error: unknown) => {
         const code = error instanceof PluginApiError ? error.code : "failed";
         const message = error instanceof Error ? error.message : String(error);
-        sendFrame(socket, { type: "error", code, message });
+        writeIpcFrame(socket, { type: "error", code, message });
       };
 
       if (frame.type === "run_task") {
@@ -159,7 +168,7 @@ export async function startLocalIpcServer(
           try {
             const cmd = service.sessions.headlessCommands.resolve(frame.target);
             const output = await service.sessions.headlessCommands.invokeTask(cmd.id, frame.input, { signal: controller.signal });
-            sendFrame(socket, { type: "result", data: { command: cmd.id, output } });
+            writeIpcFrame(socket, { type: "result", data: { command: cmd.id, output } });
           } catch (error) {
             reportError(error);
           } finally {
@@ -176,11 +185,11 @@ export async function startLocalIpcServer(
         activeStdin = stdin;
         stdout.on("data", chunk => {
           const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          sendFrame(socket, { type: "stdout_data", data: buf.toString("base64") });
+          writeIpcFrame(socket, { type: "stdout_data", data: buf.toString("base64") });
         });
         stderr.on("data", chunk => {
           const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          sendFrame(socket, { type: "stderr_data", data: buf.toString("base64") });
+          writeIpcFrame(socket, { type: "stderr_data", data: buf.toString("base64") });
         });
         void (async () => {
           try {
@@ -191,12 +200,10 @@ export async function startLocalIpcServer(
               { stdin, stdout, stderr },
               { signal: controller.signal },
             );
-            stdout.end();
-            stderr.end();
-            sendFrame(socket, { type: "exit", code });
+            await Promise.all([endAndDrain(stdout), endAndDrain(stderr)]);
+            writeIpcFrame(socket, { type: "exit", code });
           } catch (error) {
-            stdout.end();
-            stderr.end();
+            await Promise.all([endAndDrain(stdout), endAndDrain(stderr)]);
             reportError(error);
           } finally {
             if (activeStdin === stdin) activeStdin = null;
@@ -207,24 +214,12 @@ export async function startLocalIpcServer(
       }
     };
 
-    socket.on("data", chunk => {
-      buffer += chunk.toString("utf8");
-      let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        if (line) {
-          try {
-            const parsed = ipcClientFrameSchema.parse(JSON.parse(line));
-            handleFrame(parsed);
-          } catch (error) {
-            fail("invalid_request", error instanceof Error ? error.message : "Invalid IPC frame.");
-            return;
-          }
-        }
-        newline = buffer.indexOf("\n");
-      }
-    });
+    attachNdjsonReader(
+      socket,
+      ipcClientFrameSchema,
+      handleFrame,
+      error => fail("invalid_request", error.message || "Invalid IPC frame."),
+    );
     socket.on("close", cleanupConnection);
     socket.on("error", cleanupConnection);
   });

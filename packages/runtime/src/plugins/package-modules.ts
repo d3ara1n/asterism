@@ -13,22 +13,29 @@ export function unpackedArchivePath(entry: string): string | null {
 }
 
 /**
- * Resolve an application-root directory (such as `packages` or manuals) across:
- * - source workspace runs (`packages/runtime/src/plugins/package-modules.ts`, 4 levels deep),
+ * Resolve the single canonical application root containing bundled packages (`packages/builtin/package.json`) across:
+ * - portable headless bundles (`dist/headless.js`, 1 level deep),
  * - Electron desktop bundles (`dist/main/*.js`, 2 levels deep),
- * - portable headless bundles (`dist/headless.js`, 1 level deep, or `packages/headless/dist/headless.js`, 3 levels deep).
+ * - Electron packaged headless bundles (`app.asar/packages/headless/dist/headless.js`, 3 levels deep),
+ * - source workspace runs (`packages/runtime/src/plugins/package-modules.ts`, 4 levels deep).
  */
-export function applicationDirectory(path: string): string {
-  const here = dirname(fileURLToPath(import.meta.url));
+export function applicationRoot(fromDirectory: string = dirname(fileURLToPath(import.meta.url))): string {
   const candidates = [
-    resolve(here, ".."),
-    resolve(here, "../.."),
-    resolve(here, "../../.."),
-    resolve(here, "../../../.."),
+    resolve(fromDirectory, ".."),
+    resolve(fromDirectory, "../.."),
+    resolve(fromDirectory, "../../.."),
+    resolve(fromDirectory, "../../../.."),
   ];
   for (const root of candidates) {
-    const target = join(root, path);
-    if (existsSync(target)) return target;
+    if (existsSync(join(root, "packages", "builtin", "package.json"))) return root;
   }
-  return join(resolve(here, "../.."), path);
+  return resolve(fromDirectory, "../..");
+}
+
+let cachedApplicationRoot: string | undefined;
+
+/** Resolve a path relative to the single canonical application root without probing unrelated parent directories. */
+export function applicationDirectory(path: string): string {
+  cachedApplicationRoot ??= applicationRoot();
+  return join(cachedApplicationRoot, path);
 }

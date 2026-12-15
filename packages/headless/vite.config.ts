@@ -7,6 +7,9 @@ import { bundleRuntimeImports } from "../../scripts/bundle-runtime-imports.ts";
 import { runtimeHostModules } from "../../scripts/runtime-host-modules.ts";
 
 const here = import.meta.dirname;
+const outDir = process.env.ASTERISM_HEADLESS_OUT_DIR
+  ? resolve(process.env.ASTERISM_HEADLESS_OUT_DIR)
+  : resolve(here, "dist");
 const runtimePkg = JSON.parse(readFileSync(resolve(here, "../runtime/package.json"), "utf8")) as {
   dependencies?: Record<string, string>;
 };
@@ -56,7 +59,7 @@ function assertPureNodeGraph(extraImports: ReadonlySet<string>): Plugin {
       },
     },
     closeBundle() {
-      try { chmodSync(join(here, "dist", "headless.js"), 0o755); } catch { /* Best effort on Windows. */ }
+      try { chmodSync(join(outDir, "headless.js"), 0o755); } catch { /* Best effort on Windows. */ }
     },
   };
 }
@@ -75,7 +78,7 @@ export default defineConfig({
   build: {
     target: "node22",
     ssr: true,
-    outDir: resolve(here, "dist"),
+    outDir,
     emptyOutDir: true,
     sourcemap: "hidden",
     rolldownOptions: {
