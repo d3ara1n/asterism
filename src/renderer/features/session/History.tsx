@@ -150,9 +150,9 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
       <div className="flex items-center gap-1">
         <HistoryViewPicker entries={entries} value={view} onChange={next => { setView(next); if (list.current) list.current.scrollTop = 0; }} />
       </div>
-      <div className="flex items-center justify-between gap-2"><TooltipHint content={selectedLabel}><p className="type-caption min-w-0 truncate">
+      <div className="flex items-center justify-between gap-2 px-2"><TooltipHint content={selectedLabel}><p className="type-caption min-w-0 truncate">
         {selectedLabel}</p></TooltipHint></div>
-      {!selectedVisible && (search || view.kind !== "all") && <p className="type-caption">{i18n.formatMessage(historyMessages.historyFiltered)}</p>}
+      {!selectedVisible && (search || view.kind !== "all") && <p className="type-caption px-2">{i18n.formatMessage(historyMessages.historyFiltered)}</p>}
     </>}>
       {tree.branches.map(item => <TabsContent key={item.id} value={item.id}>{item.id === branch.id && <>
         <div ref={listHeader}>

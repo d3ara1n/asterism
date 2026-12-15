@@ -71,7 +71,7 @@ function ResourcePicker({ objects, selected, onSelect, label }: { objects: Workb
   const i18n = useI18n();
   const registry = useModuleViews();
   const [open, setOpen] = useState(false);
-  return <div className="space-y-1"><p className="type-label">{label}</p><Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild>
+  return <div className="space-y-1"><p className="type-label px-2">{label}</p><Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild>
     <Button variant="outline" className="w-full justify-start" role="combobox" aria-expanded={open} aria-label={label} disabled={!objects.length}>
       {selected && <span aria-hidden="true">{registry.resource(selected.kind).icon}</span>}<span className="min-w-0 flex-1 truncate text-left">{selected?.title ?? i18n.formatMessage(objectsMessages.noObjects)}</span><ChevronDown />
     </Button></PopoverTrigger><PopoverContent motionPreset="command" align="start" className="w-72 p-0"><Command>

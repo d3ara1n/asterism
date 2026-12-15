@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode, Ref } from "react";
 import { X } from "lucide-react";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { TooltipHint, textClipped } from "@asterism-app/ui/tooltip-hint";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { cn } from "@asterism-app/ui/utils";
 import { useI18n } from "../i18n";
@@ -28,13 +29,15 @@ export function Panel({ title, description, source, action, toolbar, tools, rend
   const wrapHeader = renderHeader ?? ((header: ReactElement) => header);
   return <div className="panel">
     {wrapHeader(<header className="panel-header surface-header">
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          {source && <span className="flex min-w-0 shrink-[2]">{source}</span>}
-          {source && <span aria-hidden="true" className="h-3.5 w-px shrink-0 self-center bg-border" />}
+      <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        {source && <span className="flex min-w-0 shrink-[2]">{source}</span>}
+        {source && <span aria-hidden="true" className="h-3.5 w-px shrink-0 self-center bg-border" />}
+        <TooltipHint content={title} showWhen={textClipped}>
           <h2 className="type-section min-w-0 truncate">{title}</h2>
-        </div>
-        {description && <p className="type-caption truncate">{description}</p>}
+        </TooltipHint>
+        {description && <TooltipHint content={description} showWhen={textClipped}>
+          <p className="type-caption min-w-0 flex-1 truncate">{description}</p>
+        </TooltipHint>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {action}

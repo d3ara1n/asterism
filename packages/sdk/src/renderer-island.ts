@@ -57,6 +57,7 @@ export interface RendererIsland {
  */
 export interface RendererIslandPanelProps {
   title: string;
+  /** Passive secondary detail shown inline after the title in muted text, such as a version, count, or scope. */
   description?: string;
   /** What the content belongs to, shown as a muted reference before the title and a divider, such as its resource or skill. */
   source?: ReactNode;
