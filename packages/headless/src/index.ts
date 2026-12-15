@@ -32,19 +32,7 @@ try {
   const command = parseHeadlessArgs(process.argv.slice(2));
   const code = await runHeadlessCommand(
     command,
-    options => bootRuntime(
-      {
-        dataDir: options.dataDir,
-        plugins: options.plugins,
-        includeUserSkills: options.includeUserSkills,
-        acquireLock: true,
-        lockMode: "headless",
-      },
-      {
-        interaction: "none",
-        includeUiMetadata: false,
-      },
-    ),
+    options => bootRuntime({ ...options, acquireLock: true, lockMode: "headless" }),
     {
       readStdin,
       writeOut: text => { process.stdout.write(text); },

@@ -54,7 +54,7 @@ try {
       createNetwork: () => createNetworkDispatcher(url => proxy.resolve(url)),
       webSurfaces,
       interaction: "workspace",
-      includeUiMetadata: true,
+      renderer: true,
       onPluginProgress: detail => port.postMessage({ kind: "startup", stage: "plugins", detail }),
       onConfigurationChanged: () => broadcast({ kind: "configuration.changed" }),
       onSessionChanged: event => broadcast({ kind: "session", event }),

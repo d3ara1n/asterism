@@ -18,8 +18,10 @@ Asterism separates **session assembly** from **headless execution**:
 
 - **Session entries (`defineEntry` / `implementEntry`)** assemble and initialize a session topology (for example `asterism.builtin/conversation`). They are reused by GUI Home views, headless commands, and protocol adapters.
 - **Headless commands (`defineHeadlessCommand` / `implementHeadlessCommand`)** declare CLI-executable operations with clear completion boundaries in two explicit forms:
-  - `kind: "task"`: structured JSON-in / JSON-out operations (for example `asterism.builtin/conversation.run` or `asterism.harbor/trial`) that reuse session entries and wait for completion.
+  - `kind: "task"`: structured JSON-in / JSON-out operations that return when their work completes. A task can use a session entry or run without a session.
   - `kind: "stdio"`: long-lived or streaming stdio protocol servers (such as ACP or MCP servers) that natively receive raw `stdin`, `stdout`, and `stderr` without JSON envelopes. Host diagnostics are routed to `stderr` so `stdout` stays clean.
+
+With a prompt or `parts`, `asterism.builtin/conversation.run` submits the initial message to the new session's Agent, waits for the execution boundary to complete, and returns its assistant text. Omitting both `prompt` and `parts` opens the workspace without running the Agent.
 
 ### CLI commands
 

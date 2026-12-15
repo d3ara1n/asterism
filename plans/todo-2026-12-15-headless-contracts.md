@@ -26,12 +26,12 @@ Filed 2026-12-15. Implementation handoff and disposition record for the runtime 
   - **Disposition (added minimal `sessions.open`)**: Added `SessionServices.open(sessionId): SessionSummary` to wake sleeping sessions (restoring plugin objects and refreshing sleep timers, idempotent on active sessions, rejecting archived sessions with `conflict`). Read-only queries keep sleeping sessions asleep. Verified via `packages/headless/src/cli.test.ts`.
 
 - [x] **Review plugin availability and manual ownership.**
-  - **Disposition (decoupled & realm-scoped)**: Decoupled `manualSources` from `includeUiMetadata` in `packages/runtime/src/boot.ts` so model-facing `Manual` resources remain available in headless runs, filtered `applicationManuals` by existing paths, and scoped `buildPackages` dependency validation by host realms (`["runtime"]` in headless, `["runtime", "renderer"]` in desktop).
+  - **Disposition (decoupled & realm-scoped)**: Decoupled `manualSources` from `renderer` in `packages/runtime/src/boot.ts` so model-facing `Manual` resources remain available in headless runs, filtered `applicationManuals` by existing paths, and scoped `buildPackages` dependency validation by host realms (`["runtime"]` in headless, `["runtime", "renderer"]` in desktop).
 
 ## P2 — Reuse builtin behavior and reconcile documentation
 
-- [x] **Share builtin turn settlement between `conversation.run` and `harbor/trial`.**
-  - **Disposition (extracted `runAgentTurn`)**: Added `runAgentTurn(plugin, options)` in `@asterism-app/builtin-api/runtime` (`packages/builtin-api/src/agent-turn.ts`), slicing output strictly after the pre-submission cursor and cancelling on abort. Refactored both `RunConversationCommand` (`packages/builtin`) and `HarborTrialCommand` (`asterism-plugins/plugins/harbor`) to call it.
+- [x] **Keep turn semantics at the observation layer between `conversation.run` and `harbor/trial`.**
+  - **Disposition (composed from public message primitives)**: Kept `@asterism-app/builtin-api` centered on message primitives (`SubmitAgentInput`, `AgentInputAccepted`, `CancelAgent`) and boundary observation (`AgentTurnEnded`) without exposing a public turn runner helper; both `RunConversationCommand` (`packages/builtin`) and `HarborTrialCommand` (`asterism-plugins/plugins/harbor`) compose those primitives directly and slice assistant text using `AgentTurnEnded.inputId` and `position`.
 
 - [x] **Reconcile documentation and CLI examples.**
   - **Disposition (updated)**: Updated `docs/development/runtime.md`, `docs/development/plugin-sdk.md`, and `docs/manual/using/headless.md` (removing obsolete `claimInteraction`, `EntryStdio`, `src/headless`, `asterism start`, and invalid relative `"."` directory path examples).

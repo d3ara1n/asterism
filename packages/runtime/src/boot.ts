@@ -47,8 +47,8 @@ export interface RuntimeHostAdapters {
   readonly webSurfaces?: WebSurfaceClient;
   /** Workspace-wide user interaction capability; desktop registers "workspace", headless defaults to "none". */
   readonly interaction?: "workspace" | "none";
-  /** Include UI-only assembly metadata such as renderer import maps and manual sources. Defaults to false. */
-  readonly includeUiMetadata?: boolean;
+  /** Hosts running plugin renderers resolve their dependencies and receive the renderer import map. */
+  readonly renderer?: boolean;
   /** Optional system decryption callback for legacy credential migration. */
   readonly legacyDecrypt?: (ciphertext: string) => Promise<string>;
   readonly onPluginProgress?: (detail: string) => void;
@@ -111,7 +111,7 @@ export function createNodeNetwork(dataDir: string): RuntimeNetworkAdapter {
 
 /**
  * Unified pure-Node runtime bootstrapper shared by desktop Electron hosts and headless CLI runners.
- * All host-surface differences (proxy bridge, web surfaces, workspace interaction, UI metadata) are injected via adapters.
+ * Host adapters supply the proxy bridge, web surfaces, workspace interaction and renderer support.
  */
 export async function bootRuntime(
   options: RuntimeBootOptions,
@@ -134,7 +134,6 @@ export async function bootRuntime(
       pluginBuild = options.prepared.pluginBuild;
       storageFailures = options.prepared.storageFailures;
     } else {
-      const realms: readonly ("runtime" | "renderer")[] = adapters.includeUiMetadata ? ["runtime", "renderer"] : ["runtime"];
       const prepared = await prepareApplicationData(
         dataDir,
         options.version ?? applicationVersion,
@@ -143,7 +142,7 @@ export async function bootRuntime(
         adapters.legacyDecrypt,
         undefined,
         options.plugins ?? [],
-        realms,
+        adapters.renderer ? ["runtime", "renderer"] : ["runtime"],
       );
       if (!prepared.ok) throw new Error(prepared.error);
       if (!prepared.pluginBuild) throw new Error("Plugin preparation produced no build artifact.");
@@ -162,13 +161,12 @@ export async function bootRuntime(
     }
 
     const catalogs = packages.flatMap(item => item.catalogs ?? []);
-    const includeUi = adapters.includeUiMetadata === true;
     const skillDirectories = options.includeUserSkills === false ? [] : [userSkillDirectory()];
 
     service = new ApplicationService(dataDir, {
       catalogs,
       packages: packageCandidates(packages),
-      ...(includeUi ? { rendererImportMap: rendererImportMap(packages) } : {}),
+      ...(adapters.renderer ? { rendererImportMap: rendererImportMap(packages) } : {}),
       packageEntries: packages.map(item => item.entry),
       skillDirectories,
       packageRoots: new Map(packages.flatMap(item => item.manifest ? [[item.manifest.id, item.root] as const] : [])),

@@ -185,7 +185,7 @@ export class SessionService {
       disposalWarnings: sessionId => this.disposalWarnings({ sessionId }).map(({ resource, title, warning }) => ({
         objectId: resource.id, title, warning,
       })),
-      openSession: sessionId => { this.openSession(sessionId); },
+      openSession: sessionId => this.openSession(sessionId),
       archiveSession: async sessionId => {
         await this.deactivate(sessionId, "archive");
         this.refreshSleep();
@@ -620,16 +620,23 @@ export class SessionService {
       try { listener(); } catch { /* Listener errors are isolated. */ }
     }
   }
-  private openSession(sessionId: string): boolean {
+  private openSession(sessionId: string, watchOwner?: SessionWatchOwner): void {
     const woke = this.tree.open(sessionId);
     this.sleepPolicy?.opened(sessionId);
+    // Register observers before restored objects can publish activity.
+    if (watchOwner) this.addWatch(sessionId, watchOwner, { busyObjectIds: [], timelineBusy: false, live: [] });
     if (woke) {
       this.refreshArchive();
       this.restorePlugins(sessionId);
       this.changed({ kind: "session.lifecycle", sessionId });
     }
     this.refreshSleep();
-    return woke;
+  }
+  private addWatch(sessionId: string, owner: SessionWatchOwner, initial: SessionProgress): void {
+    const owners = this.watchOwners.get(sessionId) ?? new Set<SessionWatchOwner>();
+    owners.add(owner);
+    this.watchOwners.set(sessionId, owners);
+    if (!this.watching.has(sessionId)) this.watching.set(sessionId, initial);
   }
   private assertActiveSession(sessionId: string): void {
     const state = this.tree.lifecycle(sessionId);
@@ -650,10 +657,7 @@ export class SessionService {
     }
     const owner = { active: true };
     const entry = { owner, listener };
-    const owners = this.watchOwners.get(sessionId) ?? new Set<SessionWatchOwner>();
-    owners.add(owner);
-    this.watchOwners.set(sessionId, owners);
-    if (!this.watching.has(sessionId)) this.watching.set(sessionId, currentProgress);
+    this.addWatch(sessionId, owner, currentProgress);
     const watchers = this.progressWatchers.get(sessionId) ?? new Set();
     watchers.add(entry);
     this.progressWatchers.set(sessionId, watchers);
@@ -761,19 +765,7 @@ export class SessionService {
       case "watch": {
         await this.deactivations.get(command.sessionId);
         if (this.closed || !watchOwner.active) throw new SessionError("unavailable", "The watch connection is closed.");
-        const woke = this.tree.open(command.sessionId);
-        this.sleepPolicy?.opened(command.sessionId);
-        // Protect the newly opened session before mounting resources can publish activity.
-        const owners = this.watchOwners.get(command.sessionId) ?? new Set<SessionWatchOwner>();
-        owners.add(watchOwner);
-        this.watchOwners.set(command.sessionId, owners);
-        this.watching.set(command.sessionId, { busyObjectIds: [], timelineBusy: false, live: [] });
-        if (woke) {
-          this.refreshArchive();
-          this.restorePlugins(command.sessionId);
-          this.changed({ kind: "session.lifecycle", sessionId: command.sessionId });
-        }
-        this.refreshSleep();
+        this.openSession(command.sessionId, watchOwner);
         const data = this.current(command.sessionId);
         this.watching.set(command.sessionId, data.progress);
         this.changed({ kind: "session.opened", sessionId: command.sessionId, data });

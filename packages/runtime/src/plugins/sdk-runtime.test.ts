@@ -14,7 +14,7 @@ import * as runtimeModules from "./loader.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import { foldWorkbench } from "../session/fold.ts";
 import type { ModelAdapter, ModelInput } from "../model/contract.ts";
-import { SubmitAgentInput, ConversationEntry, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution } from "@asterism-app/builtin-api/contracts";
+import { SubmitAgentInput, ConversationEntry, RunConversationCommand, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { AttachAgentDirectories } from "../../../../packages/builtin/src/agent/data.ts";
 import { applicationStorage } from "../shared/application.ts";
@@ -1315,6 +1315,96 @@ describe("Host implementation of the workbench SDK", () => {
     expect(await service.sessions.entries.invoke(ConversationEntry.id, initial, {}, null)).toEqual(result);
     expect(accepted).toHaveLength(3);
     expect(requests).toHaveLength(3);
+  });
+
+  it("resets unattended turn intent for queued follow-up drafts and isolates RunConversationCommand output", async () => {
+    const c = counter(), entered = deferred<void>(), release = actionGate(), next = deferred<void>(), finish = actionGate();
+    const requests: boolean[] = [];
+    const { service } = open([c.plugin], () => ({
+      format: () => "test", validate() {},
+      prepare(input) {
+        const first = requests.length === 0;
+        requests.push(input.tools.some(tool => tool.name === "ask_user"));
+        return { async *stream() {
+          (first ? entered : next).resolve();
+          await (first ? release : finish).promise;
+          yield { type: "part.start", part: { id: "body", kind: "text" } } as const;
+          yield { type: "part.delta", partId: "body", delta: first ? "First response" : "Later response" } as const;
+          yield { type: "part.end", partId: "body" } as const;
+          yield { type: "finish", reason: "stop", usage: null } as const;
+        } };
+      },
+    }));
+    await configureModel(service);
+    const plugin = c.context();
+    const interaction = plugin.sessions.registerInteraction({ kind: "workspace" });
+    const settled = deferred<AgentTurnEndReason>();
+    const sub = plugin.ipc.events.subscribe(AgentTurnEnded, {}, ({ data }) => {
+      if (data.settled) settled.resolve(data.reason);
+    });
+    await sub.ready;
+    const submissionId = nanoid(16);
+    const command = service.sessions.headlessCommands.invokeTask(RunConversationCommand.id, {
+      submissionId,
+      selection: { agent: "general", model: "test/test", thinking: null },
+      prompt: "First",
+    });
+    await entered.promise;
+    const sessionSummary = plugin.sessions.list()[0]!;
+    const session = plugin.session(sessionSummary.id);
+    const agent = session.snapshot().resources.all()[0]!.ref;
+    await session.invoke(SubmitAgentInput, agent, {
+      submissionId: nanoid(16), mode: "follow", parts: [{ kind: "text", text: "Later" }],
+    });
+    release.resolve();
+    await next.promise;
+    expect(await command).toMatchObject({ status: "completed", text: "First response" });
+    expect(requests).toEqual([false, true]);
+    finish.resolve();
+    expect(await settled.promise).toBe("completed");
+    await expect(service.sessions.headlessCommands.invokeTask(RunConversationCommand.id, {
+      submissionId,
+      selection: { agent: "general", model: "test/test", thinking: null },
+      prompt: "Repeated",
+    })).rejects.toMatchObject({ code: "conflict" });
+    sub.close();
+    interaction.close();
+  });
+
+  it("aborting RunConversationCommand cancels the Agent and waits for its cancelled boundary", async () => {
+    const c = counter(), entered = deferred<void>(), aborted = deferred<void>(), release = actionGate();
+    const ended = deferred<AgentTurnEndReason>();
+    const { service } = open([c.plugin], () => ({
+      format: () => "test", validate() {},
+      prepare() { return { async *stream(signal) {
+        signal.addEventListener("abort", () => aborted.resolve(), { once: true });
+        entered.resolve();
+        await release.promise;
+        yield { type: "finish", reason: "stop", usage: null } as const;
+      } }; },
+    }));
+    await configureModel(service);
+    const plugin = c.context();
+    const sub = plugin.ipc.events.subscribe(AgentTurnEnded, {}, ({ data }) => {
+      if (data.settled) ended.resolve(data.reason);
+    });
+    await sub.ready;
+    const abort = new AbortController();
+    let settledCommand = false;
+    const command = service.sessions.headlessCommands.invokeTask(RunConversationCommand.id, {
+      selection: { agent: "general", model: "test/test", thinking: null },
+      prompt: "Stop me",
+    }, { signal: abort.signal }).finally(() => { settledCommand = true; });
+    await entered.promise;
+    abort.abort();
+    await aborted.promise;
+    // The command must wait for the Agent's cancelled turn boundary rather than unwinding early.
+    await Promise.resolve();
+    expect(settledCommand).toBe(false);
+    release.resolve();
+    await expect(command).rejects.toMatchObject({ name: "AbortError" });
+    expect(await ended.promise).toBe("cancelled");
+    sub.close();
   });
 
   it.each(["failed", "cancelled"] as const)("reports a settled %s turn without claiming normal completion", async reason => {

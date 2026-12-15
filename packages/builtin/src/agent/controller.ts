@@ -188,7 +188,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       return true;
     },
     start(object: ObjectExecutor, options?: { readonly interactive?: boolean }) {
-      const turnInteractive = options?.interactive ?? true;
+      let turnInteractive = options?.interactive ?? true;
       idle(object);
       const boundary = () => {
         const snapshot = object.session.snapshot();
@@ -207,6 +207,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
           nextTurn(reason) {
             const ended = boundary();
             if (!deliverDrafts(object, "turn")) return false;
+            // Follow-up drafts open a new turn governed by host capability rather than inheriting an earlier unattended flag.
+            turnInteractive = true;
             object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
             return true;
           },

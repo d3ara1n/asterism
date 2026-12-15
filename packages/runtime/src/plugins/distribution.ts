@@ -17,7 +17,7 @@ export function applicationPackages(root: string, distribution = applicationDist
   return new PackageList(join(root, applicationStorage.pluginListFile), distribution);
 }
 export const applicationManuals: readonly ManualSource[] = applicationManualLayout.flatMap(({ path, from, to }) => {
-  const candidates = [to, from].map(relativePath => {
+  const candidates = [from, to].map(relativePath => {
     const logical = directory(relativePath);
     return unpackedArchivePath(logical) ?? logical;
   });

@@ -1,7 +1,7 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { artifactDirectory, artifactFile, artifactSchema } from "@asterism-app/plugin-build/artifact";
-import { applicationManualLayout } from "@asterism-app/runtime/plugins/distribution-layout.ts";
+import { applicationManualLayout, publicPackageFolder } from "@asterism-app/runtime/plugins/distribution-layout.ts";
 import { runtimeImportsFile } from "./bundle-runtime-imports.ts";
 import { dependencyManifest, packageName, readJson, type DistributionManifest } from "./release-dependencies.ts";
 
@@ -104,8 +104,7 @@ for (const pkgName of builtinPublicPackages) {
   if (!manifestPath) throw new Error(`Missing public package manifest for ${pkgName}.`);
   const pkgRoot = realpathSync(dirname(manifestPath));
   const pkgManifest = readJson<DistributionManifest>(manifestPath);
-  const folderName = pkgName.includes("/") ? pkgName.split("/")[1]! : pkgName;
-  const destRoot = join(outDir, "packages", folderName);
+  const destRoot = join(outDir, "packages", publicPackageFolder(pkgName));
   mkdirSync(destRoot, { recursive: true });
   cpSync(manifestPath, join(destRoot, "package.json"));
   for (const manualDir of pkgManifest.asterism?.manual ?? []) {

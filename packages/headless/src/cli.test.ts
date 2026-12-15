@@ -9,9 +9,8 @@ import {
   definePlugin, implementEntry, implementHeadlessCommand, type ResourceRef,
 } from "@asterism-app/sdk/runtime";
 import {
-  AnswerQuestion, ConversationEntry, CreateAgent, QuestionsChanged, RunConversationCommand,
+  AgentTurnEnded, AnswerQuestion, ConversationEntry, CreateAgent, QuestionsChanged, RunConversationCommand, SubmitAgentInput,
 } from "@asterism-app/builtin-api/contracts";
-import { runAgentTurn } from "@asterism-app/builtin-api/runtime";
 import { startLocalIpcServer } from "@asterism-app/runtime/ipc/server.ts";
 import { connectLocalIpc } from "@asterism-app/runtime/ipc/client.ts";
 import type { ModelAdapter } from "@asterism-app/runtime/model/contract.ts";
@@ -302,29 +301,36 @@ describe("headless CLI", () => {
             });
             await qSub.ready;
 
+            const sendAndWait = async (sessionId: string, agent: ResourceRef, submissionId: string, text: string) => {
+              let resolveEnded!: () => void;
+              const ended = new Promise<void>(resolve => { resolveEnded = resolve; });
+              const sub = plugin.ipc.events.subscribe(
+                AgentTurnEnded,
+                { source: { sessionId, resourceId: agent.id } },
+                ({ data }) => { if (data.settled) resolveEnded(); },
+              );
+              try {
+                await sub.ready;
+                await plugin.session(sessionId).invoke(SubmitAgentInput, agent, {
+                  submissionId, mode: "follow", parts: [{ kind: "text", text }], sender: { kind: "user" }, interactive: true,
+                }, { signal: ctx.signal });
+                await ended;
+              } finally {
+                sub.close();
+              }
+            };
+
             let wokeSleepingSession = false;
             try {
-              // Turn 1 (claimedSession): ask_user visible, answered via public AnswerQuestion, live streaming observed.
-              await runAgentTurn(plugin, {
-                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000001",
-                parts: [{ kind: "text", text: "Ask first" }], interactive: true, signal: ctx.signal,
-              });
-              // Turn 2 (siblingSession while claimedSession is interactive): ask_user must stay hidden.
-              await runAgentTurn(plugin, {
-                sessionId: siblingSession, agentId: siblingAgent.id, submissionId: "sub0000000000002",
-                parts: [{ kind: "text", text: "No interaction" }], interactive: true, signal: ctx.signal,
-              });
-              // Turn 3 (claimedSession): ask_user invoked, interaction provider closes mid-wait -> cancelled automatically.
-              await runAgentTurn(plugin, {
-                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000003",
-                parts: [{ kind: "text", text: "Ask then drop" }], interactive: true, signal: ctx.signal,
-              });
-              // Turn 4 (claimedSession after interaction closed): ask_user hidden again.
+              // Message 1 (claimedSession): ask_user visible, answered via public AnswerQuestion, live streaming observed.
+              await sendAndWait(claimedSession, claimedAgent, "sub0000000000001", "Ask first");
+              // Message 2 (siblingSession while claimedSession is interactive): ask_user must stay hidden.
+              await sendAndWait(siblingSession, siblingAgent, "sub0000000000002", "No interaction");
+              // Message 3 (claimedSession): ask_user invoked, interaction provider closes mid-wait -> cancelled automatically.
+              await sendAndWait(claimedSession, claimedAgent, "sub0000000000003", "Ask then drop");
+              // Message 4 (claimedSession after interaction closed): ask_user hidden again.
               expect(plugin.sessions.isInteractive(claimedSession)).toBe(false);
-              await runAgentTurn(plugin, {
-                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000004",
-                parts: [{ kind: "text", text: "After drop" }], interactive: true, signal: ctx.signal,
-              });
+              await sendAndWait(claimedSession, claimedAgent, "sub0000000000004", "After drop");
 
               // Verify sessions.open is idempotent on active sessions and rejects archived sessions.
               expect(plugin.sessions.open(claimedSession).lifecycle).toBe("active");

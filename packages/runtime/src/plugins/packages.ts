@@ -1,12 +1,13 @@
 import { pathWithin } from "../storage/paths.ts";
 import { applicationStorage } from "../shared/application.ts";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve, posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { z } from "zod";
 import type { PluginDefinition, ManualSource } from "@asterism-app/sdk/runtime";
 import { applicationDirectory, unpackedArchivePath } from "./package-modules.ts";
+import { publicPackageFolder } from "./distribution-layout.ts";
 import { captureArtifact, artifactPath } from "./artifact-resolver.ts";
 import { registerArtifactModules, rendererImportMap, artifactRoots } from "./native-modules.ts";
 import { artifactSchema, type PluginArtifact } from "@asterism-app/plugin-build/artifact";
@@ -132,24 +133,13 @@ function manualDirectories(root: string, declared: readonly string[]): ManualSou
 }
 
 function findPublicPackageDirectory(root: string, name: string, bundled: boolean): string | undefined {
-  const require = createRequire(join(root, "package.json"));
-  const resolved = require.resolve.paths(name)?.map(path => join(path, name)).find(path => existsSync(join(path, "package.json")));
-  if (resolved) return resolved;
-  if (!bundled) return undefined;
-  // Standalone bundles place public package metadata/manuals as siblings under packages/ (outside node_modules).
-  const packagesDir = dirname(root);
-  if (!existsSync(packagesDir)) return undefined;
-  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const candidate = join(packagesDir, entry.name);
-    const manifestPath = join(candidate, "package.json");
-    if (!existsSync(manifestPath)) continue;
-    try {
-      const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { name?: unknown };
-      if (parsed.name === name) return candidate;
-    } catch { /* Ignore unreadable sibling package manifests. */ }
+  if (bundled) {
+    const sibling = join(dirname(root), publicPackageFolder(name));
+    const manifest = join(sibling, "package.json");
+    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name === name) return sibling;
   }
-  return undefined;
+  const require = createRequire(join(root, "package.json"));
+  return require.resolve.paths(name)?.map(path => join(path, name)).find(path => existsSync(join(path, "package.json")));
 }
 
 /** Public packages provided by the artifact contribute their own manuals; the plugin's own package is already covered. */

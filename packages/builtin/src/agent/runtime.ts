@@ -12,10 +12,11 @@ import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
 import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
-import { agentCreations, registerAgentServices, runAgentTurn } from "@asterism-app/builtin-api/runtime";
+import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
-  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, type SubmitAgentInputData,
+  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, decodeExecution,
+  type AgentTurnEndReason, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
 import { generateAgentName } from "./name.ts";
@@ -210,14 +211,14 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         }
         const object = plugin.object(sessionId, Agent, accepted.ref.id);
         object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
-        controller.start(object);
+        controller.start(object, { interactive: accepted.input.interactive });
         return { sessionId, agentId, status: "started" as const };
       })],
       headlessCommands: [implementHeadlessCommand(RunConversationCommand, async (input, context) => {
         if (input.parts && input.prompt) throw new PluginApiError("invalid_argument", "Provide either parts or prompt, not both.");
         const parts = input.parts ?? (input.prompt ? [{ kind: "text" as const, text: input.prompt }] : undefined);
         const submissionId = input.submissionId ?? nanoid(16);
-        // Reuse ConversationEntry to assemble the session topology before subscribing and submitting the initial turn.
+        // Reuse ConversationEntry to assemble the session topology before observing and submitting the initial message.
         const { sessionId, agentId } = await plugin.ipc.entries.invoke(ConversationEntry, {
           submissionId,
           ...(input.selection ? { selection: input.selection } : {}),
@@ -227,16 +228,59 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         if (!parts) {
           return { sessionId, agentId, status: "opened" as const, text: null };
         }
-        const outcome = await runAgentTurn(plugin, {
-          sessionId,
-          agentId,
-          submissionId,
-          parts,
-          interactive: input.interactive ?? false,
-          signal: context.signal,
-          content: context.content,
+        const session = plugin.session(sessionId);
+        const agentRef: ResourceRef = { sessionId, id: agentId, kind: Agent.kind };
+        const source = { sessionId, resourceId: agentId };
+        type Boundary = { reason: AgentTurnEndReason; position: string | null; inputId: string | null };
+        let accepted: { queued: boolean } | null = null;
+        let resolveEnd!: (value: Boundary) => void;
+        let rejectEnd!: (error: unknown) => void;
+        const end = new Promise<Boundary>((resolve, reject) => { resolveEnd = resolve; rejectEnd = reject; });
+        const acceptedSub = plugin.ipc.events.subscribe(AgentInputAccepted, { source }, ({ data }) => {
+          if (data.input.submissionId === submissionId) accepted = { queued: data.queued };
         });
-        return { sessionId, agentId, status: outcome.reason, text: outcome.text };
+        const endedSub = plugin.ipc.events.subscribe(AgentTurnEnded, { source }, ({ data }) => {
+          if (accepted && (!accepted.queued || data.settled)) {
+            resolveEnd({ reason: data.reason, position: data.position.nodeId, inputId: data.inputId });
+          }
+        });
+        const onAbort = () => { void session.invoke(CancelAgent, agentRef, {}).catch(rejectEnd); };
+        try {
+          await Promise.all([acceptedSub.ready, endedSub.ready]);
+          context.signal.throwIfAborted();
+          await session.invoke(SubmitAgentInput, agentRef, {
+            submissionId,
+            parts,
+            mode: "follow",
+            sender: { kind: "user" },
+            interactive: input.interactive ?? false,
+          }, { signal: context.signal, content: context.content });
+          await Promise.resolve();
+          if (!accepted) throw new PluginApiError("conflict", "This submission has already been accepted.");
+          acceptedSub.close();
+          if (context.signal.aborted) onAbort();
+          else context.signal.addEventListener("abort", onAbort, { once: true });
+          const outcome = await Promise.race([end, endedSub.closed]);
+          if (!("inputId" in outcome) || !outcome.inputId || !outcome.position) {
+            throw new PluginApiError("unavailable", "Execution ended without an observable history boundary.");
+          }
+          const records = session.snapshot().records.all({ scope: "timeline", from: outcome.inputId });
+          const endIndex = records.findIndex(record => record.id === outcome.position);
+          if (endIndex < 0) throw new PluginApiError("unavailable", "The execution records are no longer on the current path.");
+          const texts: string[] = [];
+          for (const record of records.slice(1, endIndex + 1)) {
+            if (record.source?.resource?.id !== agentId) continue;
+            const decoded = decodeExecution(record);
+            if (decoded?.status === "known" && decoded.data.block.kind === "text" && !decoded.data.block.phantom) {
+              texts.push(decoded.data.block.text);
+            }
+          }
+          return { sessionId, agentId, status: outcome.reason, text: texts.length ? texts.join("\n\n") : null };
+        } finally {
+          context.signal.removeEventListener("abort", onAbort);
+          acceptedSub.close();
+          endedSub.close();
+        }
       })],
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
