@@ -1,7 +1,7 @@
 import { planSessionSleep, SessionSleepPolicy } from "./session-sleep.ts";
 import { createSharedServices } from "./shared-services.ts";
 import { ModelProviderExchange, SessionTitleAssigned, type Presentation, type Source, resourceCall, resourceTitleSchema, jsonSchema, type ActionContract, type CreationContract, type ResourceCall, type ResourceCreationResult, type Json, type ModelInputPart, type FileRef, SessionTitleChanged, SystemResumed } from "@asterism-app/sdk/contracts";
-import { type ResourceRef, type PluginDefinition, type ResourceCreationOptions, type ResourceActionOptions, type ManualSource, type PreparedCreation, PluginApiError } from "@asterism-app/sdk/runtime";
+import { type ResourceRef, type PluginDefinition, type ResourceCreationOptions, type ResourceActionOptions, type ManualSource, type PreparedCreation, type SessionInteractionClaim, type SessionProgressSnapshot, type SessionProgressWatch, PluginApiError } from "@asterism-app/sdk/runtime";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -72,6 +72,9 @@ export class SessionService {
   readonly events = new EventBus();
   private readonly watching = new Map<string, SessionProgress>();
   private readonly watchOwners = new Map<string, Set<SessionWatchOwner>>();
+  private readonly progressWatchers = new Map<string, Set<{ owner: { active: boolean }; listener: (progress: SessionProgressSnapshot) => void }>>();
+  private readonly interactionClaims = new Map<string, Set<symbol>>();
+  private readonly defaultInteractive: boolean;
   private readonly localWatchOwner: SessionWatchOwner = { active: true };
   private readonly updates = new Map<string, { nodes: SessionNode[]; completed: Map<string, SessionNode>; objects: Set<string>; workbench: boolean; layout: boolean }>();
   private closed = false;
@@ -196,13 +199,16 @@ export class SessionService {
         if (opts?.refreshSleep) this.refreshSleep();
         this.changed({ kind: "session.lifecycle", sessionId });
       },
+      watchProgress: (sessionId, listener, opts) => this.watchProgress(sessionId, listener, opts),
+      claimInteraction: (sessionId, opts) => this.claimInteraction(sessionId, opts),
       checkOpen: () => {
         if (this.writesClosed) throw new PluginApiError("unavailable", "The session service is closed.");
       },
     });
+    this.defaultInteractive = options.interactive ?? true;
     modules = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
-      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, sessionManagement, languageModels, shared: this.shared, interactive: options.interactive });
+      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, sessionManagement, languageModels, shared: this.shared, isInteractive: sessionId => this.isInteractive(sessionId) });
     this.resources = modules.resources;
     this.shared.agentCatalog.bindResources(refs => {
       const workbenches = new Map<string, ReturnType<SessionTree["workbench"]> | null>();
@@ -400,6 +406,15 @@ export class SessionService {
       && previous.busyObjectIds.every(id => progress.busyObjectIds.includes(id))) return;
     this.watching.set(sessionId, progress);
     this.changed({ kind: "session.progress", sessionId, busyObjectIds: progress.busyObjectIds, timelineBusy: progress.timelineBusy, live });
+    const watchers = this.progressWatchers.get(sessionId);
+    if (watchers?.size) {
+      const snapshot: SessionProgressSnapshot = { sessionId, ...structuredClone(progress) };
+      for (const entry of [...watchers]) {
+        if (!entry.owner.active) continue;
+        try { entry.listener(structuredClone(snapshot)); }
+        catch (error) { console.error("Session progress watcher failed.", error); }
+      }
+    }
   }
   current(sessionId: string): SessionData {
     const view = this.tree.view(sessionId);
@@ -575,6 +590,74 @@ export class SessionService {
   /** Renderer file consumption resolves through the same FileRef rules as plugin consumers. */
   openFile(ref: FileRef, signal: AbortSignal): AsyncIterable<Uint8Array> {
     return this.resources.openFile(ref, { refOf: (id, sessionId) => this.tree.resourceRef(id, sessionId), workbench: id => this.tree.workbench(id) }, signal);
+  }
+  isInteractive(sessionId: string): boolean {
+    return this.defaultInteractive || (this.interactionClaims.get(sessionId)?.size ?? 0) > 0;
+  }
+  private assertActiveSession(sessionId: string): void {
+    const state = this.tree.lifecycle(sessionId);
+    if (!state) throw new PluginApiError("not_found", "Session not found.");
+    if (state !== "active") throw new PluginApiError("unavailable", "Session is not active.");
+  }
+  watchProgress(
+    sessionId: string,
+    listener: (progress: SessionProgressSnapshot) => void,
+    options?: { readonly signal?: AbortSignal },
+  ): SessionProgressWatch {
+    if (this.closed) throw new PluginApiError("unavailable", "The session service is closed.");
+    this.assertActiveSession(sessionId);
+    const currentProgress = this.progress(sessionId);
+    const current: SessionProgressSnapshot = { sessionId, ...structuredClone(currentProgress) };
+    if (options?.signal?.aborted) {
+      return { current, close() {} };
+    }
+    const owner = { active: true };
+    const entry = { owner, listener };
+    const owners = this.watchOwners.get(sessionId) ?? new Set<SessionWatchOwner>();
+    owners.add(owner);
+    this.watchOwners.set(sessionId, owners);
+    if (!this.watching.has(sessionId)) this.watching.set(sessionId, currentProgress);
+    const watchers = this.progressWatchers.get(sessionId) ?? new Set();
+    watchers.add(entry);
+    this.progressWatchers.set(sessionId, watchers);
+    this.refreshSleep();
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      owner.active = false;
+      options?.signal?.removeEventListener("abort", close);
+      const set = this.progressWatchers.get(sessionId);
+      if (set) {
+        set.delete(entry);
+        if (!set.size) this.progressWatchers.delete(sessionId);
+      }
+      this.unwatch(sessionId, owner);
+    };
+    options?.signal?.addEventListener("abort", close, { once: true });
+    return { current, close };
+  }
+  claimInteraction(sessionId: string, options?: { readonly signal?: AbortSignal }): SessionInteractionClaim {
+    if (this.closed) throw new PluginApiError("unavailable", "The session service is closed.");
+    this.assertActiveSession(sessionId);
+    if (options?.signal?.aborted) return { close() {} };
+    const token = Symbol("interaction-claim");
+    const claims = this.interactionClaims.get(sessionId) ?? new Set<symbol>();
+    claims.add(token);
+    this.interactionClaims.set(sessionId, claims);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      options?.signal?.removeEventListener("abort", close);
+      const set = this.interactionClaims.get(sessionId);
+      if (set) {
+        set.delete(token);
+        if (!set.size) this.interactionClaims.delete(sessionId);
+      }
+    };
+    options?.signal?.addEventListener("abort", close, { once: true });
+    return { close };
   }
   /** Disconnect releases only this connection's established watches; pending admission checks its active flag. */
   releaseWatches(owner: SessionWatchOwner): void {
@@ -865,6 +948,12 @@ export class SessionService {
   private async releaseSession(sessionId: string, reason: "sleep" | "archive"): Promise<void> {
     this.watching.delete(sessionId);
     this.watchOwners.delete(sessionId);
+    const watchers = this.progressWatchers.get(sessionId);
+    if (watchers) {
+      for (const entry of watchers) entry.owner.active = false;
+      this.progressWatchers.delete(sessionId);
+    }
+    this.interactionClaims.delete(sessionId);
     this.updates.delete(sessionId);
     for (const [key, controller] of this.creating) if (key.startsWith(`${sessionId}/`)) controller.abort();
     const creations = [...this.pendingCreations.values()].filter(pending => pending.sessionId === sessionId);
@@ -877,6 +966,11 @@ export class SessionService {
   }
   async close(): Promise<void> {
     this.closed = true;
+    for (const watchers of this.progressWatchers.values()) {
+      for (const entry of watchers) entry.owner.active = false;
+    }
+    this.progressWatchers.clear();
+    this.interactionClaims.clear();
     this.sleepPolicy?.close();
     this.cancelArchiveDeadline?.();
     for (const pending of this.pendingCreations.values()) pending.controller.abort();

@@ -59,8 +59,8 @@ export interface PluginHostServices {
   configurationChanged?: (pluginId: string) => void;
   /** Plugin storage prepared before windows: format declarations stamp managed configuration and databases; failed plugins skip setup for this startup. */
   preparedStorage?: PreparedPluginStorage;
-  /** Whether this host runtime has a user interaction surface (false for headless runtimes). Defaults to true. */
-  interactive?: boolean;
+  /** Whether a session currently has an interactive surface or claimed interaction handler. Defaults to true when omitted. */
+  isInteractive?(sessionId: string): boolean;
   log?: (pluginId: string, level: "info" | "warn" | "error", message: string, error?: unknown) => void;
 }
 export interface PluginManifest {

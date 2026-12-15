@@ -3,6 +3,7 @@ import type { UiText } from "./i18n.ts";
 import type { ActionContract, CreationContract } from "./commands.ts";
 import type { ResourceContract } from "./module-contract.ts";
 import type { ContentReader } from "./content-runtime.ts";
+import type { ModelLiveBlock } from "./models.ts";
 import type { ObjectReader, ObjectWriter, SessionReader } from "./objects.ts";
 import type { RecordInfo, RecordPreviewPriority, RecordRef } from "./records.ts";
 import type { ResourceCreationResult, Source } from "./workspace.ts";
@@ -188,8 +189,29 @@ export type SessionArchiveResult =
   | { readonly archived: true; readonly session: SessionSummary }
   | { readonly archived: false; readonly warnings: readonly SessionArchiveWarning[]; readonly busy: boolean; readonly watching: boolean };
 
+/** Live streaming block emitted by an active executor in a watched session, attributed to its owning object. */
+export type SessionLiveBlock = ModelLiveBlock & { readonly objectId: string };
+
+/** Snapshot of active execution progress for one session, shared across GUI and headless observers. */
+export interface SessionProgressSnapshot {
+  readonly sessionId: string;
+  readonly busyObjectIds: readonly string[];
+  readonly timelineBusy: boolean;
+  readonly live: readonly SessionLiveBlock[];
+}
+
+export interface SessionProgressWatch {
+  readonly current: SessionProgressSnapshot;
+  close(): void;
+}
+
+export interface SessionInteractionClaim {
+  close(): void;
+}
+
 /**
- * Workspace session catalog, atomic session creation, read-only history inspection/search, and explicit session state controls.
+ * Workspace session catalog, atomic session creation, read-only history inspection/search, live progress observation,
+ * interaction ownership, and explicit session state controls.
  * `list()` enumerates all non-deleted sessions by default (pass `{ lifecycles: ["active"] }` for active sessions only).
  * Reading sleeping or archived sessions accesses persisted history without waking runtime objects or refreshing inactivity timers.
  */
@@ -207,4 +229,18 @@ export interface SessionServices {
   /** Archive a session. Must not be called with force=true from inside an execution hold belonging to the same sessionId. */
   archive(sessionId: string, options?: { readonly force?: boolean }): Promise<SessionArchiveResult>;
   restore(sessionId: string): SessionSummary;
+  /**
+   * Subscribe to throttled live execution progress (streaming blocks and busy state) for an active session.
+   * Uses the same progress feed as the desktop UI; automatically released on close, signal abort, or plugin shutdown.
+   */
+  watch(
+    sessionId: string,
+    listener: (progress: SessionProgressSnapshot) => void,
+    options?: { readonly signal?: AbortSignal },
+  ): SessionProgressWatch;
+  /**
+   * Declare that an active surface/protocol (such as an ACP or interactive CLI entry) handles user interactions
+   * for this session, enabling requiresInteraction tools while the claim remains open.
+   */
+  claimInteraction(sessionId: string, options?: { readonly signal?: AbortSignal }): SessionInteractionClaim;
 }

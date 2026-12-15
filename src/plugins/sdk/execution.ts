@@ -42,7 +42,7 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
     const allowedResources = request.resources?.allow ? new Set(request.resources.allow) : null;
     const excludedResources = new Set(request.resources?.exclude ?? []);
     const resourcePolicy = (kind: string) => (allowedResources === null || allowedResources.has(kind)) && !excludedResources.has(kind);
-    const interactive = (host.interactive ?? true) && request.interactive;
+    const interactive = (host.isInteractive ? host.isInteractive(ref.sessionId) : true) && request.interactive;
     const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(request.target))?.capabilities.inputModalities;
     const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
       modelInputModalities: Object.freeze([...(inputModalities ?? [])]) });

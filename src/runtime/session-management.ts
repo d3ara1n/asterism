@@ -8,7 +8,8 @@ import {
   PluginApiError,
   type SessionArchiveResult, type SessionArchiveWarning, type SessionDetails,
   type SessionHistoryPage, type SessionHistoryQuery, type SessionHistorySearchMatch,
-  type SessionHistorySearchQuery, type SessionHistorySearchResult, type SessionListFilter,
+  type SessionHistorySearchQuery, type SessionHistorySearchResult, type SessionInteractionClaim,
+  type SessionListFilter, type SessionProgressSnapshot, type SessionProgressWatch,
   type SessionRecordDetail, type SessionRecordSummary, type SessionServices,
   type SessionSummary, type WorkspaceFolder,
 } from "@asterism-app/sdk/runtime";
@@ -44,6 +45,12 @@ export interface SessionManagementDeps {
   archiveSession(sessionId: string): Promise<void>;
   restoreSession(sessionId: string): void;
   stateChanged(sessionId: string, options?: { readonly refreshSleep?: boolean }): void;
+  watchProgress(
+    sessionId: string,
+    listener: (progress: SessionProgressSnapshot) => void,
+    options?: { readonly signal?: AbortSignal },
+  ): SessionProgressWatch;
+  claimInteraction(sessionId: string, options?: { readonly signal?: AbortSignal }): SessionInteractionClaim;
   checkOpen(): void;
 }
 
@@ -416,6 +423,18 @@ export function createSessionManagement(deps: SessionManagementDeps): Omit<Sessi
       try { deps.restoreSession(sessionId); }
       catch (error) { mapSessionError(error); }
       return summaryOf(sessionId);
+    },
+
+    watch(sessionId: string, listener: (progress: SessionProgressSnapshot) => void, options?: { readonly signal?: AbortSignal }): SessionProgressWatch {
+      deps.checkOpen();
+      try { return deps.watchProgress(sessionId, listener, options); }
+      catch (error) { mapSessionError(error); }
+    },
+
+    claimInteraction(sessionId: string, options?: { readonly signal?: AbortSignal }): SessionInteractionClaim {
+      deps.checkOpen();
+      try { return deps.claimInteraction(sessionId, options); }
+      catch (error) { mapSessionError(error); }
     },
   };
 }

@@ -92,7 +92,7 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     sessions: {
       create: objects.createSession,
       ...(host.sessionManagement
-        ? bindSessionManagement(host.sessionManagement, sessionRuns, checkAvailable)
+        ? bindSessionManagement(host.sessionManagement, sessionRuns, internal.lifetime, checkAvailable)
         : (() => {
           const unavailable = (): never => { throw new PluginApiError("unavailable", "Session management is unavailable."); };
           const toFallbackSummary = (entry: { id: string; title: string; createdAt: string; archivedAt?: string }, lifecycle: SessionLifecycleState): SessionSummary => ({
@@ -142,6 +142,8 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
             moveToFolder: unavailable,
             archive: async () => unavailable(),
             restore: unavailable,
+            watch: unavailable,
+            claimInteraction: unavailable,
           };
         })()),
     },

@@ -30,6 +30,7 @@ Headless mode does not hard-code Agents, Directories, or specialized workflows i
     --plugin /path/to/my-plugin \
     --input-file -
   ```
+- Long-lived stdio protocol entries (such as ACP or MCP servers) use the exact same `asterism run <entry>` command without `--input` / `--input-file`: the entry claims raw `stdin`/`stdout` via `context.stdio.claim()`, observes live token streams via `plugin.sessions.watch`, and may claim per-session user interaction via `plugin.sessions.claimInteraction` when an interactive client is attached. Host diagnostics are routed to `stderr` so `stdout` stays clean.
 
 ## Where the CLI comes from
 

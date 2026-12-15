@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { jsonSchema, type Json } from "@asterism-app/sdk/contracts";
+import { PluginApiError, type EntryStdio, type EntryStdioStreams } from "@asterism-app/sdk/runtime";
 import type { ApplicationService } from "../runtime/service.ts";
 
 export type HeadlessCommand =
@@ -71,6 +72,25 @@ export interface HeadlessIo {
   readStdin(): Promise<string>;
   writeOut(text: string): void;
   writeErr(text: string): void;
+  stdio?: EntryStdioStreams;
+}
+
+function createEntryStdio(streams: EntryStdioStreams | undefined, stdinConsumed: boolean): EntryStdio | null {
+  if (!streams) return null;
+  let claimed = false;
+  return {
+    get claimed() { return claimed; },
+    claim() {
+      if (stdinConsumed) {
+        throw new PluginApiError("conflict", "Standard input was already consumed by --input-file -.");
+      }
+      if (claimed) {
+        throw new PluginApiError("conflict", "Standard I/O has already been claimed by this entry.");
+      }
+      claimed = true;
+      return streams;
+    },
+  };
 }
 
 export async function runHeadlessCommand(
@@ -92,17 +112,21 @@ export async function runHeadlessCommand(
       io.writeOut(`${JSON.stringify(runtime.service.sessions.entries.list(), null, 2)}\n`);
       return 0;
     }
-    let rawText: string;
+    const stdinConsumed = command.inputFile === "-";
+    let rawText = "";
     if (command.input !== undefined) rawText = command.input;
-    else if (command.inputFile !== undefined) rawText = command.inputFile === "-" ? await io.readStdin() : readFileSync(command.inputFile, "utf8");
-    else rawText = await io.readStdin();
+    else if (command.inputFile !== undefined) rawText = stdinConsumed ? await io.readStdin() : readFileSync(command.inputFile, "utf8");
     const parsedInput: Json = rawText.trim() ? jsonSchema.parse(JSON.parse(rawText)) : {};
     const entry = runtime.service.sessions.entries.resolve(command.target);
+    const stdio = createEntryStdio(io.stdio, stdinConsumed);
     const output = await runtime.service.sessions.entries.invoke(entry.id, parsedInput, {
       signal,
       wait: true,
+      stdio,
     }, null);
-    io.writeOut(`${JSON.stringify({ entry: entry.id, output }, null, 2)}\n`);
+    if (!stdio?.claimed) {
+      io.writeOut(`${JSON.stringify({ entry: entry.id, output }, null, 2)}\n`);
+    }
     return 0;
   } finally {
     await runtime?.close();

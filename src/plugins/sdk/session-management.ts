@@ -1,12 +1,14 @@
-import type { SessionServices } from "@asterism-app/sdk/runtime";
+import type { Lifetime, SessionServices } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "../lifecycle.ts";
 
 /** Bind host session management to one plugin lifecycle scope. */
 export function bindSessionManagement(
   service: Omit<SessionServices, "create">,
   runs: RunGroup,
+  lifetime: Lifetime,
   checkAvailable: () => void,
 ): Omit<SessionServices, "create"> {
+  const scopeSignal = (signal?: AbortSignal) => signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
   return {
     folders() { checkAvailable(); return service.folders(); },
     list(filter) { checkAvailable(); return service.list(filter); },
@@ -22,5 +24,13 @@ export function bindSessionManagement(
       return runs.start(() => service.archive(sessionId, options), { affectsHistory: false }).done;
     },
     restore(sessionId) { checkAvailable(); return service.restore(sessionId); },
+    watch(sessionId, listener, options) {
+      checkAvailable();
+      return service.watch(sessionId, listener, { signal: scopeSignal(options?.signal) });
+    },
+    claimInteraction(sessionId, options) {
+      checkAvailable();
+      return service.claimInteraction(sessionId, { signal: scopeSignal(options?.signal) });
+    },
   };
 }

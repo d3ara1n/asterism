@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   belongsTo, jsonSchema, type EntryContract, type EntryOptions, type Json, type PluginEntries, type Source, type UiText,
 } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type ContentReader, type EntryContribution } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type ContentReader, type EntryContribution, type EntryStdio } from "@asterism-app/sdk/runtime";
 import type { RunGroup } from "./lifecycle.ts";
 import type { PluginHostServices } from "./loader.ts";
 
@@ -90,7 +90,7 @@ export class EntryRegistry {
   async invoke(
     id: string,
     input: Json,
-    options: EntryOptions & { content?: ContentReader; contentScopeId?: string } = {},
+    options: EntryOptions & { content?: ContentReader; contentScopeId?: string; stdio?: EntryStdio | null } = {},
     source: Source = null,
     contract?: EntryContract,
   ): Promise<Json> {
@@ -111,6 +111,7 @@ export class EntryRegistry {
           content: lease ? this.host.content!.reader({ owner: entry.owner, scope: lease }) : emptyContent,
           wait: options.wait === true,
           open: sessionId => { options.onOpen?.(sessionId); },
+          stdio: options.stdio ?? null,
         });
         signal.throwIfAborted();
         const wire = jsonSchema.parse(result);
