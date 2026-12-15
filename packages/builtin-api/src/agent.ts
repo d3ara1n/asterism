@@ -28,10 +28,16 @@ export const StartAgentSession = defineCall(builtin.name("session.start"), {
     folderId: z.string().uuid().nullable() }),
   output: z.strictObject({ sessionId: z.string().min(1) }),
 });
+/** Opted in only at creation and immutable afterwards: ConfigureAgent cannot add or remove it. The input is strict, so a host without unattended support rejects the creation instead of starting an attended Agent. */
+export const agentUnattendedSchema = z.strictObject({
+  resourceKind: z.string().trim().min(1).max(128).describe("Resource type whose tools remain callable. Every model request runs without user interaction and keeps only the resource primitives (resource_list, resource_inspect, resource_call, resource_call_text, resource_script); tool calls on other linked resource kinds are rejected while those resources stay visible. Personal skills and ~/.agents/AGENTS.md are left out of the prompt."),
+}).describe("Unattended execution scoped to one resource type.");
+export type AgentUnattended = z.infer<typeof agentUnattendedSchema>;
 /** title is optional; when omitted, the creation entry point generates a random display name. */
 export const agentCreateSchema = z.strictObject({
   selection: agentSelectionSchema,
   title: z.string().trim().min(1).max(160).optional().describe("Display title for the new Agent. When omitted, a random adjective-and-noun name such as HardStone is generated."),
+  unattended: agentUnattendedSchema.optional().describe("Creation-only opt-in to unattended execution. Omit it for an ordinary interactive Agent; a later configuration change cannot alter either mode."),
 }).describe("Agent configuration and title.");
 
 export const CreateAgent = defineCreation(Agent, { id: builtin.name("agent.create"), schema: agentCreateSchema });
