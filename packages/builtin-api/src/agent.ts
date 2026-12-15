@@ -47,7 +47,7 @@ export const ConversationEntry = defineEntry(builtin.name("conversation"), {
 export const RunConversationCommand = defineHeadlessCommand(builtin.name("conversation.run"), {
   kind: "task",
   title: entryMessages.runCommandTitle,
-  description: "Start a built-in Agent session, run the initial turn to completion, and return the final text response.",
+  description: "Open a built-in Agent session, run the initial turn to completion, and return the assistant text.",
   input: conversationInputSchema.extend({
     /** Allow requiresInteraction tools (such as ask_user) when an interaction provider covers the session. Defaults to false for unattended runs. */
     interactive: z.boolean().optional(),
@@ -71,7 +71,7 @@ export const SubmitAgentInput = defineAction(Agent, {
   schema: z.strictObject({
     submissionId: submissionIdSchema, parts: agentInputPartsSchema, mode: agentInputModeSchema,
     sender: agentMessageSenderSchema.default({ kind: "user" }),
-    /** Execution intent for user interaction during this turn; defaults to true when omitted. */
+    /** Interaction intent when this submission opens a turn; defaults to true (follow host capability). */
     interactive: z.boolean().optional(),
   }),
 });
