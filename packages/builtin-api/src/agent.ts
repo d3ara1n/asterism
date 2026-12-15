@@ -1,4 +1,4 @@
-import { defineCreation, defineAction, defineEntry } from "@asterism-app/sdk/contracts";
+import { defineCreation, defineAction, defineEntry, defineHeadlessCommand } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { builtin } from "./identity.ts";
 import { agentInputPartsSchema } from "./input.ts";
@@ -20,26 +20,39 @@ export const sessionResourcesSchema = z.strictObject({
 export type SessionResources = z.infer<typeof sessionResourcesSchema>;
 const entryMessages = builtin.messages("en", {
   entryTitle: { id: "home.entryTitle", defaultMessage: "Agent conversation" },
+  runCommandTitle: { id: "headless.runConversationTitle", defaultMessage: "Run Agent conversation" },
+});
+const conversationInputSchema = z.strictObject({
+  submissionId: submissionIdSchema.optional(),
+  selection: agentSelectionSchema.optional(),
+  /** Initial user message; omitted starts an assembled workspace without sending a message. */
+  parts: agentInputPartsSchema.optional(),
+  /** Shorthand plain text first message when parts is omitted. */
+  prompt: z.string().min(1).optional(),
+  /** Optional resources to create and link to the starting Agent inside the same session transaction. */
+  resources: sessionResourcesSchema.optional(),
+  /** Host folder for the new session; null or omitted leaves it without a folder. */
+  folderId: z.string().uuid().nullable().optional(),
 });
 export const ConversationEntry = defineEntry(builtin.name("conversation"), {
   title: entryMessages.entryTitle,
-  description: "Start a built-in Agent session with optional initial directories, resources, and first message.",
-  input: z.strictObject({
-    submissionId: submissionIdSchema.optional(),
-    selection: agentSelectionSchema.optional(),
-    /** Initial user message; omitted starts an assembled workspace without sending a message. */
-    parts: agentInputPartsSchema.optional(),
-    /** Shorthand plain text first message when parts is omitted. */
-    prompt: z.string().min(1).optional(),
-    /** Optional resources to create and link to the starting Agent inside the same session transaction. */
-    resources: sessionResourcesSchema.optional(),
-    /** Host folder for the new session; null or omitted leaves it without a folder. */
-    folderId: z.string().uuid().nullable().optional(),
-  }),
+  description: "Assemble and open a built-in Agent session with optional initial directories, resources, and first message.",
+  input: conversationInputSchema,
   output: z.strictObject({
     sessionId: z.string().min(1),
     agentId: z.string().min(1),
-    status: z.enum(["opened", "started", "completed", "failed", "cancelled", "limited"]),
+    status: z.enum(["opened", "started"]),
+  }),
+});
+export const RunConversationCommand = defineHeadlessCommand(builtin.name("conversation.run"), {
+  kind: "task",
+  title: entryMessages.runCommandTitle,
+  description: "Start a built-in Agent session, run the initial turn to completion, and return the final text response.",
+  input: conversationInputSchema,
+  output: z.strictObject({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    status: z.enum(["opened", "completed", "failed", "cancelled", "limited"]),
     text: z.string().nullable(),
   }),
 });

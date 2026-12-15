@@ -5,8 +5,8 @@ import { contractReferenceSchema } from "./presentation.ts";
 import type { ContentReader } from "./content-runtime.ts";
 
 /**
- * Stable contract for an externally invocable plugin entry point.
- * Shared across interactive surfaces (such as Home views) and headless execution.
+ * Stable contract for a plugin session entry point.
+ * Assembles and initializes a new session topology (used by Home views, headless commands, and protocol adapters).
  */
 export interface EntryContract<
   Input extends z.ZodType<Json> = z.ZodType<Json>,
@@ -35,10 +35,6 @@ export function defineEntry<
 export interface EntryOptions<Content = ContentReader> {
   signal?: AbortSignal;
   content?: Content;
-  /** True when the caller awaits full completion (e.g. headless CLI); false when a UI surface opens a session and takes over. */
-  wait?: boolean;
-  /** Called when the entry announces a session ready to open or observe. */
-  onOpen?(sessionId: string): void;
 }
 
 export interface PluginEntries<Content = ContentReader> {

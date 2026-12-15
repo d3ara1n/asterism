@@ -157,7 +157,7 @@ export interface SessionEntryFolder {
 export interface EntryViewProps<I = Json, O = Json> {
   active: boolean;
   ready: boolean;
-  /** Invoke this entry's backend contract with wait: false; the host routes open(sessionId) automatically when announced. */
+  /** Invoke this entry's backend contract to assemble and initialize a session. */
   start(input: I, options?: { signal?: AbortSignal; content?: RendererContentInput }): Promise<O>;
   /** Create a content upload input scoped to this entry contract. */
   input(): RendererContentInput;

@@ -23,7 +23,6 @@ export default definePlugin({
             const counter = await preparation.prepare(Create, null);
             return { title: "Counter workspace", initialize(session) { session.create(counter); } };
           }, { signal: context.signal });
-          context.open(sessionId);
           return { sessionId };
         }),
       ],

@@ -205,7 +205,13 @@ export interface SessionProgressWatch {
   close(): void;
 }
 
-export interface SessionInteractionClaim {
+/** Scope covered by a registered user interaction provider. */
+export type InteractionScope =
+  | { readonly kind: "workspace" }
+  | { readonly kind: "session"; readonly sessionId: string };
+
+/** Handle for an active user interaction provider; closing ends the capability for its scope. */
+export interface InteractionHandle {
   close(): void;
 }
 
@@ -239,8 +245,11 @@ export interface SessionServices {
     options?: { readonly signal?: AbortSignal },
   ): SessionProgressWatch;
   /**
-   * Declare that an active surface/protocol (such as an ACP or interactive CLI entry) handles user interactions
-   * for this session, enabling requiresInteraction tools while the claim remains open.
+   * Register a user interaction provider for either the whole workspace or a specific active session.
+   * Enables requiresInteraction tools while active; when the last provider covering a session closes,
+   * any pending requiresInteraction tool calls in that session are cancelled automatically.
    */
-  claimInteraction(sessionId: string, options?: { readonly signal?: AbortSignal }): SessionInteractionClaim;
+  registerInteraction(scope: InteractionScope, options?: { readonly signal?: AbortSignal }): InteractionHandle;
+  /** Whether a session is currently covered by at least one registered user interaction provider. */
+  isInteractive(sessionId: string): boolean;
 }

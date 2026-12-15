@@ -4,7 +4,7 @@ A session contains a history tree and a workbench. Its starting point can be an 
 
 ## Own the starting experience
 
-Declare an entry once with `defineEntry` and `implementEntry`, then optionally attach an interactive Home view with `entryView`. The same backend entry assembles the initial resource topology for both GUI Home (`context.wait === false`, announcing the session through `context.open(sessionId)` and handing control to the user) and headless execution (`context.wait === true`, running to completion and returning structured output).
+Declare a session assembly entry once with `defineEntry` and `implementEntry`, then optionally attach an interactive Home view with `entryView`. The entry assembles the initial resource topology and returns the created session identity; GUI Home views, headless commands (`defineHeadlessCommand` / `implementHeadlessCommand`), and protocol adapters can all invoke the same entry without coupling turn-waiting or stdio transport logic into the entry contract.
 
 A Home entry view owns the draft, validation feedback, submission state, and initial title for its workflow. The host owns opening the resulting session and the surrounding entry selection.
 

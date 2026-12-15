@@ -23,6 +23,7 @@ import type { PluginCalls } from "./calls.ts";
 import type { PluginEntries } from "./entries.ts";
 import type { CallContribution } from "./runtime-calls.ts";
 import type { EntryContribution } from "./runtime-entries.ts";
+import type { HeadlessCommandContribution } from "./runtime-headless-commands.ts";
 import type { ChannelContribution } from "./runtime-channels.ts";
 import type { TopLevelTool } from "./runtime-tools.ts";
 import type { LanguageModelProviderServices } from "./runtime-model-providers.ts";
@@ -198,8 +199,10 @@ export interface ModuleContribution {
   usageProviders?: readonly UsageProvider[];
   languageModelProviderPresets?: readonly LanguageModelProviderPresetContribution[];
   calls?: readonly CallContribution[];
-  /** Externally invocable entry points shared by Home UI and headless/CLI surfaces. */
+  /** Session assembly entry points shared by Home UI, headless commands, and protocol adapters. */
   entries?: readonly EntryContribution[];
+  /** Headless CLI executable commands (structured JSON tasks or native stdio protocols). */
+  headlessCommands?: readonly HeadlessCommandContribution[];
   /** Object-level duplex channel; the contract belongs to this plugin, and routing follows the plugin owning the object type. */
   channels?: readonly ChannelContribution[];
   topLevelTools?: readonly TopLevelTool[];
