@@ -1,11 +1,12 @@
 import { ArrowRight, ArrowUp, Bot, ChevronDown, Folder, FolderOpen, FolderPlus, Layers, Paperclip, Settings, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
-import { builtin, StartAgentSession, type SessionResources } from "@asterism-app/builtin-api/contracts";
+import { builtin, ConversationEntry, type SessionResources } from "@asterism-app/builtin-api/contracts";
 import {
   useI18n, useRendererApplication, useRendererCalls, useRendererResources, useRendererSettings,
-  type RendererPrepareContext, type SessionEntryProps,
+  type EntryViewProps, type RendererPrepareContext,
 } from "@asterism-app/sdk/renderer";
-import { belongsTo, type ThinkingLevel, type UiText } from "@asterism-app/sdk/contracts";
+import type { z } from "zod";
+import { belongsTo, type Json, type ThinkingLevel, type UiText } from "@asterism-app/sdk/contracts";
 import { createMessageDraft, type MessageDraft } from "../agent/conversation/draft";
 import { SubmissionIdentity } from "../agent/conversation/submission";
 import { AttachFiles, DraftFiles, DraftFileError, fileInputEvents } from "../agent/conversation/Files";
@@ -29,7 +30,7 @@ import styles from "./home.module.css";
 let entry: { draft: MessageDraft; identity: SubmissionIdentity } | undefined;
 /** Draft content belongs to the plugin frontend lifetime, independently of Home mounting. */
 export async function prepareHomeEntry(context: RendererPrepareContext) {
-  const current = { draft: createMessageDraft(() => context.calls.input(StartAgentSession)), identity: new SubmissionIdentity() };
+  const current = { draft: createMessageDraft(() => context.entries.input(ConversationEntry)), identity: new SubmissionIdentity() };
   entry = current;
   context.signal.addEventListener("abort", () => { void current.draft.close(); if (entry === current) entry = undefined; }, { once: true });
 }
@@ -41,7 +42,7 @@ interface QuickResourceItem {
   readonly isBuiltin: boolean;
 }
 
-export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
+export function ConversationEntryBody({ ready, start, open, folder }: EntryViewProps<z.input<typeof ConversationEntry.input> & Json, z.output<typeof ConversationEntry.output>>) {
   const i18n = useI18n(), calls = useRendererCalls(), settings = useRendererSettings(), application = useRendererApplication();
   const rendererResources = useRendererResources();
   const creationDirectory = useCreationDirectory();
@@ -191,7 +192,7 @@ export function ConversationEntry({ ready, open, folder }: SessionEntryProps) {
       folderId: folder.id,
     };
     try {
-      const result = await calls.invoke(StartAgentSession, { ...value, submissionId: identity.forInput(value) },
+      const result = await start({ ...value, submissionId: identity.forInput(value) },
         withMessage ? { content: draft.content() } : {});
       if (directories.length) updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, directories) }));
       identity.accepted();

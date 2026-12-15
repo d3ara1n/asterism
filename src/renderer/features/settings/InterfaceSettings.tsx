@@ -67,8 +67,7 @@ export function InterfaceSettings() {
   const { commit, error } = useConfigurationAction("inline");
   const { sessionEntries } = usePluginSettingsRegistry();
   const selected = snapshot ? resolveSessionEntry(sessionEntries, snapshot.sessionEntry) : null;
-  const entry = selected ? sessionEntryKey(selected) : snapshot?.sessionEntry
-    ? JSON.stringify([snapshot.sessionEntry.pluginId, snapshot.sessionEntry.entryId]) : "";
+  const entry = selected ? sessionEntryKey(selected) : snapshot?.sessionEntry ?? "";
   const preference = language.state?.preference;
   const notificationsLoaded = !hostCapabilities.notifications || !!notifications.state;
   const notificationsMode = notifications.state?.preference.mode ?? "all";
@@ -76,7 +75,7 @@ export function InterfaceSettings() {
   const [optimisticLanguage, setLanguage] = useOptimisticValue(preference ?? "system", language.set);
   const [optimisticEntry, setEntry] = useOptimisticValue(entry, async key => {
     const next = sessionEntries.find(item => sessionEntryKey(item) === key);
-    if (next) await commit({ type: "sessionEntry.set", value: { pluginId: next.pluginId, entryId: next.id } });
+    if (next) await commit({ type: "sessionEntry.set", value: next.id });
   });
   const [optimisticNotifications, setNotifications] = useOptimisticValue<NotificationMode>(notificationsMode, notifications.set);
   return <Section title={i18n.text(settingsMessages.interfaceTitle)}>

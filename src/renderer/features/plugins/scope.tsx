@@ -1,7 +1,7 @@
 import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
-  RendererCallsProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererApplication,
-  type RendererInputOptions, type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
+  RendererCallsProvider, RendererEntriesProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererEntries, useRendererApplication,
+  type RendererInputOptions, type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererEntries, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, type ActionContract, type Json } from "@asterism-app/sdk/contracts";
 import { AppWindow, ExternalLink, FileDown, FolderOpen, LocateFixed } from "lucide-react";
@@ -166,6 +166,7 @@ export class SettingsBoundary extends Component<{ children: ReactNode; fallback:
 /** Communication initiated within the region is cancelled on unmount; independent backend business services remain owned by the plugin lifecycle. */
 export function PluginCallScope({ children }: { children: ReactNode }) {
   const parent = useRendererCalls();
+  const parentEntries = useRendererEntries();
   const pending = useRef(new Set<AbortController>());
   const calls = useMemo<RendererCalls>(() => ({ input: contract => parent.input(contract), invoke: (contract, input, options) => {
     const controller = new AbortController();
@@ -175,11 +176,19 @@ export function PluginCallScope({ children }: { children: ReactNode }) {
       signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
     }).finally(() => active.delete(controller));
   } }), [parent]);
+  const entries = useMemo<RendererEntries>(() => ({ input: contract => parentEntries.input(contract), invoke: (contract, input, options) => {
+    const controller = new AbortController();
+    const active = pending.current;
+    active.add(controller);
+    return parentEntries.invoke(contract, input, { ...options,
+      signal: options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
+    }).finally(() => active.delete(controller));
+  } }), [parentEntries]);
   useEffect(() => {
     const active = pending.current;
     return () => { for (const controller of active) controller.abort(); active.clear(); };
   }, []);
-  return <RendererCallsProvider value={calls}>{children}</RendererCallsProvider>;
+  return <RendererCallsProvider value={calls}><RendererEntriesProvider value={entries}>{children}</RendererEntriesProvider></RendererCallsProvider>;
 }
 
 type ResourceRead = { ok: true; resource: RendererResourceIdentity | null } | Extract<RendererReceipt, { ok: false }>;

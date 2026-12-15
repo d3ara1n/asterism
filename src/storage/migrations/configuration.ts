@@ -52,5 +52,10 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
       },
       20: migrateConfiguration20,
       21: migrateConfiguration21,
-      22: value => ({ ...(value as object), disabledSkills: [] }) } });
+      22: value => ({ ...(value as object), disabledSkills: [] }),
+      23: value => {
+        const document = value as { sessionEntry?: { pluginId: string; entryId: string } | null };
+        const selected = document.sessionEntry;
+        return { ...document, sessionEntry: selected ? `${selected.pluginId}/${selected.entryId}` : null };
+      } } });
 }

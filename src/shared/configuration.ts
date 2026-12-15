@@ -93,7 +93,7 @@ export function createModelInput(providerId: string, model: DiscoveredModel): z.
     generation: { temperature: null, topP: null, maxOutputTokens: null },
   };
 }
-export const sessionEntrySelectionSchema = z.strictObject({ pluginId: z.string().min(1), entryId: z.string().min(1) });
+export const sessionEntrySelectionSchema = z.string().min(1);
 export const sessionLifecycleDays = [7, 15, 30, 90] as const;
 export const sessionLifecycleDaysSchema = z.union([...sessionLifecycleDays.map(days => z.literal(days)), z.null()]);
 export const sessionLifecycleSchema = z.strictObject({

@@ -56,7 +56,7 @@ describe("Real configuration and consumption boundaries", () => {
       modelId: "lab/model", contextWindow: 32000, capabilities: { reasoning: false, tools: true }, generation: { temperature: 0.2 },
     });
     expect(await migrated.executionCredential("example")).toEqual({ kind: "api_key", key: "example-saved-key" });
-    expect(migrated.current()).toMatchObject({ showUsage: false, sessionEntry: fixture.sessionEntry });
+    expect(migrated.current()).toMatchObject({ showUsage: false, sessionEntry: fixture.sessionEntry ? `${fixture.sessionEntry.pluginId}/${fixture.sessionEntry.entryId}` : null });
   });
   // The prior saved format has no lifecycle settings; migration must preserve its credentials and entry, and later reads must not reseed edited preferences.
   it("upgrades v14 configuration without losing saved settings and preserves lifecycle edits across reopening", async () => {
@@ -74,7 +74,7 @@ describe("Real configuration and consumption boundaries", () => {
     const reopened = new ConfigurationService(root);
     cleanups.push(() => reopened.close());
     expect(reopened.sessionLifecycle()).toEqual({ retentionDays: null, sleepDays: 30, archiveDays: 90 });
-    expect(reopened.current().sessionEntry).toEqual({ pluginId: "test.plugin", entryId: "home" });
+    expect(reopened.current().sessionEntry).toBe("test.plugin/home");
     expect(reopened.current().languageModelProviders[0]?.apiKey).toBe("example-saved-key");
     expect(reopened.mcpAuthorization("example")).toEqual({ port: 62986 });
     expect(configurationStorage(root).inspect()).toBeNull();

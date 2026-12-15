@@ -14,7 +14,7 @@ import * as runtimeModules from "./loader.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import { foldWorkbench } from "../session/fold.ts";
 import type { ModelAdapter, ModelInput } from "../model/contract.ts";
-import { SubmitAgentInput, StartAgentSession, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution } from "@asterism-app/builtin-api/contracts";
+import { SubmitAgentInput, ConversationEntry, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { AttachAgentDirectories } from "../../packages/builtin/src/agent/data.ts";
 import { applicationStorage } from "../shared/application.ts";
@@ -941,7 +941,7 @@ describe("Host implementation of the workbench SDK", () => {
     const { service } = open([plugin]);
     const target = await configureModel(service);
     const before = service.sessions.tree.list();
-    await expect(service.sessions.calls.invoke(StartAgentSession.id, { submissionId: nanoid(16),
+    await expect(service.sessions.entries.invoke(ConversationEntry.id, { submissionId: nanoid(16),
       selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
       parts: [{ kind: "text", text: "First" }], folderId: null }, {}, null)).rejects.toMatchObject({ code: "invalid_argument" });
     expect(prepare).toHaveBeenCalledOnce();
@@ -966,7 +966,7 @@ describe("Host implementation of the workbench SDK", () => {
       },
     }));
     const target = await configureModel(service);
-    const result = await service.sessions.calls.invoke(StartAgentSession.id, { submissionId: nanoid(16),
+    const result = await service.sessions.entries.invoke(ConversationEntry.id, { submissionId: nanoid(16),
       selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
       parts: [{ kind: "text", text: "Original" }], folderId: null }, {}, null) as { sessionId: string };
     const view = service.sessions.current(result.sessionId);
@@ -984,7 +984,7 @@ describe("Host implementation of the workbench SDK", () => {
     } });
     const { service } = open([listener]);
     const parts = [{ kind: "text", text: "Keep this message" }];
-    const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, { submissionId: nanoid(16),
+    const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, { submissionId: nanoid(16),
       selection: { agent: "general", model: null, thinking: null }, parts, folderId: null }, {}, null) as { sessionId: string };
     const input = service.sessions.tree.nodes(sessionId).find(node => node.contract === AgentInputMessage.id);
     expect(input?.data).toMatchObject({ parts });
@@ -1032,20 +1032,20 @@ describe("Host implementation of the workbench SDK", () => {
       const target = await configureModel(service);
       const before = service.sessions.tree.list();
       // A missing directory fails during preparation without leaving an empty session behind.
-      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
         resources: { directories: [join(projectDir, "does-not-exist")], creations: ["asterism.builtin/web.create"] },
         folderId: null,
       }, {}, null)).rejects.toMatchObject({ code: "invalid_request" });
       // A creation entry requiring parameters or an unknown ID also fails atomically during preparation.
-      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
         resources: { creations: [CreateVault.id] },
         folderId: null,
       }, {}, null)).rejects.toMatchObject({ code: "invalid_argument" });
-      await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
         resources: { creations: ["missing.plugin/unknown.create"] },
@@ -1053,7 +1053,7 @@ describe("Host implementation of the workbench SDK", () => {
       }, {}, null)).rejects.toMatchObject({ code: "not_found" });
       expect(service.sessions.tree.list()).toEqual(before);
 
-      const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+      const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
         resources: {
@@ -1091,7 +1091,7 @@ describe("Host implementation of the workbench SDK", () => {
       expect(view.workbench.islands).toEqual([]);
       expect(service.sessions.tree.nodes(sessionId).some(node => node.contract === AgentInputMessage.id)).toBe(false);
 
-      const focused = await service.sessions.calls.invoke(StartAgentSession.id, {
+      const focused = await service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
         parts: [{ kind: "text", text: "Start focused" }],
@@ -1116,7 +1116,7 @@ describe("Host implementation of the workbench SDK", () => {
     const dirB = mkdtempSync(join(tmpdir(), "asterism-attach-b-"));
     try {
       const { service } = open([]);
-      const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+      const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, {
         submissionId: nanoid(16),
         selection: { agent: "general", model: null, thinking: null },
         folderId: null,
@@ -1174,7 +1174,7 @@ describe("Host implementation of the workbench SDK", () => {
       },
     }));
     const target = await configureModel(service, ["image"]);
-    const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+    const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, {
       submissionId: nanoid(16), selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
       parts: [{ kind: "text", text: "Start a conversation" }], folderId: null,
     }, {}, null) as { sessionId: string };
@@ -1260,11 +1260,11 @@ describe("Host implementation of the workbench SDK", () => {
       submissionId: nanoid(16), selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
       parts: [{ kind: "text" as const, text: "Home" }], folderId: null,
     };
-    await expect(service.sessions.calls.invoke(StartAgentSession.id, {
+    await expect(service.sessions.entries.invoke(ConversationEntry.id, {
       ...initial, submissionId: nanoid(16), parts: [{ kind: "text", text: "Reject" }],
     }, {}, null)).rejects.toThrow("Input rejected.");
     expect(accepted).toEqual([]);
-    const result = await service.sessions.calls.invoke(StartAgentSession.id, initial, {}, null) as { sessionId: string };
+    const result = await service.sessions.entries.invoke(ConversationEntry.id, initial, {}, null) as { sessionId: string };
     await entered[0]!.promise;
     const session = observer.session(result.sessionId);
     const agent = session.snapshot().resources.all().find(resource => resource.ref.kind === "asterism.builtin/agent")!.ref;
@@ -1312,7 +1312,7 @@ describe("Host implementation of the workbench SDK", () => {
     expect(endings[1]).toMatchObject({ inputId: delivered[2]!.id, reason: "completed", settled: true });
     expect(endings[1]!.position).toEqual(session.snapshot().position);
     expect(JSON.stringify(requests[2])).toContain("Prepared: Event facts");
-    expect(await service.sessions.calls.invoke(StartAgentSession.id, initial, {}, null)).toEqual(result);
+    expect(await service.sessions.entries.invoke(ConversationEntry.id, initial, {}, null)).toEqual(result);
     expect(accepted).toHaveLength(3);
     expect(requests).toHaveLength(3);
   });
@@ -1337,7 +1337,7 @@ describe("Host implementation of the workbench SDK", () => {
       } }; },
     }));
     const target = await configureModel(service);
-    const { sessionId } = await service.sessions.calls.invoke(StartAgentSession.id, {
+    const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, {
       submissionId: nanoid(16), selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
       parts: [{ kind: "text", text: "Work" }], folderId: null,
     }, {}, null) as { sessionId: string };

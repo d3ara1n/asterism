@@ -29,6 +29,7 @@ import type { ContentStore, ContentLease } from "../runtime/content-store.ts";
 import { EventBus } from "./events.ts";
 import { PluginEventScope } from "./event-scope.ts";
 import { CallRegistry } from "./calls.ts";
+import { EntryRegistry } from "./entries.ts";
 import { bindTopLevelTools, type RegisteredTopLevelTool } from "./top-level-tools.ts";
 import { resolveToolContributions, validateToolContributions, type ToolImplementationStatus } from "./tool-contributions.ts";
 import type { CurrentPluginStorage } from "./storage-declaration.ts";
@@ -58,6 +59,8 @@ export interface PluginHostServices {
   configurationChanged?: (pluginId: string) => void;
   /** Plugin storage prepared before windows: format declarations stamp managed configuration and databases; failed plugins skip setup for this startup. */
   preparedStorage?: PreparedPluginStorage;
+  /** Whether this host runtime has a user interaction surface (false for headless runtimes). Defaults to true. */
+  interactive?: boolean;
   log?: (pluginId: string, level: "info" | "warn" | "error", message: string, error?: unknown) => void;
 }
 export interface PluginManifest {
@@ -68,6 +71,7 @@ export interface PluginManifest {
 export interface LoadedPlugins {
   readonly transformers: TransformerDirectory;
   calls: CallRegistry;
+  entries: EntryRegistry;
   channels: ChannelRegistry;
   events: EventBus;
   configure(command: PluginConfigurationCommand): PluginConfiguration[];
@@ -156,6 +160,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
   const events = services.events ?? new EventBus();
   events.declarePublic(ResourcePresenceChanged);
   const calls = new CallRegistry(services);
+  const entries = new EntryRegistry(services);
   const channels = new ChannelRegistry(services);
   let resourceRegistry = new ResourceRegistry([]);
   let topLevelTools: readonly RegisteredTopLevelTool[] = [];
@@ -201,7 +206,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
         cacheDir: join(services.extensionsDirectory, "..", applicationStorage.pluginWorkingCacheDirectory, id),
         tempDir: join(applicationTempRoot(dirname(services.extensionsDirectory)), id), log, config: contract => storage.config(contract),
         secrets: storage.secrets, db: () => storage.db(), tasks: taskHost }, services, lifecycle.group("model"), lifecycle.group("action"), directory, eventScope,
-        calls.client(id, lifecycle.group("call")), (caller, policy, linked, interactive, resourceToolRestriction) => bindTopLevelTools(topLevelTools, caller, policy, linked, interactive, resourceToolRestriction),
+        calls.client(id, lifecycle.group("call")), entries.client(id, lifecycle.group("call")), (caller, policy, linked, interactive, resourceToolRestriction) => bindTopLevelTools(topLevelTools, caller, policy, linked, interactive, resourceToolRestriction),
         () => resourceRegistry, directoryOfTransforms);
       const resources: ResourceBackend[] = [], tools: ToolImplementation[] = [], observers: SessionObserver[] = [], preparers: CommandPreparer[] = [];
       const transformerContracts: TransformerContract[] = [], transformers: TransformerContribution[] = [], actions: ActionContract<unknown>[] = [];
@@ -235,6 +240,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
         if (contribution.usageProviders?.length || contribution.languageModelProviderPresets?.length)
           extensions.declare(id, contribution.usageProviders ?? [], contribution.languageModelProviderPresets ?? [], lifecycle.group("call"), dependencies.get(id));
         for (const call of contribution.calls ?? []) calls.declare(id, call, sdk, lifecycle.group("call"));
+        for (const pluginEntry of contribution.entries ?? []) entries.declare(id, pluginEntry, lifecycle.group("call"));
         for (const channel of contribution.channels ?? []) channels.declare(id, channel, sdk);
         for (const tool of contribution.topLevelTools ?? []) {
           pluginTools.push({ tool, sdk, runs: lifecycle.group("tool") });
@@ -291,7 +297,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
         extensions.removeOwners([id]);
         webProviders.removeOwners([id]);
         messaging.removeOwners([id]);
-        calls.removeOwner(id); channels.removeOwner(id);
+        calls.removeOwner(id); entries.removeOwner(id); channels.removeOwner(id);
         entry.events.stop(); events.removeOwner(id);
         entry.lifecycle.stop();
         invalidEntries.add(entry);
@@ -327,7 +333,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
       record.status = "failed"; record.error = diagnostic.message; record.diagnostic = diagnostic; record.resources = [];
       (services.log ?? defaultLog)(id, "error", "Plugin was excluded from assembly.", diagnostic.message);
       entry.lifecycle.stop();
-      calls.removeOwner(entry.plugin.namespace.id); channels.removeOwner(entry.plugin.namespace.id);
+      calls.removeOwner(entry.plugin.namespace.id); entries.removeOwner(entry.plugin.namespace.id); channels.removeOwner(entry.plugin.namespace.id);
       entry.events.stop(); events.removeOwner(entry.plugin.namespace.id);
       invalidEntries.add(entry);
       collected.splice(i, 1); invalidated = true;
@@ -430,7 +436,7 @@ export function loadPlugins(plugins: readonly PluginDefinition[], services: Plug
     collected.flatMap(entry => entry.recordContracts.map(contract => [contract.id, contract] as const)),
   );
   return {
-    calls, channels,
+    calls, entries, channels,
     transformers: directoryOfTransforms,
     events,
     recordContract: id => registeredRecords.get(id),

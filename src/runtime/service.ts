@@ -45,7 +45,7 @@ export class ApplicationService {
   private readonly started: string;
   private readonly startedEntries: readonly PackageEntry[];
   private readonly npm: NpmInstallations;
-  constructor(root: string, private readonly options: { rendererImportMap?: Record<string, string>; packageRoots?: ReadonlyMap<string, string>; skillDirectories?: readonly string[]; catalogs?: TranslationCatalog[]; packages?: readonly PluginCandidate[]; packageEntries?: readonly PackageEntry[]; manualSources?: readonly (ManualSource & { pluginId: string })[]; onConfigurationChanged?: () => void; onSessionChanged?: (event: SessionChanged) => void; onTelemetryChanged?: () => void; adapterFactory?: (settings: ModelSettings) => ModelAdapter; plugins?: readonly PluginDefinition[]; pluginDependencies?: ReadonlyMap<string, readonly string[]>; onPluginConfigurationChanged?: (pluginId: string) => void; preparedStorage?: PreparedPluginStorage; distribution?: Distribution; webSurfaces?: WebSurfaceClient } = {}) {
+  constructor(root: string, private readonly options: { rendererImportMap?: Record<string, string>; packageRoots?: ReadonlyMap<string, string>; skillDirectories?: readonly string[]; catalogs?: TranslationCatalog[]; packages?: readonly PluginCandidate[]; packageEntries?: readonly PackageEntry[]; manualSources?: readonly (ManualSource & { pluginId: string })[]; onConfigurationChanged?: () => void; onSessionChanged?: (event: SessionChanged) => void; onTelemetryChanged?: () => void; adapterFactory?: (settings: ModelSettings) => ModelAdapter; plugins?: readonly PluginDefinition[]; pluginDependencies?: ReadonlyMap<string, readonly string[]>; onPluginConfigurationChanged?: (pluginId: string) => void; preparedStorage?: PreparedPluginStorage; distribution?: Distribution; webSurfaces?: WebSurfaceClient; interactive?: boolean } = {}) {
     this.db = openDatabase(root, options.preparedStorage);
     this.folders = new FolderStore(this.db);
     this.list = applicationPackages(root, options.distribution);
@@ -84,6 +84,7 @@ export class ApplicationService {
         configurationChanged: options.onPluginConfigurationChanged, preparedStorage: options.preparedStorage,
         pluginDependencies: options.pluginDependencies, packages: options.packages, packageRoots: options.packageRoots, skillDirectories: options.skillDirectories,
         webSurfaces: options.webSurfaces,
+        interactive: options.interactive,
         manualSources: packages => [...applicationManuals, ...(options.manualSources ?? []).filter(source => packages.some(item => item.id === source.pluginId && item.status === "loaded"))],
       });
       this.content = new ContentTransferService(this.sessions);

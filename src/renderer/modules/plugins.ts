@@ -30,13 +30,15 @@ export function validateRendererPlugin(plugin: RendererPlugin | undefined): asse
         throw new Error("Plugin settings locations must be unique non-empty strings.");
     }
   }
-  if (plugin.sessionEntries !== undefined) {
-    if (!Array.isArray(plugin.sessionEntries)) throw new Error("Session entries must be an array.");
+  if (plugin.entries !== undefined) {
+    if (!Array.isArray(plugin.entries)) throw new Error("Entry views must be an array.");
     const ids = new Set<string>();
-    for (const entry of plugin.sessionEntries) {
-      if (!entry || typeof entry.id !== "string" || !entry.id.trim() || entry.id !== entry.id.trim() || ids.has(entry.id)
-        || entry.title === undefined || entry.Body === undefined) throw new Error("Session entries need unique IDs, titles, and Body components.");
-      ids.add(entry.id);
+    for (const entry of plugin.entries) {
+      const id = entry?.contract?.id;
+      if (!entry || typeof id !== "string" || !id.trim() || id !== id.trim() || ids.has(id)
+        || entry.contract.title === undefined || entry.Body === undefined)
+        throw new Error("Entry views need unique contract IDs, titles, and Body components.");
+      ids.add(id);
     }
   }
   if (plugin.mainViews !== undefined) {

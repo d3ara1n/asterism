@@ -37,6 +37,7 @@ export default defineConfig({
         input: {
           index: resolve("src/main/index.ts"),
           runtime: resolve("src/runtime/index.ts"),
+          headless: resolve("src/headless/index.ts"),
           "prepare-data": resolve("src/runtime/prepare-data.ts"),
           "script-worker": resolve("src/execution/script-worker.ts"),
         },

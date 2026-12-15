@@ -8,11 +8,12 @@ const identity = z.string().min(1).max(160);
 export const contentTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("resource"), contractId: identity, resourceKind: identity, sessionId: identity.optional(), objectId: identity.optional() }),
   z.strictObject({ kind: z.literal("call"), contractId: identity }),
+  z.strictObject({ kind: z.literal("entry"), contractId: identity }),
 ]);
 export type ContentTarget = z.infer<typeof contentTargetSchema>;
 export function sameContentTarget(left: ContentTarget, right: ContentTarget, allowSessionBinding = false): boolean {
   if (left.kind !== right.kind || left.contractId !== right.contractId) return false;
-  if (left.kind === "call" || right.kind === "call") return true;
+  if (left.kind === "call" || left.kind === "entry" || right.kind === "call" || right.kind === "entry") return true;
   return left.resourceKind === right.resourceKind && left.objectId === right.objectId
     && (left.sessionId === right.sessionId || allowSessionBinding && left.sessionId === undefined);
 }

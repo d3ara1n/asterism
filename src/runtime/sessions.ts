@@ -56,6 +56,8 @@ export interface SessionServiceOptions {
   usageLedger?: UsageRecorder;
   /** Optional desktop host bridge for offscreen web surfaces. */
   webSurfaces?: import("./web-surfaces-client.ts").WebSurfaceClient;
+  /** Whether this host runtime has a user interaction surface (false for headless runtimes). Defaults to true. */
+  interactive?: boolean;
 }
 
 
@@ -65,6 +67,7 @@ export interface SessionServiceOptions {
  */
 export class SessionService {
   readonly calls: LoadedPlugins["calls"];
+  readonly entries: LoadedPlugins["entries"];
   readonly channels: LoadedPlugins["channels"];
   readonly events = new EventBus();
   private readonly watching = new Map<string, SessionProgress>();
@@ -199,7 +202,7 @@ export class SessionService {
     });
     modules = loadPlugins(options.plugins ?? [], { holds: this.holds, events: this.events, extensionsDirectory: join(dataRoot, applicationStorage.pluginDataDirectory), data: new SessionDataStore(db), content: this.content, refOf,
       configurationChanged: options.configurationChanged, preparedStorage: options.preparedStorage,
-      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, sessionManagement, languageModels, shared: this.shared });
+      pluginDependencies: options.pluginDependencies, packages: options.packages, sessions: host, sessionManagement, languageModels, shared: this.shared, interactive: options.interactive });
     this.resources = modules.resources;
     this.shared.agentCatalog.bindResources(refs => {
       const workbenches = new Map<string, ReturnType<SessionTree["workbench"]> | null>();
@@ -219,6 +222,7 @@ export class SessionService {
       return snapshots;
     });
     this.calls = modules.calls;
+    this.entries = modules.entries;
     this.channels = modules.channels;
     this.tools = modules.tools;
     this.plugins = modules.manifest;
@@ -729,6 +733,7 @@ export class SessionService {
   openContentInput(target: ContentTarget): ContentLease {
     if (this.closed) throw new SessionError("unavailable", "The session service is closed.");
     if (target.kind === "call") return this.content.scope(this.calls.contentTarget(target.contractId));
+    if (target.kind === "entry") return this.content.scope(this.entries.contentTarget(target.contractId));
     const controller = this.resources.controller(target.resourceKind);
     if (target.objectId) {
       if (!target.sessionId || this.object(target.sessionId, target.objectId).kind !== target.resourceKind

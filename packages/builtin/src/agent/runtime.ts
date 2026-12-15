@@ -1,4 +1,5 @@
 import { basename, resolve } from "node:path";
+import { nanoid } from "nanoid";
 import { agentCard } from "../shared/card-appearance.ts";
 import { CreateDirectory, Directory } from "../filesystem/contract.ts";
 import { resolveLocalPath } from "../filesystem/local-path.ts";
@@ -9,12 +10,12 @@ import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
-import { AgentView, AgentSelection, AgentDrafts, AgentUnattended, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
-import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
+import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
+import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
-  AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, StartAgentSession, inputSummary,
-  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, type SubmitAgentInputData,
+  AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, inputSummary,
+  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, decodeExecution, type AgentTurnEndReason, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
 import { generateAgentName } from "./name.ts";
@@ -147,16 +148,22 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
           }
         }
         return { created, linked, alreadyLinked };
-      }), implementCall(StartAgentSession, async (input, context) => {
+      }), createShareImageCall(application.userAgent)],
+      entries: [implementEntry(ConversationEntry, async (input, context) => {
+        if (input.parts && input.prompt) throw new PluginApiError("invalid_argument", "Provide either parts or prompt, not both.");
+        const parts = input.parts ?? (input.prompt ? [{ kind: "text" as const, text: input.prompt }] : undefined);
+        const submissionId = input.submissionId ?? nanoid(16);
+        const targetSelection = input.selection ?? { agent: plugin.config(BuiltinSettings).get().paradigm.defaultAgentId, model: null, thinking: null };
+        let createdAgent: ResourceRef | undefined;
         let accepted: { ref: ResourceRef; input: SubmitAgentInputData } | undefined;
         const resources = input.resources;
         const directories = [...new Set((resources?.directories ?? []).map(path => path.trim()).filter(Boolean))];
         const creations = [...new Set((resources?.creations ?? []).map(id => id.trim()).filter(Boolean))];
-        const submission = input.parts
-          ? { submissionId: input.submissionId, parts: input.parts, mode: "follow" as const, sender: { kind: "user" as const } }
+        const submission = parts
+          ? { submissionId, parts, mode: "follow" as const, sender: { kind: "user" as const } }
           : null;
-        const sessionId = await plugin.sessions.create(`home:${input.submissionId}`, async preparation => {
-          const preparedAgent = await preparation.prepare(CreateAgent, { selection: input.selection });
+        const sessionId = await plugin.sessions.create(`home:${submissionId}`, async preparation => {
+          const preparedAgent = await preparation.prepare(CreateAgent, { selection: targetSelection });
           const acceptedInput = submission ? await preparation.prepareAction(preparedAgent, SubmitAgentInput, submission) : null;
           const preparedDirectories = await Promise.all(directories.map(path =>
             preparation.prepare(CreateDirectory, { path, mode: "existing" })));
@@ -164,10 +171,11 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             agentCreations.prepare(plugin, id, preparation, id === CreateTerminal.id && directories[0] ? { cwd: directories[0] } : {})));
           const fallbackTitle = directories.length
             ? directories.map(path => basename(path) || path).join(", ").slice(0, 72)
-            : input.selection.agent;
+            : targetSelection.agent;
           // Only input admission belongs here; model failures are reported by the Agent after commit.
           return { title: (acceptedInput ? inputSummary(acceptedInput.parts).slice(0, 72) : fallbackTitle) || "Session", initialize(session) {
             const agent = session.create(preparedAgent);
+            createdAgent = agent;
             const createdDirectories = preparedDirectories.map(item => session.create(item));
             const createdResources = preparedCreations.map(item => session.create(item));
             const createdPool = createdResources.find(item => item.kind === SubagentPool.kind) ?? null;
@@ -194,14 +202,59 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
               session.setInitialLayout({ islands: [], canvasVisible: true });
             }
           } };
-        }, { signal: context.signal, content: context.content, folderId: input.folderId });
-        if (accepted) {
-          const object = plugin.object(sessionId, Agent, accepted.ref.id);
+        }, { signal: context.signal, content: context.content, folderId: input.folderId ?? null });
+        const agentId = createdAgent?.id ?? plugin.session(sessionId).snapshot().resources.all().find(item => item.ref.kind === Agent.kind)?.ref.id;
+        if (!agentId) throw new PluginApiError("not_found", "The starting Agent is unavailable.");
+        context.open(sessionId);
+        if (!accepted) {
+          return { sessionId, agentId, status: parts ? "started" as const : "opened" as const, text: null };
+        }
+        const object = plugin.object(sessionId, Agent, accepted.ref.id);
+        if (!context.wait) {
           object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
           controller.start(object);
+          return { sessionId, agentId, status: "started" as const, text: null };
         }
-        return { sessionId };
-      }), createShareImageCall(application.userAgent)],
+        let resolveEnd!: (value: { reason: AgentTurnEndReason; position: string | null }) => void;
+        const end = new Promise<{ reason: AgentTurnEndReason; position: string | null }>(resolve => { resolveEnd = resolve; });
+        const subscription = plugin.ipc.events.subscribe(
+          AgentTurnEnded,
+          { source: { sessionId, resourceId: agentId }, signal: context.signal },
+          ({ data }) => {
+            if (data.settled) resolveEnd({ reason: data.reason, position: data.position.nodeId });
+          },
+        );
+        const abort = () => { controller.cancel(object); };
+        context.signal.addEventListener("abort", abort, { once: true });
+        try {
+          await subscription.ready;
+          context.signal.throwIfAborted();
+          object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
+          controller.start(object);
+          const outcome = await Promise.race([
+            end,
+            subscription.closed.then(async () => {
+              controller.cancel(object);
+              throw new PluginApiError("unavailable", "Entry execution stopped before the Agent turn settled.");
+            }),
+          ]);
+          const records = plugin.session(sessionId).snapshot().records.all({ scope: "timeline" });
+          const endIndex = outcome.position ? records.findIndex(record => record.id === outcome.position) : records.length - 1;
+          const slice = endIndex >= 0 ? records.slice(0, endIndex + 1) : records;
+          const texts: string[] = [];
+          for (const record of slice) {
+            if (record.source?.resource?.id !== agentId) continue;
+            const decoded = decodeExecution(record);
+            if (decoded?.status === "known" && decoded.data.block.kind === "text" && !decoded.data.block.phantom) {
+              texts.push(decoded.data.block.text);
+            }
+          }
+          return { sessionId, agentId, status: outcome.reason, text: texts.length ? texts.join("\n\n") : null };
+        } finally {
+          context.signal.removeEventListener("abort", abort);
+          subscription.close();
+        }
+      })],
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
       topLevelTools: [
@@ -225,11 +278,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         creation: implementCreation(CreateAgent, {
           prepare(input) { selection.validate(input.selection); return { action: "accept" }; },
           create(input, object) {
-            object.commit(writer => {
-              writer.set(AgentSelection, { selection: input.selection });
-              // Creation is the only entry that sets the unattended mode; ConfigureAgent leaves it untouched.
-              if (input.unattended) writer.set(AgentUnattended, input.unattended);
-            });
+            object.commit(writer => { writer.set(AgentSelection, { selection: input.selection }); });
             return { title: input.title ?? generateAgentName(), data: {} };
           },
         }),
@@ -252,7 +301,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             feedback: [...transient.inline], maintenance: [...transient.maintenance], activity: null };
         },
         async inspect(_data, object) {
-          const profile = profileOf(object), unattended = object.get(AgentUnattended);
+          const profile = profileOf(object);
           return {
             type: Agent.kind,
             title: profile.title,
@@ -261,8 +310,6 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             ...(profile.thinking ? { thinking: profile.thinking } : {}),
             state: profile.state,
             reference: "Turn reference URLs use location turns/<input_record_id>.",
-            // The creation-fixed execution mode, readable by linked Agents and integrations.
-            ...(unattended ? { unattended } : {}),
           };
         },
         actions: [

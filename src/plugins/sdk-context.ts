@@ -1,5 +1,5 @@
 import { applicationBrand, applicationUserAgent } from "../shared/application.ts";
-import type { TransformerDirectory, PluginCalls } from "@asterism-app/sdk/contracts";
+import type { TransformerDirectory, PluginCalls, PluginEntries } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type PluginContext, type ResourceRef, type SessionLifecycleState, type SessionSummary, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { HostSessionDirectory } from "./host.ts";
 import type { RunGroup } from "./lifecycle.ts";
@@ -26,7 +26,7 @@ import type { ResourceRegistry } from "../resources/registry.ts";
 type PluginServices = Pick<PluginContext, "id" | "dir" | "cacheDir" | "tempDir" | "log" | "config" | "secrets" | "db" | "tasks" | "lifetime">;
 /** Assemble plugin-facing capabilities; each domain adapter owns its data and execution boundaries. */
 export function createSdkContext(internal: PluginServices, host: PluginHostServices, modelRuns: RunGroup, sessionRuns: RunGroup, directory: HostSessionDirectory, eventScope: PluginEventScope,
-  calls: PluginCalls, topLevelTools: (caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], interactive: boolean, resourceToolRestriction: (kind: string) => string | null) => BoundTopLevelTool[],
+  calls: PluginCalls, entries: PluginEntries, topLevelTools: (caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], interactive: boolean, resourceToolRestriction: (kind: string) => string | null) => BoundTopLevelTool[],
   resources: () => ResourceRegistry, transformers: TransformerDirectory) {
   const scope = createSdkScope(internal.lifetime), { checkAvailable } = scope;
   const objects = bindObjects(internal.id, host, sessionRuns, eventScope, checkAvailable);
@@ -87,7 +87,7 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     },
     application: Object.freeze({ name: applicationBrand.en, userAgent: applicationUserAgent }),
     manual: { sources() { checkAvailable(); return structuredClone(shared.manualSources()); } },
-    ipc: { events: eventScope.api, calls },
+    ipc: { events: eventScope.api, calls, entries },
     id: internal.id, lifetime: internal.lifetime,
     sessions: {
       create: objects.createSession,

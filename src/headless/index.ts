@@ -1,0 +1,36 @@
+import { parseHeadlessArgs, runHeadlessCommand } from "./cli.ts";
+import { openHeadlessRuntime } from "./runtime.ts";
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+const controller = new AbortController();
+let signalExitCode: number | null = null;
+const handleSignal = (name: NodeJS.Signals, code: number) => {
+  signalExitCode ??= code;
+  controller.abort(new Error(`Interrupted by ${name}.`));
+};
+process.on("SIGINT", () => handleSignal("SIGINT", 130));
+process.on("SIGTERM", () => handleSignal("SIGTERM", 143));
+
+try {
+  const command = parseHeadlessArgs(process.argv.slice(2));
+  const code = await runHeadlessCommand(
+    command,
+    options => openHeadlessRuntime(options),
+    {
+      readStdin,
+      writeOut: text => { process.stdout.write(text); },
+      writeErr: text => { process.stderr.write(text); },
+    },
+    controller.signal,
+  );
+  process.exitCode = signalExitCode ?? code;
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = signalExitCode ?? 1;
+}

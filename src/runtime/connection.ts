@@ -65,7 +65,7 @@ export class RendererConnection {
   constructor(private readonly service: ApplicationService, private readonly port: ConnectionPort<RendererFrame, RuntimeFrame>,
     private readonly onClosed: () => void = () => {}) {
     this.events = new EventPeer(service.sessions.events, frame => this.send({ kind: "events", frame }));
-    this.calls = new CallPeer(service.sessions.calls, frame => this.send({ kind: "calls", frame }));
+    this.calls = new CallPeer(service.sessions.calls, frame => this.send({ kind: "calls", frame }), service.sessions.entries);
     this.channels = new ChannelPeer(service.sessions.channels, frame => this.send(frame));
     this.content = new ContentTransferService(service.sessions);
     port.onMessage(frame => this.receive(frame));

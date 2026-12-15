@@ -1,10 +1,10 @@
 import { StrictMode, useEffect } from "react";
 import { ApplicationFilesProvider } from "./features/files/ApplicationFilesProvider";
 import { rendererFiles } from "./files";
-import { RendererEventsProvider, RendererCallsProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
+import { RendererEventsProvider, RendererCallsProvider, RendererEntriesProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
 import { CardHeaderContribution } from "./features/workbench/card-header";
 import { EventClient } from "../shared/event-client";
-import { CallClient } from "../shared/call-client";
+import { CallClient, EntryClient } from "../shared/call-client";
 import { HostI18nProvider, setLanguageCatalogs } from "./shared/i18n";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { MotionConfig, preloadFeatures } from "motion/react";
@@ -59,9 +59,13 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     input: contract => contentInput({ kind: "call", contractId: contract.id }),
     scope: (input, contract) => contentScopeId(input, { kind: "call", contractId: contract.id }),
   });
+  const entries = new EntryClient(runtime.calls, {
+    input: contract => contentInput({ kind: "entry", contractId: contract.id }),
+    scope: (input, contract) => contentScopeId(input, { kind: "entry", contractId: contract.id }),
+  });
   const controller = new ApplicationController({ execute: runtime.execute, session: runtime.session, onStatus: host.onStatus }, events, calls);
-  const stopEventStatus = host.onStatus(status => { if (status !== "ready") { events.disconnect(); calls.disconnect(); } });
-  signal.addEventListener("abort", () => { events.close(); calls.close(); stopEventStatus(); }, { once: true });
+  const stopEventStatus = host.onStatus(status => { if (status !== "ready") { events.disconnect(); calls.disconnect(); entries.disconnect(); } });
+  signal.addEventListener("abort", () => { events.close(); calls.close(); entries.close(); stopEventStatus(); }, { once: true });
   const stopController = controller.connect({ read: false });
   signal.addEventListener("abort", stopController, { once: true });
   // Plugin views load only at startup; built-in views are merged afterward, and duplicate contracts cause the plugin's views to be ignored.
@@ -88,11 +92,11 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     loadPluginRenderers(plugins, { signal, importMap: initial.snapshot.rendererImportMap,
       progress: id => splash.stage(startupMessages.plugins, id), async accept(plugin, id) {
         new ViewRegistry([...accepted, ...plugin.modules ?? []]);
-        const prepared = await preparePlugin(plugin, events, signal, undefined, close => cleanup.push(close), calls);
+        const prepared = await preparePlugin(plugin, events, signal, undefined, close => cleanup.push(close), calls, entries);
         accepted.push(...plugin.modules ?? []);
         const name = names.get(id) ?? id;
         for (const page of plugin.settings ?? []) pages.set(settingsPageKey(id, page.id), { ...page, pluginId: id, pluginName: name });
-        for (const entry of plugin.sessionEntries ?? []) sessionEntries.push({ ...entry, pluginId: id, pluginName: name });
+        for (const entry of plugin.entries ?? []) sessionEntries.push({ ...entry, id: entry.contract.id, title: entry.contract.title, pluginId: id, pluginName: name });
         for (const view of plugin.mainViews ?? []) mainViews.push({ ...view, pluginId: id, key: `plugin-main-view:${JSON.stringify([id, view.id])}` });
         for (const group of plugin.commands ?? []) commandGroups.push({ ...group, pluginId: id, pluginName: name });
         return prepared.diagnostics;
@@ -155,6 +159,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
               <RendererCardHeaderProvider value={CardHeaderContribution}>
                 <RendererEventsProvider value={events}>
                   <RendererCallsProvider value={calls}>
+                    <RendererEntriesProvider value={entries}>
                     <HostConfigsProvider>
                       <ModuleViewsProvider registry={moduleViews}>
                         <ApplicationFilesProvider services={applicationServices}>
@@ -165,6 +170,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                         </ApplicationFilesProvider>
                       </ModuleViewsProvider>
                     </HostConfigsProvider>
+                    </RendererEntriesProvider>
                   </RendererCallsProvider>
                 </RendererEventsProvider>
               </RendererCardHeaderProvider>

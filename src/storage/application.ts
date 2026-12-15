@@ -81,13 +81,15 @@ export function pluginStorages(root: string, id: string, declarations: readonly 
 }
 
 export async function prepareApplicationData(root: string, version: string, onHost?: (status: "migrating" | "ready") => void,
-  onProgress?: (progress: PreparationProgress) => void, decrypt?: (ciphertext: string) => Promise<string>, distribution = applicationDistribution): Promise<PreparationResult> {
+  onProgress?: (progress: PreparationProgress) => void, decrypt?: (ciphertext: string) => Promise<string>, distribution = applicationDistribution,
+  extraPlugins: readonly string[] = []): Promise<PreparationResult> {
   const cache = join(root, applicationStorage.pluginPackagesDirectory, applicationStorage.pluginCacheDirectory);
+  const extraEntries = extraPlugins.map(path => ({ source: { kind: "path" as const, path: resolve(path) }, enabled: true }));
   let captured: BuiltPackage[] = [];
   const result = await prepareData(root, { version, paths: applicationDataPaths, stores: hostStorages(root, decrypt), onHost, onProgress,
     discover: async () => {
       const built = await buildPackages(applicationPackages(root, distribution), join(root, applicationStorage.pluginPackagesDirectory), [],
-        id => onProgress?.({ stage: "dataPlugins", detail: id }));
+        id => onProgress?.({ stage: "dataPlugins", detail: id }), extraEntries);
       collectManagedInstallations(join(root, applicationStorage.pluginPackagesDirectory), new Set(built.flatMap(item =>
         item.entry.source.kind === "npm" && item.entry.source.installation ? [item.entry.source.installation] : [])));
       const packages = await importStorageEntries(built, runtimeHostModules);

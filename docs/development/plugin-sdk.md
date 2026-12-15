@@ -215,9 +215,9 @@ Content roots follow the actual encoded persistent JSON within the owning transa
 
 ## Renderer contributions
 
-The renderer can contribute cards, tool phases, history records, creation entries, Home session entries, main views, and independent settings pages. Frontend preparation can establish services independently of card mounting and binds them to a cancellation scope.
+The renderer can contribute cards, tool phases, history records, creation entries, Home entry views, main views, and independent settings pages. Frontend preparation can establish services independently of card mounting and binds them to a cancellation scope.
 
-A Home session entry receives the host's folder selection and folder control. The entry renders the control where it fits its interaction and passes the selected folder to session creation; folder catalog and creation remain host behavior.
+Entry points are declared once as backend `EntryContract`s (`defineEntry` / `implementEntry`) and optionally bound to an interactive Home view via `entryView` (`RendererPlugin.entries`). Both interactive surfaces and headless execution invoke the same entry contract: Home starts the entry with `wait: false` and opens the announced session, while headless CLI runs with `wait: true` and collects the structured output. A Home entry view receives the host's folder selection and folder control alongside typed `start` and `input` helpers; folder catalog and creation remain host behavior.
 
 A plugin main view contributes session-independent content to the host's main island. The host owns navigation and island layout; built-in destinations are composed by the host directly, not through plugin registration. Replacing a plugin main view checks descendant close guards before their owners and the main island's guard last, before removing any island.
 

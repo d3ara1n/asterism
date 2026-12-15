@@ -254,10 +254,16 @@ export async function importEntry(id: string, file: string, label: string): Prom
 }
 /** Capture completed builds once per startup. This stage executes no plugin entries and performs no source transformation. */
 export async function buildPackages(list: PackageList, npmRoot: string, reserved: readonly string[] = [],
-  progress: (id: string) => void = () => {}): Promise<BuiltPackage[]> {
+  progress: (id: string) => void = () => {}, extraEntries: readonly PackageEntry[] = []): Promise<BuiltPackage[]> {
   const result: BuiltPackage[] = [];
   const ids = new Map<string, number>();
-  for (const entry of list.read()) {
+  const combined = [...list.read()];
+  const existingRoots = new Set(combined.map(entry => list.root(entry, npmRoot)));
+  for (const extra of extraEntries) {
+    const extraRoot = list.root(extra, npmRoot);
+    if (!existingRoots.has(extraRoot)) { existingRoots.add(extraRoot); combined.push(extra); }
+  }
+  for (const entry of combined) {
     const root = list.root(entry, npmRoot);
     let metadata: PluginMetadata = {}, metadataError: string | undefined;
     try { metadata = readPackageMetadata(root); } catch (error) { metadataError = pluginErrorMessage(error); }

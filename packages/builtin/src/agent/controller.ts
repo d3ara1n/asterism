@@ -8,8 +8,6 @@ import { contextPhantoms } from "./response-messages.ts";
 import { feedbackOrigin } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
-import { AgentUnattended } from "./data.ts";
-import { unattendedResourcePolicy, unattendedToolPolicy } from "./unattended.ts";
 import type { createAttachmentProjection } from "./attachments.ts";
 import type { createRequestAssembly } from "./preparation.ts";
 import { projectAgentContext } from "./projection.ts";
@@ -113,20 +111,14 @@ export function createAgentController(deps: AgentControllerDependencies) {
     // A turn can append inputs after the task's object handle captured its content path.
     const requestObject = deps.requestObject(object.ref);
     const snapshot = requestObject.session.snapshot(), content = requestObject.content;
-    // Unattended execution is fixed at creation; each request reads it together with the selection.
-    const unattended = requestObject.get(AgentUnattended);
     return { agent, target, model, snapshot, content, async prepare(signal: AbortSignal, shakeTargets?: Set<string>) {
-      const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot, !!unattended);
+      const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot);
       const projected = projectMessages(snapshot, object.ref.id, false, shakeTargets);
       const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
       const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
-      const resources = unattended ? unattendedResourcePolicy(agent, unattended.resourceKind)
-        : { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined };
       return { prepared, request: {
-        access: object.ref, interactive: !unattended, target, agent: agent.id, resources,
-        // The host always declares the resource primitives; every other declared tool is excluded by name, which also removes it from script calls.
-        ...(unattended ? { tools: unattendedToolPolicy(deps.execution.toolDeclarations({
-          access: object.ref, agent: agent.id, target, interactive: false, resources })) } : {}),
+        access: object.ref, interactive: true, target, agent: agent.id,
+        resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
         userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`,
         system: prepared.system, messages,
       } };

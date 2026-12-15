@@ -1,7 +1,7 @@
-import { defineRendererPlugin, type RendererModule } from "@asterism-app/sdk/renderer";
+import { defineRendererPlugin, entryView, type RendererModule } from "@asterism-app/sdk/renderer";
+import { ConversationEntry } from "@asterism-app/builtin-api/contracts";
 import { builtinSettingsPages } from "./settings/SettingsPage";
-import { ConversationEntry, prepareHomeEntry } from "./home/Entry";
-import { homeMessages } from "./messages/home";
+import { ConversationEntryBody, prepareHomeEntry } from "./home/Entry";
 import { sessionCommands } from "./naming/commands";
 
 import agent from "./agent/renderer";
@@ -32,7 +32,7 @@ const builtinViews: readonly RendererModule[] = [agent, filesystem, manual, mcp,
 export default defineRendererPlugin({
   modules: builtinViews, settings: builtinSettingsPages, prepare: prepareHomeEntry,
   commands: [sessionCommands],
-  sessionEntries: [{ id: "conversation", title: homeMessages.entryTitle, Body: ConversationEntry }],
+  entries: [entryView(ConversationEntry, { Body: ConversationEntryBody })],
 });
 
 export { createMessageDraft, type MessageDraft } from "./agent/conversation/draft";

@@ -1,11 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { PluginSettingsPage, PluginSessionEntry } from "@asterism-app/sdk/renderer";
+import type { PluginEntryView, PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import type { RendererOutcome } from "./plugin-outcome";
 
 /** Registration attaches the contributing plugin's display name, read by every surface that names the plugin. */
 export interface RegisteredSettingsPage extends PluginSettingsPage { pluginId: string; pluginName: UiText }
-export interface RegisteredSessionEntry extends PluginSessionEntry { pluginId: string; pluginName: UiText }
+export interface RegisteredSessionEntry extends PluginEntryView { id: string; title: UiText; pluginId: string; pluginName: UiText }
 export const settingsPageKey = (pluginId: string, pageId: string) => `plugin:${JSON.stringify([pluginId, pageId])}`;
 export interface PluginSettingsRegistry {
   pages: ReadonlyMap<string, RegisteredSettingsPage>;
