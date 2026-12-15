@@ -7,6 +7,7 @@ import type { AgentSkill, PluginContext, ResourceRef, ResourceSnapshot, SessionS
 import { skillCatalogPrompt, type SkillCatalog } from "../skills/catalog.ts";
 import { projectAgentPrompt } from "./system-prompt.ts";
 import { readAgentContext } from "../filesystem/agent-context.ts";
+import { isPersonalSkill } from "./unattended.ts";
 
 type Agent = Pick<AgentConfiguration, "id" | "systemPrompt">;
 
@@ -49,10 +50,11 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
   return {
     // Admission and compression estimates do not load file or resource context.
     estimate: (agent: Agent) => build(agent, catalog.skills()),
-    async forRequest(agent: Agent, receiver?: ResourceRef, signal?: AbortSignal, snapshot?: SessionSnapshot) {
+    // An unattended request leaves out the global instructions file and personal skills; linked-resource context is unchanged.
+    async forRequest(agent: Agent, receiver?: ResourceRef, signal?: AbortSignal, snapshot?: SessionSnapshot, unattended = false) {
       const linked = linkedResources(receiver, snapshot);
       const [global, resourceFiles, skills] = await Promise.all([
-        readGlobalAgentContext(home),
+        unattended ? null : readGlobalAgentContext(home),
         readResourceContext(plugin, linked, signal),
         catalog.skillsFor(linked.map(resource => resource.ref), signal),
       ]);
@@ -63,7 +65,7 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
         seenFiles.add(entry.file);
         files.push(entry);
       }
-      return build(agent, skills, files);
+      return build(agent, unattended ? skills.filter(skill => !isPersonalSkill(skill)) : skills, files);
     },
   };
 }

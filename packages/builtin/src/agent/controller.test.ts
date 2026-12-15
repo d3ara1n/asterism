@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
+import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult, ModelToolDeclaration } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks } from "@asterism-app/sdk/runtime";
 import { AgentTurnEnded, ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
@@ -8,7 +8,7 @@ import { nodeView } from "../../../../src/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
 import { createAgentController } from "./controller.ts";
-import { AgentDrafts, AgentSelection } from "./data.ts";
+import { AgentDrafts, AgentSelection, AgentUnattended } from "./data.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
 import { projectForAgent } from "./projection.ts";
 import { createSelection } from "./selection.ts";
@@ -56,7 +56,8 @@ function history(completed = true): NewNode[] {
     text("a", "recent", 0, "Recent answer", { requestParentId: "2", complete: completed, ...(completed ? { completion } : {}) })];
 }
 
-function fixture(options: { completed?: boolean; window?: number | null; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
+function fixture(options: { completed?: boolean; window?: number | null; values?: NewNode[]; summaryGate?: ReturnType<typeof gate>;
+  unattended?: { resourceKind: string }; declarations?: ModelToolDeclaration[] } = {}) {
   const path: SessionNode[] = [];
   const append = (value: NewNode) => {
     const id = String(path.length);
@@ -66,6 +67,7 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
   for (const value of options.values ?? history(options.completed)) append(value);
   const snapshot = () => sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
   const data = new Map<string, Json>([
+    ...(options.unattended ? [[AgentUnattended.id, options.unattended] as [string, Json]] : []),
     [AgentSelection.id, { selection: { agent: "general", model: null, thinking: null } }],
     [AgentDrafts.id, [
       { id: "steer", mode: "steer", parts: [{ kind: "text", text: "Steer next request" }], sender: { kind: "user" } },
@@ -104,7 +106,7 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
   }] };
   let activities = 0;
   const execution: ExecutionServices = {
-    toolDeclarations: () => [],
+    toolDeclarations: vi.fn(() => options.declarations ?? []),
     openInstanceActivity: () => () => {},
     async withActivity(_ref, work, options) {
       activities++;
@@ -120,12 +122,13 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
     roles: () => [{ id: "default", builtin: true, enabled: true, model: "p/m", thinking: null, description: "" }],
   });
   const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, system: { blocks: [] } });
+  const prepareRequest = { estimate: prepare, forRequest: vi.fn(async () => prepare()) };
   const consumeUsage = vi.fn();
   const controller = createAgentController({ selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
     usage: { consume: consumeUsage },
-    requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => prepare() },
+    requestObject: () => object, prepareRequest,
   });
-  return { activities: () => activities, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage,
+  return { activities: () => activities, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage, prepareRequest,
     turn: () => projectAgentTurnState(snapshot(), "a"),
     notices: () => publish.mock.calls.filter(([contract]) => contract === ResourceNoticeRaised).map(([, value]) => value.kind),
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
@@ -344,4 +347,20 @@ it.each([false, true])("retains the captured request selection and clears it aft
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.controller.currentRequest(f.object)).toBeNull();
+});
+
+// The mode is fixed at creation: each request carries its policy, and ordinary Agents keep the interactive request.
+it.each([false, true])("applies the creation-fixed unattended policy to each request (unattended=%s)", async unattended => {
+  const f = fixture({ values: [message("a", "Task")], declarations: [
+    { name: "resource_call", description: "", kind: "structured", parameters: {} }, { name: "inspect_path", description: "", kind: "structured", parameters: {} }],
+    ...(unattended ? { unattended: { resourceKind: "asterism.builtin/directory" } } : {}) });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.execution.run).toHaveBeenCalledTimes(1);
+  const request = vi.mocked(f.execution.run).mock.calls[0]![0];
+  expect(request.interactive).toBe(!unattended);
+  expect(request.tools).toEqual(unattended ? { exclude: ["inspect_path"] } : undefined);
+  expect(request.resources).toEqual(unattended ? { allow: ["asterism.builtin/directory"], exclude: undefined } : { allow: undefined, exclude: undefined });
+  expect(f.prepareRequest.forRequest).toHaveBeenLastCalledWith(expect.anything(), f.object.ref, expect.any(AbortSignal), expect.anything(), unattended);
 });

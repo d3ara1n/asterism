@@ -9,7 +9,7 @@ import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
-import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
+import { AgentView, AgentSelection, AgentDrafts, AgentUnattended, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -225,7 +225,11 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         creation: implementCreation(CreateAgent, {
           prepare(input) { selection.validate(input.selection); return { action: "accept" }; },
           create(input, object) {
-            object.commit(writer => { writer.set(AgentSelection, { selection: input.selection }); });
+            object.commit(writer => {
+              writer.set(AgentSelection, { selection: input.selection });
+              // Creation is the only entry that sets the unattended mode; ConfigureAgent leaves it untouched.
+              if (input.unattended) writer.set(AgentUnattended, input.unattended);
+            });
             return { title: input.title ?? generateAgentName(), data: {} };
           },
         }),
@@ -248,7 +252,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             feedback: [...transient.inline], maintenance: [...transient.maintenance], activity: null };
         },
         async inspect(_data, object) {
-          const profile = profileOf(object);
+          const profile = profileOf(object), unattended = object.get(AgentUnattended);
           return {
             type: Agent.kind,
             title: profile.title,
@@ -257,6 +261,8 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
             ...(profile.thinking ? { thinking: profile.thinking } : {}),
             state: profile.state,
             reference: "Turn reference URLs use location turns/<input_record_id>.",
+            // The creation-fixed execution mode, readable by linked Agents and integrations.
+            ...(unattended ? { unattended } : {}),
           };
         },
         actions: [

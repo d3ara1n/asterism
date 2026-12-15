@@ -1,6 +1,6 @@
 # Evaluate Asterism with Harbor
 
-Filed 2026-12-15. Deferred. Both execution routes remain open. Choose the first route when its prerequisites and the intended benchmark are known.
+Filed 2026-12-15. Archived after the desktop external route passed a live hello-world check. This document preserves the original alternatives and acceptance checklist, not a claim that all milestones are complete. Remaining work is tracked in the asterism-plugins repository at `plugins/harbor/plans/todo-2026-12-15-terminal-bench.md`.
 
 ## Goal and ownership
 
@@ -38,14 +38,14 @@ This route preserves local Directory and shell behavior. It depends on headless 
 ## Shared trial workflow
 
 1. Associate the Harbor trial ID with a fresh Session and the target Agent. Record the task and dataset revision, Asterism and plugin versions, selected role, effective model and thinking level, resources, tool policy, and enabled context sources. Keep credentials out of exported metadata.
-2. Assemble the resources and directed links before the first request. For custom resources, use [session preparation](../packages/sdk/src/runtime-sessions.ts) with `CreateAgent`. Subscribe to `AgentTurnEnded` for the target and await subscription readiness before invoking [SubmitAgentInput](../packages/builtin-api/src/agent.ts) with the task instruction as a user text part. Let builtin resolve the configured model.
-3. Match the [turn end](../packages/builtin-api/src/agent-events.ts) to the submitted input and use its history position and `settled` flag. Preserve `completed`, `failed`, `cancelled`, and `limited` separately from the verifier score. Propagate Harbor cancellation and timeout to the Agent and its environment operations.
-4. Read the trial timeline through `plugin.sessions.history` and `readRecords` up to the recorded end position. Use [builtin record contracts](../packages/builtin-api/src/records.ts) to map messages, tool calls, and outcomes to [ATIF](https://docs.harborframework.com/agents/atif). Identify which usage and cost fields are available for this trial. Preserve missing outcomes and distinguish unavailable metrics from zero.
+2. Assemble the resources and directed links before the first request. For custom resources, use [session preparation](../../packages/sdk/src/runtime-sessions.ts) with `CreateAgent`. Subscribe to `AgentTurnEnded` for the target and await subscription readiness before invoking [SubmitAgentInput](../../packages/builtin-api/src/agent.ts) with the task instruction as a user text part. Let builtin resolve the configured model.
+3. Match the [turn end](../../packages/builtin-api/src/agent-events.ts) to the submitted input and use its history position and `settled` flag. Preserve `completed`, `failed`, `cancelled`, and `limited` separately from the verifier score. Propagate Harbor cancellation and timeout to the Agent and its environment operations.
+4. Read the trial timeline through `plugin.sessions.history` and `readRecords` up to the recorded end position. Use [builtin record contracts](../../packages/builtin-api/src/records.ts) to map messages, tool calls, and outcomes to [ATIF](https://docs.harborframework.com/agents/atif). Identify which usage and cost fields are available for this trial. Preserve missing outcomes and distinguish unavailable metrics from zero.
 5. Associate the verifier result, execution status, usage, and trajectory with the trial ID. Keep a link to the original Session where available. Preserve partial evidence on interruption and release trial processes and resources.
 
 ## Unattended execution and isolation
 
-The [execution SDK](../packages/sdk/src/runtime-execution.ts) supports interaction and tool policies. The [builtin controller](../packages/builtin/src/agent/controller.ts) currently requests interactive execution for the main Agent. Determine how builtin should accept an unattended configuration that excludes interaction-dependent tools and applies the intended tool scope throughout the run.
+The [execution SDK](../../packages/sdk/src/runtime-execution.ts) supports interaction and tool policies. The [builtin controller](../../packages/builtin/src/agent/controller.ts) requests interactive execution for the main Agent unless it was created with the creation-only `CreateAgent` input `unattended: { resourceKind }` ([contract](../../packages/builtin-api/docs/agents.md#run-unattended-when-no-user-is-present)): every request, maintenance included, then runs non-interactive, with only the resource primitives, and with resource calls narrowed to that type. The plugin passes this option through the registered `CreateAgent` contract.
 
 Resource visibility provides context boundaries. Asterism has no OS sandbox. In the external route, account for top-level tools such as `inspect_path` and `resource_create` that can reach the host independently of the linked environment. Check delegated execution if enabled. Use isolated evaluation data and explicitly selected instruction and skill sources. Keep personal settings and long-lived credentials out of task environments. Confirm the isolation boundary before running untrusted tasks.
 

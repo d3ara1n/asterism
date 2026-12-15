@@ -216,6 +216,47 @@ describe("Agent request preparation", () => {
     expect(manualOnlyPrepared.catalogBlock).toBeNull();
   });
 
+  it("leaves the global instructions file and personal skills out of an unattended request while keeping plugin and linked-resource context", async () => {
+    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
+    const user = { id: "/user", plugin: null, directory: "/user" };
+    const pluginSource = { id: "example.skills", plugin: "example.skills" };
+    const dirRef: ResourceRef = { sessionId: "s1", id: "dir-1", kind: Directory.kind };
+    const dirSource = { id: "/project/.agents/skills", plugin: null, directory: "/project/.agents/skills", resource: dirRef };
+    const catalog = emptyCatalog({
+      skills: () => [
+        { ...user, issues: [], skills: [{ name: "personal", description: "Personal", source: user, enabled: true }] },
+        { ...pluginSource, issues: [], skills: [{ name: "bundled", description: "Bundled", source: pluginSource, enabled: true }] },
+      ],
+      forResources: async refs => refs.some(ref => ref.id === dirRef.id)
+        ? [{ ...dirSource, issues: [], skills: [{ name: "project", description: "Project skill", source: dirSource, enabled: true }] }] : [],
+    });
+    const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
+    const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
+    const controller = new AbortController();
+    try {
+      await mkdir(join(home, ".agents"));
+      await writeFile(join(home, ".agents", "AGENTS.md"), "Personal defaults");
+      await writeFile(join(project, "AGENTS.md"), "Project context");
+      const realProjectFile = await realpath(join(project, "AGENTS.md"));
+      const dirSnapshot: ResourceSnapshot = { ref: dirRef, title: "Project", data: { path: project } };
+      const plugin = context("asterism.builtin", sessions, catalog, controller, [dirSnapshot]);
+      directoryContext.setup(plugin);
+      const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
+      const agent = { id: "worker", systemPrompt: "" };
+      const attended = await assemble.forRequest(agent, agentRef);
+      expect(attended.system.blocks.map(block => block.text).join("\n")).toContain("Personal defaults");
+
+      const prepared = await assemble.forRequest(agent, agentRef, undefined, undefined, true);
+      expect(prepared.system.blocks[0]!.text).toBe(`<context file="${realProjectFile}">\nProject context\n</context>`);
+      expect(prepared.system.blocks.map(block => block.text).join("\n")).not.toContain("Personal defaults");
+      expect(prepared.skills.map(skill => skill.name)).toEqual(["bundled", "project"]);
+    } finally {
+      controller.abort();
+      await rm(home, { recursive: true, force: true });
+      await rm(project, { recursive: true, force: true });
+    }
+  });
+
   it("deduplicates identical AGENTS.md paths across multiple linked directories and reuses an explicit session snapshot", async () => {
     const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();

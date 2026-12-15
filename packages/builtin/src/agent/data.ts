@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineCall } from "@asterism-app/sdk/contracts";
-import { builtin, agentSelectionSchema } from "@asterism-app/builtin-api/contracts";
+import { agentSelectionSchema, agentUnattendedSchema, builtin } from "@asterism-app/builtin-api/contracts";
 import { agentExecutionStateSchema } from "./state.ts";
 import { agentDraftSchema } from "./drafts-contract.ts";
 import { inlineFeedbackSchema, maintenanceActivitySchema, agentActivitySchema } from "./feedback.ts";
@@ -8,6 +8,8 @@ import { inlineFeedbackSchema, maintenanceActivitySchema, agentActivitySchema } 
 export const AgentSelection = builtin.data("agent.selection", z.object({
   selection: agentSelectionSchema,
 }));
+/** Fixed at creation and never edited by an action, so a later ConfigureAgent cannot restore attended execution. */
+export const AgentUnattended = builtin.data("agent.unattended", agentUnattendedSchema);
 export const AgentSubmissions = builtin.data("agent.submissions", z.record(z.string(), z.literal(true)));
 export const AgentDrafts = builtin.data("agent.drafts", z.array(agentDraftSchema));
 export const agentProfileSchema = z.strictObject({
