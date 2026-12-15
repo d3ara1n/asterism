@@ -55,8 +55,8 @@ export function createFilesystemModule(shell: ShellServices) {
   topLevelTools: [inspectPathTool],
   resources: [implementResource(Directory, DirectoryView, {
     guidelines: [
-      "Directories pointing to the same path share live files across Agents, sessions, and history branches. File references resolve to the bytes on disk when consumed.",
-      "File operations use paths relative to this root. Shell commands start here and run as the current OS user.",
+      "Each Directory resource scopes file operations, project context, and change tracking to its root. Directories pointing to the same path share live files across Agents, sessions, and history branches, and file references resolve to disk bytes when consumed.",
+      "File operations use paths relative to this root. Shell commands start here and run as the current OS user; open a separate Directory resource when working in another directory or project.",
     ],
     card: directoryCard,
     async *openFile(directory, locator, { signal }) {

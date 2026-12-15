@@ -90,8 +90,9 @@ export function createTerminalModule() { return defineModule(plugin => {
     events: [TerminalImageRequested],
     resources: [implementResource(TerminalResource, TerminalView, {
       guidelines: [
-        "The user and all linked Agents share one interactive terminal. The working directory and shell variables persist across calls in the same shell.",
+        "The user and all linked Agents share one interactive terminal, suited for persistent shell sessions, interactive programs, or a dedicated shell profile. Working directory changes and shell variables persist across calls in the same shell.",
         "Input goes to the foreground program. Idle means the shell is at its prompt; unsubmitted text and background jobs can still be present.",
+        "Reads observe a finite live PTY screen and scrollback buffer: long lines can wrap, older output can scroll off, output shares the buffer with prompts and user activity, and reads provide no file edit anchors.",
       ],
       card: terminalCard,
       template: { current: [] },
