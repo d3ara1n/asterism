@@ -34,14 +34,6 @@ Creating an Agent establishes an object; submitting input asks it to work. An in
 
 Put required initialization in creation or prepared initial work. Observe creation facts for reactions after commitment, not as a blocking initialization hook. Resource presence is a lifetime concern: reconstruction can make an existing Agent present again without creating a new Agent.
 
-## Run unattended when no user is present
-
-Pass `unattended: { resourceKind }` to `CreateAgent` when the Agent must work without a person, such as an evaluation trial or a scheduled job. The opt-in is strict and creation-only: a host without this support rejects the input instead of starting an ordinary Agent, and `ConfigureAgent` neither adds nor removes the mode later. Link a resource of that type before submitting input.
-
-Every request of an unattended Agent runs without an interaction endpoint. Tools that require a user surface are unavailable, and the request exposes only `resource_list`, `resource_inspect`, `resource_call` and `resource_script`; `resource_call_text` stays as the freeform twin of `resource_call`. Resource tool calls are limited to the given resource type. Other linked resources stay listed and inspectable, and calls on them are rejected with a notice. Every other declared tool, `skill_read` included, is excluded by name at request time, so scripts cannot reach it either.
-
-The prompt keeps role instructions, plugin instructions, linked-resource context files, and plugin or linked-resource skills. It omits `~/.agents/AGENTS.md` and skills from user directories. Resource visibility remains a context boundary rather than a sandbox: the linked resource's tools run with the host user's access.
-
 ## Treat the default as a creation preference
 
 An integration that offers a new conversation can follow the user's default Agent configuration instead of hard-coding a bundled preset. Read that preference when choosing the initial configuration; keep an explicit user choice and the configuration of an existing Agent independent of later default changes.

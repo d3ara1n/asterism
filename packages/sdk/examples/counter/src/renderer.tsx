@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import {
-  defineRendererPlugin, cardRenderer, creationEntry, toolRenderer,
-  useRendererObject, useRendererConfiguration, useRendererCalls, useI18n, type SessionEntryProps, useRendererIsland, IslandPanel,
+  defineRendererPlugin, cardRenderer, creationEntry, toolRenderer, entryView,
+  useRendererObject, useRendererConfiguration, useRendererCalls, useI18n, type EntryViewProps, useRendererIsland, IslandPanel,
 } from "@asterism-app/sdk/renderer";
-import { ns, card, Counter, View, Create, Increment, Settings, ReadStep, ReadCounter, StartSession } from "./contracts.ts";
+import { ns, card, Counter, View, Create, Increment, Settings, ReadStep, ReadCounter, CounterEntry } from "./contracts.ts";
 import styles from "./panel.module.css";
 
 function Operation({ label, disabled = false, run }: {
@@ -52,11 +52,11 @@ function SettingsPage() {
   </div>;
 }
 
-function CounterEntry({ ready, open }: SessionEntryProps) {
-  const calls = useRendererCalls(), retryKey = useRef<string | null>(null);
+function CounterEntryBody({ ready, start, open }: EntryViewProps<{ key: string }, { sessionId: string }>) {
+  const retryKey = useRef<string | null>(null);
   return <Operation label="Start a counter workspace" disabled={!ready} run={async () => {
     retryKey.current ??= crypto.randomUUID();
-    const sessionId = await calls.invoke(StartSession, { key: retryKey.current }, {});
+    const { sessionId } = await start({ key: retryKey.current });
     retryKey.current = null;
     open(sessionId);
   }} />;
@@ -90,7 +90,7 @@ function CounterOverview() {
 
 export default defineRendererPlugin({
   mainViews: [{ id: "overview", title: "Counter overview", Body: CounterOverview }],
-  sessionEntries: [{ id: "counter", title: "Counter workspace", Body: CounterEntry }],
+  entries: [entryView(CounterEntry, { Body: CounterEntryBody })],
   settings: [{ id: "counter", title: "Counter", summary: "Configure the counter step.", Body: SettingsPage }],
   modules: [{
     resources: [{ kind: Counter.kind, label: "Counter", icon: null, card }],

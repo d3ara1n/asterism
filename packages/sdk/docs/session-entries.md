@@ -4,7 +4,9 @@ A session contains a history tree and a workbench. Its starting point can be an 
 
 ## Own the starting experience
 
-A session entry owns the draft, validation feedback, submission state, and initial title for its workflow. The host owns opening the resulting session and the surrounding entry selection.
+Declare an entry once with `defineEntry` and `implementEntry`, then optionally attach an interactive Home view with `entryView`. The same backend entry assembles the initial resource topology for both GUI Home (`context.wait === false`, announcing the session through `context.open(sessionId)` and handing control to the user) and headless execution (`context.wait === true`, running to completion and returning structured output).
+
+A Home entry view owns the draft, validation feedback, submission state, and initial title for its workflow. The host owns opening the resulting session and the surrounding entry selection.
 
 Choose initial resources that make the submitted work useful. A research entry might create a workspace around a source document; a conversation entry might create an Agent and accept input. Keep the entry's purpose visible rather than asking users to configure unrelated host mechanisms.
 

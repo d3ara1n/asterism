@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  pluginNamespace, defineCreation, defineAction, defineCall,
+  pluginNamespace, defineCreation, defineAction, defineCall, defineEntry,
   defineRecord, defineTool, defineImplementation,
 } from "@asterism-app/sdk/contracts";
 
@@ -18,8 +18,11 @@ export const Settings = ns.config(
 export const ReadStep = defineCall(ns.name("read-step"), {
   scope: "plugin", input: z.null(), output: z.number(),
 });
-export const StartSession = defineCall(ns.name("start-session"), {
-  scope: "plugin", input: z.strictObject({ key: z.string().min(1) }), output: z.string(),
+export const CounterEntry = defineEntry(ns.name("counter"), {
+  title: "Counter workspace",
+  description: "Start a workspace with one counter resource.",
+  input: z.strictObject({ key: z.string().min(1) }),
+  output: z.strictObject({ sessionId: z.string().min(1) }),
 });
 const Read = defineTool({
   id: ns.name("read-counter"), name: "read_counter",

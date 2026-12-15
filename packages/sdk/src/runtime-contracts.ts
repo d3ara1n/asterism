@@ -20,7 +20,9 @@ import type { ActionContract, CreationContract } from "./commands.ts";
 import type { ObjectReader, ObjectExecutor, SessionExecutor } from "./objects.ts";
 import type { ContentReader, ContentScope } from "./content-runtime.ts";
 import type { PluginCalls } from "./calls.ts";
+import type { PluginEntries } from "./entries.ts";
 import type { CallContribution } from "./runtime-calls.ts";
+import type { EntryContribution } from "./runtime-entries.ts";
 import type { ChannelContribution } from "./runtime-channels.ts";
 import type { TopLevelTool } from "./runtime-tools.ts";
 import type { LanguageModelProviderServices } from "./runtime-model-providers.ts";
@@ -61,7 +63,7 @@ export interface PluginContext {
   readonly assets: { path(relativePath: string): string };
   readonly agentCatalog: AgentCatalog;
   readonly log: PluginLogger;
-  readonly ipc: { readonly events: PluginEvents; readonly calls: PluginCalls };
+  readonly ipc: { readonly events: PluginEvents; readonly calls: PluginCalls; readonly entries: PluginEntries };
   config<T extends Json>(contract: ConfigContract<T>): PluginConfig<T>;
   readonly secrets: PluginSecrets;
   db(): DatabaseSync;
@@ -196,6 +198,8 @@ export interface ModuleContribution {
   usageProviders?: readonly UsageProvider[];
   languageModelProviderPresets?: readonly LanguageModelProviderPresetContribution[];
   calls?: readonly CallContribution[];
+  /** Externally invocable entry points shared by Home UI and headless/CLI surfaces. */
+  entries?: readonly EntryContribution[];
   /** Object-level duplex channel; the contract belongs to this plugin, and routing follows the plugin owning the object type. */
   channels?: readonly ChannelContribution[];
   topLevelTools?: readonly TopLevelTool[];

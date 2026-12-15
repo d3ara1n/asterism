@@ -1,10 +1,10 @@
 import {
   definePlugin, implementResource, implementCreation,
-  implementAction, implementTool, implementCall, type ObjectReader,
+  implementAction, implementTool, implementCall, implementEntry, type ObjectReader,
 } from "@asterism-app/sdk/runtime";
 import {
   ns, card, Counter, Value, View, Changed, Create, Increment,
-  Settings, ReadStep, ReadCounter, StartSession,
+  Settings, ReadStep, ReadCounter, CounterEntry,
 } from "./contracts.ts";
 
 const current = (object: ObjectReader) => object.get(Value) ?? 0;
@@ -16,10 +16,16 @@ export default definePlugin({
     return {
       calls: [
         implementCall(ReadStep, async () => settings.get().step),
-        implementCall(StartSession, async ({ key }, { signal }) => plugin.sessions.create(key, async preparation => {
-          const counter = await preparation.prepare(Create, null);
-          return { title: "Counter workspace", initialize(session) { session.create(counter); } };
-        }, { signal })),
+      ],
+      entries: [
+        implementEntry(CounterEntry, async ({ key }, context) => {
+          const sessionId = await plugin.sessions.create(key, async preparation => {
+            const counter = await preparation.prepare(Create, null);
+            return { title: "Counter workspace", initialize(session) { session.create(counter); } };
+          }, { signal: context.signal });
+          context.open(sessionId);
+          return { sessionId };
+        }),
       ],
       resources: [implementResource(Counter, View, {
         card, records: [Changed],

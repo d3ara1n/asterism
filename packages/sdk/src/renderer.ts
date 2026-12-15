@@ -13,6 +13,7 @@ import type { RendererSessionSnapshot } from "./renderer-session.ts";
 export * from "./renderer-session.ts";
 export * from "./renderer-services.ts";
 export * from "./renderer-calls.ts";
+export * from "./renderer-entries.ts";
 export * from "./renderer-creation.ts";
 export type * from "./renderer-commands.ts";
 export * from "./renderer-tools.ts";
@@ -33,7 +34,10 @@ import type { RendererCommandGroup } from "./renderer-commands.ts";
 import type { ToolRenderer } from "./renderer-tools.ts";
 import type { EventSubscriber } from "./events.ts";
 import type { PluginCalls } from "./calls.ts";
+import type { EntryContract } from "./entries.ts";
 import type { RendererCalls } from "./renderer-calls.ts";
+import type { RendererEntries } from "./renderer-entries.ts";
+import type { z } from "zod";
 import type { ChannelContract, ChannelEnd, ChannelValue } from "./channels.ts";
 import type { ReferenceTargetProvider } from "./renderer-references.ts";
 import type { RendererResourceOpener, RendererResourceLocationActions } from "./renderer-resource-open.ts";
@@ -150,16 +154,26 @@ export interface SessionEntryFolder {
   /** Host-rendered folder control for the entry's own toolbar; selection and folder creation stay with the host. */
   readonly Picker: ComponentType<{ disabled?: boolean }>;
 }
-export interface SessionEntryProps {
+export interface EntryViewProps<I = Json, O = Json> {
   active: boolean;
   ready: boolean;
+  /** Invoke this entry's backend contract with wait: false; the host routes open(sessionId) automatically when announced. */
+  start(input: I, options?: { signal?: AbortSignal; content?: RendererContentInput }): Promise<O>;
+  /** Create a content upload input scoped to this entry contract. */
+  input(): RendererContentInput;
   open(sessionId: string): void;
   folder: SessionEntryFolder;
 }
-export interface PluginSessionEntry {
-  id: string;
-  title: UiText;
-  Body: ComponentType<SessionEntryProps>;
+/** Frontend presentation bound to a backend EntryContract for interactive surfaces such as Home. */
+export interface PluginEntryView {
+  readonly contract: EntryContract;
+  readonly Body: ComponentType<EntryViewProps<Json, Json>>;
+}
+export function entryView<Input extends z.ZodType<Json>, Output extends z.ZodType<Json>>(
+  contract: EntryContract<Input, Output>,
+  definition: { Body: ComponentType<EntryViewProps<z.input<Input> & Json, z.output<Output>>> },
+): PluginEntryView {
+  return Object.freeze({ contract, Body: definition.Body as ComponentType<EntryViewProps<Json, Json>> });
 }
 export interface PluginMainViewProps {
   /** False while another host screen, such as Settings, covers the main screen. */
@@ -182,7 +196,8 @@ export interface RendererPlugin {
   mainViews?: readonly PluginMainView[];
   /** Application palette groups, attributed to this plugin independently of resource views. */
   commands?: readonly RendererCommandGroup[];
-  sessionEntries?: readonly PluginSessionEntry[];
+  /** Interactive views bound to backend entry contracts (displayed on Home). */
+  entries?: readonly PluginEntryView[];
   prepare?(context: RendererPrepareContext): Promise<void>;
   closing?(): void | Promise<void>;
 }
@@ -190,6 +205,8 @@ export function defineRendererPlugin(plugin: RendererPlugin): RendererPlugin { r
 export interface RendererPrepareContext {
   /** Typed calls for frontend module-level services; cancellation propagates with the preparation scope. */
   readonly calls: RendererCalls;
+  /** Typed entries for starting backend entry points and scoping draft content uploads. */
+  readonly entries: RendererEntries;
   /** Global subscriptions bound to the module lifecycle, cleaned up on failure, timeout, or application shutdown. */
   readonly events: EventSubscriber;
   /** Triggered when the host stops waiting due to timeout or shutdown; the module should stop promptly. */

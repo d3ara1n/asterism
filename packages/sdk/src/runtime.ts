@@ -6,6 +6,7 @@ export * from "./runtime-contracts.ts";
 export * from "./runtime-resources.ts";
 export * from "./runtime-transformers.ts";
 export * from "./runtime-calls.ts";
+export * from "./runtime-entries.ts";
 export * from "./runtime-channels.ts";
 export * from "./runtime-tools.ts";
 export type * from "./runtime-model-providers.ts";

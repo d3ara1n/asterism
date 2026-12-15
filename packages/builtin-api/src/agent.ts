@@ -1,4 +1,4 @@
-import { defineCreation, defineAction, defineCall } from "@asterism-app/sdk/contracts";
+import { defineCreation, defineAction, defineEntry } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { builtin } from "./identity.ts";
 import { agentInputPartsSchema } from "./input.ts";
@@ -18,26 +18,35 @@ export const sessionResourcesSchema = z.strictObject({
   creations: z.array(z.string().min(1).max(128)).max(32).optional(),
 });
 export type SessionResources = z.infer<typeof sessionResourcesSchema>;
-export const StartAgentSession = defineCall(builtin.name("session.start"), {
-  scope: "plugin", input: z.strictObject({ submissionId: submissionIdSchema, selection: agentSelectionSchema,
+const entryMessages = builtin.messages("en", {
+  entryTitle: { id: "home.entryTitle", defaultMessage: "Agent conversation" },
+});
+export const ConversationEntry = defineEntry(builtin.name("conversation"), {
+  title: entryMessages.entryTitle,
+  description: "Start a built-in Agent session with optional initial directories, resources, and first message.",
+  input: z.strictObject({
+    submissionId: submissionIdSchema.optional(),
+    selection: agentSelectionSchema.optional(),
     /** Initial user message; omitted starts an assembled workspace without sending a message. */
     parts: agentInputPartsSchema.optional(),
+    /** Shorthand plain text first message when parts is omitted. */
+    prompt: z.string().min(1).optional(),
     /** Optional resources to create and link to the starting Agent inside the same session transaction. */
     resources: sessionResourcesSchema.optional(),
-    /** Host folder for the new session; null leaves it without a folder. */
-    folderId: z.string().uuid().nullable() }),
-  output: z.strictObject({ sessionId: z.string().min(1) }),
+    /** Host folder for the new session; null or omitted leaves it without a folder. */
+    folderId: z.string().uuid().nullable().optional(),
+  }),
+  output: z.strictObject({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    status: z.enum(["opened", "started", "completed", "failed", "cancelled", "limited"]),
+    text: z.string().nullable(),
+  }),
 });
-/** Opted in only at creation and immutable afterwards: ConfigureAgent cannot add or remove it. The input is strict, so a host without unattended support rejects the creation instead of starting an attended Agent. */
-export const agentUnattendedSchema = z.strictObject({
-  resourceKind: z.string().trim().min(1).max(128).describe("Resource type whose tools remain callable. Every model request runs without user interaction and keeps only the resource primitives (resource_list, resource_inspect, resource_call, resource_call_text, resource_script); tool calls on other linked resource kinds are rejected while those resources stay visible. Personal skills and ~/.agents/AGENTS.md are left out of the prompt."),
-}).describe("Unattended execution scoped to one resource type.");
-export type AgentUnattended = z.infer<typeof agentUnattendedSchema>;
 /** title is optional; when omitted, the creation entry point generates a random display name. */
 export const agentCreateSchema = z.strictObject({
   selection: agentSelectionSchema,
   title: z.string().trim().min(1).max(160).optional().describe("Display title for the new Agent. When omitted, a random adjective-and-noun name such as HardStone is generated."),
-  unattended: agentUnattendedSchema.optional().describe("Creation-only opt-in to unattended execution. Omit it for an ordinary interactive Agent; a later configuration change cannot alter either mode."),
 }).describe("Agent configuration and title.");
 
 export const CreateAgent = defineCreation(Agent, { id: builtin.name("agent.create"), schema: agentCreateSchema });
