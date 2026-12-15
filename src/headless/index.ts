@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { defaultApplicationDataRoot, detectPackagedRuntime } from "../storage/data-directory.ts";
 import { parseHeadlessArgs, runHeadlessCommand } from "./cli.ts";
 import { openHeadlessRuntime } from "./runtime.ts";
 
@@ -17,6 +19,8 @@ const handleSignal = (name: NodeJS.Signals, code: number) => {
 process.on("SIGINT", () => handleSignal("SIGINT", 130));
 process.on("SIGTERM", () => handleSignal("SIGTERM", 143));
 
+const defaultDataDir = defaultApplicationDataRoot(detectPackagedRuntime(fileURLToPath(import.meta.url)));
+
 try {
   const command = parseHeadlessArgs(process.argv.slice(2));
   const code = await runHeadlessCommand(
@@ -28,6 +32,7 @@ try {
       writeErr: text => { process.stderr.write(text); },
     },
     controller.signal,
+    defaultDataDir,
   );
   process.exitCode = signalExitCode ?? code;
 } catch (error) {

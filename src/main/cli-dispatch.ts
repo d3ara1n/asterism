@@ -20,10 +20,15 @@ export function extractHeadlessArgs(argv: readonly string[], isPackaged: boolean
  * Delegate CLI invocations from the desktop executable to dist/main/headless.js under ELECTRON_RUN_AS_NODE=1,
  * avoiding single-instance lock contention and Chromium initialization.
  */
-export function runDesktopHeadless(execPath: string, headlessScript: string, args: readonly string[]): Promise<number> {
+export function runDesktopHeadless(
+  execPath: string,
+  headlessScript: string,
+  args: readonly string[],
+  isPackaged: boolean,
+): Promise<number> {
   return new Promise(resolve => {
     const child = spawn(execPath, [headlessScript, ...args], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ASTERISM_PACKAGED: isPackaged ? "1" : "0" },
       stdio: "inherit",
     });
     const forward = (signal: NodeJS.Signals) => { child.kill(signal); };

@@ -98,12 +98,14 @@ for (const item of ["package.json", "dist", "skills", "docs", join("src", "local
 }
 
 writeFileSync(join(outDir, "package.json"), `${JSON.stringify({
-  name: "asterism-headless",
-  private: true,
+  name: "@asterism-app/headless",
   version: rootPkg.version,
+  license: "MIT",
+  description: "Standalone pure-Node headless runtime and CLI for Asterism",
   type: "module",
   engines: rootPkg.engines,
-  bin: { "asterism-headless": "./dist/main/headless.js" },
+  files: ["dist", "packages/builtin"],
+  bin: { asterism: "./dist/main/headless.js" },
   dependencies,
 }, null, 2)}\n`);
 

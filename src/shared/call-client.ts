@@ -63,7 +63,7 @@ export class CallClient implements RendererCalls {
 
 /** Renderer client for unified plugin entries, sharing the validated call bridge transport. */
 export class EntryClient implements RendererEntries {
-  private pending = new Map<string, { resolve(value: Json): void; reject(error: Error): void; onOpen?(sessionId: string): void; onEmit?(event: Json): void }>();
+  private pending = new Map<string, { resolve(value: Json): void; reject(error: Error): void; onOpen?(sessionId: string): void }>();
   private stopListening: () => void;
   private closed = false;
   constructor(private readonly bridge: CallBridge, private readonly content?: {
@@ -74,7 +74,6 @@ export class EntryClient implements RendererEntries {
       const pending = this.pending.get(frame.id);
       if (!pending) return;
       if (frame.type === "open") pending.onOpen?.(frame.sessionId);
-      else if (frame.type === "emit") pending.onEmit?.(frame.event);
       else if (frame.type === "result") pending.resolve(frame.data);
       else pending.reject(Object.assign(new Error(frame.message), { code: frame.code, ...(frame.display && { display: frame.display }) }));
     });
@@ -107,7 +106,6 @@ export class EntryClient implements RendererEntries {
         resolve: value => finish(() => resolve(value)),
         reject: error => finish(() => reject(error)),
         onOpen: options.onOpen,
-        onEmit: options.onEmit,
       });
       options.signal?.addEventListener("abort", abort, { once: true });
       try { this.bridge.send({ type: "invoke", id, contract: contract.id, input: wire, contentScopeId, entry: true, wait: options.wait === true }); }

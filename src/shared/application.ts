@@ -54,6 +54,7 @@ export const applicationStorage = {
   recoveryDirectory: "recovery",
   runtimeLogPattern: "runtime-%DATE%.log",
   runtimeLogAuditFile: ".runtime-log-audit.json",
+  instanceLockFile: ".instance.lock",
 } as const;
 
 /** Flat format version for main-process preference files; electron-store writes defaults with new files. UI state is an unversioned cache. */

@@ -69,10 +69,6 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
           durationMs: record.durationMs ?? null,
         });
       },
-      sessionUsage(sessionId) {
-        checkAvailable();
-        return shared.usageLedger.sessionUsage(sessionId);
-      },
     },
     agentCatalog: bindAgentCatalog(shared.agentCatalog, sessionRuns, checkAvailable),
     languageModels,

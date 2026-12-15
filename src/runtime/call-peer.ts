@@ -28,7 +28,6 @@ export class CallPeer {
         ? this.entries.invoke(control.contract, control.input, {
           signal: controller.signal, contentScopeId: control.contentScopeId, wait: control.wait === true,
           onOpen: sessionId => stream({ type: "open", id: control.id, sessionId }),
-          onEmit: event => stream({ type: "emit", id: control.id, event }),
         }, null)
         : Promise.reject(new PluginApiError("unavailable", "Plugin entries are unavailable.")))
       : this.calls.invoke(control.contract, control.input, { object: control.object, signal: controller.signal, contentScopeId: control.contentScopeId }, null);

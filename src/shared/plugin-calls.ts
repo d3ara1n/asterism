@@ -11,7 +11,6 @@ export const callControlSchema = z.discriminatedUnion("type", [
 export const callFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("result"), id, data: jsonSchema }),
   z.strictObject({ type: z.literal("open"), id, sessionId: z.string().min(1) }),
-  z.strictObject({ type: z.literal("emit"), id, event: jsonSchema }),
   z.strictObject({ type: z.literal("error"), id, code: z.string(), message: z.string(), display: uiTextSchema.optional() }),
 ]);
 export type CallControl = z.infer<typeof callControlSchema>;

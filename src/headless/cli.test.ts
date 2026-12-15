@@ -25,28 +25,28 @@ function tempDir(prefix: string): string {
 
 describe("parseHeadlessArgs", () => {
   it("parses entries and run commands with repeatable plugin flags, inline values, and stdin dash", () => {
-    expect(parseHeadlessArgs(["entries", "--data-dir=/tmp/d", "--plugin", "/p1", "--plugin=/p2", "--no-user-skills"])).toEqual({
-      kind: "entries", dataDir: "/tmp/d", plugins: ["/p1", "/p2"], userSkills: false,
+    expect(parseHeadlessArgs(["entries", "--data-dir=/tmp/d", "--plugin", "/p1", "--plugin=/p2"])).toEqual({
+      kind: "entries", dataDir: "/tmp/d", plugins: ["/p1", "/p2"],
     });
-    expect(parseHeadlessArgs(["run", "--input-file", "-", "--stream", "--", "asterism.harbor"])).toEqual({
-      kind: "run", target: "asterism.harbor", dataDir: null, plugins: [], input: undefined, inputFile: "-", stream: true, userSkills: true,
+    expect(parseHeadlessArgs(["run", "--input-file", "-", "--", "example.plugin"])).toEqual({
+      kind: "run", target: "example.plugin", dataDir: null, plugins: [], input: undefined, inputFile: "-",
     });
   });
 
   it("rejects unknown commands, unknown flags, missing target, and conflicting input flags", () => {
     expect(() => parseHeadlessArgs(["unknown"])).toThrow(/Unknown command/);
-    expect(() => parseHeadlessArgs(["entries", "--stream"])).toThrow(/Unknown option/);
+    expect(() => parseHeadlessArgs(["entries", "--input", "{}"])).toThrow(/Unknown option/);
     expect(() => parseHeadlessArgs(["run"])).toThrow(/Missing entry or plugin ID/);
     expect(() => parseHeadlessArgs(["run", "a/b", "--input", "{}", "--input-file", "in.json"])).toThrow(/either --input or --input-file/);
   });
 });
 
 describe("Headless Entry execution and host interactive boundary", () => {
-  it("resolves plugin shorthand, streams open/emit/result frames, and runs ConversationEntry to completion without restricting native tools", async () => {
+  it("uses the default data directory when --data-dir is omitted, resolves sole-entry plugin shorthand, and runs ConversationEntry without restricting native tools", async () => {
     const ns = pluginNamespace("test.custom-entry");
     const CustomEntry = defineEntry(ns.name("solo"), {
       title: "Solo entry",
-      description: "Emit progress and return doubled count.",
+      description: "Return doubled count.",
       input: z.strictObject({ n: z.number().int() }),
       output: z.strictObject({ doubled: z.number().int() }),
     });
@@ -56,8 +56,6 @@ describe("Headless Entry execution and host interactive boundary", () => {
         return {
           entries: [implementEntry(CustomEntry, async ({ n }, ctx) => {
             expect(ctx.wait).toBe(true);
-            ctx.open("session-123");
-            ctx.emit({ step: "compute", n });
             return { doubled: n * 2 };
           })],
         };
@@ -105,37 +103,42 @@ describe("Headless Entry execution and host interactive boundary", () => {
       },
     });
 
-    const openMock = async () => ({ service, close: async () => {} });
+    const openedDirs: string[] = [];
+    const openMock = async (options: { dataDir: string; plugins: readonly string[] }) => {
+      openedDirs.push(options.dataDir);
+      return { service, close: async () => {} };
+    };
 
-    // 1. Plugin shorthand resolves sole entry and streams NDJSON events.
-    const streamed: string[] = [];
+    // 1. Omitting --data-dir uses the supplied standard default data directory, and plugin shorthand resolves sole entry.
+    const out1: string[] = [];
     const code1 = await runHeadlessCommand(
-      parseHeadlessArgs(["run", "test.custom-entry", "--data-dir", dataDir, "--input", '{"n":21}', "--stream"]),
+      parseHeadlessArgs(["run", "test.custom-entry", "--input", '{"n":21}']),
       openMock,
-      { readStdin: async () => "", writeOut: text => { streamed.push(text); }, writeErr: () => {} },
+      { readStdin: async () => "", writeOut: text => { out1.push(text); }, writeErr: () => {} },
       new AbortController().signal,
+      dataDir,
     );
     expect(code1).toBe(0);
-    expect(streamed.map(line => JSON.parse(line))).toEqual([
-      { kind: "open", entry: CustomEntry.id, sessionId: "session-123" },
-      { kind: "event", entry: CustomEntry.id, event: { step: "compute", n: 21 } },
-      { kind: "result", entry: CustomEntry.id, output: { doubled: 42 } },
-    ]);
+    expect(openedDirs[0]).toBe(dataDir);
+    expect(JSON.parse(out1.join(""))).toEqual({
+      entry: CustomEntry.id,
+      output: { doubled: 42 },
+    });
 
     // 2. Builtin ConversationEntry runs to completion in headless mode with ask_user hidden and native tools preserved.
-    const out: string[] = [];
+    const out2: string[] = [];
     const code2 = await runHeadlessCommand(
       parseHeadlessArgs([
         "run", ConversationEntry.id, "--data-dir", dataDir,
         "--input", JSON.stringify({ prompt: "Say hello", selection: { agent: "general", model: "demo/m1", thinking: null } }),
       ]),
       openMock,
-      { readStdin: async () => "", writeOut: text => { out.push(text); }, writeErr: () => {} },
+      { readStdin: async () => "", writeOut: text => { out2.push(text); }, writeErr: () => {} },
       new AbortController().signal,
+      "/unused/default",
     );
     expect(code2).toBe(0);
-    const parsed = JSON.parse(out.join(""));
-    expect(parsed).toMatchObject({
+    expect(JSON.parse(out2.join(""))).toMatchObject({
       entry: ConversationEntry.id,
       output: { status: "completed", text: "Done without shackles." },
     });
@@ -144,8 +147,5 @@ describe("Headless Entry execution and host interactive boundary", () => {
     expect(declaredTools).toContain("creation_list");
     expect(declaredTools).toContain("skill_read");
     expect(declaredTools).toContain("update_steps");
-
-    const usage = service.telemetry.sessionUsage(parsed.output.sessionId);
-    expect(usage).toMatchObject({ requests: 1, toolCalls: 0, inputTokens: null, outputTokens: null, totalTokens: null, models: ["demo/m1"] });
   });
 });

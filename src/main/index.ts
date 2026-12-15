@@ -41,6 +41,7 @@ import { enableSettings } from "./settings-state.ts";
 import { listRecoveryPoints, recoveryPointDirectory, recoveryPointsDirectory } from "../storage/preparation.ts";
 import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesSchema } from "../shared/desktop.ts";
 import { extractHeadlessArgs, runDesktopHeadless } from "./cli-dispatch.ts";
+import { acquireInstanceLock, DataDirectoryLockedError, type InstanceLock } from "../storage/instance-lock.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let window: BrowserWindow | null = null;
@@ -509,19 +510,33 @@ catch (error) { console.error("Could not determine the default error reporting p
 const headlessCliArgs = extractHeadlessArgs(process.argv, app.isPackaged);
 if (headlessCliArgs !== null) {
   if (process.platform === "darwin") app.dock?.hide();
-  void runDesktopHeadless(process.execPath, join(here, "headless.js"), headlessCliArgs).then(code => {
+  void runDesktopHeadless(process.execPath, join(here, "headless.js"), headlessCliArgs, app.isPackaged).then(code => {
     app.exit(code);
   });
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  let instanceLock: InstanceLock | null = null;
+  try {
+    instanceLock = acquireInstanceLock(dataRoot, "desktop");
+  } catch (error) {
+    if (error instanceof DataDirectoryLockedError) {
+      void app.whenReady().then(() => {
+        dialog.showErrorBox(applicationBrand.en, error.message);
+        app.exit(1);
+      });
+    } else {
+      throw error;
+    }
+  }
+  if (instanceLock) {
   initializeApplicationLog(dataRoot, app.getVersion());
   if (!discloseErrorReporting) crashReports.start();
   let logClosing = false;
   let logClosed = false;
   // Final quit follows resource cleanup and window closure; cancelled exits leave logging active.
   app.on("will-quit", event => {
-    if (logClosed) { tray?.destroy(); tray = null; return; }
+    if (logClosed) { tray?.destroy(); tray = null; instanceLock?.release(); return; }
     event.preventDefault();
     if (logClosing) return;
     logClosing = true;
@@ -584,4 +599,5 @@ if (headlessCliArgs !== null) {
     event.preventDefault();
     requestQuit();
   });
+  }
 }

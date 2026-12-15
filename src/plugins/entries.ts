@@ -111,7 +111,6 @@ export class EntryRegistry {
           content: lease ? this.host.content!.reader({ owner: entry.owner, scope: lease }) : emptyContent,
           wait: options.wait === true,
           open: sessionId => { options.onOpen?.(sessionId); },
-          emit: event => { options.onEmit?.(jsonSchema.parse(event)); },
         });
         signal.throwIfAborted();
         const wire = jsonSchema.parse(result);
