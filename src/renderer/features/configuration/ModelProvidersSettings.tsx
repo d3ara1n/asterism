@@ -1,8 +1,8 @@
 import { Boxes, Cable, Plus, Zap, Search, PlugZap } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
-import { applyModelParameters, boundModelOAuthProvider, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "../../../shared/configuration";
-import { modelProviderPresetDraft, type LanguageModelProviderPreset, type ModelProviderDraft } from "../../../shared/provider-presets";
+import { applyModelParameters, boundModelOAuthProvider, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "@asterism-app/runtime/shared/configuration";
+import { modelProviderPresetDraft, type LanguageModelProviderPreset, type ModelProviderDraft } from "@asterism-app/runtime/shared/provider-presets";
 import { modelMediaModalities, type ModelMediaModality, type UiMessage } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { providersMessages } from "../../messages/providers";

@@ -1,11 +1,11 @@
 import type { Configuration } from "electron-builder";
-import { applicationBrand, applicationId, applicationRepository } from "./src/shared/application.ts";
+import { applicationBrand, applicationId, applicationRepository } from "@asterism-app/runtime/shared/application.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { verifyPackagedPlugins } from "./scripts/verify-package.ts";
 import { finalizeAppImageUpdateMetadata } from "./scripts/appimage-update-info.ts";
 import { pluginDistributionFiles } from "./scripts/plugin-distribution.ts";
-import { testFileGlob } from "./src/shared/runtime-modules.ts";
+import { testFileGlob } from "@asterism-app/runtime/shared/runtime-modules.ts";
 import { runtimeImportsFile } from "./scripts/bundle-runtime-imports.ts";
 import { builtinDirectory, releaseLayout } from "./scripts/release-layout.ts";
 
@@ -15,7 +15,7 @@ const config: Configuration = {
   productName: applicationBrand.en,
   directories: { output: "out", buildResources: "assets/icon" },
   files: [
-    "dist/**/*", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", `!**/${runtimeImportsFile}`, `!${testFileGlob}`, "!**/*.map",
+    "dist/**/*", "packages/headless/dist/**/*", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", `!**/${runtimeImportsFile}`, `!${testFileGlob}`, "!**/*.map",
     ...layout.exclusions,
     { from: builtinDirectory, to: builtinDirectory, filter: pluginDistributionFiles(builtinDirectory) },
     ...layout.manualFiles.map(file => ({ ...file, filter: ["**/*", "!**/node_modules{,/**}", "!**/dist{,/**}", `!${testFileGlob}`, "!**/*.map"] })),

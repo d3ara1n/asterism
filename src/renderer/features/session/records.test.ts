@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SessionRecordStore } from "./records";
-import { nodeInfo } from "../../../session/view";
-import { event, node } from "../../../session/test-nodes";
-import type { SessionBridge, SessionNode } from "../../../shared/session";
+import { nodeInfo } from "@asterism-app/runtime/session/view";
+import { event, node } from "@asterism-app/runtime/session/test-nodes";
+import type { SessionBridge, SessionNode } from "@asterism-app/runtime/shared/session";
 
 function fixture(nodes: SessionNode[]) {
   const requests: string[][] = [];

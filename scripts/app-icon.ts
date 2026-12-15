@@ -2,7 +2,7 @@
 // Requires local rsvg-convert (Homebrew librsvg) and macOS iconutil; rerun only after changing the icon.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { applicationTempRoot } from "../src/storage/temporary.ts";
+import { applicationTempRoot } from "@asterism-app/runtime/storage/temporary.ts";
 import { join, resolve } from "node:path";
 import { brandStarPath, brandStars } from "../packages/ui/src/brand/geometry.ts";
 

@@ -1,0 +1,41 @@
+{
+  "name": "@asterism-app/runtime",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pure Node.js core runtime engine for Asterism",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./boot": "./src/boot.ts",
+    "./*.ts": "./src/*.ts",
+    "./*.json": "./src/*.json",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.119",
+    "@ai-sdk/openai": "4.0.133",
+    "@asterism-app/builtin-api": "*",
+    "@asterism-app/plugin-build": "*",
+    "@asterism-app/sdk": "*",
+    "@formatjs/icu-messageformat-parser": "3.5.23",
+    "@formatjs/intl": "6.2.1",
+    "@formatjs/intl-localematcher": "0.10.3",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@opencode-ai/models": "0.0.163",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/headless": "6.0.0",
+    "ai": "7.1.4",
+    "esbuild": "0.28.2",
+    "nanoid": "6.0.2",
+    "node-pty": "1.1.0",
+    "partial-json": "0.1.7",
+    "pnpm": "12.29.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "semver": "7.8.6",
+    "undici": "8.14.1",
+    "yaml": "2.9.1",
+    "zod": "^4.6.7"
+  }
+}

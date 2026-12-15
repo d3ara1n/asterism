@@ -3,7 +3,7 @@ import { defineRecord, type Json, type UiText } from "@asterism-app/sdk/contract
 import { recordRenderer } from "@asterism-app/sdk/renderer";
 import { z } from "zod";
 import { ViewRegistry } from "../modules/registry.ts";
-import type { SessionNode, SessionPreview } from "../../shared/session.ts";
+import type { SessionNode, SessionPreview } from "@asterism-app/runtime/shared/session.ts";
 import { selectPreviewHistory, summarizePreviewObjects } from "./session-preview-model.ts";
 
 const Primary = defineRecord("test.preview/primary", { preview: "primary", schema: z.object({ text: z.string() }) });

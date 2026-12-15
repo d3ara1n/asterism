@@ -1,5 +1,5 @@
 import type { ProviderSetting } from "@asterism-app/sdk/contracts";
-import { validateProviderSettings } from "../../../shared/provider-settings";
+import { validateProviderSettings } from "@asterism-app/runtime/shared/provider-settings";
 
 export type ProviderFormChoice = Extract<ProviderSetting, { kind: "choice" }> & { presentation?: "select" };
 export type ProviderFormSetting = Exclude<ProviderSetting, { kind: "choice" }> | ProviderFormChoice;

@@ -1,11 +1,11 @@
 import { app, ipcMain, session, type BrowserWindow, type ProxyConfig } from "electron";
 import Store from "electron-store";
 import electronUpdater from "electron-updater";
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
+import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import {
   defaultNetworkPreference, networkPreferenceSchema, networkGetChannel, networkSetChannel, networkChangedChannel,
   type NetworkPreference, type NetworkState,
-} from "../shared/network.ts";
+} from "@asterism-app/runtime/shared/network.ts";
 
 /** Saved preferences take effect together at startup, before any application requests. */
 export class ApplicationNetwork {

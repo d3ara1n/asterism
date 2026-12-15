@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
-import { sessionSnapshot } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { agentSource, event, message, node, text } from "../../../../src/session/test-nodes.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, event, message, node, text } from "@asterism-app/runtime/session/test-nodes.ts";
 import { readAgentMeasurements } from "./renderer-history.ts";
 
 function fixture(onRead?: () => void, mode: "summary" | "shake" | "empty-shake" = "summary") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Folder } from "../../shared/folders";
+import type { Folder } from "@asterism-app/runtime/shared/folders";
 import { sidebarListRows } from "./sidebar-list";
 
 const folder = (id: string): Folder => ({ id, name: id, color: "blue", createdAt: "2026-06-04" });

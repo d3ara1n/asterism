@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sessionSnapshot } from "../../../../../../src/plugins/records";
-import { nodeView } from "../../../../../../src/session/view";
-import { call, message, node, text, thinking } from "../../../../../../src/session/test-nodes";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
+import { nodeView } from "@asterism-app/runtime/session/view";
+import { call, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
 import { initialShareSelection, prependEarlierShareMessages, shareDetailKinds, shareDetails, shareMarkdown, shareMessages, shareModelName, shareSelectionSummary, shareTurnGroups,
   toggleShareSelection, type ShareMessage } from "./share-content";
 import { shareImageScale } from "./share-image";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ipcMain } from "electron";
 import { makeElectronTransport } from "@sentry/electron/main";
 import { z } from "zod";
-import { feedbackEmailLimit, feedbackTextLimit, userFeedbackChannel } from "../shared/user-feedback.ts";
+import { feedbackEmailLimit, feedbackTextLimit, userFeedbackChannel } from "@asterism-app/runtime/shared/user-feedback.ts";
 import { sentryDsn } from "./sentry-project.ts";
 
 export function serveUserFeedback(trusted: (event: Electron.IpcMainInvokeEvent) => boolean): () => void {

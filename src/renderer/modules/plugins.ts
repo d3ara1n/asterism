@@ -4,7 +4,7 @@ import { loadPluginStylesheet } from "./plugin-styles.ts";
 import { installPluginImportMap } from "./shared-modules.ts";
 import { pluginAssetUrl } from "./plugin-url.ts";
 import type { RendererDiagnostic, RendererOutcome } from "./plugin-outcome";
-import { pluginErrorMessage } from "../../shared/plugin-startup";
+import { pluginErrorMessage } from "@asterism-app/runtime/shared/plugin-startup";
 
 export interface RendererEntry { id: string; renderer: string | null; stylesheet?: string | null; stylesheets?: readonly string[]; dependencies: readonly string[] }
 export function validateRendererPlugin(plugin: RendererPlugin | undefined): asserts plugin is RendererPlugin {

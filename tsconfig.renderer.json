@@ -24,6 +24,7 @@
     "packages/sdk/src/renderer.ts",
     "packages/sdk/examples/**/*.tsx",
     "src/shared",
+    "packages/runtime/src/shared",
     "packages/builtin-api/src/contracts.ts",
     "packages/builtin-api/src/renderer.ts",
     "packages/builtin-api/src/renderer.test.ts",

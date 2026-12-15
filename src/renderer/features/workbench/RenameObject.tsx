@@ -1,5 +1,5 @@
 import { errorDisplay } from "../../../shared/error-display";
-import type { WorkbenchObject } from "../../../shared/workbench";
+import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { objectsMessages } from "../../messages/objects";
 import { useWorkbench } from "./context";
 import { RenameDialog } from "../../shared/ui/FormDialog";

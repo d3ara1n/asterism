@@ -1,7 +1,7 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { errorDisplay } from "../../../shared/error-display.ts";
-import { applyLive } from "../../../shared/live-patch.ts";
-import type { SessionBridge, SessionMutation, SessionResult, SessionData, SessionProgress, SessionChanged, LiveBlock } from "../../../shared/session.ts";
+import { applyLive } from "@asterism-app/runtime/shared/live-patch.ts";
+import type { SessionBridge, SessionMutation, SessionResult, SessionData, SessionProgress, SessionChanged, LiveBlock } from "@asterism-app/runtime/shared/session.ts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { SessionRecordStore } from "./records";
 

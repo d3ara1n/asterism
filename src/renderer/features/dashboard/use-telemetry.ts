@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { QueryResultOf, TelemetryFilter, TelemetryQuery } from "../../../shared/telemetry";
+import type { QueryResultOf, TelemetryFilter, TelemetryQuery } from "@asterism-app/runtime/shared/telemetry";
 import { runtime } from "../../runtime";
 
 export interface QueryState<T> {

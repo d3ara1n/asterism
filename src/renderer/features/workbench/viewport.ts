@@ -1,5 +1,5 @@
 import { getViewportForBounds, type Rect } from "@xyflow/react";
-import { minimumViewportZoom } from "../../../shared/workbench";
+import { minimumViewportZoom } from "@asterism-app/runtime/shared/workbench";
 
 // Fit a frame 12% larger than the target, distributing the extra room equally on both sides.
 const locatePadding = `${100 * 0.06 / 1.12}%` as const;

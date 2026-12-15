@@ -10,7 +10,7 @@ import * as Radix from "radix-ui";
 import * as sdkContracts from "@asterism-app/sdk/contracts";
 import * as sdkRenderer from "@asterism-app/sdk/renderer";
 import sdkUi from "../shared/sdk-ui.tsx";
-import { hostModules } from "../../shared/host-modules.ts";
+import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
 import { pluginAssetUrl, webPluginBasePath } from "./plugin-url.ts";
 
 const fixed: Record<string, Record<string, unknown>> = {

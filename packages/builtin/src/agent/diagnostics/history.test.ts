@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { present, type ModelCompletion } from "@asterism-app/sdk/contracts";
-import { sessionView } from "../../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../../src/session/view.ts";
-import { agentSource, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import { ContextShake, ContextSummary, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { diagnosticHistory } from "./history.ts";
 

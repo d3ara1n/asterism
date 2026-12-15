@@ -1,4 +1,4 @@
-import { clientUuid } from "../../../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { OAuthProviderId, UiText } from "@asterism-app/sdk/contracts";
 import { errorMessages } from "@asterism-app/ui/error-display";
@@ -6,7 +6,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Field, FieldContent, FieldTitle } from "@asterism-app/ui/ui/field";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
-import type { ConfigurationCommand, ModelOAuthState } from "../../../shared/configuration";
+import type { ConfigurationCommand, ModelOAuthState } from "@asterism-app/runtime/shared/configuration";
 import { errorDisplay } from "../../../shared/error-display";
 import { providersMessages as messages } from "../../messages/providers";
 import { runtime } from "../../runtime";

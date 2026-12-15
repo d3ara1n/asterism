@@ -2,7 +2,7 @@ import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "el
 import { randomUUID } from "node:crypto";
 import { chmod, open, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fileSaveChannel, fileSaveCommandSchema, type FileSaveReply } from "../shared/file-save.ts";
+import { fileSaveChannel, fileSaveCommandSchema, type FileSaveReply } from "@asterism-app/runtime/shared/file-save.ts";
 
 interface Saving { file: FileHandle; path: string; temporary: string; tail: Promise<unknown>; mode?: number }
 /** Native Save As owns the chosen destination; streamed chunks never expose a reusable arbitrary-write path. */

@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PackageList, buildPackages, importPackages, type ResolvedPackage } from "../../src/plugins/packages.ts";
+import { PackageList, buildPackages, importPackages, type ResolvedPackage } from "@asterism-app/runtime/plugins/packages.ts";
 import * as sdkRuntime from "@asterism-app/sdk/runtime";
 import * as zod from "zod";
-import { savePluginBuild, readPluginBuild } from "../../src/plugins/artifacts.ts";
-import { currentStorage, importStorageEntries } from "../../src/storage/migrations/plugin-entries.ts";
-import { createNpmProcess, pnpmLauncher } from "../../src/plugins/npm-process.ts";
-import { npmBinaryCandidates } from "../../src/plugins/npm-launcher.ts";
+import { savePluginBuild, readPluginBuild } from "@asterism-app/runtime/plugins/artifacts.ts";
+import { currentStorage, importStorageEntries } from "@asterism-app/runtime/storage/migrations/plugin-entries.ts";
+import { createNpmProcess, pnpmLauncher } from "@asterism-app/runtime/plugins/npm-process.ts";
+import { npmBinaryCandidates } from "@asterism-app/runtime/plugins/npm-launcher.ts";
 
 assert.ok(process.versions.electron, "The harness must execute inside the actual Electron Node runtime.");
 assert.equal(process.env.ELECTRON_RUN_AS_NODE, "1");

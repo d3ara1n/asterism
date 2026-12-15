@@ -3,7 +3,7 @@ import { BookOpen, Search } from "lucide-react";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import type { SubjectRow } from "../../../../shared/telemetry";
+import type { SubjectRow } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../../shared/i18n";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 import { useSkillCatalog } from "../../skills/use-skill-catalog";

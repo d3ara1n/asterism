@@ -1,7 +1,7 @@
 import { Filter, Settings2 } from "lucide-react";
 import { useRendererSettings } from "@asterism-app/sdk/renderer";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import type { CallRank, LabeledCallRank, TelemetryGroup } from "../../../shared/telemetry";
+import type { CallRank, LabeledCallRank, TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { IslandPanel } from "../../shared/weave/IslandPanel";
 import { useIsland } from "../../shared/weave/Weave";

@@ -1,15 +1,15 @@
-import { clientUuid } from "../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
-import { applicationVersion } from "../shared/application";
-import type { DesktopBridge, RuntimeStatus } from "../shared/contracts";
-import type { DesktopPlatform, DesktopWindowState } from "../shared/desktop";
-import { resolveLanguage } from "../shared/i18n";
-import { languagePreferenceSchema, type LanguageState } from "../shared/language";
-import { defaultNetworkPreference } from "../shared/network";
-import { defaultNotificationPreference } from "../shared/notifications";
+import { applicationVersion } from "@asterism-app/runtime/shared/application";
+import type { DesktopBridge, RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
+import type { DesktopPlatform, DesktopWindowState } from "@asterism-app/runtime/shared/desktop";
+import { resolveLanguage } from "@asterism-app/runtime/shared/i18n";
+import { languagePreferenceSchema, type LanguageState } from "@asterism-app/runtime/shared/language";
+import { defaultNetworkPreference } from "@asterism-app/runtime/shared/network";
+import { defaultNotificationPreference } from "@asterism-app/runtime/shared/notifications";
 import { appearancePatchSchema, defaultAppearance, parseAppearance, type Appearance } from "../shared/theme";
-import { preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state";
-import { defaultWebServerAuthState, defaultWebServerPreference } from "../shared/web-server";
+import { preferenceWriteSchema, uiStateSchemas } from "@asterism-app/runtime/shared/ui-state";
+import { defaultWebServerAuthState, defaultWebServerPreference } from "@asterism-app/runtime/shared/web-server";
 
 export const isDesktopHost = typeof window !== "undefined" && typeof window.host !== "undefined";
 if (typeof document !== "undefined") {

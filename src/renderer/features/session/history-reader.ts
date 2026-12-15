@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ResourceCreated, ResourceRenamed } from "@asterism-app/sdk/contracts";
 import { useI18n, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
-import type { SessionNodeInfo } from "../../../shared/session";
+import type { SessionNodeInfo } from "@asterism-app/runtime/shared/session";
 import type { ViewRegistry } from "../../modules/registry";
 import { historyDirectory, historyEntry, historyEntryText, type HistoryDirectory } from "./history-navigation";
 import { commonMessages } from "@asterism-app/ui/messages/common";

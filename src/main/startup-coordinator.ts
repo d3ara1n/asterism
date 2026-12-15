@@ -1,8 +1,8 @@
-import { capturePluginArtifactRoots } from "../plugins/protocol-roots.ts";
+import { capturePluginArtifactRoots } from "@asterism-app/runtime/plugins/protocol-roots.ts";
 import { join } from "node:path";
-import type { StartupStage, StartupState } from "../shared/startup.ts";
-import type { PluginStorageFailure, PreparationResult, RecoveryAction, RecoveryPoint } from "../shared/recovery.ts";
-import { listRecoveryPoints } from "../storage/preparation.ts";
+import type { StartupStage, StartupState } from "@asterism-app/runtime/shared/startup.ts";
+import type { PluginStorageFailure, PreparationResult, RecoveryAction, RecoveryPoint } from "@asterism-app/runtime/shared/recovery.ts";
+import { listRecoveryPoints } from "@asterism-app/runtime/storage/preparation.ts";
 import { PreparationTerminationError, prepareDataProcess, type PreparationAction } from "./data-preparation.ts";
 import { adoptLoginShellEnvironment } from "./shell-environment.ts";
 

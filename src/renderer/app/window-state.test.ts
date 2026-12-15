@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { DesktopWindowState } from "../../shared/desktop";
+import type { DesktopWindowState } from "@asterism-app/runtime/shared/desktop";
 import { getDesktopWindowState, startDesktopWindow } from "./window-state";
 
 // Subscribe before reading ahead of the first frame; adopt the initial read and events in the order received.

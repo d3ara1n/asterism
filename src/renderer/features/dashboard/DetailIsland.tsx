@@ -4,7 +4,7 @@ import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import type { TelemetryDimension, TelemetryEvent, TelemetryFilter, TelemetryGroup } from "../../../shared/telemetry";
+import type { TelemetryDimension, TelemetryEvent, TelemetryFilter, TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { IslandPanel } from "../../shared/weave/IslandPanel";
 import { useIsland } from "../../shared/weave/Weave";

@@ -2,7 +2,7 @@ import { RendererNavigationProvider } from "@asterism-app/sdk/renderer";
 import { SquareArrowLeftEnter, X } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
 
-import { objectIslandId, type WorkbenchObject } from "../../../shared/workbench";
+import { objectIslandId, type WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { objectsMessages } from "../../messages/objects";
 import { RendererCatalogProvider } from "../../modules/object-context";
 import { useI18n } from "../../shared/i18n";

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { projectForAgent } from "./projection.ts";
-import { sessionView } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
-import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { projectPeekRecords } from "./peek/snapshot.ts";
 import { contextInsight } from "./context/insight.ts";
-import { sessionSnapshot } from "../../../../src/plugins/records.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { AgentInputMessage, Execution, ToolExecution } from "@asterism-app/builtin-api/contracts";
 
 function records(...values: NewNode[]): SessionNode[] {

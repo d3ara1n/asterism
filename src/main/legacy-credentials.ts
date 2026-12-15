@@ -1,5 +1,5 @@
 import { safeStorage } from "electron";
-import { legacyCredentialRequestSchema } from "../shared/legacy-credentials.ts";
+import { legacyCredentialRequestSchema } from "@asterism-app/runtime/shared/legacy-credentials.ts";
 
 /** Only data preparation can decrypt credentials written before configuration v14. */
 export async function migrateLegacyCredential(raw: unknown) {

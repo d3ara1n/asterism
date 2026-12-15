@@ -1,1 +1,1 @@
-export { cardSize, fallbackCardAppearance } from "../../../shared/workbench-sizing";
+export { cardSize, fallbackCardAppearance } from "@asterism-app/runtime/shared/workbench-sizing";

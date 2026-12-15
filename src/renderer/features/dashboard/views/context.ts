@@ -1,4 +1,4 @@
-import type { SubjectRow, TelemetryGroup } from "../../../../shared/telemetry";
+import type { SubjectRow, TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import type { DashboardModel, DashboardState, PageFilter } from "../model";
 
 /** Inputs every dashboard view receives from the page. */

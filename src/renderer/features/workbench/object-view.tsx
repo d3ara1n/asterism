@@ -2,7 +2,7 @@ import type { CardPanelView } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
 import type { ReactNode } from "react";
 
-import type { WorkbenchObject } from "../../../shared/workbench";
+import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { ObjectServices, useObjectContext } from "../../modules/object-context";
 import { SlotBoundary } from "../../modules/SlotBoundary";
 import { JsonView, useModuleViews } from "../../modules/views";

@@ -1,12 +1,12 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Boxes, Check, ChevronRight, Minus, MousePointerClick, ScanSearch, TriangleAlert, Wrench } from "lucide-react";
-import { previewArguments } from "../../../shared/partial-arguments";
+import { previewArguments } from "@asterism-app/runtime/shared/partial-arguments";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import type { Json, UiText } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useRendererResources, useRendererViewState, type AnyToolRenderProps, type FreeformToolRenderProps, type ToolRenderProps, type ToolRenderer, type ToolView } from "@asterism-app/sdk/renderer";
 
-import { parseResourceCallText, ResourceCall, ResourceCallText, ResourceInspect, ResourceInspectResult, ResourceList, ResourceListResult, ResourceScript } from "../../../tools/core";
+import { parseResourceCallText, ResourceCall, ResourceCallText, ResourceInspect, ResourceInspectResult, ResourceList, ResourceListResult, ResourceScript } from "@asterism-app/runtime/tools/core";
 import { toolsMessages } from "../../messages/tools";
 import { useModuleViews } from "../../modules/views";
 import type { ViewRegistry } from "../../modules/registry";

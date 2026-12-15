@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { generationModelKind, type TelemetryDimension, type TelemetryFacets, type TelemetryFilter, type TelemetryGroup } from "../../../shared/telemetry";
+import { generationModelKind, type TelemetryDimension, type TelemetryFacets, type TelemetryFilter, type TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { localOffset, rangeWindow, type RangePreset, type RangeWindow } from "./range";
 
 export const dashboardViews = ["overview", "attribution", "models", "activity", "tools", "skills"] as const;

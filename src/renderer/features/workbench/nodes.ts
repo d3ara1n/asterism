@@ -1,4 +1,4 @@
-import type { WorkbenchSnapshot } from "../../../shared/workbench";
+import type { WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { cardDragHandle } from "./ObjectCard";
 import type { ObjectNodeType } from "./ObjectNode";

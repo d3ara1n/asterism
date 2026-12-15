@@ -1,4 +1,4 @@
-import type { StartupState } from "../../shared/startup";
+import type { StartupState } from "@asterism-app/runtime/shared/startup";
 import { startupMessages } from "../../shared/error-display";
 import { useI18n } from "../shared/i18n";
 import { host, hostCapabilities } from "../host";

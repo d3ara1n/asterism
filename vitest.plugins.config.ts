@@ -5,7 +5,7 @@ export default defineConfig({
   ...configuration,
   test: {
     ...configuration.test,
-    include: ["src/plugins/**/*.integration.test.ts", "scripts/**/*.integration.test.ts"],
-    exclude: [...configDefaults.exclude, "src/plugins/npm-installation.integration.test.ts"],
+    include: ["packages/runtime/src/plugins/**/*.integration.test.ts", "scripts/**/*.integration.test.ts"],
+    exclude: [...configDefaults.exclude, "packages/runtime/src/plugins/npm-installation.integration.test.ts"],
   },
 });

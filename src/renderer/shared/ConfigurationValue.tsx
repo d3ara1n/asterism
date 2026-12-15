@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { jsonSchema, type UiText, type Json } from "@asterism-app/sdk/contracts";
-import { configurationField, configurationLabel, configurationProperty, objectValue } from "../../shared/configuration-fields";
+import { configurationField, configurationLabel, configurationProperty, objectValue } from "@asterism-app/runtime/shared/configuration-fields";
 import { configurationFieldMessages } from "../messages/configuration-fields";
 import { useI18n } from "./i18n";
 import { Field, FieldLabel, FieldDescription, FieldError, FieldSet, FieldLegend, FieldGroup, FieldContent } from "@asterism-app/ui/ui/field";

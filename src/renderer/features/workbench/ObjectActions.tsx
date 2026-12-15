@@ -13,7 +13,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { errorDisplay } from "../../../shared/error-display";
 import type { CardAppearance } from "@asterism-app/sdk/contracts";
-import type { WorkbenchObject } from "../../../shared/workbench";
+import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 
 import { useSessionActivity } from "../session/state";
 import { useDisposalWarnings } from "../session/disposal";

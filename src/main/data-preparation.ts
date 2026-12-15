@@ -1,6 +1,6 @@
 import { utilityProcess } from "electron";
-import { preparationMessageSchema, type PreparationProgress, type PreparationResult, type RecoveryAction } from "../shared/recovery.ts";
-import { applicationBrand } from "../shared/application.ts";
+import { preparationMessageSchema, type PreparationProgress, type PreparationResult, type RecoveryAction } from "@asterism-app/runtime/shared/recovery.ts";
+import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
 import { observeProcess } from "./logging.ts";
 import { migrateLegacyCredential } from "./legacy-credentials.ts";
 

@@ -5,7 +5,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { PageState } from "@asterism-app/ui/ui/page-state";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import type { TelemetryGroup } from "../../../shared/telemetry";
+import type { TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { exitTransition, fadeTransition } from "../../shared/weave/motion";

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { applicationBrand } from "../shared/application.ts";
-import { responseSchema, type Command, type CommandResult } from "../shared/contracts.ts";
+import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
+import { responseSchema, type Command, type CommandResult } from "@asterism-app/runtime/shared/contracts.ts";
 
 /** Workspace requests on the main-process control channel; send once, wait without a deadline, and never replay potentially committed commands after disconnect. */
 export class RuntimeRequests {

@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import { app, ipcMain, MessageChannelMain, type BrowserWindow } from "electron";
 import Store from "electron-store";
 import { z } from "zod";
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
-import type { RuntimeStatus } from "../shared/contracts.ts";
+import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
+import type { RuntimeStatus } from "@asterism-app/runtime/shared/contracts.ts";
 import {
   defaultWebServerPreference, webAuthRevokedCloseCode, webServerChangedChannel, webServerClearPasswordChannel,
   webServerDisconnectChannel, webServerGetChannel, webServerPreferenceSchema, webServerRevokeAllSessionsChannel,
   webServerRevokeSessionChannel, webServerSessionIdSchema, webServerSetChannel, webServerSetPasswordChannel,
   webServerSetPasswordInputSchema, type WebServerPreference, type WebServerState, type WebServerStatus,
-} from "../shared/web-server.ts";
-import { pluginArtifactRoot, pluginRendererImportMap } from "../plugins/protocol-roots.ts";
+} from "@asterism-app/runtime/shared/web-server.ts";
+import { pluginArtifactRoot, pluginRendererImportMap } from "@asterism-app/runtime/plugins/protocol-roots.ts";
 import type { RuntimeHost } from "./runtime-host.ts";
 import { emptyStoredWebServerAuth, WebAccessAuthManager, type StoredWebServerAuth } from "./web-access-auth.ts";
 import { WebAccessServer } from "./web-access-server.ts";

@@ -1,4 +1,4 @@
-import { bucketKey, dateKeyStart, dayMs, localDateKey, localMonthStart, shiftDateKey, type Granularity } from "../../../shared/telemetry-time";
+import { bucketKey, dateKeyStart, dayMs, localDateKey, localMonthStart, shiftDateKey, type Granularity } from "@asterism-app/runtime/shared/telemetry-time";
 
 export const rangePresets = ["today", "7d", "30d", "90d", "365d", "all"] as const;
 export type RangePreset = typeof rangePresets[number];

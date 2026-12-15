@@ -1,5 +1,5 @@
-import { applicationBrand } from "../shared/application.ts";
-import { webAuthPaths, webServerPasswordMaxLength } from "../shared/web-server.ts";
+import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
+import { webAuthPaths, webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
 
 function prefersChinese(acceptLanguage: string | undefined): boolean {
   if (!acceptLanguage) return false;

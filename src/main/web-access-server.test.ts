@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath } from "./web-access-server.ts";
 import { LoginRateLimiter, webAuthCookieName, WebAccessAuthManager } from "./web-access-auth.ts";
-import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "../shared/web-server.ts";
-import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame.ts";
-import { rendererNoncePlaceholder } from "../shared/renderer-document.ts";
+import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
+import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame.ts";
+import { rendererNoncePlaceholder } from "@asterism-app/runtime/shared/renderer-document.ts";
 
 const tempDirs: string[] = [];
 const servers: WebAccessServer[] = [];

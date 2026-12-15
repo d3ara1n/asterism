@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { net } from "electron";
-import { pathWithin } from "../storage/paths.ts";
-import { rendererDocument } from "../shared/renderer-document.ts";
+import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
+import { rendererDocument } from "@asterism-app/runtime/shared/renderer-document.ts";
 
 /** The packaged shell uses one known root; each document gets its own import-map CSP nonce. */
 export async function serveRendererDocument(request: Request, root: string): Promise<Response> {

@@ -1,7 +1,7 @@
-import { prepareApplicationData, restoreApplicationData, startFreshApplicationData } from "../storage/application.ts";
-import { clearPause } from "../storage/preparation.ts";
-import type { PreparationMessage } from "../shared/recovery.ts";
-import { LegacyCredentials } from "./legacy-credentials.ts";
+import { prepareApplicationData, restoreApplicationData, startFreshApplicationData } from "@asterism-app/runtime/storage/application.ts";
+import { clearPause } from "@asterism-app/runtime/storage/preparation.ts";
+import type { PreparationMessage } from "@asterism-app/runtime/shared/recovery.ts";
+import { LegacyCredentials } from "@asterism-app/runtime/runtime/legacy-credentials.ts";
 import { utilityCrashReports } from "./crash-reports.ts";
 
 const reportCrash = utilityCrashReports("preparation");

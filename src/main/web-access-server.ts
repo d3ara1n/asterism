@@ -5,16 +5,16 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { networkInterfaces } from "node:os";
 import { extname, resolve } from "node:path";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
-import type { ConnectionPort } from "../shared/connection.ts";
-import { hostModules } from "../shared/host-modules.ts";
-import { hostModuleSource } from "../shared/public-modules.ts";
-import { rendererDocument, webDevDocument } from "../shared/renderer-document.ts";
+import type { ConnectionPort } from "@asterism-app/runtime/shared/connection.ts";
+import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
+import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
+import { rendererDocument, webDevDocument } from "@asterism-app/runtime/shared/renderer-document.ts";
 import {
   formatServerUrl, isLoopbackHost, webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength,
   type WebServerEndpoint,
-} from "../shared/web-server.ts";
-import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame.ts";
-import { pathWithin } from "../storage/paths.ts";
+} from "@asterism-app/runtime/shared/web-server.ts";
+import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame.ts";
+import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
 import {
   formatClearSessionCookie, formatSessionCookie, isHttpsRequest, isSameOriginRequest, normalizeClientAddress,
   type WebAccessAuthController,

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { DesktopWindowBridge, DesktopWindowState } from "../../shared/desktop";
+import type { DesktopWindowBridge, DesktopWindowState } from "@asterism-app/runtime/shared/desktop";
 
 let current: DesktopWindowState | undefined;
 const listeners = new Set<() => void>();

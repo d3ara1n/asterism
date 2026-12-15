@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { CalendarDays, Clock } from "lucide-react";
-import { localDateKey } from "../../../../shared/telemetry-time";
+import { localDateKey } from "@asterism-app/runtime/shared/telemetry-time";
 import { useI18n } from "../../../shared/i18n";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 import { CalendarHeatmap, RhythmMatrix } from "../charts";

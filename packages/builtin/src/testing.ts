@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { ApplicationService } from "../../../src/runtime/service.ts";
+import { ApplicationService } from "@asterism-app/runtime/runtime/service.ts";
 import builtin from "./runtime.ts";
 import storage from "./storage.ts";
 import { UpdateParadigmConfiguration, type ConfigurationOperation } from "./configuration/contract.ts";

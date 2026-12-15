@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ToolOutcome } from "@asterism-app/sdk/contracts";
 import { readRecords } from "../../shared/record-reading.ts";
-import { sessionView } from "../../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../../src/session/view.ts";
-import { call, message, node } from "../../../../../src/session/test-nodes.ts";
-import type { NewNode } from "../../../../../src/shared/session.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { call, message, node } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode } from "@asterism-app/runtime/shared/session.ts";
 import { UpdateStepsResult, type AgentStep } from "./contract.ts";
 import { agentStepsRead } from "./projection.ts";
 

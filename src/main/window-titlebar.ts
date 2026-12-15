@@ -1,5 +1,5 @@
 import { ipcMain, type BrowserWindow, type BrowserWindowConstructorOptions } from "electron";
-import { desktopWindowChangedChannel, desktopWindowGetChannel, windowGeometry, type DesktopWindowState, type TitleBarMode } from "../shared/desktop.ts";
+import { desktopWindowChangedChannel, desktopWindowGetChannel, windowGeometry, type DesktopWindowState, type TitleBarMode } from "@asterism-app/runtime/shared/desktop.ts";
 
 /** Fix the titlebar mode at window creation; Linux can explicitly delegate decoration to the desktop environment. */
 export function titleBarMode(platform = process.platform, nativeTitleBar = process.argv.includes("--native-titlebar")): TitleBarMode {

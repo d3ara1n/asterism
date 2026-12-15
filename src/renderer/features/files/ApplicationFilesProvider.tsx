@@ -7,7 +7,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Input } from "@asterism-app/ui/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
-import type { DirectoryListing } from "../../../shared/directory-browser";
+import type { DirectoryListing } from "@asterism-app/runtime/shared/directory-browser";
 import { creationMessages as messages } from "../../messages/creation";
 import { runtime } from "../../runtime";
 

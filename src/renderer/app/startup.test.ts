@@ -3,8 +3,8 @@ import { prepareModules, preparePlugin } from "./startup";
 import { pluginNamespace, type EventSubscriber } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { agentUI } from "@asterism-app/builtin-api/renderer";
-import { EventClient } from "../../shared/event-client";
-import type { EventFrame } from "../../shared/plugin-events";
+import { EventClient } from "@asterism-app/runtime/shared/event-client";
+import type { EventFrame } from "@asterism-app/runtime/shared/plugin-events";
 
 const base = { resources: [], cards: [], tools: [] };
 

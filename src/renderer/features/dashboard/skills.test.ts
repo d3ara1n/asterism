@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SubjectRow } from "../../../shared/telemetry";
-import type { SkillSource } from "../../../shared/skills";
+import type { SubjectRow } from "@asterism-app/runtime/shared/telemetry";
+import type { SkillSource } from "@asterism-app/runtime/shared/skills";
 import { catalogSkills, unusedSkills } from "./skills";
 
 const source = (id: string, names: (string | { name: string; enabled: boolean })[]): SkillSource => ({ id, plugin: null, directory: id, issues: [],

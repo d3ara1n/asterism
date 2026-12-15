@@ -4,7 +4,7 @@ import { BrandMark } from "@asterism-app/ui/ui/brand-mark";
 import { Button } from "@asterism-app/ui/ui/button";
 import appIcon from "../../../../assets/icon/asterism.svg";
 import darkAppIcon from "../../../../assets/icon/asterism-dark.svg";
-import { applicationVersion } from "../../../shared/application";
+import { applicationVersion } from "@asterism-app/runtime/shared/application";
 import { settingsMessages } from "../../messages/settings";
 import { useI18n } from "../../shared/i18n";
 import { Fold, FoldPresence } from "../../shared/fold";

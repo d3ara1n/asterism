@@ -1,6 +1,6 @@
 import { withValues, type UsageProviderInfo } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { boundModelOAuthProvider, canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "../../../shared/configuration";
+import { boundModelOAuthProvider, canEditModelProviderField, modelOAuthProviderOptions, type ModelProviderInput } from "@asterism-app/runtime/shared/configuration";
 import { providersMessages as messages } from "../../messages/providers";
 import { modelProtocolLabels } from "./protocols";
 import type { ProviderFormSetting } from "./provider-settings";

@@ -11,7 +11,7 @@ import {
 } from "@asterism-app/ui/ui/field";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { failureDisplay } from "@asterism-app/ui/error-display";
-import { networkPreferenceSchema, proxyAddress, type NetworkPreference, type NetworkState } from "../../../shared/network";
+import { networkPreferenceSchema, proxyAddress, type NetworkPreference, type NetworkState } from "@asterism-app/runtime/shared/network";
 import { networkMessages as messages } from "../../messages/network";
 import { useI18n } from "../../shared/i18n";
 import { useIsland, useIslandCancel } from "../../shared/weave/Weave";

@@ -4,8 +4,8 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import Store from "electron-store";
 import * as Sentry from "@sentry/electron/main";
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
-import { crashReportsArgument, crashReportsChangeSchema, crashReportsGetChannel, crashReportsSetChannel, type CrashReportsState } from "../shared/crash-reports.ts";
+import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
+import { crashReportsArgument, crashReportsChangeSchema, crashReportsGetChannel, crashReportsSetChannel, type CrashReportsState } from "@asterism-app/runtime/shared/crash-reports.ts";
 import { crashReportEvent, reportedExitReasons } from "./crash-report-event.ts";
 import { sentryDsn } from "./sentry-project.ts";
 

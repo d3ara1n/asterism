@@ -1,7 +1,7 @@
 import { ResourceNoticeRaised, ResourceActivitiesChanged, ReadResourceActivities, ResourcePresenceChanged, SessionTitleChanged, type EventSubscriber, type PluginCalls, type ResourceActivity, type UiText } from "@asterism-app/sdk/contracts";
 
-import type { AppSnapshot, Command, DesktopBridge, RuntimeStatus } from "../../shared/contracts";
-import type { RuntimeBridge } from "../../shared/connection";
+import type { AppSnapshot, Command, DesktopBridge, RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
+import type { RuntimeBridge } from "@asterism-app/runtime/shared/connection";
 import { errorDisplay, failureDisplay } from "../../shared/error-display";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { ResourceNoticeMark } from "./resource-status";

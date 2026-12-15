@@ -1,19 +1,19 @@
 import { serveRendererDocument } from "./renderer-document.ts";
-import { pluginArtifactRoot } from "../plugins/protocol-roots.ts";
-import { hostModuleSource } from "../shared/public-modules.ts";
-import { pathWithin } from "../storage/paths.ts";
+import { pluginArtifactRoot } from "@asterism-app/runtime/plugins/protocol-roots.ts";
+import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
+import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, net, powerMonitor, protocol, session, shell, Tray } from "electron";
 import { randomUUID } from "node:crypto";
 import { externalWebUrl } from "@asterism-app/ui/links";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "../shared/contracts.ts";
-import { connectionRequestChannel } from "../shared/connection.ts";
+import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "@asterism-app/runtime/shared/contracts.ts";
+import { connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
 import { RuntimeHost } from "./runtime-host.ts";
-import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl } from "../shared/application.ts";
+import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl } from "@asterism-app/runtime/shared/application.ts";
 import { followWindowAppearance, initialWindowAppearance } from "./window-appearance.ts";
 import { applyThemeSource, readAppearance, serveAppearance } from "./appearance.ts";
 import { initialWindowState, trackWindowState } from "./window-state.ts";
@@ -21,27 +21,26 @@ import { initialTitleBar, serveDesktopWindow, titleBarMode } from "./window-titl
 import { servePreferences } from "./ui-state.ts";
 import { serveFileSaves } from "./file-save.ts";
 import { HtmlPreviewRegistry, serveHtmlPreviewProtocol, serveHtmlPreviewWindow } from "./html-preview.ts";
-import { htmlPreviewScheme } from "../shared/html-preview.ts";
+import { htmlPreviewScheme } from "@asterism-app/runtime/shared/html-preview.ts";
 import { serveLanguage, readLanguage } from "./language.ts";
 import { startupText } from "./startup-text.ts";
 import { startupMessages } from "../shared/error-display.ts";
 import { allowRendererPermission } from "./permissions.ts";
 import { StartupCoordinator } from "./startup-coordinator.ts";
 import { closeApplicationLog, initializeApplicationLog, recordRendererFailure } from "./logging.ts";
-import { rendererFailureChannel, rendererFailureSchema } from "../shared/renderer-failure.ts";
+import { rendererFailureChannel, rendererFailureSchema } from "@asterism-app/runtime/shared/renderer-failure.ts";
 import { ApplicationUpdates } from "./updates.ts";
 import { ApplicationNetwork } from "./network.ts";
 import { DesktopNotifications } from "./notifications.ts";
 import { ApplicationWebServer } from "./web-server.ts";
-import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "../shared/startup.ts";
-import { recoveryActionSchema } from "../shared/recovery.ts";
+import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "@asterism-app/runtime/shared/startup.ts";
+import { recoveryActionSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { appearanceChangedChannel } from "../shared/theme.ts";
-import { languageChangedChannel } from "../shared/language.ts";
+import { languageChangedChannel } from "@asterism-app/runtime/shared/language.ts";
 import { enableSettings } from "./settings-state.ts";
-import { listRecoveryPoints, recoveryPointDirectory, recoveryPointsDirectory } from "../storage/preparation.ts";
-import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesSchema } from "../shared/desktop.ts";
-import { extractHeadlessArgs, runDesktopHeadless } from "./cli-dispatch.ts";
-import { acquireInstanceLock, DataDirectoryLockedError, type InstanceLock } from "../storage/instance-lock.ts";
+import { listRecoveryPoints, recoveryPointDirectory, recoveryPointsDirectory } from "@asterism-app/runtime/storage/preparation.ts";
+import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesSchema } from "@asterism-app/runtime/shared/desktop.ts";
+import { acquireInstanceLock, DataDirectoryLockedError, type InstanceLock } from "@asterism-app/runtime/storage/instance-lock.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let window: BrowserWindow | null = null;
@@ -56,7 +55,7 @@ const htmlPreviewRegistry = new HtmlPreviewRegistry();
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
 let notifications: DesktopNotifications | null = null;
-let runtimeCatalogs: readonly import("../shared/i18n.ts").TranslationCatalog[] = [];
+let runtimeCatalogs: readonly import("@asterism-app/runtime/shared/i18n.ts").TranslationCatalog[] = [];
 let webServer: ApplicationWebServer | null = null;
 let notificationsDelivered = false;
 let recoveryPending = false;
@@ -507,13 +506,7 @@ const startup = new StartupCoordinator({
 let discloseErrorReporting = false;
 try { discloseErrorReporting = defaultsToBasicCrashReports(); }
 catch (error) { console.error("Could not determine the default error reporting preference.", error); }
-const headlessCliArgs = extractHeadlessArgs(process.argv, app.isPackaged);
-if (headlessCliArgs !== null) {
-  if (process.platform === "darwin") app.dock?.hide();
-  void runDesktopHeadless(process.execPath, join(here, "headless.js"), headlessCliArgs, app.isPackaged).then(code => {
-    app.exit(code);
-  });
-} else if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   let instanceLock: InstanceLock | null = null;

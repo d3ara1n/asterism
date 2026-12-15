@@ -3,7 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ipcMain, net, protocol, shell, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
-import { pathWithin } from "../storage/paths.ts";
+import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
 import { externalWebUrl } from "@asterism-app/ui/links";
 import {
   htmlPreviewDirectoryHostPrefix,
@@ -14,7 +14,7 @@ import {
   htmlPreviewScheme,
   htmlPreviewUnmountChannel,
   htmlPreviewUnmountInputSchema,
-} from "../shared/html-preview.ts";
+} from "@asterism-app/runtime/shared/html-preview.ts";
 
 export type HtmlPreviewResolution =
   | { readonly kind: "sandbox" }

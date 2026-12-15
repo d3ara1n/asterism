@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { BuiltinApplicationService } from "../testing.ts";
-import { foldWorkbench } from "../../../../src/session/fold.ts";
-import { flat } from "../../../../src/session/test-nodes.ts";
-import * as runtimeModules from "../../../../src/plugins/loader.ts";
+import { foldWorkbench } from "@asterism-app/runtime/session/fold.ts";
+import { flat } from "@asterism-app/runtime/session/test-nodes.ts";
+import * as runtimeModules from "@asterism-app/runtime/plugins/loader.ts";
 import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList,
   MutateTodo, ReadTodoItem, ReadTodoPage, TodoListResource } from "./contract.ts";
 import { todoListSchema, todoPageResultSchema, todoSchema } from "./model.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ScriptCall } from "../../../tools/core";
+import type { ScriptCall } from "@asterism-app/runtime/tools/core";
 import { groupScriptCalls, scriptCallTotals } from "./script-calls";
 
 const docs = { id: "docs", kind: "directory", title: "Docs" };

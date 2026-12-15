@@ -1,8 +1,8 @@
-import { clientUuid } from "../../../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import { useState } from "react";
 import { formsMessages } from "@asterism-app/ui/messages/forms";
-import { folderColors, type Folder, type FolderColor } from "../../../shared/folders";
-import { folderMessages } from "../../../shared/folder-messages";
+import { folderColors, type Folder, type FolderColor } from "@asterism-app/runtime/shared/folders";
+import { folderMessages } from "@asterism-app/runtime/shared/folder-messages";
 import { useI18n } from "../../shared/i18n";
 import { ColorSwatch, SwatchGroup } from "@asterism-app/ui/ui/swatch";
 import { NameField } from "../../shared/ui/FormDialog";

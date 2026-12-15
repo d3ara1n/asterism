@@ -1,11 +1,11 @@
-import { clientUuid } from "../../../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, type RendererIslandNavigation, type RendererIslandOpenOptions } from "@asterism-app/sdk/renderer";
-import { windowGeometry } from "../../../shared/desktop";
-import type { IslandView } from "../../../shared/workbench";
+import { windowGeometry } from "@asterism-app/runtime/shared/desktop";
+import type { IslandView } from "@asterism-app/runtime/shared/workbench";
 import { cn } from "@asterism-app/ui/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 

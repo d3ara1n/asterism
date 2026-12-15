@@ -1,4 +1,4 @@
-import type { TemplateObjectSummary } from "../../../shared/templates";
+import type { TemplateObjectSummary } from "@asterism-app/runtime/shared/templates";
 import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
 

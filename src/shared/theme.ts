@@ -1,26 +1,19 @@
 import * as radix from "@radix-ui/colors";
-import { z } from "zod";
-import { coreChannel } from "./core.ts";
+import {
+  accentIds, appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSchema,
+  appearanceSetChannel, canvasPatterns, defaultFontSize, densities, edgeStyles, fontSizeRange, grayIds,
+  modes, radii, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
+} from "@asterism-app/runtime/shared/appearance-contract.ts";
+export {
+  accentIds, appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSchema,
+  appearanceSetChannel, canvasPatterns, defaultFontSize, densities, edgeStyles, fontSizeRange, grayIds,
+  modes, radii, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
+};
 
 /**
  * Appearance settings: theme, fonts, canvas texture, and progress display preferences. Radix Colors supplies theme values; renderers write CSS variables to :root,
  * and components consume shadcn semantic tokens. Main processes persist settings through electron-store in platform user data directories.
  */
-export const modes = ["system", "light", "dark"] as const;
-/** Theme colors follow hue-wheel order; graphite has no Radix hue and represents achromatic mode with the selected grayscale as accent. */
-export const accentIds = ["blue", "cyan", "teal", "jade", "grass", "amber", "orange", "tomato", "crimson", "plum", "violet", "indigo", "graphite"] as const;
-export const grayIds = ["gray", "slate", "sage", "olive", "sand", "mauve"] as const;
-export const densities = ["compact", "standard", "comfortable"] as const;
-export const radii = ["none", "sm", "md", "lg"] as const;
-export const canvasPatterns = ["dots", "lines", "cross", "none"] as const;
-export const edgeStyles = ["default", "step", "smoothstep"] as const;
-export type Scheme = "light" | "dark";
-export type AccentId = (typeof accentIds)[number];
-export type GrayId = (typeof grayIds)[number];
-
-export const fontSizeRange = { min: 1, max: 100 } as const;
-export const defaultFontSize = 12;
-const fontFamilySchema = z.string().trim().min(1).max(128).nullable();
 
 /** Default font stack; user fonts prepend without replacing fallbacks. */
 export const sansStack = `system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif`;
@@ -31,26 +24,6 @@ export function fontStack(family: string | null, fallback: string): string {
   return `"${family.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, " ")}", ${fallback}`;
 }
 
-export const appearanceSchema = z.object({
-  mode: z.enum(modes).catch("system"),
-  accent: z.enum(accentIds).catch("graphite"),
-  gray: z.enum(grayIds).catch("gray"),
-  density: z.enum(densities).catch("standard"),
-  /** Read entries fill platform-specific values when unset or invalid. */
-  radius: z.enum(radii).optional().catch(undefined),
-  canvas: z.enum(canvasPatterns).catch("dots"),
-  edgeStyle: z.enum(edgeStyles).catch("default"),
-  /** Local font family name; null means the system default stack. */
-  uiFont: fontFamilySchema.catch(null),
-  terminalFont: fontFamilySchema.catch(null),
-  /** Terminal font size is fixed in px, independent of UI density and code font size. */
-  terminalFontSize: z.number().min(fontSizeRange.min).max(fontSizeRange.max).catch(defaultFontSize),
-  codeFont: fontFamilySchema.catch(null),
-  /** Code font size in px; null follows surrounding UI text. */
-  codeFontSize: z.number().min(fontSizeRange.min).max(fontSizeRange.max).nullable().catch(null),
-});
-export type Appearance = z.infer<typeof appearanceSchema> & { radius: (typeof radii)[number] };
-
 export function defaultAppearance(platform: string): Appearance {
   return parseAppearance({}, platform);
 }
@@ -60,20 +33,6 @@ export function parseAppearance(raw: unknown, platform: string): Appearance {
   const result = appearanceSchema.safeParse(raw && typeof raw === "object" ? raw : {});
   const data = result.success ? result.data : appearanceSchema.parse({});
   return { ...data, radius: data.radius ?? (platform === "darwin" ? "lg" : "sm") };
-}
-
-/** Omitted patch fields stay absent; read fallbacks use catch rather than defaults that partial parsing would materialize. */
-export const appearancePatchSchema = appearanceSchema.partial().strict();
-export type AppearancePatch = z.infer<typeof appearancePatchSchema>;
-
-export const appearanceGetChannel = coreChannel("appearance:get");
-export const appearanceSetChannel = coreChannel("appearance:set");
-export const appearanceChangedChannel = coreChannel("appearance:changed");
-
-export interface AppearanceBridge {
-  get(): Promise<Appearance>;
-  set(patch: AppearancePatch): Promise<Appearance>;
-  onChanged(listener: (appearance: Appearance) => void): () => void;
 }
 
 /** Named palettes recommend accent/gray combinations as shortcuts writing accent + gray, without persistence or selected state. Most use neutral gray; warm and purple colors use matching grays. */

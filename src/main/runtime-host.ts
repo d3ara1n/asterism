@@ -1,15 +1,15 @@
 import { utilityProcess, type MessagePortMain, type ProxyConfig, type UtilityProcess, type WebFrameMain } from "electron";
-import { applicationBrand } from "../shared/application.ts";
+import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
 import { observeProcess } from "./logging.ts";
-import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "../shared/contracts.ts";
-import type { TranslationCatalog } from "../shared/i18n.ts";
-import type { RuntimeNotice } from "../shared/notifications.ts";
+import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "@asterism-app/runtime/shared/contracts.ts";
+import type { TranslationCatalog } from "@asterism-app/runtime/shared/i18n.ts";
+import type { RuntimeNotice } from "@asterism-app/runtime/shared/notifications.ts";
 import { RuntimeRequests } from "./requests.ts";
 import { handleProxyRequest } from "./proxy.ts";
 import { WebSurfaceHost } from "./web-surfaces.ts";
-import type { WebSurfaceRequestMessage } from "../shared/web-surfaces.ts";
-import type { StartupStage } from "../shared/startup.ts";
-import type { PluginStorageFailure } from "../shared/recovery.ts";
+import type { WebSurfaceRequestMessage } from "@asterism-app/runtime/shared/web-surfaces.ts";
+import type { StartupStage } from "@asterism-app/runtime/shared/startup.ts";
+import type { PluginStorageFailure } from "@asterism-app/runtime/shared/recovery.ts";
 
 /**
  * Task process supervision and control: startup, exit reporting, and shutdown stay in the main process.

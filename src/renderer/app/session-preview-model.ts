@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { RecordPreviewPriority, UiText } from "@asterism-app/sdk/contracts";
 import type { RecordRenderContext } from "@asterism-app/sdk/renderer";
-import type { SessionPreview, SessionPreviewObject } from "../../shared/session";
+import type { SessionPreview, SessionPreviewObject } from "@asterism-app/runtime/shared/session";
 import type { ViewRegistry } from "../modules/registry";
 import { resolveToolLabel } from "../modules/tool-label";
-import { toRecord } from "../../plugins/records";
+import { toRecord } from "@asterism-app/runtime/plugins/records";
 import { historyMessages } from "../messages/history";
 
 export interface PreviewTextFormatter {

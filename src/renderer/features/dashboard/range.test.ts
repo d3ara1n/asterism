@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateKeyStart, hourMs, localWeekday } from "../../../shared/telemetry-time";
+import { dateKeyStart, hourMs, localWeekday } from "@asterism-app/runtime/shared/telemetry-time";
 import { budgetPace, calendarStart, monthsBefore, rangeWindow, streaks } from "./range";
 
 const offset = 480;

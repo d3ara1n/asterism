@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SessionNode } from "../../../shared/session";
-import { node, message as input, text } from "../../../session/test-nodes";
+import type { SessionNode } from "@asterism-app/runtime/shared/session";
+import { node, message as input, text } from "@asterism-app/runtime/session/test-nodes";
 import { branchContains, historyBranches, branchForNode } from "./history-branches";
 
 const message = (id: string, parentId: string | null): SessionNode => node(id, parentId, input("a", id));

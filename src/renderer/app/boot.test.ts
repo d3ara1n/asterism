@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { StartupBridge, StartupState } from "../../shared/startup.ts";
+import type { StartupBridge, StartupState } from "@asterism-app/runtime/shared/startup.ts";
 import { awaitStartup, StartupError, waitForRuntime } from "./boot.ts";
 
 // On initial page load or refresh, failure may precede subscription; the current state retained in the main process must end the wait.

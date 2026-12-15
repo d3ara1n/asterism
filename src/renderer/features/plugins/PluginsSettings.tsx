@@ -25,9 +25,9 @@ import { StatusBadge, StatusIcon, StatusText, type StatusTone } from "@asterism-
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { cn } from "@asterism-app/ui/utils";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import type { AppSnapshot, Command, NpmOperation, PluginEntry } from "../../../shared/contracts";
+import type { AppSnapshot, Command, NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
 import { errorDisplay } from "../../../shared/error-display";
-import { pluginName } from "../../../shared/plugin-name";
+import { pluginName } from "@asterism-app/runtime/shared/plugin-name";
 import { pluginsMessages as messages } from "../../messages/plugins";
 import { usePluginSettingsRegistry } from "../../modules/settings";
 import { runtime } from "../../runtime";

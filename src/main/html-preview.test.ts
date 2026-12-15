@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decideSubframeNavigation, HtmlPreviewRegistry } from "./html-preview.ts";
-import { htmlPreviewSandboxUrl } from "../shared/html-preview.ts";
+import { htmlPreviewSandboxUrl } from "@asterism-app/runtime/shared/html-preview.ts";
 
 describe("HtmlPreviewRegistry", () => {
   let root: string;

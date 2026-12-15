@@ -1,6 +1,6 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
-import type { NpmOperation, PluginEntry } from "../../../shared/contracts";
-import { pluginName } from "../../../shared/plugin-name";
+import type { NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
+import { pluginName } from "@asterism-app/runtime/shared/plugin-name";
 import type { RendererOutcome } from "../../modules/plugin-outcome";
 
 /** This run's state: backend startup outcome refined by the current page's frontend outcome. */

@@ -15,7 +15,7 @@ import { Row, Section } from "@asterism-app/ui/settings-layout";
 import {
   bindHostScope, defaultWebServerPreference, isLoopbackHost, normalizeBindHost, webServerPreferenceSchema,
   type WebAccessBindScope, type WebServerPreference,
-} from "../../../shared/web-server";
+} from "@asterism-app/runtime/shared/web-server";
 import { webAccessMessages as messages } from "../../messages/web-access";
 import { useI18n } from "../../shared/i18n";
 import { Fold, FoldPresence } from "../../shared/fold";

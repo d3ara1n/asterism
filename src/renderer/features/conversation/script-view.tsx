@@ -12,7 +12,7 @@ import { IconSummary } from "@asterism-app/ui/icon-summary";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { toolOutcomeLabels, toolOutcomeTone } from "@asterism-app/ui/tool-outcome";
 import { StatusIcon } from "@asterism-app/ui/ui/status";
-import { ResourceScriptResult, type ScriptCall } from "../../../tools/core";
+import { ResourceScriptResult, type ScriptCall } from "@asterism-app/runtime/tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
 import { groupScriptCalls, scriptCallTotals, type ScriptCallGroup } from "./script-calls";

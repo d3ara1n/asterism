@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { buildPlugin } from "@asterism-app/plugin-build";
-import { npmBinaryCandidates } from "../src/plugins/npm-launcher.ts";
-import { buildHost, fixtureManifest, type FixtureConfig } from "../src/plugins/artifact-fixtures.integration.ts";
+import { npmBinaryCandidates } from "@asterism-app/runtime/plugins/npm-launcher.ts";
+import { buildHost, fixtureManifest, type FixtureConfig } from "@asterism-app/runtime/plugins/artifact-fixtures.integration.ts";
 import { afterEach, expect, test } from "vitest";
 
 const require = createRequire(import.meta.url);

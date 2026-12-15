@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import type { WebServerAuthState, WebServerSession } from "../shared/web-server.ts";
+import type { WebServerAuthState, WebServerSession } from "@asterism-app/runtime/shared/web-server.ts";
 
 export const webAuthCookieName = "asterism_web_session";
 

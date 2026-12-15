@@ -1,15 +1,15 @@
 import { app, ipcMain, Notification, type BrowserWindow, type NotificationConstructorOptions } from "electron";
 import Store from "electron-store";
-import { applicationBrand, applicationStorage, preferenceVersion } from "../shared/application.ts";
-import type { DesktopPlatform } from "../shared/desktop.ts";
-import { hostCatalog } from "../shared/host-catalog.ts";
-import { MessageFormatter, type TranslationCatalog } from "../shared/i18n.ts";
+import { applicationBrand, applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
+import type { DesktopPlatform } from "@asterism-app/runtime/shared/desktop.ts";
+import { hostCatalog } from "@asterism-app/runtime/shared/host-catalog.ts";
+import { MessageFormatter, type TranslationCatalog } from "@asterism-app/runtime/shared/i18n.ts";
 import {
   defaultNotificationPreference, notificationPreferenceSchema, notificationStatusMessages,
   notificationsChangedChannel, notificationsConsumeOpenSessionChannel, notificationsGetChannel,
   notificationsOpenSessionChannel, notificationsSessionVisibleChannel, notificationsSetChannel,
   visibleSessionSchema, type NotificationMode, type NotificationPreference, type NotificationState, type RuntimeNotice,
-} from "../shared/notifications.ts";
+} from "@asterism-app/runtime/shared/notifications.ts";
 
 export interface NotificationHandle {
   show(): void;

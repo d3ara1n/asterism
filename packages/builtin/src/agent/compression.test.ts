@@ -4,10 +4,10 @@ import { projectAgentContext, projectForAgent, contextMessages } from "./project
 import { estimateContext, planCompression } from "./compression.ts";
 import { underContextPressure } from "./context-budget.ts";
 import { parseShake } from "./context-shake.ts";
-import { sessionView } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
-import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 
 const completion = { usage: { input: 190_000, output: 10, total: 190_010, cacheRead: 150_000, cacheWrite: 0, reasoning: 0 },
   finishReason: "stop", rawFinishReason: null, providerResponseId: null };

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { z } from "zod";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import type { Folder, folderCommands } from "../../../shared/folders";
+import type { Folder, folderCommands } from "@asterism-app/runtime/shared/folders";
 
 export type FolderCommand = z.infer<(typeof folderCommands)[number]>;
 

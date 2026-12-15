@@ -3,9 +3,9 @@ import { syncCodeViewLocale } from "@asterism-app/ui/code-view";
 import { createElement, useSyncExternalStore, type ReactNode } from "react";
 import { createIntl, createIntlCache, RawIntlProvider } from "react-intl";
 
-import { hostCatalog } from "../../shared/host-catalog";
-import { MessageFormatter, type TranslationCatalog } from "../../shared/i18n";
-import type { LanguageState, LanguageBridge } from "../../shared/language";
+import { hostCatalog } from "@asterism-app/runtime/shared/host-catalog";
+import { MessageFormatter, type TranslationCatalog } from "@asterism-app/runtime/shared/i18n";
+import type { LanguageState, LanguageBridge } from "@asterism-app/runtime/shared/language";
 import { host } from "../host";
 
 export { useI18n };

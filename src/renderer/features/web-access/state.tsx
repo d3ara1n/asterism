@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/ui/error-display";
-import type { WebServerPreference, WebServerSetPasswordInput, WebServerState } from "../../../shared/web-server";
+import type { WebServerPreference, WebServerSetPasswordInput, WebServerState } from "@asterism-app/runtime/shared/web-server";
 import { webAccessMessages as messages } from "../../messages/web-access";
 import { host, hostCapabilities } from "../../host";
 

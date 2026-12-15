@@ -11,7 +11,7 @@ import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { usageLevelTones } from "@asterism-app/ui/usage-level";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
 import { cn } from "@asterism-app/ui/utils";
-import type { ModelProvider } from "../../../shared/configuration";
+import type { ModelProvider } from "@asterism-app/runtime/shared/configuration";
 import { useI18n } from "../../shared/i18n";
 import { appMessages } from "../../messages/app";
 import { providersMessages } from "../../messages/providers";

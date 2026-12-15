@@ -1,0 +1,25 @@
+{
+  "name": "@asterism-app/headless",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Standalone pure-Node headless runtime and CLI for Asterism",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "bin": {
+    "asterism": "./dist/headless.js"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./cli": "./src/cli.ts"
+  },
+  "scripts": {
+    "build": "vite build --config vite.config.ts"
+  },
+  "dependencies": {
+    "@asterism-app/runtime": "*",
+    "@asterism-app/sdk": "*"
+  }
+}

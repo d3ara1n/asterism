@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pluginNamespace, resourceCall, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin } from "@asterism-app/sdk/runtime";
 import { BuiltinApplicationService } from "../testing.ts";
-import { CallPeer } from "../../../../src/runtime/call-peer.ts";
-import type { CallFrame } from "../../../../src/shared/plugin-calls.ts";
+import { CallPeer } from "@asterism-app/runtime/runtime/call-peer.ts";
+import type { CallFrame } from "@asterism-app/runtime/shared/plugin-calls.ts";
 import { BrowseConversations, Chat, ChatView, CreateChat, ReadChat, SendChat } from "./contract.ts";
 
 const roots: string[] = [], apps: BuiltinApplicationService[] = [];

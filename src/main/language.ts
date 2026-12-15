@@ -1,13 +1,13 @@
 import { app, ipcMain, type BrowserWindow } from "electron";
 import Store from "electron-store";
 
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
+import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import { settingsReady } from "./settings-state.ts";
-import { resolveLanguage } from "../shared/i18n.ts";
+import { resolveLanguage } from "@asterism-app/runtime/shared/i18n.ts";
 import {
   languageGetChannel, languageSetChannel, languageChangedChannel,
   languagePreferenceSchema, type LanguageState,
-} from "../shared/language.ts";
+} from "@asterism-app/runtime/shared/language.ts";
 
 let store: Store<{ version: number; preference: string }> | null = null;
 

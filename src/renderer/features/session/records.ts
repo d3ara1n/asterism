@@ -1,11 +1,11 @@
 import type { Decoded, Json, RecordContract, RecordQuery, SessionRecord, RecordInfo } from "@asterism-app/sdk/contracts";
 import type { RendererSessionSnapshot, RecordReadOptions } from "@asterism-app/sdk/renderer";
-import type { SessionBridge, SessionData, SessionNode, SessionNodeInfo } from "../../../shared/session";
-import { applySessionNodes, sessionTimeline } from "../../../shared/session-timeline";
-import { nodeInfo } from "../../../session/view";
-import { selectNodes, contractQuery } from "../../../session/query";
-import { toRecord, toRecordInfo, recordNode, snapshotResources } from "../../../plugins/records";
-import { foldWorkbench, workbenchRecordIds } from "../../../session/fold";
+import type { SessionBridge, SessionData, SessionNode, SessionNodeInfo } from "@asterism-app/runtime/shared/session";
+import { applySessionNodes, sessionTimeline } from "@asterism-app/runtime/shared/session-timeline";
+import { nodeInfo } from "@asterism-app/runtime/session/view";
+import { selectNodes, contractQuery } from "@asterism-app/runtime/session/query";
+import { toRecord, toRecordInfo, recordNode, snapshotResources } from "@asterism-app/runtime/plugins/records";
+import { foldWorkbench, workbenchRecordIds } from "@asterism-app/runtime/session/fold";
 
 interface Read {
   info: SessionNodeInfo;

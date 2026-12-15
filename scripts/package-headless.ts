@@ -1,12 +1,13 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { runtimeImportsFile } from "./bundle-runtime-imports.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const outArgIndex = process.argv.indexOf("--out");
 const outDir = resolve(outArgIndex >= 0 && process.argv[outArgIndex + 1] ? process.argv[outArgIndex + 1]! : join(root, "dist", "headless"));
 
 function packageNameOf(specifier: string): string | null {
-  if (!specifier || specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:") || specifier.startsWith("http:") || specifier.startsWith("https:")) return null;
+  if (!specifier || specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:")) return null;
   if (specifier.startsWith("@")) {
     const parts = specifier.split("/");
     return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : null;
@@ -14,77 +15,68 @@ function packageNameOf(specifier: string): string | null {
   return specifier.split("/")[0] ?? null;
 }
 
-function traceHeadlessClosure(entries: readonly string[]): { files: string[]; externals: Set<string> } {
-  const visited = new Set<string>();
-  const externals = new Set<string>();
-  const queue = [...entries];
-  while (queue.length) {
-    const file = queue.shift()!;
-    if (visited.has(file)) continue;
-    if (!existsSync(file)) throw new Error(`Missing built headless asset: ${file}`);
-    visited.add(file);
-    const text = readFileSync(file, "utf8");
-    for (const match of text.matchAll(/(?:from\s+|import\(|import\.meta\.resolve\(|new URL\()["']([^"']+)["']/g)) {
-      const spec = match[1]!;
-      if (spec.startsWith(".") || spec.startsWith("host/")) {
-        const target = resolve(dirname(file), spec);
-        if (target.endsWith(".js") && existsSync(target)) queue.push(target);
-      } else {
-        const pkg = packageNameOf(spec);
-        if (pkg) externals.add(pkg);
-      }
-    }
-  }
-  return { files: [...visited], externals };
+const headlessDist = join(root, "packages", "headless", "dist");
+const headlessImportsFile = join(headlessDist, runtimeImportsFile);
+if (!existsSync(headlessImportsFile)) {
+  throw new Error(`Missing ${headlessImportsFile}. Run npm run build:headless first.`);
 }
-
-const mainDir = join(root, "dist", "main");
-const { files, externals } = traceHeadlessClosure([
-  join(mainDir, "headless.js"),
-  join(mainDir, "script-worker.js"),
-]);
-
-const builtinImportsFile = join(root, "packages", "builtin", "dist", "asterism-runtime-imports.json");
+const builtinImportsFile = join(root, "packages", "builtin", "dist", runtimeImportsFile);
 if (!existsSync(builtinImportsFile)) {
-  throw new Error("Missing packages/builtin/dist/asterism-runtime-imports.json. Run npm run build first.");
+  throw new Error(`Missing ${builtinImportsFile}. Run npm run build:plugins first.`);
 }
-for (const spec of JSON.parse(readFileSync(builtinImportsFile, "utf8")) as string[]) {
-  const pkg = packageNameOf(spec);
-  if (pkg) externals.add(pkg);
+
+// Derive runtime dependencies strictly from bundler-emitted module graphs (no regex scanning of JS chunks).
+const externals = new Set<string>();
+for (const file of [headlessImportsFile, builtinImportsFile]) {
+  for (const spec of JSON.parse(readFileSync(file, "utf8")) as string[]) {
+    const pkg = packageNameOf(spec);
+    if (pkg) externals.add(pkg);
+  }
 }
 
 const rootPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
   version: string;
   engines?: Record<string, string>;
+};
+const runtimePkg = JSON.parse(readFileSync(join(root, "packages", "runtime", "package.json"), "utf8")) as {
   dependencies?: Record<string, string>;
 };
 const builtinPkg = JSON.parse(readFileSync(join(root, "packages", "builtin", "package.json"), "utf8")) as {
   dependencies?: Record<string, string>;
 };
-const versionLookup = { ...builtinPkg.dependencies, ...rootPkg.dependencies };
+const versionLookup: Record<string, string> = {
+  ...builtinPkg.dependencies,
+  ...runtimePkg.dependencies,
+};
 
 const dependencies: Record<string, string> = {};
 for (const name of [...externals].sort()) {
   const version = versionLookup[name];
-  if (!version) throw new Error(`Could not resolve version for headless runtime dependency: ${name}`);
+  if (!version) throw new Error(`Could not resolve version for pure-Node headless dependency "${name}" in packages/runtime or packages/builtin.`);
   dependencies[name] = version;
 }
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
-for (const file of files) {
-  const rel = relative(root, file);
-  const dest = join(outDir, rel);
-  mkdirSync(dirname(dest), { recursive: true });
-  cpSync(file, dest);
+let chunkCount = 0;
+function copyDist(fromDir: string, toDir: string) {
+  mkdirSync(toDir, { recursive: true });
+  for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
+    const src = join(fromDir, entry.name);
+    const dst = join(toDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDist(src, dst);
+      continue;
+    }
+    if (entry.name === runtimeImportsFile || entry.name.endsWith(".map")) continue;
+    cpSync(src, dst);
+    chunkCount++;
+  }
 }
+copyDist(headlessDist, join(outDir, "dist"));
 
-const headlessEntry = join(outDir, "dist", "main", "headless.js");
-const entrySource = readFileSync(headlessEntry, "utf8");
-if (!entrySource.startsWith("#!")) {
-  writeFileSync(headlessEntry, `#!/usr/bin/env node\n${entrySource}`);
-}
+const headlessEntry = join(outDir, "dist", "headless.js");
 chmodSync(headlessEntry, 0o755);
 
 const builtinSource = join(root, "packages", "builtin");
@@ -105,8 +97,8 @@ writeFileSync(join(outDir, "package.json"), `${JSON.stringify({
   type: "module",
   engines: rootPkg.engines,
   files: ["dist", "packages/builtin"],
-  bin: { asterism: "./dist/main/headless.js" },
+  bin: { asterism: "./dist/headless.js" },
   dependencies,
 }, null, 2)}\n`);
 
-console.log(`Packaged portable headless runtime at ${outDir} (${files.length} chunks, ${Object.keys(dependencies).length} runtime dependencies).`);
+console.log(`Packaged portable headless runtime at ${outDir} (${chunkCount} files, ${Object.keys(dependencies).length} pure-Node dependencies).`);

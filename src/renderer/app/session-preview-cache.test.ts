@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SessionPreview, SessionResult } from "../../shared/session.ts";
+import type { SessionPreview, SessionResult } from "@asterism-app/runtime/shared/session.ts";
 import { SessionPreviewCache } from "./session-preview-cache.ts";
 
 const preview = (sessionId: string, totalCount = 1): SessionPreview => ({

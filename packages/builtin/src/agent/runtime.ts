@@ -11,10 +11,10 @@ import { createWorkProjection } from "./work-projection.ts";
 import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
 import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
-import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
+import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
-  AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, inputSummary,
+  AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
   AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, decodeExecution, type AgentTurnEndReason, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
@@ -205,16 +205,30 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         }, { signal: context.signal, content: context.content, folderId: input.folderId ?? null });
         const agentId = createdAgent?.id ?? plugin.session(sessionId).snapshot().resources.all().find(item => item.ref.kind === Agent.kind)?.ref.id;
         if (!agentId) throw new PluginApiError("not_found", "The starting Agent is unavailable.");
-        context.open(sessionId);
         if (!accepted) {
-          return { sessionId, agentId, status: parts ? "started" as const : "opened" as const, text: null };
+          return { sessionId, agentId, status: parts ? "started" as const : "opened" as const };
         }
         const object = plugin.object(sessionId, Agent, accepted.ref.id);
-        if (!context.wait) {
-          object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
-          controller.start(object);
-          return { sessionId, agentId, status: "started" as const, text: null };
+        object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
+        controller.start(object);
+        return { sessionId, agentId, status: "started" as const };
+      })],
+      headlessCommands: [implementHeadlessCommand(RunConversationCommand, async (input, context) => {
+        if (input.parts && input.prompt) throw new PluginApiError("invalid_argument", "Provide either parts or prompt, not both.");
+        const parts = input.parts ?? (input.prompt ? [{ kind: "text" as const, text: input.prompt }] : undefined);
+        const submissionId = input.submissionId ?? nanoid(16);
+        // Reuse ConversationEntry to assemble the session topology before subscribing and submitting the initial turn.
+        const { sessionId, agentId } = await plugin.ipc.entries.invoke(ConversationEntry, {
+          submissionId,
+          ...(input.selection ? { selection: input.selection } : {}),
+          ...(input.resources ? { resources: input.resources } : {}),
+          ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
+        }, { signal: context.signal });
+        if (!parts) {
+          return { sessionId, agentId, status: "opened" as const, text: null };
         }
+        const agentRef: ResourceRef = { sessionId, id: agentId, kind: Agent.kind };
+        const object = plugin.object(sessionId, Agent, agentId);
         let resolveEnd!: (value: { reason: AgentTurnEndReason; position: string | null }) => void;
         const end = new Promise<{ reason: AgentTurnEndReason; position: string | null }>(resolve => { resolveEnd = resolve; });
         const subscription = plugin.ipc.events.subscribe(
@@ -229,13 +243,17 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         try {
           await subscription.ready;
           context.signal.throwIfAborted();
-          object.events.publish(AgentInputAccepted, { input: accepted.input, queued: false });
-          controller.start(object);
+          await plugin.session(sessionId).invoke(SubmitAgentInput, agentRef, {
+            submissionId,
+            parts,
+            mode: "follow",
+            sender: { kind: "user" },
+          }, { signal: context.signal, content: context.content });
           const outcome = await Promise.race([
             end,
             subscription.closed.then(async () => {
               controller.cancel(object);
-              throw new PluginApiError("unavailable", "Entry execution stopped before the Agent turn settled.");
+              throw new PluginApiError("unavailable", "Command execution stopped before the Agent turn settled.");
             }),
           ]);
           const records = plugin.session(sessionId).snapshot().records.all({ scope: "timeline" });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AppSnapshot, CommandResult } from "../../shared/contracts.ts";
-import type { RuntimeBridge } from "../../shared/connection.ts";
+import type { AppSnapshot, CommandResult } from "@asterism-app/runtime/shared/contracts.ts";
+import type { RuntimeBridge } from "@asterism-app/runtime/shared/connection.ts";
 import { ApplicationController } from "./controller.ts";
 import { ResourceActivitiesChanged, ResourceNoticeRaised, ResourcePresenceChanged, type EventContract, type EventSubscriber, type EventSubscribeOptions, type Json, type PluginCalls, type ResourceActivity, type ResourceNotice, type ResourceRef, type Source } from "@asterism-app/sdk/contracts";
 import { summarizeResourceNotices } from "./resource-status.ts";

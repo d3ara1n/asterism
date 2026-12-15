@@ -1,6 +1,6 @@
 import { useLayoutEffect, type CSSProperties, type ReactNode } from "react";
 
-import { windowGeometry } from "../../shared/desktop";
+import { windowGeometry } from "@asterism-app/runtime/shared/desktop";
 import { appMessages } from "../messages/app";
 import { islandsMessages } from "../messages/islands";
 import { objectsMessages } from "../messages/objects";

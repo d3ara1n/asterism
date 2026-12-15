@@ -1,7 +1,7 @@
 import { createElement, useMemo, type ReactNode } from "react";
 import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesCatalog } from "@asterism-app/sdk/contracts";
-import type { WorkbenchObject } from "../../shared/workbench";
+import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { useWorkbench } from "../features/workbench/context";
 import { useObjectLive, useSession } from "../features/session/state";
 import { useConfiguration } from "../features/configuration/state";

@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { cn } from "@asterism-app/ui/utils";
-import { excludesExternalUsage, type ExternalRow, type ToolRow } from "../../../../shared/telemetry";
+import { excludesExternalUsage, type ExternalRow, type ToolRow } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../../shared/i18n";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 import { DataTable, type Column } from "../DataTable";

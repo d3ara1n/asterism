@@ -7,8 +7,8 @@ import { Crosshair, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { cubicBezier } from "motion";
 import { memo, useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
-import { clientUuid } from "../../../shared/client-uuid.ts";
-import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot } from "../../../shared/workbench";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
+import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { workbenchMessages } from "../../messages/workbench";

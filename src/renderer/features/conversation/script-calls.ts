@@ -1,4 +1,4 @@
-import type { ScriptCall } from "../../../tools/core";
+import type { ScriptCall } from "@asterism-app/runtime/tools/core";
 import { toolOutcomeTone, type ToolOutcomeKind } from "@asterism-app/ui/tool-outcome";
 
 export interface ScriptCallGroup {

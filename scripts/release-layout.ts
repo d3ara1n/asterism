@@ -1,7 +1,7 @@
 import { join, relative, resolve } from "node:path";
 import { artifactDirectory, artifactFile, artifactSchema } from "@asterism-app/plugin-build/artifact";
-import { applicationManualLayout } from "../src/plugins/distribution-layout.ts";
-import { npmBinaryCandidates } from "../src/plugins/npm-launcher.ts";
+import { applicationManualLayout } from "@asterism-app/runtime/plugins/distribution-layout.ts";
+import { npmBinaryCandidates } from "@asterism-app/runtime/plugins/npm-launcher.ts";
 import { runtimeImportsFile } from "./bundle-runtime-imports.ts";
 import { dependencyExclusions, dependencyManifest, packageName, readJson, runtimeDependencyNames, type DistributionManifest } from "./release-dependencies.ts";
 
@@ -23,7 +23,7 @@ export function releaseLayout() {
   });
   const imports = (directory: string) => readJson<string[]>(join(directory, runtimeImportsFile));
   const roots = [
-    { directory: "", imports: [...imports("dist/main"), binary.package, ...applicationManualLayout
+    { directory: "", imports: [...imports("dist/main"), ...imports("packages/headless/dist"), binary.package, ...applicationManualLayout
       .flatMap(({ to }) => to.startsWith("node_modules/") ? [packageName(to.slice("node_modules/".length))] : [])] },
     { directory: builtinDirectory, imports: [...imports(join(builtinDirectory, artifactDirectory)), ...publicPackages] },
   ];

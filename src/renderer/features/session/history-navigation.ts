@@ -4,7 +4,7 @@ import type { ViewRegistry } from "../../modules/registry";
 import { resolveToolLabel } from "../../modules/tool-label";
 import { ResourceCreated, ResourceRenamed, type SessionRecord } from "@asterism-app/sdk/contracts";
 
-import type { SessionNode, SessionNodeInfo } from "../../../shared/session";
+import type { SessionNode, SessionNodeInfo } from "@asterism-app/runtime/shared/session";
 import { historyMessages } from "../../messages/history";
 import { getI18n } from "../../shared/i18n";
 

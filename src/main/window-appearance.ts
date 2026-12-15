@@ -1,6 +1,6 @@
 import { nativeTheme, type BrowserWindow, type BrowserWindowConstructorOptions } from "electron";
 import { release } from "node:os";
-import type { TitleBarMode } from "../shared/desktop.ts";
+import type { TitleBarMode } from "@asterism-app/runtime/shared/desktop.ts";
 import { themeTokens } from "../shared/theme.ts";
 import { readAppearance } from "./appearance.ts";
 

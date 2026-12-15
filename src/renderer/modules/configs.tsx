@@ -2,7 +2,7 @@ import { runtime } from "../runtime";
 import { readConfig, type UiText } from "@asterism-app/sdk/contracts";
 import { RendererConfigsProvider, type RendererConfigs } from "@asterism-app/sdk/renderer";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { PluginConfiguration, PluginConfigurationCommand } from "../../shared/plugin-configuration";
+import type { PluginConfiguration, PluginConfigurationCommand } from "@asterism-app/runtime/shared/plugin-configuration";
 import { errorDisplay } from "../../shared/error-display";
 import { pluginsMessages } from "../messages/plugins";
 

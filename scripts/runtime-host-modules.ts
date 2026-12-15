@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import type { Plugin } from "vite";
-import { hostModules } from "../src/shared/host-modules.ts";
+import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
 
 const id = "virtual:asterism/runtime-host-modules", resolvedId = `\0${id}`;
 

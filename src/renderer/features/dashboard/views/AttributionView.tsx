@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import type { BreakdownRow, TelemetryDimension } from "../../../../shared/telemetry";
+import type { BreakdownRow, TelemetryDimension } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../../shared/i18n";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 import { SeriesLegend, TrendChart } from "../charts";

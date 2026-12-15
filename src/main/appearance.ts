@@ -1,6 +1,6 @@
 import Store from "electron-store";
 import { app, ipcMain, nativeTheme, type BrowserWindow } from "electron";
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
+import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import { settingsReady } from "./settings-state.ts";
 import {
   appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IslandView, SessionIsland } from "../../../shared/workbench";
+import type { IslandView, SessionIsland } from "@asterism-app/runtime/shared/workbench";
 import { IslandStrip, type IslandSpec, type StripIsland } from "../../shared/weave/Weave";
 import { bindSessionIslands, persistedArrangement, type PersistedIslands } from "./session-islands";
 

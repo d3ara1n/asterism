@@ -22,7 +22,7 @@ import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
 import { useEffect, useRef, useState } from "react";
 
-import type { WorkbenchObject } from "../../../shared/workbench";
+import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 
 import { useModuleViews } from "../../modules/views";
 

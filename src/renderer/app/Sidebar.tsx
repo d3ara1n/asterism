@@ -13,11 +13,11 @@ import { appMessages } from "../messages/app";
 import { dashboardMessages } from "../messages/dashboard";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { useI18n } from "../shared/i18n";
-import { folderMessages } from "../../shared/folder-messages";
-import type { Folder } from "../../shared/folders";
+import { folderMessages } from "@asterism-app/runtime/shared/folder-messages";
+import type { Folder } from "@asterism-app/runtime/shared/folders";
 
-import type { AppSnapshot, RuntimeStatus } from "../../shared/contracts";
-import type { SessionResult } from "../../shared/session";
+import type { AppSnapshot, RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
+import type { SessionResult } from "@asterism-app/runtime/shared/session";
 import { SessionActions } from "./SessionActions";
 import { indicatorItem, SelectionIndicator } from "../shared/selection-indicator";
 import { SessionGlyph, SessionStatusLabel } from "./SessionStatus";

@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { proxyRequestSchema } from "../shared/network.ts";
+import { proxyRequestSchema } from "@asterism-app/runtime/shared/network.ts";
 
 /** The main process resolves OS/PAC and application proxy rules for runtime requests. */
 export async function handleProxyRequest(raw: unknown): Promise<unknown | null> {

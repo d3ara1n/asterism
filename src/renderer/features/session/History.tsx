@@ -31,15 +31,15 @@ import { useSession, useSessionActivity } from "./state";
 import { useDisposalWarnings } from "./disposal";
 import { DisposalWarningsNotice } from "./DisposalWarnings";
 import { objectsMessages } from "../../messages/objects";
-import { sessionTimeline } from "../../../shared/session-timeline";
-import { foldWorkbench, workbenchRecordIds } from "../../../session/fold";
+import { sessionTimeline } from "@asterism-app/runtime/shared/session-timeline";
+import { foldWorkbench, workbenchRecordIds } from "@asterism-app/runtime/session/fold";
 
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import type { ReactNode } from "react";
 import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
-import type { SessionNodeInfo } from "../../../shared/session";
+import type { SessionNodeInfo } from "@asterism-app/runtime/shared/session";
 import { readHistoryDirectory, useHistoryEntry, useHistorySearch } from "./history-reader";
-import { recordNode } from "../../../plugins/records";
+import { recordNode } from "@asterism-app/runtime/plugins/records";
 
 const branchLabel = (branch: HistoryBranch) => branch.number === 0 ? getI18n().formatMessage(historyMessages.historyMainBranch) : getI18n().formatMessage(historyMessages.historyBranch, { number: branch.number });
 

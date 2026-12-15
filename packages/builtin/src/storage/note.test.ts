@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ResourceCreated } from "@asterism-app/sdk/contracts";
-import { openDatabase } from "../../../../src/runtime/storage.ts";
-import { SessionDataStore } from "../../../../src/session/data.ts";
-import { SessionTree } from "../../../../src/session/tree.ts";
-import { applicationDataPaths, hostStorages, pluginStorages } from "../../../../src/storage/application.ts";
-import { prepareData } from "../../../../src/storage/preparation.ts";
+import { openDatabase } from "@asterism-app/runtime/runtime/storage.ts";
+import { SessionDataStore } from "@asterism-app/runtime/session/data.ts";
+import { SessionTree } from "@asterism-app/runtime/session/tree.ts";
+import { applicationDataPaths, hostStorages, pluginStorages } from "@asterism-app/runtime/storage/application.ts";
+import { prepareData } from "@asterism-app/runtime/storage/preparation.ts";
 import { noteStorage } from "./note.ts";
 
 const roots: string[] = [];

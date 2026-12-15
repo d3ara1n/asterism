@@ -1,4 +1,4 @@
-import type { ModelProviderInput } from "../../../shared/configuration";
+import type { ModelProviderInput } from "@asterism-app/runtime/shared/configuration";
 
 export const modelProtocolLabels: Record<ModelProviderInput["protocol"], string> = {
   "openai-responses": "OpenAI Responses",

@@ -11,7 +11,7 @@ import { cn } from "@asterism-app/ui/utils";
 import { filterCommandLabels } from "@asterism-app/ui/command-filter";
 import { CommandBack, isCommandBackKey, useCommandPageMotion } from "@asterism-app/ui/command-page";
 import { commandDetail, commandEmpty, commandHeading, commandRow } from "@asterism-app/ui/command-styles";
-import type { AppSnapshot } from "../../../shared/contracts";
+import type { AppSnapshot } from "@asterism-app/runtime/shared/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { SessionGlyph } from "../../app/SessionStatus";
 import { appMessages } from "../../messages/app";

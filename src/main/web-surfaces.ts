@@ -20,7 +20,7 @@ import {
   type WebSurfaceEventMessage,
   type WebSurfaceRequestMessage,
   type WebSurfaceResponseMessage,
-} from "../shared/web-surfaces.ts";
+} from "@asterism-app/runtime/shared/web-surfaces.ts";
 
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 720;

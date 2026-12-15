@@ -2,8 +2,8 @@ import type { I18n } from "@asterism-app/sdk/renderer";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
 import { formatCount } from "@asterism-app/ui/format-count";
 import { thinkingLabels } from "@asterism-app/ui/messages/model-selection";
-import type { ModelKind, TelemetryGroup } from "../../../shared/telemetry";
-import { folderColorSchema, type FolderColor } from "../../../shared/folders";
+import type { ModelKind, TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
+import { folderColorSchema, type FolderColor } from "@asterism-app/runtime/shared/folders";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import type { Measure } from "./metrics";
 

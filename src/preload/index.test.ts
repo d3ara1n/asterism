@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { DesktopBridge } from "../shared/contracts.ts";
-import { connectionRequestChannel } from "../shared/connection.ts";
+import type { DesktopBridge } from "@asterism-app/runtime/shared/contracts.ts";
+import { connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
 
 const electron = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(), on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), postMessage: vi.fn(),

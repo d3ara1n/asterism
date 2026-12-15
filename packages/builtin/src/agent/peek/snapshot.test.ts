@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ContextSummary } from "@asterism-app/builtin-api/contracts";
-import { sessionView } from "../../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../../src/session/view.ts";
-import { agentSource, attached, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes.ts";
-import type { NewNode } from "../../../../../src/shared/session.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode } from "@asterism-app/runtime/shared/session.ts";
 import { projectPeekRecords, peekOutline } from "./snapshot.ts";
 import { retrieve } from "./retrieval.ts";
 

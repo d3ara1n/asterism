@@ -1,4 +1,4 @@
-import { folderColors, type Folder, type FolderColor } from "../../../shared/folders";
+import { folderColors, type Folder, type FolderColor } from "@asterism-app/runtime/shared/folders";
 
 export interface FolderGroup<T> {
   /** null is the no-folder group. */

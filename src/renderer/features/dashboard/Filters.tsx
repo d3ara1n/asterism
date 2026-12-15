@@ -5,7 +5,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@asterism-app/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { cn } from "@asterism-app/ui/utils";
-import { modelKinds, type ModelKind, type TelemetryFacets, type TelemetryGroup } from "../../../shared/telemetry";
+import { modelKinds, type ModelKind, type TelemetryFacets, type TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import { FolderDot } from "../folders/marks";

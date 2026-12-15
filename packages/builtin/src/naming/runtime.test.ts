@@ -6,10 +6,10 @@ import { defineModule, type PluginContext, type SessionExecutor, type SessionWri
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { SessionTitleAssigned, type SessionSnapshot } from "@asterism-app/sdk/contracts";
 import { BuiltinApplicationService as ApplicationService } from "../testing.ts";
-import * as pluginLoader from "../../../../src/plugins/loader.ts";
-import { sessionSnapshot } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { event, message, node } from "../../../../src/session/test-nodes.ts";
+import * as pluginLoader from "@asterism-app/runtime/plugins/loader.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { event, message, node } from "@asterism-app/runtime/session/test-nodes.ts";
 import { createNamingModule } from "./runtime.ts";
 import { defaultParadigmConfiguration } from "../configuration/state.ts";
 

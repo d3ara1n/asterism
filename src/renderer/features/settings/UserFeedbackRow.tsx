@@ -6,7 +6,7 @@ import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@asterism-app/ui/ui/dialog";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Input } from "@asterism-app/ui/ui/input";
-import { feedbackEmailLimit, feedbackTextLimit } from "../../../shared/user-feedback";
+import { feedbackEmailLimit, feedbackTextLimit } from "@asterism-app/runtime/shared/user-feedback";
 import { settingsMessages as messages } from "../../messages/settings";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";

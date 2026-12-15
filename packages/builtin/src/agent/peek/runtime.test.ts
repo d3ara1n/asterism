@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ModelEvent, StreamRequest } from "@asterism-app/sdk/contracts";
 import type { LanguageModelServices } from "@asterism-app/sdk/runtime";
-import { sessionSnapshot } from "../../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../../src/session/view.ts";
-import { message, node } from "../../../../../src/session/test-nodes.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { message, node } from "@asterism-app/runtime/session/test-nodes.ts";
 import { investigateAgent } from "./runtime.ts";
 import { collectPeekResponse } from "./stream.ts";
 import { createPeekClient } from "./service.ts";

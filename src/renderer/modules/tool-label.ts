@@ -1,5 +1,5 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { ResourceInspect, ResourceList, ResourceScript } from "../../tools/core";
+import { ResourceInspect, ResourceList, ResourceScript } from "@asterism-app/runtime/tools/core";
 import { toolsMessages } from "../messages/tools";
 import type { ViewRegistry } from "./registry";
 

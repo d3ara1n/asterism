@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "../../../shared/ui/chart";
 import { cn } from "@asterism-app/ui/utils";
-import { generationModelKind, type BreakdownRow, type TelemetryDistribution } from "../../../../shared/telemetry";
+import { generationModelKind, type BreakdownRow, type TelemetryDistribution } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../../shared/i18n";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 import { DataTable, type Column } from "../DataTable";

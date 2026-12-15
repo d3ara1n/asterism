@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
-import type { TemplateSummary } from "../../../shared/templates";
-import { templateMessages } from "../../../shared/template-messages";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
+import { templateMessages } from "@asterism-app/runtime/shared/template-messages";
 import { useI18n } from "../../shared/i18n";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { filterCommandLabels } from "@asterism-app/ui/command-filter";
@@ -9,7 +9,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@asterism-app/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { cn } from "@asterism-app/ui/utils";
-import { folderMessages } from "../../../shared/folder-messages";
+import { folderMessages } from "@asterism-app/runtime/shared/folder-messages";
 import { existingFolder, useFolders } from "../folders/context";
 import { groupByFolder } from "../folders/grouping";
 import { FolderDot } from "../folders/marks";

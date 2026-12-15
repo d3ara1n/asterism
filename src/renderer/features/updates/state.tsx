@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { UpdateState } from "../../../shared/updates";
+import type { UpdateState } from "@asterism-app/runtime/shared/updates";
 import { host } from "../../host";
 
 type Operation = "check" | "set" | "install";

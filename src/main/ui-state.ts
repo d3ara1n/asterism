@@ -1,7 +1,7 @@
 import Store from "electron-store";
 import { app, ipcMain } from "electron";
-import { applicationStorage } from "../shared/application.ts";
-import { parseUiState, preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, type UiState, type UiStateKey } from "../shared/ui-state.ts";
+import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
+import { parseUiState, preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, type UiState, type UiStateKey } from "@asterism-app/runtime/shared/ui-state.ts";
 
 /** UI state is centralized in ui-state.json under userData; it is a cache without migration or backup and resets on corruption. */
 let store: Store<Partial<UiState>> | null = null;

@@ -3,7 +3,7 @@ import { cn } from "@asterism-app/ui/utils";
 import { CircleCheck, Flame, Hand, MessageSquare, Moon, OctagonAlert, createLucideIcon, type LucideIcon } from "lucide-react";
 import type { ResourceActivity, ResourceNotice } from "@asterism-app/sdk/contracts";
 import type { CSSProperties, ReactNode } from "react";
-import type { AppSnapshot } from "../../shared/contracts";
+import type { AppSnapshot } from "@asterism-app/runtime/shared/contracts";
 import { resourceStatusMessages as messages } from "../messages/resource-status";
 import { useI18n } from "../shared/i18n";
 import type { ResourceNoticeMark, SessionIndicator, SessionResourceState } from "./resource-status";

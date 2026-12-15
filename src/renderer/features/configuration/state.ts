@@ -2,7 +2,7 @@ import { runtime } from "../../runtime";
 import { errorDisplay } from "../../../shared/error-display.ts";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot } from "../../../shared/configuration";
+import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot } from "@asterism-app/runtime/shared/configuration";
 import { getI18n } from "../../shared/i18n";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { errorMessages } from "@asterism-app/ui/error-display";

@@ -1,5 +1,5 @@
-import type { SubjectRow } from "../../../shared/telemetry";
-import type { SkillSource } from "../../../shared/skills";
+import type { SubjectRow } from "@asterism-app/runtime/shared/telemetry";
+import type { SkillSource } from "@asterism-app/runtime/shared/skills";
 
 /** Enabled skills by name across catalog sources; a name counts as used once any source has a successful read. */
 export interface CatalogSkill { name: string; sources: string[] }

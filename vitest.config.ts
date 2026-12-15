@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
-import { testSourceGlob } from "./src/shared/runtime-modules.ts";
+import { testSourceGlob } from "@asterism-app/runtime/shared/runtime-modules.ts";
 import { runtimeHostModules } from "./scripts/runtime-host-modules.ts";
 
 export default defineConfig({

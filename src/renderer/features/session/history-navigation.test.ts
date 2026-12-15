@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { node, created as make, text, call, event, attached, removed } from "../../../session/test-nodes";
+import { node, created as make, text, call, event, attached, removed } from "@asterism-app/runtime/session/test-nodes";
 import { ViewRegistry } from "../../modules/registry";
 import builtinRenderer from "../../../../packages/builtin/src/renderer";
 import { AgentInputMessage, ToolExecution } from "@asterism-app/builtin-api/contracts";
@@ -8,9 +8,9 @@ import { DirectoryList } from "../../../../packages/builtin/src/filesystem/contr
 import { workbenchRecordViews } from "../workbench/records";
 import { historyDirectory, historyEntry, historyResourceViews, matchesHistoryView } from "./history-navigation";
 
-import { toRecord } from "../../../plugins/records";
-import { nodeInfo } from "../../../session/view";
-import type { SessionNode } from "../../../shared/session";
+import { toRecord } from "@asterism-app/runtime/plugins/records";
+import { nodeInfo } from "@asterism-app/runtime/session/view";
+import type { SessionNode } from "@asterism-app/runtime/shared/session";
 
 function historyEntries(nodes: readonly SessionNode[], views: ViewRegistry) {
   const infos = nodes.map((node, index) => nodeInfo(node, index + 1));

@@ -3,7 +3,7 @@ import { Handle, NodeResizeControl, Position, useEqualSelector, useInternalNodes
 import { Grip, SquareArrowLeftEnter, SquareArrowRightExit } from "lucide-react";
 import { memo, useCallback, useEffect } from "react";
 
-import { maximumCardDimension, objectIslandId, type WorkbenchObject } from "../../../shared/workbench";
+import { maximumCardDimension, objectIslandId, type WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
 import { Button } from "@asterism-app/ui/ui/button";

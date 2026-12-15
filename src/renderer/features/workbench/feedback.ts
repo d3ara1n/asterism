@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from "../../../shared/contracts";
+import type { RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
 import type { SessionViewState } from "../session/controller";
 
 export type WorkbenchPhase = "ready" | "loading" | "starting" | "stopping" | "unavailable" | "read-error";

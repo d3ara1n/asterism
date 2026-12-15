@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRendererCalls, useRendererEvents } from "@asterism-app/sdk/renderer";
-import { ReadSkills, SkillsChanged, type SkillSource } from "../../../shared/skills";
+import { ReadSkills, SkillsChanged, type SkillSource } from "@asterism-app/runtime/shared/skills";
 
 /** The host skill sources; SkillsChanged keeps every subscriber on the latest refresh result. */
 export function useSkillCatalog() {

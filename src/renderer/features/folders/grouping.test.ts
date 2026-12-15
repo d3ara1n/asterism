@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderColors, type Folder } from "../../../shared/folders";
+import { folderColors, type Folder } from "@asterism-app/runtime/shared/folders";
 import { groupByFolder, nextFolderColor } from "./grouping";
 
 const folder = (id: string, name: string, createdAt: string, color: Folder["color"] = "blue"): Folder =>

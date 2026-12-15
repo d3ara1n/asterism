@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { ContentCommand, ContentResult } from "../../../shared/content.ts";
+import type { ContentCommand, ContentResult } from "@asterism-app/runtime/shared/content.ts";
 import { contentInput } from "./content.ts";
 
 const backend = vi.hoisted(() => ({ execute: async (_command: unknown): Promise<unknown> => { throw new Error("Unset."); } }));

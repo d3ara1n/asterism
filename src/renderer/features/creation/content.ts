@@ -1,7 +1,7 @@
 import { runtime } from "../../runtime";
 import type { ContentRange, ContentRef, FileRef } from "@asterism-app/sdk/contracts";
 import type { ContentReader, RendererContentInput, RendererReceipt } from "@asterism-app/sdk/renderer";
-import { contentChunkSize, sameContentTarget, type ContentCommand, type ContentReply } from "../../../shared/content";
+import { contentChunkSize, sameContentTarget, type ContentCommand, type ContentReply } from "@asterism-app/runtime/shared/content";
 
 type Target = Extract<ContentCommand, { type: "input.open" }>["target"];
 type Source = Extract<ContentCommand, { type: "read.open" }>["source"];

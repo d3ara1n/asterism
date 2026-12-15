@@ -1,12 +1,12 @@
 import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { Archive, Coffee, LayoutTemplate, ListChecks, MoreHorizontal, Pencil } from "lucide-react";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { TemplateSummary } from "../../shared/templates";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
 import { errorDisplay } from "../../shared/error-display";
-import type { SessionResult } from "../../shared/session";
+import type { SessionResult } from "@asterism-app/runtime/shared/session";
 import { RenameSession } from "../features/session/RenameSession";
 import { SaveTemplate } from "../features/templates/SaveTemplate";
-import { templateMessages } from "../../shared/template-messages";
+import { templateMessages } from "@asterism-app/runtime/shared/template-messages";
 import { DisposalWarningsNotice } from "../features/session/DisposalWarnings";
 import { objectsMessages } from "../messages/objects";
 import { useDisposalWarnings } from "../features/session/disposal";

@@ -1,32 +1,32 @@
 import { contextBridge, ipcRenderer, sharedTexture, webUtils } from "electron";
 import { hookupIpc } from "@sentry/electron/preload-namespaced";
-import { languageGetChannel, languageSetChannel, languageChangedChannel, languagePreferenceSchema, languageStateSchema } from "../shared/language.ts";
-import { desktopBridgeKey } from "../shared/core.ts";
-import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "../shared/desktop.ts";
-import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "../shared/contracts.ts";
-import { htmlPreviewMountChannel, htmlPreviewMountInputSchema, htmlPreviewMountOutputSchema, htmlPreviewSandboxUrl, htmlPreviewUnmountChannel, htmlPreviewUnmountInputSchema } from "../shared/html-preview.ts";
-import { connectionPortMessage, connectionRequestChannel } from "../shared/connection.ts";
-import { liveSurfaceFrameMessage } from "../shared/live-surface.ts";
-import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "../shared/file-save.ts";
+import { languageGetChannel, languageSetChannel, languageChangedChannel, languagePreferenceSchema, languageStateSchema } from "@asterism-app/runtime/shared/language.ts";
+import { desktopBridgeKey } from "@asterism-app/runtime/shared/core.ts";
+import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShowChannel, desktopWindowStateSchema, desktopUnsavedChangesChannel, unsavedChangesSchema } from "@asterism-app/runtime/shared/desktop.ts";
+import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "@asterism-app/runtime/shared/contracts.ts";
+import { htmlPreviewMountChannel, htmlPreviewMountInputSchema, htmlPreviewMountOutputSchema, htmlPreviewSandboxUrl, htmlPreviewUnmountChannel, htmlPreviewUnmountInputSchema } from "@asterism-app/runtime/shared/html-preview.ts";
+import { connectionPortMessage, connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
+import { liveSurfaceFrameMessage } from "@asterism-app/runtime/shared/live-surface.ts";
+import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "@asterism-app/runtime/shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
-import { preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "../shared/ui-state.ts";
-import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema } from "../shared/startup.ts";
-import { recoveryActionSchema } from "../shared/recovery.ts";
-import { rendererFailureChannel } from "../shared/renderer-failure.ts";
-import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "../shared/updates.ts";
-import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "../shared/network.ts";
+import { preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "@asterism-app/runtime/shared/ui-state.ts";
+import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema } from "@asterism-app/runtime/shared/startup.ts";
+import { recoveryActionSchema } from "@asterism-app/runtime/shared/recovery.ts";
+import { rendererFailureChannel } from "@asterism-app/runtime/shared/renderer-failure.ts";
+import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "@asterism-app/runtime/shared/updates.ts";
+import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "@asterism-app/runtime/shared/network.ts";
 import {
   notificationsChangedChannel, notificationsConsumeOpenSessionChannel, notificationsGetChannel,
   notificationsOpenSessionChannel, notificationsSessionVisibleChannel, notificationsSetChannel,
   notificationPreferenceSchema, notificationStateSchema, visibleSessionSchema,
-} from "../shared/notifications.ts";
+} from "@asterism-app/runtime/shared/notifications.ts";
 import {
   webServerChangedChannel, webServerClearPasswordChannel, webServerDisconnectChannel, webServerGetChannel,
   webServerPreferenceSchema, webServerRevokeAllSessionsChannel, webServerRevokeSessionChannel, webServerSessionIdSchema,
   webServerSetChannel, webServerSetPasswordChannel, webServerSetPasswordInputSchema, webServerStateSchema,
-} from "../shared/web-server.ts";
-import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "../shared/crash-reports.ts";
-import { userFeedbackChannel } from "../shared/user-feedback.ts";
+} from "@asterism-app/runtime/shared/web-server.ts";
+import { crashReportsArgument, crashReportsGetChannel, crashReportsSetChannel, crashReportsStateSchema } from "@asterism-app/runtime/shared/crash-reports.ts";
+import { userFeedbackChannel } from "@asterism-app/runtime/shared/user-feedback.ts";
 
 const crashReportsActive = process.argv.includes(crashReportsArgument);
 if (crashReportsActive) hookupIpc();

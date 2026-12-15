@@ -3,8 +3,8 @@ import { join } from "node:path";
 import type { ErrorEvent, init as initSentry } from "@sentry/electron/main";
 import type { IpcMainInvokeEvent } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applicationStorage } from "../shared/application.ts";
-import { crashReportsGetChannel, crashReportsSetChannel, type CrashReportsState } from "../shared/crash-reports.ts";
+import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
+import { crashReportsGetChannel, crashReportsSetChannel, type CrashReportsState } from "@asterism-app/runtime/shared/crash-reports.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 
 const { app, handle, init, captureEvent, send } = vi.hoisted(() => ({

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { getNodesBounds, useReactFlow, useViewportStore, useShallow, useNodesStore } from "@xyflow/react";
-import type { CardSize, Point } from "../../../shared/workbench";
+import type { CardSize, Point } from "@asterism-app/runtime/shared/workbench";
 import { useModuleViews } from "../../modules/views";
 import { useWorkbench } from "./context";
 import type { ObjectNodeType } from "./ObjectNode";

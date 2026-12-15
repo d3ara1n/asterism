@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
-import { rendererDocument } from "./src/shared/renderer-document.ts";
+import { rendererDocument } from "@asterism-app/runtime/shared/renderer-document.ts";
 import { defineConfig } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { applicationBrand } from "./src/shared/application.ts";
-import { coreId } from "./src/shared/core.ts";
+import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
+import { coreId } from "@asterism-app/runtime/shared/core.ts";
 import type { Plugin } from "vite";
-import { assertRuntimeModules } from "./src/shared/runtime-modules.ts";
+import { assertRuntimeModules } from "@asterism-app/runtime/shared/runtime-modules.ts";
 import { bundleRuntimeImports } from "./scripts/bundle-runtime-imports.ts";
 import { runtimeHostModules } from "./scripts/runtime-host-modules.ts";
 
@@ -28,7 +28,7 @@ export default defineConfig({
     build: {
       // Workspace source packages are compiled statically with the app; release artifacts do not read repository .ts files at runtime.
       externalizeDeps: {
-        exclude: ["@asterism-app/sdk", "@asterism-app/builtin-api", "@asterism-app/builtin", "@asterism-app/ui", "@asterism-app/plugin-build"],
+        exclude: ["@asterism-app/sdk", "@asterism-app/builtin-api", "@asterism-app/builtin", "@asterism-app/ui", "@asterism-app/plugin-build", "@asterism-app/runtime", "@asterism-app/headless"],
         include: ["node-pty", "@xterm/headless", "@xterm/addon-serialize", "@vscode/ripgrep"],
       },
       outDir: resolve("dist/main"),
@@ -37,9 +37,8 @@ export default defineConfig({
         input: {
           index: resolve("src/main/index.ts"),
           runtime: resolve("src/runtime/index.ts"),
-          headless: resolve("src/headless/index.ts"),
           "prepare-data": resolve("src/runtime/prepare-data.ts"),
-          "script-worker": resolve("src/execution/script-worker.ts"),
+          "script-worker": resolve("packages/runtime/src/execution/script-worker.ts"),
         },
         // Package asset resolution uses the same two-level depth as src/plugins and src/runtime.
         output: { format: "es", entryFileNames: "[name].js", chunkFileNames: "[name]-[hash].js" },

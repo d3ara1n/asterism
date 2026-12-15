@@ -12,7 +12,7 @@ import { useConfiguration } from "../configuration/state";
 import { usePluginSettingsRegistry, type RegisteredSessionEntry } from "../../modules/settings";
 import { PluginRegion } from "../plugins/scope";
 import { resolveSessionEntry, sessionEntryKey } from "./entries";
-import type { TemplateSummary } from "../../../shared/templates";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
 import { TemplateCards } from "../templates/TemplateCards";
 import { existingFolder, useFolders } from "../folders/context";
 import { HomeFolderPicker, HomeFolderProvider, type HomeFolderState } from "../folders/menus";
@@ -24,7 +24,7 @@ function EntrySurface({ entry, active, ready, open, folder }: {
   const Body = entry.Body;
   return <Body active={active} ready={ready} open={open} folder={folder}
     input={() => entries.input(entry.contract)}
-    start={(input, options) => entries.invoke(entry.contract, input, { ...options, wait: false })} />;
+    start={(input, options) => entries.invoke(entry.contract, input, options)} />;
 }
 
 /** Home owns entry selection and templates; the selected plugin supplies its entire starting interaction. */

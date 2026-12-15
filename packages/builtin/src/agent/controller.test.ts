@@ -3,10 +3,10 @@ import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } 
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks } from "@asterism-app/sdk/runtime";
 import { AgentTurnEnded, ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
-import { sessionSnapshot } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { agentSource, call, event, message, node, text, thinking } from "../../../../src/session/test-nodes.ts";
-import type { NewNode, SessionNode } from "../../../../src/shared/session.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { createAgentController } from "./controller.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
 import { createAgentFeedback } from "./feedback-state.ts";

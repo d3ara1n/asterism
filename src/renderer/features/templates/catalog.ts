@@ -1,4 +1,4 @@
-import type { TemplateSummary } from "../../../shared/templates";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
 
 /** Home catalog orders; "created" lists newest first, matching the stored catalog order. */
 export const templateSorts = ["created", "recent", "name-asc", "name-desc"] as const;

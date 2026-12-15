@@ -1,8 +1,8 @@
-import { clientUuid } from "../../../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import { useRendererCalls } from "@asterism-app/sdk/renderer";
 import { useEffect, useRef } from "react";
 
-import type { SessionIsland, WorkbenchSnapshot } from "../../../shared/workbench";
+import type { SessionIsland, WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench";
 import { useModuleViews } from "../../modules/views";
 import { restoreIslands } from "../../shared/weave/model";
 import { useIsland, useIslandStrip, type IslandSpec, type IslandStrip, type StripIsland, type StripScope, type StripState } from "../../shared/weave/Weave";

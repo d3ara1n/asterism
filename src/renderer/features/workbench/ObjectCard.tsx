@@ -9,7 +9,7 @@ import { fadeTransition } from "../../shared/weave/motion";
 import { Card } from "@asterism-app/ui/ui/card";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { cn } from "@asterism-app/ui/utils";
-import type { CardSize } from "../../../shared/workbench";
+import type { CardSize } from "@asterism-app/runtime/shared/workbench";
 import { ObjectSurface } from "./ObjectSurface";
 import { host } from "../../host";
 

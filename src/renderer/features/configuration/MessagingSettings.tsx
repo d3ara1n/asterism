@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Plus, MessageSquare, RotateCcw } from "lucide-react";
 import type { MessagingConnectionStatus } from "@asterism-app/sdk/contracts";
-import type { ConfigurationSnapshot } from "../../../shared/configuration";
+import type { ConfigurationSnapshot } from "@asterism-app/runtime/shared/configuration";
 import { Button } from "@asterism-app/ui/ui/button";
 import { FieldGroup } from "@asterism-app/ui/ui/field";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";

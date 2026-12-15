@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/pop
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { formatServerUrl } from "../../shared/web-server";
+import { formatServerUrl } from "@asterism-app/runtime/shared/web-server";
 import { webAccessMessages as messages } from "../messages/web-access";
 import { useI18n } from "../shared/i18n";
 import { fadeTransition } from "../shared/weave/motion";

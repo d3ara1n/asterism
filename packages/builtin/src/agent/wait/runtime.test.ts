@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ObjectExecutor } from "@asterism-app/sdk/runtime";
-import { sessionSnapshot } from "../../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../../src/session/view.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { createWaitTool } from "./runtime.ts";
 
 function prepare(loop: Parameters<typeof createWaitTool>[0]) {

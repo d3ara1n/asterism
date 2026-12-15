@@ -1,12 +1,12 @@
 import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
-import { clientUuid } from "../../../shared/client-uuid.ts";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import { runtime } from "../../runtime";
 import { pluginOf, reference, type Json, type UiText } from "@asterism-app/sdk/contracts";
 import { RendererPreferencesProvider, type CreationEntry, type CreationSource, type DropItem, type RendererContentInput } from "@asterism-app/sdk/renderer";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { errorDisplay } from "../../../shared/error-display.ts";
-import type { Point } from "../../../shared/workbench";
+import type { Point } from "@asterism-app/runtime/shared/workbench";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { creationMessages } from "../../messages/creation";
 import { RendererCatalogProvider } from "../../modules/object-context";

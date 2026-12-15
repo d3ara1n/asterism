@@ -1,4 +1,4 @@
-import { contentChunkSize } from "../shared/content";
+import { contentChunkSize } from "@asterism-app/runtime/shared/content";
 import { openReferencedFile } from "./features/creation/content";
 import type { RendererApplicationServices } from "@asterism-app/sdk/renderer";
 import { host } from "./host";

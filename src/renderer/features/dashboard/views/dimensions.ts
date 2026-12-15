@@ -1,5 +1,5 @@
 import type { UiMessage } from "@asterism-app/sdk/contracts";
-import type { TelemetryDimension } from "../../../../shared/telemetry";
+import type { TelemetryDimension } from "@asterism-app/runtime/shared/telemetry";
 import { dashboardMessages as msg } from "../../../messages/dashboard";
 
 export const dimensionLabels: Record<TelemetryDimension, UiMessage> = {

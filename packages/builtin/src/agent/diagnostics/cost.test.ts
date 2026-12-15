@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Usage } from "@asterism-app/sdk/contracts";
-import { createModelInput } from "../../../../../src/shared/configuration.ts";
+import { createModelInput } from "@asterism-app/runtime/shared/configuration.ts";
 import { modelCostSchema } from "@asterism-app/sdk/contracts";
 import { diagnosticModel, estimateUsageCost } from "./cost.ts";
 

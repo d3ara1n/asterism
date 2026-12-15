@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TemplateSummary } from "../../../shared/templates";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
 import { viewTemplates, type TemplateView } from "./catalog";
 
 const template = (id: string, title: string, createdAt: string, lastUsedAt: string | null = null, folderId: string | null = null): TemplateSummary =>

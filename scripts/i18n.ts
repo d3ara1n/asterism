@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
-import { compatibleMessage } from "../src/shared/i18n.ts";
+import { compatibleMessage } from "@asterism-app/runtime/shared/i18n.ts";
 
 interface Source {
   defaultMessage: string;
@@ -48,9 +48,9 @@ function groups(packageRoot?: string): Group[] {
   return [{
     owner: "asterism.host",
     root: project,
-    files: [...files(join(project, "src/renderer")), ...files(join(project, "src/shared")), ...files(join(project, "packages/ui/src"))],
+    files: [...files(join(project, "src/renderer")), ...files(join(project, "src/shared")), ...files(join(project, "packages/runtime/src/shared")), ...files(join(project, "packages/ui/src"))],
     catalogs: {
-      "zh-Hans": "src/shared/locales/zh-Hans.json"
+      "zh-Hans": "packages/runtime/src/shared/locales/zh-Hans.json"
     },
     complete: true
   }, {

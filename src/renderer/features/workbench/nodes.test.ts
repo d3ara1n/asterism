@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { workbenchSnapshotSchema } from "../../../shared/workbench";
+import { workbenchSnapshotSchema } from "@asterism-app/runtime/shared/workbench";
 import { defineData, present } from "@asterism-app/sdk/contracts";
 import { cardRenderer } from "@asterism-app/sdk/renderer";
 import { ViewRegistry } from "../../modules/registry";

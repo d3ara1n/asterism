@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
-import type { ModelDiscovery, ModelProvider } from "../../../shared/configuration";
+import type { ModelDiscovery, ModelProvider } from "@asterism-app/runtime/shared/configuration";
 import { providersMessages as messages } from "../../messages/providers";
 import { useI18n } from "../../shared/i18n";
 import { Button } from "@asterism-app/ui/ui/button";

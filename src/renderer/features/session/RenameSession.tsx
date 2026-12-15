@@ -1,4 +1,4 @@
-import type { SessionResult } from "../../../shared/session";
+import type { SessionResult } from "@asterism-app/runtime/shared/session";
 import { errorDisplay } from "../../../shared/error-display";
 import { appMessages } from "../../messages/app";
 import { RenameDialog } from "../../shared/ui/FormDialog";

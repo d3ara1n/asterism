@@ -7,9 +7,9 @@ import { format } from "node:util";
 import type { UtilityProcess } from "electron";
 import winston from "winston";
 import DailyRotateFile from "winston-daily-rotate-file";
-import { applicationStorage } from "../shared/application.ts";
-import { formatRendererFailure } from "../shared/renderer-failure-details.ts";
-import type { RendererFailure } from "../shared/renderer-failure.ts";
+import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
+import { formatRendererFailure } from "@asterism-app/runtime/shared/renderer-failure-details.ts";
+import type { RendererFailure } from "@asterism-app/runtime/shared/renderer-failure.ts";
 
 let logger: winston.Logger | undefined;
 let writeFailed = false;

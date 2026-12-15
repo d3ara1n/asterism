@@ -7,7 +7,7 @@ import {
 import {
   defaultNotificationPreference, notificationsOpenSessionChannel,
   type NotificationPreference, type RuntimeNotice,
-} from "../shared/notifications.ts";
+} from "@asterism-app/runtime/shared/notifications.ts";
 
 interface FakeHandle extends NotificationHandle {
   options: NotificationConstructorOptions;

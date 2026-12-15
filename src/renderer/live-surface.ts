@@ -1,5 +1,5 @@
 import type { LiveSurfaceFrame, LiveSurfaceServices } from "@asterism-app/sdk/renderer";
-import { liveSurfaceFrameMessage } from "../shared/live-surface";
+import { liveSurfaceFrameMessage } from "@asterism-app/runtime/shared/live-surface";
 
 type Listener = (frame: LiveSurfaceFrame) => void;
 

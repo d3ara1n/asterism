@@ -2,7 +2,7 @@
 set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 RESOURCES_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
-HEADLESS_JS="$RESOURCES_DIR/app.asar/dist/main/headless.js"
+HEADLESS_JS="$RESOURCES_DIR/app.asar/packages/headless/dist/headless.js"
 
 if [ -x "$RESOURCES_DIR/../MacOS/Asterism" ]; then
   APP_BIN="$RESOURCES_DIR/../MacOS/Asterism"

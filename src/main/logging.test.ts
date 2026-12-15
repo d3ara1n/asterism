@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UtilityProcess } from "electron";
 import { expect, it, vi } from "vitest";
-import { applicationStorage } from "../shared/application.ts";
+import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
 import { observeProcess } from "./logging.ts";
 
 function fakeChild() {

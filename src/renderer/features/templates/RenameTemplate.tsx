@@ -1,5 +1,5 @@
-import type { TemplateSummary } from "../../../shared/templates";
-import { templateMessages } from "../../../shared/template-messages";
+import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
+import { templateMessages } from "@asterism-app/runtime/shared/template-messages";
 import { errorDisplay } from "../../../shared/error-display";
 import { runtime } from "../../runtime";
 import { RenameDialog } from "../../shared/ui/FormDialog";

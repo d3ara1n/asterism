@@ -1,4 +1,4 @@
-import type { UsageMetrics } from "../../../shared/telemetry";
+import type { UsageMetrics } from "@asterism-app/runtime/shared/telemetry";
 
 /** Ratios derived from raw ledger sums; null when the denominator is absent. */
 export const cacheHitRate = (m: UsageMetrics) => m.inputTokens > 0 ? m.cacheReadTokens / m.inputTokens : null;

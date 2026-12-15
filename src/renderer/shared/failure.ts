@@ -1,6 +1,6 @@
-import type { RendererFailure } from "../../shared/renderer-failure";
+import type { RendererFailure } from "@asterism-app/runtime/shared/renderer-failure";
 
-import { describeRendererFailure } from "../../shared/renderer-failure-details";
+import { describeRendererFailure } from "@asterism-app/runtime/shared/renderer-failure-details";
 import { captureInterfaceFailure } from "./crash-reports";
 import { host } from "../host";
 

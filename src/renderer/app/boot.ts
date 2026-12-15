@@ -1,4 +1,4 @@
-import type { StartupBridge, StartupState } from "../../shared/startup.ts";
+import type { StartupBridge, StartupState } from "@asterism-app/runtime/shared/startup.ts";
 
 export class StartupError extends Error {
   constructor(readonly failure: Extract<StartupState, { status: "failed" }>) { super(failure.detail); }

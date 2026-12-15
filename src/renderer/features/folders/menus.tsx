@@ -1,7 +1,7 @@
 import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { createContext, useContext, useRef, useState } from "react";
 import { Check, ChevronDown, Folder as FolderIcon, FolderInput, FolderPlus } from "lucide-react";
-import { folderMessages } from "../../../shared/folder-messages";
+import { folderMessages } from "@asterism-app/runtime/shared/folder-messages";
 import { useI18n } from "../../shared/i18n";
 import { Button } from "@asterism-app/ui/ui/button";
 import {

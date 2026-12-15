@@ -1,7 +1,7 @@
 import type { RendererModule, RendererPlugin, RendererCalls, RendererEntries } from "@asterism-app/sdk/renderer";
 import type { EventSubscriber } from "@asterism-app/sdk/contracts";
 import type { RendererDiagnostic } from "../modules/plugin-outcome";
-import { pluginErrorMessage } from "../../shared/plugin-startup";
+import { pluginErrorMessage } from "@asterism-app/runtime/shared/plugin-startup";
 
 const unavailableCalls: RendererCalls = { input: () => { throw new Error("Renderer content inputs are unavailable."); }, invoke: async () => { throw new Error("Renderer calls are unavailable."); } };
 const unavailableEntries: RendererEntries = { input: () => { throw new Error("Renderer entry content inputs are unavailable."); }, invoke: async () => { throw new Error("Renderer entries are unavailable."); } };

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useRendererSettings } from "@asterism-app/sdk/renderer";
-import type { PluginEntry } from "../../../shared/contracts";
-import { pluginName } from "../../../shared/plugin-name";
+import type { PluginEntry } from "@asterism-app/runtime/shared/contracts";
+import { pluginName } from "@asterism-app/runtime/shared/plugin-name";
 import { pluginsMessages as messages } from "../../messages/plugins";
 import { usePluginSettingsRegistry } from "../../modules/settings";
 import { useI18n } from "../../shared/i18n";

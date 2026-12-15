@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { AutomaticSessionName } from "@asterism-app/builtin-api/contracts";
 import { SessionTitleAssigned, type ModelEvent } from "@asterism-app/sdk/contracts";
 import type { LanguageModelServices, SessionExecutor } from "@asterism-app/sdk/runtime";
-import { sessionSnapshot } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { event, message, node, text } from "../../../../src/session/test-nodes.ts";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { event, message, node, text } from "@asterism-app/runtime/session/test-nodes.ts";
 import { defaultParadigmConfiguration, resolveParadigmConfiguration } from "../configuration/state.ts";
 import { createSessionNaming } from "./service.ts";
 

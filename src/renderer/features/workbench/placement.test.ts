@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeObject } from "./placement";
 import { placementGap } from "./layout";
-import type { CardSize, Point } from "../../../shared/workbench";
+import type { CardSize, Point } from "@asterism-app/runtime/shared/workbench";
 
 const size = { width: 100, height: 100 };
 const distance = (point: Point, center: Point, size: CardSize) =>

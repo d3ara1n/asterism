@@ -1,4 +1,4 @@
-import type { SessionNode } from "../../../shared/session";
+import type { SessionNode } from "@asterism-app/runtime/shared/session";
 
 export type HistoryBranch = {
   id: string;

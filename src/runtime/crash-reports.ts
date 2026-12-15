@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/electron/utility";
-import { crashReportsArgument } from "../shared/crash-reports.ts";
+import { crashReportsArgument } from "@asterism-app/runtime/shared/crash-reports.ts";
 
 export function utilityCrashReports(stage: "runtime" | "preparation") {
   const active = process.argv.at(-1) === crashReportsArgument;

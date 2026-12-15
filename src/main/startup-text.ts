@@ -1,6 +1,6 @@
 import type { UiMessage } from "@asterism-app/sdk/contracts";
-import { MessageFormatter } from "../shared/i18n.ts";
-import { hostCatalog } from "../shared/host-catalog.ts";
+import { MessageFormatter } from "@asterism-app/runtime/shared/i18n.ts";
+import { hostCatalog } from "@asterism-app/runtime/shared/host-catalog.ts";
 /** Startup failure prompts cannot depend on IPC, the task process, or the renderer; localization failure still displays default text. */
 export function startupText(message: UiMessage, readLocale: () => string,
   createFormatter: (locale: string) => Pick<MessageFormatter, "text"> = locale => new MessageFormatter(locale, [hostCatalog])): string {

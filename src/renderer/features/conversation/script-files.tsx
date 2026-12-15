@@ -11,7 +11,7 @@ import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { scriptFileAnchor } from "../../../tools/core";
+import { scriptFileAnchor } from "@asterism-app/runtime/tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
 

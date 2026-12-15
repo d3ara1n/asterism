@@ -5,7 +5,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
-import { isLoopbackHost, type WebServerEndpoint, type WebServerState, type WebServerStatus } from "../../../shared/web-server";
+import { isLoopbackHost, type WebServerEndpoint, type WebServerState, type WebServerStatus } from "@asterism-app/runtime/shared/web-server";
 import { webAccessMessages as messages } from "../../messages/web-access";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";

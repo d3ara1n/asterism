@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { startupMessages } from "../../shared/error-display";
-import type { RecoveryPoint } from "../../shared/recovery";
+import type { RecoveryPoint } from "@asterism-app/runtime/shared/recovery";
 import { useI18n } from "../shared/i18n";
 import { host } from "../host";
 import { FailureScreen, type FailureAction } from "./FailureScreen";

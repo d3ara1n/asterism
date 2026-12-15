@@ -13,7 +13,7 @@ import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { Section } from "@asterism-app/ui/settings-layout";
 import { commonMessages } from "@asterism-app/ui/messages/common";
-import { webServerPasswordSchema } from "../../../shared/web-server";
+import { webServerPasswordSchema } from "@asterism-app/runtime/shared/web-server";
 import { webAccessMessages as messages } from "../../messages/web-access";
 import { useI18n } from "../../shared/i18n";
 import { Fold, FoldPresence } from "../../shared/fold";

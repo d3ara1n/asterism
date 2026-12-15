@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Plus, X } from "lucide-react";
-import { mergeModelCompatibility, modelCompatibilityDefinition, modelCompatibilityDefinitions, modelCompatibilityForm, type ModelCompatibility, type ModelCompatibilityDefinition } from "../../../shared/model-compatibility";
+import { mergeModelCompatibility, modelCompatibilityDefinition, modelCompatibilityDefinitions, modelCompatibilityForm, type ModelCompatibility, type ModelCompatibilityDefinition } from "@asterism-app/runtime/shared/model-compatibility";
 import { providersMessages } from "../../messages/providers";
 import { ConfigurationValue } from "../../shared/ConfigurationValue";
 import { useI18n } from "../../shared/i18n";

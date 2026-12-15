@@ -1,4 +1,4 @@
-import type { SessionBridge, SessionPreview } from "../../shared/session";
+import type { SessionBridge, SessionPreview } from "@asterism-app/runtime/shared/session";
 
 interface CacheEntry {
   preview: SessionPreview;

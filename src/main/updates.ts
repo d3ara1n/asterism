@@ -2,12 +2,12 @@ import { app, ipcMain, net, type BrowserWindow } from "electron";
 import Store from "electron-store";
 import electronUpdater from "electron-updater";
 import { prerelease } from "semver";
-import { applicationStorage, applicationRepository, applicationUserAgent, preferenceVersion } from "../shared/application.ts";
+import { applicationStorage, applicationRepository, applicationUserAgent, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import { githubReleasesSchema, selectUpdateRelease, type GitHubUpdateRelease } from "./update-release.ts";
 import {
   updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel,
   type UpdateState,
-} from "../shared/updates.ts";
+} from "@asterism-app/runtime/shared/updates.ts";
 
 /** The main process owns updates; installation after download uses the app's existing exit flow. */
 export class ApplicationUpdates {

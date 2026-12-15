@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { artifactDirectory, artifactFile, artifactSchema } from "@asterism-app/plugin-build/artifact";
-import { pathWithin } from "../src/storage/paths.ts";
+import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
 import { packageName, walkRuntimeDependencies, type DistributionManifest, type RuntimeRoots } from "./release-dependencies.ts";
 
 interface PackageMetadata extends DistributionManifest {

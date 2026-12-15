@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { implementTransformer, type TransformerContribution } from "@asterism-app/sdk/runtime";
 import { AgentContextProjection } from "@asterism-app/builtin-api/contracts";
-import { TransformerRegistry } from "../../../../src/plugins/transformers.ts";
+import { TransformerRegistry } from "@asterism-app/runtime/plugins/transformers.ts";
 import { createWorkProjection } from "./work-projection.ts";
-import { sessionView } from "../../../../src/plugins/records.ts";
-import { nodeView } from "../../../../src/session/view.ts";
-import { call, message, node } from "../../../../src/session/test-nodes.ts";
+import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
+import { nodeView } from "@asterism-app/runtime/session/view.ts";
+import { call, message, node } from "@asterism-app/runtime/session/test-nodes.ts";
 
 const nodes = [
   node("start", null, message("a", "first")),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NpmOperation, PluginEntry } from "../../../shared/contracts";
+import type { NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
 import { installSteps, matchesFilter, pluginView, startupIssues } from "./model";
 
 const entry = (patch: Partial<PluginEntry>): PluginEntry => ({

@@ -18,7 +18,7 @@ import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Weave";
 import { contentCommand } from "../creation/content";
 import { WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
-import type { IslandView } from "../../../shared/workbench";
+import type { IslandView } from "@asterism-app/runtime/shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { pluginPreferences } from "../creation/preferences";
 

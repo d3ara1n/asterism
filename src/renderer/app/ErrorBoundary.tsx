@@ -1,6 +1,6 @@
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { useI18n } from "../shared/i18n";
-import { describeRendererFailure, formatRendererFailure } from "../../shared/renderer-failure-details";
+import { describeRendererFailure, formatRendererFailure } from "@asterism-app/runtime/shared/renderer-failure-details";
 import { FailureScreen } from "./FailureScreen";
 import { reportRendererFailure } from "../shared/failure";
 

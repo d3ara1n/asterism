@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { thinkingLevels, type Json } from "@asterism-app/sdk/contracts";
 import { Agent, AgentInputMessage, CreateAgent } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService } from "../testing.ts";
-import { foldWorkbench } from "../../../../src/session/fold.ts";
-import { flat } from "../../../../src/session/test-nodes.ts";
-import * as runtimeModules from "../../../../src/plugins/loader.ts";
+import { foldWorkbench } from "@asterism-app/runtime/session/fold.ts";
+import { flat } from "@asterism-app/runtime/session/test-nodes.ts";
+import * as runtimeModules from "@asterism-app/runtime/plugins/loader.ts";
 import { Board, CreateBoard, ReadBoardState } from "./contract.ts";
 
 const roots: string[] = [], apps: BuiltinApplicationService[] = [];

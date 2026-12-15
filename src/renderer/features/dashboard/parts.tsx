@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@asterism-app/ui/utils";
 import { Badge } from "@asterism-app/ui/ui/badge";
-import type { BreakdownRow, TelemetryGroup } from "../../../shared/telemetry";
+import type { BreakdownRow, TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { useI18n } from "../../shared/i18n";
 import { exitTransition, fadeTransition } from "../../shared/weave/motion";
 import { dashboardMessages as msg } from "../../messages/dashboard";

@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
-import { webServerPasswordMaxLength } from "../shared/web-server.ts";
+import { webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
 import {
   describeBrowserUserAgent, formatClearSessionCookie, formatSessionCookie, hashWebPassword, isHttpsRequest,
   isSameOriginRequest, LoginRateLimiter, normalizeClientAddress, parseCookieHeader, verifyWebPassword,

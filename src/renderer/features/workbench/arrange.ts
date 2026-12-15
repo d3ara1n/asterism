@@ -1,5 +1,5 @@
 import type { ElkNode } from "elkjs/lib/elk-api";
-import type { CardSize, Point, WorkbenchSnapshot } from "../../../shared/workbench";
+import type { CardSize, Point, WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench";
 import { placementGap } from "./layout";
 
 export type LayoutObject = CardSize & { id: string; position: Point };

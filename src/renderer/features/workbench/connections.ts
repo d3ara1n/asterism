@@ -1,5 +1,5 @@
 import { EdgeChangeset, Position, type Edge, type NodeConnection } from "@xyflow/react";
-import type { Point, WorkbenchSnapshot } from "../../../shared/workbench";
+import type { Point, WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench";
 import type { Appearance } from "../../../shared/theme";
 import { fallbackCardWidth, fallbackCardHeight } from "./layout";
 

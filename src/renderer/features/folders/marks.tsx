@@ -1,7 +1,7 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { cn } from "@asterism-app/ui/utils";
-import type { FolderColor } from "../../../shared/folders";
-import { folderMessages } from "../../../shared/folder-messages";
+import type { FolderColor } from "@asterism-app/runtime/shared/folders";
+import { folderMessages } from "@asterism-app/runtime/shared/folder-messages";
 
 // Static class names keep every palette token visible to the Tailwind scanner.
 const dots: Record<FolderColor, string> = {

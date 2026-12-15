@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ContextSummary } from "@asterism-app/builtin-api/contracts";
-import { sessionSnapshot } from "../../../../../src/plugins/records";
-import { nodeView } from "../../../../../src/session/view";
-import { agentSource, call, event, message, node, text, thinking } from "../../../../../src/session/test-nodes";
+import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
+import { nodeView } from "@asterism-app/runtime/session/view";
+import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
 import type { MaintenanceActivity } from "../feedback";
 import { ConversationHistoryWindow } from "./history-window";
 import { savedTimeline, withLive } from "./timeline";

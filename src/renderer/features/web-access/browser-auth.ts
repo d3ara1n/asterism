@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { webAuthPaths } from "../../../shared/web-server";
+import { webAuthPaths } from "@asterism-app/runtime/shared/web-server";
 import { isDesktopHost } from "../../host";
 
 interface BrowserAuthStatus {

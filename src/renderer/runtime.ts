@@ -1,9 +1,9 @@
-import { connectionPortMessage, type RendererFrame, type RuntimeFrame } from "../shared/connection";
-import { RuntimeClient } from "../shared/runtime-client";
-import { ChannelClient } from "../shared/channel-client";
-import { applicationBrand } from "../shared/application";
-import { webAuthRevokedCloseCode } from "../shared/web-server";
-import { decodeWireFrame, encodeWireFrame } from "../shared/wire-frame";
+import { connectionPortMessage, type RendererFrame, type RuntimeFrame } from "@asterism-app/runtime/shared/connection";
+import { RuntimeClient } from "@asterism-app/runtime/shared/runtime-client";
+import { ChannelClient } from "@asterism-app/runtime/shared/channel-client";
+import { applicationBrand } from "@asterism-app/runtime/shared/application";
+import { webAuthRevokedCloseCode } from "@asterism-app/runtime/shared/web-server";
+import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame";
 import { appMessages } from "./messages/app";
 import { webAccessMessages } from "./messages/web-access";
 import { getI18n } from "./shared/i18n";

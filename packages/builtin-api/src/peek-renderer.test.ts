@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ChannelClient } from "../../../src/shared/channel-client.ts";
-import type { ChannelControl, ChannelFrame } from "../../../src/shared/connection.ts";
+import { ChannelClient } from "@asterism-app/runtime/shared/channel-client.ts";
+import type { ChannelControl, ChannelFrame } from "@asterism-app/runtime/shared/connection.ts";
 import { createPeekClient } from "./peek-renderer.ts";
 import type { PeekResult } from "./peek.ts";
 
