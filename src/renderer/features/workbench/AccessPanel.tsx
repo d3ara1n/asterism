@@ -48,9 +48,9 @@ export function AccessPanel({ onClose }: { onClose: () => void }) {
   const targets = (byReceiver ? objects : receivers).filter(object => object.id !== selected?.id
     && `${object.title} ${i18n.text(registry.resource(object.kind).label)}`.toLocaleLowerCase(i18n.locale).includes(search));
   return <Panel onClose={onClose} title={i18n.formatMessage(accessMessages.accessLabel)} toolbar={<>
-    <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.formatMessage(accessMessages.accessLabel)} value={mode} onValueChange={next => { if (next) { setMode(next as typeof mode); setQuery(""); } }}>
-      <ToggleGroupItem value="receiver">{i18n.formatMessage(accessMessages.byReceiver)}</ToggleGroupItem>
-      <ToggleGroupItem value="resource">{i18n.formatMessage(accessMessages.byResource)}</ToggleGroupItem>
+    <ToggleGroup type="single" variant="segmented" size="sm" className="w-full" aria-label={i18n.formatMessage(accessMessages.accessLabel)} value={mode} onValueChange={next => { if (next) { setMode(next as typeof mode); setQuery(""); } }}>
+      <ToggleGroupItem value="receiver" className="flex-1">{i18n.formatMessage(accessMessages.byReceiver)}</ToggleGroupItem>
+      <ToggleGroupItem value="resource" className="flex-1">{i18n.formatMessage(accessMessages.byResource)}</ToggleGroupItem>
     </ToggleGroup>
     <ResourcePicker objects={choices} selected={selected} onSelect={byReceiver ? setSelectedReceiver : setSelectedResource} label={byReceiver ? i18n.formatMessage(accessMessages.accessRecipient) : i18n.formatMessage(accessMessages.accessTarget)} />
     <SearchInput value={query} onChange={setQuery} label={byReceiver ? i18n.formatMessage(objectsMessages.searchResources) : i18n.formatMessage(objectsMessages.searchObjects)} />
@@ -71,8 +71,8 @@ function ResourcePicker({ objects, selected, onSelect, label }: { objects: Workb
   const i18n = useI18n();
   const registry = useModuleViews();
   const [open, setOpen] = useState(false);
-  return <div className="space-y-1"><p className="type-label px-2">{label}</p><Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild>
-    <Button variant="outline" className="w-full justify-start" role="combobox" aria-expanded={open} aria-label={label} disabled={!objects.length}>
+  return <div className="space-y-1"><p className="type-label">{label}</p><Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild>
+    <Button variant="outline" size="sm" className="w-full justify-start" role="combobox" aria-expanded={open} aria-label={label} disabled={!objects.length}>
       {selected && <span aria-hidden="true">{registry.resource(selected.kind).icon}</span>}<span className="min-w-0 flex-1 truncate text-left">{selected?.title ?? i18n.formatMessage(objectsMessages.noObjects)}</span><ChevronDown />
     </Button></PopoverTrigger><PopoverContent motionPreset="command" align="start" className="w-72 p-0"><Command>
       <CommandInput placeholder={i18n.formatMessage(objectsMessages.searchObjects)} /><CommandList><CommandEmpty>{i18n.formatMessage(commonMessages.noMatches)}</CommandEmpty><CommandGroup>

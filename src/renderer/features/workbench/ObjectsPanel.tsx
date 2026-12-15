@@ -31,9 +31,9 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
     && `${object.title} ${i18n.text(registry.resource(object.kind).label)}`.toLocaleLowerCase(i18n.locale).includes(search));
   return <Panel onClose={onClose} title={i18n.formatMessage(objectsMessages.objects)} compact toolbar={<>
     <SearchInput value={query} onChange={setQuery} label={i18n.formatMessage(objectsMessages.searchObjects)} />
-    {islands.canvasVisible && <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.formatMessage(objectsMessages.objects)} value={hiddenOnly ? "hidden" : "all"} onValueChange={next => { if (next) setHiddenOnly(next === "hidden"); }}>
-      <ToggleGroupItem value="all">{i18n.formatMessage(commonMessages.all)}</ToggleGroupItem>
-      <ToggleGroupItem value="hidden">{i18n.formatMessage(objectsMessages.hiddenObjects)}</ToggleGroupItem>
+    {islands.canvasVisible && <ToggleGroup type="single" variant="segmented" size="sm" className="w-full" aria-label={i18n.formatMessage(objectsMessages.objects)} value={hiddenOnly ? "hidden" : "all"} onValueChange={next => { if (next) setHiddenOnly(next === "hidden"); }}>
+      <ToggleGroupItem value="all" className="flex-1">{i18n.formatMessage(commonMessages.all)}</ToggleGroupItem>
+      <ToggleGroupItem value="hidden" className="flex-1">{i18n.formatMessage(objectsMessages.hiddenObjects)}</ToggleGroupItem>
     </ToggleGroup>}
   </>}>
     {objects.length > 0 ? <div className="space-y-0.5">{objects.map(object => {

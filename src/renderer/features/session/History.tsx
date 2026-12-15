@@ -139,20 +139,18 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     branches={branchesByFork.get(nodeId) ?? []}
     onNavigate={target => navigate(target, nodeId, true)}
   />;
-  return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="panel min-w-0 gap-0">
+  return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="flex h-full min-h-0 min-w-0 flex-col gap-0">
     <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} directory={directory.data} />} toolbar={<>
-      <ScrollArea orientation="horizontal" className="h-10 shrink-0" viewportRef={tabs} viewportClassName="pb-1"><TabsList variant="line" aria-label={i18n.formatMessage(historyMessages.historyBranches)}>
-        {tree.branches.map(item => <Tooltip key={item.id}><TabsTrigger asChild value={item.id}><TooltipTrigger>
+      {tree.branches.length > 1 && <ScrollArea orientation="horizontal" className="shrink-0" viewportRef={tabs} viewportClassName="pb-1"><TabsList className="min-w-full group-data-[orientation=horizontal]/tabs:h-8" aria-label={i18n.formatMessage(historyMessages.historyBranches)}>
+        {tree.branches.map(item => <Tooltip key={item.id}><TabsTrigger asChild value={item.id} className="text-xs"><TooltipTrigger>
           {branchLabel(item)}{item.id === executionBranch.id && <CircleDot className="size-3" aria-label={i18n.formatMessage(historyMessages.historyExecutionBranch)} />}
         </TooltipTrigger></TabsTrigger><TooltipContent>{item.id === executionBranch.id ? `${branchLabel(item)} · ${i18n.formatMessage(historyMessages.historyExecutionBranch)}` : branchLabel(item)}</TooltipContent></Tooltip>)}
-      </TabsList></ScrollArea>
+      </TabsList></ScrollArea>}
       <SearchInput value={query} onChange={setQuery} label={i18n.formatMessage(historyMessages.searchHistory)} />
-      <div className="flex items-center gap-1">
-        <HistoryViewPicker entries={entries} value={view} onChange={next => { setView(next); if (list.current) list.current.scrollTop = 0; }} />
-      </div>
-      <div className="flex items-center justify-between gap-2 px-2"><TooltipHint content={selectedLabel}><p className="type-caption min-w-0 truncate">
+      <HistoryViewPicker entries={entries} value={view} onChange={next => { setView(next); if (list.current) list.current.scrollTop = 0; }} />
+      <div className="flex items-center justify-between gap-2"><TooltipHint content={selectedLabel}><p className="type-caption min-w-0 truncate">
         {selectedLabel}</p></TooltipHint></div>
-      {!selectedVisible && (search || view.kind !== "all") && <p className="type-caption px-2">{i18n.formatMessage(historyMessages.historyFiltered)}</p>}
+      {!selectedVisible && (search || view.kind !== "all") && <p className="type-caption">{i18n.formatMessage(historyMessages.historyFiltered)}</p>}
     </>}>
       {tree.branches.map(item => <TabsContent key={item.id} value={item.id}>{item.id === branch.id && <>
         <div ref={listHeader}>
@@ -273,7 +271,7 @@ function HistoryViewPicker({ entries, value, onChange }: { entries: HistoryEntry
   const icon = resource ? registry.resource(resource.kind).icon : preset?.icon;
   const choose = (view: HistoryView) => { onChange(view); setOpen(false); };
   return <Popover open={open} onOpenChange={setOpen}><Tooltip>
-    <PopoverTrigger asChild><TooltipTrigger asChild><Button variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={`${i18n.formatMessage(historyMessages.historyView)}: ${label}`} className="min-w-0 flex-1 justify-start">
+    <PopoverTrigger asChild><TooltipTrigger asChild><Button variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={`${i18n.formatMessage(historyMessages.historyView)}: ${label}`} className="w-full min-w-0 justify-start">
       <span aria-hidden="true">{icon}</span><span className="min-w-0 flex-1 truncate text-left">{label}</span><ChevronDown />
     </Button></TooltipTrigger></PopoverTrigger>
     <TooltipContent className="whitespace-pre-wrap text-left">{label}</TooltipContent>

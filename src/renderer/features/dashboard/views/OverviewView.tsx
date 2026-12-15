@@ -179,7 +179,7 @@ function BalancesPanel({ offset, now, revision }: { offset: number; now: number;
   const spend = useTelemetry({ ...week, modelKind: "language" }, { kind: "breakdown", dimension: "provider", limit: 100, latency: false }, revision, providers.length > 0);
   const daily = new Map(spend.data?.rows.flatMap(row => row.group.dimension === "provider" ? [[row.group.providerId, row.metrics.costUsd / 7] as const] : []) ?? []);
   return <Panel title={i18n.text(msg.balances)} icon={<Wallet />}
-    actions={providers.length > 0 && <IconButton size="icon-xs" label={i18n.text(msg.refresh)} disabled={usage.refreshing} onClick={usage.refresh}>
+    actions={providers.length > 0 && <IconButton label={i18n.text(msg.refresh)} disabled={usage.refreshing} onClick={usage.refresh}>
       <RotateCw className={cn(usage.refreshing && "motion-safe:animate-spin")} /></IconButton>}
     empty={providers.length === 0 && <PanelState label={i18n.text(msg.balancesEmpty)} />}>
     <ul className="flex flex-col divide-y">

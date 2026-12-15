@@ -187,7 +187,7 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
         </AnimatePresence>
         <AnimatePresence initial={false} mode="popLayout" custom={pageMotion}>
           <motion.div key={shownKey} custom={pageMotion} variants={pageVariants} initial="enter" animate="center" exit="exit"
-            className={cn("flex min-w-0 flex-1 items-baseline gap-2", !wide && !shown && "pl-1")}>
+            className={cn("flex min-w-0 flex-1 items-baseline gap-2", !wide && !shown && "pl-2")}>
             {shown ? <>
               <PageTitle ref={heading} text={i18n.text(shown.title)} />
               {shown.source && <p className="type-caption min-w-0 truncate">{i18n.formatMessage(pluginsMessages.contributedBy, { plugin_name: i18n.text(shown.source.name) })}</p>}
