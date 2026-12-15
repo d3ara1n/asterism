@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { jsonSchema, type Json } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type HeadlessStdioStreams } from "@asterism-app/sdk/runtime";
-import type { LocalIpcClient } from "@asterism-app/runtime/ipc/client.ts";
+import type { HeadlessTransport, LocalIpcClient } from "@asterism-app/runtime/ipc/client.ts";
 import type { ApplicationService } from "@asterism-app/runtime/runtime/service.ts";
 
 export interface HeadlessSharedFlags {
@@ -16,20 +16,17 @@ export type HeadlessCommand =
   | { kind: "help" }
   | ({ kind: "entries" } & HeadlessSharedFlags)
   | ({ kind: "commands" } & HeadlessSharedFlags)
-  | ({ kind: "start"; target: string; input?: string; inputFile?: string } & HeadlessSharedFlags)
   | ({ kind: "run"; target: string; input?: string; inputFile?: string } & HeadlessSharedFlags);
 
 export const headlessUsage = [
   "Usage:",
   "  asterism entries  [options]",
   "  asterism commands [options]",
-  "  asterism start <entry-id|plugin-id>   [options] [--input <json> | --input-file <path>]",
-  "  asterism run   <command-id|plugin-id> [options] [--input <json> | --input-file <path>]",
+  "  asterism run <command-id|plugin-id> [options] [--input <json> | --input-file <path>]",
   "",
   "Commands:",
   "  entries    List registered session assembly entry points and their JSON Schemas.",
   "  commands   List registered headless commands (structured tasks and stdio protocols).",
-  "  start      Invoke a session entry point to assemble and open a session.",
   "  run        Execute a headless command (JSON task or native stdio protocol).",
   "",
   "Options:",
@@ -59,8 +56,8 @@ const payloadOptions = {
 export function parseHeadlessArgs(argv: readonly string[]): HeadlessCommand {
   if (!argv.length || argv[0] === "-h" || argv[0] === "--help" || argv[0] === "help") return { kind: "help" };
   const command = argv[0];
-  if (command !== "entries" && command !== "commands" && command !== "start" && command !== "run") {
-    throw new Error(`Unknown command "${command}". Expected "entries", "commands", "start", or "run".`);
+  if (command !== "entries" && command !== "commands" && command !== "run") {
+    throw new Error(`Unknown command "${command}". Expected "entries", "commands", or "run".`);
   }
   const rest = [...argv.slice(1)];
   if (command === "entries" || command === "commands") {
@@ -76,15 +73,13 @@ export function parseHeadlessArgs(argv: readonly string[]): HeadlessCommand {
   }
   const { values, positionals } = parseArgs({ args: rest, options: payloadOptions, allowPositionals: true, strict: true });
   if (values.help) return { kind: "help" };
-  if (positionals.length === 0) {
-    throw new Error(command === "start" ? 'Missing entry or plugin ID for "start".' : 'Missing command or plugin ID for "run".');
-  }
+  if (positionals.length === 0) throw new Error('Missing command or plugin ID for "run".');
   if (positionals.length > 1) throw new Error(`Unexpected argument: ${positionals[1]}`);
   if (values.input !== undefined && values["input-file"] !== undefined) {
     throw new Error("Provide either --input or --input-file, not both.");
   }
   return {
-    kind: command,
+    kind: "run",
     target: positionals[0]!,
     dataDir: values["data-dir"] ?? null,
     plugins: [...values.plugin],
@@ -108,6 +103,35 @@ export interface HeadlessBootRequest {
   readonly includeUserSkills: boolean;
 }
 
+/** Adapt an in-process ApplicationService to the same HeadlessTransport used by attached IPC clients. */
+export function createLocalHeadlessTransport(
+  runtime: { service: ApplicationService; close(): Promise<void> },
+): HeadlessTransport {
+  return {
+    async listEntries() {
+      return runtime.service.sessions.entries.list();
+    },
+    async listCommands() {
+      return runtime.service.sessions.headlessCommands.list();
+    },
+    async resolveCommand(target) {
+      return runtime.service.sessions.headlessCommands.resolve(target);
+    },
+    async runTask(target, input, signal) {
+      const resolved = runtime.service.sessions.headlessCommands.resolve(target);
+      const output = await runtime.service.sessions.headlessCommands.invokeTask(resolved.id, input, { signal });
+      return { command: resolved.id, output };
+    },
+    async runStdio(target, input, streams, signal) {
+      const resolved = runtime.service.sessions.headlessCommands.resolve(target);
+      return await runtime.service.sessions.headlessCommands.invokeStdio(resolved.id, input, streams, { signal });
+    },
+    close() {
+      return runtime.close();
+    },
+  };
+}
+
 async function readJsonPayload(
   input: string | undefined,
   inputFile: string | undefined,
@@ -123,18 +147,38 @@ async function readJsonPayload(
   return rawText.trim() ? jsonSchema.parse(JSON.parse(rawText)) : {};
 }
 
-function resolveCommandFromDescriptors(
-  descriptors: readonly { id: string; pluginId: string; kind: "task" | "stdio" }[],
-  target: string,
-) {
-  const exact = descriptors.find(item => item.id === target);
-  if (exact) return exact;
-  const owned = descriptors.filter(item => item.pluginId === target);
-  if (owned.length === 1) return owned[0]!;
-  if (owned.length > 1) {
-    throw new PluginApiError("invalid_argument", `Plugin "${target}" exposes multiple commands. Choose one explicitly: ${owned.map(item => item.id).join(", ")}.`);
+async function acquireTransport(
+  command: Exclude<HeadlessCommand, { kind: "help" }>,
+  dataDir: string,
+  open: (options: HeadlessBootRequest) => Promise<{ service: ApplicationService; close(): Promise<void> }>,
+  attach?: (dataDir: string) => Promise<LocalIpcClient | null>,
+): Promise<HeadlessTransport> {
+  if (!command.noAttach && attach) {
+    const client = await attach(dataDir);
+    if (client) {
+      if (command.plugins.length > 0) {
+        client.close();
+        throw new PluginApiError(
+          "conflict",
+          `Cannot apply --plugin overrides when attaching to a running Asterism instance at "${dataDir}". Pass an isolated --data-dir or configure the plugin in plugins.json.`,
+        );
+      }
+      if (command.noUserSkills) {
+        client.close();
+        throw new PluginApiError(
+          "conflict",
+          `Cannot apply --no-user-skills when attaching to a running Asterism instance at "${dataDir}". Pass an isolated --data-dir instead.`,
+        );
+      }
+      return client;
+    }
   }
-  throw new PluginApiError("not_found", `Unknown command: ${target}`);
+  const runtime = await open({
+    dataDir,
+    plugins: command.plugins,
+    includeUserSkills: !command.noUserSkills,
+  });
+  return createLocalHeadlessTransport(runtime);
 }
 
 export async function runHeadlessCommand(
@@ -150,90 +194,27 @@ export async function runHeadlessCommand(
     return 0;
   }
   const dataDir = command.dataDir ?? defaultDataDir;
-
-  // Attach-or-Boot: if a live runtime already owns dataDir, attach via local IPC instead of contending on the lock.
-  if (!command.noAttach && attach) {
-    const client = await attach(dataDir);
-    if (client) {
-      try {
-        if (command.plugins.length > 0) {
-          throw new PluginApiError(
-            "conflict",
-            `Cannot apply --plugin overrides when attaching to a running Asterism instance at "${dataDir}". Pass an isolated --data-dir or configure the plugin in plugins.json.`,
-          );
-        }
-        if (command.noUserSkills) {
-          throw new PluginApiError(
-            "conflict",
-            `Cannot apply --no-user-skills when attaching to a running Asterism instance at "${dataDir}". Pass an isolated --data-dir instead.`,
-          );
-        }
-        if (command.kind === "entries") {
-          const list = await client.listEntries(signal);
-          io.writeOut(`${JSON.stringify(list, null, 2)}\n`);
-          return 0;
-        }
-        if (command.kind === "commands") {
-          const list = await client.listCommands(signal);
-          io.writeOut(`${JSON.stringify(list, null, 2)}\n`);
-          return 0;
-        }
-        if (command.kind === "start") {
-          const parsedInput = await readJsonPayload(command.input, command.inputFile, io, true);
-          const result = await client.startEntry(command.target, parsedInput, signal);
-          io.writeOut(`${JSON.stringify(result, null, 2)}\n`);
-          return 0;
-        }
-        const commands = await client.listCommands(signal);
-        const resolved = resolveCommandFromDescriptors(commands, command.target);
-        if (resolved.kind === "stdio") {
-          if (!io.stdio) throw new PluginApiError("unavailable", "Stdio streams are unavailable in this host.");
-          const parsedInput = await readJsonPayload(command.input, command.inputFile, io, false);
-          return await client.runStdio(resolved.id, parsedInput, io.stdio, signal);
-        }
-        const parsedInput = await readJsonPayload(command.input, command.inputFile, io, true);
-        const result = await client.runTask(resolved.id, parsedInput, signal);
-        io.writeOut(`${JSON.stringify(result, null, 2)}\n`);
-        return 0;
-      } finally {
-        client.close();
-      }
-    }
-  }
-
-  let runtime: { service: ApplicationService; close(): Promise<void> } | undefined;
+  const transport = await acquireTransport(command, dataDir, open, attach);
   try {
-    runtime = await open({
-      dataDir,
-      plugins: command.plugins,
-      includeUserSkills: !command.noUserSkills,
-    });
     if (command.kind === "entries") {
-      io.writeOut(`${JSON.stringify(runtime.service.sessions.entries.list(), null, 2)}\n`);
+      io.writeOut(`${JSON.stringify(await transport.listEntries(signal), null, 2)}\n`);
       return 0;
     }
     if (command.kind === "commands") {
-      io.writeOut(`${JSON.stringify(runtime.service.sessions.headlessCommands.list(), null, 2)}\n`);
+      io.writeOut(`${JSON.stringify(await transport.listCommands(signal), null, 2)}\n`);
       return 0;
     }
-    if (command.kind === "start") {
-      const parsedInput = await readJsonPayload(command.input, command.inputFile, io, true);
-      const entry = runtime.service.sessions.entries.resolve(command.target);
-      const output = await runtime.service.sessions.entries.invoke(entry.id, parsedInput, { signal }, null);
-      io.writeOut(`${JSON.stringify({ entry: entry.id, output }, null, 2)}\n`);
-      return 0;
-    }
-    const resolved = runtime.service.sessions.headlessCommands.resolve(command.target);
+    const resolved = await transport.resolveCommand(command.target, signal);
     if (resolved.kind === "stdio") {
       if (!io.stdio) throw new PluginApiError("unavailable", "Stdio streams are unavailable in this host.");
       const parsedInput = await readJsonPayload(command.input, command.inputFile, io, false);
-      return await runtime.service.sessions.headlessCommands.invokeStdio(resolved.id, parsedInput, io.stdio, { signal });
+      return await transport.runStdio(resolved.id, parsedInput, io.stdio, signal);
     }
     const parsedInput = await readJsonPayload(command.input, command.inputFile, io, true);
-    const output = await runtime.service.sessions.headlessCommands.invokeTask(resolved.id, parsedInput, { signal });
-    io.writeOut(`${JSON.stringify({ command: resolved.id, output }, null, 2)}\n`);
+    const result = await transport.runTask(resolved.id, parsedInput, signal);
+    io.writeOut(`${JSON.stringify(result, null, 2)}\n`);
     return 0;
   } finally {
-    await runtime?.close();
+    await transport.close();
   }
 }

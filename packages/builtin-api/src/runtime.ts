@@ -3,6 +3,7 @@ import { belongsTo, jsonSchema, type CreationContract, type Json, type JsonObjec
 import { defineModule, PluginApiError, type PluginContext, type PluginModule, type ObjectReader, type PreparedCreation, type SessionPreparation, type TopLevelToolContext } from "@asterism-app/sdk/runtime";
 
 export { agentServices, registerAgentServices, type AgentServices } from "./agent-services.ts";
+export { runAgentTurn, type RunAgentTurnOptions, type RunAgentTurnResult } from "./agent-turn.ts";
 export { defineAgentPreparer, captureAgentPreparers, type AgentPreparation, type AgentPromptBlock } from "./preparation.ts";
 export { defineResourceContext, readResourceContext, type AgentContextFile, type ResourceContextInput } from "./resource-context.ts";
 export { defineAgentContextTransform, captureAgentContextTransforms,

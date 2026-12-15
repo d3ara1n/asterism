@@ -43,6 +43,7 @@ export interface SessionManagementDeps {
   isBusy(sessionId: string): boolean;
   isWatching(sessionId: string): boolean;
   disposalWarnings(sessionId: string): readonly SessionArchiveWarning[];
+  openSession(sessionId: string): void;
   archiveSession(sessionId: string): Promise<void>;
   restoreSession(sessionId: string): void;
   stateChanged(sessionId: string, options?: { readonly refreshSleep?: boolean }): void;
@@ -412,6 +413,19 @@ export function createSessionManagement(deps: SessionManagementDeps): Omit<Sessi
       try { await deps.archiveSession(sessionId); }
       catch (error) { mapSessionError(error); }
       return { archived: true, session: summaryOf(sessionId) };
+    },
+
+    open(sessionId: string): SessionSummary {
+      deps.checkOpen();
+      let entry: StoredSessionCatalogEntry;
+      try { entry = deps.tree.catalogEntry(sessionId); }
+      catch (error) { mapSessionError(error); }
+      if (entry.lifecycle === "archived") {
+        throw new PluginApiError("conflict", "Archived sessions must be restored before opening.");
+      }
+      try { deps.openSession(sessionId); }
+      catch (error) { mapSessionError(error); }
+      return summaryOf(sessionId);
     },
 
     restore(sessionId: string): SessionSummary {

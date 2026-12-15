@@ -19,6 +19,7 @@ export function bindSessionManagement(
     setCompleted(sessionId, completed) { checkAvailable(); return service.setCompleted(sessionId, completed); },
     setKeepAwake(sessionId, keepAwake) { checkAvailable(); return service.setKeepAwake(sessionId, keepAwake); },
     moveToFolder(sessionId, folderId) { checkAvailable(); return service.moveToFolder(sessionId, folderId); },
+    open(sessionId) { checkAvailable(); return service.open(sessionId); },
     archive(sessionId, options) {
       checkAvailable();
       return runs.start(() => service.archive(sessionId, options), { affectsHistory: false }).done;

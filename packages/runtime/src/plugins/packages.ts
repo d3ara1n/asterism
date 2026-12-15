@@ -1,7 +1,7 @@
 import { pathWithin } from "../storage/paths.ts";
 import { applicationStorage } from "../shared/application.ts";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, resolve, posix, win32 } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, resolve, posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { z } from "zod";
@@ -131,15 +131,41 @@ function manualDirectories(root: string, declared: readonly string[]): ManualSou
   return sources;
 }
 
-/** Public packages provided by the artifact contribute their own manuals; the plugin's own package is already covered. */
-function packageManuals(root: string, manifest: PluginPackageManifest, artifact: PluginArtifact, bundled: boolean): ManualSource[] {
-  const sources = manualDirectories(root, manifest.manual ?? []);
+function findPublicPackageDirectory(root: string, name: string, bundled: boolean): string | undefined {
   const require = createRequire(join(root, "package.json"));
+  const resolved = require.resolve.paths(name)?.map(path => join(path, name)).find(path => existsSync(join(path, "package.json")));
+  if (resolved) return resolved;
+  if (!bundled) return undefined;
+  // Standalone bundles place public package metadata/manuals as siblings under packages/ (outside node_modules).
+  const packagesDir = dirname(root);
+  if (!existsSync(packagesDir)) return undefined;
+  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const candidate = join(packagesDir, entry.name);
+    const manifestPath = join(candidate, "package.json");
+    if (!existsSync(manifestPath)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { name?: unknown };
+      if (parsed.name === name) return candidate;
+    } catch { /* Ignore unreadable sibling package manifests. */ }
+  }
+  return undefined;
+}
+
+/** Public packages provided by the artifact contribute their own manuals; the plugin's own package is already covered. */
+function packageManuals(
+  root: string,
+  manifest: PluginPackageManifest,
+  artifact: PluginArtifact,
+  bundled: boolean,
+  realms: readonly ("runtime" | "renderer")[],
+): ManualSource[] {
+  const sources = manualDirectories(root, manifest.manual ?? []);
   const own = z.object({ name: z.string().optional() }).parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8"))).name;
-  const owned = new Set([...Object.keys(artifact.public.runtime), ...Object.keys(artifact.public.renderer)].map(packageName));
+  const owned = new Set(realms.flatMap(realm => Object.keys(artifact.public[realm])).map(packageName));
   owned.delete(own ?? "");
   for (const name of owned) {
-    const directory = require.resolve.paths(name)?.map(path => join(path, name)).find(path => existsSync(join(path, "package.json")));
+    const directory = findPublicPackageDirectory(root, name, bundled);
     if (!directory) throw new PluginPackageError("invalid_entry", `Public package ${name} is not installed for ${manifest.id}.`);
     const metadata = z.object({ asterism: z.object({ manual: z.array(z.string()).optional() }).optional() })
       .parse(JSON.parse(readFileSync(join(directory, "package.json"), "utf8")));
@@ -254,7 +280,8 @@ export async function importEntry(id: string, file: string, label: string): Prom
 }
 /** Capture completed builds once per startup. This stage executes no plugin entries and performs no source transformation. */
 export async function buildPackages(list: PackageList, npmRoot: string, reserved: readonly string[] = [],
-  progress: (id: string) => void = () => {}, extraEntries: readonly PackageEntry[] = []): Promise<BuiltPackage[]> {
+  progress: (id: string) => void = () => {}, extraEntries: readonly PackageEntry[] = [],
+  realms: readonly ("runtime" | "renderer")[] = ["runtime", "renderer"]): Promise<BuiltPackage[]> {
   const result: BuiltPackage[] = [];
   const ids = new Map<string, number>();
   const combined = [...list.read()];
@@ -284,7 +311,7 @@ export async function buildPackages(list: PackageList, npmRoot: string, reserved
       item.storageEntry = artifact.storage && artifactPath(item.artifactRoot!, artifact.storage);
       item.renderer = artifact.renderer && `${item.artifactKey}/${artifact.renderer}`;
       item.stylesheets = artifact.stylesheets.map(path => `${item.artifactKey}/${path}`);
-      item.manualSources = packageManuals(root, item.manifest, artifact, entry.source.kind === "bundled");
+      item.manualSources = packageManuals(root, item.manifest, artifact, entry.source.kind === "bundled", realms);
       if (item.manifest.i18n) item.catalogs = loadCatalogs(root, id, item.manifest.i18n.catalogs);
     } catch (error) {
       item.status = item.manifest ? "failed" : "invalid";
@@ -308,7 +335,7 @@ export async function buildPackages(list: PackageList, npmRoot: string, reserved
       } else owners.set(name, item);
     }
   }
-  for (const realm of ["runtime", "renderer"] as const) {
+  for (const realm of realms) {
     const providers = new Map<string, BuiltPackage>();
     for (const item of result) if (item.status === "ready") for (const specifier of Object.keys(item.artifact!.public[realm])) {
       const previous = providers.get(specifier);

@@ -185,6 +185,7 @@ export class SessionService {
       disposalWarnings: sessionId => this.disposalWarnings({ sessionId }).map(({ resource, title, warning }) => ({
         objectId: resource.id, title, warning,
       })),
+      openSession: sessionId => { this.openSession(sessionId); },
       archiveSession: async sessionId => {
         await this.deactivate(sessionId, "archive");
         this.refreshSleep();
@@ -618,6 +619,17 @@ export class SessionService {
     for (const listener of [...listeners]) {
       try { listener(); } catch { /* Listener errors are isolated. */ }
     }
+  }
+  private openSession(sessionId: string): boolean {
+    const woke = this.tree.open(sessionId);
+    this.sleepPolicy?.opened(sessionId);
+    if (woke) {
+      this.refreshArchive();
+      this.restorePlugins(sessionId);
+      this.changed({ kind: "session.lifecycle", sessionId });
+    }
+    this.refreshSleep();
+    return woke;
   }
   private assertActiveSession(sessionId: string): void {
     const state = this.tree.lifecycle(sessionId);

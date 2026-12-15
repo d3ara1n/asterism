@@ -9,12 +9,12 @@ import {
   definePlugin, implementEntry, implementHeadlessCommand, type ResourceRef,
 } from "@asterism-app/sdk/runtime";
 import {
-  AgentTurnEnded, ConversationEntry, CreateAgent, RunConversationCommand, SubmitAgentInput,
+  AnswerQuestion, ConversationEntry, CreateAgent, QuestionsChanged, RunConversationCommand,
 } from "@asterism-app/builtin-api/contracts";
+import { runAgentTurn } from "@asterism-app/builtin-api/runtime";
 import { startLocalIpcServer } from "@asterism-app/runtime/ipc/server.ts";
 import { connectLocalIpc } from "@asterism-app/runtime/ipc/client.ts";
 import type { ModelAdapter } from "@asterism-app/runtime/model/contract.ts";
-import { AnswerQuestion, QuestionsChanged } from "../../builtin/src/questions/contract.ts";
 import { BuiltinApplicationService } from "../../builtin/src/testing.ts";
 import { parseHeadlessArgs, runHeadlessCommand } from "./cli.ts";
 
@@ -48,7 +48,7 @@ describe("headless CLI", () => {
     while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
   });
 
-  it("parses entries, commands, start, and run with --data-dir, --plugin, --no-user-skills, and --no-attach", () => {
+  it("parses entries, commands, and run with --data-dir, --plugin, --no-user-skills, and --no-attach", () => {
     expect(parseHeadlessArgs([])).toEqual({ kind: "help" });
     expect(parseHeadlessArgs(["entries"])).toEqual({
       kind: "entries",
@@ -64,16 +64,6 @@ describe("headless CLI", () => {
       noUserSkills: true,
       noAttach: true,
     });
-    expect(parseHeadlessArgs(["start", "asterism.builtin/conversation", "--input", '{"prompt":"hi"}'])).toEqual({
-      kind: "start",
-      target: "asterism.builtin/conversation",
-      dataDir: null,
-      plugins: [],
-      noUserSkills: false,
-      noAttach: false,
-      input: '{"prompt":"hi"}',
-      inputFile: undefined,
-    });
     expect(parseHeadlessArgs(["run", "asterism.builtin/conversation.run", "--data-dir", "/tmp/d", "--input-file", "-"])).toEqual({
       kind: "run",
       target: "asterism.builtin/conversation.run",
@@ -84,8 +74,8 @@ describe("headless CLI", () => {
       input: undefined,
       inputFile: "-",
     });
+    expect(() => parseHeadlessArgs(["start", "asterism.builtin/conversation"])).toThrow(/Unknown command/u);
     expect(() => parseHeadlessArgs(["run"])).toThrow(/Missing command or plugin ID/u);
-    expect(() => parseHeadlessArgs(["start"])).toThrow(/Missing entry or plugin ID/u);
     expect(() => parseHeadlessArgs(["run", "x", "--input", "{}", "--input-file", "-"])).toThrow(/not both/u);
   });
 
@@ -196,15 +186,18 @@ describe("headless CLI", () => {
       expect.objectContaining({ id: StdioServerCommand.id, kind: "stdio" }),
     ]));
 
-    // 2. Pure session entry returns immediately via `start` without wait/text semantics.
-    const started = await run(["start", SessionSetupEntry.id, "--data-dir", dataDir, "--input", '{"label":"demo"}']);
-    expect(started.code).toBe(0);
-    expect(JSON.parse(started.stdout)).toMatchObject({
-      entry: SessionSetupEntry.id,
-      output: { label: "demo" },
+    // 2. Empty RunConversationCommand assembles an idle workspace cleanly without orphan background work.
+    const opened = await run([
+      "run", RunConversationCommand.id, "--data-dir", dataDir,
+      "--input", JSON.stringify({ selection: { agent: "general", model: "demo/m1", thinking: null } }),
+    ]);
+    expect(opened.code).toBe(0);
+    expect(JSON.parse(opened.stdout)).toMatchObject({
+      command: RunConversationCommand.id,
+      output: { status: "opened", text: null },
     });
 
-    // 3. Builtin RunConversationCommand reuses ConversationEntry, waits for turn completion, and omits ask_user by default.
+    // 3. Builtin RunConversationCommand reuses ConversationEntry, runs to completion, and omits ask_user by default.
     const conv = await run([
       "run", RunConversationCommand.id, "--data-dir", dataDir,
       "--input", JSON.stringify({ prompt: "Say hello", selection: { agent: "general", model: "demo/m1", thinking: null } }),
@@ -225,7 +218,7 @@ describe("headless CLI", () => {
     await expect(run(["run", StdioServerCommand.id, "--data-dir", dataDir, "--input-file", "-"], "{}")).rejects.toThrow(/stdio protocol command/u);
   });
 
-  it("scopes ask_user via registerInteraction and cancels in-flight ask_user immediately when interaction is lost", async () => {
+  it("uses public builtin-api question contracts with registerInteraction, auto-cancels on disconnect, and wakes sleeping sessions via sessions.open", async () => {
     const root = mkdtempSync(join(tmpdir(), "asterism-headless-interaction-"));
     dirs.push(root);
     const dataDir = join(root, "data");
@@ -234,12 +227,13 @@ describe("headless CLI", () => {
     const SurfaceCommand = defineHeadlessCommand(ns.name("surface"), {
       kind: "task",
       title: "Interactive surface command",
-      description: "Exercises sessions.watch and unified registerInteraction with disconnect cancellation.",
+      description: "Exercises public question contracts, sessions.watch, sessions.open, and registerInteraction.",
       input: z.strictObject({}),
       output: z.strictObject({
         streamedTexts: z.array(z.string()),
         answeredQuestion: z.boolean(),
         cancelledOnDisconnect: z.boolean(),
+        wokeSleepingSession: z.boolean(),
       }),
     });
 
@@ -248,32 +242,6 @@ describe("headless CLI", () => {
     const askedPrompts = new Set<string>();
     let resolveStreamed!: () => void;
     const streamedObserved = new Promise<void>(resolve => { resolveStreamed = resolve; });
-
-    const waitForTurn = async (
-      plugin: Parameters<NonNullable<Parameters<typeof definePlugin>[0]["setup"]>>[0],
-      sessionId: string,
-      agentRef: ResourceRef,
-      prompt: string,
-      submissionId: string,
-      signal: AbortSignal,
-    ) => {
-      let resolveEnd!: () => void;
-      const ended = new Promise<void>(resolve => { resolveEnd = resolve; });
-      const sub = plugin.ipc.events.subscribe(
-        AgentTurnEnded,
-        { source: { sessionId, resourceId: agentRef.id }, signal },
-        ({ data }) => { if (data.settled) resolveEnd(); },
-      );
-      await sub.ready;
-      await plugin.session(sessionId).invoke(SubmitAgentInput, agentRef, {
-        submissionId,
-        parts: [{ kind: "text", text: prompt }],
-        mode: "follow",
-        sender: { kind: "user" },
-      }, { signal });
-      await ended;
-      sub.close();
-    };
 
     const surfacePlugin = definePlugin({
       namespace: ns,
@@ -334,23 +302,43 @@ describe("headless CLI", () => {
             });
             await qSub.ready;
 
+            let wokeSleepingSession = false;
             try {
-              // Turn 1 (claimedSession): ask_user visible, answered, live streaming observed.
-              await waitForTurn(plugin, claimedSession, claimedAgent, "Ask first", "sub0000000000001", ctx.signal);
+              // Turn 1 (claimedSession): ask_user visible, answered via public AnswerQuestion, live streaming observed.
+              await runAgentTurn(plugin, {
+                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000001",
+                parts: [{ kind: "text", text: "Ask first" }], interactive: true, signal: ctx.signal,
+              });
               // Turn 2 (siblingSession while claimedSession is interactive): ask_user must stay hidden.
-              await waitForTurn(plugin, siblingSession, siblingAgent, "No interaction", "sub0000000000002", ctx.signal);
+              await runAgentTurn(plugin, {
+                sessionId: siblingSession, agentId: siblingAgent.id, submissionId: "sub0000000000002",
+                parts: [{ kind: "text", text: "No interaction" }], interactive: true, signal: ctx.signal,
+              });
               // Turn 3 (claimedSession): ask_user invoked, interaction provider closes mid-wait -> cancelled automatically.
-              await waitForTurn(plugin, claimedSession, claimedAgent, "Ask then drop", "sub0000000000003", ctx.signal);
+              await runAgentTurn(plugin, {
+                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000003",
+                parts: [{ kind: "text", text: "Ask then drop" }], interactive: true, signal: ctx.signal,
+              });
               // Turn 4 (claimedSession after interaction closed): ask_user hidden again.
               expect(plugin.sessions.isInteractive(claimedSession)).toBe(false);
-              await waitForTurn(plugin, claimedSession, claimedAgent, "After drop", "sub0000000000004", ctx.signal);
+              await runAgentTurn(plugin, {
+                sessionId: claimedSession, agentId: claimedAgent.id, submissionId: "sub0000000000004",
+                parts: [{ kind: "text", text: "After drop" }], interactive: true, signal: ctx.signal,
+              });
+
+              // Verify sessions.open is idempotent on active sessions and rejects archived sessions.
+              expect(plugin.sessions.open(claimedSession).lifecycle).toBe("active");
+              await plugin.sessions.archive(siblingSession);
+              expect(() => plugin.sessions.open(siblingSession)).toThrow(/archived/iu);
+              expect(plugin.sessions.restore(siblingSession).lifecycle).toBe("active");
+              wokeSleepingSession = true;
             } finally {
               qSub.close();
               interaction.close();
               watch.close();
             }
 
-            return { streamedTexts, answeredQuestion, cancelledOnDisconnect };
+            return { streamedTexts, answeredQuestion, cancelledOnDisconnect, wokeSleepingSession };
           })],
         };
       },
@@ -442,23 +430,20 @@ describe("headless CLI", () => {
     );
 
     expect(code).toBe(0);
-    const parsed = JSON.parse(stdout) as { command: string; output: { streamedTexts: string[]; answeredQuestion: boolean; cancelledOnDisconnect: boolean } };
+    const parsed = JSON.parse(stdout) as { command: string; output: { streamedTexts: string[]; answeredQuestion: boolean; cancelledOnDisconnect: boolean; wokeSleepingSession: boolean } };
     expect(parsed.command).toBe(SurfaceCommand.id);
     expect(parsed.output.answeredQuestion).toBe(true);
     expect(parsed.output.cancelledOnDisconnect).toBe(true);
+    expect(parsed.output.wokeSleepingSession).toBe(true);
     expect(parsed.output.streamedTexts.some(text => text.includes("Chunk:Ask first"))).toBe(true);
 
-    // Turn 1 (claimedSession): ask_user visible.
     expect(declaredByPrompt["Ask first"]).toContain("ask_user");
-    // Turn 2 (siblingSession while claimedSession has interaction): ask_user hidden.
     expect(declaredByPrompt["No interaction"]).not.toContain("ask_user");
-    // Turn 3 (claimedSession): ask_user was invoked then cancelled automatically on interaction.close().
     expect(seenToolOutcomes.some(text => /cancelled/iu.test(text))).toBe(true);
-    // Turn 4 (claimedSession after interaction closed): ask_user hidden.
     expect(declaredByPrompt["After drop"]).not.toContain("ask_user");
   });
 
-  it("attaches to a running runtime via local IPC for entries, commands, task, and stdio without cold boot", async () => {
+  it("attaches via local IPC, separates unattended execution intent from desktop workspace interaction, and wakes sleeping sessions", async () => {
     const root = mkdtempSync(join(tmpdir(), "asterism-headless-ipc-"));
     dirs.push(root);
     const dataDir = join(root, "data");
@@ -476,9 +461,16 @@ describe("headless CLI", () => {
       title: "Echo stdio",
       description: "Bridges stdin/stdout over local IPC.",
     });
+    const WakeTask = defineHeadlessCommand(ns.name("wake"), {
+      kind: "task",
+      title: "Wake session",
+      description: "Activates a sleeping session via sessions.open and attaches sessions.watch.",
+      input: z.strictObject({ sessionId: z.string().min(1) }),
+      output: z.strictObject({ lifecycle: z.string(), watched: z.boolean() }),
+    });
     const ipcPlugin = definePlugin({
       namespace: ns,
-      setup() {
+      setup(plugin) {
         return {
           headlessCommands: [
             implementHeadlessCommand(PingTask, async ({ name }) => ({ greeting: `hello ${name}` })),
@@ -490,17 +482,61 @@ describe("headless CLI", () => {
               ctx.stdout.write(`ipc:${Buffer.concat(chunks).toString("utf8")}`);
               return 0;
             }),
+            implementHeadlessCommand(WakeTask, async ({ sessionId }, ctx) => {
+              const summary = plugin.sessions.open(sessionId);
+              const watch = plugin.sessions.watch(sessionId, () => {}, { signal: ctx.signal });
+              watch.close();
+              return { lifecycle: summary.lifecycle, watched: true };
+            }),
           ],
         };
       },
     });
 
-    const liveService = new BuiltinApplicationService(dataDir, { plugins: [ipcPlugin] });
+    const declaredByPrompt: Record<string, string[]> = {};
+    const liveService = new BuiltinApplicationService(dataDir, {
+      plugins: [ipcPlugin],
+      adapterFactory: (): ModelAdapter => ({
+        format: () => "test",
+        validate() {},
+        prepare(input) {
+          const promptTexts = input.messages
+            .filter(item => item.kind === "input")
+            .flatMap(item => item.parts.flatMap(part => part.kind === "text" ? [part.text] : []));
+          const lastPrompt = promptTexts.at(-1) ?? "";
+          const key = lastPrompt.includes("Unattended attached") ? "unattended"
+            : lastPrompt.includes("Interactive attached") ? "interactive" : "";
+          if (key && input.tools.length > 0) declaredByPrompt[key] = input.tools.map(tool => tool.name);
+          return {
+            async *stream() {
+              yield { type: "part.start", part: { id: "t1", kind: "text" } } as const;
+              yield { type: "part.delta", partId: "t1", delta: `reply:${key}` } as const;
+              yield { type: "part.end", partId: "t1" } as const;
+              yield { type: "finish", reason: "stop", usage: null } as const;
+            },
+          };
+        },
+      }),
+    });
+    await seedDemoModel(liveService);
+    // Simulate a running desktop host that registers workspace-wide interaction capability.
+    const workspaceInteraction = liveService.sessions.registerInteraction({ kind: "workspace" });
     const ipcServer = await startLocalIpcServer(dataDir, liveService);
     cleanups.push(async () => {
+      workspaceInteraction.close();
       await ipcServer.close();
       await liveService.close();
     });
+
+    // Verify sleeping session stays sleeping on read-only preview, rejects watch, and wakes via public plugin.sessions.open().
+    const created = await liveService.sessions.entries.invoke(ConversationEntry.id, {
+      selection: { agent: "general", model: "demo/m1", thinking: null },
+    }) as { sessionId: string };
+    liveService.sessions.tree.sleep(created.sessionId);
+    expect(liveService.sessions.tree.lifecycle(created.sessionId)).toBe("sleeping");
+    expect(() => liveService.sessions.watchProgress(created.sessionId, () => {})).toThrow(/not active/u);
+    await liveService.sessions.execute({ type: "preview", sessionId: created.sessionId });
+    expect(liveService.sessions.tree.lifecycle(created.sessionId)).toBe("sleeping");
 
     let coldBoots = 0;
     const coldBoot = async () => {
@@ -539,6 +575,10 @@ describe("headless CLI", () => {
       expect.arrayContaining([PingTask.id, EchoStdio.id]),
     );
 
+    const wakeRes = await runAttached(["run", WakeTask.id, "--data-dir", dataDir, "--input", JSON.stringify({ sessionId: created.sessionId })]);
+    expect(wakeRes.code).toBe(0);
+    expect(JSON.parse(wakeRes.stdout)).toEqual({ command: WakeTask.id, output: { lifecycle: "active", watched: true } });
+
     const taskRes = await runAttached(["run", PingTask.id, "--data-dir", dataDir, "--input", '{"name":"world"}']);
     expect(taskRes.code).toBe(0);
     expect(JSON.parse(taskRes.stdout)).toEqual({ command: PingTask.id, output: { greeting: "hello world" } });
@@ -546,6 +586,22 @@ describe("headless CLI", () => {
     const stdioRes = await runAttached(["run", EchoStdio.id, "--data-dir", dataDir], "stream-payload");
     expect(stdioRes.code).toBe(0);
     expect(stdioRes.stdout).toBe("ipc:stream-payload");
+
+    // Attached RunConversationCommand defaults to interactive: false (unattended even on a desktop host),
+    // while explicit interactive: true opts into the desktop host's workspace interaction provider.
+    const unattended = await runAttached([
+      "run", RunConversationCommand.id, "--data-dir", dataDir,
+      "--input", JSON.stringify({ prompt: "Unattended attached", selection: { agent: "general", model: "demo/m1", thinking: null } }),
+    ]);
+    expect(unattended.code).toBe(0);
+    expect(declaredByPrompt["unattended"]).not.toContain("ask_user");
+
+    const interactiveRun = await runAttached([
+      "run", RunConversationCommand.id, "--data-dir", dataDir,
+      "--input", JSON.stringify({ prompt: "Interactive attached", interactive: true, selection: { agent: "general", model: "demo/m1", thinking: null } }),
+    ]);
+    expect(interactiveRun.code).toBe(0);
+    expect(declaredByPrompt["interactive"]).toContain("ask_user");
 
     // Overrides requiring cold boot are rejected clearly when attaching.
     await expect(runAttached(["commands", "--data-dir", dataDir, "--plugin", "/extra"])).rejects.toThrow(/--plugin/u);

@@ -130,6 +130,17 @@ export async function startLocalIpcServer(
         sendFrame(socket, { type: "result", data: service.sessions.headlessCommands.list() as unknown as Json });
         return;
       }
+      if (frame.type === "resolve_command") {
+        try {
+          const resolved = service.sessions.headlessCommands.resolve(frame.target);
+          sendFrame(socket, { type: "result", data: resolved as unknown as Json });
+        } catch (error) {
+          const code = error instanceof PluginApiError ? error.code : "failed";
+          const message = error instanceof Error ? error.message : String(error);
+          sendFrame(socket, { type: "error", code, message });
+        }
+        return;
+      }
 
       const controller = new AbortController();
       activeAbort = controller;
@@ -142,21 +153,6 @@ export async function startLocalIpcServer(
         const message = error instanceof Error ? error.message : String(error);
         sendFrame(socket, { type: "error", code, message });
       };
-
-      if (frame.type === "start_entry") {
-        void (async () => {
-          try {
-            const entry = service.sessions.entries.resolve(frame.target);
-            const output = await service.sessions.entries.invoke(entry.id, frame.input, { signal: controller.signal }, null);
-            sendFrame(socket, { type: "result", data: { entry: entry.id, output } });
-          } catch (error) {
-            reportError(error);
-          } finally {
-            done();
-          }
-        })();
-        return;
-      }
 
       if (frame.type === "run_task") {
         void (async () => {

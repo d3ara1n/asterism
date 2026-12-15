@@ -2,12 +2,12 @@
 
 Headless mode runs Asterism's pure-Node core runtime (`@asterism-app/runtime`) through the standalone CLI host (`@asterism-app/headless`) without Electron or a GUI surface. It shares the same data directory, `configuration.json`, `plugins.json`, network preferences, session storage, resource discovery, prompt assembly, tool execution, and usage ledger as desktop Asterism.
 
-## Same core runtime, unified interaction capability
+## Same core runtime, unified interaction capability and intent
 
 Desktop Asterism and headless mode both boot the same pure-Node runtime (`bootRuntime`) and inject only their surface-specific adapters:
 
-- **Interaction capability (`registerInteraction`)**: a desktop host registers a workspace-wide interaction provider (`scope: { kind: "workspace" }`), making `requiresInteraction` tools such as `ask_user` available across workspace sessions. A headless run registers no interaction provider by default, so `requiresInteraction` tools are omitted while every other native capability (`Directory`, `Terminal`, `Note`, `Todo`, `SubagentPool`, child `Agent`s, skills, and `resource_create`) remains active.
-- **Per-session interaction for protocol servers**: interactive protocol commands (such as ACP servers) can register a session-scoped interaction provider via `plugin.sessions.registerInteraction({ kind: "session", sessionId }, { signal })`. When the last provider covering a session closes or disconnects, pending `requiresInteraction` tool calls in that session are cancelled automatically.
+- **Host interaction capability (`registerInteraction`)**: a desktop host registers a workspace-wide interaction provider (`scope: { kind: "workspace" }`), while interactive protocol commands (such as ACP servers) register session-scoped providers (`scope: { kind: "session", sessionId }`). A plain headless run registers no interaction provider by default. When the last provider covering a session closes or disconnects, pending `requiresInteraction` tool calls (such as `ask_user`) in that session are cancelled automatically.
+- **Execution interaction intent (`interactive`)**: `asterism.builtin/conversation.run` defaults to `interactive: false` so automated runs stay unattended even when attached to a live desktop instance. Pass `"interactive": true` to opt into an active desktop or protocol interaction provider. Every other native capability (`Directory`, `Terminal`, `Note`, `Todo`, `SubagentPool`, child `Agent`s, `Manual`, skills, and `resource_create`) remains active.
 - **Desktop-only surfaces**: resources that depend on Chromium rendering—such as the built-in `Browser` surface—are unavailable in pure-Node headless runs and report a normal failure if invoked.
 
 Models and providers are configured once in Asterism's `configuration.json` (through the desktop Settings UI or by editing the file directly).
@@ -16,9 +16,9 @@ Models and providers are configured once in Asterism's `configuration.json` (thr
 
 Asterism separates **session assembly** from **headless execution**:
 
-- **Session entries (`defineEntry` / `implementEntry`)** assemble and open a session topology (for example `asterism.builtin/conversation`). They are shared cleanly by GUI Home views, headless commands, and protocol adapters.
-- **Headless commands (`defineHeadlessCommand` / `implementHeadlessCommand`)** declare CLI-executable operations in two explicit forms:
-  - `kind: "task"`: structured JSON-in / JSON-out operations (for example `asterism.builtin/conversation.run` or `asterism.harbor/trial`) that can reuse session entries and wait for completion.
+- **Session entries (`defineEntry` / `implementEntry`)** assemble and initialize a session topology (for example `asterism.builtin/conversation`). They are reused by GUI Home views, headless commands, and protocol adapters.
+- **Headless commands (`defineHeadlessCommand` / `implementHeadlessCommand`)** declare CLI-executable operations with clear completion boundaries in two explicit forms:
+  - `kind: "task"`: structured JSON-in / JSON-out operations (for example `asterism.builtin/conversation.run` or `asterism.harbor/trial`) that reuse session entries and wait for completion.
   - `kind: "stdio"`: long-lived or streaming stdio protocol servers (such as ACP or MCP servers) that natively receive raw `stdin`, `stdout`, and `stderr` without JSON envelopes. Host diagnostics are routed to `stderr` so `stdout` stays clean.
 
 ### CLI commands
@@ -28,15 +28,15 @@ Asterism separates **session assembly** from **headless execution**:
   asterism entries  [--data-dir <dir>] [--plugin <path>]... [--no-user-skills] [--no-attach]
   asterism commands [--data-dir <dir>] [--plugin <path>]... [--no-user-skills] [--no-attach]
   ```
-- Assemble and open a session via an entry point:
-  ```sh
-  asterism start asterism.builtin/conversation \
-    --input '{"prompt":"Summarize README.md","resources":{"directories":["."]}}'
-  ```
-- Run a structured task command to completion:
+- Run a built-in Agent conversation to completion (directory paths must be absolute or start with `~/`):
   ```sh
   asterism run asterism.builtin/conversation.run \
-    --input '{"prompt":"Summarize README.md","resources":{"directories":["."]}}'
+    --input '{"prompt":"Summarize README.md","resources":{"directories":["/path/to/project"]}}'
+  ```
+- Assemble an idle built-in workspace without sending an initial message:
+  ```sh
+  asterism run asterism.builtin/conversation.run \
+    --input '{"resources":{"directories":["/path/to/project"]}}'
   ```
 - Run a local plugin command against an isolated data directory without loading global `~/.agents/skills`:
   ```sh
@@ -55,7 +55,7 @@ Asterism separates **session assembly** from **headless execution**:
 
 When a desktop Asterism instance is already running against the target `--data-dir`, it exposes a localhost-only IPC endpoint (a `0600` Unix domain socket or Windows named pipe anchored by `.runtime-endpoint.json` in `dataDir`).
 
-- **Automatic attachment**: `asterism` detects the live endpoint and attaches over local IPC instead of contending on `.instance.lock`. Listing entries/commands, starting sessions, running JSON tasks, and streaming `stdio` protocol sessions all run directly inside the live desktop workspace.
+- **Automatic attachment**: `asterism` detects the live endpoint and attaches over local IPC instead of contending on `.instance.lock`. Listing entries/commands, running JSON tasks, and streaming `stdio` protocol sessions all run directly inside the live desktop workspace through the same `HeadlessTransport` contract as cold-boot runs.
 - **Cold boot fallback**: when no instance is running for the target `--data-dir` (or when `--no-attach` is passed), `asterism` acquires the exclusive `.instance.lock` and boots the runtime in-process, flushing storage and releasing the lock on exit.
 - **Cold-boot-only flags**: `--plugin <path>` and `--no-user-skills` cannot mutate an already running instance's startup catalog; when a live instance is detected, pass an isolated `--data-dir` instead.
 

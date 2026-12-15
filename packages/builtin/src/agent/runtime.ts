@@ -12,10 +12,10 @@ import { createRequestAssembly } from "./preparation.ts";
 import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
 import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
-import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
+import { agentCreations, registerAgentServices, runAgentTurn } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
-  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, decodeExecution, type AgentTurnEndReason, type SubmitAgentInputData,
+  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
 import { generateAgentName } from "./name.ts";
@@ -227,51 +227,16 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         if (!parts) {
           return { sessionId, agentId, status: "opened" as const, text: null };
         }
-        const agentRef: ResourceRef = { sessionId, id: agentId, kind: Agent.kind };
-        const object = plugin.object(sessionId, Agent, agentId);
-        let resolveEnd!: (value: { reason: AgentTurnEndReason; position: string | null }) => void;
-        const end = new Promise<{ reason: AgentTurnEndReason; position: string | null }>(resolve => { resolveEnd = resolve; });
-        const subscription = plugin.ipc.events.subscribe(
-          AgentTurnEnded,
-          { source: { sessionId, resourceId: agentId }, signal: context.signal },
-          ({ data }) => {
-            if (data.settled) resolveEnd({ reason: data.reason, position: data.position.nodeId });
-          },
-        );
-        const abort = () => { controller.cancel(object); };
-        context.signal.addEventListener("abort", abort, { once: true });
-        try {
-          await subscription.ready;
-          context.signal.throwIfAborted();
-          await plugin.session(sessionId).invoke(SubmitAgentInput, agentRef, {
-            submissionId,
-            parts,
-            mode: "follow",
-            sender: { kind: "user" },
-          }, { signal: context.signal, content: context.content });
-          const outcome = await Promise.race([
-            end,
-            subscription.closed.then(async () => {
-              controller.cancel(object);
-              throw new PluginApiError("unavailable", "Command execution stopped before the Agent turn settled.");
-            }),
-          ]);
-          const records = plugin.session(sessionId).snapshot().records.all({ scope: "timeline" });
-          const endIndex = outcome.position ? records.findIndex(record => record.id === outcome.position) : records.length - 1;
-          const slice = endIndex >= 0 ? records.slice(0, endIndex + 1) : records;
-          const texts: string[] = [];
-          for (const record of slice) {
-            if (record.source?.resource?.id !== agentId) continue;
-            const decoded = decodeExecution(record);
-            if (decoded?.status === "known" && decoded.data.block.kind === "text" && !decoded.data.block.phantom) {
-              texts.push(decoded.data.block.text);
-            }
-          }
-          return { sessionId, agentId, status: outcome.reason, text: texts.length ? texts.join("\n\n") : null };
-        } finally {
-          context.signal.removeEventListener("abort", abort);
-          subscription.close();
-        }
+        const outcome = await runAgentTurn(plugin, {
+          sessionId,
+          agentId,
+          submissionId,
+          parts,
+          interactive: input.interactive ?? false,
+          signal: context.signal,
+          content: context.content,
+        });
+        return { sessionId, agentId, status: outcome.reason, text: outcome.text };
       })],
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
@@ -338,7 +303,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
           implementAction(MoveAgentDraft, { async execute(input, object) { moveDraft(object, input); } }),
           implementAction(SubmitAgentInput, {
             async prepare(input, { object, signal, content }) { await admission.prepareSubmit(input, object, signal, content); return { action: "accept" }; },
-            async execute(input, object) { if (admission.submit(input, object)) controller.start(object); },
+            async execute(input, object) { if (admission.submit(input, object)) controller.start(object, { interactive: input.interactive }); },
           }),
           implementAction(ContinueAgent, {
             async prepare(_input, { object, signal, content }) { await admission.prepareResume(object, signal, content); return { action: "accept" }; },

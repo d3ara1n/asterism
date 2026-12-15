@@ -134,6 +134,7 @@ export async function bootRuntime(
       pluginBuild = options.prepared.pluginBuild;
       storageFailures = options.prepared.storageFailures;
     } else {
+      const realms: readonly ("runtime" | "renderer")[] = adapters.includeUiMetadata ? ["runtime", "renderer"] : ["runtime"];
       const prepared = await prepareApplicationData(
         dataDir,
         options.version ?? applicationVersion,
@@ -142,6 +143,7 @@ export async function bootRuntime(
         adapters.legacyDecrypt,
         undefined,
         options.plugins ?? [],
+        realms,
       );
       if (!prepared.ok) throw new Error(prepared.error);
       if (!prepared.pluginBuild) throw new Error("Plugin preparation produced no build artifact.");
@@ -170,10 +172,8 @@ export async function bootRuntime(
       packageEntries: packages.map(item => item.entry),
       skillDirectories,
       packageRoots: new Map(packages.flatMap(item => item.manifest ? [[item.manifest.id, item.root] as const] : [])),
-      manualSources: includeUi
-        ? packages.flatMap(item => item.status === "ready" && item.manifest
-          ? (item.manualSources ?? []).map(source => ({ ...source, pluginId: item.manifest!.id })) : [])
-        : [],
+      manualSources: packages.flatMap(item => item.status === "ready" && item.manifest
+        ? (item.manualSources ?? []).map(source => ({ ...source, pluginId: item.manifest!.id })) : []),
       plugins: packages.flatMap(item => item.definition ? [item.definition] : []),
       pluginDependencies: runtimeDependencies(packages),
       preparedStorage: {

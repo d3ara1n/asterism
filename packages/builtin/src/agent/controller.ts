@@ -103,7 +103,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     }
     object.invalidate();
   };
-  const captureRequest = (object: ObjectReader) => {
+  const captureRequest = (object: ObjectReader, interactive = true) => {
     const selection = selectionOf(object).selection;
     const agent = deps.selection.agent(selection);
     const target = deps.selection.target(selection);
@@ -117,7 +117,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       const modalities = deps.models.list().find(entry => entry.model === model)?.capabilities.inputModalities ?? [];
       const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
       return { prepared, request: {
-        access: object.ref, interactive: true, target, agent: agent.id,
+        access: object.ref, interactive, target, agent: agent.id,
         resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
         userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`,
         system: prepared.system, messages,
@@ -187,7 +187,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
       });
       return true;
     },
-    start(object: ObjectExecutor) {
+    start(object: ObjectExecutor, options?: { readonly interactive?: boolean }) {
+      const turnInteractive = options?.interactive ?? true;
       idle(object);
       const boundary = () => {
         const snapshot = object.session.snapshot();
@@ -241,7 +242,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
             let result: ModelRunResult;
             const run = active.get(object.ref.id)!;
             try {
-              const { agent, model, target, snapshot, content, prepare } = captureRequest(object);
+              const { agent, model, target, snapshot, content, prepare } = captureRequest(object, turnInteractive);
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
               const { prepared, request } = await prepare(current);
               result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({

@@ -140,6 +140,7 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
             setCompleted: unavailable,
             setKeepAwake: unavailable,
             moveToFolder: unavailable,
+            open: unavailable,
             archive: async () => unavailable(),
             restore: unavailable,
             watch: unavailable,

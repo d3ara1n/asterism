@@ -16,13 +16,18 @@ import {
   type LocalIpcEndpoint,
 } from "./protocol.ts";
 
-export interface LocalIpcClient {
-  readonly endpoint: LocalIpcEndpoint;
+/** Unified transport contract shared by in-process headless runtimes and attached local IPC clients. */
+export interface HeadlessTransport {
   listEntries(signal?: AbortSignal): Promise<readonly RegisteredEntryDescriptor[]>;
   listCommands(signal?: AbortSignal): Promise<readonly RegisteredHeadlessCommandDescriptor[]>;
-  startEntry(target: string, input: Json, signal?: AbortSignal): Promise<{ entry: string; output: Json }>;
+  resolveCommand(target: string, signal?: AbortSignal): Promise<RegisteredHeadlessCommandDescriptor>;
   runTask(target: string, input: Json, signal?: AbortSignal): Promise<{ command: string; output: Json }>;
   runStdio(target: string, input: Json, streams: HeadlessStdioStreams, signal?: AbortSignal): Promise<number>;
+  close(): Promise<void> | void;
+}
+
+export interface LocalIpcClient extends HeadlessTransport {
+  readonly endpoint: LocalIpcEndpoint;
   close(): void;
 }
 
@@ -170,8 +175,8 @@ export async function connectLocalIpc(
     async listCommands(signal) {
       return (await requestResult({ type: "list_commands" }, signal)) as unknown as readonly RegisteredHeadlessCommandDescriptor[];
     },
-    async startEntry(target, input, signal) {
-      return (await requestResult({ type: "start_entry", target, input }, signal)) as { entry: string; output: Json };
+    async resolveCommand(target, signal) {
+      return (await requestResult({ type: "resolve_command", target }, signal)) as unknown as RegisteredHeadlessCommandDescriptor;
     },
     async runTask(target, input, signal) {
       return (await requestResult({ type: "run_task", target, input }, signal)) as { command: string; output: Json };

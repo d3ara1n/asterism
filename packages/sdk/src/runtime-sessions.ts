@@ -232,6 +232,8 @@ export interface SessionServices {
   setCompleted(sessionId: string, completed: boolean): SessionSummary;
   setKeepAwake(sessionId: string, keepAwake: boolean): SessionSummary;
   moveToFolder(sessionId: string, folderId: string | null): SessionSummary;
+  /** Activate a sleeping session (restoring its plugin objects and refreshing inactivity timers). Idempotent for already active sessions; archived sessions require restore() first. */
+  open(sessionId: string): SessionSummary;
   /** Archive a session. Must not be called with force=true from inside an execution hold belonging to the same sessionId. */
   archive(sessionId: string, options?: { readonly force?: boolean }): Promise<SessionArchiveResult>;
   restore(sessionId: string): SessionSummary;

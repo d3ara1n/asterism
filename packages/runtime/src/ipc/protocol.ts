@@ -21,7 +21,7 @@ export const ipcClientFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("auth"), token: z.string().min(1), protocolVersion: z.number().int(), version: z.string().min(1) }),
   z.strictObject({ type: z.literal("list_entries") }),
   z.strictObject({ type: z.literal("list_commands") }),
-  z.strictObject({ type: z.literal("start_entry"), target: z.string().min(1), input: jsonSchema }),
+  z.strictObject({ type: z.literal("resolve_command"), target: z.string().min(1) }),
   z.strictObject({ type: z.literal("run_task"), target: z.string().min(1), input: jsonSchema }),
   z.strictObject({ type: z.literal("run_stdio"), target: z.string().min(1), input: jsonSchema }),
   z.strictObject({ type: z.literal("stdin_data"), data: z.string() }),

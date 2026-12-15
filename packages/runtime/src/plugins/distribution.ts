@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { applicationStorage } from "../shared/application.ts";
 import { applicationManualLayout } from "./distribution-layout.ts";
@@ -15,7 +16,11 @@ export const applicationDistribution: Distribution = {
 export function applicationPackages(root: string, distribution = applicationDistribution): PackageList {
   return new PackageList(join(root, applicationStorage.pluginListFile), distribution);
 }
-export const applicationManuals: readonly ManualSource[] = applicationManualLayout.map(({ path, to }) => {
-  const logical = directory(to);
-  return { path, directory: unpackedArchivePath(logical) ?? logical };
+export const applicationManuals: readonly ManualSource[] = applicationManualLayout.flatMap(({ path, from, to }) => {
+  const candidates = [to, from].map(relativePath => {
+    const logical = directory(relativePath);
+    return unpackedArchivePath(logical) ?? logical;
+  });
+  const resolved = candidates.find(candidate => existsSync(candidate));
+  return resolved ? [{ path, directory: resolved }] : [];
 });
