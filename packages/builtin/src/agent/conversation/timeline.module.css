@@ -391,7 +391,7 @@
 
 @media (hover: hover) { .compressionTrigger:where(:not(:disabled)):hover { color: var(--accent-foreground); } }
 
-.compressionIcon { width: 0.875rem; height: 0.875rem; }
+.compressionIcon { display: inline-flex; align-items: center; justify-content: center; width: 0.875rem; height: 0.875rem; }
 .compressionIcon svg { width: 0.875rem; height: 0.875rem; }
 .compressionContent { padding-top: 0.5rem; }
 
