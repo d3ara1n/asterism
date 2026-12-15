@@ -1156,7 +1156,7 @@
   "provider.oauth.huggingface.expired": "Hugging Face 授权已过期，请重新授权。",
   "provider.optional": "可选",
   "webProviders.fetchScope": "获取范围",
-  "webProviders.fetchScopeHint": "获取 URL 时，仅对匹配的地址尝试此服务。",
+  "webProviders.fetchScopeHint": "获取网页时，仅对匹配的地址尝试此服务。",
   "webProviders.allUrls": "所有 URL",
   "webProviders.unavailableHint": "提供此服务的插件未加载。已保存的配置会保留，可以删除。",
   "startup.recoveryTitle": "数据需要处理",

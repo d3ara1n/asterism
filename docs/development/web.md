@@ -1,6 +1,6 @@
 # Web providers and resources
 
-Web resources expose application-wide search and URL-fetch providers. Provider adapters own upstream protocols; the host service owns selection, lifecycle, and common result validation. Single-page scraping is URL retrieval even when the upstream service renders a page or calls its endpoint scrape or extract.
+Web resources expose application-wide search and page-fetch providers. Provider adapters own upstream protocols; the host service owns selection, lifecycle, and common result validation. Single-page scraping is page retrieval even when the upstream service renders a page or calls its endpoint scrape or extract.
 
 ## Provider identity and routing
 
@@ -52,7 +52,7 @@ Use the content categories the provider supplies. Do not infer that a summary co
 
 Adapters use official SDKs when their request interfaces support cancellation, or the provider's official HTTP API with a native cancellation signal. Both paths use the same provider lifecycle. Cancellation stops local transport and result consumption; it does not establish that the upstream service stopped processing or reversed a charge. Stopping only the caller's wait while leaving an unowned request running does not satisfy this contract.
 
-Provider capabilities are independent. Exa, Parallel, Tavily, Firecrawl, DeepSeek, Keenable, and Context.dev support search and URL retrieval; Perplexity exposes its standalone Search API. Search-only providers do not participate in URL retrieval. Each provider declares its own credentials and any search or extraction choices.
+Provider capabilities are independent. Exa, Parallel, Tavily, Firecrawl, DeepSeek, Keenable, and Context.dev support search and page retrieval; Perplexity exposes its standalone Search API. Search-only providers do not participate in page retrieval. Each provider declares its own credentials and any search or extraction choices.
 
 When no API key is configured, Keenable uses public endpoints, Tavily selects keyless access with a request header, and Firecrawl and Context.dev omit the authorization header (Context.dev limits keyless calls to basic search snippets and Markdown retrieval). When a key is configured, the adapter uses authenticated access. Authentication failures and rate limits follow the ordinary provider fallback rules rather than triggering a second request in keyless mode.
 

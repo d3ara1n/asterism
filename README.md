@@ -50,7 +50,7 @@ The official bundled plugin (`@asterism-app/builtin`) ships a complete resource 
 | **Files & notes** | Real local **Directories** (file tree, search, read, hashline-verified edits, diffs, shell execution) and shared session **Notes**. |
 | **Terminals** | Live interactive PTY **Terminals** shared between you and linked agents. |
 | **Tasks & schedules** | Cross-session **Todo Lists**, countdown **Timers**, and repeating **Alarms**. |
-| **Web & external tools** | **Web** search and URL fetch across configured providers, and **MCP Host** for browsing, searching, and calling configured MCP servers (including OAuth). |
+| **Web & external tools** | **Web** search and page fetch across configured providers, and **MCP Host** for browsing, searching, and calling configured MCP servers (including OAuth). |
 | **External messaging** | **Conversations** and **Chat** bridges for Telegram, Discord, Slack, and QQ. |
 | **Knowledge & usage** | Built-in searchable **Manual** resource for models, reusable **Skill** packages, and a local SQLite **Usage** dashboard tracking tokens, timings, and estimated costs. |
 

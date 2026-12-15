@@ -6,7 +6,7 @@ Web and MCP Host resources both connect work to configured services. Web is for 
 
 Web resources use the application's configured providers and their priority order. Separate Web cards do not select separate credentials or create independent provider configurations. Adding another card is useful for arranging access, not for repairing a missing or misconfigured provider.
 
-Search and URL retrieval can use different eligible providers. Capabilities, URL matching, and provider failures can affect which provider supplies a result. A provider being enabled does not establish that it can retrieve every URL. When results differ from an earlier request or from a browser, consider the provider and returned execution hints rather than assuming both requests saw the same representation of the page.
+Search and page retrieval can use different eligible providers. Capabilities, URL matching, and provider failures can affect which provider supplies a result. A provider being enabled does not establish that it can retrieve every URL. When results differ from an earlier request or from a browser, consider the provider and returned execution hints rather than assuming both requests saw the same representation of the page.
 
 Retrieved text is evidence of what the provider returned, not a permanent copy of the live site or proof that every requested condition was applied. Preserve the material and its observation context when a decision needs reproducible evidence. A search result can help locate a source without establishing every claim about that source.
 

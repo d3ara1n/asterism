@@ -25,7 +25,7 @@ describe("Exa result normalization", () => {
     expect((cause as ZodError).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: ["results", 0, "url"] })]));
   });
 
-  // The configured search type applies to search only; URL retrieval uses the contents endpoint without a search type.
+  // The configured search type applies to search only; page retrieval uses the contents endpoint without a search type.
   it("sends the configured search type to search and leaves content retrieval unaffected", async () => {
     const requests: { path: string; body: Record<string, unknown> }[] = [];
     http.transport.mockImplementation(async (url, init) => {

@@ -60,7 +60,7 @@ export default defineModule(plugin => {
     webProviders: [exaWebProvider, parallelWebProvider, perplexityWebProvider, tavilyWebProvider, firecrawlWebProvider, deepseekWebProvider, keenableWebProvider, contextDevWebProvider],
     resources: [implementResource(WebResource, WebView, {
       guidelines: [
-        "Search and URL retrieval return documents with source URLs. Optional hints identify unavailable content or requested conditions that were adjusted, relaxed, or not applied.",
+        "Search and page retrieval return documents with source URLs. Optional hints identify unavailable content or requested conditions that were adjusted, relaxed, or not applied.",
       ],
       card: webCard,
       template: { current: [] },

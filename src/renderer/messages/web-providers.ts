@@ -15,7 +15,7 @@ export const webProviderMessages = pluginNamespace("asterism.host").messages("en
   search: { id: "webProviders.search", defaultMessage: "Search" },
   fetch: { id: "webProviders.fetch", defaultMessage: "Fetch" },
   fetchScope: { id: "webProviders.fetchScope", defaultMessage: "Fetch scope" },
-  fetchScopeHint: { id: "webProviders.fetchScopeHint", defaultMessage: "URL fetches try this service only for matching addresses." },
+  fetchScopeHint: { id: "webProviders.fetchScopeHint", defaultMessage: "Page fetches try this service only for matching addresses." },
   allUrls: { id: "webProviders.allUrls", defaultMessage: "All URLs" },
   remove: { id: "webProviders.remove", defaultMessage: "Delete web provider?" },
   removeHint: { id: "webProviders.removeHint", defaultMessage: "Saved settings and credentials will be removed. The provider can be re-added at any time." },

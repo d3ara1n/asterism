@@ -108,6 +108,6 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Reference price | Current rate used to estimate request cost |
 | Account usage | Observed balance, quota, or rate-limit headroom |
 | E2E output rate | Reported output divided by measured request duration |
-| Web provider | Registered service type for search and/or URL retrieval |
+| Web provider | Registered service type for search and/or page retrieval |
 | MCP Host | Resource entry into the shared MCP server collection |
 | Terminal idle | Shell prompt readiness, not proof that all jobs completed |
