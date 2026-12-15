@@ -40,6 +40,7 @@ import { languageChangedChannel } from "../shared/language.ts";
 import { enableSettings } from "./settings-state.ts";
 import { listRecoveryPoints, recoveryPointDirectory, recoveryPointsDirectory } from "../storage/preparation.ts";
 import { desktopUnsavedChangesChannel, desktopWindowShowChannel, unsavedChangesSchema } from "../shared/desktop.ts";
+import { extractHeadlessArgs, runDesktopHeadless } from "./cli-dispatch.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let window: BrowserWindow | null = null;
@@ -505,7 +506,13 @@ const startup = new StartupCoordinator({
 let discloseErrorReporting = false;
 try { discloseErrorReporting = defaultsToBasicCrashReports(); }
 catch (error) { console.error("Could not determine the default error reporting preference.", error); }
-if (!app.requestSingleInstanceLock()) {
+const headlessCliArgs = extractHeadlessArgs(process.argv, app.isPackaged);
+if (headlessCliArgs !== null) {
+  if (process.platform === "darwin") app.dock?.hide();
+  void runDesktopHeadless(process.execPath, join(here, "headless.js"), headlessCliArgs).then(code => {
+    app.exit(code);
+  });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   initializeApplicationLog(dataRoot, app.getVersion());

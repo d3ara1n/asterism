@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+set -eu
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+RESOURCES_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
+HEADLESS_JS="$RESOURCES_DIR/app.asar/dist/main/headless.js"
+
+if [ -x "$RESOURCES_DIR/../MacOS/Asterism" ]; then
+  APP_BIN="$RESOURCES_DIR/../MacOS/Asterism"
+elif [ -x "$RESOURCES_DIR/../asterism" ]; then
+  APP_BIN="$RESOURCES_DIR/../asterism"
+elif [ -x "$RESOURCES_DIR/../Asterism" ]; then
+  APP_BIN="$RESOURCES_DIR/../Asterism"
+else
+  echo "Could not locate the Asterism executable next to $RESOURCES_DIR." >&2
+  exit 1
+fi
+
+ELECTRON_RUN_AS_NODE=1 exec "$APP_BIN" "$HEADLESS_JS" "$@"

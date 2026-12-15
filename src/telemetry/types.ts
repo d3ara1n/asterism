@@ -1,5 +1,5 @@
 import type { ModelCost, UiText, Usage } from "@asterism-app/sdk/contracts";
-import type { ExternalUsageOutcome } from "@asterism-app/sdk/runtime";
+import type { ExternalUsageOutcome, SessionUsageSummary } from "@asterism-app/sdk/runtime";
 import type { ModelKind, SessionStatus } from "../shared/telemetry.ts";
 
 /** A subject declared by a plugin for a model request or one of its tool calls, with the declaring plugin stamped by the host. */
@@ -78,10 +78,19 @@ export interface WorkspaceLookup {
   pluginNames(): ReadonlyMap<string, UiText | null>;
 }
 
-/** Recording side of the usage ledger, shared with plugin contexts and model services. */
+/** Recording and session-scoped summary side of the usage ledger, shared with plugin contexts and model services. */
 export interface UsageRecorder {
   recordModelUsage(record: ModelUsageRecord): void;
   recordExternalUsage(record: ExternalUsageRecord): void;
+  sessionUsage(sessionId: string): SessionUsageSummary;
 }
+export const emptySessionUsage: SessionUsageSummary = Object.freeze({
+  requests: 0, toolCalls: 0, inputTokens: null, outputTokens: null, totalTokens: null,
+  reasoningTokens: null, cacheReadTokens: null, cacheWriteTokens: null, costUsd: null, durationMs: 0, models: [],
+});
 /** Hosts composed without a ledger, such as isolated tests, record nothing. */
-export const noUsageRecorder: UsageRecorder = { recordModelUsage() {}, recordExternalUsage() {} };
+export const noUsageRecorder: UsageRecorder = {
+  recordModelUsage() {},
+  recordExternalUsage() {},
+  sessionUsage: () => ({ ...emptySessionUsage, models: [] }),
+};

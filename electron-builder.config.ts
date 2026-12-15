@@ -30,7 +30,10 @@ const config: Configuration = {
   async artifactBuildCompleted(event) {
     await finalizeAppImageUpdateMetadata(event, applicationRepository);
   },
-  extraResources: [{ from: "assets/icon/asterism-full.png", to: "asterism-full.png" }],
+  extraResources: [
+    { from: "assets/icon/asterism-full.png", to: "asterism-full.png" },
+    { from: "scripts/cli", to: "cli" },
+  ],
   artifactName: "Asterism-${os}-${arch}.${ext}",
   publish: { provider: "github", owner: applicationRepository.owner, repo: applicationRepository.name, channel: "latest" },
   mac: {

@@ -97,6 +97,14 @@ Context selection guides model behavior toward the user's intended work. Omittin
 
 Host interactivity is an environment property of the running `ApplicationService` (`interactive: true` in desktop runtimes, `interactive: false` in headless runtimes). When the host has no interaction surface, execution clamps request interactivity to `false`, hiding tools declared with `requiresInteraction: true` (such as `ask_user`) while leaving resource creation, resource tools, skills, and prompt assembly unchanged.
 
+## Headless runtime and desktop CLI
+
+Headless execution shares one backend implementation (`ApplicationService`, `EntryRegistry`, `prepareApplicationData`, and `runtimeHostModules`) with the desktop utility process while keeping `src/runtime/` and `src/headless/` free of Electron imports.
+
+- **Argument parsing**: `src/headless/cli.ts` uses Node's built-in `node:util` `parseArgs` (`strict: true`) rather than a hand-written loop or an external CLI framework, handling `--flag=value`, repeatable `--plugin`, `--input-file -`, and `--` terminators uniformly.
+- **Installed desktop reuse**: `electron.vite.config.ts` compiles `dist/main/headless.js` alongside `runtime.js` inside `app.asar`. On desktop startup, `src/main/cli-dispatch.ts` checks for `entries`, `run`, or `--headless` before requesting the GUI single-instance lock and delegates to `process.execPath` with `ELECTRON_RUN_AS_NODE=1`. Thin console launchers in `scripts/cli/` (`asterism` and `asterism.cmd`, shipped under `resources/cli/`) attach console stdio cleanly on Windows without opening a GUI window.
+- **Portable container bundle**: `scripts/package-headless.ts` (`npm run package:headless`) traces the exact static/dynamic chunk closure of `dist/main/headless.js` and `dist/main/script-worker.js`, merges runtime external imports with `packages/builtin/dist/asterism-runtime-imports.json`, and emits a self-contained pure-Node package in `dist/headless/` (excluding Electron, React, Vite, and desktop-only dependencies) for Linux sandboxes and CI environments.
+
 Builtin owns structured prompt blocks and their projection. It loads the optional user-level `AGENTS.md` before linked resource context contributed through `@asterism-app/builtin-api`, without creating a resource or changing request capabilities. The host model service accepts neutral source/text blocks; session-bound execution binds captured resource access around it while the requesting paradigm assembles its own prompt and linked resource context. Builtin's ordered request preparers can filter skills and edit blocks before projection. Captured blocks provide identity and origin for diagnostics; their text delimiters do not establish an additional instruction hierarchy.
 
 ## Skills

@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { jsonSchema, type Json } from "@asterism-app/sdk/contracts";
 import type { ApplicationService } from "../runtime/service.ts";
 
@@ -24,11 +25,19 @@ export const headlessUsage = [
   "  -h, --help           Show this help message.",
 ].join("\n");
 
-function requireValue(argv: readonly string[], index: number, flag: string): string {
-  const value = argv[index + 1];
-  if (value === undefined || value.startsWith("-")) throw new Error(`Missing value for ${flag}.`);
-  return value;
-}
+const sharedOptions = {
+  help: { type: "boolean", short: "h", default: false },
+  "data-dir": { type: "string" },
+  plugin: { type: "string", multiple: true, default: [] as string[] },
+  "no-user-skills": { type: "boolean", default: false },
+} as const;
+
+const runOptions = {
+  ...sharedOptions,
+  input: { type: "string" },
+  "input-file": { type: "string" },
+  stream: { type: "boolean", default: false },
+} as const;
 
 export function parseHeadlessArgs(argv: readonly string[]): HeadlessCommand {
   if (!argv.length || argv[0] === "-h" || argv[0] === "--help" || argv[0] === "help") return { kind: "help" };
@@ -36,31 +45,35 @@ export function parseHeadlessArgs(argv: readonly string[]): HeadlessCommand {
   if (command !== "entries" && command !== "run") {
     throw new Error(`Unknown command "${command}". Expected "entries" or "run".`);
   }
-  let dataDir: string | null = null;
-  const plugins: string[] = [];
-  let input: string | undefined;
-  let inputFile: string | undefined;
-  let stream = false;
-  let userSkills = true;
-  let target: string | undefined;
-  for (let i = 1; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === "-h" || arg === "--help") return { kind: "help" };
-    if (arg === "--data-dir") { dataDir = requireValue(argv, i++, arg); continue; }
-    if (arg === "--plugin") { plugins.push(requireValue(argv, i++, arg)); continue; }
-    if (arg === "--no-user-skills") { userSkills = false; continue; }
-    if (command === "run") {
-      if (arg === "--input") { input = requireValue(argv, i++, arg); continue; }
-      if (arg === "--input-file") { inputFile = requireValue(argv, i++, arg); continue; }
-      if (arg === "--stream") { stream = true; continue; }
-      if (!arg.startsWith("-") && target === undefined) { target = arg; continue; }
-    }
-    throw new Error(`Unexpected argument: ${arg}`);
+  const rest = [...argv.slice(1)];
+  if (command === "entries") {
+    const { values, positionals } = parseArgs({ args: rest, options: sharedOptions, allowPositionals: false, strict: true });
+    if (values.help) return { kind: "help" };
+    if (positionals.length) throw new Error(`Unexpected argument: ${positionals[0]}`);
+    return {
+      kind: "entries",
+      dataDir: values["data-dir"] ?? null,
+      plugins: [...values.plugin],
+      userSkills: !values["no-user-skills"],
+    };
   }
-  if (command === "entries") return { kind: "entries", dataDir, plugins, userSkills };
-  if (!target) throw new Error('Missing entry or plugin ID for "run".');
-  if (input !== undefined && inputFile !== undefined) throw new Error("Provide either --input or --input-file, not both.");
-  return { kind: "run", target, dataDir, plugins, input, inputFile, stream, userSkills };
+  const { values, positionals } = parseArgs({ args: rest, options: runOptions, allowPositionals: true, strict: true });
+  if (values.help) return { kind: "help" };
+  if (positionals.length === 0) throw new Error('Missing entry or plugin ID for "run".');
+  if (positionals.length > 1) throw new Error(`Unexpected argument: ${positionals[1]}`);
+  if (values.input !== undefined && values["input-file"] !== undefined) {
+    throw new Error("Provide either --input or --input-file, not both.");
+  }
+  return {
+    kind: "run",
+    target: positionals[0]!,
+    dataDir: values["data-dir"] ?? null,
+    plugins: [...values.plugin],
+    input: values.input,
+    inputFile: values["input-file"],
+    stream: values.stream,
+    userSkills: !values["no-user-skills"],
+  };
 }
 
 export interface HeadlessIo {

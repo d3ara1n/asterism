@@ -24,17 +24,18 @@ function tempDir(prefix: string): string {
 }
 
 describe("parseHeadlessArgs", () => {
-  it("parses entries and run commands with repeatable plugin flags and options", () => {
-    expect(parseHeadlessArgs(["entries", "--data-dir", "/tmp/d", "--plugin", "/p1", "--plugin", "/p2", "--no-user-skills"])).toEqual({
+  it("parses entries and run commands with repeatable plugin flags, inline values, and stdin dash", () => {
+    expect(parseHeadlessArgs(["entries", "--data-dir=/tmp/d", "--plugin", "/p1", "--plugin=/p2", "--no-user-skills"])).toEqual({
       kind: "entries", dataDir: "/tmp/d", plugins: ["/p1", "/p2"], userSkills: false,
     });
-    expect(parseHeadlessArgs(["run", "asterism.harbor", "--input", '{"x":1}', "--stream"])).toEqual({
-      kind: "run", target: "asterism.harbor", dataDir: null, plugins: [], input: '{"x":1}', inputFile: undefined, stream: true, userSkills: true,
+    expect(parseHeadlessArgs(["run", "--input-file", "-", "--stream", "--", "asterism.harbor"])).toEqual({
+      kind: "run", target: "asterism.harbor", dataDir: null, plugins: [], input: undefined, inputFile: "-", stream: true, userSkills: true,
     });
   });
 
-  it("rejects unknown commands, missing target, and conflicting input flags", () => {
+  it("rejects unknown commands, unknown flags, missing target, and conflicting input flags", () => {
     expect(() => parseHeadlessArgs(["unknown"])).toThrow(/Unknown command/);
+    expect(() => parseHeadlessArgs(["entries", "--stream"])).toThrow(/Unknown option/);
     expect(() => parseHeadlessArgs(["run"])).toThrow(/Missing entry or plugin ID/);
     expect(() => parseHeadlessArgs(["run", "a/b", "--input", "{}", "--input-file", "in.json"])).toThrow(/either --input or --input-file/);
   });
@@ -143,5 +144,8 @@ describe("Headless Entry execution and host interactive boundary", () => {
     expect(declaredTools).toContain("creation_list");
     expect(declaredTools).toContain("skill_read");
     expect(declaredTools).toContain("update_steps");
+
+    const usage = service.telemetry.sessionUsage(parsed.output.sessionId);
+    expect(usage).toMatchObject({ requests: 1, toolCalls: 0, inputTokens: null, outputTokens: null, totalTokens: null, models: ["demo/m1"] });
   });
 });

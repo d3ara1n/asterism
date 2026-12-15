@@ -65,6 +65,8 @@ Backend and frontend graphs independently determine initialization order. Startu
 
 A plugin can provide public entries from its own package or from a separate installed API package. Both share package-name ownership, so competing enabled providers fail explicitly. A disabled provider does not displace an enabled one.
 
+When developing a plugin against unreleased SDK or `builtin-api` changes in a sibling `asterism` checkout, point the plugin workspace's `devDependencies` at `file:../asterism/packages/sdk`, `file:../asterism/packages/builtin-api`, and `file:../asterism/packages/plugin-build` (installed with `npm install --legacy-peer-deps` while workspace source versions stay below released SemVer tags). Before releasing or tagging the plugin against a shipped host, restore exact published npm versions from the target Asterism release notes.
+
 Each backend or frontend environment has one module instance for a shared declaration. Identical textual IDs in copied declarations do not establish identity. Stable IDs serve routing, persistence, and cross-process association.
 
 The built-in public API is a separate package associated with the built-in implementation plugin. Its release version is independent of the SDK package version.

@@ -4,7 +4,8 @@ import { estimateCacheSavings, estimateUsageCost } from "@asterism-app/sdk/contr
 import { telemetryCommandSchema, type TelemetryReply } from "../shared/telemetry.ts";
 import { openTelemetryDatabase } from "./storage.ts";
 import { clearTelemetry, TelemetryError, TelemetryReader } from "./queries.ts";
-import type { ExternalUsageRecord, ModelUsageRecord, UsageRecorder, UsageSubjectRecord, WorkspaceLookup } from "./types.ts";
+import type { SessionUsageSummary } from "@asterism-app/sdk/runtime";
+import { emptySessionUsage, type ExternalUsageRecord, type ModelUsageRecord, type UsageRecorder, type UsageSubjectRecord, type WorkspaceLookup } from "./types.ts";
 
 export { TelemetryError };
 
@@ -91,6 +92,42 @@ export class TelemetryService implements UsageRecorder {
     } catch (error) {
       console.error("External usage could not be recorded.", error);
     }
+  }
+
+  sessionUsage(sessionId: string): SessionUsageSummary {
+    if (this.closed) return { ...emptySessionUsage, models: [] };
+    const row = this.db.prepare(`SELECT
+      COUNT(*) AS requests,
+      COALESCE(SUM(tool_calls), 0) AS tool_calls,
+      COALESCE(SUM(duration_ms), 0) AS duration_ms,
+      COUNT(input_tokens) AS input_count, SUM(input_tokens) AS input_tokens,
+      COUNT(output_tokens) AS output_count, SUM(output_tokens) AS output_tokens,
+      COUNT(total_tokens) AS total_count, SUM(total_tokens) AS total_tokens,
+      COUNT(reasoning_tokens) AS reasoning_count, SUM(reasoning_tokens) AS reasoning_tokens,
+      COUNT(cache_read_tokens) AS cache_read_count, SUM(cache_read_tokens) AS cache_read_tokens,
+      COUNT(cache_write_tokens) AS cache_write_count, SUM(cache_write_tokens) AS cache_write_tokens,
+      COUNT(cost_usd) AS cost_count, SUM(cost_usd) AS cost_usd
+      FROM model_usage_events WHERE session_id = ?`).get(sessionId) as Record<string, number | null> | undefined;
+    const requests = Number(row?.requests ?? 0);
+    if (!requests) return { ...emptySessionUsage, models: [] };
+    const complete = (count: number | null | undefined, sum: number | null | undefined) =>
+      Number(count ?? 0) === requests && sum !== null && sum !== undefined ? Number(sum) : null;
+    const models = (this.db.prepare(`SELECT DISTINCT provider_id, model_id FROM model_usage_events WHERE session_id = ? ORDER BY started_at ASC`)
+      .all(sessionId) as { provider_id: string; model_id: string }[])
+      .map(item => `${item.provider_id}/${item.model_id}`);
+    return {
+      requests,
+      toolCalls: Number(row?.tool_calls ?? 0),
+      inputTokens: complete(row?.input_count, row?.input_tokens),
+      outputTokens: complete(row?.output_count, row?.output_tokens),
+      totalTokens: complete(row?.total_count, row?.total_tokens),
+      reasoningTokens: complete(row?.reasoning_count, row?.reasoning_tokens),
+      cacheReadTokens: complete(row?.cache_read_count, row?.cache_read_tokens),
+      cacheWriteTokens: complete(row?.cache_write_count, row?.cache_write_tokens),
+      costUsd: complete(row?.cost_count, row?.cost_usd),
+      durationMs: Number(row?.duration_ms ?? 0),
+      models,
+    };
   }
 
   execute(raw: unknown, now = Date.now()): TelemetryReply {
