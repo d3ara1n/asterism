@@ -17,24 +17,7 @@ export interface ExternalUsageRecord {
   readonly recordedAt?: number;
 }
 
-/** Aggregated model usage recorded for one session across all Agents, subagents, and maintenance requests. */
-export interface SessionUsageSummary {
-  readonly requests: number;
-  readonly toolCalls: number;
-  readonly inputTokens: number | null;
-  readonly outputTokens: number | null;
-  readonly totalTokens: number | null;
-  readonly reasoningTokens: number | null;
-  readonly cacheReadTokens: number | null;
-  readonly cacheWriteTokens: number | null;
-  readonly costUsd: number | null;
-  readonly durationMs: number;
-  readonly models: readonly string[];
-}
-
 /** Usage reporting; a failed write is logged by the host and never reaches the caller. */
 export interface TelemetryServices {
   recordExternalUsage(record: ExternalUsageRecord): void;
-  /** Read aggregated model usage recorded by the host ledger for a session; unavailable token or cost fields remain null rather than zero. */
-  sessionUsage(sessionId: string): SessionUsageSummary;
 }

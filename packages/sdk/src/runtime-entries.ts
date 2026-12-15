@@ -13,8 +13,6 @@ export interface EntryContext {
   readonly wait: boolean;
   /** Announce a session ready for the invoking surface to open or track. */
   open(sessionId: string): void;
-  /** Emit a structured progress event to callers observing execution. */
-  emit(event: Json): void;
 }
 
 export interface EntryContribution {

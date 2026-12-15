@@ -39,8 +39,6 @@ export interface EntryOptions<Content = ContentReader> {
   wait?: boolean;
   /** Called when the entry announces a session ready to open or observe. */
   onOpen?(sessionId: string): void;
-  /** Called when the entry emits a structured progress event. */
-  onEmit?(event: Json): void;
 }
 
 export interface PluginEntries<Content = ContentReader> {
