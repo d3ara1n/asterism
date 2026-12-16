@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="website/public/og.png" alt="Asterism workbench overview showing linked Note, Directory, Terminal, and Agent cards" width="900">
+  <img src="assets/overview.webp" alt="Asterism shows a canvas of linked resources beside a Designer agent comparing warm and cool album artwork." width="900">
 </p>
 
 Asterism is a desktop agent environment. Create an agent directly on the canvas and link it to the folders, notes, terminals, and services it needs. A terminal is a resource you can share with an agent when the work calls for it; you don't need one to launch an agent.
