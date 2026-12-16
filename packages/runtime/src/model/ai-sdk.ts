@@ -175,16 +175,13 @@ export class AiSdkAdapter implements ModelAdapter {
     signal.throwIfAborted();
     const timing = new RequestTimer();
     const measured = measureModel(languageModel, protocol, timing);
-    let outputStarted = false;
     const classifyFailure = (error: unknown, upstream = false) => providerFailure(error, {
       upstream, httpStatus: responseMetadata?.status, readFailure,
-      allowReadRetry: !streamSignal.aborted && !outputStarted && !timing.hasOutput && !measured.completion,
     });
     const cancelled = () => { timing.end("cancelled"); };
     signal.addEventListener("abort", cancelled, { once: true });
     try {
       for await (const event of this.decode(measured, messages, tools, options, protocol, streamSignal, classifyFailure)) {
-        if (event.type !== "finish") outputStarted = true;
         capturePrefix = false; responsePrefix = "";
         yield event.type === "finish" ? { ...event, response: responseMetadata } : event;
       }

@@ -90,9 +90,8 @@ describe("Stateless single model execution", () => {
       settings: { ...settings, provider: { ...settings.provider, protocol: "anthropic" as const } },
       system: request.system, messages: await resolveInput(request.messages, undefined, request.signal),
     }));
-    const retryable = ending === "error";
-    expect(result).toMatchObject({ reason: "failed", retryable, completion: {
-      providerResponseId: "upstream-id", termination: { reason: "failed", retryable },
+    expect(result).toMatchObject({ reason: "failed", retryable: true, completion: {
+      providerResponseId: "upstream-id", termination: { reason: "failed", retryable: true },
       usage: { input: 132, cacheRead: 9, output: null, total: null },
     } });
     expect(events.find(event => event.type === "block")).toMatchObject({ block: {
@@ -114,6 +113,20 @@ describe("Stateless single model execution", () => {
     await runModelRequest(request, Promise.resolve({ adapter: model(calls(["a", "b"], "read")), settings, tools,
       system: request.system, messages: await resolveInput(request.messages, undefined, request.signal) }));
     expect(events.filter(event => event.type === "tool.complete").map(event => [event.block.callId, event.block.outcome?.data])).toEqual([["b", "b"], ["a", "a"]]);
+  });
+
+  it.each([
+    { label: "length with closed text", events: [...text.slice(0, -1), { type: "finish" as const, reason: "length", usage: null }], code: "incomplete", retryable: false },
+    { label: "length with unclosed text", events: [...text.slice(0, -2), { type: "finish" as const, reason: "length", usage: null }], code: "incomplete", retryable: false },
+    { label: "content-filter with closed text", events: [...text.slice(0, -1), { type: "finish" as const, reason: "content-filter", usage: null }], code: "incomplete", retryable: false },
+    { label: "content-filter with unclosed text", events: [...text.slice(0, -2), { type: "finish" as const, reason: "content-filter", usage: null }], code: "incomplete", retryable: false },
+    { label: "other finish reason", events: [...text.slice(0, -1), { type: "finish" as const, reason: "other", usage: null }], code: "incomplete", retryable: true },
+    { label: "unclosed block on stop", events: [...text.slice(0, -2), { type: "finish" as const, reason: "stop", usage: null }], code: "incomplete", retryable: true },
+    { label: "empty response", events: [{ type: "finish" as const, reason: "stop", usage: null }], code: "empty_response", retryable: true },
+    { label: "stream without finish", events: text.slice(0, -1), code: "interrupted", retryable: true },
+  ])("classifies model terminal failure ($label) as retryable=$retryable", async ({ events: streamEvents, code, retryable }) => {
+    const result = await execute(input([]), model(streamEvents));
+    expect(result).toMatchObject({ reason: "failed", code, retryable });
   });
 
   it("does not make local preparation failures or explicit cancellation eligible for retry", async () => {

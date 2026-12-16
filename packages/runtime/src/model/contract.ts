@@ -1,6 +1,8 @@
 import type { ModelSettings } from "../shared/model.ts";
 import type { ModelItem, ModelToolDeclaration, SystemPrompt, ResolvedModelItem, ModelRequestIdentity, ModelResponse, ModelEvent, RequestTiming, ErrorDetails, Usage } from "@asterism-app/sdk/contracts";
 
+export const nonRetryableFinishReasons: ReadonlySet<string> = new Set(["length", "content-filter"]);
+
 /** message is a failure summary; details retain the original exception and response diagnostics. */
 export class ModelFailure extends Error {
   timing?: RequestTiming;
@@ -8,7 +10,7 @@ export class ModelFailure extends Error {
   usage?: Usage | null;
   providerResponseId?: string;
   constructor(readonly code: string, message: string, public details?: ErrorDetails,
-    readonly origin: "model" | "software" = "software", readonly retryable = false) { super(message.trim() ? message : "Model execution failed."); }
+    readonly origin: "model" | "software" = "software", readonly retryable = origin === "model") { super(message.trim() ? message : "Model execution failed."); }
 }
 export type ToolDeclaration = ModelToolDeclaration;
 export type { ModelEvent, StreamPart } from "@asterism-app/sdk/contracts";

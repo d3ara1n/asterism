@@ -1,5 +1,5 @@
 import type { ModelBlock, ModelSource, ModelCompletion, ModelLiveBlock, ModelRunRequest, ToolInvocationInfo, ToolResult, Presentation, ToolCallInput, ToolInputDraft, ModelTermination, RequestTiming, Usage } from "@asterism-app/sdk/contracts";
-import { ModelFailure, type ModelEvent, type StreamPart } from "../model/contract.ts";
+import { ModelFailure, nonRetryableFinishReasons, type ModelEvent, type StreamPart } from "../model/contract.ts";
 import { previewArguments } from "../shared/partial-arguments.ts";
 import type { Json, ToolOutcome } from "../shared/model.ts";
 
@@ -64,7 +64,8 @@ export class ResponseBuffer {
     if (event.type === "finish") {
       this.finish = event;
       if ([...this.blocks.values()].some(block => block.endedAt === null)) {
-        throw new ModelFailure("incomplete", "The model response ended with incomplete blocks. No tools were executed.", undefined, "model");
+        throw new ModelFailure("incomplete", "The model response ended with incomplete blocks. No tools were executed.",
+          undefined, "model", !nonRetryableFinishReasons.has(event.reason));
       }
       return;
     }

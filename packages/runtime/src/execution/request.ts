@@ -5,7 +5,7 @@ import {
   describeError, errorMessage, type ErrorDetails, type ModelTools, type Usage,
 } from "@asterism-app/sdk/contracts";
 import { modelExpression, modelScope, type ModelSettings, type ToolOutcome } from "../shared/model.ts";
-import { ModelFailure, type ModelAdapter, type ResolvedModelItem } from "../model/contract.ts";
+import { ModelFailure, nonRetryableFinishReasons, type ModelAdapter, type ResolvedModelItem } from "../model/contract.ts";
 import { finishToolResult } from "../tools/result.ts";
 import { ResponseBuffer } from "./response.ts";
 import { synchronous } from "../plugins/synchronous.ts";
@@ -105,7 +105,7 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
       if (buffer.empty) throw new ModelFailure("empty_response", "The model response ended without any content blocks.", undefined, "model");
       if (!["stop", "tool-calls"].includes(finish.reason)) throw new ModelFailure("incomplete",
         `The model response ended with finish reason "${finish.reason}"${finish.rawFinishReason ? ` (${finish.rawFinishReason})` : ""}. No tools were executed.`,
-        undefined, "model");
+        undefined, "model", !nonRetryableFinishReasons.has(finish.reason));
       await flushProgress();
       // Cancellation before publication leaves no tool input that looks submitted for execution.
       signal.throwIfAborted();

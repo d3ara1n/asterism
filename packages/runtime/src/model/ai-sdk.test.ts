@@ -18,12 +18,8 @@ async function consume(events: AsyncIterable<ModelEvent>) { for await (const _ev
 const transportInput: ModelInput = { ...input, settings: { ...input.settings, thinking: "off" } };
 
 describe("AI SDK adaptation contract", () => {
-  // Upstream provenance does not imply retryability, even when the SDK considers a conflict or any 5xx retryable.
-  it.each([
-    { status: 401, retryable: false }, { status: 402, retryable: false }, { status: 409, retryable: false },
-    { status: 408, retryable: true }, { status: 429, retryable: true },
-    { status: 500, retryable: true }, { status: 501, retryable: false },
-  ])("HTTP $status preserves the upstream error and sets retryable=$retryable", async ({ status, retryable }) => {
+  // Upstream HTTP rejections remain retryable regardless of status because intermediaries can rewrite upstream errors.
+  it.each([401, 402, 408, 409, 429, 500, 501])("HTTP %i preserves the upstream error and marks it retryable", async status => {
     const body = '{"type":"error","error":{"type":"upstream_error","message":"Original provider message","request_id":"req-1","extra":{"limit":12}}}';
     const response = new Response(body, {
       status, headers: { "content-type": "application/json", "X-Request-Id": "req-1" },
@@ -34,7 +30,7 @@ describe("AI SDK adaptation contract", () => {
     expect(failure).toBeInstanceOf(ModelFailure);
     expect(failure.response).toMatchObject({ connection: { id: "p" }, endpoint: input.settings.provider.baseUrl,
       model: "test", status, headers: { "x-request-id": "req-1" } });
-    expect(failure).toMatchObject({ origin: "model", retryable, message: "Original provider message", details: {
+    expect(failure).toMatchObject({ origin: "model", retryable: true, message: "Original provider message", details: {
       message: "Original provider message", statusCode: status, httpStatus: status, responseBody: body,
       responseHeaders: { "x-request-id": "req-1" },
     } });
@@ -50,14 +46,14 @@ describe("AI SDK adaptation contract", () => {
     await expect(consume(adapter.prepare(transportInput).stream(new AbortController().signal)))
       .rejects.toMatchObject({ retryable: true, details: { statusCode: 502, httpStatus: 502, responseBody: body } });
   });
-  // An HTTP success with malformed content has no transient status, even though the data came from upstream.
+  // Malformed upstream response data belongs to the model boundary and remains eligible for bounded retry.
   it.each(["not JSON", '{"choices":"invalid"}'])("invalid upstream response data is classified at the provider boundary: %s", async chunk => {
     const current = structuredClone(transportInput);
     current.settings.provider.protocol = "openai-chat";
     const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () => new Response(
       `data: ${chunk}\n\n`, { headers: { "content-type": "text/event-stream" } }));
     const failure = await consume(adapter.prepare(current).stream(new AbortController().signal)).catch(error => error);
-    expect(failure).toMatchObject({ origin: "model", retryable: false, code: "response_parsing",
+    expect(failure).toMatchObject({ origin: "model", retryable: true, code: "response_parsing",
       message: "Model response parsing failed.", details: { httpStatus: 200 } });
     // Received data and validation issues remain diagnostic text instead of being copied into the failure summary.
     expect(failure.details.message).not.toBe(failure.message);
@@ -80,10 +76,10 @@ describe("AI SDK adaptation contract", () => {
   });
   // SSE may report errors after HTTP 200; SDK decoding trims unknown fields, so raw error remains authoritative.
   it.each([
-    { type: "overloaded_error", statusCode: 529, retryable: true },
-    { type: "authentication_error", statusCode: 401, retryable: false },
-    { type: "unrecognized_error", statusCode: undefined, retryable: false },
-  ])("stream $type uses the provider error status even when HTTP succeeds", async ({ type, statusCode, retryable }) => {
+    { type: "overloaded_error", statusCode: 529 },
+    { type: "authentication_error", statusCode: 401 },
+    { type: "unrecognized_error", statusCode: undefined },
+  ])("stream $type preserves the provider error status and marks it retryable", async ({ type, statusCode }) => {
     const raw = { type: "error", error: { type, message: "Upstream error", extra: { request_id: "provider-1" } } };
     const start = { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "test",
       content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 2, output_tokens: 0 } } };
@@ -91,40 +87,38 @@ describe("AI SDK adaptation contract", () => {
       `event: message_start\ndata: ${JSON.stringify(start)}\n\nevent: error\ndata: ${JSON.stringify(raw)}\n\n`,
       { headers: { "content-type": "text/event-stream", "x-request-id": "stream-1" } }));
     const failure = await consume(adapter.prepare(transportInput).stream(new AbortController().signal)).catch(error => error);
-    expect(failure).toMatchObject({ origin: "model", retryable, details: {
+    expect(failure).toMatchObject({ origin: "model", retryable: true, details: {
       httpStatus: 200, rawEvent: JSON.stringify(raw), responseHeaders: { "x-request-id": "stream-1" },
     } });
     expect(failure.details.statusCode).toBe(statusCode);
   });
 
-  it.each([
-    { code: "UND_ERR_SOCKET", retryable: true },
-    { code: "ECONNRESET", retryable: true },
-    { code: "UNKNOWN_IO_ERROR", retryable: false },
-  ])("classifies an HTTP 200 stream read failure after keepalives: $code", async ({ code, retryable }) => {
-    const current = structuredClone(transportInput);
-    current.settings.provider.protocol = "openai-chat";
-    const raw = ": PING\n\n: PING\n\n";
-    const cause = Object.assign(new Error("other side closed"), { code });
-    const interrupted = new TypeError("terminated", { cause });
-    const transport = vi.fn<typeof fetch>(async () => {
-      let sent = false;
-      const body = new ReadableStream<Uint8Array>({ pull(controller) {
-        if (sent) controller.error(interrupted);
-        else { sent = true; controller.enqueue(new TextEncoder().encode(raw)); }
-      } });
-      return new Response(body, { headers: { "content-type": "text/event-stream" } });
-    });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
-    await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
-      .rejects.toMatchObject({ origin: "model", code: "provider_error", retryable, details: {
-        httpStatus: 200, rawResponse: raw,
-        causes: [expect.objectContaining({ message: "terminated", causes: [expect.objectContaining({ code })] })],
-      } });
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
+  it.each(["UND_ERR_SOCKET", "ECONNRESET", "UNKNOWN_IO_ERROR"])(
+    "classifies an HTTP 200 stream read failure as retryable: %s", async code => {
+      const current = structuredClone(transportInput);
+      current.settings.provider.protocol = "openai-chat";
+      const raw = ": PING\n\n: PING\n\n";
+      const cause = Object.assign(new Error("other side closed"), { code });
+      const interrupted = new TypeError("terminated", { cause });
+      const transport = vi.fn<typeof fetch>(async () => {
+        let sent = false;
+        const body = new ReadableStream<Uint8Array>({ pull(controller) {
+          if (sent) controller.error(interrupted);
+          else { sent = true; controller.enqueue(new TextEncoder().encode(raw)); }
+        } });
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      });
+      const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
+      await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
+        .rejects.toMatchObject({ origin: "model", code: "provider_error", retryable: true, details: {
+          httpStatus: 200, rawResponse: raw,
+          causes: [expect.objectContaining({ message: "terminated", causes: [expect.objectContaining({ code })] })],
+        } });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it("does not retry a connection reset after delivering partial model output", async () => {
+  it("classifies a stream connection reset after partial model output as retryable", async () => {
     const current = structuredClone(transportInput);
     current.settings.provider.protocol = "openai-chat";
     const interrupted = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
@@ -145,7 +139,7 @@ describe("AI SDK adaptation contract", () => {
         if (event.type === "part.delta" && event.delta === "Partial text") disconnect();
       }
     };
-    await expect(run()).rejects.toMatchObject({ origin: "model", retryable: false, details: {
+    await expect(run()).rejects.toMatchObject({ origin: "model", retryable: true, details: {
       httpStatus: 200, causes: [expect.objectContaining({ code: "ECONNRESET" })],
     } });
   });
@@ -230,7 +224,7 @@ describe("AI SDK adaptation contract", () => {
     const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
     await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
       .rejects.toMatchObject({ origin: "model", code: "provider_error", message: rejection.error.message,
-        retryable: false, details: { httpStatus: 400, responseBody: JSON.stringify(rejection) } });
+        retryable: true, details: { httpStatus: 400, responseBody: JSON.stringify(rejection) } });
     expect(transport).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(transport.mock.calls[0]![1]!.body));
     expect(body.input.map((message: { content: unknown }) => message.content)).toEqual([
@@ -547,17 +541,20 @@ describe("AI SDK adaptation contract", () => {
     expect(messages[1]).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "file", data: png, mediaType: "image/png", filename: "a.png" }] });
   });
 
-  // Network errors have no HTTP response; the original cause distinguishes DNS, connection, and other transport failures.
-  it("transport failures preserve original messages and cause without automatic retries", async () => {
-    const cause = Object.assign(new Error("getaddrinfo ENOTFOUND example.invalid"), { code: "ENOTFOUND" });
-    const transport = vi.fn<typeof fetch>(async () => { throw new Error("fetch failed", { cause }); });
+  // Network errors have no HTTP response; the original cause distinguishes DNS, connect timeout, and other transport failures.
+  it.each([
+    { code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND example.invalid" },
+    { code: "UND_ERR_CONNECT_TIMEOUT", message: "Connect Timeout Error (attempted address: example.invalid:443, timeout: 10000ms)" },
+  ])("transport failures ($code) preserve original cause and are retryable without SDK-internal retries", async ({ code, message }) => {
+    const cause = Object.assign(new Error(message), { code });
+    const transport = vi.fn<typeof fetch>(async () => { throw new TypeError("fetch failed", { cause }); });
     const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined, transport);
     let failure: unknown;
     try { for await (const _event of adapter.prepare(transportInput).stream(new AbortController().signal)) { /* Consume the stream. */ } }
     catch (error) { failure = error; }
-    expect(failure).toBeInstanceOf(Error);
-    expect(failure).toMatchObject({ message: "fetch failed", retryable: false, origin: "model", details: {
-      message: "fetch failed", causes: [{ message: "getaddrinfo ENOTFOUND example.invalid", code: "ENOTFOUND" }],
+    expect(failure).toBeInstanceOf(ModelFailure);
+    expect(failure).toMatchObject({ message: "fetch failed", retryable: true, origin: "model", details: {
+      message: "fetch failed", causes: [{ message, code }],
     } });
     expect(transport).toHaveBeenCalledTimes(1);
   });
