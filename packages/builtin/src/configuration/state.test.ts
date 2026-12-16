@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import { defaultParadigmConfiguration, resolveParadigmConfiguration } from "./state.ts";
 import { updateParadigmConfiguration, resolveRoleTarget, assertModelSelectableAgent } from "./runtime.ts";
 import { createSelection } from "../agent/selection.ts";
@@ -58,21 +57,22 @@ describe("Agent transfer", () => {
 describe("Builtin configuration ownership", () => {
   it("combines saved overrides and additions with new built-ins without changing the saved default or overrides", () => {
     const saved = {
-      roles: [{ id: "default", builtin: true, overrides: { model: "provider/model" } }],
+      defaultAgentId: "worker",
+      roles: [{ id: "default", overrides: { model: "provider/model" } }],
       agents: [
-        { id: "worker", builtin: true, overrides: { systemPrompt: "User instructions", enabled: false } },
-        { id: "custom", builtin: false, overrides: { subagent: { budget: { maxRequests: 17 } }, delegates: [] } },
+        { id: "worker", overrides: { systemPrompt: "User instructions", enabled: false } },
+        { id: "custom", overrides: { subagent: { budget: { maxRequests: 17 } }, delegates: [] } },
       ],
     };
     const decoded = paradigmConfigurationSchema.parse(saved);
     const snapshot = resolveParadigmConfiguration(decoded);
-    expect(decoded).toEqual({ ...saved, defaultAgentId: "worker" });
+    expect(decoded).toEqual(saved);
     expect(snapshot.defaultAgentId).toBe("worker");
     expect(snapshot.agents.filter(agent => ["general", "worker", "custom"].includes(agent.id)).map(agent => agent.id)).toEqual(["general", "worker", "custom"]);
     expect(snapshot.agents.find(agent => agent.id === "general")).toMatchObject({ builtin: true, availableToAgents: false });
-    expect(snapshot.agents.find(agent => agent.id === "worker")).toMatchObject({ systemPrompt: "User instructions", enabled: false, availableToAgents: true });
+    expect(snapshot.agents.find(agent => agent.id === "worker")).toMatchObject({ builtin: true, systemPrompt: "User instructions", enabled: false, availableToAgents: true });
     expect(snapshot.agents.find(agent => agent.id === "custom")).toMatchObject({
-      availableToAgents: false, delegates: [], subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } } });
+      builtin: false, availableToAgents: false, delegates: [], subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } } });
     expect(snapshot.overrides.agents).toEqual(Object.fromEntries(saved.agents.map(agent => [agent.id, agent.overrides])));
     const explicit = resolveParadigmConfiguration(paradigmConfigurationSchema.parse({ ...saved, defaultAgentId: "custom" }));
     expect(explicit.defaultAgentId).toBe("custom");
@@ -106,15 +106,6 @@ describe("Builtin configuration ownership", () => {
     role.availableToAgents = false;
     service.validate(selection, selection);
     expect(service.target(selection)).toEqual({ provider: "provider", model: "conversation", thinking: "medium" });
-  });
-
-  it("preserves model choices across settings reads and writes while dropping retired role visibility", () => {
-    const saved = { defaultAgentId: "general", roles: [{ id: "utility", builtin: true,
-      overrides: { hidden: true, model: "provider/utility", thinking: "low" } }], agents: [] };
-    const decoded = paradigmConfigurationSchema.parse(saved);
-    const encoded = z.encode(paradigmConfigurationSchema, decoded);
-    const configuration = resolveParadigmConfiguration(paradigmConfigurationSchema.parse(encoded));
-    expect(resolveRoleTarget(configuration.roles, "utility")).toEqual({ provider: "provider", model: "utility", thinking: "low" });
   });
 
   it("keeps explicit false and empty lists while clearing blank overrides to the original baseline", () => {
@@ -159,15 +150,22 @@ describe("Builtin configuration ownership", () => {
     expect(entries(restored).find(entry => entry.id === id)).toEqual(entries(empty).find(entry => entry.id === id));
   });
 
-  it("takes built-in identity from code and merges a saved roster without duplicating entries or losing disabled overrides", () => {
+  it("derives built-in identity from code and merges a saved roster without duplicating entries or losing disabled overrides", () => {
     const saved = initial();
-    saved.roles = [{ id: "fast", builtin: false, overrides: { enabled: false, model: "provider/fast" } }];
-    saved.agents = [{ id: "explorer", builtin: false, overrides: { enabled: false, systemPrompt: "Custom exploration" } }];
+    saved.roles = [
+      { id: "fast", overrides: { enabled: false, model: "provider/fast" } },
+      { id: "custom-role", overrides: { model: "provider/custom" } },
+    ];
+    saved.agents = [
+      { id: "explorer", overrides: { enabled: false, systemPrompt: "Custom exploration" } },
+      { id: "custom-agent", overrides: { description: "Custom agent" } },
+    ];
     const snapshot = resolveParadigmConfiguration(saved);
     expect(snapshot.roles.filter(role => role.id === "fast")).toMatchObject([{ builtin: true, enabled: false, model: "provider/fast" }]);
+    expect(snapshot.roles.filter(role => role.id === "custom-role")).toMatchObject([{ builtin: false, model: "provider/custom" }]);
     expect(snapshot.agents.filter(agent => agent.id === "explorer")).toMatchObject([{ builtin: true, enabled: false, systemPrompt: "Custom exploration" }]);
+    expect(snapshot.agents.filter(agent => agent.id === "custom-agent")).toMatchObject([{ builtin: false, description: "Custom agent" }]);
     expect(() => updateParadigmConfiguration(saved, { type: "remove", kind: "agent", id: "explorer" })).toThrow("cannot be deleted");
-    expect(saved.agents[0]?.builtin).toBe(false);
   });
 
   it("rejects duplicate identities and preserves overrides through a custom rename", () => {

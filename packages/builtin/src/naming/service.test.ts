@@ -18,7 +18,7 @@ function fixture(explicit = false, configured = true) {
   const set = vi.fn();
   const session = { id: "s", snapshot: () => snapshot, title: { set }, commit: (work: () => undefined) => work() } as unknown as SessionExecutor;
   const config = structuredClone(defaultParadigmConfiguration);
-  if (configured) config.roles.push({ id: "default", builtin: true, overrides: { model: "test/model" } });
+  if (configured) config.roles.push({ id: "default", overrides: { model: "test/model" } });
   const stream = vi.fn<LanguageModelServices["stream"]>();
   const generate = createSessionNaming({ models: { stream }, roles: () => resolveParadigmConfiguration(config).roles });
   return { snapshot, session, set, stream, generate };

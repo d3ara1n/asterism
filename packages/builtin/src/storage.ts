@@ -12,9 +12,17 @@ const settingsV2 = z.object({
   }).catchall(jsonSchema).optional(),
 }).catchall(jsonSchema);
 
+const settingsV4 = z.object({
+  paradigm: z.object({
+    defaultAgentId: z.string().optional(),
+    roles: z.array(z.object({ overrides: z.record(z.string(), jsonSchema) }).catchall(jsonSchema)),
+    agents: z.array(z.object({ overrides: z.record(z.string(), jsonSchema) }).catchall(jsonSchema)),
+  }).catchall(jsonSchema).optional(),
+}).catchall(jsonSchema);
+
 /** Storage entry point for the built-in plugin, with the same shape as an external plugin's manifest `asterism.storage`; imports no business runtime. */
 export default defineStorage([
-  { kind: "json", path: ".asterism/config.json", version: 4, migrations: {
+  { kind: "json", path: ".asterism/config.json", version: 5, migrations: {
     2(data) {
       const settings = settingsV2.parse(data);
       for (const agent of settings.paradigm?.agents ?? []) {
@@ -31,6 +39,22 @@ export default defineStorage([
         agent.overrides = budget === undefined ? overrides : { ...overrides, subagent: { budget } };
       }
       return settings;
+    },
+    4(data) {
+      const settings = settingsV4.parse(data);
+      if (!settings.paradigm) return settings;
+      return {
+        ...settings,
+        paradigm: {
+          ...settings.paradigm,
+          // Saved configurations predating the default preference started conversations with worker.
+          defaultAgentId: settings.paradigm.defaultAgentId ?? "worker",
+          roles: settings.paradigm.roles.map(({ builtin: _builtin, overrides: { hidden: _hidden, ...overrides }, ...role }) => ({
+            ...role, overrides,
+          })),
+          agents: settings.paradigm.agents.map(({ builtin: _builtin, ...agent }) => agent),
+        },
+      };
     },
   } },
   messagingDatabaseStorage,

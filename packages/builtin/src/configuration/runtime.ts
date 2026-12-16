@@ -42,7 +42,7 @@ export function updateParadigmConfiguration(value: ParadigmConfiguration, comman
         throw new PluginApiError("not_found", "This configuration no longer exists.", undefined, settingsMessages.missing);
       targets.add(id);
       const overrides = normalizeAgentOverrides(fields, effective.defaults.agents[agentBaseId(current)]!);
-      stored.set(id, { id, builtin: current?.builtin ?? false, overrides });
+      stored.set(id, { id, overrides });
     }
     next.agents = [...stored.values()];
     return next;
@@ -60,7 +60,7 @@ export function updateParadigmConfiguration(value: ParadigmConfiguration, comman
     if (current?.builtin && command.value.id !== command.id) throw new PluginApiError("invalid_argument", "Built-in configuration IDs are fixed.", undefined, settingsMessages.builtinId);
     if (configurations.some(item => item.id === command.value.id && item.id !== command.id)) throw new PluginApiError("conflict", "This configuration ID is already used.", undefined, settingsMessages.idTaken);
     const { id, ...overrides } = command.value;
-    const entry = { id, builtin: current?.builtin ?? false, overrides: normalizeOverrides(overrides) };
+    const entry = { id, overrides: normalizeOverrides(overrides) };
     if (index < 0) collection.push(entry); else collection[index] = entry;
   }
   resolveParadigmConfiguration(next);

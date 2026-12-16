@@ -1,25 +1,12 @@
 import { z } from "zod";
 import { defineCall } from "@asterism-app/sdk/contracts";
 import { builtin, configurationIdSchema, agentInputSchema, agentSchema, agentOverridesSchema, modelRoleInputSchema, modelRoleSchema, modelRoleOverridesSchema } from "@asterism-app/builtin-api/contracts";
-import { workerAgentId } from "./defaults.ts";
 import { importEntrySchema } from "./agent-transfer.ts";
 
-// The retired model-role visibility field is accepted only while reading saved settings.
-const storedModelRoleOverridesSchema = z.codec(
-  modelRoleOverridesSchema.extend({ hidden: z.boolean().optional() }),
-  modelRoleOverridesSchema,
-  {
-    decode: ({ hidden: _hidden, ...overrides }) => overrides,
-    encode: overrides => overrides,
-  },
-);
-
-const identity = { id: configurationIdSchema, builtin: z.boolean() };
 export const paradigmConfigurationSchema = z.strictObject({
-  // Saved configurations predating the default preference started conversations with worker; factory defaults select general explicitly.
-  defaultAgentId: configurationIdSchema.default(workerAgentId),
-  roles: z.array(z.strictObject({ ...identity, overrides: storedModelRoleOverridesSchema })),
-  agents: z.array(z.strictObject({ ...identity, overrides: agentOverridesSchema })),
+  defaultAgentId: configurationIdSchema,
+  roles: z.array(z.strictObject({ id: configurationIdSchema, overrides: modelRoleOverridesSchema })),
+  agents: z.array(z.strictObject({ id: configurationIdSchema, overrides: agentOverridesSchema })),
 }).superRefine((value, context) => {
   for (const kind of ["roles", "agents"] as const) {
     const ids = new Set<string>();

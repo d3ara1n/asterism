@@ -10,14 +10,15 @@ export const defaultParadigmConfiguration: ParadigmConfiguration = {
   agents: [],
 };
 
-function composeEntries<T extends object>(builtins: readonly { id: string }[], entries: readonly { id: string; builtin: boolean; overrides: T }[]) {
+function composeEntries<T extends object>(builtins: readonly { id: string }[], entries: readonly { id: string; overrides: T }[]) {
   const remaining = new Map(entries.map(entry => [entry.id, entry]));
   const inherited = builtins.map(({ id }) => {
     const stored = remaining.get(id);
     remaining.delete(id);
     return { id, builtin: true, overrides: stored?.overrides ?? {} };
   });
-  return [...inherited, ...remaining.values()];
+  const custom = [...remaining.values()].map(entry => ({ id: entry.id, builtin: false, overrides: entry.overrides }));
+  return [...inherited, ...custom];
 }
 
 export function resolveParadigmConfiguration(value: ParadigmConfiguration): ParadigmSnapshot {

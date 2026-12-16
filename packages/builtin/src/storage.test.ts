@@ -33,7 +33,7 @@ it("moves version 3 budget overrides into subagent settings while preserving unr
       ],
     },
   });
-  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(migrated).paradigm);
+  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(configuration.migrations[4]!(migrated)).paradigm);
   expect(effective.agents.find(agent => agent.id === "worker")).toMatchObject({
     systemPrompt: "  User instructions\n", subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } },
   });
@@ -67,7 +67,54 @@ it("removes Agent policies and the workbench request limit while preserving role
   expect(previous.paradigm.agents[0]!.overrides.tools).toEqual(["read"]);
 });
 
+it("strips persisted builtin flags and retired role visibility while backfilling missing defaultAgentId to worker", () => {
+  const previous = {
+    autoExpand: false,
+    paradigm: {
+      roles: [
+        { id: "utility", builtin: true, overrides: { hidden: true, model: "provider/utility", thinking: "low" } },
+        { id: "fast", builtin: false, overrides: { enabled: false, model: "provider/fast" } },
+        { id: "custom-role", builtin: true, overrides: { model: "provider/custom" } },
+      ],
+      agents: [
+        { id: "explorer", builtin: false, overrides: { enabled: false, systemPrompt: "Custom exploration" } },
+        { id: "custom-agent", builtin: true, overrides: { description: "Custom agent" } },
+      ],
+    },
+  };
+  const migrated = configuration.migrations[4]!(previous);
+  expect(migrated).toEqual({
+    autoExpand: false,
+    paradigm: {
+      defaultAgentId: "worker",
+      roles: [
+        { id: "utility", overrides: { model: "provider/utility", thinking: "low" } },
+        { id: "fast", overrides: { enabled: false, model: "provider/fast" } },
+        { id: "custom-role", overrides: { model: "provider/custom" } },
+      ],
+      agents: [
+        { id: "explorer", overrides: { enabled: false, systemPrompt: "Custom exploration" } },
+        { id: "custom-agent", overrides: { description: "Custom agent" } },
+      ],
+    },
+  });
+  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(migrated).paradigm);
+  expect(effective.defaultAgentId).toBe("worker");
+  expect(effective.roles.find(role => role.id === "fast")).toMatchObject({ builtin: true, enabled: false, model: "provider/fast" });
+  expect(effective.roles.find(role => role.id === "custom-role")).toMatchObject({ builtin: false, model: "provider/custom" });
+  expect(effective.agents.find(agent => agent.id === "explorer")).toMatchObject({ builtin: true, enabled: false, systemPrompt: "Custom exploration" });
+  expect(effective.agents.find(agent => agent.id === "custom-agent")).toMatchObject({ builtin: false, description: "Custom agent" });
+  expect(previous.paradigm.roles[0]).toHaveProperty("builtin", true);
+  expect(previous.paradigm.roles[0]!.overrides).toHaveProperty("hidden", true);
+
+  const explicit = configuration.migrations[4]!({
+    paradigm: { defaultAgentId: "custom", roles: [], agents: [] },
+  });
+  expect(explicit).toEqual({ paradigm: { defaultAgentId: "custom", roles: [], agents: [] } });
+});
+
 it("preserves saved settings that inherit the entire default paradigm", () => {
   expect(configuration.migrations[2]!({ autoExpand: false })).toEqual({ autoExpand: false });
   expect(configuration.migrations[3]!({ autoExpand: false })).toEqual({ autoExpand: false });
+  expect(configuration.migrations[4]!({ autoExpand: false })).toEqual({ autoExpand: false });
 });
