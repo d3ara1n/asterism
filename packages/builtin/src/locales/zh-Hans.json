@@ -91,6 +91,7 @@
   "conversation.input.details": "输入详情",
   "conversation.input.copyDetails": "复制详情",
   "conversation.input.tooLong": "内容超过 {limit, number} 字符的上限。",
+  "conversation.time.justNow": "刚刚",
   "editor.save": "保存",
   "editor.find": "查找和替换",
   "editor.searchText": "查找",

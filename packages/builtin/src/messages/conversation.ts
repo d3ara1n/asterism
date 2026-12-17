@@ -100,6 +100,7 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
     defaultMessage: "Working",
   },
   elapsed: { id: "conversation.status.elapsed", defaultMessage: "Elapsed {duration}" },
+  justNow: { id: "conversation.time.justNow", defaultMessage: "just now" },
   workingHint: {
     id: "conversation.status.workingHint",
     defaultMessage: "The agent is working…",
