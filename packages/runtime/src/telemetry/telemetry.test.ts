@@ -202,6 +202,23 @@ describe("Usage ledger queries", () => {
     } finally { service.close(); }
   });
 
+  it("keeps same-name calls together and reports each known implementation once within the filter", () => {
+    const service = new TelemetryService(root(), workspace().lookup);
+    try {
+      const read = { ...readCall([]), toolName: "read", resourceKind: "directory", implementationId: "files/read" };
+      const manual = { ...read, resourceKind: "manual", implementationId: "docs/read" };
+      service.recordModelUsage(record({ tools: [read, read, manual, { ...read, implementationId: null }] }));
+      service.recordModelUsage(record({ modelId: "other", tools: [{ ...read, implementationId: "other/read" }] }));
+      const filter = { ...everything, modelId: "m" };
+      const tools = query(service, { kind: "tools", groupBy: "tool" }, filter).rows;
+      expect(tools).toMatchObject([{ toolName: "read", calls: 4 }]);
+      expect(tools[0]!.implementationIds.sort()).toEqual(["docs/read", "files/read"]);
+      expect(query(service, { kind: "tools", groupBy: "resource" }, filter).rows).toMatchObject([
+        { resourceKind: "directory", calls: 3 }, { resourceKind: "manual", calls: 1 },
+      ]);
+    } finally { service.close(); }
+  });
+
   it("clears records before a time together with the tool calls and subjects of cleared requests", () => {
     const service = new TelemetryService(root(), workspace().lookup);
     try {

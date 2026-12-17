@@ -378,14 +378,17 @@ export class TelemetryReader {
 
   private tools(filter: TelemetryFilter, groupBy: "tool" | "resource"): TelemetryQueryResult {
     const column = groupBy === "tool" ? "tool_name" : "resource_kind";
+    const implementations = groupBy === "tool" ? "json_group_array(DISTINCT implementation_id) FILTER (WHERE implementation_id IS NOT NULL)" : "'[]'";
     const calls: Scope = { sql: `tv AS (SELECT t.* FROM tool_usage_events t JOIN ev ON ev.id = t.model_event_id WHERE t.${column} IS NOT NULL)`, params: [] };
     const scope = modelEvents(filter);
-    const rows = this.all([scope, calls], `SELECT ${column} AS k, COUNT(*) AS calls, TOTAL(outcome IN ('succeeded', 'partial')) AS succeeded,
+    const rows = this.all([scope, calls], `SELECT ${column} AS k, ${implementations} AS implementations,
+      COUNT(*) AS calls, TOTAL(outcome IN ('succeeded', 'partial')) AS succeeded,
       TOTAL(outcome = 'failed') AS failed, TOTAL(outcome = 'rejected') AS rejected, TOTAL(outcome = 'cancelled') AS cancelled, TOTAL(duration_ms) AS duration
       FROM tv GROUP BY ${column} ORDER BY calls DESC, duration DESC`);
     const durations = new Map(this.all([scope, calls], `, ${percentileSql("duration_ms", column, "tv")}`).map(row => [text(row.k), percentiles(row)]));
     return { kind: "tools", groupBy, rows: rows.map((row): ToolRow => ({
       toolName: groupBy === "tool" ? text(row.k) : null, resourceKind: groupBy === "resource" ? text(row.k) : null,
+      implementationIds: JSON.parse(String(row.implementations)),
       calls: num(row.calls), succeeded: num(row.succeeded), failed: num(row.failed), rejected: num(row.rejected), cancelled: num(row.cancelled),
       durationMs: num(row.duration), duration: durations.get(text(row.k)) ?? { p50: null, p95: null },
     })) };

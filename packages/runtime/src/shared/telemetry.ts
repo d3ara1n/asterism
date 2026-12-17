@@ -210,6 +210,8 @@ export interface TelemetryEvent {
 export interface TelemetryEvents { kind: "events"; total: number; rows: TelemetryEvent[] }
 export interface ToolRow {
   toolName: string | null;
+  /** Distinct known implementations of the grouped tool name. Empty for resource groups. */
+  implementationIds: string[];
   resourceKind: string | null;
   calls: number;
   succeeded: number;
