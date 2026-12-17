@@ -159,7 +159,8 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "deepseek", name: "DeepSeek", iconId: "deepseek", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.deepseek.com", auth: "api_key", compatibility: [], usage: "deepseek" },
+    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.deepseek.com", auth: "api_key",
+      compatibility: [{ id: "responsesWrapFreeformTools" }], usage: "deepseek" },
     keyUrl: "https://platform.deepseek.com/api_keys",
     sources: ["https://api-docs.deepseek.com/guides/responses_api"],
     verifiedOn: "2026-10-14", keywords: ["深度求索"],
