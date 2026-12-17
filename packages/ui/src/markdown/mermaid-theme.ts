@@ -23,7 +23,7 @@ export function diagramTheme({ token, fontFamily, fontSize: fontSizeText, dark }
   const palette = Array.from({ length: 8 }, (_, index) => token(`chart-${index + 1}`));
   const corner = (value: number) => `rx: ${value}px; ry: ${value}px;`;
   return {
-    theme: "base", look: "classic", fontFamily,
+    theme: "base", look: "classic", fontFamily, fontSize,
     themeVariables: {
       darkMode: dark,
       background: card, fontFamily, fontSize: fontSizeText,
@@ -50,6 +50,7 @@ export function diagramTheme({ token, fontFamily, fontSize: fontSizeText, dark }
       doneTaskBkgColor: muted, doneTaskBorderColor: border, gridColor: border,
       critBkgColor: token("destructive"), critBorderColor: token("destructive"), todayLineColor: primary,
       personBkg: secondary, personBorder: border,
+      commitLabelFontSize: fontSizeText, tagLabelFontSize: fontSizeText,
       // Groups in structural diagrams use neutral surfaces; quantitative charts use the design system's category colors.
       ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [
         [`cScale${index}`, secondary], [`cScaleLabel${index}`, foreground],
@@ -73,16 +74,33 @@ export function diagramTheme({ token, fontFamily, fontSize: fontSizeText, dark }
       `rect.actor { ${corner(control)} }`,
       `rect.note, .edgeLabel rect, .label > g > rect.background { ${corner(small)} }`,
       `.cluster-label text { fill: ${line}; }`,
+      // Fixed-position titles and axis ticks that Mermaid sizes outside its configuration; none of them drive layout.
+      // Ticks are annotations packed by date width, so they take the caption ratio (text-xs to text-sm) to stay apart.
+      `.titleText, text[font-size="4ex"] { font-size: ${fontSizeText}; }`,
+      `.grid .tick text { font-size: ${fontSize * 6 / 7}px; }`,
     ].join("\n"),
     flowchart: { nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, padding: fontSize, diagramPadding: fontSize },
+    // Every diagram's text uses the interface body size; Mermaid's per-diagram defaults otherwise range from 10px to 4ex.
     sequence: {
-      actorFontFamily: fontFamily, noteFontFamily: fontFamily, messageFontFamily: fontFamily,
-      actorFontSize: fontSize, noteFontSize: fontSize, messageFontSize: fontSize,
       actorMargin: fontSize * 3, messageMargin: fontSize * 2.5, boxMargin: fontSize,
       width: fontSize * 10, height: fontSize * 3.5, diagramMarginX: fontSize, diagramMarginY: fontSize,
     },
     class: { nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, padding: fontSize },
     er: { fontSize, nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, entityPadding: fontSize },
+    state: { fontSize },
+    gantt: { fontSize, sectionFontSize: fontSize, barHeight: Math.round(fontSize * 1.75) },
+    journey: { taskFontSize: fontSize, titleFontSize: fontSizeText },
+    timeline: { taskFontSize: fontSize },
+    quadrantChart: {
+      titleFontSize: fontSize, quadrantLabelFontSize: fontSize, pointLabelFontSize: fontSize,
+      xAxisLabelFontSize: fontSize, yAxisLabelFontSize: fontSize,
+    },
+    xyChart: {
+      titleFontSize: fontSize, legendFontSize: fontSize,
+      xAxis: { labelFontSize: fontSize, titleFontSize: fontSize }, yAxis: { labelFontSize: fontSize, titleFontSize: fontSize },
+    },
+    requirement: { fontSize },
+    architecture: { fontSize },
   };
 }
 
