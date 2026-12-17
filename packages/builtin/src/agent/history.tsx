@@ -1,4 +1,4 @@
-import { withValues, type ToolOutcome } from "@asterism-app/sdk/contracts";
+import { parseResourceCallText, withValues, type ToolOutcome } from "@asterism-app/sdk/contracts";
 import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
@@ -15,8 +15,7 @@ function unwrapToolName(block: Pick<ToolCallBlock, "name" | "input" | "draft">):
     if (value && typeof value === "object" && !Array.isArray(value) && typeof value.tool === "string") return value.tool;
   } else if (block.name === "resource_call_text") {
     const text = block.input?.kind === "freeform" ? block.input.text : block.draft?.kind === "freeform" ? block.draft.text : null;
-    const match = text ? /^([^\s]+) ([^\s]+)\r?\n/.exec(text) : null;
-    if (match?.[2]) return match[2];
+    if (text) return parseResourceCallText(text)?.tool ?? block.name;
   }
   return block.name;
 }

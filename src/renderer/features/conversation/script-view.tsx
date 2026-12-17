@@ -2,8 +2,8 @@ import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
 import { CircleCheck, Ellipsis, Waypoints, Wrench } from "lucide-react";
-import { toolRenderer, useRendererTools, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import type { Json } from "@asterism-app/sdk/contracts";
+import { toolRenderer, useRendererTools, type FreeformToolRenderProps } from "@asterism-app/sdk/renderer";
+import { parseTimedSource } from "@asterism-app/sdk/contracts";
 import { CodeText } from "@asterism-app/ui/code-view";
 import { JsonView, jsonViewText } from "@asterism-app/ui/json-view";
 import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
@@ -12,17 +12,18 @@ import { IconSummary } from "@asterism-app/ui/icon-summary";
 import { ToolHeader } from "@asterism-app/ui/tool-header";
 import { toolOutcomeLabels, toolOutcomeTone } from "@asterism-app/ui/tool-outcome";
 import { StatusIcon } from "@asterism-app/ui/ui/status";
-import { ResourceScriptResult, type ScriptCall } from "@asterism-app/runtime/tools/core";
+import { ResourceScript, ResourceScriptResult, type ScriptCall } from "@asterism-app/runtime/tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
 import { groupScriptCalls, scriptCallTotals, type ScriptCallGroup } from "./script-calls";
 import { ScriptFiles } from "./script-files";
 
-type Props = ToolRenderProps<z.infer<typeof ResourceScriptResult.schema>>;
+type Props = FreeformToolRenderProps<z.infer<typeof ResourceScriptResult.schema>>;
 const language = "javascript";
 
-function scriptCode(args: Json): string {
-  return args && typeof args === "object" && !Array.isArray(args) && typeof args.code === "string" ? args.code : "";
+function scriptCode(text: string | null): string {
+  const source = parseTimedSource(text ?? "");
+  return "body" in source ? source.body : "";
 }
 function scriptCalls(props: Props): readonly ScriptCall[] {
   return props.result?.data?.calls ?? [];
@@ -132,13 +133,13 @@ function ScriptLogs({ logs }: { logs: readonly string[] }) {
 }
 
 function hasScriptDetails(props: Props): boolean {
-  return props.showCallDetails !== false && (scriptCode(props.args).length > 0 || (props.result?.data?.logs.length ?? 0) > 0
+  return props.showCallDetails !== false && (scriptCode(props.text).length > 0 || (props.result?.data?.logs.length ?? 0) > 0
     || (props.phase === "settled" && props.result.data?.value !== undefined));
 }
 
 function ScriptDetails(props: Props) {
   const i18n = useI18n();
-  const code = scriptCode(props.args);
+  const code = scriptCode(props.text);
   const logs = props.result?.data?.logs;
   const logText = useMemo(() => logs?.map(entry => jsonViewText(entry)) ?? [], [logs]);
   const value = props.phase === "settled" ? props.result.data?.value : undefined;
@@ -162,12 +163,12 @@ function Body(props: Props) {
 }
 const scriptBody = { headerRenderer: Header, bodyRenderer: Body,
   hasBody: (props: Props) => scriptCalls(props).length > 0 || hasScriptDetails(props) || scriptFiles(props).length > 0 };
-const hasPreview = (props: Props) => scriptCode(props.args).length > 0;
+const hasPreview = (props: Props) => scriptCode(props.text).length > 0;
 /** Calls, logs, return value, and source replace the shell's raw argument and result details. */
-export const scriptToolRenderer = toolRenderer(ResourceScriptResult, {
+export const scriptToolRenderer = toolRenderer({ ...ResourceScriptResult, tool: ResourceScript }, {
   label: messages.toolResourceScript, icon: <Waypoints className="size-3.5" />, details: false,
   input: { headerRenderer: Header, hasBody: hasPreview, streaming: hasPreview,
-    bodyRenderer: props => <StreamingPreview><CodeText contents={scriptCode(props.args)} language={language} lineNumbers overflow="wrap" /></StreamingPreview> },
+    bodyRenderer: props => <StreamingPreview><CodeText contents={scriptCode(props.text)} language={language} lineNumbers overflow="wrap" /></StreamingPreview> },
   execution: { ...scriptBody, streaming: props => scriptCalls(props).length > 0 || (props.showCallDetails !== false && (props.result?.data?.logs.length ?? 0) > 0) },
   result: scriptBody,
 });

@@ -3,10 +3,10 @@ import { Boxes, Check, ChevronRight, Minus, MousePointerClick, ScanSearch, Trian
 import { previewArguments } from "@asterism-app/runtime/shared/partial-arguments";
 import type { ReactNode } from "react";
 import type { z } from "zod";
-import type { Json, UiText } from "@asterism-app/sdk/contracts";
+import { parseResourceCallText, type Json, type UiText } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useRendererResources, useRendererViewState, type AnyToolRenderProps, type FreeformToolRenderProps, type ToolRenderProps, type ToolRenderer, type ToolView } from "@asterism-app/sdk/renderer";
 
-import { parseResourceCallText, ResourceCall, ResourceCallText, ResourceInspect, ResourceInspectResult, ResourceList, ResourceListResult, ResourceScript } from "@asterism-app/runtime/tools/core";
+import { ResourceCall, ResourceCallText, ResourceInspect, ResourceInspectResult, ResourceList, ResourceListResult, ResourceScript } from "@asterism-app/runtime/tools/core";
 import { toolsMessages } from "../../messages/tools";
 import { useModuleViews } from "../../modules/views";
 import type { ViewRegistry } from "../../modules/registry";
@@ -210,7 +210,7 @@ const fixedTools = new Map<string, { preparation: UiText; renderer: ToolRenderer
   [ResourceInspect.name, { preparation: toolsMessages.toolPreparingInspect, renderer: inspect }],
   [ResourceScript.name, { preparation: toolsMessages.toolPreparingScript, renderer: scriptToolRenderer }],
 ]);
-function fixed(renderer: ToolRenderer, props: ToolRenderProps): ResolvedToolView {
+function fixed(renderer: ToolRenderer, props: AnyToolRenderProps): ResolvedToolView {
   const identity = props.invocation.implementation;
   const view = !identity || identity.id === renderer.contract.id ? renderer.resolve(props) : null;
   return { label: renderer.label, icon: renderer.icon, details: renderer.details, ...view, props };
@@ -259,9 +259,8 @@ export function resolveToolView(props: AnyToolRenderProps, registry: ViewRegistr
   } else {
     if (props.phase === "input" && props.draft?.kind === "structured")
       props = { ...props, args: previewArguments(props.draft.text) };
-    const entry = fixedTools.get(props.name);
-    if (entry) return fixed(entry.renderer, props);
     if (props.name === ResourceCall.name) return resourceCall(props, registry);
   }
-  return registeredTool(props, registry);
+  const entry = fixedTools.get(props.name);
+  return entry ? fixed(entry.renderer, props) : registeredTool(props, registry);
 }

@@ -1,16 +1,21 @@
 import { TooltipHint, HeaderExcerpt, StreamingScrollArea, Button, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, shellMessages as messages, cn } from "@asterism-app/sdk/ui";
 import { useEffect, useState } from "react";
 import { Terminal, FileText } from "lucide-react";
-import { toolRenderer, useI18n, useRendererApplication, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererApplication, type FreeformToolRenderProps } from "@asterism-app/sdk/renderer";
 import { DirectoryExec } from "./exec-contract";
-import type { ExecResult } from "@asterism-app/sdk/contracts";
-import { inputText, toolTextTail } from "../shared/tool-preview";
+import { parseTimedSource, type ExecResult } from "@asterism-app/sdk/contracts";
+import { toolTextTail } from "../shared/tool-preview";
 import shared from "../shared/shared.module.css";
 import styles from "./filesystem.module.css";
 
-function Header({ args, phase, invocation, result }: ToolRenderProps<ExecResult>) {
+function commandText(text: string | null) {
+  const source = parseTimedSource(text ?? "");
+  return "body" in source ? source.body : undefined;
+}
+
+function Header({ text, phase, invocation, result }: FreeformToolRenderProps<ExecResult>) {
   const i18n = useI18n(), data = result?.data;
-  const command = inputText(args, "command");
+  const command = commandText(text);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (phase !== "executing") return;
@@ -26,11 +31,11 @@ function Header({ args, phase, invocation, result }: ToolRenderProps<ExecResult>
     meta={durationMs !== undefined && i18n.formatMessage(messages.elapsed, { seconds })} />;
 }
 
-function Body({ args, phase, result }: ToolRenderProps<ExecResult>) {
+function Body({ text, phase, result }: FreeformToolRenderProps<ExecResult>) {
   const i18n = useI18n(), services = useRendererApplication();
   const [opening, setOpening] = useState(false), [error, setError] = useState(false);
   const data = result?.data;
-  const settled = phase === "settled", command = inputText(args, "command");
+  const settled = phase === "settled", command = commandText(text);
   if (phase === "input") return command ? <StreamingPreview>
     <pre className={cn("type-code", styles.execPre)}>{toolTextTail(command)}</pre>
   </StreamingPreview> : null;
@@ -68,7 +73,7 @@ function Body({ args, phase, result }: ToolRenderProps<ExecResult>) {
 }
 export const execToolRenderer = toolRenderer(DirectoryExec, {
   label: messages.exec, icon: <Terminal size={14} />,
-  input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ args }) => !!inputText(args, "command") },
+  input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ text }) => !!commandText(text) },
   execution: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ result }) => !!result?.data?.output },
   result: { headerRenderer: Header, bodyRenderer: Body },
 });

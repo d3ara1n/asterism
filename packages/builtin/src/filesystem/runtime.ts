@@ -17,6 +17,7 @@ import { readImageFile } from "./image-io.ts";
 import { withinDirectory, writableTarget } from "./paths.ts";
 import { failed, filesystemFailure } from "./errors.ts";
 import { readTextFile, commitTextFile, validateTextSize } from "./text-io.ts";
+import { parseTimedSource } from "@asterism-app/sdk/contracts";
 import { DirectoryExec } from "./exec-contract.ts";
 import { execToModel } from "../shell/contract.ts";
 import type { ShellServices, ShellExecution } from "@asterism-app/sdk/runtime";
@@ -48,7 +49,13 @@ function rootOf(object: ObjectReader): string {
 
 export function createFilesystemModule(shell: ShellServices) {
   const exec = (execution: ShellExecution) => implementTool(DirectoryExec, {
-    call: (directory, _target, args, context) => execution.execute(directory.path, args, context),
+    async call(directory, text, context) {
+      const input = parseTimedSource(text);
+      if ("error" in input || !input.body) return { kind: "rejected", error: {
+        code: "invalid_arguments", message: "error" in input ? input.error : "A shell command is required after the -- line.",
+      } };
+      return execution.execute(directory.path, { command: input.body, timeout: input.timeout }, context);
+    },
     toModel: execToModel,
   });
   return defineModule(plugin => ({

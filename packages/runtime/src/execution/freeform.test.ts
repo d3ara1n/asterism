@@ -107,7 +107,7 @@ describe("Freeform tool dispatch", () => {
       [scope(undefined, true, false), "access_denied"]] as const) {
       const direct = await invoke(cap, "resource_call_text", text(`doc patch\n${body}`));
       expect(direct.result).toMatchObject({ kind: "rejected", error: { code } });
-      const script = await invoke(cap, "resource_script", structured({ code: `return (await resources.get("doc").patch(${JSON.stringify(body)})).error.code;` }));
+      const script = await invoke(cap, "resource_script", text(`--\nreturn (await resources.get("doc").patch(${JSON.stringify(body)})).error.code;`));
       expect(ResourceScriptResult.schema.parse(script.result.data).value).toBe(code);
     }
   }));
@@ -122,13 +122,13 @@ describe("Freeform tool dispatch", () => {
     const tools = bindTopLevelTools([{ tool: echo, sdk, runs: new RunLifecycle(() => {}).group("tool") }], toolCaller, () => true, [], true, () => null);
     expect(bindModelTools(cap, tools).declarations.find(tool => tool.name === echo.name)).not.toHaveProperty("parameters");
     expect((await invoke(cap, echo.name, text(body), tools)).result).toMatchObject({ kind: "succeeded", data: body });
-    const script = await invoke(cap, "resource_script", structured({ code: `
+    const script = await invoke(cap, "resource_script", text(`--
       const body = ${JSON.stringify(body)};
       const patch = await resources.get("doc").patch(body);
       const echo = await tools.echo_text(body);
       const invalid = await resources.get("doc patch\\nOLD\\n").show(body);
       return [patch.data, echo.data, invalid.error.code];
-    ` }), tools);
+    `), tools);
     const saved = ResourceScriptResult.schema.parse(script.result.data);
     expect(saved.value).toEqual([updated, body, "invalid_arguments"]);
     expect(saved.calls[0]).toMatchObject({ tool: "patch", kind: "succeeded", implementation: { id: patch.id } });

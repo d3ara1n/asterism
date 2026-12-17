@@ -47,5 +47,6 @@ export * from "./usage-state.ts";
 export * from "./usage-subjects.ts";
 
 export * from "./shell.ts";
+export * from "./freeform.ts";
 export * from "./terminal.ts";
 export * from "./mcp.ts";

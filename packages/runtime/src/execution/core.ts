@@ -1,11 +1,11 @@
 import type { z } from "zod";
 import { jsonSchema, type Json, type ToolOutcome } from "../shared/model.ts";
-import { reference, toolInvocationSchema, type ToolInvocationInfo, type ToolContract, type ToolInput, type ModelTools, type ModelToolCall, type ModelToolObserver, type ToolCallInput, type ModelToolDeclaration } from "@asterism-app/sdk/contracts";
+import { parseResourceCallText, parseTimedSource, reference, toolInvocationSchema, type ToolInvocationInfo, type ToolContract, type ToolInput, type ModelTools, type ModelToolCall, type ModelToolObserver, type ToolCallInput, type ModelToolDeclaration } from "@asterism-app/sdk/contracts";
 import type { CallResult, Invocation, PreparedResult } from "../tools/contract.ts";
 import { finishToolResult, resolveToolCompletion } from "../tools/result.ts";
 import { declareTool } from "../tools/definition.ts";
 import { validationMessage } from "../tools/validation.ts";
-import { parseResourceCallText, resourceToolName, ResourceCall, ResourceCallText, ResourceInspect, ResourceList, ResourceScript, ResourceInspectResult, ResourceListResult, ResourceScriptResult } from "../tools/core.ts";
+import { resourceToolName, ResourceCall, ResourceCallText, ResourceInspect, ResourceList, ResourceScript, ResourceInspectResult, ResourceListResult, ResourceScriptResult } from "../tools/core.ts";
 import type { AgentCapabilities } from "./capabilities.ts";
 import type { ContentLease } from "../runtime/content-store.ts";
 import type { BoundTopLevelTool } from "../plugins/top-level-tools.ts";
@@ -55,10 +55,11 @@ const actions: readonly CoreAction[] = [
       return capabilities.resolveText(selection.id, selection.tool, selection.body, context.interactive);
     } },
   { tool: ResourceScript,
-    resolve(args, _capabilities, context) {
-      const input = args as z.infer<typeof ResourceScript.argsSchema>;
+    resolve(text: string, _capabilities, context) {
+      const input = parseTimedSource(text);
+      if ("error" in input) return { kind: "rejected", error: { code: "invalid_arguments", message: input.error } };
       return { effect: "write", execution: "parallel", allowTerminalReports: true, implementation: reference(ResourceScriptResult), toModel: scriptToModel,
-        execute: (signal, publish) => executeResourceScript({ ...input, ...context, signal, publish: publish ?? (() => {}) }) };
+        execute: (signal, publish) => executeResourceScript({ ...context, code: input.body, timeout: input.timeout, signal, publish: publish ?? (() => {}) }) };
     } },
 ];
 

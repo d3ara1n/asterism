@@ -143,7 +143,7 @@ it("aggregates child reports forwarded on a resource_script outcome, including f
   const scriptRecord = record(1, ToolExecution, ToolExecution.schema.parse({
     input: { kind: "toolcall", responseId: "response-1", ordinal: 0, source: { model: "model", adapter: "adapter", scope: "scope" },
       requestParentId: null, continuation: null, callId: "1", name: "resource_script",
-      draft: null, input: { kind: "structured", value: { code: "..." } }, completion: null, complete: false, phantom: false, outcome: null },
+      draft: null, input: { kind: "freeform", text: "--\n..." }, completion: null, complete: false, phantom: false, outcome: null },
     output: outcome,
   }));
   const decoded = decodeExecution(scriptRecord);

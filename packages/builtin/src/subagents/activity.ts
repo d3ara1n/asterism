@@ -1,4 +1,4 @@
-import type { Json, ModelLiveBlock, ToolCallInput, ToolInputDraft } from "@asterism-app/sdk/contracts";
+import { parseResourceCallText, parseTimedSource, type Json, type ModelLiveBlock, type ToolCallInput, type ToolInputDraft } from "@asterism-app/sdk/contracts";
 import type { ActivityEntry, ProcessBlock, TaskSnapshot } from "./contract.ts";
 
 /** A check describes the current activity, using a tool subject only when it matches that activity. */
@@ -34,12 +34,19 @@ function preview(value: Json | undefined, depth = 0): string | null {
   }
   return null;
 }
-/** Resource operations dispatch through resource_call; show the operation and its own arguments. */
+/** Summarize the selected operation and its input independently of the dispatch envelope. */
 export function toolCall(name: string, input: ToolCallInput | null, draft: ToolInputDraft | null): { name: string; subject: string | null } {
   const args = input?.kind === "structured" ? input.value : null;
   if (name === "resource_call" && args && typeof args === "object" && !Array.isArray(args) && typeof args.tool === "string")
     return { name: args.tool, subject: preview(args.target ?? null) ?? preview(args.args) };
-  return { name, subject: preview(input?.kind === "freeform" ? input.text : draft?.kind === "freeform" ? draft.text : args) };
+  const text = input?.kind === "freeform" ? input.text : draft?.kind === "freeform" ? draft.text : null;
+  if (text === null) return { name, subject: preview(args) };
+  const selection = name === "resource_call_text" ? parseResourceCallText(text) : null;
+  if (name === "resource_script" || selection?.tool === "exec") {
+    const source = parseTimedSource(selection?.body ?? text);
+    return { name: selection?.tool ?? name, subject: "body" in source ? preview(source.body) : null };
+  }
+  return { name: selection?.tool ?? name, subject: preview(selection?.body ?? text) };
 }
 
 /**

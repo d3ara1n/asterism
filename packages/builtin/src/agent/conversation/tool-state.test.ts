@@ -20,7 +20,7 @@ const data = { path: "src", entries: [{ name: "main.ts", type: "file" as const }
 describe("Tool call display projection", () => {
   it("hides script-only details without suppressing child calls or live input previews", () => {
     const registry = new ViewRegistry([]);
-    const props = { name: "resource_script", invocation: {}, target: null, args: { code: "return 0" }, showCallDetails: false };
+    const props = { name: "resource_script", invocation: {}, kind: "freeform" as const, text: "--\nreturn 0", showCallDetails: false };
     const data = { calls: [], logs: ["progress"], value: 0 };
     const result = { kind: "succeeded" as const, data };
     expect(resolveToolView({ ...props, phase: "settled", result }, registry)).toMatchObject({ body: null, details: false });

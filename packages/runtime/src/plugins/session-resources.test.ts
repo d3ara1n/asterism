@@ -59,13 +59,15 @@ async function model(app: ApplicationService) {
   } });
   return { provider: "test", model: "test" };
 }
-function adapter(next: () => { name: string; args: Json }[]): ModelAdapter {
+type TestCall = { name: string; args: Json } | { name: string; text: string };
+function adapter(next: () => TestCall[]): ModelAdapter {
   return { format: () => "test/1", validate() {}, prepare() {
     const calls = next();
     return { async *stream() {
       for (const [index, call] of calls.entries()) {
-        yield { type: "part.start" as const, part: { id: `p${index}`, kind: "toolcall" as const, inputKind: "structured", name: call.name, callId: `call${index}` } };
-        yield { type: "part.end" as const, partId: `p${index}`, input: { kind: "structured", value: call.args } };
+        const input = "text" in call ? { kind: "freeform" as const, text: call.text } : { kind: "structured" as const, value: call.args };
+        yield { type: "part.start" as const, part: { id: `p${index}`, kind: "toolcall" as const, inputKind: input.kind, name: call.name, callId: `call${index}` } };
+        yield { type: "part.end" as const, partId: `p${index}`, input };
       }
       yield { type: "finish" as const, reason: "tool-calls", usage: null };
     } };
@@ -302,11 +304,11 @@ describe("SDK session resource lifetimes", () => {
     }; } });
     let resourceId = "", request = 0;
     const seen: unknown[] = [];
-    const calls = adapter(() => [{ name: "resource_script", args: { code: `
+    const calls = adapter(() => [{ name: "resource_script", text: `--
       const kept = await resources.get(${JSON.stringify(resourceId)}).capture({ args: { byte: 7 } });
       await resources.get(${JSON.stringify(resourceId)}).capture({ args: { byte: 9 } });
       return { shot: files(kept)[0] };
-    ` } }]);
+    ` }]);
     const f = open({ plugins: [plugin], adapter: { format: () => "script-files", validate() {}, prepare(input) {
       seen.push(input.messages);
       if (request++ === 0) return calls.prepare(input);
@@ -369,12 +371,12 @@ describe("SDK session resource lifetimes", () => {
         return { kind: "succeeded", data: interactive };
       } })),
     }; } });
-    const base = adapter((): { name: string; args: Json }[] => [
+    const base = adapter((): TestCall[] => [
       { name: "resource_inspect", args: { resource_id: resourceId } },
       { name: "required", args: {} }, { name: "dual", args: {} },
       { name: "resource_call", args: { resource_id: resourceId, tool: "required", args: {} } },
       { name: "resource_call", args: { resource_id: resourceId, tool: "dual", args: {} } },
-      { name: "resource_script", args: { code: `
+      { name: "resource_script", text: `--
         const inspection = await tools.resource_inspect({ resource_id: ${JSON.stringify(resourceId)} });
         const handle = resources.get(${JSON.stringify(resourceId)});
         const required = await handle.required({ args: {} });
@@ -386,7 +388,7 @@ describe("SDK session resource lifetimes", () => {
           top: top.data, resource: resource.data,
           tools: inspection.data.tools.map(tool => ({ name: tool.name, requiresInteraction: tool.requiresInteraction })),
         };
-      ` } },
+      ` },
     ]);
     const f = open({ plugins: [plugin], adapter: { ...base, prepare(input) {
       advertised = input.tools.map(tool => tool.name); return base.prepare(input);

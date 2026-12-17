@@ -85,9 +85,9 @@ describe("Tool attention at execution start", () => {
   // Script children use local progress observers but still share the same host notice sink as direct operations.
   it("notices script child operations without requiring a direct model call", async () => {
     const f = setup();
-    const outcomes = await f.run([{ callId: "script", name: "resource_script", input: { kind: "structured" as const, value: {
-      code: 'return await resources.get("r").prompt({ args: {} });',
-    } } }]);
+    const outcomes = await f.run([{ callId: "script", name: "resource_script", input: {
+      kind: "freeform", text: '--\nreturn await resources.get("r").prompt({ args: {} });',
+    } }]);
     expect(outcomes[0]?.kind).toBe("succeeded");
     expect(f.notice).toHaveBeenCalledTimes(1);
   });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { coreId } from "../shared/core.ts";
 import { toolInputSchema, jsonSchema, toolInvocationSchema, toolCompletionSchema, modelInputPartSchema } from "@asterism-app/sdk/contracts";
-import { defineTool, MAX_TIMEOUT_SECONDS, type ToolCallInput } from "@asterism-app/sdk/contracts";
+import { defineTool, MAX_TIMEOUT_SECONDS, parseResourceCallText, type ToolCallInput } from "@asterism-app/sdk/contracts";
 import { contractReferenceSchema, defineData } from "@asterism-app/sdk/contracts";
 
 export const ResourceListResult = defineData(coreId("resource-list"), z.strictObject({
@@ -57,13 +57,17 @@ export const ResourceScriptResult = defineData(coreId("resource-script"), z.stri
 
 export const ResourceScript = defineTool({
   id: "core.tool.resource_script",
-  name: "resource_script",
+  name: "resource_script", kind: "freeform",
   description: "Run a JavaScript orchestration program over tools when calls depend on earlier results or need branching, loops, filtering, aggregation, or selective output to the model.",
   guidelines: [
     "Direct calls (resource_call, resource_call_text, and top-level tools) run single or independent operations whose full projections return to the model. resource_script runs dependent multi-step sequences, conditional branches, loops, and intermediate data filtering or aggregation in one turn, sending back only explicitly logged or returned values and files.",
-    "code is an async JavaScript function body with top-level await and return. Intermediate values are available to the script as local variables.",
+    "The script input starts with an optional timeout line, then a required line containing only --. Without a timeout, -- is the first line. Each header line ends with LF or CRLF.",
+    `The optional line is timeout <seconds>, with a single positive decimal value up to ${MAX_TIMEOUT_SECONDS}. It limits the whole script including its tool calls. Omission means no script timeout.`,
+    "Everything after the line ending of -- is the body of an async JavaScript function with top-level await and return.",
     "The tools object exposes top-level calls by name. Structured calls take their declared argument object; freeform calls take a string.",
-    "resources.get selects a resource by ID and returns a handle with methods keyed by tool name. Structured methods take one object with target and args fields; freeform methods take a string. resource_inspect reports each tool’s input kind and the target and args schemas for structured tools. Handle properties then and toJSON are reserved.",
+    "resources.get selects a resource by ID and returns a handle with methods keyed by tool name. The handle and method name supply the resource address. Handle properties then and toJSON are reserved.",
+    "Structured resource methods take one object with target and args fields. Freeform resource methods take a single JavaScript string containing the complete tool input, including any tool-specific headers or delimiters. The string value passes unchanged to the tool.",
+    "resource_inspect reports each tool’s input kind, the text format for freeform tools, and the target and args schemas for structured tools.",
     "Each call resolves to { kind, data } with error: { code, message } for rejected and failed, or message for partial, cancelled, and unknown. kind is succeeded for success and partial for partial success; unknown means effects may have occurred. data is the encoded result and may be null. The result schema from resource_inspect with detail: \"schema\" describes data, not the envelope.",
     "All tool outcome kinds fulfill the promise, including failures. Branch on result.kind; try/catch handles JavaScript exceptions. An unsuccessful child outcome alone leaves the script and other calls running.",
     "text(result) returns the text of the tool's model-facing view. files(result) returns read-only file handles ({ mediaType, filename, size }) for the file parts of that view. Both take the original result object from a call in the current script.",
@@ -74,13 +78,9 @@ export const ResourceScript = defineTool({
     "Calls are submitted when invoked. await expresses dependencies; Promise.all can await several outcomes together. Direct and script calls in the same batch share a scheduler: sequential calls run in submission order, and parallel calls can overlap either lane.",
     "Scripts run in isolated QuickJS with standard JavaScript built-ins and host bindings resources, tools, text, files, and log. Filesystem, network, and process operations are available through tools; Node.js and browser APIs, console, timers, Intl, and module loading are unavailable. Date uses the host clock and local time zone.",
     "Scripts use the request's captured resource access, configuration, and tool policy. New resources and link changes become available on the next model request. Script calls are noninteractive: a requiresInteraction tool can appear in an interactive request's inspection catalog but runs only as a direct call with user interaction available.",
-    "A timeout covers the entire script and its calls. Timeout, uncaught JavaScript exceptions, and return serialization failures give kind: failed with code script_timeout or script_failed. External cancellation gives kind: cancelled.",
+    "A script timeout fails with code script_timeout. Uncaught JavaScript exceptions and return serialization failures use script_failed. External cancellation gives kind: cancelled.",
     "When the script ends, outstanding calls are cancelled and awaited before the environment is released. Completed effects remain. History keeps the script, child call summaries, logs, return value, and attached files; child arguments and outputs are temporary unless explicitly logged or returned.",
   ],
-  argsSchema: z.strictObject({
-    code: z.string().describe("JavaScript async function body. Use log(value) for intermediate output and return for the final data or text to send back to the model."),
-    timeout: z.number().positive().max(MAX_TIMEOUT_SECONDS).optional().describe("Optional deadline for the whole script, including tool calls, in seconds; omitted means no timeout."),
-  }).describe("JavaScript source and an optional execution deadline."),
 });
 
 /** Fixed entries share tool contracts but are assembled by execution, outside extensible resource tool catalogs. */
@@ -139,14 +139,9 @@ export const ResourceCallText = defineTool({
   guidelines: [
     "The first line is <resource_id> <tool>, separated by a single space and terminated by LF or CRLF.",
     "Everything after that line ending is passed unchanged as the tool input, including whitespace, line endings, and an empty body.",
-    "resource_inspect identifies freeform tools and describes what their text means. A resource_script handle accepts the body alone as a string.",
+    "resource_inspect identifies freeform tools and describes what their text means.",
   ],
 });
-
-export function parseResourceCallText(text: string): { id: string; tool: string; body: string } | null {
-  const header = /^([^\s]+) ([^\s]+)\r?\n/.exec(text);
-  return header ? { id: header[1]!, tool: header[2]!, body: text.slice(header[0].length) } : null;
-}
 
 /** Select the resource tool for usage records and script summaries without recording its input. */
 export function resourceToolName(name: string, input: ToolCallInput): string | undefined {

@@ -4,12 +4,13 @@ import { activityOf, currentActivity } from "./activity.ts";
 import { emptyOutput, ended, type ProcessBlock } from "./contract.ts";
 
 const source = { model: "test/model", adapter: "test", scope: "test" };
+type ToolBlock = Extract<ProcessBlock, { kind: "toolcall" }>;
 function tool(responseId: string, ordinal: number, name: string, args: Json,
-  outcome: "succeeded" | "failed" | null = "succeeded"): ProcessBlock {
+  outcome: "succeeded" | "failed" | null = "succeeded"): ToolBlock {
   return { responseId, requestParentId: null, ordinal, complete: true, continuation: null, source,
     kind: "toolcall", callId: `${responseId}-${ordinal}`, name, draft: null, input: { kind: "structured", value: args },
     outcome: outcome === null ? null : outcome === "succeeded"
-      ? { kind: "succeeded", data: null, model: [] } : { kind: "failed", data: null, error: { code: "x", message: "x" }, model: [] } } as ProcessBlock;
+      ? { kind: "succeeded", data: null, model: [] } : { kind: "failed", data: null, error: { code: "x", message: "x" }, model: [] } } as ToolBlock;
 }
 function thinking(responseId: string, ordinal: number): ProcessBlock {
   return { responseId, requestParentId: null, ordinal, complete: true, continuation: null, source,
@@ -66,14 +67,15 @@ describe("Subagent activity log", () => {
 
   // A live block that has also been finalized must appear once, with its final state; text not yet streamed has no step.
   it("adds only unfinalized live steps and marks a finalized call without outcome as cancelled", () => {
+    const input = { kind: "freeform" as const, text: "directory exec\ntimeout 10\n--\nls" };
     const live: ModelLiveBlock[] = [
-      { id: "a", responseId: "r1", ordinal: 0, kind: "toolcall", name: "exec", draft: null, input: { kind: "structured", value: { command: "ls" } },
+      { id: "a", responseId: "r1", ordinal: 0, kind: "toolcall", name: "resource_call_text", draft: null, input,
         state: "executing", invocation: null, result: null },
       { id: "b", responseId: "r1", ordinal: 1, kind: "thinking", text: "", startedAt: 0, endedAt: null },
       { id: "c", responseId: "r1", ordinal: 2, kind: "text", text: "Report", endedAt: null },
       { id: "d", responseId: "r1", ordinal: 3, kind: "text", text: "  ", endedAt: null },
     ];
-    expect(activityOf([tool("r1", 0, "exec", { command: "ls" }, null)], live, [{ at: 1, text: "Late" }])).toEqual([
+    expect(activityOf([{ ...tool("r1", 0, "resource_call_text", null, null), input }], live, [{ at: 1, text: "Late" }])).toEqual([
       { kind: "tool", name: "exec", implementation: null, subject: "ls", state: "cancelled" },
       { kind: "steer", text: "Late" },
       { kind: "thinking", state: "running" },
