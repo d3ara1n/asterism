@@ -11,7 +11,7 @@ export const CreateTerminal = defineCreation(TerminalResource, {
     title: z.string().trim().min(1).max(160).optional().describe("Display name; defaults to Terminal."),
     cwd: z.string().min(1).max(4096).optional().describe("Initial absolute working directory; defaults to the user's home directory. Commands run with the current OS user's permissions."),
     profile: z.string().min(1).optional().describe("Configured shell profile ID from shell_list_profile, or 'auto' for automatic selection. If omitted, the terminal inherits the shared shell selection at creation time."),
-  }).describe("Create a shared interactive terminal. Its shell starts immediately and runs until the terminal is closed, removed or the application exits."),
+  }).describe("Create a persistent terminal shared with the user and linked Agents. Its shell starts immediately and remains alive across calls and turns until the terminal is closed, removed, or the application exits."),
 });
 /** Resource projection contains only configuration; terminal instance state is delivered through the terminal channel and stays out of session projection. */
 export const TerminalView = builtin.data("terminal.card", terminalConfigSchema);
@@ -28,7 +28,7 @@ export const terminalInputSchema = z.strictObject({
 }).refine(value => value.text !== undefined || value.key !== undefined || value.enter === true,
   "Provide text, key, or enter:true.").describe("Input into the same terminal used by the user. Text can be sent without Enter.");
 const Input = defineTool({ id: builtin.name("tool.terminal_input"), name: "terminal_input",
-  description: "Send text or keys to a shared interactive terminal.",
+  description: "Send text or keys to a persistent interactive terminal.",
   guidelines: ["Success means the input reached the PTY, not that a command finished.",
     "Input returns the terminal status observed after a brief 250 ms collection window. Short commands may already have returned to idle.",
     "A terminal that has not started starts a new shell on input. After its shell exits, the user restarts it from the terminal card."],
