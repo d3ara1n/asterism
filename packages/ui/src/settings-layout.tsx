@@ -6,8 +6,8 @@ import { cn } from "@asterism-app/ui/utils";
 export function SettingsSection({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return <section className="mt-6 first:mt-2">
     <div className="mb-2 flex items-end justify-between gap-4 px-1">
-      <div><h3 className="type-section">{title}</h3>{hint && <p className="type-caption mt-0.5">{hint}</p>}</div>
-      {action}
+      <div className="min-w-0 flex-1"><h3 className="type-section">{title}</h3>{hint && <p className="type-caption mt-0.5">{hint}</p>}</div>
+      {action && <div className="flex shrink-0 items-center">{action}</div>}
     </div>
     {children}
   </section>;
