@@ -1,6 +1,10 @@
 export interface HomeAssemblyPreferences {
   recentDirectories: string[];
-  creations: string[];
+}
+
+export interface HomeAssemblyDraftState {
+  readonly directories: readonly string[];
+  readonly creations: readonly string[];
 }
 
 const storageKey = "asterism.builtin.home-assembly";
@@ -30,14 +34,13 @@ function uniqueTrimmed(values: unknown, limit: number): string[] {
 export function readHomeAssemblyPreferences(): HomeAssemblyPreferences {
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) return { recentDirectories: [], creations: [] };
+    if (!raw) return { recentDirectories: [] };
     const parsed = JSON.parse(raw) as Partial<HomeAssemblyPreferences>;
     return {
       recentDirectories: uniqueTrimmed(parsed.recentDirectories, maxRecentDirectories),
-      creations: uniqueTrimmed(parsed.creations, maxCreations),
     };
   } catch {
-    return { recentDirectories: [], creations: [] };
+    return { recentDirectories: [] };
   }
 }
 
@@ -45,7 +48,6 @@ export function writeHomeAssemblyPreferences(preferences: HomeAssemblyPreference
   try {
     localStorage.setItem(storageKey, JSON.stringify({
       recentDirectories: uniqueTrimmed(preferences.recentDirectories, maxRecentDirectories),
-      creations: uniqueTrimmed(preferences.creations, maxCreations),
     }));
   } catch {
     // Incidental UI preferences remain best-effort when storage is unavailable.
@@ -63,3 +65,46 @@ export function toggleCreation(selected: readonly string[], id: string): string[
     ? selected.filter(item => item !== trimmed)
     : uniqueTrimmed([...selected, trimmed], maxCreations);
 }
+
+/** Selected folders and resources belong to the Home entry draft, independently of Home mounting, and clear once a session starts. */
+export function createHomeAssemblyDraft() {
+  let state: HomeAssemblyDraftState = { directories: [], creations: [] };
+  const listeners = new Set<() => void>();
+  const update = (next: HomeAssemblyDraftState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    getSnapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    addDirectories(paths: readonly string[]) {
+      const next = [...state.directories];
+      for (const path of paths) if (path && !next.includes(path)) next.push(path);
+      if (next.length !== state.directories.length) update({ ...state, directories: next });
+    },
+    toggleDirectory(path: string) {
+      if (!path) return;
+      const directories = state.directories.includes(path)
+        ? state.directories.filter(item => item !== path)
+        : [...state.directories, path];
+      update({ ...state, directories });
+    },
+    removeDirectory(path: string) {
+      if (!state.directories.includes(path)) return;
+      update({ ...state, directories: state.directories.filter(item => item !== path) });
+    },
+    toggleCreation(id: string) {
+      const creations = toggleCreation(state.creations, id);
+      if (creations.length === state.creations.length && creations.every((item, i) => item === state.creations[i])) return;
+      update({ ...state, creations });
+    },
+    clear() {
+      if (!state.directories.length && !state.creations.length) return;
+      update({ directories: [], creations: [] });
+    },
+  };
+}
+export type HomeAssemblyDraft = ReturnType<typeof createHomeAssemblyDraft>;

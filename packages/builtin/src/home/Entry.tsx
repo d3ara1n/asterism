@@ -22,17 +22,26 @@ import { mediaMessages } from "../messages/media";
 import { commonMessages, failureDisplay, ConfigurationChoice as Choice, TooltipHint, Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentTitle, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, StatusText, InputGroup, InputGroupTextarea, InputGroupAddon, Tooltip, TooltipContent, TooltipTrigger, cn } from "@asterism-app/sdk/ui";
 import { useCreationDirectory } from "../resources/directory";
 import {
-  directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, toggleCreation, writeHomeAssemblyPreferences,
+  createHomeAssemblyDraft, directoryBaseName, readHomeAssemblyPreferences, rememberDirectories, writeHomeAssemblyPreferences,
+  type HomeAssemblyDraft,
 } from "./assembly-state";
 import shared from "../shared/shared.module.css";
 import styles from "./home.module.css";
 
-let entry: { draft: MessageDraft; identity: SubmissionIdentity } | undefined;
-/** Draft content belongs to the plugin frontend lifetime, independently of Home mounting. */
+let entry: { draft: MessageDraft; assembly: HomeAssemblyDraft; identity: SubmissionIdentity } | undefined;
+/** Draft content and resource assembly belong to the plugin frontend lifetime, independently of Home mounting. */
 export async function prepareHomeEntry(context: RendererPrepareContext) {
-  const current = { draft: createMessageDraft(() => context.entries.input(ConversationEntry)), identity: new SubmissionIdentity() };
+  const current = {
+    draft: createMessageDraft(() => context.entries.input(ConversationEntry)),
+    assembly: createHomeAssemblyDraft(),
+    identity: new SubmissionIdentity(),
+  };
   entry = current;
-  context.signal.addEventListener("abort", () => { void current.draft.close(); if (entry === current) entry = undefined; }, { once: true });
+  context.signal.addEventListener("abort", () => {
+    void current.draft.close();
+    current.assembly.clear();
+    if (entry === current) entry = undefined;
+  }, { once: true });
 }
 
 interface QuickResourceItem {
@@ -47,15 +56,15 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
   const rendererResources = useRendererResources();
   const creationDirectory = useCreationDirectory();
   if (!entry) throw new Error("The conversation entry has not been prepared.");
-  const { draft, identity } = entry;
+  const { draft, assembly, identity } = entry;
   const input = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
+  const { directories, creations } = useSyncExternalStore(assembly.subscribe, assembly.getSnapshot);
   const { snapshot, readError } = useSettingsConfiguration();
   const [selectedAgentId, setAgentId] = useState<string | null>(null);
   const agentId = selectedAgentId ?? snapshot?.defaultAgentId ?? null;
   const [model, setModel] = useState<string | null>(null);
   const [thinking, setThinking] = useState<ThinkingLevel | null>(null);
   const [preferences, setPreferences] = useState(readHomeAssemblyPreferences);
-  const [directories, setDirectories] = useState<string[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [fileDrag, setFileDrag] = useState(false);
   useEffect(() => {
@@ -94,7 +103,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
   const hasExternalResources = quickResources.some(item => !item.isBuiltin);
   const agent = snapshot?.agents.find(agent => agent.id === agentId && agent.enabled);
   const hasMessage = !!input.text.trim() || !!input.files.length;
-  const enabledResources = quickResources.filter(item => preferences.creations.includes(item.id));
+  const enabledResources = quickResources.filter(item => creations.includes(item.id));
   const hasResources = directories.length > 0 || enabledResources.length > 0;
   const canStart = ready && !busy && !input.uploading && !!agent;
   const canSend = canStart && hasMessage;
@@ -113,15 +122,11 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
   };
   const addDirectories = (paths: readonly string[]) => {
     if (!paths.length) return;
-    setDirectories(current => {
-      const next = [...current];
-      for (const path of paths) if (!next.includes(path)) next.push(path);
-      return next;
-    });
+    assembly.addDirectories(paths);
     updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, paths) }));
   };
   const toggleDirectory = (path: string) => {
-    setDirectories(current => current.includes(path) ? current.filter(item => item !== path) : [...current, path]);
+    assembly.toggleDirectory(path);
     updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, [path]) }));
   };
   const onFileDrag = (event: DragEvent) => {
@@ -152,7 +157,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
     if (dropped.files.length > 0 && !uploading) void draft.add(dropped.files, setError);
   };
   const toggleResource = (id: string) => {
-    updatePreferences(current => ({ ...current, creations: toggleCreation(current.creations, id) }));
+    assembly.toggleCreation(id);
   };
   const pickDirectory = async () => {
     if (browsing || busy) return;
@@ -174,7 +179,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
   const buildResources = (): SessionResources | undefined => {
     const creations = enabledResources.map(item => item.id);
     const assembled: SessionResources = {
-      ...(directories.length ? { directories } : {}),
+      ...(directories.length ? { directories: [...directories] } : {}),
       ...(creations.length ? { creations } : {}),
     };
     return Object.keys(assembled).length ? assembled : undefined;
@@ -196,8 +201,8 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
         withMessage ? { content: draft.content() } : {});
       if (directories.length) updatePreferences(current => ({ ...current, recentDirectories: rememberDirectories(current.recentDirectories, directories) }));
       identity.accepted();
-      if (withMessage) draft.accepted();
-      setDirectories([]);
+      draft.accepted();
+      assembly.clear();
       open(result.sessionId);
     } catch (failure) { setError(failureDisplay(failure, homeMessages.startFailed)); }
     finally { pending.current = false; setBusy(false); draft.lock(false); }
@@ -262,7 +267,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
               <TooltipContent side="top"><p className={shared.breakAll}>{path}</p></TooltipContent>
             </Tooltip>
             <AttachmentActions><TooltipHint content={removeLabel}><AttachmentAction type="button" className={styles.chipRemoveAction} disabled={busy}
-              aria-label={removeLabel} aria-description={path} onClick={() => setDirectories(current => current.filter(item => item !== path))}>
+              aria-label={removeLabel} aria-description={path} onClick={() => assembly.removeDirectory(path)}>
               <X />
             </AttachmentAction></TooltipHint></AttachmentActions>
           </Attachment>;
@@ -330,7 +335,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
           <DropdownMenuContent align="start" className={styles.toolsMenuContent}>
             <DropdownMenuLabel className={styles.menuLabel}>{toolsLabel}</DropdownMenuLabel>
             {quickResources.map(({ id, label, icon, isBuiltin }, index) => {
-              const selected = preferences.creations.includes(id);
+              const selected = creations.includes(id);
               const showSeparator = hasBuiltinResources && hasExternalResources && !isBuiltin && quickResources[index - 1]?.isBuiltin;
               return <Fragment key={id}>
                 {showSeparator && <DropdownMenuSeparator />}

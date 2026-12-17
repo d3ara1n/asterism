@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createHomeAssemblyDraft,
   directoryBaseName,
   readHomeAssemblyPreferences,
   rememberDirectories,
@@ -52,6 +53,41 @@ describe("toggleCreation", () => {
   });
 });
 
+describe("createHomeAssemblyDraft", () => {
+  it("retains selected directories and creations across mutations and clears both together", () => {
+    const draft = createHomeAssemblyDraft();
+    const notifications = vi.fn();
+    const unsubscribe = draft.subscribe(notifications);
+
+    draft.addDirectories(["/work/a", "/work/b", "/work/a", ""]);
+    draft.toggleCreation("asterism.builtin/web.create");
+    draft.toggleCreation("acme.browser/browser.create");
+    expect(draft.getSnapshot()).toEqual({
+      directories: ["/work/a", "/work/b"],
+      creations: ["asterism.builtin/web.create", "acme.browser/browser.create"],
+    });
+
+    draft.toggleDirectory("/work/a");
+    draft.removeDirectory("/work/missing");
+    draft.toggleCreation("asterism.builtin/web.create");
+    expect(draft.getSnapshot()).toEqual({
+      directories: ["/work/b"],
+      creations: ["acme.browser/browser.create"],
+    });
+
+    draft.clear();
+    expect(draft.getSnapshot()).toEqual({ directories: [], creations: [] });
+
+    const countAfterClear = notifications.mock.calls.length;
+    draft.clear();
+    draft.addDirectories([]);
+    draft.toggleCreation("   ");
+    expect(notifications).toHaveBeenCalledTimes(countAfterClear);
+
+    unsubscribe();
+  });
+});
+
 describe("readHomeAssemblyPreferences", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", memoryStorage());
@@ -63,34 +99,28 @@ describe("readHomeAssemblyPreferences", () => {
   it("returns defaults when storage is absent or contains invalid JSON", () => {
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: [],
-      creations: [],
     });
     localStorage.setItem(storageKey, "{not-valid-json");
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: [],
-      creations: [],
     });
   });
 
-  it("filters invalid entries, deduplicates creations, and caps recent directories", () => {
+  it("filters invalid entries and caps recent directories", () => {
     localStorage.setItem(storageKey, JSON.stringify({
       recentDirectories: ["/1", "", "   ", 42, "/2", "/3", "/4", "/5", "/6", "/7", "/8", "/9"],
-      creations: [" asterism.builtin/web.create ", "", 42, "asterism.builtin/web.create", "acme.browser/browser.create"],
     }));
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: ["/1", "/2", "/3", "/4", "/5", "/6", "/7", "/8"],
-      creations: ["asterism.builtin/web.create", "acme.browser/browser.create"],
     });
   });
 
   it("round-trips saved preferences through writeHomeAssemblyPreferences", () => {
     writeHomeAssemblyPreferences({
       recentDirectories: ["/work/a", "/work/b"],
-      creations: ["asterism.builtin/web.create", "acme.memory/memory.create"],
     });
     expect(readHomeAssemblyPreferences()).toEqual({
       recentDirectories: ["/work/a", "/work/b"],
-      creations: ["asterism.builtin/web.create", "acme.memory/memory.create"],
     });
   });
 });
