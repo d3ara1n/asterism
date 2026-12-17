@@ -6,11 +6,17 @@ import { toast } from "sonner";
 import { IconButton } from "../ui/icon-button";
 import { markdownMessages } from "../messages/markdown";
 
-/** A small shell and sheet: the label and actions sit on a tint of the surrounding text color, the content on a nested sheet. */
-export function CodeFrame({ label, actions, children }: { label: string; actions?: ReactNode; children: ReactNode }) {
+/**
+ * A small shell and sheet: the label, an optional status, and actions sit on a tint of the surrounding text color,
+ * the content on a nested sheet. Status stays in the label row so the sheet holds only content.
+ */
+export function CodeFrame({ label, status, actions, children }: { label: string; status?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return <div className="surface-tint my-4 rounded-lg p-1">
     <div className="flex items-center justify-between gap-2 py-0.5 pr-0.5 pl-2">
-      <span className="min-w-0 truncate type-caption text-muted-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="min-w-0 truncate type-caption text-muted-foreground">{label}</span>
+        {status}
+      </div>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
     <div className="overflow-hidden rounded-sm bg-card shadow-(--shadow-sheet)">{children}</div>

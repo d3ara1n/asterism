@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
-import { Alert, AlertDescription, IconButton, RevealHeight, StatusText, cn } from "@asterism-app/sdk/ui";
+import { IconButton, RevealHeight, StatusText, cn } from "@asterism-app/sdk/ui";
 import { Maximize2 } from "lucide-react";
 import { widgetMessages as messages } from "../messages/widget";
 import { loadTailwindRuntime } from "./tailwind-runtime";
@@ -158,19 +158,19 @@ export function WidgetFrame({ code, mode, onExpand }: {
 
   if (inDocument) {
     return <div className={styles.inlineShell} data-render-pending={!settled ? "" : undefined}>
-      {errorText ? <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert> : <>
+      {errorText ? <StatusText tone="error">{errorText}</StatusText> : <>
         {!settled && <StatusText tone="progress">{i18n.text(messages.rendering)}</StatusText>}
         {iframe}
       </>}
     </div>;
   }
 
+  // Errors sit in the footer as colored status text, beside the expand action, so the preview stays flush.
+  const error = errorText && <StatusText tone="error" className={styles.errorText}>{errorText}</StatusText>;
   if (mode === "island") {
     return <div className={styles.islandViewport} data-render-pending={!settled ? "" : undefined}>
       {iframe}
-      {errorText && <Alert variant="destructive" className={styles.errorNotice}>
-        <AlertDescription>{errorText}</AlertDescription>
-      </Alert>}
+      {error && <div className={styles.footer}>{error}</div>}
     </div>;
   }
 
@@ -183,14 +183,14 @@ export function WidgetFrame({ code, mode, onExpand }: {
       )}
       {iframe}
     </RevealHeight>
-    {onExpand && <div className={styles.expandAction}>
-      {settled && <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
-        onClick={event => onExpand(event.currentTarget)}>
-        <Maximize2 />
-      </IconButton>}
+    {(onExpand || error) && <div className={styles.footer}>
+      {error}
+      {onExpand && <div className={styles.expandAction}>
+        {settled && <IconButton size="icon-xs" variant="ghost" label={i18n.text(messages.expand)}
+          onClick={event => onExpand(event.currentTarget)}>
+          <Maximize2 />
+        </IconButton>}
+      </div>}
     </div>}
-    {errorText && <Alert variant="destructive" className={styles.errorNotice}>
-      <AlertDescription>{errorText}</AlertDescription>
-    </Alert>}
   </div>;
 }

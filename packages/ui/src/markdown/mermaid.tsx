@@ -3,7 +3,6 @@ import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "
 import type { MermaidConfig } from "mermaid";
 import { Copy, FileImage, FileCode, ImageDown, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, AlertDescription } from "../ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { IconButton } from "../ui/icon-button";
@@ -67,29 +66,25 @@ export function MermaidBlock({ code, language, streaming, source }: { code: stri
   // Keep the previous diagram during an appearance change and replace it when the new theme is ready, avoiding a flash back to source code.
   const cached = theme ? renderedDiagrams.get(diagramKey(code, theme)) : undefined;
   const current = cached?.svg ? cached : rendered?.code === code ? rendered : null;
-  let content = source;
-  if (!streaming && code.trim() && theme) {
-    content = current?.svg
-      ? <div className="overflow-x-auto bg-card p-3" role="img" aria-label={i18n.text(markdownMessages.markdownDiagram)}
-        dangerouslySetInnerHTML={{ __html: current.svg }} />
-      : <>
-        <div className="p-3">
-          {current?.error && current.theme === theme
-            ? <Alert variant="destructive"><AlertDescription>{i18n.text(markdownMessages.markdownDiagramFailed)}</AlertDescription></Alert>
-            : <StatusText tone="progress">{i18n.text(markdownMessages.markdownDiagramRendering)}</StatusText>}
-        </div>
-        {source}
-      </>;
-  }
+  const ready = !streaming && !!code.trim() && !!theme;
+  const failed = !!current?.error && current.theme === theme;
+  // The sheet holds either the diagram or its source; rendering and failure report in the label row.
+  const content = ready && current?.svg
+    ? <div className="overflow-x-auto bg-card p-3" role="img" aria-label={i18n.text(markdownMessages.markdownDiagram)}
+      dangerouslySetInnerHTML={{ __html: current.svg }} />
+    : source;
+  const status = !ready || current?.svg ? undefined
+    : failed
+      ? <StatusText tone="error">{i18n.text(markdownMessages.markdownDiagramFailed)}</StatusText>
+      : <StatusText tone="progress">{i18n.text(markdownMessages.markdownDiagramRendering)}</StatusText>;
   const settled = theme && (cached?.svg || (rendered?.code === code && diagramKey(code, rendered.theme) === diagramKey(code, theme)));
   const pending = !streaming && !!code.trim() && !settled;
-  const viewKey = !streaming && code.trim() && theme && current?.svg ? "diagram" : current?.error ? "error" : "source";
   const diagram = !streaming && current?.svg ? current : null;
-  return <CodeFrame label={language} actions={!documentMode && <>
+  return <CodeFrame label={language} status={status} actions={!documentMode && <>
     {diagram && <DiagramActions svg={diagram.svg} background={String(diagram.theme.themeVariables?.background ?? "")} />}
     <CopySourceButton code={code} />
   </>}>
-    <RevealHeight transitionKey={viewKey} animate={!streaming}>
+    <RevealHeight transitionKey={ready && current?.svg ? "diagram" : "source"} animate={!streaming}>
       <div ref={container} data-render-pending={pending ? "" : undefined}>{content}</div>
     </RevealHeight>
   </CodeFrame>;

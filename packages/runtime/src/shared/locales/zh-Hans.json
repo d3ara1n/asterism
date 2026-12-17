@@ -1038,7 +1038,7 @@
   "markdown.image.loadFailed": "图片加载失败，打开来源",
   "markdown.diagram.label": "Mermaid 图表",
   "markdown.diagram.rendering": "正在渲染图表…",
-  "markdown.diagram.renderFailed": "无法渲染此图表，下方保留源码。",
+  "markdown.diagram.renderFailed": "无法渲染此图表",
   "markdown.diagram.image": "复制或保存图片",
   "markdown.diagram.copyImage": "复制图片",
   "markdown.diagram.savePng": "保存为 PNG…",

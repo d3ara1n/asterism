@@ -37,7 +37,7 @@ export const markdownMessages = pluginNamespace("asterism.host").messages("en", 
   },
   markdownDiagramFailed: {
     id: "markdown.diagram.renderFailed",
-    defaultMessage: "Could not render this diagram. The source is shown below.",
+    defaultMessage: "Could not render this diagram",
   },
   markdownDiagramImage: { id: "markdown.diagram.image", defaultMessage: "Copy or save image" },
   markdownDiagramCopyImage: { id: "markdown.diagram.copyImage", defaultMessage: "Copy image" },
