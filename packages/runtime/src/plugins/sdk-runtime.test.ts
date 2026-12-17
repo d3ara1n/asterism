@@ -14,7 +14,7 @@ import * as runtimeModules from "./loader.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import { foldWorkbench } from "../session/fold.ts";
 import type { ModelAdapter, ModelInput } from "../model/contract.ts";
-import { SubmitAgentInput, ConversationEntry, RunConversationCommand, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
+import { SubmitAgentInput, ConversationEntry, RunConversationCommand, AgentInputMessage, AgentInputAccepted, AgentTurnEnded, CancelAgent, Execution, type AgentTurnEndReason, type SessionResources } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { AttachAgentDirectories } from "../../../../packages/builtin/src/agent/data.ts";
 import { applicationStorage } from "../shared/application.ts";
@@ -976,7 +976,7 @@ describe("Host implementation of the workbench SDK", () => {
     expect(await request.promise).toContainEqual(expect.objectContaining({ kind: "input", parts: [{ kind: "text", text: "Prepared" }] }));
   });
 
-  it("keeps the first Home message and reports a missing model inside the session", async () => {
+  it("opens the Agent with the first Home message even when no model is configured", async () => {
     const ended = deferred<z.infer<typeof AgentTurnEnded.schema>>();
     const listener = definePlugin({ namespace: pluginNamespace("test.home-model-failure"), setup(plugin) {
       plugin.ipc.events.subscribe(AgentTurnEnded, {}, event => { if (event.data.settled) ended.resolve(event.data); });
@@ -984,131 +984,74 @@ describe("Host implementation of the workbench SDK", () => {
     } });
     const { service } = open([listener]);
     const parts = [{ kind: "text", text: "Keep this message" }];
-    const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, { submissionId: nanoid(16),
-      selection: { agent: "general", model: null, thinking: null }, parts, folderId: null }, {}, null) as { sessionId: string };
+    const { sessionId, agentId } = await service.sessions.entries.invoke(ConversationEntry.id, { submissionId: nanoid(16),
+      selection: { agent: "general", model: null, thinking: null }, parts, folderId: null }, {}, null) as z.infer<typeof ConversationEntry.output>;
+    const { workbench } = service.sessions.current(sessionId);
+    expect(workbench.canvasVisible).toBe(false);
+    expect(workbench.islands.find(island => island.id === workbench.focusedIslandId)?.view).toMatchObject({
+      kind: "object", objectId: agentId,
+    });
     const input = service.sessions.tree.nodes(sessionId).find(node => node.contract === AgentInputMessage.id);
     expect(input?.data).toMatchObject({ parts });
     expect(await ended.promise).toMatchObject({ reason: "failed", inputId: input?.id });
-    expect(service.sessions.current(sessionId).workbench.objects[0]?.presentation).toMatchObject({
+    expect(service.sessions.current(sessionId).workbench.objects.find(object => object.id === agentId)?.presentation).toMatchObject({
       data: { feedback: [expect.objectContaining({ form: "incident", message: expect.stringContaining("no configured model") })] },
     });
   });
 
-  it("assembles built-in and external parameterless creations atomically from Home, rejecting invalid entries without leaving empty sessions", async () => {
+  it("leaves no session behind when a Home resource cannot be prepared", async () => {
+    const { root, service } = open([]);
+    const before = service.sessions.tree.list();
+    const create = (resources: SessionResources) =>
+      service.sessions.entries.invoke(ConversationEntry.id, { resources }, {}, null);
+    await expect(create({ directories: [join(root, "does-not-exist")], creations: ["asterism.builtin/web.create"] }))
+      .rejects.toMatchObject({ code: "invalid_request" });
+    await expect(create({ creations: ["asterism.builtin/directory.create"] }))
+      .rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(create({ creations: ["missing.plugin/unknown.create"] }))
+      .rejects.toMatchObject({ code: "not_found" });
+    expect(service.sessions.tree.list()).toEqual(before);
+  });
+
+  it("opens the Home canvas without a message and shares only directories, Web and MCP with the pool", async () => {
     const projectDir = mkdtempSync(join(tmpdir(), "asterism-home-assembly-"));
+    roots.push(projectDir);
     const ext = pluginNamespace("test.home-ext");
     const Memory = ext.resource("memory", z.strictObject({}));
     const MemoryView = ext.data("memory.view", z.strictObject({}));
     const CreateMemory = defineCreation(Memory, { id: ext.name("memory.create"), schema: z.strictObject({}) });
-    const Vault = ext.resource("vault", z.strictObject({}));
-    const VaultView = ext.data("vault.view", z.strictObject({}));
-    const CreateVault = defineCreation(Vault, { id: ext.name("vault.create"), schema: z.strictObject({ name: z.string().min(1) }) });
     const extPlugin = definePlugin({
       namespace: ext,
       modules: [
         defineModule(() => ({
-          resources: [
-            implementResource(Memory, MemoryView, {
-              creation: implementCreation(CreateMemory, { create: () => ({ title: "Memory", data: {} }) }),
-              project: () => ({}),
-              inspect: async () => ({}),
-            }),
-            implementResource(Vault, VaultView, {
-              creation: implementCreation(CreateVault, { create: input => ({ title: input.name, data: {} }) }),
-              project: () => ({}),
-              inspect: async () => ({}),
-            }),
-          ],
+          resources: [implementResource(Memory, MemoryView, {
+            creation: implementCreation(CreateMemory, { create: () => ({ title: "Memory", data: {} }) }),
+            project: () => ({}),
+            inspect: async () => ({}),
+          })],
         })),
         defineAgentCreation({ id: CreateMemory.id, creation: CreateMemory, description: "Attach a session memory resource." }),
-        defineAgentCreation({ id: CreateVault.id, creation: CreateVault, description: "Attach a named vault resource." }),
       ],
     });
-    try {
-      const { service } = open([extPlugin], () => ({
-        format: () => "test", validate() {},
-        prepare: () => ({ async *stream() { yield { type: "finish" as const, reason: "stop" as const, usage: null }; } }),
-      }));
-      const target = await configureModel(service);
-      const before = service.sessions.tree.list();
-      // A missing directory fails during preparation without leaving an empty session behind.
-      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
-        submissionId: nanoid(16),
-        selection: { agent: "general", model: null, thinking: null },
-        resources: { directories: [join(projectDir, "does-not-exist")], creations: ["asterism.builtin/web.create"] },
-        folderId: null,
-      }, {}, null)).rejects.toMatchObject({ code: "invalid_request" });
-      // A creation entry requiring parameters or an unknown ID also fails atomically during preparation.
-      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
-        submissionId: nanoid(16),
-        selection: { agent: "general", model: null, thinking: null },
-        resources: { creations: [CreateVault.id] },
-        folderId: null,
-      }, {}, null)).rejects.toMatchObject({ code: "invalid_argument" });
-      await expect(service.sessions.entries.invoke(ConversationEntry.id, {
-        submissionId: nanoid(16),
-        selection: { agent: "general", model: null, thinking: null },
-        resources: { creations: ["missing.plugin/unknown.create"] },
-        folderId: null,
-      }, {}, null)).rejects.toMatchObject({ code: "not_found" });
-      expect(service.sessions.tree.list()).toEqual(before);
+    const { service } = open([extPlugin]);
+    const { sessionId, agentId } = await service.sessions.entries.invoke(ConversationEntry.id, {
+      resources: {
+        directories: [projectDir],
+        creations: ["asterism.builtin/web.create", "asterism.builtin/mcp.create", "asterism.builtin/subagent-pool.create", CreateMemory.id],
+      },
+    }, {}, null) as z.infer<typeof ConversationEntry.output>;
+    const { workbench } = service.sessions.current(sessionId);
+    expect(workbench).toMatchObject({ canvasVisible: true, focusedIslandId: null, islands: [] });
+    expect(service.sessions.tree.nodes(sessionId).some(node => node.contract === AgentInputMessage.id)).toBe(false);
 
-      const { sessionId } = await service.sessions.entries.invoke(ConversationEntry.id, {
-        submissionId: nanoid(16),
-        selection: { agent: "general", model: null, thinking: null },
-        resources: {
-          directories: [projectDir],
-          creations: [
-            "asterism.builtin/web.create",
-            "asterism.builtin/mcp.create",
-            "asterism.builtin/subagent-pool.create",
-            CreateMemory.id,
-          ],
-        },
-        folderId: null,
-      }, {}, null) as { sessionId: string };
-      const view = service.sessions.current(sessionId);
-      const byKind = (kind: string) => view.workbench.objects.find(object => object.kind === kind);
-      const agent = byKind("asterism.builtin/agent");
-      const dir = byKind("asterism.builtin/directory");
-      const web = byKind("asterism.builtin/web");
-      const mcp = byKind("asterism.builtin/mcp");
-      const pool = byKind("asterism.builtin/subagent-pool");
-      const memory = byKind(Memory.kind);
-      expect(agent && dir && web && mcp && pool && memory).toBeTruthy();
-      expect(view.workbench.links).toEqual(expect.arrayContaining([
-        { receiverId: agent!.id, resourceId: dir!.id },
-        { receiverId: agent!.id, resourceId: web!.id },
-        { receiverId: agent!.id, resourceId: mcp!.id },
-        { receiverId: agent!.id, resourceId: pool!.id },
-        { receiverId: agent!.id, resourceId: memory!.id },
-        { receiverId: pool!.id, resourceId: dir!.id },
-        { receiverId: pool!.id, resourceId: web!.id },
-        { receiverId: pool!.id, resourceId: mcp!.id },
-      ]));
-      expect(view.workbench.canvasVisible).toBe(true);
-      expect(view.workbench.focusedIslandId).toBeNull();
-      expect(view.workbench.islands).toEqual([]);
-      expect(service.sessions.tree.nodes(sessionId).some(node => node.contract === AgentInputMessage.id)).toBe(false);
-
-      const focused = await service.sessions.entries.invoke(ConversationEntry.id, {
-        submissionId: nanoid(16),
-        selection: { agent: "general", model: `${target.provider}/${target.model}`, thinking: null },
-        parts: [{ kind: "text", text: "Start focused" }],
-        resources: { directories: [projectDir] },
-        folderId: null,
-      }, {}, null) as { sessionId: string };
-      const focusedView = service.sessions.current(focused.sessionId);
-      const focusedAgent = focusedView.workbench.objects.find(object => object.kind === "asterism.builtin/agent")!;
-      expect(focusedView.workbench.canvasVisible).toBe(false);
-      expect(focusedView.workbench.focusedIslandId).toBe(`object:${focusedAgent.id}`);
-      expect(focusedView.workbench.islands).toEqual([
-        { id: `object:${focusedAgent.id}`, owner: null, size: null, view: { kind: "object", objectId: focusedAgent.id } },
-      ]);
-      await vi.waitFor(() => expect(service.sessions.running).toBe(false));
-    } finally {
-      rmSync(projectDir, { recursive: true, force: true });
-    }
+    const pool = workbench.objects.find(object => object.kind === "asterism.builtin/subagent-pool")!;
+    const linkedKinds = (receiverId: string) => workbench.links
+      .filter(link => link.receiverId === receiverId)
+      .map(link => workbench.objects.find(object => object.id === link.resourceId)!.kind)
+      .sort();
+    const shared = ["asterism.builtin/directory", "asterism.builtin/mcp", "asterism.builtin/web"];
+    expect(linkedKinds(agentId)).toEqual([...shared, pool.kind, Memory.kind].sort());
+    expect(linkedKinds(pool.id)).toEqual(shared);
   });
 
   it("attaches directories to an Agent by deduplicating paths, reusing existing directories, and reporting already-linked ones", async () => {
