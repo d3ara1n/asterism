@@ -12,7 +12,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/too
 import { fadeTransition, islandTransition } from "./motion";
 import { islandsMessages } from "../../messages/islands";
 import { toast } from "../toast";
-import { bindIsland, closure, closureOf, focusAfterClose, follow, layout, openIsland, removeIslands, reorderIsland, type IslandSlot, type IslandWidth, type Span } from "./model";
+import { bindIsland, closure, closureOf, focusAfterClose, follow, islandTarget, layout, openIsland, removeIslands, reorderIsland, type IslandSlot, type IslandWidth, type Span } from "./model";
+
+interface ViewportGeometry { width: number; origin: number; dpr: number }
 
 /** Settled layout changes place islands immediately; opacity and scale keep their usual timing. */
 const settledTransition = { ...islandTransition, x: { duration: 0 }, width: { duration: 0 } };
@@ -242,11 +244,11 @@ export function Weave({ label, root, strip: external, className, collapsibleRoot
 }) {
   const i18n = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
-  const stripElement = useRef<HTMLDivElement>(null);
   const [internal] = useState(() => new IslandStrip());
   const strip = external ?? internal;
   const state = useSyncExternalStore(strip.subscribe, strip.getSnapshot);
-  const [width, setWidth] = useState(0);
+  const [geometry, setGeometry] = useState<ViewportGeometry>({ width: 0, origin: 0, dpr: window.devicePixelRatio });
+  const { width, origin, dpr } = geometry;
   const [scroll, setScroll] = useState<{ spans: readonly Span[] | null; focus: string; reveal: number; offset: number }>({ spans: null, focus: "", reveal: 0, offset: 0 });
   const allIslands = useMemo<{ id: string; spec: IslandContent; width: IslandWidth; island?: StripIsland }[]>(() => [{ id: root.key, spec: root, width: root.width },
     ...state.islands.map(island => ({ id: island.id, spec: island.spec, width: islandWidth(island), island }))],
@@ -258,14 +260,25 @@ export function Weave({ label, root, strip: external, className, collapsibleRoot
   const gap = windowGeometry.gap;
 
   useLayoutEffect(() => {
-    // The strip fills the viewport width; horizontal spacing sits outside the viewport's clipping boundary.
-    const element = stripElement.current;
+    const element = viewport.current;
     if (!element) return;
-    setWidth(element.clientWidth);
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    const measure = () => {
+      // Both pages position the viewport relative to the page's left edge, independent of Space's animated translation.
+      const width = element.clientWidth, origin = element.offsetLeft, dpr = window.devicePixelRatio;
+      setGeometry(current => current.width === width && current.origin === origin && current.dpr === dpr
+        ? current : { width, origin, dpr });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    // Moving between displays can change the pixel grid without changing the CSS viewport size.
+    const resolution = window.matchMedia(`(resolution: ${dpr}dppx)`);
+    resolution.addEventListener("change", measure);
+    return () => {
+      resolution.removeEventListener("change", measure);
+      observer.disconnect();
+    };
+  }, [dpr]);
 
   // Content-key changes do not change geometry or make the viewport follow focus again after manual scrolling.
   const slots = JSON.stringify(visibleIslands.map(item => ({ id: item.id, width: item.width })));
@@ -465,7 +478,7 @@ export function Weave({ label, root, strip: external, className, collapsibleRoot
 
   return <StripContext.Provider value={strip}><div className={cn("weave-viewport", className)} aria-label={label} role="group" ref={viewport} onWheel={onWheel} onKeyDown={onKeyDown}>
     {/* Do not lay out islands until viewport width is measured, avoiding a frame of overflow layout at zero width. */}
-    <div className="weave-strip" ref={stripElement} style={{ visibility: width ? undefined : "hidden" }}>
+    <div className="weave-strip" style={{ visibility: width ? undefined : "hidden" }}>
       {/* Each island is absolutely positioned and interpolates to its own target x and width: adding, removing, or swapping islands makes others smoothly move from their current positions. */}
       <AnimatePresence initial={false}>{allIslands.map(({ id, spec, island }) => {
         const parked = !visibleIds.has(id);
@@ -474,7 +487,8 @@ export function Weave({ label, root, strip: external, className, collapsibleRoot
         const hidden = parked || (overflow && (visibleRight <= 0 || visibleLeft >= width));
         const peek = !parked && overflow && !hidden && (visibleLeft < -1 || visibleRight > width + 1);
         const position = island ? ordinaries.indexOf(island) : -1;
-        return <Island key={id} spec={spec} navigation={island?.navigation} width={span.width} x={parked ? 0 : span.left + shift} viewportWidth={width} settle={state.settle} hidden={hidden} parked={parked} peek={peek}
+        const target = islandTarget(span, shift, origin, dpr);
+        return <Island key={id} spec={spec} navigation={island?.navigation} width={target.width} x={parked ? 0 : target.left} viewport={geometry} settle={state.settle} hidden={hidden} parked={parked} peek={peek}
           autoFocus={id === focus}
           focused={!parked && visibleIslands.length > 1 && id === focus}
           api={{
@@ -532,8 +546,8 @@ function useStableIsland(api: IslandApi): IslandApi {
   }), []);
 }
 
-function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden, parked, peek, autoFocus, focused, api, onFocus }: {
-  ref?: React.Ref<HTMLElement>; spec: IslandContent; navigation?: RendererIslandNavigation; width: number; x: number; viewportWidth: number; settle: boolean; hidden: boolean; parked: boolean; peek: boolean; autoFocus: boolean; focused: boolean; api: IslandApi; onFocus: () => void;
+function Island({ ref, spec, navigation, width, x, viewport, settle, hidden, parked, peek, autoFocus, focused, api, onFocus }: {
+  ref?: React.Ref<HTMLElement>; spec: IslandContent; navigation?: RendererIslandNavigation; width: number; x: number; viewport: ViewportGeometry; settle: boolean; hidden: boolean; parked: boolean; peek: boolean; autoFocus: boolean; focused: boolean; api: IslandApi; onFocus: () => void;
 }) {
   const i18n = useI18n();
   const element = useRef<HTMLElement>(null);
@@ -545,10 +559,10 @@ function Island({ ref, spec, navigation, width, x, viewportWidth, settle, hidden
   const focusSelf = useCallback(() => latestFocus.current(), []);
   const surface = spec.surface ?? true;
   const reducedMotion = useReducedMotion();
-  const [geometry, setGeometry] = useState({ x, width, viewportWidth, resized: false });
-  if (!parked && (geometry.x !== x || geometry.width !== width || geometry.viewportWidth !== viewportWidth)) {
+  const [geometry, setGeometry] = useState({ x, width, viewport, resized: false });
+  if (!parked && (geometry.x !== x || geometry.width !== width || geometry.viewport !== viewport)) {
     // The viewport already moves continuously during Dock transitions and native resizing; do not animate behind it.
-    setGeometry({ x, width, viewportWidth, resized: geometry.viewportWidth !== viewportWidth });
+    setGeometry({ x, width, viewport, resized: geometry.viewport !== viewport });
   }
   const [settledHidden, setSettledHidden] = useState(hidden);
   useEffect(() => {

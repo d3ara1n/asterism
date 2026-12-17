@@ -21,6 +21,14 @@ export interface KeyedIsland extends OwnedIsland { key: string }
 export interface Span { left: number; width: number }
 export interface WeaveLayout { spans: Span[]; total: number; overflow: boolean }
 
+/** Snap both edges in page coordinates after centering or scrolling. Motion interpolates to this target. */
+export function islandTarget(span: Span, shift: number, origin: number, dpr: number): Span {
+  const left = origin + span.left + shift;
+  const start = Math.round(left * dpr);
+  const end = Math.round((left + span.width) * dpr);
+  return { left: start / dpr - origin, width: (end - start) / dpr };
+}
+
 /** Weave layout: distribute by grow when it fits (subject to max), otherwise fall back to min and overflow. */
 export function layout(islands: IslandSlot[], viewport: number, gap: number): WeaveLayout {
   const gaps = Math.max(0, islands.length - 1) * gap;

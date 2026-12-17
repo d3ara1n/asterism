@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchCloseTargets, bindIsland, closure, closureOf, focusAfterClose, follow, layout, openIsland, reorderIsland, restoreIslands, type IslandSlot } from "./model";
+import { batchCloseTargets, bindIsland, closure, closureOf, focusAfterClose, follow, islandTarget, layout, openIsland, reorderIsland, restoreIslands, type IslandSlot } from "./model";
 
 // Expected values come from the weave contract: when everything fits, distribute by grow without translation; otherwise fall back to min and overflow; during overflow, keep visible islands still and align out-of-bounds islands to the edge.
 const slot = (id: string, min: number, grow = 0, max?: number): IslandSlot => ({ id, width: { min, grow, ...(max ? { max } : {}) } });
@@ -24,6 +24,20 @@ describe("layout", () => {
     expect(result.overflow).toBe(true);
     expect(result.spans.map(span => span.width)).toEqual([400, 400, 400]);
     expect(layout([slot("a", 1200, 1)], 900, 6).overflow).toBe(true);
+  });
+});
+
+describe("islandTarget", () => {
+  it("keeps the right edge on its nearest pixel when the left edge rounds up", () => {
+    // The edges at 10.6 and 411.2 land on pixels 11 and 411. Rounding the width separately would overshoot.
+    expect(islandTarget({ left: 10.6, width: 400.6 }, 0, 0, 1)).toEqual({ left: 11, width: 400 });
+  });
+
+  it("includes the viewport inset and scroll offset before snapping at fractional display scale", () => {
+    // At 125% the page edges at 6.2 and 406.2 CSS pixels land on device pixels 8 and 508.
+    const target = islandTarget({ left: 406, width: 400 }, -405.8, 6, 1.25);
+    expect(target.left).toBeCloseTo(0.4);
+    expect(target.width).toBe(400);
   });
 });
 
