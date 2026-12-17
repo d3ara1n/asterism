@@ -1,37 +1,48 @@
 import type { MermaidConfig } from "mermaid";
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-/** Mermaid color calculations require actual color values; values come from public host tokens without depending on the application's settings implementation. */
-function diagramTheme(element: HTMLElement): MermaidConfig {
-  const root = getComputedStyle(element);
-  const text = getComputedStyle(element);
-  const token = (name: string) => root.getPropertyValue(`--${name}`).trim();
-  const card = token("card"), foreground = token("foreground"), border = token("border");
+/** Resolved appearance values; Mermaid computes derived colors and exported files carry no host stylesheet, so every value is concrete. */
+export interface DiagramAppearance {
+  token(name: string): string;
+  fontFamily: string;
+  fontSize: string;
+  dark: boolean;
+}
+
+/**
+ * Asterism diagram language on top of Mermaid's base theme: neutral chip-like nodes, shell-toned groups,
+ * muted connectors, and the shared radius. `themeCSS` only paints geometry that theme variables do not reach
+ * (corner radii and stroke weights); it never changes sizes that Mermaid measures for layout.
+ */
+export function diagramTheme({ token, fontFamily, fontSize: fontSizeText, dark }: DiagramAppearance): MermaidConfig {
+  const card = token("card"), shell = token("card-shell"), foreground = token("foreground"), border = token("border");
   const muted = token("muted"), secondary = token("secondary"), line = token("muted-foreground");
   const selected = token("selected"), primary = token("primary"), primaryText = token("primary-text");
-  const fontSize = parseFloat(text.fontSize);
+  const fontSize = parseFloat(fontSizeText);
+  const radius = parseFloat(token("radius")), control = Math.max(0, radius - 2), small = Math.max(0, radius - 4);
   const palette = Array.from({ length: 8 }, (_, index) => token(`chart-${index + 1}`));
+  const corner = (value: number) => `rx: ${value}px; ry: ${value}px;`;
   return {
-    theme: "base", look: "classic", fontFamily: text.fontFamily,
+    theme: "base", look: "classic", fontFamily,
     themeVariables: {
-      darkMode: root.colorScheme === "dark",
-      background: card, fontFamily: text.fontFamily, fontSize: text.fontSize,
-      radius: parseFloat(token("radius")), strokeWidth: 1, useGradient: false, dropShadow: "none",
+      darkMode: dark,
+      background: card, fontFamily, fontSize: fontSizeText,
+      radius: radius * 1.5, strokeWidth: 1, useGradient: false, dropShadow: "none",
       primaryColor: secondary, primaryTextColor: foreground, primaryBorderColor: border,
       secondaryColor: selected, secondaryTextColor: token("selected-foreground"), secondaryBorderColor: border,
-      tertiaryColor: card, tertiaryTextColor: foreground, tertiaryBorderColor: border,
+      tertiaryColor: shell, tertiaryTextColor: foreground, tertiaryBorderColor: border,
       textColor: foreground, titleColor: foreground, lineColor: line, arrowheadColor: line,
       mainBkg: secondary, nodeBkg: secondary, nodeTextColor: foreground, nodeBorder: border,
-      clusterBkg: card, clusterBorder: border, defaultLinkColor: line, edgeLabelBackground: card,
+      clusterBkg: shell, clusterBorder: border, defaultLinkColor: line, edgeLabelBackground: card,
       noteBkgColor: muted, noteTextColor: foreground, noteBorderColor: border,
       actorBkg: secondary, actorBorder: border, actorTextColor: foreground, actorLineColor: border,
       signalColor: line, signalTextColor: foreground,
-      labelBoxBkgColor: card, labelBoxBorderColor: border, labelTextColor: foreground, loopTextColor: foreground,
-      activationBkgColor: selected, activationBorderColor: primary, sequenceNumberColor: card,
-      classText: foreground, rowOdd: card, rowEven: muted,
+      labelBoxBkgColor: shell, labelBoxBorderColor: border, labelTextColor: foreground, loopTextColor: foreground,
+      activationBkgColor: selected, activationBorderColor: border, sequenceNumberColor: card,
+      classText: foreground, rowOdd: card, rowEven: shell,
       stateBkg: secondary, stateLabelColor: foreground, labelBackgroundColor: card,
       transitionColor: line, transitionLabelColor: foreground,
-      compositeBackground: card, compositeTitleBackground: muted, compositeBorder: border, altBackground: muted,
+      compositeBackground: shell, compositeTitleBackground: shell, compositeBorder: border, altBackground: shell,
       sectionBkgColor: muted, sectionBkgColor2: card, altSectionBkgColor: card, excludeBkgColor: muted,
       taskBkgColor: secondary, taskBorderColor: border, taskTextColor: foreground,
       taskTextOutsideColor: foreground, taskTextLightColor: foreground, taskTextDarkColor: foreground,
@@ -44,9 +55,9 @@ function diagramTheme(element: HTMLElement): MermaidConfig {
         [`cScale${index}`, secondary], [`cScaleLabel${index}`, foreground],
         [`cScalePeer${index}`, border], [`pie${index + 1}`, palette[index % palette.length]],
       ]).flat()),
-      pieTitleTextColor: foreground, pieTitleTextSize: text.fontSize,
-      pieLegendTextColor: foreground, pieLegendTextSize: text.fontSize,
-      pieSectionTextColor: foreground, pieSectionTextSize: text.fontSize,
+      pieTitleTextColor: foreground, pieTitleTextSize: fontSizeText,
+      pieLegendTextColor: foreground, pieLegendTextSize: fontSizeText,
+      pieSectionTextColor: foreground, pieSectionTextSize: fontSizeText,
       pieStrokeColor: card, pieStrokeWidth: "1px", pieOuterStrokeColor: border, pieOuterStrokeWidth: "1px", pieOpacity: "1",
       xyChart: {
         backgroundColor: card, titleColor: foreground, dataLabelColor: foreground, legendTextColor: foreground,
@@ -55,15 +66,31 @@ function diagramTheme(element: HTMLElement): MermaidConfig {
         plotColorPalette: palette.join(","),
       },
     },
+    themeCSS: [
+      // Plain rectangles carry no corner attribute; shapes that set their own radius keep it.
+      `.node rect.label-container:not([rx]) { ${corner(control)} }`,
+      `.cluster > rect, .statediagram-cluster rect { ${corner(radius)} }`,
+      `rect.actor { ${corner(control)} }`,
+      `rect.note, .edgeLabel rect, .label > g > rect.background { ${corner(small)} }`,
+      `.cluster-label text { fill: ${line}; }`,
+    ].join("\n"),
     flowchart: { nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, padding: fontSize, diagramPadding: fontSize },
     sequence: {
-      actorFontFamily: text.fontFamily, noteFontFamily: text.fontFamily, messageFontFamily: text.fontFamily,
+      actorFontFamily: fontFamily, noteFontFamily: fontFamily, messageFontFamily: fontFamily,
       actorFontSize: fontSize, noteFontSize: fontSize, messageFontSize: fontSize,
       actorMargin: fontSize * 3, messageMargin: fontSize * 2.5, boxMargin: fontSize,
       width: fontSize * 10, height: fontSize * 3.5, diagramMarginX: fontSize, diagramMarginY: fontSize,
     },
     class: { nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, padding: fontSize },
     er: { fontSize, nodeSpacing: fontSize * 2.5, rankSpacing: fontSize * 3, entityPadding: fontSize },
+  };
+}
+
+function elementAppearance(element: HTMLElement): DiagramAppearance {
+  const style = getComputedStyle(element);
+  return {
+    token: name => style.getPropertyValue(`--${name}`).trim(),
+    fontFamily: style.fontFamily, fontSize: style.fontSize, dark: style.colorScheme === "dark",
   };
 }
 
@@ -75,7 +102,7 @@ export function useMermaidTheme(container: RefObject<HTMLDivElement | null>): Me
     if (!element) return;
     let previous = "";
     const update = () => {
-      const next = diagramTheme(element);
+      const next = diagramTheme(elementAppearance(element));
       const signature = JSON.stringify(next);
       if (signature === previous) return;
       previous = signature;
