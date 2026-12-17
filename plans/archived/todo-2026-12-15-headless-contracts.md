@@ -1,6 +1,6 @@
 # Make headless execution independent of the desktop
 
-Filed 2026-12-15. Implementation handoff and disposition record for the runtime extraction in `asterism` and companion updates in `asterism-plugins`. Follow the [Harbor evaluation plan](../todo-2026-12-15-harbor-evaluation.md) separately for benchmark execution.
+Filed 2026-12-15. Implementation handoff and disposition record for the runtime extraction in `asterism` and companion updates in `asterism-plugins`. The [Harbor evaluation record](todo-2026-12-15-harbor-evaluation.md) covers benchmark execution.
 
 ## P0 — Verify standalone operation and ownership of started work
 
