@@ -12,6 +12,7 @@ import { bindObjects } from "./sdk/objects.ts";
 import { bindLanguageModels } from "./sdk/models.ts";
 import { bindExecution } from "./sdk/execution.ts";
 import { bindMcp } from "./sdk/mcp.ts";
+import { bindOAuth } from "./sdk/oauth.ts";
 import { bindMessaging } from "./sdk/messaging.ts";
 import { bindWeb } from "./sdk/web.ts";
 import { bindWebSurfaces } from "./sdk/web-surfaces.ts";
@@ -46,6 +47,7 @@ export function createSdkContext(internal: PluginServices, host: PluginHostServi
     },
     transformers,
     mcp: bindMcp(shared.mcp, sessionRuns, scope, transformers),
+    oauth: bindOAuth(internal.lifetime, checkAvailable),
     shell: bindShellServices(shared.shell, sessionRuns, checkAvailable),
     ...bindWeb(shared.webProviders, sessionRuns, scope),
     webSurfaces: bindWebSurfaces(shared.webSurfaces, internal.id, internal.lifetime, checkAvailable),

@@ -26,7 +26,7 @@ import { phaseTone, useMcpStatus } from "@asterism-app/ui/mcp-status";
 import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "@asterism-app/ui/oauth-browser-actions";
 import { hostCapabilities } from "../../host";
 
 const blank = (taken: string[]): McpServerConfig => ({ id: slugifyServerId("", taken), name: "", enabled: true, mode: "lazy",

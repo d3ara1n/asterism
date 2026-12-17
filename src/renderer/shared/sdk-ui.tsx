@@ -126,6 +126,7 @@ import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { usageLevelTones } from "@asterism-app/ui/usage-level";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
 import { phaseTone, useMcpStatus, useMcpTools } from "@asterism-app/ui/mcp-status";
+import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "@asterism-app/ui/oauth-browser-actions";
 
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { toolsMessages } from "@asterism-app/ui/messages/tools";
@@ -222,8 +223,9 @@ const sdkUi = {
   TextField, ChoiceField, OverrideToggleField, ModifiedNote, Editor, EditorSection, ReadStatus, ConfigurationChoice,
   quotaPace, formatQuotaCountdown, usageLevelTones, QuotaBar, QuotaPaceText, UsageReadingStatus,
   phaseTone, useMcpStatus, useMcpTools,
+  OAuthBrowserActions, openAuthorizationBrowser,
 
-  commonMessages, toolsMessages, modelSelectionMessages, thinkingLabels, shellMessages, mcpMessages,
+  commonMessages, toolsMessages, modelSelectionMessages, thinkingLabels, shellMessages, mcpMessages, oauthMessages,
 } satisfies typeof SdkUi;
 
 export {
@@ -290,7 +292,8 @@ export {
   TextField, ChoiceField, OverrideToggleField, ModifiedNote, Editor, EditorSection, ReadStatus, ConfigurationChoice,
   quotaPace, formatQuotaCountdown, usageLevelTones, QuotaBar, QuotaPaceText, UsageReadingStatus,
   phaseTone, useMcpStatus, useMcpTools,
+  OAuthBrowserActions, openAuthorizationBrowser,
 
-  commonMessages, toolsMessages, modelSelectionMessages, thinkingLabels, shellMessages, mcpMessages,
+  commonMessages, toolsMessages, modelSelectionMessages, thinkingLabels, shellMessages, mcpMessages, oauthMessages,
 };
 export default sdkUi;

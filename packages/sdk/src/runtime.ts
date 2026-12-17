@@ -59,5 +59,6 @@ export type * from "./runtime-application.ts";
 export * from "./runtime-shell.ts";
 export * from "./runtime-terminal.ts";
 export type * from "./runtime-mcp.ts";
+export type * from "./runtime-oauth.ts";
 export type * from "./runtime-telemetry.ts";
 export type * from "./runtime-web-surfaces.ts";

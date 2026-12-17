@@ -1354,6 +1354,14 @@ export const useMcpTools: (serverId: string, enabled: boolean) => {
   error: UiText | null;
 } = hostUi("useMcpTools");
 
+export interface OAuthBrowserActionsProps {
+  url?: string | null;
+  onCancel(): void;
+  disabled?: boolean;
+}
+export const OAuthBrowserActions: UiComponent<OAuthBrowserActionsProps> = hostUi("OAuthBrowserActions");
+export const openAuthorizationBrowser: (url: string) => void = hostUi("openAuthorizationBrowser");
+
 // ─── Shared Localized Host Messages ─────────────────────────────────────────
 
 export const commonMessages: Record<
@@ -1403,3 +1411,5 @@ export const mcpMessages: Record<
   | "noParameters" | "arguments" | "output" | "structured" | "noContent",
   UiMessage
 > = hostUi("mcpMessages");
+
+export const oauthMessages: Record<"reopen" | "desktopOnly", UiMessage> = hostUi("oauthMessages");

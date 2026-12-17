@@ -113,6 +113,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       showLocalFile: hostCapabilities.showLocalFile,
       liveSurface: hostCapabilities.liveSurface,
       htmlPreview: hostCapabilities.htmlPreview,
+      oauth: hostCapabilities.oauth,
     },
     liveSurface: hostCapabilities.liveSurface ? desktopLiveSurface : undefined,
     htmlPreview: hostCapabilities.htmlPreview && host.htmlPreview

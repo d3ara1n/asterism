@@ -12,6 +12,7 @@
     "./command-styles": "./src/command-styles.ts",
     "./error-display": "./src/error-display.ts",
     "./mcp-status": "./src/mcp-status.tsx",
+    "./oauth-browser-actions": "./src/oauth-browser-actions.tsx",
     "./use-settings-action": "./src/use-settings-action.ts",
     "./async-control": "./src/async-control.ts",
     "./optimistic-value": "./src/optimistic-value.ts",

@@ -11,7 +11,7 @@ import { errorDisplay } from "../../../shared/error-display";
 import { providersMessages as messages } from "../../messages/providers";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
-import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "../../shared/ui/OAuthBrowserActions";
+import { OAuthBrowserActions, oauthMessages, openAuthorizationBrowser } from "@asterism-app/ui/oauth-browser-actions";
 import { hostCapabilities } from "../../host";
 
 /** The draft change to the saved grant: keep it, replace it with a completed authorization, or remove it. */

@@ -127,6 +127,7 @@ export interface RendererApplicationServices {
     readonly showLocalFile?: boolean;
     readonly liveSurface?: boolean;
     readonly htmlPreview?: boolean;
+    readonly oauth?: boolean;
   };
   /** Available on desktop hosts that support zero-copy GPU frame delivery (`capabilities.liveSurface === true`). */
   readonly liveSurface?: LiveSurfaceServices;

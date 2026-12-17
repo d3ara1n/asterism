@@ -48,6 +48,7 @@ export interface Lifetime {
 export interface PluginContext {
   readonly transformers: TransformerDirectory;
   readonly mcp: import("./runtime-mcp.ts").McpServices;
+  readonly oauth: import("./runtime-oauth.ts").OAuthServices;
   readonly shell: import("./runtime-shell.ts").ShellServices;
   readonly application: import("./runtime-application.ts").ApplicationIdentity;
   readonly manual: import("./runtime-application.ts").ManualCatalog;
