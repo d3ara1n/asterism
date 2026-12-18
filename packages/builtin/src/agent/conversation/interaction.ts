@@ -1,4 +1,4 @@
-import { useI18n, type RendererObjectContext, type RendererReceipt } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererConfig, type RendererObjectContext, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { SubmitAgentInput, ConfigureAgent, ContinueAgent, CancelAgent, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { composerTextLimit } from "./draft";
 import type { AgentExecutionState } from "../state";
 import { DiscardAgentDraft, ExchangeAgentDraft, MoveAgentDraft, SaveAgentDraft, SetAgentDraftMode, type AgentDraft, type DraftMode } from "../drafts-contract";
 import { conversationMessages } from "../../messages/conversation";
+import { BuiltinSettings } from "../../settings/contract";
 import { ConversationInput } from "./conversation-input";
 
 const Interaction = createContext<ReturnType<typeof useAgentConversation> | null>(null);
@@ -27,6 +28,7 @@ function createInteraction(input: RendererObjectContext["input"]) {
 const closeInteraction = (input: ConversationInput) => input.close();
 export function useAgentConversation(object: RendererObjectContext, hasSelection: boolean, executionState: AgentExecutionState, drafts: readonly AgentDraft[]) {
   const i18n = useI18n();
+  const { runningSendMode } = useRendererConfig(BuiltinSettings);
   const current = object.retained.get(interactionKey,
     () => createInteraction(object.input),
     closeInteraction);
@@ -48,9 +50,9 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
     const state = draft.getSnapshot();
     if (!writable || (!state.text.trim() && !state.files.length)) return false;
     return mutate(async () => {
-      // Execution state may change around acceptance; the same complete input always retains the same submission identity.
+      // Admission decides whether to queue the message. Idle submissions ignore the mode.
       const parts = draft.parts(false);
-      const input = { mode: "follow" as const, parts };
+      const input = { mode: runningSendMode, parts };
       const result = await object.invoke(SubmitAgentInput, {
         ...input, submissionId: submission.forInput({ contract: SubmitAgentInput.id, input }),
       }, { content: draft.content() });

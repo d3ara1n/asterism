@@ -28,6 +28,7 @@ interface EditorBridge {
   placeholder: string;
   label: string;
   submit(): void;
+  saveDraft(): void;
   change(text: string): void;
   suggestion(value: { query: string; range: Range } | null): void;
   menu: ReferenceMenuHandle | null;
@@ -68,13 +69,16 @@ function referenceSuggestion(bridge: { current: EditorBridge }) {
   });
 }
 
-/** Enter submits the form; Shift+Enter and Mod+Enter keep the hard-break binding. IME composition never reaches keymaps. */
-function submitOnEnter(bridge: { current: EditorBridge }) {
+/** Ctrl+Enter takes precedence over HardBreak's Mod+Enter on Windows and Linux. */
+function composerShortcuts(bridge: { current: EditorBridge }) {
   return Extension.create({
-    name: "submitOnEnter",
+    name: "composerShortcuts",
     priority: 900,
     addKeyboardShortcuts() {
-      return { Enter: () => { bridge.current.submit(); return true; } };
+      return {
+        Enter: () => { bridge.current.submit(); return true; },
+        "Ctrl-Enter": () => { bridge.current.saveDraft(); return true; },
+      };
     },
   });
 }
@@ -123,7 +127,7 @@ function createOptions(bridge: { current: EditorBridge }) {
       Document, Paragraph, Text, HardBreak, UndoRedo, ReferenceChip,
       CharacterCount.configure({ limit: composerTextLimit }),
       Placeholder.configure({ placeholder: () => bridge.current.placeholder }),
-      referenceSuggestion(bridge), submitOnEnter(bridge), referenceDrop,
+      referenceSuggestion(bridge), composerShortcuts(bridge), referenceDrop,
     ],
     editorProps: {
       attributes: () => {
@@ -150,17 +154,17 @@ function createOptions(bridge: { current: EditorBridge }) {
  * Composer text field with inline reference chips. The draft text is the source of truth: edits are serialized into it,
  * and external changes (restore, send, discard) replace the document when they differ from the current serialization.
  */
-export function ComposerEditor({ ref, value, placeholder, label, disabled, onChange, onSubmit }: {
+export function ComposerEditor({ ref, value, placeholder, label, disabled, onChange, onSubmit, onSaveDraft }: {
   ref: Ref<ComposerEditorHandle>; value: string; placeholder: string; label: string; disabled: boolean;
-  onChange(text: string): void; onSubmit(): void;
+  onChange(text: string): void; onSubmit(): void; onSaveDraft(): void;
 }) {
   const [suggestion, setSuggestion] = useState<{ query: string; range: Range } | null>(null);
   const [composing, setComposing] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const listId = useId();
   const bridge = useRef<EditorBridge>(null!);
-  bridge.current ??= { placeholder, label, submit: onSubmit, change: onChange, suggestion: setSuggestion, menu: null, inResource: false, listId: null, activeId: null };
-  Object.assign(bridge.current, { placeholder, label, submit: onSubmit, change: onChange,
+  bridge.current ??= { placeholder, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange, suggestion: setSuggestion, menu: null, inResource: false, listId: null, activeId: null };
+  Object.assign(bridge.current, { placeholder, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange,
     listId: suggestion ? listId : null, activeId: suggestion ? activeId : null });
   // Options stay referentially stable so the React binding never resets the editor's view props.
   const [options] = useState(() => createOptions(bridge));

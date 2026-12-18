@@ -358,7 +358,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
           <AgentDraftsPanel onTake={() => composer.current?.focus()} />
           <MessageComposer draft={interaction.draft} inputRef={composer}
             ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
-            onSave={() => interaction.save()} onCancel={interaction.cancel} onContinue={resume}
+            onSave={async () => { if (await interaction.save()) composer.current?.focus(); }} onCancel={interaction.cancel} onContinue={resume}
             onAttachDirectories={attachDirectories} />
           <AgentToolbar className={styles.toolbar} />
         </ComposerTray>

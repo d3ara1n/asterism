@@ -18,6 +18,15 @@ A mention of a path or a reference to an object tells the Agent what you mean. I
 
 Choose between supplying material in a message and linking a resource according to the work. A supplied excerpt can anchor a discussion in what you saw at that moment. A resource is useful when the Agent needs to consult or act on the underlying object as the task develops. If freshness matters, ask it to inspect the current material.
 
+## Choose when to send a message
+
+In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new line. An idle Agent starts work immediately. For a running Agent, choose a default in **Settings → Conversation → Send while the agent is running**.
+
+- **Next turn** (default) queues a separate task until the current turn ends.
+- **This turn** adds a correction or extra context to the next model request. The current response and any tool calls finish first. If the turn ends before the message joins it, the message goes into the next turn.
+
+Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
+
 ## Review progress against the goal
 
 Treat the Agent's explanation, an operation's reported outcome, and the resulting material as different evidence. A plausible answer is not proof that a file changed; a successful operation is not proof that the change meets your intent. Ask for the evidence appropriate to the task.

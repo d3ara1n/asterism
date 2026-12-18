@@ -1,13 +1,18 @@
 import { useRef } from "react";
-import { Bot, Cpu, Globe, PanelsTopLeft, MessageSquare } from "lucide-react";
+import { Bot, Cpu, Globe, MessagesSquare, MessageSquare } from "lucide-react";
 import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
-import { Item, ItemContent, ItemTitle, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch, StatefulButton, Alert, AlertDescription, Spinner, useSettingsAction, cn } from "@asterism-app/sdk/ui";
+import {
+  Item, ItemContent, ItemTitle, ItemDescription, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch,
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem, useOptimisticValue,
+  StatefulButton, Alert, AlertDescription, Spinner, useSettingsAction, cn,
+} from "@asterism-app/sdk/ui";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { RolesSettings } from "../configuration/RolesSettings";
 import { AgentsSettings } from "../configuration/AgentsSettings";
 import { rolesMessages } from "../messages/roles";
 import { agentsMessages } from "../messages/agents";
+import { conversationMessages } from "../messages/conversation";
 import { savedTextMessages } from "../messages/saved-text";
 import { SavedTextSettings } from "../saved-text/SavedTextSettings";
 import { browserMessages } from "../messages/browser";
@@ -16,7 +21,7 @@ import styles from "./settings.module.css";
 
 import shared from "../shared/shared.module.css";
 /** Each page changes only its own configuration; services remain independent of the mounted page. */
-function ToolCallSettingsPage() {
+function ConversationSettingsPage() {
   const i18n = useI18n();
   const config = useRendererConfiguration(BuiltinSettings);
   const { run: retryRefresh, commit, busy, error } = useSettingsAction(messages.saveFailed);
@@ -26,18 +31,41 @@ function ToolCallSettingsPage() {
     seenRef.current = config.value;
     latestRef.current = config.value;
   }
+  const update = (changes: Partial<typeof config.value>) => commit(async () => {
+    const next = { ...latestRef.current, ...changes };
+    await config.save(next);
+    latestRef.current = next;
+  });
+  const [mode, setMode] = useOptimisticValue(config.value.runningSendMode, runningSendMode => update({ runningSendMode }));
+  const modeLabel = i18n.text(messages.runningSendMode);
   const row = (key: "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText) => <Item key={key}>
     <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle></ItemContent>
     <ItemActions><OptimisticSwitch checked={config.value[key]} disabled={!config.ready} aria-label={i18n.text(label)}
-      onCommit={checked => commit(async () => {
-        const next = { ...latestRef.current, [key]: checked };
-        await config.save(next);
-        latestRef.current = next;
-      })} /></ItemActions>
+      onCommit={checked => update({ [key]: checked })} /></ItemActions>
   </Item>;
   return <div className={styles.page}>
     <section className={shared.toolStack}>
-      <h3 className="type-section">{i18n.text(messages.visibleContent)}</h3>
+      <h3 className="type-section">{i18n.text(messages.messageInput)}</h3>
+      <ItemGroup className="surface-group">
+        <Item>
+          <ItemContent>
+            <ItemTitle>{modeLabel}</ItemTitle>
+            <ItemDescription>{i18n.text(mode === "steer" ? conversationMessages.draftSteerHint : conversationMessages.draftFollowHint)}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Select value={mode} disabled={!config.ready} onValueChange={value => setMode(value as typeof mode)}>
+              <SelectTrigger aria-label={modeLabel}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="steer">{i18n.text(conversationMessages.draftSteer)}</SelectItem>
+                <SelectItem value="follow">{i18n.text(conversationMessages.draftFollow)}</SelectItem>
+              </SelectContent>
+            </Select>
+          </ItemActions>
+        </Item>
+      </ItemGroup>
+    </section>
+    <section className={shared.toolStack}>
+      <h3 className="type-section">{i18n.text(messages.toolCalls)}</h3>
       <ItemGroup className="surface-group">{row("showCallDetails", messages.callDetails)}</ItemGroup>
     </section>
     <section className={shared.toolStack}>
@@ -54,7 +82,7 @@ function ToolCallSettingsPage() {
 export const builtinSettingsPages: readonly PluginSettingsPage[] = [
   { id: "roles", title: rolesMessages.title, summary: rolesMessages.overviewSummary, icon: Cpu, Body: RolesSettings },
   { id: "agents", title: agentsMessages.agents, summary: agentsMessages.overviewSummary, icon: Bot, Body: AgentsSettings },
-  { id: "streaming", title: messages.toolCallView, summary: messages.toolCallViewSummary, icon: PanelsTopLeft, Body: ToolCallSettingsPage },
+  { id: "conversation", title: messages.conversation, summary: messages.conversationSummary, icon: MessagesSquare, Body: ConversationSettingsPage },
   { id: "saved-text", title: savedTextMessages.title, summary: savedTextMessages.summary, icon: MessageSquare, Body: SavedTextSettings },
   { id: "browser", title: browserMessages.settingsTitle, summary: browserMessages.settingsSummary, icon: Globe, Body: BrowserSettingsPage },
 ];

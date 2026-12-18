@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineMessages } from "@asterism-app/sdk/contracts";
-import { builtin } from "@asterism-app/builtin-api/contracts";
+import { agentInputModeSchema, builtin } from "@asterism-app/builtin-api/contracts";
 import { paradigmConfigurationSchema } from "../configuration/contract.ts";
 import { defaultParadigmConfiguration } from "../configuration/state.ts";
 
@@ -13,10 +13,12 @@ export type SavedText = z.infer<typeof savedTextSchema>;
 
 export const settingsMessages = builtin.messages("en", defineMessages({
   streaming: { id: "settings.streaming", defaultMessage: "Streaming previews" },
-  toolCallView: { id: "settings.toolCallView", defaultMessage: "Tool call view" },
-  toolCallViewSummary: { id: "settings.toolCallViewSummary", defaultMessage: "Choose which details appear in tool calls and how streaming previews behave" },
-  visibleContent: { id: "settings.visibleContent", defaultMessage: "Visible content" },
-  callDetails: { id: "settings.callDetails", defaultMessage: "Call details" },
+  conversation: { id: "settings.conversation", defaultMessage: "Conversation" },
+  conversationSummary: { id: "settings.conversationSummary", defaultMessage: "Choose when to send messages and how to display tool calls and streaming previews" },
+  messageInput: { id: "settings.messageInput", defaultMessage: "Message input" },
+  runningSendMode: { id: "settings.runningSendMode", defaultMessage: "Send while the agent is running" },
+  toolCalls: { id: "settings.toolCalls", defaultMessage: "Tool calls" },
+  callDetails: { id: "settings.callDetails", defaultMessage: "Show call details" },
   loading: { id: "settings.loading", defaultMessage: "Loading settings…" },
   invalid: { id: "settings.invalid", defaultMessage: "Saved settings could not be read. Default values are shown." },
   saveFailed: { id: "settings.saveFailed", defaultMessage: "Settings could not be saved. Try again." },
@@ -32,8 +34,9 @@ export const settingsMessages = builtin.messages("en", defineMessages({
 
 /** Managed configuration for the built-in plugin; page layout is independent of the storage contract. */
 export const BuiltinSettings = builtin.config(z.object({
+  runningSendMode: agentInputModeSchema,
   showCallDetails: z.boolean().default(true),
   autoExpand: z.boolean().default(true), autoCollapse: z.boolean().default(true),
   paradigm: paradigmConfigurationSchema.default(defaultParadigmConfiguration),
   savedText: z.array(savedTextSchema).default([]),
-}), { showCallDetails: true, autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });
+}), { runningSendMode: "follow", showCallDetails: true, autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });

@@ -23,7 +23,7 @@ const settingsV4 = z.object({
 
 /** Storage entry point for the built-in plugin, with the same shape as an external plugin's manifest `asterism.storage`; imports no business runtime. */
 export default defineStorage([
-  { kind: "json", path: ".asterism/config.json", version: 5, migrations: {
+  { kind: "json", path: ".asterism/config.json", version: 6, migrations: {
     2(data) {
       const settings = settingsV2.parse(data);
       for (const agent of settings.paradigm?.agents ?? []) {
@@ -56,6 +56,9 @@ export default defineStorage([
           agents: settings.paradigm.agents.map(({ builtin: _builtin, ...agent }) => agent),
         },
       };
+    },
+    5(data) {
+      return { ...z.record(z.string(), jsonSchema).parse(data), runningSendMode: "follow" };
     },
   } },
   messagingDatabaseStorage,

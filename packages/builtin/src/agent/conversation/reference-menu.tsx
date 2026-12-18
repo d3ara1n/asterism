@@ -103,6 +103,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
   useImperativeHandle(ref, () => ({
     keyDown(event) {
       if (!present || composing || event.isComposing) return false;
+      if (event.key === "Enter" && (event.ctrlKey || event.shiftKey || event.metaKey)) return false;
       if (view.level !== "root" && !query.trim() && (event.key === "ArrowLeft" || event.key === "Backspace")) { back(); return true; }
       if (activeRow) {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {

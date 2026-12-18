@@ -85,6 +85,9 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
   const busy = state.locked;
   const dropsEnabled = ready && !busy;
   const empty = !state.text.trim() && !state.files.length;
+  const saveDisabled = busy || !ready || state.uploading || empty;
+  const saveDraft = () => { if (!saveDisabled) void onSave(); };
+  const saveLabel = i18n.text(conversationMessages.saveDraft);
   const onFileError = (error: UiText) => toast.error(i18n.text(error));
   const fileEvents = fileInputEvents(draft, !dropsEnabled, onFileError);
   // Capture file drags before the editor or workbench can interpret them. Text and references pass through.
@@ -141,13 +144,13 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
       if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFileDrag(null);
     }}>
     <ComposerEditor ref={inputRef} value={state.text} disabled={busy} onChange={draft.setText}
-      onSubmit={() => form.current?.requestSubmit()}
+      onSubmit={() => form.current?.requestSubmit()} onSaveDraft={saveDraft}
       label={i18n.formatMessage(conversationMessages.messagePlaceholder)}
       placeholder={i18n.formatMessage(conversationMessages.inputPlaceholder)} />
     <InputGroupAddon align="block-end" data-disabled={busy} className={styles.toolbar}>
       <AttachFiles draft={draft} disabled={busy || !ready} onError={onFileError} />
-      <IconButton type="button" variant="ghost" size="icon-sm" label={i18n.text(conversationMessages.saveDraft)}
-        disabled={busy || !ready || state.uploading || empty} onClick={() => { void onSave(); }}><Archive /></IconButton>
+      <IconButton type="button" variant="ghost" size="icon-sm" label={saveLabel} tooltip={`${saveLabel} (Ctrl+Enter)`}
+        aria-keyshortcuts="Control+Enter" disabled={saveDisabled} onClick={saveDraft}><Archive /></IconButton>
       <DraftFiles draft={draft} disabled={busy} />
       <AnimatePresence initial={false}>
         {!running && executionState === "incomplete" && <motion.div key="continue" className={shared.shrink}
