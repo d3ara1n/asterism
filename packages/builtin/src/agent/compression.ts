@@ -2,13 +2,12 @@ import { completionData, thinkingLevels } from "@asterism-app/sdk/contracts";
 import { AgentRequestContext, decodeExecution } from "@asterism-app/builtin-api/contracts";
 import { effectiveShake } from "./context-projection.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
-import { compressionRange, estimateItems, type CompressionPlan } from "./context-budget.ts";
+import { compressionRange, estimateItems, estimateNativeTokens, type CompressionPlan } from "./context-budget.ts";
 
-/** Opaque payload size on the wire does not measure its contribution to model input. */
 export function checkpointTokens(context: AgentContext) {
   const data = context.checkpoint?.data;
   if (!data) return 0;
-  if (data.content.kind === "native") return data.completion.usage?.output ?? Math.ceil((data.content.text?.length ?? 0) / 4);
+  if (data.content.kind === "native") return estimateNativeTokens(data.content, data.completion.usage?.output);
   return estimateItems(contextMessages({ ...context, groups: [] }));
 }
 
@@ -42,10 +41,16 @@ export function planCompression(context: AgentContext, capacity?: number): Compr
   const prefixLast: number[] = [], suffixFirst: number[] = [];
   for (let i = 0; i < groups.length; i++) prefixLast[i] = Math.max(prefixLast[i - 1] ?? -1, groups[i]!.last);
   for (let i = groups.length - 1; i >= 0; i--) suffixFirst[i] = Math.min(suffixFirst[i + 1] ?? Infinity, groups[i]!.first);
-  for (let cut = range.desired; cut > 0; cut--) {
-    if (prefixLast[cut - 1]! >= suffixFirst[cut]!) continue;
-    if (!groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output")) continue;
-    return { keptFrom: path[suffixFirst[cut]!]!.id, replace: cut, read: range.read };
+  const legal = (cut: number) => prefixLast[cut - 1]! < suffixFirst[cut]!
+    && groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output");
+  let cut = range.desired;
+  while (cut > 0 && !legal(cut)) cut--;
+  // Only segmented compaction may shorten the overlap to reach the first legal boundary.
+  if (!cut && capacity !== undefined) {
+    const last = Math.min(range.read, groups.length - 1);
+    cut = range.desired + 1;
+    while (cut <= last && !legal(cut)) cut++;
+    if (cut > last) return null;
   }
-  return null;
+  return cut ? { keptFrom: path[suffixFirst[cut]!]!.id, replace: cut, read: range.read } : null;
 }

@@ -9,7 +9,7 @@ import type { createRequestAssembly } from "../agent/preparation.ts";
 import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
 import { contextPhantoms } from "../agent/response-messages.ts";
 import { agentRequestRetries } from "../agent/retry.ts";
-import { estimateItems, estimateSystemTokens } from "../agent/context-budget.ts";
+import { estimateItems, estimateNativeTokens, estimateSystemTokens } from "../agent/context-budget.ts";
 import { relieveContextPressure } from "../agent/context-maintenance.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
@@ -215,7 +215,8 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
                 } else {
                   const { keptFrom, ...checkpoint } = result;
                   context.checkpoint = checkpoint.content;
-                  context.nativeTokens = checkpoint.content.kind === "native" ? checkpoint.completion.usage?.output ?? 0 : 0;
+                  context.nativeTokens = checkpoint.content.kind === "native"
+                    ? estimateNativeTokens(checkpoint.content, checkpoint.completion.usage?.output) : 0;
                   context.groups = context.groups.slice(keptFrom);
                   context.anchor = null;
                   run.audit.append({ ...checkpoint, status: "completed" });

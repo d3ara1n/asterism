@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ContextShake, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
 import { estimateContext, planCompression } from "./compression.ts";
-import { underContextPressure } from "./context-budget.ts";
+import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
 import { parseShake } from "./context-shake.ts";
 import { reviewedSinceCheckpoint } from "./context-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
@@ -85,6 +85,15 @@ describe("Context shake", () => {
 
 // Compression replaces only the prefix; original text, tool pairing, branches, and request starting points remain unchanged.
 describe("Context compression boundaries", () => {
+  it("shortens segment overlap only as far as the first input after intervening events", () => {
+    const path = pathOf(message("a", "Earlier"), attached("a", "files", "x".repeat(4_000)),
+      message("a", "Keep this"), message("a", "y".repeat(120_000)));
+    // The preferred cut would retain an event first. Both the event and the next input fit in 2k.
+    expect(planCompression(context(path), 2_000)).toEqual({ keptFrom: "2", replace: 2, read: 3 });
+    // A smaller segment cannot cross the event to reach that input.
+    expect(planCompression(context(path), 500)).toBeNull();
+  });
+
   // Tool results commit in completion order; continuing from the first result does not imply that earlier ordinals were compacted.
   it("allows a branch ending at a higher-ordinal tool result when the retention boundary precedes its request", () => {
     const path = pathOf(message("a", "Old request"), message("a", "Kept request"), checkpoint("1"),
@@ -190,6 +199,13 @@ describe("Context compression boundaries", () => {
 
 // The reserve scales with large windows but retains headroom on smaller windows; unknown capacity cannot supply a trigger.
 describe("Automatic compression threshold", () => {
+  it("uses measured native output when available and estimates only readable text otherwise", () => {
+    const checkpoint = { kind: "native", protocol: "anthropic", text: "Five!", payload: { signature: "x".repeat(1000) } } as const;
+    expect(estimateNativeTokens(checkpoint, null)).toBe(2);
+    expect(estimateNativeTokens(checkpoint, 0)).toBe(0);
+    expect(estimateNativeTokens({ kind: "native", protocol: "openai-responses", payload: "ciphertext" }, undefined)).toBe(0);
+  });
+
   it.each([
     { window: 1_000_000, threshold: 850_000 },
     { window: 100_000, threshold: 83_616 },

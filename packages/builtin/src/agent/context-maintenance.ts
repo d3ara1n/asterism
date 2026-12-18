@@ -30,16 +30,23 @@ type Capture<B> = () => MaintenanceContext<B>;
 /** The activity already carries the failure and its diagnostics. Stop without reporting a second incident. */
 export class MaintenanceFailure extends Error {}
 
-function oversized<B>(context: MaintenanceContext<B>) {
-  const prompt = !context.reviewed && context.hasResults() ? shakePrompt : context.native ? "" : summaryPrompt;
-  return context.window != null && context.tokensBefore + Math.ceil(prompt.length / 4) >= context.window;
+function compactionPrompt(native: boolean) {
+  return native ? null : summaryPrompt;
+}
+
+function oversized<B>(context: MaintenanceContext<B>, prompt: string | null) {
+  return context.window != null && context.tokensBefore + Math.ceil((prompt?.length ?? 0) / 4) >= context.window;
 }
 
 export async function relieveContextPressure<B>(services: MaintenanceServices, signal: AbortSignal, capture: Capture<B>): Promise<void> {
   signal.throwIfAborted();
   let context = capture();
   if (!underContextPressure(context.tokensBefore, context.window)) return;
-  if (!oversized(context) && !context.reviewed && context.hasResults()) {
+  if (!context.reviewed && context.hasResults()) {
+    if (oversized(context, shakePrompt)) {
+      await compactSegments(services, capture, context, signal);
+      return;
+    }
     if (!await perform(services, signal, context, null)) return;
     signal.throwIfAborted();
     context = capture();
@@ -50,23 +57,23 @@ export async function relieveContextPressure<B>(services: MaintenanceServices, s
 
 /** Manual entry checks eligibility synchronously. An oversized projection stays in the segment loop until healthy. */
 export function planCompaction<B>(services: MaintenanceServices, capture: Capture<B>, initial = capture()) {
-  if (!oversized(initial)) {
-    const plan = initial.planCompression();
-    return plan && ((signal: AbortSignal) => perform(services, signal, initial, plan));
-  }
-  return async (signal: AbortSignal) => {
-    let context = initial;
-    do {
-      signal.throwIfAborted();
-      const capacity = context.window! - compressionReserve(context.window) - context.fixedTokens;
-      const plan = context.planCompression(capacity);
-      if (!plan) throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
-      await perform(services, signal, context, plan, true);
-      signal.throwIfAborted();
-      context = capture();
-    } while (underContextPressure(context.tokensBefore, context.window));
-    return true;
-  };
+  if (oversized(initial, compactionPrompt(initial.native)))
+    return (signal: AbortSignal) => compactSegments(services, capture, initial, signal);
+  const plan = initial.planCompression();
+  return plan && ((signal: AbortSignal) => perform(services, signal, initial, plan));
+}
+
+async function compactSegments<B>(services: MaintenanceServices, capture: Capture<B>, context: MaintenanceContext<B>, signal: AbortSignal) {
+  do {
+    signal.throwIfAborted();
+    const capacity = context.window! - compressionReserve(context.window) - context.fixedTokens;
+    const plan = context.planCompression(capacity);
+    if (!plan) throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
+    await perform(services, signal, context, plan, true);
+    signal.throwIfAborted();
+    context = capture();
+  } while (underContextPressure(context.tokensBefore, context.window));
+  return true;
 }
 
 async function perform<B>(services: MaintenanceServices, signal: AbortSignal, context: MaintenanceContext<B>,
@@ -78,7 +85,7 @@ async function perform<B>(services: MaintenanceServices, signal: AbortSignal, co
     const targets = plan ? undefined : new Set<string>();
     const read = plan && context.native ? plan.replace : plan?.read;
     const generated = await generateMaintenance(services, signal, () => context.prepare(signal, targets, read),
-      !plan ? shakePrompt : context.native ? null : summaryPrompt);
+      plan ? compactionPrompt(context.native) : shakePrompt);
     if (!generated.ok) {
       failure = generated.error;
       if (segmented || (context.native && plan) || failure.code === "native_compaction_failed")

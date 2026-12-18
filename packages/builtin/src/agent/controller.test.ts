@@ -8,6 +8,7 @@ import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { createAgentController } from "./controller.ts";
+import { estimateItems } from "./context-budget.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
 import { projectForAgent } from "./projection.ts";
@@ -204,6 +205,23 @@ it("stops before sending an indivisible tool group larger than the segment budge
 });
 
 describe("Agent controller manual compaction", () => {
+  it("keeps a fitting native prefix in one request even when a shake instruction would overflow", async () => {
+    const values = Array.from({ length: 6 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
+    values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
+    const options = { values, window: 0, native: true };
+    const f = fixture(options);
+    const messages = projectForAgent(f.snapshot(), "a");
+    options.window = estimateItems(messages) + 1;
+    f.stream.mockImplementation(async function* () {
+      yield { type: "compaction", checkpoint: { kind: "native", protocol: "openai-responses", payload: "prefix" } };
+      yield { type: "finish", reason: "stop", usage: null };
+    });
+    f.controller.compact(f.object);
+    await f.driver.enter();
+    // Only the last two 10k inputs need to stay verbatim.
+    expect(f.stream.mock.calls[0]![0].messages).toEqual(messages.slice(0, -2));
+  });
+
   it("uses the whole continuation, including native reasoning, long tool results and the retained tail, for the checkpoint only", async () => {
     const continuation = { reasoningEncryptedContent: "encrypted" };
     const result = "log ".repeat(1500) + "fatal error";

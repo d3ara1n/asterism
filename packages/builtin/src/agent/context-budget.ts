@@ -1,4 +1,4 @@
-import type { ModelItem, ModelToolDeclaration, SystemPrompt } from "@asterism-app/sdk/contracts";
+import type { ModelItem, ModelToolDeclaration, NativeCheckpoint, SystemPrompt } from "@asterism-app/sdk/contracts";
 
 /** Context budget policy shared by both Agent containers and diagnostic displays. */
 export const COMPRESSION_KEEP_RECENT = 20_000;
@@ -17,6 +17,11 @@ export function estimateItems(items: readonly ModelItem[]): number {
 }
 export function estimateSystemTokens(system: SystemPrompt, tools: readonly ModelToolDeclaration[]): number {
   return Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, tools.length ? JSON.stringify(tools).length : 0) / 4);
+}
+
+/** Opaque payload size on the wire does not measure its contribution to model input. */
+export function estimateNativeTokens(checkpoint: NativeCheckpoint, output: number | null | undefined): number {
+  return output ?? Math.ceil((checkpoint.text?.length ?? 0) / 4);
 }
 
 /** Automatic triggering is separate from the compression operation; an unknown window never triggers automatically. */
@@ -46,7 +51,7 @@ export function compressionRange(groups: readonly { items: ModelItem[] }[], capa
     tokens += estimateItems(groups[i]!.items);
     if (tokens >= COMPRESSION_KEEP_RECENT && i > 0) return { read, desired: i };
   }
-  // A partial segment must make progress even when a single large group consumes its budget.
+  // Aim for the smallest advance when the overlap would consume the entire segment.
   if (capacity !== undefined) return { read, desired: 1 };
   return tokens >= COMPRESSION_KEEP_RECENT ? { read, desired: 0 } : null;
 }
