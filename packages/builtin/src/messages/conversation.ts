@@ -13,6 +13,12 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   directoriesAttachFailed: { id: "conversation.input.directoriesAttachFailed", defaultMessage: "Could not link dropped folder." },
   inputTooLong: { id: "conversation.input.tooLong", defaultMessage: "Text exceeds the {limit, number}-character limit." },
   copyInput: { id: "conversation.input.copy", defaultMessage: "Copy text" },
+  editInput: { id: "conversation.input.edit", defaultMessage: "Edit message" },
+  editInputTitle: { id: "conversation.input.editTitle", defaultMessage: "Edit this message?" },
+  editInputDescription: {
+    id: "conversation.input.editDescription",
+    defaultMessage: "The entire session will rewind to just before this message, including other Agents’ conversations and resources that follow session history.\n\nExternal files will keep their current contents. Actions taken outside the session won’t be undone.\n\nThe original history will remain available. Sending your edit will create a new branch.",
+  },
   inputCopied: { id: "conversation.input.copied", defaultMessage: "Copied" },
   inputCopyFailed: { id: "conversation.input.copyFailed", defaultMessage: "Input could not be copied." },
   inputMoreActions: { id: "conversation.input.moreActions", defaultMessage: "More actions" },

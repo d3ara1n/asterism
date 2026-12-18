@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { Json } from "./json.ts";
 import type { DataContract } from "./presentation.ts";
 import type { ConfigContract } from "./config.ts";
@@ -23,11 +23,29 @@ export interface RendererTools {
   icon(name: string, implementation: string | null): ReactNode;
 }
 export interface RendererModels { readonly blocks: readonly ModelLiveBlock[] }
+/** Session-wide history navigation for object views. The host resolves the record's parent and checks resource disposal notices. */
+export interface RendererHistory {
+  /** Session-wide availability, independent of the selected record. */
+  readonly canRewind: boolean;
+  /** Mount for a selected record until onClose, which runs on cancellation or successful completion. */
+  readonly RewindDialog: ComponentType<{
+    beforeRecordId: string;
+    title: UiText;
+    description: UiText;
+    confirmLabel: UiText;
+    disabled?: boolean;
+    onClose(): void;
+    /** Await rewind once preparation succeeds. Return true after navigation and local work succeed, or false to keep the dialog open. */
+    onConfirm?(rewind: () => Promise<boolean>): Promise<boolean>;
+    onCloseAutoFocus?(event: Event, completed: boolean): void;
+  }>;
+}
 export interface RendererNavigation { home(): void }
 const Resources = createContext<RendererResources | null>(null);
 const Catalogs = createContext<RendererCatalogs | null>(null);
 const Tools = createContext<RendererTools | null>(null);
 const Models = createContext<RendererModels | null>(null);
+const History = createContext<RendererHistory | null>(null);
 const Navigation = createContext<RendererNavigation | null>(null);
 const Events = createContext<EventSubscriber | null>(null);
 export const RendererEventsProvider = Events.Provider;
@@ -37,6 +55,7 @@ export const RendererResourcesProvider = Resources.Provider;
 export const RendererCatalogsProvider = Catalogs.Provider;
 export const RendererToolsProvider = Tools.Provider;
 export const RendererModelsProvider = Models.Provider;
+export const RendererHistoryProvider = History.Provider;
 export const RendererNavigationProvider = Navigation.Provider;
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Renderer ${name} must be provided by the host.`);
@@ -46,6 +65,7 @@ export function useRendererResources(): RendererResources { return required(useC
 export function useRendererCatalogs(): RendererCatalogs { return required(useContext(Catalogs), "catalogs"); }
 export function useRendererTools(): RendererTools { return required(useContext(Tools), "tools"); }
 export function useRendererModels(): RendererModels { return required(useContext(Models), "models"); }
+export function useRendererHistory(): RendererHistory { return required(useContext(History), "history"); }
 export function useRendererNavigation(): RendererNavigation { return required(useContext(Navigation), "navigation"); }
 
 /** Renderer access to plugin configuration: the host decodes by contract and updates on change notifications after settings are saved; can read only this plugin's configuration. */

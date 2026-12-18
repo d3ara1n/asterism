@@ -715,6 +715,7 @@
   "history.continue.description": "所有助手将采用这里的会话路径。原有后续记录保留，外部资源内容不恢复。",
   "history.continue.confirm": "使用这个位置",
   "history.continue.waitForResources": "「{names}」仍有活动，结束后可从历史继续。",
+  "history.continue.waitForTimeline": "会话正在更新，完成后可从历史继续。",
   "history.unknownResource": "未知资源",
   "history.events.created": "创建{kind}",
   "history.events.added": "添加资源",

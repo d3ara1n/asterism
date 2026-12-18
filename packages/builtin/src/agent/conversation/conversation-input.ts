@@ -21,7 +21,7 @@ export class ConversationInput {
   private readonly transfers = new Map<TransferKey, { signature: string; value: CopiedDraft }>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(createContent: () => RendererContentInput) {
+  constructor(private readonly createContent: () => RendererContentInput) {
     this.draft = createMessageDraft(createContent);
   }
 
@@ -43,6 +43,30 @@ export class ConversationInput {
   async mutate(work: () => Promise<boolean>): Promise<boolean> {
     if (this.closed || this.phase !== "idle" || this.draft.getSnapshot().uploading) return false;
     return this.operate("working", work);
+  }
+
+  accepted(text = ""): void {
+    this.submission.accepted();
+    this.clearTransfers();
+    this.draft.accepted(text);
+  }
+
+  /** Stage history attachments while readable. Saving consumes the editor input even if navigation is then rejected. */
+  async reedit(parts: readonly AgentInputPart[], source: ContentReader, rewind: () => Promise<boolean>, saveCurrent: () => Promise<boolean>): Promise<boolean> {
+    return this.mutate(async () => {
+      const incoming = await copyDraft(parts, source, this.createContent());
+      let restored = false;
+      try {
+        if (this.closed || !await saveCurrent() || this.closed) return false;
+        this.accepted();
+        if (!await rewind() || this.closed) return false;
+        this.draft.restore(incoming);
+        restored = true;
+        return true;
+      } finally {
+        if (!restored) await incoming.content.close();
+      }
+    });
   }
 
   async transfer(key: TransferKey, parts: readonly AgentInputPart[], source: ContentReader, input: () => RendererContentInput): Promise<CopiedDraft> {

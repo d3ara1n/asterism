@@ -2,6 +2,7 @@ import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessa
 import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { VirtualConversationTimeline } from "./ConversationTimeline";
+import { MessageEditing } from "./MessageEditing";
 import { ConversationSharing } from "./share/ConversationSharing";
 import { ConversationNavigation, type ConversationNavigationHandle } from "./ConversationNavigation";
 import { ConversationSeam } from "./ConversationSeam";
@@ -89,7 +90,7 @@ function nearestRecordId(items: readonly TimelineItem[], startIndex: number, pre
   return null;
 }
 
-/** Agent card content: the final view of the current path and the input area; branches are not exposed here, and rewinding takes place in session history. */
+/** Agent card content on the active session path. */
 export function Conversation({ feedback, maintenance, activity = null, executionStartedAt }: {
   feedback: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[];
   activity?: AgentActivity | null; executionStartedAt: number | null;
@@ -315,10 +316,12 @@ export function Conversation({ feedback, maintenance, activity = null, execution
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <VirtualConversationTimeline ref={list} items={timeline} viewState={viewState} scrollRef={scroll} startMargin={startMargin}
-          target={target} presence={presence} reducedMotion={reducedMotion}
-          onResize={() => { onResize(); navigation.current?.update(); }} onScrollEnd={handleScrollEnd} onProcessMount={onProcessMount}
-          onToggleProcess={id => { preserveItem(id); toggle(id); }} />
+        <MessageEditing composerHidden={composerHidden} onEdited={() => { returnToLatest(); composer.current?.focus(); }}>
+          <VirtualConversationTimeline ref={list} items={timeline} viewState={viewState} scrollRef={scroll} startMargin={startMargin}
+            target={target} presence={presence} reducedMotion={reducedMotion}
+            onResize={() => { onResize(); navigation.current?.update(); }} onScrollEnd={handleScrollEnd} onProcessMount={onProcessMount}
+            onToggleProcess={id => { preserveItem(id); toggle(id); }} />
+        </MessageEditing>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">

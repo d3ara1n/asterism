@@ -133,6 +133,10 @@ export const historyMessages = pluginNamespace("asterism.host").messages("en", d
     id: "history.continue.waitForResources",
     defaultMessage: "Wait for {names} to finish before continuing from history.",
   },
+  waitForTimeline: {
+    id: "history.continue.waitForTimeline",
+    defaultMessage: "Wait for the session to finish updating before continuing from history.",
+  },
   unknownResource: {
     id: "history.unknownResource",
     defaultMessage: "Unknown resource",

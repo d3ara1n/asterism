@@ -17,6 +17,51 @@ function setup() {
 
 // These cases cover the input owner's admission/recovery boundary, rather than mounting conversation controls.
 describe("Conversation input operations", () => {
+  it("A failed attachment read leaves the session on the original branch", async () => {
+    const { input } = setup();
+    const unavailable = { ...reader, open() { throw new Error("Attachment unavailable"); } };
+    let moved = false;
+    await expect(input.reedit([{ kind: "file", file: ref, mediaType: "image/png" }], unavailable,
+      async () => { moved = true; return true; }, async () => true)).rejects.toThrow();
+    expect(moved).toBe(false);
+    await input.close();
+  });
+
+  it("A rejected rewind leaves the unsent input in drafts without restoring the selected message", async () => {
+    const { input } = setup();
+    input.draft.setText("Unsent");
+    const saved: string[] = [];
+    const completed = await input.reedit([{ kind: "text", text: "Sent" }], reader, async () => false,
+      async () => { saved.push(input.draft.getSnapshot().text); return true; });
+    expect(completed).toBe(false);
+    expect(saved).toEqual(["Unsent"]);
+    expect(input.draft.parts()).toEqual([]);
+    await input.close();
+  });
+
+  it("A failed draft save prevents navigation, keeps the old attachment and releases the incoming copy", async () => {
+    const { input, holds } = setup();
+    await input.draft.add([new File(["old"], "unsent.png", { type: "image/png" })]);
+    const parts = [{ kind: "file" as const, file: ref, mediaType: "image/png", filename: "sent.png" }];
+    let moved = false;
+    await input.reedit(parts, reader, async () => { moved = true; return true; }, async () => false);
+    expect(moved).toBe(false);
+    expect(input.draft.parts()).toMatchObject([{ filename: "unsent.png" }]);
+    expect(holds.map(hold => hold.closed)).toEqual([false, true]);
+    await input.close();
+  });
+
+  it("Re-editing transfers attachment ownership to the restored message", async () => {
+    const { input, holds } = setup();
+    await input.draft.add([new File(["old"], "unsent.png", { type: "image/png" })]);
+    const parts = [{ kind: "text" as const, text: "Sent" }, { kind: "file" as const, file: ref, mediaType: "image/png" }];
+    const completed = await input.reedit(parts, reader, async () => true, async () => true);
+    expect(completed).toBe(true);
+    expect(input.draft.parts(false)).toEqual(parts);
+    expect(holds.map(hold => hold.closed)).toEqual([true, false]);
+    await input.close();
+  });
+
   it("Retains both exchange holds after a lost receipt, blocks other mutations, and notifies retry state without changing the editor lock", async () => {
     const { input, content, holds } = setup();
     input.draft.setText("Replacement");

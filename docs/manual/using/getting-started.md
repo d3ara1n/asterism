@@ -27,6 +27,10 @@ In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new 
 
 Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
 
+To revise a message you already sent, choose **Edit message** on it. Asterism first saves any unsent input as a **Keep** draft. If saving fails, the session stays where it is. If the [session rewind](sessions-and-history.md#explore-alternatives-without-assuming-rollback) fails, the saved draft remains available.
+
+Rewinding takes the entire session, including other Agents' conversations, back to just before the message. External files keep their current contents. The original message and attachments return to the composer. You decide when to send. Sending the revision creates a new branch and preserves the original history.
+
 ## Review progress against the goal
 
 Treat the Agent's explanation, an operation's reported outcome, and the resulting material as different evidence. A plausible answer is not proof that a file changed; a successful operation is not proof that the change meets your intent. Ask for the evidence appropriate to the task.

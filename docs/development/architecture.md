@@ -41,6 +41,8 @@ A workflow is the user-defined arrangement of responsibilities, methods, handoff
 
 A session spans the time and space of the user's work. Its history is a tree of records. A timeline follows one path through that tree, with the active timeline ending at the execution cursor. The workbench canvas shows the spatial arrangement of resources and the directed links between them. Continuing from a different point in history reconstructs resource presence and links along that path. Each resource determines which of its own state it can restore.
 
+Object views can offer shortcuts to session history. The host resolves a requested record to its parent in the session tree, since adjacent entries in a filtered view can skip other resources' records. These shortcuts share the history panel's availability checks, confirmation, disposal notices, and cursor selection. The plugin supplies the action's wording and manages its local state, such as restoring a message to the composer.
+
 The host owns session identity, titles, history, resources, static resource templates, automatic sleep, archival after sleep, and recycle-bin retention independently of conversations. Its shared deadline service owns process-local absolute wakeups. Plugins own durable schedule state and missed-occurrence behavior.
 
 Home hosts plugin-declared entry interfaces. The plugin owns its controls, business validation, preparation, and session assembly, including the initial title. Backend plugin operations perform that assembly through generic host capabilities. The host retains contract validation, authorization, persistence, and lifetime enforcement.

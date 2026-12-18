@@ -8,9 +8,6 @@ import { historyMessages } from "../../messages/history";
 import { useModuleViews } from "../../modules/views";
 import { getI18n, useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
-import { errorDisplay } from "../../../shared/error-display";
-import type { UiText } from "@asterism-app/sdk/contracts";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@asterism-app/ui/ui/alert-dialog";
 import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
@@ -21,25 +18,19 @@ import { ActionMenu, ActionMenuTarget, ActionMenuTrigger, ActionMenuContent, Act
 import { Popover, PopoverTrigger, PopoverContent } from "@asterism-app/ui/ui/popover";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@asterism-app/ui/ui/tabs";
 import { Panel } from "../../shared/weave/Panel";
 import type { SessionController } from "./controller";
 import { branchContains, historyBranches, branchForNode, type HistoryBranch } from "./history-branches";
 import { historyResourceViews, matchesHistoryView, historyEntry, historyEntryText, type HistoryDirectory, type HistoryView, type HistoryEntry } from "./history-navigation";
-import { useSession, useSessionActivity } from "./state";
-import { useDisposalWarnings } from "./disposal";
-import { DisposalWarningsNotice } from "./DisposalWarnings";
-import { objectsMessages } from "../../messages/objects";
-import { sessionTimeline } from "@asterism-app/runtime/shared/session-timeline";
-import { foldWorkbench, workbenchRecordIds } from "@asterism-app/runtime/session/fold";
+import { useSession } from "./state";
+import { ContinueDialog, useHistoryStatus } from "./ContinueDialog";
 
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import type { ReactNode } from "react";
 import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import type { SessionNodeInfo } from "@asterism-app/runtime/shared/session";
 import { readHistoryDirectory, useHistoryEntry, useHistorySearch } from "./history-reader";
-import { recordNode } from "@asterism-app/runtime/plugins/records";
 
 const branchLabel = (branch: HistoryBranch) => branch.number === 0 ? getI18n().formatMessage(historyMessages.historyMainBranch) : getI18n().formatMessage(historyMessages.historyBranch, { number: branch.number });
 
@@ -140,7 +131,7 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     onNavigate={target => navigate(target, nodeId, true)}
   />;
   return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="flex h-full min-h-0 min-w-0 flex-col gap-0">
-    <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} directory={directory.data} />} toolbar={<>
+    <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} />} toolbar={<>
       {tree.branches.length > 1 && <ScrollArea orientation="horizontal" className="shrink-0" viewportRef={tabs} viewportClassName="pb-1"><TabsList className="min-w-full group-data-[orientation=horizontal]/tabs:h-8" aria-label={i18n.formatMessage(historyMessages.historyBranches)}>
         {tree.branches.map(item => <Tooltip key={item.id}><TabsTrigger asChild value={item.id} className="text-xs"><TooltipTrigger>
           {branchLabel(item)}{item.id === executionBranch.id && <CircleDot className="size-3" aria-label={i18n.formatMessage(historyMessages.historyExecutionBranch)} />}
@@ -291,59 +282,22 @@ function HistoryViewPicker({ entries, value, onChange }: { entries: HistoryEntry
 }
 
 /** Progress subscriptions refresh only the continue action, preventing the entire history list from rerendering on stream deltas. */
-function ContinueAction({ controller, nodeId, createdAt, directory }: { controller: SessionController; nodeId: string | null; createdAt?: string; directory: HistoryDirectory | null }) {
+function ContinueAction({ controller, nodeId, createdAt }: { controller: SessionController; nodeId: string | null; createdAt?: string }) {
   const i18n = useI18n();
-  const { snapshot, state } = useSession(controller);
-  const progress = useSessionActivity(controller);
+  const { snapshot } = useSession(controller);
+  const { canRewind, waitMessage } = useHistoryStatus();
   const [target, setTarget] = useState<{ id: string | null; createdAt?: string } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [failure, setFailure] = useState<UiText | null>(null);
-  const [saving, setSaving] = useState(false);
-  const resources = directory?.resources;
-  const remote = controller.recordSnapshot();
-  // Rewinding will move objects out of the current set; compute them and query their disposal notices only when the confirmation dialog opens.
-  const leaving = useSessionRead(remote, useCallback(async (remote, signal) => {
-    if (!target || !snapshot) return null;
-    const path = sessionTimeline(snapshot.nodes, target.id);
-    const records = await remote.records.all({ scope: "session", ids: path.map(node => node.id), contracts: workbenchRecordIds }, { signal });
-    const retained = new Set(foldWorkbench(records.map(recordNode)).objects.map(object => object.id));
-    return snapshot.workbench.objects.filter(object => !retained.has(object.id)).map(object => object.id);
-  }, [target, snapshot?.nodes, snapshot?.workbench.objects]));
-  const warnings = useDisposalWarnings(controller.sessionId, target && leaving.status === "ready" ? leaving.data : null);
   if (!snapshot) return null;
-  const unsettled = progress.timelineBusy || progress.busyObjectIds.length > 0;
-  const wait = i18n.formatMessage(historyMessages.waitForResources, { names: progress.busyObjectIds.map(id => resources?.get(id)?.title ?? i18n.formatMessage(historyMessages.unknownResource)).join(", ") });
-  const disabled = saving || unsettled || state.navigating || state.status !== "ready" || (target !== null && leaving.status !== "ready") || warnings.status === "loading";
-  const submit = async () => {
-    if (!target || disabled) return;
-    setSaving(true); setFailure(null);
-    try {
-      const result = await controller.branchFrom(target.id);
-      if (result.ok) setTarget(null);
-      else setFailure(errorDisplay(result.error));
-    } catch { setFailure(commonMessages.connectionLost); }
-    finally { setSaving(false); }
-  };
-  return <><TooltipHint content={unsettled ? wait : i18n.formatMessage(historyMessages.continueFromHere)}><Button ref={trigger} size="sm" disabled={nodeId === snapshot.cursor || disabled} onClick={() => setTarget({ id: nodeId, createdAt })}><GitBranch />{i18n.formatMessage(historyMessages.continueFromHere)}</Button></TooltipHint>
-    <DialogSlot>{target && <AlertDialog open onOpenChange={open => { if (!open && !saving) { setTarget(null); setFailure(null); } }}>
-      <AlertDialogContent className="flex flex-col overflow-hidden"
-        onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
-      <AlertDialogHeader className="shrink-0"><AlertDialogTitle>{i18n.formatMessage(historyMessages.continueTitle)}</AlertDialogTitle><AlertDialogDescription>{i18n.formatMessage(historyMessages.continueDescription)}</AlertDialogDescription></AlertDialogHeader>
-      <ScrollArea className="flex flex-col" contentClassName="flex flex-col gap-2 p-1 pr-3"
-        viewportClassName="h-auto flex-auto focus-visible:outline-offset-[-2px]"
-        viewportProps={{ tabIndex: 0, role: "region", "aria-label": i18n.text(historyMessages.history) }}>
-        {target?.id === null && <p className="type-body">{i18n.text(historyMessages.historyStart)}</p>}
-        {target?.createdAt && <time dateTime={target.createdAt} className="type-body">{i18n.formatDate(Date.parse(target.createdAt), { dateStyle: "medium", timeStyle: "medium" })}</time>}
-        {leaving.error && <p className="type-caption text-destructive">{i18n.text(historyMessages.readFailed)} <Button variant="ghost" size="xs" onClick={leaving.retry}>{i18n.text(commonMessages.retry)}</Button></p>}
-        {leaving.status === "ready" && <DisposalWarningsNotice state={warnings} />}
-        {unsettled && <p className="type-caption">{wait}</p>}
-        {failure && <p role="alert" className="type-caption text-destructive">{i18n.text(failure)}</p>}
-      </ScrollArea>
-      <AlertDialogFooter className="shrink-0">
-        <AlertDialogCancel disabled={saving}>{i18n.formatMessage(commonMessages.cancel)}</AlertDialogCancel>
-        <StatefulButton busy={saving} disabled={disabled && !saving} onClick={submit}>
-          {i18n.text(warnings.status === "error" ? objectsMessages.disposalContinue : historyMessages.continueConfirm)}
-        </StatefulButton>
-      </AlertDialogFooter>
-    </AlertDialogContent></AlertDialog>}</DialogSlot></>;
+  return <>
+    <TooltipHint content={waitMessage() ?? i18n.text(historyMessages.continueFromHere)}>
+      <Button ref={trigger} size="sm" disabled={nodeId === snapshot.cursor || !canRewind} onClick={() => setTarget({ id: nodeId, createdAt })}>
+        <GitBranch />{i18n.text(historyMessages.continueFromHere)}
+      </Button>
+    </TooltipHint>
+    <DialogSlot>{target && <ContinueDialog controller={controller} nodeId={target.id} createdAt={target.createdAt}
+      title={historyMessages.continueTitle} description={historyMessages.continueDescription} confirmLabel={historyMessages.continueConfirm}
+      onClose={() => setTarget(null)}
+      onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }} />}</DialogSlot>
+  </>;
 }

@@ -1,5 +1,5 @@
 import { useI18n, useRendererConfig, type RendererObjectContext, type RendererReceipt } from "@asterism-app/sdk/renderer";
-import { SubmitAgentInput, ConfigureAgent, ContinueAgent, CancelAgent, type AgentSelection } from "@asterism-app/builtin-api/contracts";
+import { SubmitAgentInput, ConfigureAgent, ContinueAgent, CancelAgent, type AgentInputPart, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { composerTextLimit } from "./draft";
@@ -57,16 +57,12 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
         ...input, submissionId: submission.forInput({ contract: SubmitAgentInput.id, input }),
       }, { content: draft.content() });
       if (!accepted(result)) return false;
-      submission.accepted(); current.clearTransfers(); draft.accepted();
+      current.accepted();
       return true;
     });
   };
   /** Preserve the complete current input in the draft box with mode none before replacing it. */
-  const replaceInput = (text: string): Promise<boolean> => mutate(async () => {
-    if (text.length > composerTextLimit) {
-      toast.error(i18n.formatMessage(conversationMessages.inputTooLong, { limit: composerTextLimit }));
-      return false;
-    }
+  const saveCurrent = async (): Promise<boolean> => {
     const latest = draft.getSnapshot();
     if (latest.text.trim() || latest.files.length) {
       const copied = await current.transfer("save", draft.parts(false), draft.content(), () => object.input(SaveAgentDraft));
@@ -75,9 +71,16 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
         ...input, submissionId: submission.forInput({ contract: SaveAgentDraft.id, input }),
       }, { content: copied.content });
       if (!accepted(result)) return false;
-      submission.accepted(); current.clearTransfers();
     }
-    draft.accepted(text);
+    return true;
+  };
+  const replaceInput = (text: string): Promise<boolean> => mutate(async () => {
+    if (text.length > composerTextLimit) {
+      toast.error(i18n.formatMessage(conversationMessages.inputTooLong, { limit: composerTextLimit }));
+      return false;
+    }
+    if (!await saveCurrent()) return false;
+    current.accepted(text);
     return true;
   });
   return {
@@ -96,6 +99,10 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
     send,
     save: (): Promise<boolean> => replaceInput(""),
     insertSavedText: replaceInput,
+    async reedit(parts: readonly AgentInputPart[], rewind: () => Promise<boolean>) {
+      try { return await current.reedit(parts, object.content, rewind, saveCurrent); }
+      catch { toast.error(i18n.text(conversationMessages.draftTransferFailed)); return false; }
+    },
     async setMode(item: AgentDraft, mode: DraftMode) {
       if (!editable || mode === item.mode) return false;
       try { return accepted(await object.invoke(SetAgentDraftMode, { id: item.id, mode })); }

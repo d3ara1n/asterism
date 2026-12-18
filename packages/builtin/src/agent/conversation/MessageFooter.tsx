@@ -1,5 +1,5 @@
 import { useContext, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Copy, FileText, Link2, MoreHorizontal, Share2 } from "lucide-react";
+import { Copy, FileText, Link2, MoreHorizontal, Pencil, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
 import { IconButton, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, JsonView, ScrollArea, cn } from "@asterism-app/sdk/ui";
@@ -9,6 +9,7 @@ import { editorMessages } from "../../messages/editor";
 import { formatAgentTurnReference } from "../reference";
 import type { TimelineItem } from "./timeline";
 import { MessageTimestamp } from "./MessageTimestamp";
+import { EditMessageContext } from "./MessageEditing";
 
 import { ConversationShareContext } from "./share/share-context";
 import { shareMessages } from "../../messages/share";
@@ -25,6 +26,7 @@ export function MessageFooter({ node, text, children }: {
   const object = useRendererObject();
   const navigation = useRendererResourceNavigation();
   const share = useContext(ConversationShareContext);
+  const edit = useContext(EditMessageContext);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copying, setCopying] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -54,6 +56,8 @@ export function MessageFooter({ node, text, children }: {
   const footer = <div className={shared.row}>
     <MessageTimestamp createdAt={node.createdAt} />
     <div className={cn("nodrag nopan nokey", styles.messageActions)}>
+      {node.sender.kind === "user" && <IconButton size="icon-xs" label={i18n.text(messages.editInput)} disabled={!edit}
+        onClick={event => edit?.({ node, origin: event.currentTarget })}><Pencil /></IconButton>}
       {text && <IconButton size="icon-xs" label={i18n.text(messages.copyInput)} disabled={copying} onClick={() => { void copy(text); }}><Copy /></IconButton>}
       <IconButton size="icon-xs" label={i18n.text(editorMessages.copyReference)} disabled={copying} onClick={() => { void copyReference(); }}><Link2 /></IconButton>
       {share && <IconButton size="icon-xs" label={i18n.text(shareMessages.share)} onClick={event => share(node.id, event.currentTarget)}><Share2 /></IconButton>}
