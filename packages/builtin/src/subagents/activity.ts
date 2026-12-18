@@ -1,5 +1,6 @@
 import { parseResourceCallText, parseTimedSource, type Json, type ModelLiveBlock, type ToolCallInput, type ToolInputDraft } from "@asterism-app/sdk/contracts";
 import type { ActivityEntry, ProcessBlock, TaskSnapshot } from "./contract.ts";
+import { parseWriteInput } from "../shared/write-input.ts";
 
 /** A check describes the current activity, using a tool subject only when it matches that activity. */
 export function currentActivity(task: Pick<TaskSnapshot, "status" | "output">): { activity: string; subject: string | null } | null {
@@ -42,6 +43,10 @@ export function toolCall(name: string, input: ToolCallInput | null, draft: ToolI
   const text = input?.kind === "freeform" ? input.text : draft?.kind === "freeform" ? draft.text : null;
   if (text === null) return { name, subject: preview(args) };
   const selection = name === "resource_call_text" ? parseResourceCallText(text) : null;
+  if (selection?.tool === "write") {
+    const write = parseWriteInput(selection.body);
+    return { name: selection.tool, subject: preview(write?.path ?? write?.id ?? write?.content) };
+  }
   if (name === "resource_script" || selection?.tool === "exec") {
     const source = parseTimedSource(selection?.body ?? text);
     return { name: selection?.tool ?? name, subject: "body" in source ? preview(source.body) : null };
