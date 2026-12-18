@@ -84,7 +84,7 @@ const reservedBodyFields = new Set([
   "model", "messages", "input", "instructions", "system", "tools", "tool_choice", "functions", "function_call",
   "stream", "stream_options", "store", "previous_response_id", "conversation", "include", "prompt", "prompt_cache_key",
   "temperature", "top_p", "max_tokens", "max_completion_tokens", "max_output_tokens",
-  "reasoning", "reasoning_effort", "thinking", "output_config", "cache_control",
+  "reasoning", "reasoning_effort", "thinking", "output_config", "cache_control", "compaction",
 ]);
 const extraBodySchema = z.record(z.string().min(1).refine(key => !reservedBodyFields.has(key),
   "Extra fields cannot set protocol-managed request parameters."), jsonSchema);

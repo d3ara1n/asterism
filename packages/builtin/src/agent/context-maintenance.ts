@@ -1,9 +1,9 @@
 import { describeError, type ErrorDetails, type ModelResponse } from "@asterism-app/sdk/contracts";
 import type { CheckpointContent } from "@asterism-app/builtin-api/contracts";
 import { compressionReserve, underContextPressure, type CompressionPlan } from "./context-budget.ts";
-import { parseShake } from "./context-shake.ts";
-import { shakePrompt, summaryPrompt } from "./compression-prompt.ts";
-import { generateMaintenance, type MaintenanceCompletion, type MaintenanceRequest, type MaintenanceServices } from "./maintenance-generation.ts";
+import { agentRequestRetries, nextRetry, waitForRetry } from "./retry.ts";
+import { generateMaintenance, InvalidMaintenanceOutput, maintenancePrompts,
+  type MaintenancePlan, type MaintenanceCompletion, type MaintenanceRequest, type MaintenanceServices } from "./maintenance-generation.ts";
 import type { MaintenanceOperation } from "./feedback.ts";
 
 type Result<Boundary> = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
@@ -18,9 +18,9 @@ export interface MaintenanceContext<Boundary> {
   window: number | null | undefined;
   native: boolean;
   reviewed: boolean;
-  hasResults(): boolean;
+  shakeMarkers(): number;
   planCompression(capacity?: number): CompressionPlan<Boundary> | null;
-  prepare(signal: AbortSignal, targets?: Set<string>, read?: number): MaintenanceRequest | Promise<MaintenanceRequest>;
+  prepare(signal: AbortSignal, plan: MaintenancePlan<Boundary>): MaintenanceRequest | Promise<MaintenanceRequest>;
   begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
   measured?(completion: MaintenanceCompletion, response: ModelResponse | null): void;
   apply(result: Result<Boundary>): void;
@@ -30,79 +30,92 @@ type Capture<B> = () => MaintenanceContext<B>;
 /** The activity already carries the failure and its diagnostics. Stop without reporting a second incident. */
 export class MaintenanceFailure extends Error {}
 
-function compactionPrompt(native: boolean) {
-  return native ? null : summaryPrompt;
+function oversized<B>(context: MaintenanceContext<B>, kind: keyof typeof maintenancePrompts, markers = 0) {
+  return context.window != null && context.tokensBefore + Math.ceil(maintenancePrompts[kind].length / 4) + markers >= context.window;
 }
 
-function oversized<B>(context: MaintenanceContext<B>, prompt: string | null) {
-  return context.window != null && context.tokensBefore + Math.ceil((prompt?.length ?? 0) / 4) >= context.window;
-}
-
-export async function relieveContextPressure<B>(services: MaintenanceServices, signal: AbortSignal, capture: Capture<B>): Promise<void> {
-  signal.throwIfAborted();
-  let context = capture();
-  if (!underContextPressure(context.tokensBefore, context.window)) return;
-  if (!context.reviewed && context.hasResults()) {
-    if (oversized(context, shakePrompt)) {
-      await compactSegments(services, capture, context, signal);
-      return;
+/** A failed review has no timeline record. Remember exhaustion for this run until a checkpoint starts a new cycle. */
+export function createContextMaintenance<B>(services: MaintenanceServices, signal: AbortSignal) {
+  let shakeExhausted = false;
+  async function maintain(capture: Capture<B>, context: MaintenanceContext<B>) {
+    const markers = !shakeExhausted && !context.reviewed ? context.shakeMarkers() : 0;
+    const segment = markers > 0 && oversized(context, "shake", markers);
+    if (markers && !segment) {
+      shakeExhausted = !await perform(services, signal, context, { kind: "shake", targets: new Set() });
+      signal.throwIfAborted();
+      context = capture();
+      if (!underContextPressure(context.tokensBefore, context.window)) return;
     }
-    if (!await perform(services, signal, context, null)) return;
-    signal.throwIfAborted();
-    context = capture();
-    if (!underContextPressure(context.tokensBefore, context.window)) return;
+    const compact = planCompaction(services, capture, context, segment);
+    if (compact) {
+      await compact(signal);
+      shakeExhausted = false;
+    }
   }
-  await planCompaction(services, capture, context)?.(signal);
+  // No maintenance means the captured request is ready to use, without another history projection.
+  return (capture: Capture<B>, context = capture()) => {
+    signal.throwIfAborted();
+    if (underContextPressure(context.tokensBefore, context.window)) return maintain(capture, context);
+  };
 }
 
-/** Manual entry checks eligibility synchronously. An oversized projection stays in the segment loop until healthy. */
-export function planCompaction<B>(services: MaintenanceServices, capture: Capture<B>, initial = capture()) {
-  if (oversized(initial, compactionPrompt(initial.native)))
+function compaction<B>(context: MaintenanceContext<B>, plan: CompressionPlan<B>): MaintenancePlan<B> {
+  return { kind: context.native ? "native" : "summary", keptFrom: plan.keptFrom, read: context.native ? plan.replace : plan.read };
+}
+
+/** Manual entry checks eligibility synchronously. A completed segment is never replayed on retry. */
+export function planCompaction<B>(services: MaintenanceServices, capture: Capture<B>, initial = capture(), segment = false) {
+  if (segment || oversized(initial, initial.native ? "native" : "summary"))
     return (signal: AbortSignal) => compactSegments(services, capture, initial, signal);
   const plan = initial.planCompression();
-  return plan && ((signal: AbortSignal) => perform(services, signal, initial, plan));
+  return plan && ((signal: AbortSignal) => perform(services, signal, initial, compaction(initial, plan)));
 }
 
 async function compactSegments<B>(services: MaintenanceServices, capture: Capture<B>, context: MaintenanceContext<B>, signal: AbortSignal) {
   do {
     signal.throwIfAborted();
     const capacity = context.window! - compressionReserve(context.window) - context.fixedTokens;
+    if (capacity <= 0) throw new Error("The model window has no space for conversation groups after fixed input and the context reserve.");
     const plan = context.planCompression(capacity);
     if (!plan) throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
-    await perform(services, signal, context, plan, true);
+    await perform(services, signal, context, compaction(context, plan));
     signal.throwIfAborted();
     context = capture();
   } while (underContextPressure(context.tokensBefore, context.window));
   return true;
 }
 
-async function perform<B>(services: MaintenanceServices, signal: AbortSignal, context: MaintenanceContext<B>,
-  plan: CompressionPlan<B> | null, segmented = false): Promise<boolean> {
-  const end = context.begin(plan ? "compression" : "shake");
+async function perform<B>(services: MaintenanceServices, signal: AbortSignal, context: MaintenanceContext<B>, plan: MaintenancePlan<B>) {
+  const end = context.begin(plan.kind === "shake" ? "shake" : "compression");
   let completed = false, failure: ErrorDetails | undefined;
   try {
-    signal.throwIfAborted();
-    const targets = plan ? undefined : new Set<string>();
-    const read = plan && context.native ? plan.replace : plan?.read;
-    const generated = await generateMaintenance(services, signal, () => context.prepare(signal, targets, read),
-      plan ? compactionPrompt(context.native) : shakePrompt);
-    if (!generated.ok) {
-      failure = generated.error;
-      if (segmented || (context.native && plan) || failure.code === "native_compaction_failed")
+    let result;
+    for (let retries = 0; ; retries++) {
+      signal.throwIfAborted();
+      if (plan.kind === "shake") plan.targets.clear();
+      const request = await context.prepare(signal, plan);
+      try {
+        result = await generateMaintenance(services, signal, request, plan, context.measured);
+        break;
+      } catch (error) {
+        signal.throwIfAborted();
+        const details = describeError(error);
+        const retryable = error instanceof Error && "retryable" in error && error.retryable === true;
+        const retry = nextRetry({ reason: "failed", retryable }, retries, agentRequestRetries, Infinity);
+        if (retry !== null) {
+          // Resample invalid output immediately. Provider failures use the work loop's cancellable backoff.
+          if (!(error instanceof InvalidMaintenanceOutput)) await waitForRetry(details, retry, signal);
+          continue;
+        }
+        // Attached diagnostics can describe the upstream cause rather than the adapter's diagnosis.
+        failure = error instanceof Error && "code" in error && error.code === "native_compaction_failed" && details.code !== error.code
+          ? { code: error.code, message: error.message, causes: [details] } : details;
+        if (plan.kind === "shake" && error instanceof InvalidMaintenanceOutput) return false;
         throw new MaintenanceFailure(failure.message);
-      return false;
+      }
     }
-    const { text, native, model, completion, response } = generated.value;
-    context.measured?.(completion, response);
-    const metadata = { tokensBefore: context.tokensBefore, model, completion };
-    if (!plan) {
-      let reasons: Record<string, string>;
-      try { reasons = parseShake(text, targets!); }
-      catch (error) { failure = describeError(error); return false; }
-      context.apply({ ...metadata, type: "shake", reasons });
-    } else {
-      context.apply({ ...metadata, type: "compression", keptFrom: plan.keptFrom, content: native ?? { kind: "summary", text } });
-    }
+    signal.throwIfAborted();
+    context.apply({ ...result, tokensBefore: context.tokensBefore });
     completed = true;
     return true;
   } finally {

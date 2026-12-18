@@ -1,6 +1,5 @@
 import type { ErrorDetails, ModelRunResult } from "@asterism-app/sdk/contracts";
-import { setTimeout } from "node:timers/promises";
-import { nextRetry, retryDelay } from "./retry.ts";
+import { nextRetry, waitForRetry } from "./retry.ts";
 
 export interface AgentRequestOutcome {
   reason: ModelRunResult["reason"];
@@ -40,9 +39,7 @@ export async function runAgentLoop(port: AgentLoopPort, signal: AbortSignal): Pr
       const retry = nextRetry(result, retries, port.retry?.maxRetries ?? 0, limit - request);
       if (retry !== null) {
         retries = retry;
-        const delay = retryDelay(result.details, retries);
-        port.retry?.waiting?.(retries, Date.now() + delay);
-        await setTimeout(delay, undefined, { signal });
+        await waitForRetry(result.details, retries, signal, port.retry?.waiting);
         port.consume();
         continue;
       }

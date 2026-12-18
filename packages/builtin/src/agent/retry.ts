@@ -1,7 +1,15 @@
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
+import { setTimeout } from "node:timers/promises";
 
 /** Additional whole-request attempts after an eligible upstream failure. */
 export const agentRequestRetries = 3;
+
+export function waitForRetry(details: ErrorDetails | undefined, attempt: number, signal: AbortSignal,
+  waiting?: (attempt: number, resumeAt: number) => void) {
+  const delay = retryDelay(details, attempt);
+  waiting?.(attempt, Date.now() + delay);
+  return setTimeout(delay, undefined, { signal });
+}
 
 /** Both consecutive recovery and the caller's remaining request budget bound the next attempt. */
 export function nextRetry(result: { reason: string; retryable?: boolean }, previous: number, maximum: number, remaining: number): number | null {

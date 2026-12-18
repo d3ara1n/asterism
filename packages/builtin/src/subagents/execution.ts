@@ -10,7 +10,8 @@ import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
 import { contextPhantoms } from "../agent/response-messages.ts";
 import { agentRequestRetries } from "../agent/retry.ts";
 import { estimateItems, estimateNativeTokens, estimateSystemTokens } from "../agent/context-budget.ts";
-import { relieveContextPressure } from "../agent/context-maintenance.ts";
+import { createContextMaintenance } from "../agent/context-maintenance.ts";
+import { estimateShakeMarkers } from "../agent/context-shake.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
 import { activityOf, toolCall, type DeliveredSteer, type RecordedMaintenance } from "./activity.ts";
@@ -151,6 +152,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
       timer = setTimeout(() => { if (!current.aborted) { exhausted = true; budget.abort(); } }, agent.subagent.budget.maxDurationSeconds * 1000);
       consume(); deps.changed();
       let parent: string | null = null;
+      const maintain = createContextMaintenance<number>(deps, current);
       let failure: { code: string; message: string } | null = null;
       const status = await runAgentLoop({
         retry: {
@@ -179,17 +181,18 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           const turnUsage = agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId);
           const info = deps.models.list().find(entry => entry.model === modelExpression);
           const systemTokens = estimateSystemTokens(prepared.system, deps.execution.toolDeclarations(request));
-          await relieveContextPressure<number>(deps, current, () => {
+          await maintain(() => {
             const tokensBefore = estimateSubagentContext(context, systemTokens);
             return {
               tokensBefore, window: info?.contextWindow, native: info?.compaction === "native",
               fixedTokens: systemTokens + context.nativeTokens + estimateItems(activeSubagentMessages({ ...context, groups: [] })),
               reviewed: run.maintenance.findLast(entry => entry.state === "done")?.kind === "shake",
-              hasResults: () => context.groups.some(group => group.results?.size),
+              shakeMarkers: () => estimateShakeMarkers(context.groups.flatMap(group => group.results ? [...group.results.values()] : [])),
               planCompression: capacity => planSubagentCompression(context, capacity),
-              prepare: (_, targets, read) => ({ ...request, content, usage: [turnUsage],
+              prepare: (_, plan) => ({ ...request, content, usage: [turnUsage],
                 checkpoint: context.checkpoint?.kind === "native" ? context.checkpoint : undefined,
-                messages: activeSubagentMessages({ ...context, groups: context.groups.slice(0, read) }, targets) }),
+                messages: plan.kind === "shake" ? activeSubagentMessages(context, plan.targets)
+                  : activeSubagentMessages({ ...context, groups: context.groups.slice(0, plan.read) }) }),
               measured(completion, response) {
                 recordUsage(completion.usage);
                 if (response) deps.usage.consume(response);

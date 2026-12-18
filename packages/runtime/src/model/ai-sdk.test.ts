@@ -658,6 +658,27 @@ describe("Explicit native compaction", () => {
     expect(replay.body.messages[0]).toEqual({ role: "assistant", content: [{ type: "compaction", signature: "signed", content: "Prefix text " }] });
   });
 
+  it("preserves a Messages output limit without diagnosing a rejected checkpoint or retrying", async () => {
+    await expect(send(request("anthropic"), [messages[0],
+      { type: "message_delta", delta: { stop_reason: "max_tokens", stop_sequence: null }, usage: { output_tokens: 1000 } },
+      { type: "message_stop" }])).rejects.toMatchObject({ code: "incomplete", retryable: false });
+  });
+
+  it("extracts the completed Responses checkpoint without forwarding a sibling function call", async () => {
+    const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "read" };
+    const args = JSON.stringify({ resource_id: "files" });
+    const { events } = await send(request("openai-responses"), [...responses.slice(0, 3),
+      { type: "response.output_item.added", output_index: 1, item: { ...call, arguments: "" } },
+      { type: "response.function_call_arguments.delta", item_id: call.id, output_index: 1, delta: args },
+      { type: "response.function_call_arguments.done", item_id: call.id, output_index: 1, arguments: args },
+      { type: "response.output_item.done", output_index: 1, item: { ...call, arguments: args, status: "completed" } },
+      responses[3]]);
+    expect(events).toMatchObject([
+      { type: "compaction", checkpoint: { payload: { itemId: item.id, encryptedContent: item.encrypted_content } } },
+      { type: "finish", reason: "tool-calls" },
+    ]);
+  });
+
   it("rejects unsigned blocks and duplicate encrypted items", async () => {
     await expect(send(request("anthropic"), messages.map(frame => frame.content_block
       ? { ...frame, content_block: { type: "compaction" } } : frame))).rejects.toMatchObject({ code: "native_compaction_failed", usage: { total: 5 } });
@@ -674,17 +695,18 @@ describe("Explicit native compaction", () => {
   });
 
   it.each([
-    { compact: true, message: "Unknown compaction_trigger", code: "native_compaction_failed" },
-    { compact: false, message: "Invalid compaction block signature", code: "native_compaction_failed" },
-    { compact: false, message: "Invalid API key", code: "provider_error" },
-    { compact: true, message: "Invalid temperature", code: "provider_error" },
-  ])("classifies $message while preserving HTTP diagnostics", async ({ compact, message, code }) => {
-    const body = JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } });
+    { errorCode: "compaction_signature_invalid", status: 400, code: "native_compaction_failed", retryable: false },
+    { errorCode: "compaction_unavailable", status: 529, code: "provider_error", retryable: true },
+    { errorCode: undefined, status: 400, code: "provider_error", retryable: true },
+  ])("uses Messages checkpoint error codes independently of error text ($errorCode)", async ({ errorCode, status, code, retryable }) => {
+    const body = JSON.stringify({ type: "error", error: { type: status === 529 ? "overloaded_error" : "invalid_request_error",
+      message: "Compaction failed", details: { error_code: errorCode } } });
     const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined,
-      async () => new Response(body, { status: 400, headers: { "content-type": "application/json" } }));
-    const current = request(compact ? "openai-responses" : "anthropic");
-    if (!compact) current.checkpoint = { kind: "native", protocol: "anthropic", payload: { signature: "signed" }, text: "Prefix" };
-    await expect(consume(adapter.prepare({ ...current, compact }).stream(new AbortController().signal)))
-      .rejects.toMatchObject({ code, details: { responseBody: body, httpStatus: 400 } });
+      async () => new Response(body, { status, headers: { "content-type": "application/json" } }));
+    const current = request("anthropic");
+    current.compact = false;
+    current.checkpoint = { kind: "native", protocol: "anthropic", payload: { signature: "signed" }, text: "Prefix" };
+    await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
+      .rejects.toMatchObject({ code, retryable, details: { responseBody: body, httpStatus: status } });
   });
 });

@@ -15,7 +15,9 @@ import { nativeCheckpoint, reviewedSinceCheckpoint } from "./context-projection.
 import { createWorkProjection, type WorkMessages } from "./work-projection.ts";
 import { checkpointTokens, estimateContext, planCompression } from "./compression.ts";
 import { estimateSystemTokens } from "./context-budget.ts";
-import { MaintenanceFailure, planCompaction, relieveContextPressure, type MaintenanceContext } from "./context-maintenance.ts";
+import { MaintenanceFailure, planCompaction, createContextMaintenance, type MaintenanceContext } from "./context-maintenance.ts";
+import { estimateShakeMarkers } from "./context-shake.ts";
+import type { MaintenancePlan } from "./maintenance-generation.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { agentTurnUsage } from "./usage.ts";
@@ -119,17 +121,17 @@ export function createAgentController(deps: AgentControllerDependencies) {
       userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`,
       checkpoint: nativeCheckpoint(context),
     };
-    return { agent, model, target, snapshot, content, context, info, base, async prepare(signal: AbortSignal, shakeTargets?: Set<string>, read?: number) {
+    return { agent, model, target, snapshot, content, context, info, base, async prepare(signal: AbortSignal, plan?: MaintenancePlan<string>) {
       const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot);
-      const segment = read === undefined ? context : { ...context, groups: context.groups.slice(0, read) };
-      const projected = projectMessages(snapshot, object.ref.id, false, shakeTargets, segment);
+      const segment = plan && plan.kind !== "shake" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+      const projected = projectMessages(snapshot, object.ref.id, false, plan?.kind === "shake" ? plan.targets : undefined, segment);
       const modalities = info?.capabilities.inputModalities ?? [];
       const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
       return { prepared, request: { ...base, system: prepared.system, messages } };
     } };
   };
-  const maintenance = (object: ObjectExecutor, turn: string | null = null): MaintenanceContext<string> => {
-    const { agent, model, context, info, base, content, prepare } = captureRequest(object);
+  const maintenance = (object: ObjectExecutor, turn: string | null = null, captured = captureRequest(object)): MaintenanceContext<string> => {
+    const { agent, model, context, info, base, content, prepare } = captured;
     const systemTokens = estimateSystemTokens(deps.prepareRequest.estimate(agent).system, deps.execution.toolDeclarations(base));
     return {
       tokensBefore: estimateContext(context, object.ref.id, model, systemTokens),
@@ -137,10 +139,11 @@ export function createAgentController(deps: AgentControllerDependencies) {
       window: info?.contextWindow,
       native: info?.compaction === "native",
       reviewed: reviewedSinceCheckpoint(context, object.ref.id),
-      hasResults: () => context.groups.some(group => group.resultRecords?.size),
+      shakeMarkers: () => estimateShakeMarkers(context.groups.flatMap(group =>
+        group.resultRecords ? Array.from(group.resultRecords.values(), record => record.id) : [])),
       planCompression: capacity => planCompression(context, capacity),
-      prepare: async (signal, targets, read) => ({
-        ...(await prepare(signal, targets, read)).request, content,
+      prepare: async (signal, plan) => ({
+        ...(await prepare(signal, plan)).request, content,
         ...(turn !== null ? { usage: [agentTurnUsage(agent.id, object.ref.id, turn)] } : {}),
       }),
       measured(_completion, response) { if (response) deps.usage?.consume(response); },
@@ -202,6 +205,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
       };
       startTask(object, async signal => {
         let turn: string | null = null;
+        const maintain = createContextMaintenance<string>(deps, signal);
+        const capture = () => maintenance(object, turn, captureRequest(object, turnInteractive));
         return runAgentLoop({
           retry: {
             maxRetries: agentRequestRetries,
@@ -217,11 +222,16 @@ export function createAgentController(deps: AgentControllerDependencies) {
             object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
             return true;
           },
-          completed: current => relieveContextPressure(deps, current, () => maintenance(object, turn)),
+          completed: async () => maintain(capture),
           async request(index, current) {
             if (index === 0) turn = readRecords(turnStartRead(object.ref.id), object.session.snapshot().records.all)?.id ?? null;
             // Preparation failures end execution before consuming another input.
-            await relieveContextPressure(deps, current, () => maintenance(object, turn));
+            let captured = captureRequest(object, turnInteractive);
+            const pending = maintain(capture, maintenance(object, turn, captured));
+            if (pending) {
+              await pending;
+              captured = captureRequest(object, turnInteractive);
+            }
             const toolRecords = new Map<string, string>();
             const observer: ModelRunObserver = {
               event(event) {
@@ -249,7 +259,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
             let result: ModelRunResult;
             const run = active.get(object.ref.id)!;
             try {
-              const { agent, model, target, snapshot, content, context, prepare } = captureRequest(object, turnInteractive);
+              const { agent, model, target, snapshot, content, context, prepare } = captured;
               run.request = { role: agent.id, model, thinking: target.thinking ?? null };
               const { prepared, request } = await prepare(current);
               result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({

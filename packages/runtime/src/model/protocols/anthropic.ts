@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { compactionFailure } from "../compaction.ts";
+import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { APICallError } from "ai";
 import type { ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { compatibility, thinkingMappings, type ThinkingMappings } from "../compatibility.ts";
 import { mappedEffort, setEffort, withRequestEncoding, type Body } from "../request-encoding.ts";
@@ -19,6 +20,9 @@ const projectFiles = (prompt: Parameters<typeof projectInlineFiles>[0]) => {
 
 type ActiveLevel = Exclude<ThinkingLevel, "off">;
 const compactionPayload = z.object({ signature: z.string().regex(/\S/) });
+const checkpointRejection = z.object({
+  error: z.object({ details: z.object({ error_code: z.enum(["compaction_signature_invalid", "compaction_content_mismatch"]) }) }),
+});
 const nativeKeys = ["signature", "redactedData"] as const;
 
 /** Default manual budgets use the total output limit with a 1024-token floor; explicit overrides are sent unchanged. */
@@ -84,6 +88,9 @@ export const anthropicMessages: LanguageModelProtocol = {
   // Signatures, redacted data, and unsigned plaintext are Messages reasoning input; separate summaries are not disguised as thinking.
   replaysThinking: (part, native) => Boolean(part.text || typeof native.signature === "string" || typeof native.redactedData === "string"),
   compaction: {
+    rejectsCheckpoint(error) {
+      return APICallError.isInstance(error) && checkpointRejection.safeParse(error.data).success;
+    },
     replay(checkpoint) {
       const payload = compactionPayload.safeParse(checkpoint.payload);
       if (!payload.success || !checkpoint.text?.trim()) throw compactionFailure("The Messages checkpoint is invalid.");
@@ -105,7 +112,7 @@ export const anthropicMessages: LanguageModelProtocol = {
         finish(event) {
           const payload = compactionPayload.safeParse(block?.metadata);
           if (event.rawFinishReason !== "compaction" || duplicate || !block?.closed || !block.text.trim() || !payload.success)
-            throw compactionFailure("Messages did not return one complete signed compaction block.");
+            throw invalidCompactionOutput("Messages did not return one complete signed compaction block.", event);
           return { kind: "native", protocol: "anthropic", payload: payload.data, text: block.text };
         },
       };

@@ -134,24 +134,28 @@ function fixture(options: { completed?: boolean; window?: number | null; native?
   };
 }
 
-it("advances through oversized history without shake and reuses the native prefix exactly once per segment", async () => {
+it("retries only the failed native segment and resumes with the last committed checkpoint", async () => {
   // Each message uses about 10k. In a 70k window a segment fits five messages and retains two.
   const values = Array.from({ length: 11 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
   values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
   const f = fixture({ values, window: 70_000, native: true });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
-  let n = 0;
+  let n = 0, interrupted = false;
   f.stream.mockImplementation(async function* () {
+    if (n === 1 && !interrupted) {
+      interrupted = true;
+      throw Object.assign(new Error("Connection closed"), { retryable: true, responseHeaders: { "retry-after": "0" } });
+    }
     yield { type: "compaction", checkpoint: { kind: "native", protocol: "openai-responses", payload: ++n } };
     yield { type: "finish", reason: "stop", usage: null };
   });
   f.controller.start(f.object);
   await f.driver.enter();
-  expect(f.stream.mock.calls.map(([r]) => [r.compact, r.checkpoint?.payload])).toEqual([[true, undefined], [true, 1]]);
+  expect(f.stream.mock.calls.map(([r]) => [r.compact, r.checkpoint?.payload])).toEqual([[true, undefined], [true, 1], [true, 1]]);
   const requests = [...f.stream.mock.calls.map(([r]) => r), vi.mocked(f.execution.run).mock.calls[0]![0]];
-  expect(requests[2]!.checkpoint?.payload).toBe(2);
+  expect(requests[3]!.checkpoint?.payload).toBe(2);
   expect(requests.map(r => r.messages.flatMap(item => item.kind === "input" && item.parts[0]?.kind === "text"
-    ? [Number.parseInt(item.parts[0].text)] : []))).toEqual([[0, 1, 2], [3, 4, 5], [6, 7, 8, 9, 10]]);
+    ? [Number.parseInt(item.parts[0].text)] : []))).toEqual([[0, 1, 2], [3, 4, 5], [3, 4, 5], [6, 7, 8, 9, 10]]);
 });
 
 it("stops after native compaction failure without submitting a summary or a work request", async () => {
@@ -179,7 +183,9 @@ it("keeps completed segments when a later summary fails and never submits the ov
   const f = fixture({ values, window: 70_000 });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const stream = f.stream.getMockImplementation()!;
-  f.stream.mockImplementationOnce(stream).mockImplementationOnce(async function* () { throw new Error("Connection closed"); });
+  f.stream.mockImplementationOnce(stream).mockImplementationOnce(async function* () {
+    yield { type: "finish", reason: "length", usage: null };
+  });
   f.controller.start(f.object);
   await f.driver.enter();
   const [first, second] = f.stream.mock.calls;
@@ -190,6 +196,15 @@ it("keeps completed segments when a later summary fails and never submits the ov
   ]);
   expect(f.path.filter(node => node.contract === ContextCheckpoint.id)).toHaveLength(1);
   expect(f.execution.run).not.toHaveBeenCalled();
+});
+
+it("stops before any model call when the reserve consumes the whole window", async () => {
+  const f = fixture({ window: 16_384, values: [message("a", "Small request")] });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream).not.toHaveBeenCalled();
+  expect(f.execution.run).not.toHaveBeenCalled();
+  expect(f.turnEnds()[0]?.[1]).toMatchObject({ reason: "failed" });
 });
 
 it("stops before sending an indivisible tool group larger than the segment budget", async () => {
@@ -368,6 +383,20 @@ describe("Agent controller manual compaction", () => {
     await f.driver.enter();
     expect(f.path.at(-1)?.contract).toBe(ContextCheckpoint.id);
   });
+});
+
+it.each([false, true])("bounds invalid shake output and continues with available context (can compact=%s)", async canCompact => {
+  const values = [message("a", "Inspect"), call("a", "r", 0, "keep", { requestParentId: "0" }),
+    message("a", "x".repeat(canCompact ? 80_000 : 70_000))];
+  const f = fixture({ window: 32_000, values });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  // The fixture always emits plain prose. It can summarize but cannot produce a JSON selection.
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream).toHaveBeenCalledTimes(canCompact ? 5 : 4);
+  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "shake", status: "failed" }]);
+  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(canCompact ? [ContextCheckpoint.id] : []);
+  expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
 
 it.each([false, true])("reviews once before resuming or compacting under continued pressure (still due=%s)", async stillDue => {

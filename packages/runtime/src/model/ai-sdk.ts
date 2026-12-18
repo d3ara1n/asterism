@@ -12,7 +12,7 @@ import { languageModelProtocol, type LanguageModelProtocol } from "./protocols/i
 import { validateRequestIdentity } from "./request-identity.ts";
 import { measureModel, RequestTimer } from "./request-timing.ts";
 import { describeError, type ModelResponse, type ToolCallInput } from "@asterism-app/sdk/contracts";
-import { compactionFailure, compactionRejected } from "./compaction.ts";
+import { compactionFailure } from "./compaction.ts";
 import { providerFailure } from "./provider-failure.ts";
 
 function json(value: unknown): Json { return jsonSchema.parse(JSON.parse(JSON.stringify(value))); }
@@ -189,9 +189,11 @@ export class AiSdkAdapter implements ModelAdapter {
     signal.throwIfAborted();
     const timing = new RequestTimer();
     const measured = measureModel(languageModel, protocol, timing);
-    const classifyFailure = (error: unknown, upstream = false) => providerFailure(error, {
-      upstream, httpStatus: responseMetadata?.status, readFailure,
-    });
+    const classifyFailure = (error: unknown, upstream = false) => {
+      if (input.checkpoint && protocol.compaction?.rejectsCheckpoint?.(error))
+        return compactionFailure("The provider rejected the native checkpoint.", describeError(error));
+      return providerFailure(error, { upstream, httpStatus: responseMetadata?.status, readFailure });
+    };
     const cancelled = () => { timing.end("cancelled"); };
     signal.addEventListener("abort", cancelled, { once: true });
     try {
@@ -204,7 +206,7 @@ export class AiSdkAdapter implements ModelAdapter {
       if (measured.completion) yield { ...measured.completion, response: responseMetadata };
       // An asynchronous transport callback assigns the response; narrow to the actual value obtained after the callback.
       const received = responseMetadata as ModelResponse | null;
-      let failure = classifyFailure(error);
+      const failure = classifyFailure(error);
       failure.details ??= describeError(error);
       if (responsePrefix) failure.details.rawResponse = responsePrefix;
       if (received) {
@@ -213,9 +215,6 @@ export class AiSdkAdapter implements ModelAdapter {
           responseHeaders: failure.details.responseHeaders
             ?? describeError({ message: "", responseHeaders: received.headers }).responseHeaders! };
       }
-      if ((input.compact || input.checkpoint) && failure.origin === "model" && failure.code !== "native_compaction_failed"
-        && compactionRejected(failure.details, input.checkpoint))
-        failure = compactionFailure("The provider rejected native compaction.", failure.details);
       failure.response = responseMetadata;
       failure.usage = measured.usage;
       failure.providerResponseId = measured.responseId;

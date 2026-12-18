@@ -23,25 +23,29 @@ function append(path: SessionNode[], value: NewNode) {
   path.push(node(String(path.length), path.at(-1)?.id ?? null, value));
 }
 
-it("selects the latest checkpoint by method and protocol independently of the provider, with shared shake history", () => {
+it("uses the newest applicable checkpoint, including a newer portable summary in native mode", () => {
   const path = pathOf(message("a", "old"), message("a", "middle"), message("a", "latest"));
   const native = (protocol: string, keptFrom: string) => event(ContextCheckpoint.id, {
     keptFrom, model: "source/model", completion, tokensBefore: 190_000, content: { kind: "native", protocol, payload: { opaque: true } },
   }, { source: agentSource("a") });
   append(path, native("openai-responses", "1"));
   append(path, event(ContextShake.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
-  append(path, checkpoint("2"));
+  const responses = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
+  const messages = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "anthropic" });
+  expect(reviewedSinceCheckpoint(responses(), "a")).toBe(true);
+  expect(contextMessages(messages())).toHaveLength(3);
+
+  append(path, checkpoint("2", "Decision from the middle turn"));
   append(path, native("anthropic", "2"));
-  const selected = projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
-  expect(selected.checkpoint?.record.id).toBe("3");
-  expect(contextMessages(selected).map(item => item.kind)).toEqual(["input", "input"]);
-  expect(reviewedSinceCheckpoint(selected, "a")).toBe(true);
+  const selected = responses();
+  expect(contextMessages(selected)).toMatchObject([
+    { kind: "context", parts: [{ text: expect.stringContaining("Decision from the middle turn") }] },
+    { kind: "input", parts: [{ text: "latest" }] },
+  ]);
+  expect(reviewedSinceCheckpoint(selected, "a")).toBe(false);
+  expect(messages().checkpoint?.record.id).toBe("6");
   const summary = projectAgentContext(view(path), "a", { compaction: "summary", protocol: "anthropic" });
   expect(summary.checkpoint?.record.id).toBe("5");
-  expect(reviewedSinceCheckpoint(summary, "a")).toBe(false);
-  const other = projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-chat" });
-  expect(other.checkpoint).toBeNull();
-  expect(contextMessages(other)).toHaveLength(3);
 });
 
 describe("Context shake", () => {

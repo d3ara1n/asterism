@@ -49,7 +49,7 @@ export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: stri
     const checkpoint = ContextCheckpoint.decode(record);
     if (checkpoint?.status !== "known") throw new ContextProjectionError("The context checkpoint could not be decoded.");
     const { content } = checkpoint.data;
-    if (!selection || (content.kind === selection.compaction && (content.kind === "summary" || content.protocol === selection.protocol))) {
+    if (!selection || content.kind === "summary" || (selection.compaction === "native" && content.protocol === selection.protocol)) {
       validateContextBoundary(index, checkpoint);
       return checkpoint;
     }

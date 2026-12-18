@@ -26,7 +26,10 @@ export function estimateNativeTokens(checkpoint: NativeCheckpoint, output: numbe
 
 /** Automatic triggering is separate from the compression operation; an unknown window never triggers automatically. */
 export function underContextPressure(tokens: number, window: number | null | undefined): boolean {
-  return window != null && tokens > window - compressionReserve(window);
+  if (window == null) return false;
+  const threshold = window - compressionReserve(window);
+  if (threshold <= 0) throw new Error("The model context window must exceed the context maintenance reserve.");
+  return tokens > threshold;
 }
 
 export interface CompressionPlan<B> {

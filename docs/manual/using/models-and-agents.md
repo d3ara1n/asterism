@@ -18,11 +18,13 @@ Check a connection before relying on it for substantial work. A successful test 
 
 ## Choose how to compact long conversations
 
-Set **Context compaction** on the connection. Individual models inherit it unless you choose an override. **Summary** produces readable text that other models using Summary can reuse. **Native** uses the protocol's own compaction operation. The OpenAI, ChatGPT, and Anthropic presets start with Native. A connection test does not check compaction support.
+Set **Context compaction** on the connection. Individual models inherit it unless you choose an override. **Summary** produces readable text that any model can use. **Native** uses the protocol's own compaction operation. The OpenAI, ChatGPT, and Anthropic presets start with Native. A connection test does not check compaction support.
+
+The Agent continues from the newest checkpoint it can use. In Native mode, a recent text summary takes precedence over an older native checkpoint. The next compaction still uses Native. In Summary mode, the Agent skips native checkpoints. Context shake decisions carry over when you switch models or methods.
 
 Native checkpoints can include encrypted or signed content. Asterism attempts to reuse them across models and connections using the same protocol. The receiving endpoint may reject a checkpoint even if it can create its own. If native compaction or replay fails, you can switch the model to **Summary** and continue. Asterism keeps the failed request visible and leaves the original history intact.
 
-When no suitable checkpoint exists, the next request can include much earlier messages and tool results. A long conversation may require several paid compaction requests to the selected service before work resumes.
+When no suitable checkpoint exists, the next request can include much earlier messages and tool results. A long conversation may require several paid compaction requests to the selected service before work resumes. Each context shake and each compaction segment can make up to three additional paid attempts after a retryable failure. If the model cannot produce a valid shake selection, the Agent keeps the tool exchanges and can still compact the conversation.
 
 ## Choose thinking behavior for the endpoint
 

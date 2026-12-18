@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { compactionFailure } from "../compaction.ts";
+import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
 import { randomUUID } from "node:crypto";
 import { createOpenAI, openai } from "@ai-sdk/openai";
 import { ModelFailure, type ModelEvent } from "../contract.ts";
@@ -143,8 +143,10 @@ export const openaiResponses: LanguageModelProtocol = {
         },
         finish(event) {
           const payload = compactionPayload.safeParse(item);
-          if (event.reason !== "stop" || count !== 1 || !payload.success)
-            throw compactionFailure("Responses did not return one complete encrypted compaction item.");
+          // The SDK reports a completed response with a function call as tool-calls. Raw reasons describe incomplete responses.
+          const completed = event.reason === "stop" || (event.reason === "tool-calls" && event.rawFinishReason == null);
+          if (!completed || count !== 1 || !payload.success)
+            throw invalidCompactionOutput("Responses did not return one complete encrypted compaction item.", event);
           return { kind: "native", protocol: "openai-responses", payload: payload.data };
         },
       };

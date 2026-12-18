@@ -1,11 +1,19 @@
 import type { ModelItem } from "@asterism-app/sdk/contracts";
 import { escapeAttribute, escapeText } from "./input-message.ts";
 
+const marker = (id: string) => `<tool-record id="${escapeAttribute(id)}"/>`;
+
+/** Estimate only the text added to existing results. No markers means there is nothing to review. */
+export function estimateShakeMarkers(ids: Iterable<string>): number {
+  let characters = 0;
+  for (const id of ids) characters += marker(id).length + 1;
+  return Math.ceil(characters / 4);
+}
+
 /** Only result IDs included in this particular review are valid removal targets. */
 export function reviewResult(item: Extract<ModelItem, { kind: "result" }>, id: string, targets: Set<string>): ModelItem {
   targets.add(id);
-  const marker = `<tool-record id="${escapeAttribute(id)}"/>`;
-  return { ...item, outcome: { ...item.outcome, model: [{ kind: "text", text: marker }, ...item.outcome.model] } };
+  return { ...item, outcome: { ...item.outcome, model: [{ kind: "text", text: marker(id) }, ...item.outcome.model] } };
 }
 
 export function parseShake(text: string, targets: ReadonlySet<string>): Record<string, string> {
