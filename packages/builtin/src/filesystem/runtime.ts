@@ -20,8 +20,9 @@ import { failed, filesystemFailure, rejected } from "./errors.ts";
 import { readTextFile, commitTextFile, validateTextSize } from "./text-io.ts";
 import { parseTimedSource } from "@asterism-app/sdk/contracts";
 import { DirectoryExec } from "./exec-contract.ts";
+import { createAskpass } from "./askpass.ts";
 import { execToModel } from "../shell/contract.ts";
-import type { ShellServices, ShellExecution } from "@asterism-app/sdk/runtime";
+import type { BindHelper, ShellServices, ShellExecution } from "@asterism-app/sdk/runtime";
 import { searchReferencePaths } from "./reference-search.ts";
 import { SearchDirectoryReferences } from "./search-contract.ts";
 import { searchTools } from "./search.ts";
@@ -48,14 +49,17 @@ function rootOf(object: ObjectReader): string {
   return Directory.stateSchema.parse(snapshot.data).path;
 }
 
-export function createFilesystemModule(shell: ShellServices) {
+export function createFilesystemModule(shell: ShellServices, helper: BindHelper) {
+  const askpass = createAskpass(helper);
   const exec = (execution: ShellExecution) => implementTool(DirectoryExec, {
     async call(directory, text, context) {
       const input = parseTimedSource(text);
       if ("error" in input || !input.body) return { kind: "rejected", error: {
         code: "invalid_arguments", message: "error" in input ? input.error : "A shell command is required after the -- line.",
       } };
-      return execution.execute(directory.path, { command: input.body, timeout: input.timeout }, context);
+      const prompt = context.interactive ? askpass.prepare(context.object.ref, context.caller.ref, input.body) : undefined;
+      return execution.execute(directory.path, { command: input.body, timeout: input.timeout },
+        { signal: context.signal, publish: context.publish, ...prompt });
     },
     toModel: execToModel,
   });
@@ -219,12 +223,13 @@ export function createFilesystemModule(shell: ShellServices) {
         { kind: "file", file: data.image, mediaType: data.mediaType, filename: basename(data.path) }],
     }),
   ],
-  channels: [implementChannel(DirectoryWatch, channel => {
+  channels: [askpass.channel, implementChannel(DirectoryWatch, channel => {
     const refresh = watchDirectory(rootOf(channel.object), channel.signal, event => channel.send(event),
       error => plugin.log.warn(`Directory refresh failed: ${String(error)}`));
     channel.onMessage(message => { if (message.type === "refresh") refresh(); });
   })],
   calls: [
+    askpass.callback,
     ...createEditorCalls(plugin),
     implementCall(ReadDirectoryDefaults, async () => ({ path: homedir() })),
     implementCall(SearchDirectoryReferences, ({ query }, { object, signal }) =>

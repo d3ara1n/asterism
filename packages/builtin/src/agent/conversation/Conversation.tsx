@@ -28,6 +28,8 @@ import { useConversationInteraction } from "./interaction";
 import { AgentComposerPanels, AgentToolbar, AgentUIRegion, useComposerHidden } from "../ui/AgentUI";
 import { AgentDraftsPanel } from "./drafts/Drafts";
 import { AgentStepsHud } from "../steps/StepsHud";
+import { ComposerHudStack } from "./ComposerHud";
+import { AskpassHud } from "./AskpassHud";
 import type { AgentExecutionState } from "../state";
 import type { AgentActivity, MaintenanceActivity, InlineFeedback } from "../feedback";
 import { useConversationProcesses } from "./use-conversation-processes";
@@ -354,7 +356,10 @@ export function Conversation({ feedback, maintenance, activity = null, execution
       // An overlay that hides the composer keeps the edge light where the tray would stand.
       ? <div className={styles.hiddenComposerEdge}>{edge}</div>
       : <footer className={styles.composerFooter}>
-        <AgentStepsHud steps={steps?.steps ?? null} running={running} />
+        <ComposerHudStack>
+          <AskpassHud key={agentId} />
+          <AgentStepsHud steps={steps?.steps ?? null} running={running} />
+        </ComposerHudStack>
         <ComposerTray>
           {edge}
           <AgentComposerPanels />

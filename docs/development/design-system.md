@@ -210,6 +210,8 @@ Turn report popovers place the report title on the left and its count on the rig
 
 The Agent composer and the Home entry are trays: a shell lifted over the content, holding a raised editor sheet, with configuration on the tray's lower edge. The tray border takes the ring tone while the editor is focused. Send and stop share one round slot so the action row keeps its width across execution states.
 
+Composer HUDs attach above the tray as open-bottom tabs. Each tab shares its lower edge with the next visible surface and steps inward from it. Authentication sits above Steps; either can stand alone. Their header toggles and height animations are shared, while each owns its disclosure state. A new authentication request opens expanded. Collapsing it hides the form without cancelling the request.
+
 Sections inside the composer tray sit between its edge and the editor sheet: plugin composer panels first, then the Agent's drafts nearest the editor. Each section is one header row with an icon, the title, a count, and a passive summary, followed by its actions and the fold chevron; the whole row except the actions toggles it. An open section's body folds its height and scrolls within a bounded height of its own, so the header never scrolls away. Bodies take caption-sized text, resting rows have no fill, and hover takes the accent tone. Sections separate by spacing, without lines or surfaces of their own, since the tray already carries the edge.
 
 In the conversation, the execution phase and elapsed time appear together at the end of the timeline. When that row scrolls out of view, the composer edge carries the activity indicator instead, including when an overlay hides the composer.

@@ -514,14 +514,15 @@
 }
 .stepTitleActive { font-weight: 500; color: var(--foreground); }
 .stepTitleSkipped { color: var(--muted-foreground); text-decoration: line-through; }
-.stepsHudMotion {
+.hudStack { min-width: 0; }
+.hudStack > .hudMotion:not(:last-child) { margin-inline: 0.75rem; }
+.hudMotion {
   min-width: 0;
   overflow: clip;
   overflow-clip-margin: 4px;
 }
-/* The HUD is a tab attached to the composer tray: inset past the tray's corner radius and open at the bottom, so the tray's
-   top border is the shared seam and remains the only edge that carries focus and execution state. */
-.stepsCard {
+/* Each open-bottom tab shares a seam with the next tab or the composer tray below it. */
+.hudCard {
   min-width: 0;
   overflow: hidden;
   margin-inline: 0.75rem;
@@ -531,8 +532,8 @@
   background-color: var(--card-shell);
   color: var(--card-foreground);
 }
-.stepsHeader { padding: 0.25rem; }
-.stepsToggle {
+.hudHeader { padding: 0.25rem; }
+.hudToggle {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -546,23 +547,23 @@
 }
 
 @media (hover: hover) {
-  .stepsToggle:where(:not(:disabled)):hover { background-color: color-mix(in oklab, var(--accent) 60%, transparent); }
+  .hudToggle:where(:not(:disabled)):hover { background-color: color-mix(in oklab, var(--accent) 60%, transparent); }
 }
 
-.stepsToggle:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
-.stepsSummary {
+.hudToggle:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.hudSummary {
   display: flex;
   min-width: 0;
   flex: 1 1 0%;
   align-items: baseline;
   gap: 0.375rem;
 }
-.stepsChevron {
+.hudChevron {
   flex-shrink: 0;
   color: var(--muted-foreground);
   transition: transform var(--motion-fast) var(--ease-out);
 }
-.stepsChevronClosed { transform: rotate(180deg); }
+.hudChevronClosed { transform: rotate(180deg); }
 .stepsMeter {
   display: flex;
   width: 2.5rem;
@@ -579,10 +580,21 @@
 .stepsSegment[data-status="in_progress"] { background-color: var(--primary); }
 .stepsSegment[data-status="failed"] { background-color: var(--destructive); }
 .stepsSegment[data-status="skipped"] { background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent); }
-.stepsBody {
+.hudBody {
   min-width: 0;
   overflow: hidden;
 }
+.askpass { min-width: 0; padding: 0 0.75rem 0.5rem; }
+.askpassCommand {
+  margin-block: 0.125rem 0.5rem;
+  max-height: min(7rem, 18cqh);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.askpassActions { display: flex; gap: 0.375rem; align-items: center; flex-wrap: wrap; }
+.askpassActions input { flex: 1 1 8rem; min-width: 0; }
 .stepsScroll { max-height: min(14rem, 32cqh); }
 .stepsScrollContent { padding: 0 0.75rem 0.25rem; }
 .stepsScrollViewport { height: auto; }
