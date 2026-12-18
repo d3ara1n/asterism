@@ -1,4 +1,4 @@
-import { Boxes, List, Search, Hourglass, GitFork, Square, MessageSquarePlus } from "lucide-react";
+import { Boxes, List, ClipboardList, Hourglass, GitFork, Square, MessageSquarePlus } from "lucide-react";
 import { withValues } from "@asterism-app/sdk/contracts";
 import { cardRenderer, creationEntry, recordRenderer, toolRenderer, type RendererModule } from "@asterism-app/sdk/renderer";
 import { subagentPoolCard as appearance } from "../shared/card-appearance";
@@ -57,7 +57,7 @@ export default {
   })],
   tools: [
     toolRenderer(Delegate, { ...delegateViews, icon: <GitFork size={14} /> }),
-    toolRenderer(Check, { ...checkViews, icon: <Search size={14} /> }),
+    toolRenderer(Check, { ...checkViews, icon: <ClipboardList size={14} /> }),
     toolRenderer(PoolList, { ...listViews, icon: <List size={14} /> }),
     toolRenderer(Wait, { ...waitViews, icon: <Hourglass size={14} /> }),
     toolRenderer(Steer, { ...steerViews, icon: <MessageSquarePlus size={14} /> }),
