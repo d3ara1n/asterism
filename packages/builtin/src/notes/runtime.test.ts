@@ -60,8 +60,11 @@ describe("timeline-backed note", () => {
     expect(modules.resources.project(note()).data).toEqual({ text: afterReplace });
     expect(service.sessions.tree.node(sessionId, afterReplaceNode).data).toMatchObject({ kind: "delta" });
 
+    expect(await call("write", "path other.txt\n--\nwrong target")).toMatchObject({ kind: "rejected", error: { code: "invalid_arguments" } });
+    expect(service.sessions.tree.cursor(sessionId)).toBe(afterReplaceNode);
+
     // Full rewrite via write tool automatically chooses snapshot when delta would be larger.
-    expect(await call("write", { content: "Short rewrite" })).toMatchObject({ kind: "succeeded", data: { changed: true } });
+    expect(await call("write", "--\nShort rewrite")).toMatchObject({ kind: "succeeded", data: { changed: true } });
     const afterRewriteNode = service.sessions.tree.cursor(sessionId)!;
     expect(modules.resources.project(note()).data).toEqual({ text: "Short rewrite" });
     expect(service.sessions.tree.node(sessionId, afterRewriteNode).data).toEqual({ kind: "snapshot", text: "Short rewrite" });
@@ -146,7 +149,7 @@ describe("timeline-backed note", () => {
     expect(modules.resources.project(note()).data).toEqual({ text: null });
     expect(await modules.resources.inspect(note())).toMatchObject({ available: false, length: null });
     expect(await call("read", {})).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
-    expect(await call("write", { content: "replacement" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
+    expect(await call("write", "--\nreplacement")).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
     expect(await call("replace", { find: "x", replace: "y" })).toMatchObject({ kind: "rejected", error: { code: "note_unavailable" } });
     // Template capture converts unavailable state into PluginApiError("unavailable").
     await expect(service.sessions.execute({

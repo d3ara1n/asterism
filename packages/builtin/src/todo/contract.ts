@@ -47,7 +47,7 @@ export const TodoRead = defineImplementation({
 });
 export const TodoWrite = defineImplementation({
   ...builtin.data("todo.write", textChangeSchema), resource: TodoListResource, tool: Write,
-  targetSchema: itemTarget.describe("Replace only this existing task's complete Markdown content. Title, status, assignee, and completion remain unchanged, including for completed tasks."),
+  inputGuidelines: ["Start with id <task ID> on its own line. Accepts a bare ID or items/<id>. Only the existing task's Markdown content changes."],
   effect: "write", execution: "sequential",
 });
 export const TodoEdit = defineImplementation({

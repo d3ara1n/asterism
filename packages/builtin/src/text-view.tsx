@@ -1,6 +1,7 @@
 import { TooltipHint, characterCount, formatCount, toolsMessages, Diff, CodeRows, CodeText, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, cn } from "@asterism-app/sdk/ui";
 import { textMessages } from "./messages/text";
-import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@asterism-app/sdk/renderer";
+import { useI18n, type ToolRenderProps, type ToolRendererDefinition, type FreeformToolRenderProps, type FreeformToolRendererDefinition } from "@asterism-app/sdk/renderer";
+import { parseWriteInput } from "./shared/write-input";
 import type { Json, ToolResult } from "@asterism-app/sdk/contracts";
 import { useMemo } from "react";
 import { type TextRead, type TextChange, type TextReplace } from "@asterism-app/builtin-api/contracts";
@@ -18,10 +19,9 @@ function TextReadHeader({ target, invocation, result }: ToolRenderProps<TextRead
     summary={path && <TooltipHint content={path}><span className={styles.mono}>{path}</span></TooltipHint>}
     meta={data && i18n.formatMessage(textMessages.toolTextLines, { shown: data.rows.length, total: data.totalLines })} />;
 }
-function TextWriteHeader({ target, args, invocation, result }: ToolRenderProps<TextChange>) {
+function TextWriteHeader({ text, invocation, result }: FreeformToolRenderProps<TextChange>) {
   const i18n = useI18n();
-  const path = inputText(target, "path");
-  const content = inputText(args, "content");
+  const { path, content } = parseWriteInput(text) ?? {};
   const count = useMemo(() => content === undefined ? undefined : characterCount(content), [content]);
   const data = result?.data;
   return <ToolHeader label={i18n.formatMessage(textMessages.toolTextWrite)}
@@ -86,10 +86,9 @@ function InputTail(props: { text: string; filename?: string }) {
 function EditPreview({ args }: { args: Json }) {
   return <InputTail text={editPreviewText(args)} />;
 }
-function TextWriteBody(props: ToolRenderProps<TextChange>) {
-  const content = inputText(props.args, "content");
-  const filename = inputText(props.target, "path");
-  if (props.phase === "input") return <InputTail text={content ?? ""} filename={filename} />;
+function TextWriteBody(props: FreeformToolRenderProps<TextChange>) {
+  const { content, path: filename } = parseWriteInput(props.text) ?? {};
+  if (props.phase === "input") return content ? <InputTail text={content} filename={filename} /> : null;
   const diff = props.result?.data?.diff ?? "";
   if (diff) return <DiffBodyPreview diff={diff} />;
   return content !== undefined ? <TextBodyPreview text={content} filename={filename} /> : <TextChangeBody result={props.result} />;
@@ -163,9 +162,9 @@ export const textReadViews = {
   input: { headerRenderer: TextReadHeader }, execution: readView, result: readView,
 } satisfies ToolRendererDefinition<TextRead>;
 export const textWriteViews = {
-  input: { ...writeView, streaming: ({ args }) => !!inputText(args, "content") },
+  input: { ...writeView, streaming: ({ text }) => !!parseWriteInput(text)?.content },
   execution: writeView, result: writeView,
-} satisfies ToolRendererDefinition<TextChange>;
+} satisfies FreeformToolRendererDefinition<TextChange>;
 export const textEditViews = {
   input: { ...editView, streaming: ({ args }) => editPreviewText(args).trim().length > 0 },
   execution: editView, result: editView,

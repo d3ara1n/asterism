@@ -11,7 +11,7 @@ import type { Json, ToolOutcome } from "@asterism-app/runtime/shared/model.ts";
 import { textReadSchema, textReplaceSchema } from "@asterism-app/builtin-api/contracts";
 import { readTextFile, commitTextFile } from "./text-io.ts";
 import { writableTarget } from "./paths.ts";
-import { pluginNamespace } from "@asterism-app/sdk/contracts";
+import { pluginNamespace, type ToolCallInput } from "@asterism-app/sdk/contracts";
 import { definePlugin, type PluginContext } from "@asterism-app/sdk/runtime";
 import { DirectoryList } from "./contract.ts";
 
@@ -48,12 +48,15 @@ function setup() {
   });
   const caller = { ref: { sessionId, id: resource.id, kind: resource.kind }, title: resource.title };
   const capabilities = new AgentCapabilities(modules.resources, modules.tools, [resource], () => true, caller);
-  const call = async (tool: string, target: Json, args: Json = {}, cap = capabilities, signal = new AbortController().signal, resourceId = resource.id) => {
+  const invoke = async (name: string, input: ToolCallInput) => {
     const results: ToolOutcome[] = [];
-    await executeCoreBatch([{ callId: "call", name: "resource_call", input: { kind: "structured", value: { resource_id: resourceId, tool, target, args } } }], cap, signal, (_call, outcome) => results.push(outcome));
+    await executeCoreBatch([{ callId: "call", name, input }], capabilities, new AbortController().signal, (_call, outcome) => results.push(outcome));
     return results[0];
   };
-  return { root, directory, outside, resource, modules, call, caller, consumer };
+  const call = (tool: string, target: Json, args: Json = {}) =>
+    invoke("resource_call", { kind: "structured", value: { resource_id: resource.id, tool, target, args } });
+  const write = (text: string) => invoke("resource_call_text", { kind: "freeform", text: `${resource.id} write\n${text}` });
+  return { root, directory, outside, resource, modules, call, write, caller, consumer };
 }
 
 // Verify authorization, batch failure, and atomic writes in real temporary directories at the execution boundary, avoiding user files.
@@ -91,13 +94,23 @@ describe("Directory text tools", () => {
   });
 
   it("write creates parent directories and empty files, and overwrites or empties actual files", async () => {
-    const { directory, call } = setup(), file = join(directory, "nested/text.txt");
-    expect(await call("write", { path: "nested/text.txt" }, { content: "" })).toMatchObject({ kind: "succeeded", data: { created: true } });
+    const { directory, write } = setup(), file = join(directory, "nested/my text.txt");
+    expect(await write("path nested/my text.txt\n--\n")).toMatchObject({ kind: "succeeded", data: { created: true } });
     expect(readFileSync(file, "utf8")).toBe("");
-    expect(await call("write", { path: "nested/text.txt" }, { content: "正文" })).toMatchObject({ kind: "succeeded", data: { created: false } });
-    expect(readFileSync(file, "utf8")).toBe("正文");
-    expect(await call("write", { path: "nested/text.txt" }, { content: "" })).toMatchObject({ kind: "succeeded" });
+    const body = "\n  正文\r\n--\npath literal  \r\n";
+    expect(await write(`path nested/my text.txt\r\n--\r\n${body}`)).toMatchObject({ kind: "succeeded", data: { created: false } });
+    expect(readFileSync(file, "utf8")).toBe(body);
+    expect(await write("path nested/my text.txt\n--\n")).toMatchObject({ kind: "succeeded" });
     expect(readFileSync(file, "utf8")).toBe("");
+  });
+
+  it("rejects a missing path, duplicate parameters or an unfinished delimiter before overwriting", async () => {
+    const { directory, write } = setup(), file = join(directory, "keep.txt");
+    writeFileSync(file, "keep");
+    for (const input of ["--\nnew", "path keep.txt\npath other.txt\n--\nnew", "path keep.txt\n--"]) {
+      expect(await write(input)).toMatchObject({ kind: "rejected", error: { code: "invalid_arguments" } });
+    }
+    expect(readFileSync(file, "utf8")).toBe("keep");
   });
 
   it("replacement commits the reported text and returns anchors usable by directory edit", async () => {
@@ -116,14 +129,15 @@ describe("Directory text tools", () => {
   });
 
   it("File I/O rejects binary data and directories, and writes through internal links affect the real file", async () => {
-    const { directory, call } = setup();
+    const { directory, call, write } = setup();
     const file = join(directory, "inside.txt");
     writeFileSync(file, "inside"); symlinkSync(file, join(directory, "alias.txt"));
-    expect(await call("write", { path: "alias.txt" }, { content: "updated" })).toMatchObject({ kind: "succeeded" });
+    expect(await write("path alias.txt\n--\nupdated")).toMatchObject({ kind: "succeeded" });
     expect(readFileSync(file, "utf8")).toBe("updated");
     writeFileSync(join(directory, "binary"), Buffer.from([0xff, 0x00]));
-    for (const tool of ["read", "write"]) expect(await call(tool, { path: "binary" }, tool === "write" ? { content: "x" } : {}))
-      .toMatchObject({ kind: "rejected", error: { code: "unsupported_text" } });
+    const unsupported = { kind: "rejected", error: { code: "unsupported_text" } };
+    expect(await call("read", { path: "binary" })).toMatchObject(unsupported);
+    expect(await write("path binary\n--\nx")).toMatchObject(unsupported);
     expect(await call("read", { path: "." })).toMatchObject({ kind: "failed", error: { code: "not_file" } });
   });
 
@@ -155,10 +169,10 @@ describe("Directory text tools", () => {
 
   // Atomic replacement with rename: failure preserves the target's original content and has a known failure outcome.
   it("Replacement failure preserves the target and cleans up staging", async () => {
-    const { directory, call } = setup();
+    const { directory, write } = setup();
     writeFileSync(join(directory, "text.txt"), "initial");
     vi.mocked(fs.rename).mockRejectedValueOnce(Object.assign(new Error("I/O failure"), { code: "EIO" }));
-    expect(await call("write", { path: "text.txt" }, { content: "ours" })).toMatchObject({ kind: "failed" });
+    expect(await write("path text.txt\n--\nours")).toMatchObject({ kind: "failed" });
     expect(readFileSync(join(directory, "text.txt"), "utf8")).toBe("initial");
     expect(readdirSync(directory)).toEqual(["text.txt"]);
   });

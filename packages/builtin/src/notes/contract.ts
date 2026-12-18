@@ -63,7 +63,8 @@ export const NoteEdit = defineImplementation({
 });
 export const NoteWrite = defineImplementation({
   ...builtin.data("note.write", textChangeSchema),
-  resource: Note, tool: Write, targetSchema, effect: "write", execution: "sequential",
+  resource: Note, tool: Write, effect: "write", execution: "sequential",
+  inputGuidelines: ["No parameters. The note is limited to 100,000 UTF-16 code units."],
 });
 export const NoteReplace = defineImplementation({
   ...builtin.data("note.replace", textReplaceSchema),

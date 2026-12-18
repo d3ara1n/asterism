@@ -48,9 +48,9 @@ export const DirectoryMetadata = defineImplementation({
   effect: "read", execution: "parallel",
 });
 
-const filePath = z.string().min(1).max(4096).describe("File path relative to the linked directory root. Absolute paths and targets escaping the root through .. or symlinks are rejected.");
+export const filePath = z.string().min(1).max(4096).describe("File path relative to the linked directory root. Absolute paths and targets escaping the root through .. or symlinks are rejected.");
 const fileTarget = z.strictObject({ path: filePath })
-  .describe("Select one UTF-8 text file by path. Content operations are limited to 8 MiB. edit and replace require an existing file; write can create missing parents inside the root.");
+  .describe("Select one existing UTF-8 text file by path. Content operations are limited to 8 MiB.");
 export const directoryReadTargetSchema = textReadTargetSchema.extend({
   path: filePath,
 }).describe("Select one UTF-8 text file, its line range, and reading view, using path, offset, limit, and anchored. Non-text and binary files (including images) are rejected; nextOffset marks the start of remaining lines.");
@@ -71,7 +71,8 @@ export const DirectoryWrite = defineImplementation({
     path: filePath,
     created: z.boolean().describe("True when this call created the target file; false when it already existed."),
   }).describe("The written file's actual diff and creation status, with an empty anchors array. Full content is limited to 8 MiB.")),
-  resource: Directory, tool: Write, targetSchema: fileTarget, effect: "write", execution: "sequential",
+  resource: Directory, tool: Write, effect: "write", execution: "sequential",
+  inputGuidelines: ["Start with path <relative path> on its own line, unquoted even with spaces. Missing parents are created. UTF-8 content is limited to 8 MiB."],
 });
 export const DirectorySave = defineImplementation({
   ...builtin.data("directory.save", z.strictObject({ path: filePath, size: z.number().int().nonnegative(), ref: fileRefSchema })

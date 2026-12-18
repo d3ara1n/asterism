@@ -5,7 +5,7 @@ import type { TimelineItem } from "./timeline";
 import { DirectoryList, DirectoryWrite } from "../../filesystem/contract";
 import filesystem from "../../filesystem/renderer";
 import { ViewRegistry } from "../../../../../src/renderer/modules/registry";
-import type { ToolRenderProps, ToolInputRenderProps } from "@asterism-app/sdk/renderer";
+import type { ToolRenderProps, FreeformToolInputRenderProps } from "@asterism-app/sdk/renderer";
 import { toolCallState } from "./tool-state";
 import { resolveToolView, toolPreparation } from "../../../../../src/renderer/features/conversation/tool-views";
 
@@ -107,18 +107,18 @@ describe("Tool call display projection", () => {
     });
   });
 
-  it("Normalizes partial write targets and arguments across input and subsequent phases", () => {
+  it("keeps the write header and body intact across input and subsequent phases", () => {
     const registry = new ViewRegistry([filesystem]);
-    const props: ToolInputRenderProps = { phase: "input", name: "resource_call", target: null, result: null,
-      invocation: { ...invocation, implementation: reference(DirectoryWrite) },
-      args: { resource_id: "directory", tool: "write", target: { path: "src/comp" }, args: { content: "hello\nwor" } } };
+    const text = "path src/comp\n--\nhello\nwor";
+    const props: FreeformToolInputRenderProps = { phase: "input", name: "resource_call_text", kind: "freeform", result: null,
+      invocation: { ...invocation, implementation: reference(DirectoryWrite) }, text: `directory write\n${text}` };
     const view = resolveToolView(props, registry);
-    expect(view.props).toMatchObject({ target: { path: "src/comp" }, args: { content: "hello\nwor" } });
+    expect(view.props).toMatchObject({ name: "write", text });
     for (const phase of ["ready", "executing", "settled"] as const) {
       const next = resolveToolView(phase === "settled"
         ? { ...props, phase, result: { kind: "succeeded", data: null } }
         : { ...props, phase }, registry);
-      expect(next.props).toMatchObject({ target: { path: "src/comp" }, args: { content: "hello\nwor" } });
+      expect(next.props).toMatchObject({ name: "write", text });
     }
     expect(resolveToolView({ ...props, invocation: {} }, registry).body).toBeUndefined();
   });

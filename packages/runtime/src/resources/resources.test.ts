@@ -58,7 +58,8 @@ const decode = (text: string): Json => { try { return JSON.parse(text) as Json; 
 type Decoded = ToolOutcome extends infer O ? O extends ToolOutcome ? Omit<O, "model"> & { model: Json } : never : never;
 async function invoke(capabilities: AgentCapabilities, name: string, args: Json): Promise<Decoded> {
   const results: ToolOutcome[] = [];
-  await executeCoreBatch([{ callId: "call", name, input: { kind: "structured" as const, value: args } }], capabilities, signal, (_call, outcome) => results.push(outcome));
+  const input = typeof args === "string" ? { kind: "freeform" as const, text: args } : { kind: "structured" as const, value: args };
+  await executeCoreBatch([{ callId: "call", name, input }], capabilities, signal, (_call, outcome) => results.push(outcome));
   expect(results).toHaveLength(1);
   const outcome = results[0]!;
   const text = outcome.model.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
@@ -90,7 +91,7 @@ describe("Tool/resource matching and authorization", () => {
     expect(await invoke(captured, "resource_inspect", { resource_id: note.id })).toMatchObject({
       kind: "succeeded", data: { state: { title: "Captured note", available: true } },
     });
-    expect(await invoke(captured, "resource_call", { resource_id: note.id, tool: "write", args: { content: "after" } }))
+    expect(await invoke(captured, "resource_call_text", `${note.id} write\n--\nafter`))
       .toMatchObject({ kind: "succeeded", data: { changed: true } });
     expect(await invoke(captured, "resource_call", { resource_id: note.id, tool: "read", target: { anchored: false }, args: {} }))
       .toMatchObject({ kind: "succeeded", data: { rows: [{ content: "after", hash: null }] } });

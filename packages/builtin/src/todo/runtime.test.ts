@@ -65,9 +65,10 @@ describe("Todo list resource boundaries", () => {
     expect(await f.tool(b, "list", { assignee: current.assignee })).toMatchObject({ kind: "succeeded", data: { todos: [{ id: task.id }] } });
     await f.app.sessions.execute({ type: "object.remove", sessionId: f.sessionA, objectId: a.ref.id });
     await f.mutate(b, { action: "complete", id: task.id, note: "Reviewed by the user." });
+    expect(await f.tool(b, "write", null, `id items/${task.id}\n--\n# Released\n`)).toMatchObject({ kind: "succeeded" });
     const restored = await f.connect(f.sessionA, shared.id);
     const completed = todoSchema.parse(await f.app.sessions.calls.invoke(ReadTodoItem.id, { id: task.id }, { object: restored.ref }, null));
-    expect(completed).toMatchObject({ status: "done", assignee: current.assignee,
+    expect(completed).toMatchObject({ status: "done", assignee: current.assignee, content: "# Released\n",
       completion: { note: "Reviewed by the user.", completedBy: { kind: "user" } } });
   });
 

@@ -1,4 +1,5 @@
 import { textChangeResult } from "../shared/text-report.ts";
+import { parseWriteInput } from "../shared/write-input.ts";
 import { noteCard } from "../shared/card-appearance.ts";
 import { defineModule, implementAction, implementResource, implementCreation, implementTool, implementCall, PluginApiError, type ObjectReader, type ObjectExecutor, type CallResult } from "@asterism-app/sdk/runtime";
 import { Note, CreateNote, NoteChanged, NoteView, NoteRead, NoteGrep, NoteEdit, NoteWrite, NoteReplace, ReadNoteText, SaveNoteText, SaveNoteCall, MAX_NOTE_LENGTH, type NoteState } from "./contract.ts";
@@ -164,14 +165,19 @@ export default defineModule(plugin => ({
       toModel: replaceToModel,
     }),
     implementTool(NoteWrite, {
-      async call(data, _target, args, { object, signal }) {
+      async call(data, text, { object, signal }) {
+        const input = parseWriteInput(text);
+        if (!input || input.path !== undefined || input.id !== undefined) return { kind: "rejected", error: {
+          code: "invalid_arguments", message: "Note input must start with a -- line ending in LF or CRLF.",
+        } };
+        const { content } = input;
         try {
           signal.throwIfAborted();
-          validateNoteText(args.content);
+          validateNoteText(content);
           const before = requireState(data, object).text;
-          const result = textChangeResult(textChange(before, args.content, titleOf(object)), "", before, args.content);
+          const result = textChangeResult(textChange(before, content, titleOf(object)), "", before, content);
           signal.throwIfAborted();
-          if (result.data.changed) saveNote(data, object, args.content);
+          if (result.data.changed) saveNote(data, object, content);
           return result;
         } catch (error) { return mutationFailure(error, signal, "Note writing"); }
       },

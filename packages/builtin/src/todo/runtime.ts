@@ -6,6 +6,7 @@ import { defineModule, defineTopLevelTool, implementAction, implementCall, imple
   PluginApiError, type CallResult, type ObjectReader, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { Json, ResourceRef, ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import { todoListCard } from "../shared/card-appearance.ts";
+import { parseWriteInput } from "../shared/write-input.ts";
 import { TextError, readText, editText, textChange, editToModel, writeToModel } from "../shared/text.ts";
 import { FilesystemError } from "../filesystem/errors.ts";
 import { BrowseTodoLists, CreateSharedTodoList, CreateTodoListResource, DeleteSharedTodoList, MutateTodo,
@@ -159,7 +160,10 @@ export default defineModule(plugin => {
         toModel: readTodoToModel,
       }),
       implementTool(TodoWrite, {
-        call: ({ listId }, { id }, { content }, { caller, signal }) => result(signal, () => {
+        call: ({ listId }, text, { caller, signal }) => result(signal, () => {
+          const input = parseWriteInput(text);
+          if (!input?.id) throw new PluginApiError("invalid_argument", "Expected id <task ID> followed by a -- line ending in LF or CRLF.", "invalid_arguments");
+          const { id, content } = input;
           const itemId = normalizeTodoItemId(id);
           const before = store.get(listId, itemId);
           const data = textChange(before.content, content, before.title);

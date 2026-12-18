@@ -1,4 +1,5 @@
 import { textChangeResult } from "../shared/text-report.ts";
+import { parseWriteInput } from "../shared/write-input.ts";
 import { directoryCard } from "../shared/card-appearance.ts";
 import { createReadStream } from "node:fs";
 import { z } from "zod";
@@ -8,14 +9,14 @@ import { basename, join, relative, sep } from "node:path";
 import { defineModule, defineResourceSkills, implementResource, implementTool, implementCall, implementChannel, PluginApiError, type CallResult, type ObjectReader } from "@asterism-app/sdk/runtime";
 import { defineResourceContext } from "@asterism-app/builtin-api/runtime";
 import { TextError, readToModel, editText, textChange, writeToModel, editToModel } from "../shared/text.ts";
-import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectoryDelete, DirectoryMove, DirectoryCopy, DirectorySee, DirectoryChildren, DirectoryWatch } from "./contract.ts";
+import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, DirectoryMetadata, DirectoryRead, DirectoryEdit, DirectoryWrite, DirectorySave, DirectoryReplace, DirectoryDelete, DirectoryMove, DirectoryCopy, DirectorySee, DirectoryChildren, DirectoryWatch, filePath } from "./contract.ts";
 import { saveFileContent } from "./save.ts";
 import { copyDirectoryEntry, deleteDirectoryEntry, moveDirectoryEntry, saveChangeReport, snapshotRegularFile } from "./entries.ts";
 import { replaceText, replaceToModel } from "../shared/replace.ts";
 import { acceptsModelMedia } from "../shared/model-media.ts";
 import { readImageFile } from "./image-io.ts";
 import { withinDirectory, writableTarget } from "./paths.ts";
-import { failed, filesystemFailure } from "./errors.ts";
+import { failed, filesystemFailure, rejected } from "./errors.ts";
 import { readTextFile, commitTextFile, validateTextSize } from "./text-io.ts";
 import { parseTimedSource } from "@asterism-app/sdk/contracts";
 import { DirectoryExec } from "./exec-contract.ts";
@@ -150,21 +151,25 @@ export function createFilesystemModule(shell: ShellServices) {
       toModel: data => `${data.path}\n${replaceToModel(data)}`,
     }),
     implementTool(DirectoryWrite, {
-      async call(directory, target, args, { signal }) {
+      async call(directory, text, { signal }) {
+        const input = parseWriteInput(text);
+        if (!input?.path) return rejected("invalid_arguments", "Expected path <relative path> followed by a -- line ending in LF or CRLF.");
+        const { path, content } = input;
+        if (!filePath.safeParse(path).success) return rejected("invalid_arguments", "The path exceeds 4096 characters.");
         try {
           signal.throwIfAborted();
-          validateTextSize(args.content);
-          const selected = await writableTarget(directory.path, target.path);
+          validateTextSize(content);
+          const selected = await writableTarget(directory.path, path);
           let before: Awaited<ReturnType<typeof readTextFile>> | null = null;
           try { before = await readTextFile(selected.path, signal); }
           catch (error) {
             const outcome = filesystemFailure(error, "Read existing target");
             if (outcome.error.code !== "path_not_found") throw error;
           }
-          const change = textChange(before?.text ?? "", args.content, target.path);
-          const result = textChangeResult({ path: target.path, created: before === null, ...change, changed: before === null || change.changed },
-            changeLocation(selected), before?.text ?? null, args.content);
-          if (result.data.changed) await commitTextFile(selected.path, before, args.content, signal);
+          const change = textChange(before?.text ?? "", content, path);
+          const result = textChangeResult({ path, created: before === null, ...change, changed: before === null || change.changed },
+            changeLocation(selected), before?.text ?? null, content);
+          if (result.data.changed) await commitTextFile(selected.path, before, content, signal);
           return result;
         } catch (error) { return textFailure(error, signal, "Write target file"); }
       },

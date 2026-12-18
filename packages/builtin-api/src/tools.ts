@@ -57,16 +57,11 @@ export const Edit = defineTool({
 export const Write = defineTool({
   id: builtin.name("tool.write"),
   name: "write",
-  description: "Write complete text to a target.",
+  kind: "freeform",
+  description: "Write complete text, overwriting any existing content. Returns change statistics.",
   guidelines: [
-    "Use write only for new targets or complete rewrites.",
-    "args.content is the complete desired text, including line endings and final newline.",
-    "target selects the destination according to the resource implementation's schema, which states whether missing targets are created.",
-    "An existing target is overwritten. Success returns a brief confirmation and change statistics.",
+    "A line containing only -- (LF or CRLF) is required after the parameters. All following text is written verbatim. An empty body clears the target.",
   ],
-  argsSchema: z.strictObject({
-    content: z.string().describe("The complete new UTF-8 text. Empty content clears the target."),
-  }).describe("Full replacement text. The implementation specifies its content size limit."),
 });
 export const Save = defineTool({
   id: builtin.name("tool.save"), name: "save",
