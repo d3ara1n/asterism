@@ -1,7 +1,7 @@
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import type { RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, executionRecordIds } from "@asterism-app/builtin-api/contracts";
-import { agentSummaryRead } from "../context-projection";
+import { agentCheckpointRead } from "../context-projection";
 import { turnStartRead } from "../input-message";
 import { agentStepsRead, type AgentStepsSnapshot, type StepsPrefixCache } from "../steps/projection";
 import { readRecordsAsync, type RecordRead } from "../../shared/record-reading";
@@ -16,8 +16,8 @@ export function readConversation(snapshot: RendererSessionSnapshot, window: Conv
   const { agentId } = window;
   const index = snapshot.records.index({ scope: "timeline" });
   function* read(): RecordRead<ConversationReading> {
-    const summary = yield* agentSummaryRead(index, agentId);
-    const range = window.observe(index, summary ? { summaryId: summary.record.id, keptFrom: summary.data.keptFrom } : null);
+    const checkpoint = yield* agentCheckpointRead(index, agentId);
+    const range = window.observe(index, checkpoint ? { checkpointId: checkpoint.record.id, keptFrom: checkpoint.data.keptFrom } : null);
     // A partially visible turn still owns its full footer, including records preceding the visible window.
     const start = yield* turnStartRead(agentId, range.from);
     const from = start?.id ?? range.from;
@@ -27,11 +27,11 @@ export function readConversation(snapshot: RendererSessionSnapshot, window: Conv
     // Metadata keeps every positional anchor; unrelated resource bodies never enter the conversation read.
     const bodies = yield { ...query, source: agentId, contracts: conversationRecordIds };
 
-    // When the reading window reaches keptFrom while later chunks are evicted, fetch the boundary summary body directly.
+    // When the reading window reaches keptFrom while later chunks are evicted, fetch the boundary checkpoint body directly.
     let boundaryRecord: SessionRecord | undefined;
     if (range.boundary && range.from === range.boundary.keptFrom
-      && !bodies.some(record => record.id === range.boundary!.summaryId)) {
-      const fetched = yield { scope: "timeline", ids: [range.boundary.summaryId] };
+      && !bodies.some(record => record.id === range.boundary!.checkpointId)) {
+      const fetched = yield { scope: "timeline", ids: [range.boundary.checkpointId] };
       boundaryRecord = fetched[0];
     }
 

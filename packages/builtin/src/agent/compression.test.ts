@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContextShake, ContextSummary, Execution } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
 import { estimateContext, planCompression } from "./compression.ts";
 import { underContextPressure } from "./context-budget.ts";
 import { parseShake } from "./context-shake.ts";
+import { reviewedSinceCheckpoint } from "./context-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -12,7 +13,7 @@ import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.
 const completion = { usage: { input: 190_000, output: 10, total: 190_010, cacheRead: 150_000, cacheWrite: 0, reasoning: 0 },
   finishReason: "stop", rawFinishReason: null, providerResponseId: null };
 const checkpoint = (keptFrom: string, summary = "Earlier goal", agent = "a"): NewNode =>
-  event(ContextSummary.id, { summary, keptFrom, model: "p/m", tokensBefore: 190_010, completion }, { source: agentSource(agent) });
+  event(ContextCheckpoint.id, { content: { kind: "summary", text: summary }, keptFrom, model: "p/m", tokensBefore: 190_010, completion }, { source: agentSource(agent) });
 const view = (path: SessionNode[]) => sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
 const context = (path: SessionNode[]) => projectAgentContext(view(path), "a");
 function pathOf(...values: NewNode[]): SessionNode[] {
@@ -21,6 +22,27 @@ function pathOf(...values: NewNode[]): SessionNode[] {
 function append(path: SessionNode[], value: NewNode) {
   path.push(node(String(path.length), path.at(-1)?.id ?? null, value));
 }
+
+it("selects the latest checkpoint by method and protocol independently of the provider, with shared shake history", () => {
+  const path = pathOf(message("a", "old"), message("a", "middle"), message("a", "latest"));
+  const native = (protocol: string, keptFrom: string) => event(ContextCheckpoint.id, {
+    keptFrom, model: "source/model", completion, tokensBefore: 190_000, content: { kind: "native", protocol, payload: { opaque: true } },
+  }, { source: agentSource("a") });
+  append(path, native("openai-responses", "1"));
+  append(path, event(ContextShake.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
+  append(path, checkpoint("2"));
+  append(path, native("anthropic", "2"));
+  const selected = projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
+  expect(selected.checkpoint?.record.id).toBe("3");
+  expect(contextMessages(selected).map(item => item.kind)).toEqual(["input", "input"]);
+  expect(reviewedSinceCheckpoint(selected, "a")).toBe(true);
+  const summary = projectAgentContext(view(path), "a", { compaction: "summary", protocol: "anthropic" });
+  expect(summary.checkpoint?.record.id).toBe("5");
+  expect(reviewedSinceCheckpoint(summary, "a")).toBe(false);
+  const other = projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-chat" });
+  expect(other.checkpoint).toBeNull();
+  expect(contextMessages(other)).toHaveLength(3);
+});
 
 describe("Context shake", () => {
   it("rejects the entire selection when a target is outside the review or lacks a reason", () => {
@@ -87,7 +109,7 @@ describe("Context compression boundaries", () => {
     });
     expect(projectForAgent(sessionView(source), "a").slice(1).map(item => item.kind)).toEqual(["input", "output"]);
     expect(new Set(observed)).toEqual(new Set(["2", "3", "4"]));
-    append(path, event(ContextSummary.id, { malformed: true }, { source: agentSource("a") }));
+    append(path, event(ContextCheckpoint.id, { malformed: true }, { source: agentSource("a") }));
     expect(() => context(path)).toThrow("could not be decoded");
   });
   it("Preserves recent original text, native data, and complete tool batches without losing interleaved events", () => {

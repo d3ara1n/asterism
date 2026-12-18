@@ -12,11 +12,21 @@ import { languageModelProtocol, type LanguageModelProtocol } from "./protocols/i
 import { validateRequestIdentity } from "./request-identity.ts";
 import { measureModel, RequestTimer } from "./request-timing.ts";
 import { describeError, type ModelResponse, type ToolCallInput } from "@asterism-app/sdk/contracts";
+import { compactionFailure, compactionRejected } from "./compaction.ts";
 import { providerFailure } from "./provider-failure.ts";
 
 function json(value: unknown): Json { return jsonSchema.parse(JSON.parse(JSON.stringify(value))); }
+function nativePrefix(input: ModelValidationInput): ModelMessage[] {
+  const protocol = languageModelProtocol(input.settings.provider.protocol);
+  if (!input.compact && !input.checkpoint) return [];
+  if (!protocol.compaction) throw compactionFailure("This protocol does not support native compaction.");
+  if (!input.checkpoint) return [];
+  if (input.checkpoint.protocol !== protocol.id) throw compactionFailure("The native checkpoint belongs to another protocol.");
+  return [protocol.compaction.replay(input.checkpoint)];
+}
+
 export function sdkMessages(input: ModelInput): ModelMessage[] {
-  const messages: ModelMessage[] = [];
+  const messages = nativePrefix(input);
   const protocol = languageModelProtocol(input.settings.provider.protocol);
   const nativeFreeformTool = protocol.nativeFreeformTool?.(input.settings);
   const filesInUserMessage = protocol.toolResultFiles(input.settings) === "user-message";
@@ -109,20 +119,24 @@ export class AiSdkAdapter implements ModelAdapter {
     return languageModelProtocol(settings.provider.protocol).continuationFormat;
   }
   validate(input: ModelValidationInput): void {
+    nativePrefix(input);
+    this.validateSettings(input);
+  }
+  private validateSettings(input: ModelValidationInput): void {
     validateProviderTransport(input.settings.provider);
     validateRequestIdentity(input.settings, input);
     requestOptions(input.settings.provider, input.settings.model, {
-      purpose: "execution", thinking: input.settings.thinking, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
+      purpose: "execution", thinking: input.settings.thinking, compact: input.compact, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
     });
   }
   prepare(input: ModelInput): PreparedModel {
     // Capture top-level request identity so waiting for credentials cannot observe values later replaced by the caller.
     input = { ...input };
-    this.validate(input);
+    this.validateSettings(input);
     const messages = sdkMessages(input);
     const system = projectSystemPrompt(input.system);
     const options = requestOptions(input.settings.provider, input.settings.model, {
-      purpose: "execution", thinking: input.settings.thinking, system, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
+      purpose: "execution", thinking: input.settings.thinking, compact: input.compact, system, maxOutputTokens: input.maxOutputTokens, conversationId: input.conversationId,
     });
     const protocol = languageModelProtocol(input.settings.provider.protocol);
     const tools = requestTools(input, protocol);
@@ -181,7 +195,7 @@ export class AiSdkAdapter implements ModelAdapter {
     const cancelled = () => { timing.end("cancelled"); };
     signal.addEventListener("abort", cancelled, { once: true });
     try {
-      for await (const event of this.decode(measured, messages, tools, options, protocol, streamSignal, classifyFailure)) {
+      for await (const event of this.decode(measured, messages, tools, options, protocol, streamSignal, classifyFailure, input.compact)) {
         capturePrefix = false; responsePrefix = "";
         yield event.type === "finish" ? { ...event, response: responseMetadata } : event;
       }
@@ -190,7 +204,7 @@ export class AiSdkAdapter implements ModelAdapter {
       if (measured.completion) yield { ...measured.completion, response: responseMetadata };
       // An asynchronous transport callback assigns the response; narrow to the actual value obtained after the callback.
       const received = responseMetadata as ModelResponse | null;
-      const failure = classifyFailure(error);
+      let failure = classifyFailure(error);
       failure.details ??= describeError(error);
       if (responsePrefix) failure.details.rawResponse = responsePrefix;
       if (received) {
@@ -199,6 +213,9 @@ export class AiSdkAdapter implements ModelAdapter {
           responseHeaders: failure.details.responseHeaders
             ?? describeError({ message: "", responseHeaders: received.headers }).responseHeaders! };
       }
+      if ((input.compact || input.checkpoint) && failure.origin === "model" && failure.code !== "native_compaction_failed"
+        && compactionRejected(failure.details, input.checkpoint))
+        failure = compactionFailure("The provider rejected native compaction.", failure.details);
       failure.response = responseMetadata;
       failure.usage = measured.usage;
       failure.providerResponseId = measured.responseId;
@@ -212,7 +229,7 @@ export class AiSdkAdapter implements ModelAdapter {
   }
   private async *decode(measured: ReturnType<typeof measureModel>, messages: ModelMessage[], { tools, textEnvelopes }: RequestTools,
     options: ReturnType<typeof requestOptions>, protocol: LanguageModelProtocol,
-    signal: AbortSignal, classifyFailure: (error: unknown, upstream: boolean) => ModelFailure): AsyncIterable<ModelEvent> {
+    signal: AbortSignal, classifyFailure: (error: unknown, upstream: boolean) => ModelFailure, compact?: boolean): AsyncIterable<ModelEvent> {
     const result = streamText({ model: measured.model, messages, tools,
       ...options, abortSignal: signal,
       include: { rawChunks: true },
@@ -228,7 +245,8 @@ export class AiSdkAdapter implements ModelAdapter {
       return { type: "part.start", part: { id: `tool:${callId}`, kind: "toolcall", callId, name, inputKind: wire === "structured" ? "structured" : "freeform" } };
     };
     const functionInput = (name: string): WireInput => textEnvelopes.has(name) ? "text-envelope" : "structured";
-    const decodeRaw = protocol.decoder?.();
+    const compaction = compact ? protocol.compaction?.decoder() : undefined;
+    const decodeRaw = compaction ? undefined : protocol.decoder?.();
     const continuations = new Map<string, Record<string, Json>>();
     const collectContinuation = (id: string, metadata: unknown) => {
       const accumulated = { ...continuations.get(id), ...protocol.capture(metadata) };
@@ -239,6 +257,10 @@ export class AiSdkAdapter implements ModelAdapter {
     let rawFailure: string | undefined;
     for await (const event of result.stream) {
       signal.throwIfAborted();
+      if (compaction && event.type !== "error" && event.type !== "abort" && event.type !== "raw") {
+        compaction.observe(event);
+        continue;
+      }
       switch (event.type) {
         case "text-start": case "reasoning-start": {
           if (event.type === "reasoning-start" && !protocol.sdkReasoning) break;
@@ -315,6 +337,7 @@ export class AiSdkAdapter implements ModelAdapter {
     }
     // Received terminal state must be delivered; ResponseBuffer retains metering before rejecting blocks that remain unclosed.
     if (!measured.completion) throw new ModelFailure("interrupted", "The provider stream ended without a finish event.", undefined, "model");
+    if (compaction) yield { type: "compaction", checkpoint: compaction.finish(measured.completion) };
     yield measured.completion;
   }
 }

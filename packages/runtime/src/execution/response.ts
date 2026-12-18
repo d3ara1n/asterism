@@ -52,6 +52,7 @@ export class ResponseBuffer {
   accept(event: ModelEvent): void {
     if (this.finalized) throw new ModelFailure("protocol", "The response is already closed.");
     if (this.finish) throw new ModelFailure("protocol", "The provider emitted data after the response ended.");
+    if (event.type === "compaction") throw new ModelFailure("protocol", "Only explicit compaction requests can return a checkpoint.");
     if (event.type === "part.start") {
       if (this.blocks.has(event.part.id) || (event.part.kind === "toolcall" && this.callIds.has(event.part.callId))) {
         throw new ModelFailure("protocol", "The provider started a duplicate response block.");

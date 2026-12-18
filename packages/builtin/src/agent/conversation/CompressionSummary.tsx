@@ -3,12 +3,20 @@ import { Markdown, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, 
 import { ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { conversationMessages } from "../../messages/conversation";
+import type { CheckpointDisplay } from "../checkpoint-display";
 import { conversationTransition, immediateTransition } from "./motion";
 import { viewStateKeys } from "./view-state";
 import styles from "./timeline.module.css";
 
-/** The saved summary replaces the earlier prefix in this reading window; expanding never loads the original records. */
-export function CompressionSummary({ text }: { text: string }) {
+export function CheckpointBody({ checkpoint }: { checkpoint: CheckpointDisplay }) {
+  const i18n = useI18n();
+  if (checkpoint.kind === "summary") return <Markdown>{checkpoint.text}</Markdown>;
+  return checkpoint.text ? <Markdown>{checkpoint.text}</Markdown>
+    : i18n.formatMessage(conversationMessages.nativeCheckpoint, { protocol: checkpoint.protocol, model: checkpoint.model });
+}
+
+/** Expanding the checkpoint never loads the original records. */
+export function CompressionSummary({ checkpoint }: { checkpoint: CheckpointDisplay }) {
   const i18n = useI18n();
   const [open, setOpen] = useRendererViewState(viewStateKeys.disclosure, false);
   const reducedMotion = useReducedMotion();
@@ -19,9 +27,9 @@ export function CompressionSummary({ text }: { text: string }) {
           animate={{ rotate: open ? 90 : 0 }} transition={reducedMotion ? immediateTransition : conversationTransition}>
           <ChevronRight size={14} />
         </motion.span></MarkerIcon>
-        <MarkerContent>{i18n.text(conversationMessages.compressedHistory)}</MarkerContent>
+        <MarkerContent>{i18n.text(checkpoint.kind === "native" ? conversationMessages.nativeCompaction : conversationMessages.compressedHistory)}</MarkerContent>
       </Button>
     </CollapsibleTrigger></Marker>
-    <CollapsibleContent className={styles.compressionContent}><Markdown>{text}</Markdown></CollapsibleContent>
+    <CollapsibleContent className={styles.compressionContent}><CheckpointBody checkpoint={checkpoint} /></CollapsibleContent>
   </Collapsible>;
 }

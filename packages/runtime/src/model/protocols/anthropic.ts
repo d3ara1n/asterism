@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { compactionFailure } from "../compaction.ts";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { compatibility, thinkingMappings, type ThinkingMappings } from "../compatibility.ts";
@@ -16,6 +18,7 @@ const projectFiles = (prompt: Parameters<typeof projectInlineFiles>[0]) => {
 };
 
 type ActiveLevel = Exclude<ThinkingLevel, "off">;
+const compactionPayload = z.object({ signature: z.string().regex(/\S/) });
 const nativeKeys = ["signature", "redactedData"] as const;
 
 /** Default manual budgets use the total output limit with a 1024-token floor; explicit overrides are sent unchanged. */
@@ -72,6 +75,7 @@ export const anthropicMessages: LanguageModelProtocol = {
     // The SDK writes a top-level marker; the service chooses the breakpoint and TTL.
     const providerOptions: ProviderOptions = compatibility(target).has("messagesPromptCaching")
       ? { anthropic: { cacheControl: { type: "ephemeral" } } } : {};
+    if (request.compact) providerOptions.anthropic = { ...providerOptions.anthropic, compaction: { type: "summarize" } };
     return { system: request.system, providerOptions };
   },
   capture: metadata => pickNative(namespaced(metadata, "anthropic"), nativeKeys),
@@ -79,6 +83,34 @@ export const anthropicMessages: LanguageModelProtocol = {
   replay: (_part, native): ProviderOptions => Object.keys(native).length ? { anthropic: native } : {},
   // Signatures, redacted data, and unsigned plaintext are Messages reasoning input; separate summaries are not disguised as thinking.
   replaysThinking: (part, native) => Boolean(part.text || typeof native.signature === "string" || typeof native.redactedData === "string"),
+  compaction: {
+    replay(checkpoint) {
+      const payload = compactionPayload.safeParse(checkpoint.payload);
+      if (!payload.success || !checkpoint.text?.trim()) throw compactionFailure("The Messages checkpoint is invalid.");
+      // The SDK selects the on-demand compaction beta from the signed block, including on replay-only requests.
+      return { role: "assistant", content: [{ type: "text", text: checkpoint.text,
+        providerOptions: { anthropic: { type: "compaction", signature: payload.data.signature } } }] };
+    },
+    decoder() {
+      let block: { id: string; metadata: unknown; text: string; closed: boolean } | undefined;
+      let duplicate = false;
+      return {
+        observe(part) {
+          if (part.type === "text-start" && part.providerMetadata?.anthropic?.type === "compaction") {
+            duplicate = block !== undefined;
+            block = { id: part.id, metadata: part.providerMetadata.anthropic, text: "", closed: false };
+          } else if (block && part.type === "text-delta" && part.id === block.id) block.text += part.text;
+          else if (block && part.type === "text-end" && part.id === block.id) block.closed = true;
+        },
+        finish(event) {
+          const payload = compactionPayload.safeParse(block?.metadata);
+          if (event.rawFinishReason !== "compaction" || duplicate || !block?.closed || !block.text.trim() || !payload.success)
+            throw compactionFailure("Messages did not return one complete signed compaction block.");
+          return { kind: "native", protocol: "anthropic", payload: payload.data, text: block.text };
+        },
+      };
+    },
+  },
   meter() {
     const anthropic = anthropicUsage();
     return {

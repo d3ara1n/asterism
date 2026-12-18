@@ -1,10 +1,11 @@
 import type { ModelInputPart, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "../input-message.ts";
+import { checkpointDisplay } from "../checkpoint-display.ts";
 
 export interface PeekRecord {
   id: string;
-  kind: "user" | "agent" | "event" | "assistant" | "tool" | "thinking" | "summary" | "notice" | "context";
+  kind: "user" | "agent" | "event" | "assistant" | "tool" | "thinking" | "summary" | "checkpoint" | "notice" | "context";
   at: string;
   status: string;
   text: string;
@@ -14,7 +15,7 @@ export interface PeekRecord {
 const partsText = (parts: readonly ModelInputPart[]) => parts.map(part => part.kind === "text" ? part.text
   : `[Saved file: ${part.filename ?? "attachment"}; ${part.mediaType}]`).join("\n");
 
-/** Investigation projection preserves timeline save order and original record identities; a compression summary is also a record here. */
+/** Investigation projection preserves timeline save order and original record identities, including checkpoints. */
 export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, agentId: string, includeThinking: boolean): PeekRecord[] {
   const result: PeekRecord[] = [];
   for (const record of snapshot.records.all({ scope: "timeline" })) {
@@ -23,16 +24,18 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
     if (record.source?.resource?.id === agentId) {
       const message = AgentInputMessage.decode(record);
       const execution = decodeExecution(record);
-      const summary = ContextSummary.decode(record);
+      const checkpoint = ContextCheckpoint.decode(record);
       const shake = ContextShake.decode(record);
-      if ([message, execution, summary, shake].some(value => value?.status === "unknown")) {
+      if ([message, execution, checkpoint, shake].some(value => value?.status === "unknown")) {
         add("notice", `Saved record ${record.contract.id} could not be decoded.`, "unreadable");
       } else if (message?.status === "known") {
         const projected = projectInputMessage(message.data);
         add(message.data.sender.kind, partsText(projected.parts));
-      }
-      else if (summary?.status === "known") add("summary", summary.data.summary);
-      else if (execution?.status === "known") {
+      } else if (checkpoint?.status === "known") {
+        const display = checkpointDisplay(checkpoint.data);
+        if (display.kind === "summary") add("summary", display.text);
+        else add("checkpoint", display.text ?? `Native checkpoint · ${display.protocol} · ${display.model}`);
+      } else if (execution?.status === "known") {
         const block = execution.data.block, status = block.complete ? "complete" : "incomplete";
         if (block.kind === "text") add("assistant", block.text, status);
         else if (block.kind === "thinking") {
@@ -64,15 +67,16 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
   return result;
 }
 
-/** Dialogue and summaries are included in full; other admitted blocks retain retrieval labels. */
+/** Dialogue and readable checkpoint text are included in full; other admitted blocks retain retrieval labels. */
 export function peekOutline(records: readonly PeekRecord[]): string {
   const rows = records.map(record => {
-    const inline = record.kind === "user" || record.kind === "agent" || record.kind === "event" || record.kind === "assistant" || record.kind === "summary";
+    const inline = record.kind === "user" || record.kind === "agent" || record.kind === "event" || record.kind === "assistant"
+      || record.kind === "summary" || record.kind === "checkpoint";
     const label = JSON.stringify({
       id: record.id, kind: record.kind, at: record.at, status: record.status, length: record.text.length,
       ...(record.detail !== undefined ? { detailLength: record.detail.length } : {}),
     });
     return inline ? `${label}\n${record.text}` : label;
   });
-  return `Saved records: ${records.length}. Dialogue and summaries are included in full; other blocks are represented by retrieval labels. Full saved text is available through search_records and read_records.\n\n${rows.join("\n\n")}`;
+  return `Saved records: ${records.length}. Dialogue and readable checkpoint text are included in full; other blocks are represented by retrieval labels. Full saved text is available through search_records and read_records.\n\n${rows.join("\n\n")}`;
 }

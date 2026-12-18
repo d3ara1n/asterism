@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCompletion, ModelLiveBlock } from "@asterism-app/sdk/contracts";
-import { ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
@@ -229,7 +229,7 @@ describe("Conversation process folding by input groups", () => {
   it("A turn containing only compression retains its independent marker and errors, and the next turn does not absorb it", () => {
     const path = [
       node("u", null, message("a", "Work")),
-      node("summary", "u", event(ContextSummary.id, { summary: "Context", keptFrom: "u", model: "p/m",
+      node("summary", "u", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Context" }, keptFrom: "u", model: "p/m",
         tokensBefore: 1000, completion }, { source: agentSource("a") })),
     ];
     const feedback: InlineFeedback[] = [
@@ -261,7 +261,7 @@ describe("Conversation process folding by input groups", () => {
     const path = [
       node("u", null, message("a", "Work")),
       node("tool", "u", call("a", "work", 0, "read")),
-      node("before", "tool", event(ContextSummary.id, { summary: "Internal summary", keptFrom: "u",
+      node("before", "tool", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Internal summary" }, keptFrom: "u",
         model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
       node("reply", "before", text("a", "final", 0, "Done", { completion })),
     ];
@@ -291,7 +291,7 @@ describe("Conversation process folding by input groups", () => {
       node("partial", "unknown", call("a", "work", 3, "partial", { outcome: { kind: "partial", data: null, message: "Some", model } })),
       node("cancelled", "partial", call("a", "work", 4, "cancelled", { outcome: { kind: "cancelled", data: null, message: "Stopped", model } })),
       node("ok", "cancelled", call("a", "work", 5, "ok")),
-      node("compacted", "ok", event(ContextSummary.id, { summary: "Context", keptFrom: "u", model: "p/m",
+      node("compacted", "ok", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Context" }, keptFrom: "u", model: "p/m",
         tokensBefore: 1000, completion }, { source: agentSource("a") })),
       node("reply", "compacted", text("a", "final", 0, "Done", { completion })),
     ];

@@ -14,7 +14,7 @@ import { AiSdkAdapter } from "../model/ai-sdk.ts";
 import type { ModelSettings } from "../shared/model.ts";
 
 const settings: ModelSettings = {
-  provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "openai-responses", auth: "none", compatibility: [] },
+  provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "openai-responses", auth: "none", compaction: "summary", compatibility: [] },
   model: { name: "Model", modelId: "test", providerId: "p", enabled: true, contextWindow: 4000, cost: null, compatibility: [],
     capabilities: { reasoning: false, tools: true, thinkingLevels: [...thinkingLevels] }, generation: { temperature: null, topP: null, maxOutputTokens: null } }, thinking: "off",
 };

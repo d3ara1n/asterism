@@ -19,7 +19,8 @@ import { MessageFooter } from "./MessageFooter";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
 import { MaintenanceMarker } from "./MaintenanceMarker";
-import { CompressionSummary } from "./CompressionSummary";
+import { CheckpointBody, CompressionSummary } from "./CompressionSummary";
+import type { CheckpointDisplay } from "../checkpoint-display";
 import type { useTimelinePresence } from "./timeline-presence";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
@@ -123,8 +124,8 @@ function NodeContent({ node }: { node: TimelineItem }) {
     }
     case "thinking": return node.text.trim() ? <ThinkingBlock node={node} /> : null;
     case "toolcall": return <ToolCall node={node} />;
-    case "summary": return <Summary text={node.text} />;
-    case "compression-summary": return <CompressionSummary text={node.text} />;
+    case "checkpoint": return <Summary checkpoint={node.checkpoint} />;
+    case "compression-boundary": return <CompressionSummary checkpoint={node.checkpoint} />;
     case "maintenance": return <MaintenanceMarker node={node} />;
     case "turn-metrics": return <TurnFooter {...node} />;
     case "notice": return <FeedbackNotice node={node} />;
@@ -147,11 +148,11 @@ function MessageNode({ node, content }: { node: Extract<TimelineItem, { kind: "m
     {footer}
   </article>}</MessageFooter>;
 }
-function Summary({ text }: { text: string }) {
+function Summary({ checkpoint }: { checkpoint: CheckpointDisplay }) {
   const [open, setOpen] = useRendererViewState(viewStateKeys.disclosure, false);
   const i18n = useI18n();
   return <Disclosure open={open} onOpenChange={setOpen} header={<><Info size={14} className={sharedStyles.iconSm} />
     <span className={styles.summaryTitle}>{i18n.formatMessage(conversationMessages.contextSummary)}</span></>}>
-    <Markdown>{text}</Markdown>
+    <CheckpointBody checkpoint={checkpoint} />
   </Disclosure>;
 }

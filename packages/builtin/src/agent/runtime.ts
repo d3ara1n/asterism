@@ -15,7 +15,7 @@ import { defineModule, implementResource, implementCreation, implementAction, im
 import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
-  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextSummary, ContextShake, decodeExecution,
+  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextCheckpoint, ContextShake, decodeExecution,
   type AgentTurnEndReason, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
@@ -60,7 +60,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
     };
     const controller = createAgentController({ selection, tasks: plugin.tasks, models: plugin.languageModels, execution: plugin.execution, prepareRequest, projectMessages, userAgent: application.userAgent,
       requestObject: agentObject, projectAttachments: agentAttachmentProjection(plugin), usage, feedback });
-    const admission = createAdmission({ selection, validate: plugin.languageModels.validate, running: controller.running, systemPrompt, projectMessages });
+    const admission = createAdmission({ selection, models: plugin.languageModels, running: controller.running, systemPrompt, projectMessages });
     const peekAgent = (ref: ResourceRef) => createPeekClient(peek, () => agentObject(ref), plugin.lifetime.signal);
     registerAgentServices(plugin, {
       get defaultAgentId() { return plugin.config(BuiltinSettings).get().paradigm.defaultAgentId; },
@@ -297,7 +297,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
         ],
         card: agentCard,
         template: { current: [AgentSelection], createTitle: generateAgentName },
-        records: [AgentInputMessage, Execution, ToolExecution, ContextSummary, ContextShake],
+        records: [AgentInputMessage, Execution, ToolExecution, ContextCheckpoint, ContextShake],
         attach(_data, object, lifetime) {
           lifetime.defer(() => { feedback.delete(object.ref.id); turns.delete(object.ref.id); });
         },

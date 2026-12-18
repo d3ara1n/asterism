@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
@@ -10,7 +10,7 @@ function fixture(onRead?: () => void, mode: "summary" | "shake" | "empty-shake" 
   const completion = (input: number) => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
     usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 } });
   const maintenance = mode === "summary"
-    ? node("summary", "latest", event(ContextSummary.id, { summary: "Earlier work", keptFrom: "kept", model: "p/m",
+    ? node("summary", "latest", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Earlier work" }, keptFrom: "kept", model: "p/m",
         tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }))
     : node("shake", "latest", event(ContextShake.id, { reasons: mode === "shake" ? { "old-output": "superseded" } : {},
         model: "p/m", tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }));
@@ -51,7 +51,7 @@ describe("Agent measurement reads", () => {
   it("reads only the latest own measurement and any subsequent shake without materializing old or unrelated conversation bodies", async () => {
     const summaryCase = fixture();
     expect((await readAgentMeasurements(summaryCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: true });
-    expect(summaryCase.read).toEqual(["latest"]);
+    expect(summaryCase.read).toEqual(["latest", "summary"]);
     const shakeCase = fixture(undefined, "shake");
     expect((await readAgentMeasurements(shakeCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: true });
     expect(shakeCase.read.sort()).toEqual(["latest", "shake"]);

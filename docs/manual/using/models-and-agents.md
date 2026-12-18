@@ -16,6 +16,14 @@ Treat discovery and parameter lookup as starting information. The service you ac
 
 Check a connection before relying on it for substantial work. A successful test establishes that the tested request worked; it does not validate every input or capability a later task may need.
 
+## Choose how to compact long conversations
+
+Set **Context compaction** on the connection. Individual models inherit it unless you choose an override. **Summary** produces readable text that other models using Summary can reuse. **Native** uses the protocol's own compaction operation. The OpenAI, ChatGPT, and Anthropic presets start with Native. A connection test does not check compaction support.
+
+Native checkpoints can include encrypted or signed content. Asterism attempts to reuse them across models and connections using the same protocol. The receiving endpoint may reject a checkpoint even if it can create its own. If native compaction or replay fails, you can switch the model to **Summary** and continue. Asterism keeps the failed request visible and leaves the original history intact.
+
+When no suitable checkpoint exists, the next request can include much earlier messages and tool results. A long conversation may require several paid compaction requests to the selected service before work resumes.
+
 ## Choose thinking behavior for the endpoint
 
 Anthropic Messages connections use adaptive thinking when you select an active thinking level. This choice is independent of the model name, so a relay alias does not silently select a different thinking mode. A familiar Claude name does not establish which modes a relay accepts.

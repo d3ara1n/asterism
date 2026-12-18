@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks } from "@asterism-app/sdk/runtime";
-import { AgentTurnEnded, ContextShake, ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { AgentTurnEnded, ContextShake, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -56,7 +56,7 @@ function history(completed = true): NewNode[] {
     text("a", "recent", 0, "Recent answer", { requestParentId: "2", complete: completed, ...(completed ? { completion } : {}) })];
 }
 
-function fixture(options: { completed?: boolean; window?: number | null; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
+function fixture(options: { completed?: boolean; window?: number | null; native?: boolean; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
   const path: SessionNode[] = [];
   const append = (value: NewNode) => {
     const id = String(path.length);
@@ -100,6 +100,7 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
   });
   const models: LanguageModelServices = { stream, validate: vi.fn(), run: vi.fn(), list: () => options.window === undefined ? [] : [{
     model: "p/m", provider: "p", name: "Model", contextWindow: options.window, cost: null, generation: { maxOutputTokens: null },
+    protocol: "openai-responses", compaction: options.native ? "native" : "summary",
     capabilities: { reasoning: false, tools: true, thinkingLevels: [] },
   }] };
   let activities = 0;
@@ -131,6 +132,76 @@ function fixture(options: { completed?: boolean; window?: number | null; values?
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
   };
 }
+
+it("advances through oversized history without shake and reuses the native prefix exactly once per segment", async () => {
+  // Each message uses about 10k. In a 70k window a segment fits five messages and retains two.
+  const values = Array.from({ length: 11 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
+  values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
+  const f = fixture({ values, window: 70_000, native: true });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  let n = 0;
+  f.stream.mockImplementation(async function* () {
+    yield { type: "compaction", checkpoint: { kind: "native", protocol: "openai-responses", payload: ++n } };
+    yield { type: "finish", reason: "stop", usage: null };
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream.mock.calls.map(([r]) => [r.compact, r.checkpoint?.payload])).toEqual([[true, undefined], [true, 1]]);
+  const requests = [...f.stream.mock.calls.map(([r]) => r), vi.mocked(f.execution.run).mock.calls[0]![0]];
+  expect(requests[2]!.checkpoint?.payload).toBe(2);
+  expect(requests.map(r => r.messages.flatMap(item => item.kind === "input" && item.parts[0]?.kind === "text"
+    ? [Number.parseInt(item.parts[0].text)] : []))).toEqual([[0, 1, 2], [3, 4, 5], [6, 7, 8, 9, 10]]);
+});
+
+it("stops after native compaction failure without submitting a summary or a work request", async () => {
+  const f = fixture({ window: 32_000, native: true });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const original = f.path.length;
+  f.stream.mockImplementationOnce(async function* () {
+    throw Object.assign(new Error("Native compaction rejected"), {
+      code: "native_compaction_failed", details: { message: "Encrypted content rejected", httpStatus: 400 },
+    });
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream).toHaveBeenCalledTimes(1);
+  expect(f.execution.run).not.toHaveBeenCalled();
+  expect(f.path).toHaveLength(original);
+  expect(f.feedback.get(f.object).maintenance[0]?.details).toMatchObject({
+    code: "native_compaction_failed", causes: [{ httpStatus: 400, message: "Encrypted content rejected" }],
+  });
+  expect(f.feedback.get(f.object).inline).toHaveLength(0);
+});
+
+it("keeps completed segments when a later summary fails and never submits the oversized work request", async () => {
+  const values = Array.from({ length: 12 }, (_, i) => message("a", `Input ${i} ` + "x".repeat(40_000)));
+  const f = fixture({ values, window: 70_000 });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const stream = f.stream.getMockImplementation()!;
+  f.stream.mockImplementationOnce(stream).mockImplementationOnce(async function* () { throw new Error("Connection closed"); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  const [first, second] = f.stream.mock.calls;
+  expect(first![0].messages.filter(item => item.kind === "input")).toHaveLength(6); // Five inputs and the summary instruction.
+  expect(second![0].messages.slice(0, 2)).toMatchObject([
+    { kind: "context", parts: [{ text: expect.stringContaining("Earlier goal and answer") }] },
+    { kind: "input", parts: [{ text: expect.stringMatching(/^Input 3 /) }] },
+  ]);
+  expect(f.path.filter(node => node.contract === ContextCheckpoint.id)).toHaveLength(1);
+  expect(f.execution.run).not.toHaveBeenCalled();
+});
+
+it("stops before sending an indivisible tool group larger than the segment budget", async () => {
+  const f = fixture({ window: 70_000, values: [call("a", "large", 0, "tool", {
+    requestParentId: null, outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "x".repeat(300_000) }] },
+  }), message("a", "Continue")] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream).not.toHaveBeenCalled();
+  expect(f.execution.run).not.toHaveBeenCalled();
+  expect(f.notices()).toEqual(["error"]);
+});
 
 describe("Agent controller manual compaction", () => {
   it("uses the whole continuation, including native reasoning, long tool results and the retained tail, for the checkpoint only", async () => {
@@ -277,13 +348,13 @@ describe("Agent controller manual compaction", () => {
     expect(f.notices()).toEqual([]);
     expect(f.controller.compact(f.object)).toBe(true);
     await f.driver.enter();
-    expect(f.path.at(-1)?.contract).toBe(ContextSummary.id);
+    expect(f.path.at(-1)?.contract).toBe(ContextCheckpoint.id);
   });
 });
 
 it.each([false, true])("reviews once before resuming or compacting under continued pressure (still due=%s)", async stillDue => {
   const values = [message("a", "Inspect"), call("a", "r", 0, "provider-id", { requestParentId: "0",
-    outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "discard".repeat(14000) }] } }),
+    outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "discard".repeat(stillDue ? 4000 : 14000) }] } }),
     call("a", "r", 1, "retain", { requestParentId: "0" })];
   if (stillDue) values.push(message("a", "x".repeat(80_000)));
   const f = fixture({ window: 32_000, values });
@@ -302,7 +373,7 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   const review = f.stream.mock.calls[0]![0].messages;
   expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {
     model: [{ text: expect.stringContaining('id="1"') }, { text: expect.stringContaining("discard") }] } });
-  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextShake.id, ContextSummary.id] : [ContextShake.id]);
+  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextShake.id, ContextCheckpoint.id] : [ContextShake.id]);
   const next = stillDue ? f.stream.mock.calls[1]![0].messages : vi.mocked(f.execution.run).mock.calls[0]![0].messages;
   expect(JSON.stringify(next)).not.toContain("discard");
   expect(JSON.stringify(next)).toContain("Wrong file");

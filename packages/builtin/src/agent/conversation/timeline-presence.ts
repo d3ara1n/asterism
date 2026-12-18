@@ -5,8 +5,8 @@ function isSavedAnchor(item: TimelineItem): boolean {
   return item.kind === "message"
     || item.kind === "conversation-process"
     || (item.kind === "maintenance" && item.status === "completed")
-    || item.kind === "compression-summary"
-    || item.kind === "summary"
+    || item.kind === "compression-boundary"
+    || item.kind === "checkpoint"
     || (isModelBlock(item) && "createdAt" in item);
 }
 

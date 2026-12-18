@@ -1,34 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { ModelCompletion, UsageItem } from "@asterism-app/sdk/contracts";
+import type { UsageItem } from "@asterism-app/sdk/contracts";
 import { accountBalances, accountQuotas, agentContextUsage } from "./metrics.ts";
 
-const completion: ModelCompletion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
-  usage: { input: 1200, output: 80, total: 1280, reasoning: null, cacheRead: 1000, cacheWrite: null } };
-const response = (sequence: number, report: ModelCompletion | null = completion) => ({
-  kind: "response" as const, reasons: null, sequence, model: "p/m:high", completion: report,
-});
-const summary = (sequence: number) => ({ ...response(sequence), kind: "compression" as const, model: "p/summary" });
-const shake = (sequence: number, reasons: Record<string, string>) => ({ ...response(sequence), kind: "shake" as const, reasons, model: "p/m:high" });
-
 describe("Agent context capacity and use", () => {
-  it("retains maximum capacity while discarding pre-maintenance and different-model input counts, keeping empty shakes valid", () => {
-    expect(agentContextUsage([summary(3), response(1), response(2)], 64000, () => true)).toEqual({ max: 64000, used: null });
-    expect(agentContextUsage([shake(3, { c1: "duplicate" }), response(2)], 64000, () => true)).toEqual({ max: 64000, used: null });
-    expect(agentContextUsage([shake(3, {}), response(2)], 64000, () => true)).toEqual({ max: 64000, used: 1200 });
-    expect(agentContextUsage([response(3)], 128000, () => false)).toEqual({ max: 128000, used: null });
-    expect(agentContextUsage([summary(2), response(3)], 64000, () => true)).toEqual({ max: 64000, used: 1200 });
-  });
-
-  it("does not substitute an older report for the latest unreported input or add cached tokens again", () => {
-    for (const report of [null, { ...completion, usage: null }]) {
-      expect(agentContextUsage([response(1), response(2, report)], null, () => true)).toEqual({ max: null, used: null });
-    }
-    expect(agentContextUsage([response(1)], null, () => true)).toEqual({ max: null, used: 1200 });
-  });
-
-  it("does not turn compression usage into conversation use before any response", () => {
-    expect(agentContextUsage([], 64000, () => true)).toEqual({ max: 64000, used: null });
-    expect(agentContextUsage([summary(1)], 64000, () => true)).toEqual({ max: 64000, used: null });
+  it("reports only the selected model's current input measurement and preserves the configured capacity", () => {
+    const usage = { model: "p/m", scope: "s", input: 1200, staleAfterMaintenance: false };
+    expect(agentContextUsage(usage, null, true)).toEqual({ max: null, used: 1200 });
+    expect(agentContextUsage(usage, 64000, false)).toEqual({ max: 64000, used: null });
+    expect(agentContextUsage({ ...usage, staleAfterMaintenance: true }, 64000, true)).toEqual({ max: 64000, used: null });
+    expect(agentContextUsage(null, 64000, null)).toEqual({ max: 64000, used: null });
   });
 });
 

@@ -36,7 +36,7 @@ A useful report makes its scope, evidence, conclusions, and unresolved questions
 
 An execution budget bounds effort; it does not prove completeness. A partial report can contain valuable findings while still leaving the assignment unfinished. The coordinator decides whether to narrow the question, continue in another assignment, or return a decision to the user.
 
-When context space runs low, a subagent uses the same two-stage context maintenance as a continuing Agent: a context shake removes redundant tool calls before compaction summarizes earlier conversation. Both shake and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
+When context space runs low, a subagent can review redundant tool calls and compact earlier exchanges using the configured method. If the whole input is too large to review, compaction proceeds in segments without a shake. Both shake and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
 
 ## Guide the work deliberately
 

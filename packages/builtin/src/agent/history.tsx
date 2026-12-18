@@ -2,9 +2,10 @@ import { parseResourceCallText, withValues, type ToolOutcome } from "@asterism-a
 import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
-import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextSummary, ContextShake, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextCheckpoint, ContextShake, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import { conversationMessages } from "../messages/conversation";
 import { messageAppearance } from "./message-presentation";
+import { checkpointDisplay } from "./checkpoint-display";
 
 import shared from "../shared/shared.module.css";
 type ToolCallBlock = Extract<AgentResponseBlock, { kind: "toolcall" }>;
@@ -45,11 +46,16 @@ export const agentRecordViews: RecordRenderer[] = [
       return count > 0 ? withValues(conversationMessages.shakeCompleted, { count }) : conversationMessages.shakeNoChanges;
     },
   }),
-  recordRenderer(ContextSummary, {
+  recordRenderer(ContextCheckpoint, {
     icon: <Info size={16} />,
     title: () => conversationMessages.recordContextSummary,
-    detail: data => data.summary,
-    copyText: data => data.summary,
+    detail: data => {
+      const checkpoint = checkpointDisplay(data);
+      return checkpoint.kind === "native" && !checkpoint.text
+        ? withValues(conversationMessages.nativeCheckpoint, { protocol: checkpoint.protocol, model: checkpoint.model })
+        : checkpoint.text;
+    },
+    copyText: data => checkpointDisplay(data).text,
   }),
   recordRenderer(AgentInputMessage, {
     icon: data => {

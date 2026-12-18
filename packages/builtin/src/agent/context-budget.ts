@@ -1,4 +1,4 @@
-import type { ModelItem, SystemPrompt } from "@asterism-app/sdk/contracts";
+import type { ModelItem, ModelToolDeclaration, SystemPrompt } from "@asterism-app/sdk/contracts";
 
 /** Context budget policy shared by both Agent containers and diagnostic displays. */
 export const COMPRESSION_KEEP_RECENT = 20_000;
@@ -15,8 +15,8 @@ export function estimateItems(items: readonly ModelItem[]): number {
     return sum + 4 + Math.ceil(JSON.stringify(content).length / 4);
   }, 0);
 }
-export function estimateSystemTokens(system: SystemPrompt): number {
-  return Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, 0) / 4);
+export function estimateSystemTokens(system: SystemPrompt, tools: readonly ModelToolDeclaration[]): number {
+  return Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, tools.length ? JSON.stringify(tools).length : 0) / 4);
 }
 
 /** Automatic triggering is separate from the compression operation; an unknown window never triggers automatically. */
@@ -24,12 +24,29 @@ export function underContextPressure(tokens: number, window: number | null | und
   return window != null && tokens > window - compressionReserve(window);
 }
 
-/** Oldest group needed to meet the recent-content budget, or -1 if the entire conversation fits. */
-export function retentionStart<T>(groups: readonly T[], items: (group: T) => readonly ModelItem[]): number {
-  let tokens = 0;
-  for (let i = groups.length - 1; i >= 0; i--) {
-    tokens += estimateItems(items(groups[i]!));
-    if (tokens >= COMPRESSION_KEEP_RECENT) return i;
+export interface CompressionPlan<B> {
+  keptFrom: B;
+  /** Group counts before request transforms. Native compaction replaces exactly what it reads. */
+  replace: number;
+  read: number;
+}
+
+/** Limit the review to complete groups, then retain recent groups for continuity between segments. */
+export function compressionRange(groups: readonly { items: ModelItem[] }[], capacity?: number) {
+  let read = 0;
+  let remaining = capacity ?? Infinity;
+  for (const group of groups) {
+    remaining -= estimateItems(group.items);
+    if (remaining < 0) break;
+    read++;
   }
-  return -1;
+  if (!read || groups.length < 2) return null;
+  let tokens = 0;
+  for (let i = read - 1; i >= 0; i--) {
+    tokens += estimateItems(groups[i]!.items);
+    if (tokens >= COMPRESSION_KEEP_RECENT && i > 0) return { read, desired: i };
+  }
+  // A partial segment must make progress even when a single large group consumes its budget.
+  if (capacity !== undefined) return { read, desired: 1 };
+  return tokens >= COMPRESSION_KEEP_RECENT ? { read, desired: 0 } : null;
 }

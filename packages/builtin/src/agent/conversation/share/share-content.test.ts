@@ -106,6 +106,7 @@ describe("Excerpt image scale", () => {
 
 const configured = (providerId: string, modelId: string, name: string) => ({
   providerId, modelId, name, enabled: true, contextWindow: null, cost: null, generation: { maxOutputTokens: null },
+  protocol: "openai-responses" as const, compaction: "summary" as const,
   capabilities: { reasoning: true, tools: true, thinkingLevels: [] },
 });
 

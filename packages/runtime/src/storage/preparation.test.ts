@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { configurationStorage } from "./migrations/configuration.ts";
+import { configurationVersion } from "./formats.ts";
 import { jsonStorage, sqliteStorage, type StorageDefinition } from "./migrations/engine.ts";
 import { clearPause, listRecoveryPoints, prepareData, recoveryPointDirectory, restorePoint, startFresh, type DataPath } from "./preparation.ts";
 import { readJson, writeJson } from "./files.ts";
@@ -34,7 +35,10 @@ describe("Data preparation", () => {
 
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     expect(readJson(file)).toEqual({
-      version: 24, languageModelProviders: [{ ...china, usage: "kimi-plan" }, { ...custom, usage: "kimi-plan" }, international, balance],
+      version: configurationVersion, languageModelProviders: [
+        { ...china, usage: "kimi-plan", compaction: "summary" }, { ...custom, usage: "kimi-plan", compaction: "summary" },
+        { ...international, compaction: "summary" }, { ...balance, compaction: "summary" },
+      ],
       languageModels, disabledSkills: [], sessionEntry: null,
     });
   });
@@ -48,7 +52,9 @@ describe("Data preparation", () => {
     writeJson(file, { version: 20, languageModelProviders: [{ compatibility: [tag, other] }, untouched], languageModels: [{ compatibility: [tag] }] });
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const pack = { ...tag, value: { role: "developer" } };
-    expect(readJson(file)).toEqual({ version: 24, languageModelProviders: [{ compatibility: [pack, other] }, untouched], languageModels: [{ compatibility: [pack] }], disabledSkills: [], sessionEntry: null });
+    expect(readJson(file)).toEqual({ version: configurationVersion,
+      languageModelProviders: [{ compatibility: [pack, other], compaction: "summary" }, { ...untouched, compaction: "summary" }],
+      languageModels: [{ compatibility: [pack] }], disabledSkills: [], sessionEntry: null });
   });
 
   it("migrates legacy opencodeSession tags at both layers to affinityHeader", async () => {
@@ -60,15 +66,17 @@ describe("Data preparation", () => {
     writeJson(file, { version: 21, languageModelProviders: [{ compatibility: [legacy, other] }, untouched], languageModels: [{ compatibility: [legacy] }] });
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const migrated = { id: "affinityHeader", value: { header: "x-opencode-session" } };
-    expect(readJson(file)).toEqual({ version: 24, languageModelProviders: [{ compatibility: [migrated, other] }, untouched], languageModels: [{ compatibility: [migrated] }], disabledSkills: [], sessionEntry: null });
+    expect(readJson(file)).toEqual({ version: configurationVersion,
+      languageModelProviders: [{ compatibility: [migrated, other], compaction: "summary" }, { ...untouched, compaction: "summary" }],
+      languageModels: [{ compatibility: [migrated] }], disabledSkills: [], sessionEntry: null });
   });
 
   it("migrates v23 sessionEntry objects to qualified entry contract IDs", async () => {
     const directory = root();
     const file = join(directory, "configuration.json");
-    writeJson(file, { version: 23, sessionEntry: { pluginId: "asterism.builtin", entryId: "conversation" } });
+    writeJson(file, { version: 23, languageModelProviders: [], sessionEntry: { pluginId: "asterism.builtin", entryId: "conversation" } });
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
-    expect(readJson(file)).toEqual({ version: 24, sessionEntry: "asterism.builtin/conversation" });
+    expect(readJson(file)).toEqual({ version: configurationVersion, languageModelProviders: [], sessionEntry: "asterism.builtin/conversation" });
   });
 
   // Multiversion upgrades retain original values and save the complete data set, including attachments, to recovery points before rewriting.

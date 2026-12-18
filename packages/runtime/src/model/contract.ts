@@ -1,5 +1,5 @@
 import type { ModelSettings } from "../shared/model.ts";
-import type { ModelItem, ModelToolDeclaration, SystemPrompt, ResolvedModelItem, ModelRequestIdentity, ModelResponse, ModelEvent, RequestTiming, ErrorDetails, Usage } from "@asterism-app/sdk/contracts";
+import type { NativeCheckpoint, ModelItem, ModelToolDeclaration, SystemPrompt, ResolvedModelItem, ModelRequestIdentity, ModelResponse, ModelEvent, RequestTiming, ErrorDetails, Usage } from "@asterism-app/sdk/contracts";
 
 export const nonRetryableFinishReasons: ReadonlySet<string> = new Set(["length", "content-filter"]);
 
@@ -15,7 +15,10 @@ export class ModelFailure extends Error {
 export type ToolDeclaration = ModelToolDeclaration;
 export type { ModelEvent, StreamPart } from "@asterism-app/sdk/contracts";
 export type { ResolvedInputPart, ResolvedModelItem } from "@asterism-app/sdk/contracts";
-export interface ModelInput extends ModelRequestIdentity { settings: ModelSettings; system: SystemPrompt; messages: ResolvedModelItem[]; tools: ToolDeclaration[]; maxOutputTokens?: number }
+export interface ModelInput extends ModelRequestIdentity {
+  settings: ModelSettings; system: SystemPrompt; messages: ResolvedModelItem[]; tools: ToolDeclaration[]; maxOutputTokens?: number;
+  checkpoint?: NativeCheckpoint; compact?: boolean;
+}
 export type ModelValidationInput = Omit<ModelInput, "messages"> & { messages: readonly (ModelItem | ResolvedModelItem)[] };
 export interface PreparedModel {
   stream(signal: AbortSignal): AsyncIterable<ModelEvent>;

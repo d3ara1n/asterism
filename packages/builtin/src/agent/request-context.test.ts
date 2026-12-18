@@ -11,8 +11,9 @@ describe("Agent request context extensions", () => {
         { id: "c", source: { id: "c", plugin: null }, kind: "context", file: "/work/AGENTS.md", text: "中文" },
       ], { system: { blocks: [] },
       tools: [{ kind: "structured", name: "resource_list", description: "List resources.", parameters: { type: "object" } }],
-    });
+    }, "checkpoint");
     expect(extension).toEqual({ contract: { id: AgentRequestContext.id }, data: {
+      checkpointId: "checkpoint",
       system: [
         { kind: "system", from: "core", characters: 3 },
         { kind: "agent", role: "worker", characters: 4 },

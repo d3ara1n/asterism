@@ -86,6 +86,12 @@ Default manual thinking budgets are calculated from the effective total output c
 
 Conversation, naming, and compaction share encoding; minimal connectivity tests have their own request purpose.
 
+## Context compaction
+
+A connection sets the compaction method. An explicit per-model setting overrides it. Omitting that setting inherits subsequent connection changes. The model catalog exposes the effective method and protocol. Compatibility locks and model parameter lookup leave this choice alone.
+
+New connections start with Summary unless the preset supplies a method. The OpenAI, ChatGPT, and Anthropic presets select Native. Asterism accepts either choice on any connection. The protocol adapter reports missing implementations when invoked. The endpoint can reject generation or replay even when the protocol implements both. The built-in Agent uses this choice for [checkpoint selection and generation](context-maintenance.md#selecting-a-checkpoint).
+
 ## Compatibility settings
 
 Compatibility packs are a finite set of declared protocol adaptations. They are selected explicitly, without inferring behavior from an endpoint or model name.

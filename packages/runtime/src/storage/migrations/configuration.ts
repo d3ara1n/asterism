@@ -57,5 +57,9 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
         const document = value as { sessionEntry?: { pluginId: string; entryId: string } | null };
         const selected = document.sessionEntry;
         return { ...document, sessionEntry: selected ? `${selected.pluginId}/${selected.entryId}` : null };
+      },
+      24: value => {
+        const document = value as { languageModelProviders: object[] };
+        return { ...document, languageModelProviders: document.languageModelProviders.map(provider => ({ ...provider, compaction: "summary" })) };
       } } });
 }

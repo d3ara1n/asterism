@@ -16,12 +16,13 @@ const labels = {
   },
 } as const;
 
-/** An occurrence on the recorded timeline, distinct from the summary at the retained-content boundary. */
+/** An occurrence on the recorded timeline, distinct from the checkpoint at the retained-content boundary. */
 export function MaintenanceMarker({ node }: { node: Extract<TimelineItem, { kind: "maintenance" }> }) {
   const i18n = useI18n();
   const code = node.operation === "shake" ? "context_shake_failed" : "context_compression_failed";
   const details = node.details ? <ExecutionErrorDetails code={code} details={node.details} /> : undefined;
-  const label = node.operation === "shake"
+  const label = node.details?.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
+    : node.operation === "shake"
     ? node.status === "completed"
       ? (node.removed ? i18n.formatMessage(conversationMessages.shakeCompleted, { count: node.removed }) : i18n.text(conversationMessages.shakeNoChanges))
       : i18n.text(labels.shake[node.status])

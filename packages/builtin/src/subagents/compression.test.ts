@@ -12,7 +12,7 @@ const toolTurn = (callId: string, name: string, resultText: string): ModelItem[]
 
 describe("Subagent context compression planning", () => {
   it("distinguishes reused provider call IDs across responses and keeps original results out of subsequent reviews only when selected", () => {
-    const state: SubagentContextState = { groups: [], summary: null, anchor: { input: 50000, afterGroupCount: 0 } };
+    const state: SubagentContextState = { groups: [], checkpoint: null, nativeTokens: 0, anchor: { input: 50000, afterGroupCount: 0 } };
     for (const responseId of ["first", "second"]) {
       appendSubagentResponse(state, [{
         kind: "toolcall", name: "read", callId: "same", ordinal: 0, responseId, requestParentId: null, phantom: false,
@@ -40,14 +40,14 @@ describe("Subagent context compression planning", () => {
   it("uses reported input plus appended groups and falls back to full estimation after compression resets the anchor", () => {
     const state: SubagentContextState = {
       groups: [input("Initial task"), { items: toolTurn("c1", "read", "x".repeat(4_000)) }],
-      summary: null,
+      checkpoint: null, nativeTokens: 0,
       anchor: { input: 50_000, afterGroupCount: 1 },
     };
     const anchored = estimateSubagentContext(state, 500);
     expect(anchored).toBeGreaterThan(51_000);
     expect(anchored).toBeLessThan(51_500);
 
-    state.summary = "Compact checkpoint";
+    state.checkpoint = { kind: "summary", text: "Compact checkpoint" };
     state.groups = state.groups.slice(1);
     state.anchor = null;
     const reset = estimateSubagentContext(state, 500);
@@ -60,12 +60,12 @@ describe("Subagent context compression planning", () => {
     const recentTurn = toolTurn("c2", "read", "recent-".repeat(12_000));
     const state: SubagentContextState = {
       groups: [input("Task"), { items: oldTurn }, { items: recentTurn }],
-      summary: "Previous summary",
+      checkpoint: { kind: "summary", text: "Previous summary" }, nativeTokens: 0,
       anchor: null,
     };
     const plan = planSubagentCompression(state)!;
     expect(plan.keptFrom).toBe(2);
-    expect(activeSubagentMessages({ groups: state.groups.slice(plan.keptFrom), summary: "Merged summary" }))
+    expect(activeSubagentMessages({ groups: state.groups.slice(plan.keptFrom), checkpoint: { kind: "summary", text: "Merged summary" } }))
       .toEqual([
         { kind: "context", parts: [{ kind: "text", text: expect.stringContaining("<summary>\nMerged summary\n</summary>") }] },
         ...recentTurn,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
@@ -9,14 +9,14 @@ import { savedTimeline, withLive } from "./timeline";
 import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null, usage: null } as const;
-const summary = (keptFrom: string) => event(ContextSummary.id, { summary: "Internal handoff", keptFrom,
+const summary = (keptFrom: string) => event(ContextCheckpoint.id, { content: { kind: "summary", text: "Internal handoff" }, keptFrom,
   model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
 const snapshot = (path: ReturnType<typeof node>[]) => sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
 function project(path: ReturnType<typeof node>[], window: ConversationHistoryWindow, maintenance: readonly MaintenanceActivity[] = []) {
   const view = snapshot(path);
-  const latest = view.records.last(ContextSummary, { scope: "timeline", source: "a" });
+  const latest = view.records.last(ContextCheckpoint, { scope: "timeline", source: "a" });
   const range = window.observe(view.records.index({ scope: "timeline" }), latest?.status === "known"
-    ? { summaryId: latest.record.id, keptFrom: latest.data.keptFrom } : null);
+    ? { checkpointId: latest.record.id, keptFrom: latest.data.keptFrom } : null);
   return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, [], { ...range, maintenance });
 }
 const ids = (saved: ReturnType<typeof project>) => withLive(saved, []).map(item => item.id);
@@ -29,16 +29,16 @@ describe("Conversation reading range after compression", () => {
     const window = new ConversationHistoryWindow("a");
     const index = snapshot(path).records.index({ scope: "timeline" });
     const first = project(path, window);
-    expect(first.items.some(item => item.kind === "compression-summary")).toBe(false);
+    expect(first.items.some(item => item.kind === "compression-boundary")).toBe(false);
     expect(ids(first).at(-1)).toBe("summary");
     expect(window.observe(index, null).earlier).toBe(true);
 
     while (window.observe(index, null).earlier) {
-      expect(project(path, window).items.some(item => item.kind === "compression-summary")).toBe(false);
+      expect(project(path, window).items.some(item => item.kind === "compression-boundary")).toBe(false);
       window.loadEarlier(index);
     }
     const expanded = project(path, window);
-    expect(expanded.items[0]).toEqual({ kind: "compression-summary", id: "compression-boundary:summary", text: "Internal handoff" });
+    expect(expanded.items[0]).toEqual({ kind: "compression-boundary", id: "compression-boundary:summary", checkpoint: { kind: "summary", text: "Internal handoff" } });
     expect(ids(expanded).slice(0, 2)).toEqual(["compression-boundary:summary", "100"]);
     expect(ids(expanded)).not.toContain("99");
     expect(ids(expanded).at(-1)).toBe("summary");
@@ -150,7 +150,7 @@ describe("Conversation reading range after compression", () => {
     const window = new ConversationHistoryWindow("a");
     expect(ids(project(branch, window))[0]).toBe("compression-boundary:summary");
     expect(ids(project(shared, window))).toEqual(["u", "reply", "turn-metrics:u"]);
-    const other = [...shared, node("other", "reply", event(ContextSummary.id, { summary: "Other", keptFrom: "reply", model: "p/m",
+    const other = [...shared, node("other", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Other" }, keptFrom: "reply", model: "p/m",
       tokensBefore: 1000, completion }, { source: agentSource("b") }))];
     expect(ids(project(other, window))).toEqual(["u", "reply", "turn-metrics:u"]);
     expect(ids(project(branch, window))[0]).toBe("compression-boundary:summary");
@@ -163,8 +163,8 @@ describe("Conversation reading range after compression", () => {
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
     path.push(node("summary", "349", summary("100")));
     const index = snapshot(path).records.index({ scope: "timeline" });
-    const range = window.observe(index, { summaryId: "summary", keptFrom: "100" });
-    expect(range.boundary).toEqual({ summaryId: "summary", keptFrom: "100" });
+    const range = window.observe(index, { checkpointId: "summary", keptFrom: "100" });
+    expect(range.boundary).toEqual({ checkpointId: "summary", keptFrom: "100" });
     expect(range.earlier).toBe(true);
     expect(range.later).toBe(false);
     expect(range.residentCount).toBeLessThan(250);

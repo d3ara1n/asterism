@@ -1,18 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { thinkingLevels } from "@asterism-app/sdk/contracts";
-import type { ConfigurationSnapshot } from "../shared/configuration.ts";
+import { catalogLanguageModels, type ConfigurationSnapshot } from "../shared/configuration.ts";
 import { resolveLanguageModelTarget } from "./models.ts";
 
 function configuration(): Pick<ConfigurationSnapshot, "languageModelProviders" | "languageModels"> {
   return {
     languageModelProviders: [{ id: "p", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid",
-      enabled: true, auth: "none", compatibility: [], apiKey: "" }],
+      enabled: true, auth: "none", compaction: "summary", compatibility: [], apiKey: "" }],
     languageModels: [{ providerId: "p", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
       capabilities: { reasoning: true, tools: true, thinkingLevels: [...thinkingLevels] },
       generation: { temperature: null, topP: null, maxOutputTokens: 8192 } }],
   };
 }
 describe("Concrete model targets", () => {
+  it("applies provider changes only to models inheriting compaction and keeps disabled models in the full catalog", () => {
+    const config = configuration();
+    const provider = config.languageModelProviders[0]!;
+    const model = config.languageModels[0]!;
+    config.languageModels.push({ ...model, modelId: "explicit", compaction: "summary", enabled: false });
+    expect(catalogLanguageModels(config, "enabled")).toMatchObject([{ compaction: "summary" }]);
+    provider.compaction = "native";
+    expect(catalogLanguageModels(config, "all")).toMatchObject([
+      { modelId: "test", compaction: "native" }, { modelId: "explicit", compaction: "summary" },
+    ]);
+    provider.enabled = false;
+    expect(catalogLanguageModels(config, "enabled")).toEqual([]);
+  });
+
   it("does not reinterpret a provider slash as part of another provider's model ID", () => {
     const config = configuration();
     config.languageModels[0]!.modelId = "nested/test";

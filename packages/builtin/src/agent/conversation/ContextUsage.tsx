@@ -20,7 +20,7 @@ export function ContextUsage() {
   const snapshot = object.session.snapshot();
   const configuration = useRendererCatalogs().get(LanguageModelCatalog);
   const { model: current } = useAgentModelSelection();
-  const read = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentMeasurements(snapshot, object.ref.id, signal), [object.ref.id]), { keepPrevious: true });
+  const read = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentMeasurements(snapshot, object.ref.id, signal, current ?? undefined), [object.ref.id, current]), { keepPrevious: true });
   const result = read.data;
   const usage = result?.usage;
   const measured = usage ? diagnosticModel({ model: usage.model, modelScope: usage.scope }, configuration?.languageModels ?? []) : null;

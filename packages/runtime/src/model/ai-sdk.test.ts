@@ -8,7 +8,7 @@ import { createProviderModel } from "./provider.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 const input: ModelInput = {
-  settings: { provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "anthropic", auth: "api_key", compatibility: [] },
+  settings: { provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "anthropic", auth: "api_key", compaction: "summary", compatibility: [] },
     model: { name: "Model", modelId: "test", providerId: "p", enabled: true, contextWindow: null, cost: null, compatibility: [],
       capabilities: { reasoning: true, tools: true, thinkingLevels: [...thinkingLevels] }, generation: { temperature: 0.2, topP: null, maxOutputTokens: 1000 } }, thinking: "low" },
   system: { blocks: [{ id: "test", text: "System" }] }, messages: [{ kind: "input", parts: [{ kind: "text", text: "Read" }] }],
@@ -580,5 +580,111 @@ describe("AI SDK adaptation contract", () => {
       { type: "reasoning", text: "Foreign thought", providerOptions: {} },
       { type: "text", text: "Portable answer", providerOptions: {} },
     ] }]);
+  });
+});
+
+describe("Explicit native compaction", () => {
+  const response = { id: "response-1", model: "test", created_at: 0 };
+  const item = { type: "compaction", id: "cmp_1", encrypted_content: "ciphertext" };
+  const responses = [
+    { type: "response.created", response: { ...response, status: "in_progress" } },
+    { type: "response.output_item.added", output_index: 0, item: { ...item, encrypted_content: null } },
+    { type: "response.output_item.done", output_index: 0, item },
+    { type: "response.completed", response: { ...response, status: "completed", usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } },
+  ];
+  const messages = [
+    { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "test", content: [],
+      stop_reason: null, stop_sequence: null, usage: { input_tokens: 3, output_tokens: 0 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "compaction", signature: "signed", content: "Prefix " } },
+    { type: "content_block_delta", index: 0, delta: { type: "compaction_delta", content: "text " } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "compaction", stop_sequence: null }, usage: { output_tokens: 2 } },
+    { type: "message_stop" },
+  ];
+  const request = (protocol: "openai-responses" | "anthropic"): ModelInput => {
+    const current = structuredClone(transportInput);
+    current.settings.provider.protocol = protocol;
+    current.compact = true;
+    current.messages.push({ kind: "output", adapter: "foreign", scope: "other", parts: [
+      { kind: "thinking", text: "Thought", summary: "", continuation: null },
+      { kind: "text", text: "Answer", continuation: null },
+    ] });
+    return current;
+  };
+  async function send(current: ModelInput, frames: unknown[]) {
+    const transport = vi.fn<typeof fetch>(async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
+      { headers: { "content-type": "text/event-stream" } }));
+    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined, transport);
+    const events: ModelEvent[] = [];
+    for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
+    const init = transport.mock.calls[0][1];
+    return { events, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) };
+  }
+
+  it("round trips an encrypted Responses item before retained reasoning and appends the next trigger last", async () => {
+    const current = request("openai-responses");
+    const { events, body } = await send(current, responses);
+    expect(body.input.at(-1)).toEqual({ type: "compaction_trigger" });
+    expect(events).toMatchObject([
+      { type: "compaction", checkpoint: { protocol: "openai-responses" } },
+      { type: "finish", usage: { total: 5 }, timing: { outcome: "completed" } },
+    ]);
+    if (events[0].type !== "compaction") throw new Error("Expected checkpoint");
+    current.checkpoint = events[0].checkpoint;
+    current.settings.provider.id = "other";
+    current.settings.model.modelId = "other-model";
+    current.settings.provider.compatibility = [{ id: "responsesOmitStoredItems" }];
+    const replay = await send(current, responses);
+    expect(replay.body.input).toMatchObject([item, { role: "user" }, { type: "reasoning" }, { role: "assistant" }, { type: "compaction_trigger" }]);
+  });
+
+  it("replays signed Messages content verbatim and retains the beta on ordinary calls", async () => {
+    const current = request("anthropic");
+    const { events, headers, body } = await send(current, messages);
+    expect(body.compaction).toEqual({ type: "summarize" });
+    expect(headers.get("anthropic-beta")).toContain("compact-2026-09-04");
+    expect(events).toMatchObject([
+      { type: "compaction", checkpoint: { protocol: "anthropic", text: "Prefix text " } },
+      { type: "finish", rawFinishReason: "compaction", usage: { total: 5 } },
+    ]);
+    if (events[0].type !== "compaction") throw new Error("Expected checkpoint");
+    const replay = await send({ ...current, compact: false, checkpoint: events[0].checkpoint }, [
+      messages[0], { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hello" } }, messages[3],
+      { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } }, messages[5],
+    ]);
+    expect(replay.body).not.toHaveProperty("compaction");
+    expect(replay.headers.get("anthropic-beta")).toContain("compact-2026-09-04");
+    expect(replay.body.messages[0]).toEqual({ role: "assistant", content: [{ type: "compaction", signature: "signed", content: "Prefix text " }] });
+  });
+
+  it("rejects unsigned blocks and duplicate encrypted items", async () => {
+    await expect(send(request("anthropic"), messages.map(frame => frame.content_block
+      ? { ...frame, content_block: { type: "compaction" } } : frame))).rejects.toMatchObject({ code: "native_compaction_failed", usage: { total: 5 } });
+    await expect(send(request("openai-responses"), [...responses.slice(0, 3), responses[2], responses[3]]))
+      .rejects.toMatchObject({ code: "native_compaction_failed" });
+  });
+
+  it("rejects a foreign checkpoint before the target protocol can encode it", () => {
+    const adapter = new AiSdkAdapter(async () => null);
+    // A payload the target can parse must still fail when its recorded protocol differs.
+    expect(() => adapter.validate({ ...request("anthropic"), compact: false,
+      checkpoint: { kind: "native", protocol: "openai-responses", payload: { signature: "signed" }, text: "Prefix" } }))
+      .toThrow(expect.objectContaining({ code: "native_compaction_failed" }));
+  });
+
+  it.each([
+    { compact: true, message: "Unknown compaction_trigger", code: "native_compaction_failed" },
+    { compact: false, message: "Invalid compaction block signature", code: "native_compaction_failed" },
+    { compact: false, message: "Invalid API key", code: "provider_error" },
+    { compact: true, message: "Invalid temperature", code: "provider_error" },
+  ])("classifies $message while preserving HTTP diagnostics", async ({ compact, message, code }) => {
+    const body = JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } });
+    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined,
+      async () => new Response(body, { status: 400, headers: { "content-type": "application/json" } }));
+    const current = request(compact ? "openai-responses" : "anthropic");
+    if (!compact) current.checkpoint = { kind: "native", protocol: "anthropic", payload: { signature: "signed" }, text: "Prefix" };
+    await expect(consume(adapter.prepare({ ...current, compact }).stream(new AbortController().signal)))
+      .rejects.toMatchObject({ code, details: { responseBody: body, httpStatus: 400 } });
   });
 });

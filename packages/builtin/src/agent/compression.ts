@@ -1,15 +1,23 @@
-import { thinkingLevels } from "@asterism-app/sdk/contracts";
-import { decodeExecution } from "@asterism-app/builtin-api/contracts";
-import { isEffectiveMaintenance } from "./context-projection.ts";
+import { completionData, thinkingLevels } from "@asterism-app/sdk/contracts";
+import { AgentRequestContext, decodeExecution } from "@asterism-app/builtin-api/contracts";
+import { effectiveShake } from "./context-projection.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
-import { estimateItems, retentionStart } from "./context-budget.ts";
+import { compressionRange, estimateItems, type CompressionPlan } from "./context-budget.ts";
+
+/** Opaque payload size on the wire does not measure its contribution to model input. */
+export function checkpointTokens(context: AgentContext) {
+  const data = context.checkpoint?.data;
+  if (!data) return 0;
+  if (data.content.kind === "native") return data.completion.usage?.output ?? Math.ceil((data.content.text?.length ?? 0) / 4);
+  return estimateItems(contextMessages({ ...context, groups: [] }));
+}
 
 /** Reported input already includes cached tokens; add only output, results, and new messages after that request's starting point, without counting cacheRead again. */
 export function estimateContext(context: AgentContext, agentId: string, model: string, systemTokens: number): number {
   const positions = new Map(context.path.map((record, index) => [record.id, index]));
   // An empty review closes the cycle without changing the input or invalidating reported usage.
   const maintenancePosition = context.path.findLastIndex(record =>
-    record.source?.resource?.id === agentId && isEffectiveMaintenance(record));
+    record.source?.resource?.id === agentId && (record.id === context.checkpoint?.record.id || effectiveShake(record)));
   for (let index = context.path.length - 1; index >= 0; index--) {
     const record = context.path[index]!;
     if (record.source?.resource?.id !== agentId) continue;
@@ -17,25 +25,27 @@ export function estimateContext(context: AgentContext, agentId: string, model: s
     if (decoded?.status !== "known") continue;
     const block = decoded.data.block, input = block.completion?.usage?.input;
     if (input == null || !(block.source.model === model || thinkingLevels.some(level => block.source.model === `${model}:${level}`))) continue;
+    const used = completionData(block.completion!, AgentRequestContext)?.checkpointId;
+    if ((used ?? null) !== (context.checkpoint?.record.id ?? null)) continue;
     const origin = block.requestParentId === null ? -1 : positions.get(block.requestParentId);
     if (origin === undefined || origin < maintenancePosition) continue;
     return input + estimateItems(context.groups.filter(group => group.last > origin).flatMap(group => group.items));
   }
-  return systemTokens + estimateItems(contextMessages(context));
+  return systemTokens + checkpointTokens(context) + estimateItems(context.groups.flatMap(group => group.items));
 }
 /** Projection can move a response before intervening events; a cut is valid only when the two resulting parts also do not interleave on the timeline. */
-export function planCompression(context: AgentContext): { keptFrom: string } | null {
+export function planCompression(context: AgentContext, capacity?: number): CompressionPlan<string> | null {
   const { groups, path } = context;
   if (groups.length < 2) return null;
-  const desired = retentionStart(groups, group => group.items);
-  if (desired <= 0) return null;
+  const range = compressionRange(groups, capacity);
+  if (!range || !range.desired) return null;
   const prefixLast: number[] = [], suffixFirst: number[] = [];
   for (let i = 0; i < groups.length; i++) prefixLast[i] = Math.max(prefixLast[i - 1] ?? -1, groups[i]!.last);
   for (let i = groups.length - 1; i >= 0; i--) suffixFirst[i] = Math.min(suffixFirst[i + 1] ?? Infinity, groups[i]!.first);
-  for (let cut = desired; cut > 0; cut--) {
+  for (let cut = range.desired; cut > 0; cut--) {
     if (prefixLast[cut - 1]! >= suffixFirst[cut]!) continue;
     if (!groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output")) continue;
-    return { keptFrom: path[suffixFirst[cut]!]!.id };
+    return { keptFrom: path[suffixFirst[cut]!]!.id, replace: cut, read: range.read };
   }
   return null;
 }

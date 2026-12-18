@@ -39,7 +39,9 @@ A workflow is the user-defined arrangement of responsibilities, methods, handoff
 
 ## Sessions and entry ownership
 
-A session is the time and space of the user's work: its history and workbench. The host owns session identity, titles, history, resources, static resource templates, automatic sleep, archival after sleep, and recycle-bin retention independently of conversations. Its shared deadline service owns process-local absolute wakeups; plugins own durable schedule state and missed-occurrence behavior.
+A session spans the time and space of the user's work. Its history is a tree of records. A timeline follows one path through that tree, with the active timeline ending at the execution cursor. The workbench canvas shows the spatial arrangement of resources and the directed links between them. Continuing from a different point in history reconstructs resource presence and links along that path. Each resource determines which of its own state it can restore.
+
+The host owns session identity, titles, history, resources, static resource templates, automatic sleep, archival after sleep, and recycle-bin retention independently of conversations. Its shared deadline service owns process-local absolute wakeups. Plugins own durable schedule state and missed-occurrence behavior.
 
 Home hosts plugin-declared entry interfaces. The plugin owns its controls, business validation, preparation, and session assembly, including the initial title. Backend plugin operations perform that assembly through generic host capabilities. The host retains contract validation, authorization, persistence, and lifetime enforcement.
 

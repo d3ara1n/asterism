@@ -1,6 +1,6 @@
 import { completionData, type ModelInputPart, type ModelItem, type SessionSnapshot, type SessionRecord, type ModelBlock, type RecordInfo } from "@asterism-app/sdk/contracts";
-import { contextMessages, agentContextRead, isEffectiveMaintenance, type AgentContext } from "../context-projection.ts";
-import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, ContextShake, ContextSummary, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
+import { contextMessages, agentContextRead, agentCheckpointRead, effectiveShake, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
+import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, ContextShake, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
 /** Fixed categories and display order for conversation composition. */
@@ -40,28 +40,33 @@ function addItem(item: ModelItem, inputCategory: "user" | "agentMessage" | "even
 export function contextInsight(snapshot: Pick<SessionSnapshot, "records">, agentId: string): ContextInsight {
   return readRecords(agentInsightRead(snapshot.records.index({ scope: "timeline" }), agentId), snapshot.records.all);
 }
-export function* agentInsightRead(index: readonly RecordInfo[], agentId: string): RecordRead<ContextInsight> {
-  const context = yield* agentContextRead(index, agentId);
+export function* agentInsightRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<ContextInsight> {
+  const context = yield* agentContextRead(index, agentId, selection);
   const measurement = contextMeasurement(context.path, agentId) ?? (yield* latestMeasurementRead(agentId, context.path[0]?.id));
-  const staleAfterMaintenance = measurement !== null && context.path.some(record =>
-    record.source?.resource?.id === agentId && record.sequence > measurement.record.sequence && isEffectiveMaintenance(record));
+  const staleAfterMaintenance = measurement !== null && (changedCheckpoint(measurement, context.checkpoint) || context.path.some(record =>
+    record.source?.resource?.id === agentId && record.sequence > measurement.record.sequence && effectiveShake(record)));
   return contextInsightFromRecords(context, measurement, staleAfterMaintenance);
 }
-export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string): RecordRead<Pick<ContextInsight, "usage" | "system">> {
+export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<Pick<ContextInsight, "usage" | "system">> {
   const measurement = yield* latestMeasurementRead(agentId);
-  const staleAfterMaintenance = measurement !== null && (yield* hasEffectiveMaintenanceAfter(index, agentId, measurement.record.sequence));
+  if (!measurement) return { usage: null, system: null };
+  const checkpoint = yield* agentCheckpointRead(index, agentId, selection);
+  const staleAfterMaintenance = changedCheckpoint(measurement, checkpoint) || (yield* hasEffectiveMaintenanceAfter(index, agentId, measurement.record.sequence));
   return contextMeasurements(staleAfterMaintenance, measurement);
+}
+function changedCheckpoint(measurement: ContextMeasurement, checkpoint: AgentContext["checkpoint"]) {
+  const used = completionData(measurement.block.completion!, AgentRequestContext)?.checkpointId;
+  return used === undefined ? !!checkpoint && checkpoint.record.sequence > measurement.record.sequence : used !== (checkpoint?.record.id ?? null);
 }
 function* hasEffectiveMaintenanceAfter(index: readonly RecordInfo[], agentId: string, afterSequence: number): RecordRead<boolean> {
   const shakeIds: string[] = [];
   for (const record of index) {
     if (record.source?.resource?.id !== agentId || record.sequence <= afterSequence) continue;
-    if (record.contract.id === ContextSummary.id) return true;
     if (record.contract.id === ContextShake.id) shakeIds.push(record.id);
   }
   if (!shakeIds.length) return false;
   const records = yield { scope: "timeline", ids: shakeIds };
-  return records.some(isEffectiveMaintenance);
+  return records.some(effectiveShake);
 }
 function* latestMeasurementRead(agentId: string, before?: string): RecordRead<ContextMeasurement | null> {
   let limit = 1;
@@ -88,7 +93,9 @@ function contextInsightFromRecords(context: AgentContext, measurement: ContextMe
     characters: Object.fromEntries(conversationCategories.map(category => [category, 0])) as Record<ConversationCategory, number>,
     total: 0, files: 0,
   };
-  if (context.summary) {
+  const content = context.checkpoint?.data.content;
+  if (content?.kind === "native") conversation.characters.summary = characters(content.text ?? "");
+  if (content?.kind === "summary") {
     // Summary measurements include the prompt envelope actually projected.
     const summary = contextMessages(context)[0]!;
     if (summary.kind === "context") addParts(summary.parts, "summary", conversation);

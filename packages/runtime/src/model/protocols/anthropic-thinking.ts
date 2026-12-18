@@ -4,7 +4,7 @@ import { ModelFailure } from "../contract.ts";
 
 type MessagesModel = ReturnType<ReturnType<typeof createAnthropic>["messages"]>;
 type CallOptions = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["params"];
-type Step = { kind: "thinking"; value: Record<string, unknown> } | { kind: "text"; text: string } | { kind: "tool"; id: string };
+type Step = { kind: "compaction" } | { kind: "thinking"; value: Record<string, unknown> } | { kind: "text"; text: string } | { kind: "tool"; id: string };
 type Group = { role: "user" | "assistant"; steps: Step[] };
 function fail(): never { throw new ModelFailure("protocol_encoding", "The Messages encoder cannot preserve the requested thinking order."); }
 
@@ -28,7 +28,8 @@ function prepare(options: CallOptions) {
         } });
         return false;
       }
-      if (part.type === "text") group.steps.push({ kind: "text", text: part.text });
+      if (part.type === "text" && part.providerOptions?.anthropic?.type === "compaction") group.steps.push({ kind: "compaction" });
+      else if (part.type === "text") group.steps.push({ kind: "text", text: part.text });
       else if (part.type === "tool-call") group.steps.push({ kind: "tool", id: part.toolCallId });
       else fail();
       return true;
@@ -58,6 +59,7 @@ function insert(body: unknown, groups: Group[]) {
       const trimmedLastText = group === groups.at(-1) && step === ordinary.at(-1);
       const position = remaining.findIndex(part => step.kind === "tool"
         ? part.type === "tool_use" && part.id === step.id
+        : step.kind === "compaction" ? part.type === "compaction"
         : part.type === "text" && (part.text === step.text || (trimmedLastText && part.text === step.text.trim())));
       if (position < 0) fail();
       return remaining.splice(position, 1)[0];

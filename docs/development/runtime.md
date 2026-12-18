@@ -4,6 +4,16 @@ The built-in Agent owns conversation projection and the execution loop. The loop
 
 Host language model services perform individual generation requests and tool batches from explicit messages and executable tools. Session-bound execution separately captures an access owner's environment and binds the shared resource dispatcher. Multiple conversations can use one access owner without sharing message state or a model-request singleton. The caller supplies each response's conversation position; the model service treats it as opaque correlation.
 
+## Sessions, conversations, and model context
+
+A session can contain several workbench Agents. Its active timeline is the path through the history tree to the execution cursor. Selecting the conversation records for one Agent on that path gives its **conversation**. Asterism represents these records as input messages, response blocks, tool exchanges, and context maintenance events. A message from another Agent belongs to the receiving Agent's conversation once recorded there.
+
+> **Terminology note.** In informal discussions of history, *session* often stands for the active timeline. In other agent software and in discussions of a single Agent's work, *session* often means what Asterism calls a *conversation*.
+
+For each request, the built-in Agent projects the conversation into model input and supplies the current system instructions and tool declarations. Together they form the **model context**. The target protocol determines how to encode them. For example, OpenAI Responses can carry system instructions in a developer message at the start of `input` or in the separate `instructions` field.
+
+The same conversation can yield different contexts. Compaction can substitute a summary for earlier exchanges, and changing the target model can change which native continuation data the protocol can replay. Both projections preserve the recorded messages and blocks.
+
 ## Messages and attribution
 
 An Agent input is a message with ordered text, stored-file, or file-reference parts and one of three sender kinds: user, Agent, or resource event. Resource plugins format event facts as readable text. All three sources share admission, persistent drafts, history records, and execution; sender kind does not select a scheduling path.

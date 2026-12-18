@@ -1,5 +1,6 @@
 import { completionData, type ModelBlock, type ModelCompletion, type SessionRecord, type SessionView } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextSummary, ContextShake, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextCheckpoint, ContextShake, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 
 export type DiagnosticScope = "timeline" | "session";
 export interface DiagnosticRequest {
@@ -7,7 +8,7 @@ export interface DiagnosticRequest {
   model: string; modelScope: string | null; createdAt: string; sequence: number;
   requestParentId: string | null; completion: ModelCompletion | null;
   blocks: { record: SessionRecord; block: ModelBlock }[];
-  summary: string | null;
+  checkpoint: CheckpointDisplay | null;
   reasons: Record<string, string> | null;
   onTimeline: boolean;
   relatedInput: { id: string; createdAt: string; startsTurn: boolean; parts: readonly AgentInputPart[]; sender: AgentMessageSender } | null;
@@ -23,7 +24,7 @@ export interface DiagnosticRequest {
 export function changesContext(request: Pick<DiagnosticRequest, "kind" | "reasons">): boolean {
   return request.kind === "compression" || (request.kind === "shake" && Object.keys(request.reasons ?? {}).length > 0);
 }
-interface HistoryState { lastFile: number | null; input: DiagnosticRequest["relatedInput"] }
+interface HistoryState { lastFile: number | null; lastCheckpoint: number; input: DiagnosticRequest["relatedInput"] }
 export interface DiagnosticHistory { requests: DiagnosticRequest[]; unreadable: number }
 
 /** Groups actual output blocks by response; temporary execution feedback does not contribute to historical statistics. */
@@ -36,7 +37,17 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
   const history = new Map<string, HistoryState>();
   const requests = new Map<string, DiagnosticRequest>();
   let unreadable = 0;
-  const stateAt = (id: string | null): HistoryState => id === null ? { lastFile: -1, input: null } : history.get(id) ?? { lastFile: null, input: null };
+  const keptFrom = new Map<string, number>();
+  const stateAt = (id: string | null): HistoryState => id === null ? { lastFile: -1, lastCheckpoint: -1, input: null }
+    : history.get(id) ?? { lastFile: null, lastCheckpoint: -1, input: null };
+  // A later model can reuse an older checkpoint or the full path. Keep the file position until the request's selection is known.
+  function hasFiles({ lastFile, lastCheckpoint }: HistoryState, checkpointId?: string | null): boolean | null {
+    if (lastFile === null) return null;
+    if (lastFile < 0) return false;
+    if (checkpointId === null || lastFile > lastCheckpoint) return true;
+    const boundary = checkpointId === undefined ? undefined : keptFrom.get(checkpointId);
+    return boundary === undefined ? null : lastFile >= boundary;
+  }
   const response = (record: SessionRecord, id: string, model: string, parentId: string | null, modelScope: string | null): DiagnosticRequest => {
     const key = `response:${id}`;
     const existing = requests.get(key);
@@ -44,8 +55,8 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     const state = stateAt(parentId);
     const request: DiagnosticRequest = {
       id: key, kind: "response", responseId: id, model, modelScope, requestParentId: parentId,
-      createdAt: record.createdAt, sequence: record.sequence, completion: null, blocks: [], summary: null, reasons: null, tokensBefore: null, sent: null,
-      onTimeline: timelineIds.has(record.id), relatedInput: state.input, inputHasFiles: state.lastFile === null ? null : state.lastFile >= 0,
+      createdAt: record.createdAt, sequence: record.sequence, completion: null, blocks: [], checkpoint: null, reasons: null, tokensBefore: null, sent: null,
+      onTimeline: timelineIds.has(record.id), relatedInput: state.input, inputHasFiles: null,
     };
     requests.set(key, request);
     return request;
@@ -54,33 +65,35 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     let state = stateAt(record.parentId);
     if (record.source?.resource?.id !== agentId) { history.set(record.id, state); continue; }
     const input = AgentInputMessage.decode(record);
-    const summary = ContextSummary.decode(record);
+    const checkpoint = ContextCheckpoint.decode(record);
     const shake = ContextShake.decode(record);
     const execution = decodeExecution(record);
-    if ([input, summary, shake, execution].some(value => value?.status === "unknown")) {
-      unreadable++; state = { input: null, lastFile: null };
+    if ([input, checkpoint, shake, execution].some(value => value?.status === "unknown")) {
+      unreadable++; state = { ...state, input: null, lastFile: null };
     }
     if (input?.status === "known") state = {
+      ...state,
       input: { id: record.id, createdAt: record.createdAt, startsTurn: input.data.startsTurn, parts: input.data.parts, sender: input.data.sender },
       lastFile: input.data.parts.some(part => part.kind === "file") ? record.sequence : state.lastFile,
     };
-    const maintenance = summary ?? shake;
+    const maintenance = checkpoint ?? shake;
     if (maintenance?.status === "known") {
-      const id = `${summary ? "summary" : "shake"}:${record.id}`;
+      const id = `${checkpoint ? "checkpoint" : "shake"}:${record.id}`;
       const { model, completion, tokensBefore } = maintenance.data;
       requests.set(id, {
-        id, kind: summary ? "compression" : "shake", responseId: null, model, modelScope: null,
+        id, kind: checkpoint ? "compression" : "shake", responseId: null, model, modelScope: null,
         requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
         blocks: [],
-        summary: summary?.status === "known" ? summary.data.summary : null,
+        checkpoint: checkpoint?.status === "known" ? checkpointDisplay(checkpoint.data) : null,
         reasons: shake?.status === "known" ? shake.data.reasons : null,
         onTimeline: timelineIds.has(record.id),
-        relatedInput: state.input, inputHasFiles: state.lastFile === null ? null : state.lastFile >= 0,
+        relatedInput: state.input, inputHasFiles: hasFiles(state),
       });
     }
-    if (summary?.status === "known") {
-      const kept = byId.get(summary.data.keptFrom);
-      if (kept && state.lastFile !== null && state.lastFile < kept.sequence) state = { ...state, lastFile: -1 };
+    if (checkpoint?.status === "known") {
+      const kept = byId.get(checkpoint.data.keptFrom);
+      if (kept) keptFrom.set(record.id, kept.sequence);
+      state = { ...state, lastCheckpoint: record.sequence };
     }
     if (execution?.status === "known") {
       const block = execution.data.block;
@@ -96,6 +109,7 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     history.set(record.id, state);
   }
   for (const request of requests.values()) {
+    if (request.kind === "response") request.inputHasFiles = hasFiles(stateAt(request.requestParentId), request.sent?.checkpointId);
     request.blocks.sort((a, b) => a.block.ordinal - b.block.ordinal);
   }
   return { requests: [...requests.values()].sort((a, b) => b.sequence - a.sequence), unreadable };

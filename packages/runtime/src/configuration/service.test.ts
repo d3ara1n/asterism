@@ -25,7 +25,7 @@ function setup(probe: ConnectionProbe = async () => {}, timeout = 30_000, discov
   cleanups.push(() => { service.close(); rmSync(root, { recursive: true, force: true }); });
   return { root, service, changed };
 }
-const providerValue = { id: "local", name: "Local", protocol: "openai-chat" as const, baseUrl: "http://127.0.0.1:1234/v1", enabled: true, auth: "none" as "none" | "api_key", compatibility: [], apiKey: "" };
+const providerValue = { id: "local", name: "Local", protocol: "openai-chat" as const, baseUrl: "http://127.0.0.1:1234/v1", enabled: true, auth: "none" as "none" | "api_key", compaction: "summary" as const, compatibility: [], apiKey: "" };
 async function addModel(service: ConfigurationService, auth: "none" | "api_key" = "none") {
   const provider = await service.execute({ type: "languageModelProvider.save", id: null, value: { ...providerValue, auth,
     apiKey: auth === "none" ? "" : "test-key-not-for-network" } });
@@ -260,8 +260,10 @@ describe("Real configuration and consumption boundaries", () => {
     await expect(service.execute({ type: "languageModel.save", id: null, value: { ...model,
       compatibility: [{ id: "responsesReasoning", value: { summary: true } }] } })).rejects.toMatchObject({ code: "invalid_request" });
     await service.execute({ type: "languageModel.save", id: null, value: model });
-    await service.execute({ type: "languageModel.save", id: `${value.id}/test`, value: { ...model, name: "Renamed model" } });
-    expect(service.current().languageModels[0]).toMatchObject({ name: "Renamed model", compatibility: [] });
+    await service.execute({ type: "languageModelProvider.save", id: value.id, value: { ...value, compaction: "native" } });
+    await service.execute({ type: "languageModel.save", id: `${value.id}/test`, value: { ...model, name: "Renamed model", compaction: "summary" } });
+    expect(service.current().languageModelProviders[0]?.compaction).toBe("native");
+    expect(service.current().languageModels[0]).toMatchObject({ name: "Renamed model", compatibility: [], compaction: "summary" });
   });
 
   // Legacy connections without rules retain custom behavior even when names or addresses match presets; existing configuration is not adopted automatically.

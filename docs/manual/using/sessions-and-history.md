@@ -1,6 +1,6 @@
 # Organize sessions and use history
 
-A session keeps the participants, resources, relationships, and history for a piece of work. Treat it as a working context rather than a container that must correspond to one conversation or one directory.
+A session brings together the history and workspace for a piece of work. The canvas shows its resources and their links. History shows how the work unfolded, including alternative branches. The active timeline follows one path through those branches to the point where work continues.
 
 ## Choose a useful context boundary
 
@@ -12,11 +12,13 @@ Separate sessions do not isolate external effects. Two contexts can still refer 
 
 ## Distinguish history, context, and current reality
 
-History preserves what happened. The Agent's model context is the material selected for its next request. Current resource state is what files, shared lists, and services contain now. These can differ without any of them being wrong.
+Each Agent has its own **conversation** on the active timeline. If two Agents share a session, a message you send to one does not automatically appear in the other's conversation.
+
+The **model context** is what the model receives for a particular request. It includes material from that conversation, current instructions, and available tools. Switching models keeps the conversation intact, even when the new model receives a different representation of earlier messages or attachments.
 
 Long conversations can use summaries of earlier material. Compaction helps make a continuing conversation manageable; it does not replace the recorded history or undo changes. Keep important agreements explicit and revisit original evidence when a summary is not enough for the decision at hand.
 
-When resuming older work, ask what may have changed since the last observation. A recorded result remains evidence of that operation at that time, not a guarantee about the present.
+When resuming older work, ask what may have changed since the last observation. A recorded result tells you what a file, shared list, or service contained at the time. Check the resource again if its current state matters.
 
 ## Explore alternatives without assuming rollback
 

@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from "react";
 
 import { applyModelParameters, boundModelOAuthProvider, canEditModelProviderField, createModelInput, modelOAuthProviderNames, modelOAuthProviderOptions, modelProviderComplete, modelProviderSchema, modelReference, thinkingSchema, type ConfigurationSnapshot, type ConnectionTest, type ModelProvider, type ProviderModel, type TestError } from "@asterism-app/runtime/shared/configuration";
 import { modelProviderPresetDraft, type LanguageModelProviderPreset, type ModelProviderDraft } from "@asterism-app/runtime/shared/provider-presets";
-import { modelMediaModalities, type ModelMediaModality, type UiMessage } from "@asterism-app/sdk/contracts";
+import { modelMediaModalities, type LanguageModelCompaction, type ModelMediaModality, type UiMessage } from "@asterism-app/sdk/contracts";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { providersMessages } from "../../messages/providers";
 import { thinkingLabels } from "@asterism-app/ui/messages/model-selection";
@@ -20,6 +20,7 @@ import { Separator } from "@asterism-app/ui/ui/separator";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { Switch } from "@asterism-app/ui/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
 import { useIsland, useIslandCancel, useIslandKey } from "../../shared/weave/Weave";
 import { panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { Section } from "@asterism-app/ui/settings-layout";
@@ -88,7 +89,7 @@ function useQuickActions() {
 /** Detail drafts and quick actions share field projection; each operation explicitly supplies the enabled state. */
 const providerValue = (provider: ModelProvider): ProviderValue => ({
   id: provider.id, name: provider.name, protocol: provider.protocol, baseUrl: provider.baseUrl, auth: provider.auth, apiKey: provider.apiKey,
-  compatibility: structuredClone(provider.compatibility),
+  compatibility: structuredClone(provider.compatibility), compaction: provider.compaction,
   ...(provider.oauthProvider && { oauthProvider: provider.oauthProvider }),
   ...(provider.iconId !== undefined && { iconId: provider.iconId }),
   ...(provider.usage !== undefined && { usage: provider.usage }),
@@ -181,7 +182,30 @@ export function slugify(name: string, options: { slash?: boolean } = {}): string
   const allowed = options.slash ? /[^\p{L}\p{N}._\/-]/gu : /[^\p{L}\p{N}._-]/gu;
   return name.trim().toLowerCase().replace(/\s+/gu, "-").replace(allowed, "").replace(/-+/gu, "-").replace(/^-|-$/gu, "");
 }
-const blank: ProviderValue = { id: "", name: "", protocol: "openai-responses", baseUrl: "", auth: "api_key", apiKey: "", compatibility: [] };
+const blank: ProviderValue = { id: "", name: "", protocol: "openai-responses", baseUrl: "", auth: "api_key", apiKey: "", compatibility: [], compaction: "summary" };
+
+function CompactionField({ value, onChange, inherit }: {
+  value: LanguageModelCompaction | undefined;
+  onChange(value: LanguageModelCompaction): void;
+  inherit?: { value: LanguageModelCompaction; onSelect(): void };
+}) {
+  const i18n = useI18n();
+  const title = i18n.text(providersMessages.compaction);
+  const labels = { summary: i18n.text(providersMessages.compactionSummary), native: i18n.text(providersMessages.compactionNative) };
+  return <EditorSection title={title} hint={i18n.text(providersMessages.compactionHint)}>
+    <ToggleGroup type="single" variant="segmented" className="w-full" aria-label={title} value={value ?? "inherit"}
+      onValueChange={next => {
+        if (next === "inherit") inherit?.onSelect();
+        else if (next === "summary" || next === "native") onChange(next);
+      }}>
+      {inherit && <ToggleGroupItem value="inherit" className="flex-1">
+        {i18n.formatMessage(providersMessages.compactionInherit, { mode: labels[inherit.value] })}
+      </ToggleGroupItem>}
+      <ToggleGroupItem value="summary" className="flex-1">{labels.summary}</ToggleGroupItem>
+      <ToggleGroupItem value="native" className="flex-1">{labels.native}</ToggleGroupItem>
+    </ToggleGroup>
+  </EditorSection>;
+}
 
 /** The selection entry generates configuration and editing rules; the editor receives only the service name and key link and does not retain preset identity. */
 function ProviderCreation() {
@@ -277,6 +301,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
           onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
           onStopWaiting={oauth.stopWaiting} onChange={oauth.change} /></Fold>}</FoldPresence>
       </FieldGroup></EditorSection>
+      <CompactionField value={value.compaction} onChange={next => set("compaction", next)} />
       {canEditModelProviderField(value, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset></form>
 
@@ -431,6 +456,8 @@ function ModelEditor({ initialId, providerId }: { initialId: string | null; prov
         </FieldGroup>
       </EditorSection>
       <ModelCostEditor value={value.cost} onChange={next => set("cost", next)} />
+      {provider && <CompactionField value={value.compaction} onChange={next => set("compaction", next)}
+        inherit={{ value: provider.compaction, onSelect: () => setValue(({ compaction: _, ...rest }) => rest) }} />}
       {provider && canEditModelProviderField(provider, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} inherited={provider.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset>
     </form>

@@ -80,7 +80,7 @@ async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncI
   }) };
   let app = new BuiltinApplicationService(root, options); apps.push(app);
   await app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
-    id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compatibility: [], apiKey: "",
+    id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compaction: "summary", compatibility: [], apiKey: "",
   } });
   await app.configuration.execute({ type: "languageModel.save", id: null, value: {
     providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
@@ -521,7 +521,7 @@ describe("Shared Subagent Pool", () => {
     expect(auditEntries).toContainEqual(expect.objectContaining({
       type: "compression",
       status: "completed",
-      summary: "## Goal\nFinish note audit\n## Progress\nStep 1 done",
+      content: { kind: "summary", text: "## Goal\nFinish note audit\n## Progress\nStep 1 done" },
     }));
   });
 

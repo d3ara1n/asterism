@@ -1,9 +1,9 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
-import { AgentInputMessage, ContextShake, ContextSummary, executionRecordIds } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, ContextShake, ContextCheckpoint, executionRecordIds } from "@asterism-app/builtin-api/contracts";
 import type { StepsPrefixCache } from "../steps/projection.ts";
 import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordEvictOptions, type RecordWindowConfig } from "../../shared/record-window.ts";
 
-export interface HistoryBoundary { summaryId: string; keptFrom: string }
+export interface HistoryBoundary { checkpointId: string; keptFrom: string }
 export interface HistoryRange {
   boundary: HistoryBoundary | null;
   from?: string;
@@ -13,7 +13,7 @@ export interface HistoryRange {
   residentCount: number;
 }
 export type ConversationLocateResult = LocateWindowResult | "before-boundary";
-export const conversationRecordIds: readonly string[] = [AgentInputMessage.id, ContextShake.id, ContextSummary.id, ...executionRecordIds];
+export const conversationRecordIds: readonly string[] = [AgentInputMessage.id, ContextShake.id, ContextCheckpoint.id, ...executionRecordIds];
 
 const conversationWindowConfig: RecordWindowConfig = {
   chunkSize: 64,
@@ -27,7 +27,7 @@ const conversationWindowConfig: RecordWindowConfig = {
 
 /**
  * Frontend-only conversation residency window retained per Agent card.
- * Keeps the compression lower bound pinned across appended summaries while delegating
+ * Keeps the compression lower bound pinned across appended checkpoints while delegating
  * forward-aligned chunking, bidirectional auto-loading, O(1) locate teleportation, and
  * watermark batch eviction to RecordResidencyWindow.
  */
@@ -50,9 +50,9 @@ export class ConversationHistoryWindow {
     return this.residency.highWatermark;
   }
 
-  observe(path: readonly RecordInfo[], summary: HistoryBoundary | null): HistoryRange {
+  observe(path: readonly RecordInfo[], checkpoint: HistoryBoundary | null): HistoryRange {
     if (!this.initialized || (this.tip === null && path.length > 0) || (this.tip !== null && !path.some(record => record.id === this.tip))) {
-      this.boundary = summary;
+      this.boundary = checkpoint;
       this.residency.reset();
       this.initialized = true;
     }

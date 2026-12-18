@@ -1,6 +1,6 @@
-import type { SessionRecord, SessionSnapshot, ModelItem, RecordInfo, Decoded } from "@asterism-app/sdk/contracts";
+import type { SessionRecord, SessionSnapshot, ModelItem, RecordInfo, LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
-import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "./input-message.ts";
 import { applyShake } from "./context-shake.ts";
 import { responseMessages } from "./response-messages.ts";
@@ -8,13 +8,13 @@ import { readRecords, type RecordRead } from "../shared/record-reading.ts";
 
 /** Projection depends only on pure contracts; background requests and the frontend context panel share the same rules, and the background entry point converts failures to plugin errors. */
 export class ContextProjectionError extends Error {}
-export function latestMaintenance(path: readonly RecordInfo[], agentId: string) {
-  return path.findLast(record => record.source?.resource?.id === agentId
-    && (record.contract.id === ContextSummary.id || record.contract.id === ContextShake.id));
+export type CheckpointSelection = Pick<LanguageModelInfo, "compaction" | "protocol">;
+
+export function reviewedSinceCheckpoint(context: AgentContext, agentId: string) {
+  return context.path.some(record => record.source?.resource?.id === agentId && record.contract.id === ContextShake.id
+    && (!context.checkpoint || record.sequence > context.checkpoint.record.sequence));
 }
-/** A checkpoint or nonempty shake changes the active projection and invalidates earlier usage anchors; an empty review does not. */
-export function isEffectiveMaintenance(record: SessionRecord): boolean {
-  if (record.contract.id === ContextSummary.id) return true;
+export function effectiveShake(record: SessionRecord): boolean {
   const shake = ContextShake.decode(record);
   return shake?.status === "known" && Object.keys(shake.data.reasons).length > 0;
 }
@@ -23,55 +23,62 @@ export interface ContextGroup { items: ModelItem[]; first: number; last: number;
 export interface AgentContext {
   path: readonly SessionRecord[];
   groups: ContextGroup[];
-  summary: { record: SessionRecord; data: z.infer<typeof ContextSummary.schema> } | null;
+  checkpoint: { record: SessionRecord; data: z.infer<typeof ContextCheckpoint.schema> } | null;
 }
 export function summaryItem(summary: string): ModelItem {
   return { kind: "context", parts: [{ kind: "text", text: `The following summary describes earlier conversation. Recent messages follow it.\n<summary>\n${summary}\n</summary>` }] };
 }
 export function contextMessages(context: AgentContext): ModelItem[] {
-  return [...(context.summary ? [summaryItem(context.summary.data.summary)] : []), ...context.groups.flatMap(group => group.items)];
+  const content = context.checkpoint?.data.content;
+  return [...(content?.kind === "summary" ? [summaryItem(content.text)] : []), ...context.groups.flatMap(group => group.items)];
 }
-export function projectForAgent(snapshot: Pick<SessionSnapshot, "records">, agentId: string): ModelItem[] {
-  return contextMessages(projectAgentContext(snapshot, agentId));
+export function nativeCheckpoint(context: AgentContext) {
+  const content = context.checkpoint?.data.content;
+  return content?.kind === "native" ? content : undefined;
 }
-/** Groups responses by request starting point without changing event order; boundaries are checked on the full path so request starting points are preserved. */
-export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, agentId: string): AgentContext {
-  return readRecords(agentContextRead(snapshot.records.index({ scope: "timeline" }), agentId), snapshot.records.all);
+export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, agentId: string, selection?: CheckpointSelection): AgentContext {
+  return readRecords(agentContextRead(snapshot.records.index({ scope: "timeline" }), agentId, selection), snapshot.records.all);
 }
 
-export function* agentSummaryRead(index: readonly RecordInfo[], agentId: string): RecordRead<AgentContext["summary"]> {
-  const [record] = yield { scope: "timeline", contracts: [ContextSummary.id], source: agentId, edge: "last", limit: 1 };
-  const summary = contextSummary(record ? ContextSummary.decode(record) : null);
-  validateContextBoundary(index, summary);
-  return summary;
+/** The reading window follows the latest occurrence. Model input follows the latest applicable checkpoint. */
+export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<AgentContext["checkpoint"]> {
+  let before: string | undefined;
+  for (;;) {
+    const [record] = yield { scope: "timeline", contracts: [ContextCheckpoint.id], source: agentId, edge: "last", before, limit: 1 };
+    if (!record) return null;
+    const checkpoint = ContextCheckpoint.decode(record);
+    if (checkpoint?.status !== "known") throw new ContextProjectionError("The context checkpoint could not be decoded.");
+    const { content } = checkpoint.data;
+    if (!selection || (content.kind === selection.compaction && (content.kind === "summary" || content.protocol === selection.protocol))) {
+      validateContextBoundary(index, checkpoint);
+      return checkpoint;
+    }
+    before = record.id;
+  }
 }
 
 /** Local requests and remote readers execute the same selection and boundary validation. */
-export function* agentContextRead(index: readonly RecordInfo[], agentId: string): RecordRead<AgentContext> {
-  const summary = yield* agentSummaryRead(index, agentId);
-  const path = yield { scope: "timeline", ...(summary ? { from: summary.data.keptFrom } : {}) };
-  const preceding = boundaryPrelude(index, path, agentId, summary);
+export function* agentContextRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<AgentContext> {
+  const checkpoint = yield* agentCheckpointRead(index, agentId, selection);
+  const path = yield { scope: "timeline", ...(checkpoint ? { from: checkpoint.data.keptFrom } : {}) };
+  const preceding = boundaryPrelude(index, path, agentId, checkpoint);
   const prelude = preceding.length ? yield { scope: "timeline", ids: preceding } : [];
-  return projectContextRecords([...prelude, ...path], agentId, summary, index);
+  return projectContextRecords([...prelude, ...path], agentId, checkpoint, index);
 }
 
-function contextSummary(value: Decoded<z.infer<typeof ContextSummary.schema>> | null): AgentContext["summary"] {
-  if (value?.status === "unknown") throw new ContextProjectionError("The context summary could not be decoded.");
-  return value;
-}
-function validateContextBoundary(index: readonly RecordInfo[], summary: AgentContext["summary"]): void {
-  if (!summary) return;
-  const boundary = index.findIndex(record => record.id === summary.data.keptFrom);
-  const end = index.findIndex(record => record.id === summary.record.id);
+function validateContextBoundary(index: readonly RecordInfo[], checkpoint: AgentContext["checkpoint"]): void {
+  if (!checkpoint) return;
+  const boundary = index.findIndex(record => record.id === checkpoint.data.keptFrom);
+  const end = index.findIndex(record => record.id === checkpoint.record.id);
   if (boundary < 0 || end <= boundary)
-    throw new ContextProjectionError("The context summary retained boundary is not a preceding record on this path.");
+    throw new ContextProjectionError("The context checkpoint retained boundary is not a preceding record on this path.");
 }
 
 /** A response may start before the retained interval. Read only its intervening positions to validate the cut in projected order. */
-function boundaryPrelude(index: readonly RecordInfo[], path: readonly SessionRecord[], agentId: string, summary: AgentContext["summary"]): string[] {
-  if (!summary) return [];
+function boundaryPrelude(index: readonly RecordInfo[], path: readonly SessionRecord[], agentId: string, checkpoint: AgentContext["checkpoint"]): string[] {
+  if (!checkpoint) return [];
   const positions = new Map(index.map((record, position) => [record.id, position]));
-  const boundary = positions.get(summary.data.keptFrom)!;
+  const boundary = positions.get(checkpoint.data.keptFrom)!;
   let start = boundary;
   for (const record of path) {
     if (record.source?.resource?.id !== agentId) continue;
@@ -85,7 +92,7 @@ function boundaryPrelude(index: readonly RecordInfo[], path: readonly SessionRec
 }
 
 /** Body projection operates on the retained interval; ancestry validation uses the complete metadata path. */
-function projectContextRecords(path: readonly SessionRecord[], agentId: string, summary: AgentContext["summary"],
+function projectContextRecords(path: readonly SessionRecord[], agentId: string, checkpoint: AgentContext["checkpoint"],
   index: readonly RecordInfo[]): AgentContext {
   const positions = new Map(index.map((record, position) => [record.id, position]));
   const local = new Map(path.map((record, position) => [record.id, position]));
@@ -152,13 +159,13 @@ function projectContextRecords(path: readonly SessionRecord[], agentId: string, 
       groups.push({ first: index, last: index, items: [{ kind: "context", parts: [{ kind: "text", text: context.text }] }] });
     emit(record.id);
   }
-  if (!summary) return { path, summary, groups };
-  const boundary = local.get(summary.data.keptFrom)!;
+  if (!checkpoint) return { path, checkpoint, groups };
+  const boundary = local.get(checkpoint.data.keptFrom)!;
   let retaining = false;
   for (const group of groups) {
     if (group.first >= boundary) retaining = true;
     else if (group.last >= boundary || retaining)
-      throw new ContextProjectionError("The context summary boundary splits a response or reorders context.");
+      throw new ContextProjectionError("The context checkpoint boundary splits a response or reorders context.");
   }
-  return { path, summary, groups: groups.filter(group => group.first >= boundary) };
+  return { path, checkpoint, groups: groups.filter(group => group.first >= boundary) };
 }

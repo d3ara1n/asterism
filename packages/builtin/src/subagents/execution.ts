@@ -9,7 +9,7 @@ import type { createRequestAssembly } from "../agent/preparation.ts";
 import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
 import { contextPhantoms } from "../agent/response-messages.ts";
 import { agentRequestRetries } from "../agent/retry.ts";
-import { estimateSystemTokens } from "../agent/context-budget.ts";
+import { estimateItems, estimateSystemTokens } from "../agent/context-budget.ts";
 import { relieveContextPressure } from "../agent/context-maintenance.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
@@ -121,7 +121,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
     run.audit.start(content);
     const context: SubagentContextState = {
       groups: [],
-      summary: null,
+      checkpoint: null, nativeTokens: 0,
       anchor: null,
     };
     if (snapshot.input.context) context.groups.push({ items: [{ kind: "context", parts: [{ kind: "text", text: snapshot.input.context }] }] });
@@ -177,16 +177,19 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             tools: { exclude: [...subagentExcludedTools] }, system: prepared.system,
           };
           const turnUsage = agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId);
-          const window = deps.models.list().find(entry => entry.model === modelExpression)?.contextWindow;
-          const systemTokens = estimateSystemTokens(prepared.system);
+          const info = deps.models.list().find(entry => entry.model === modelExpression);
+          const systemTokens = estimateSystemTokens(prepared.system, deps.execution.toolDeclarations(request));
           await relieveContextPressure<number>(deps, current, () => {
             const tokensBefore = estimateSubagentContext(context, systemTokens);
             return {
-              tokensBefore, window,
+              tokensBefore, window: info?.contextWindow, native: info?.compaction === "native",
+              fixedTokens: systemTokens + context.nativeTokens + estimateItems(activeSubagentMessages({ ...context, groups: [] })),
               reviewed: run.maintenance.findLast(entry => entry.state === "done")?.kind === "shake",
               hasResults: () => context.groups.some(group => group.results?.size),
-              planCompression: () => planSubagentCompression(context),
-              prepare: (_, targets) => ({ ...request, messages: activeSubagentMessages(context, targets), content, usage: [turnUsage] }),
+              planCompression: capacity => planSubagentCompression(context, capacity),
+              prepare: (_, targets, read) => ({ ...request, content, usage: [turnUsage],
+                checkpoint: context.checkpoint?.kind === "native" ? context.checkpoint : undefined,
+                messages: activeSubagentMessages({ ...context, groups: context.groups.slice(0, read) }, targets) }),
               measured(completion, response) {
                 recordUsage(completion.usage);
                 if (response) deps.usage.consume(response);
@@ -211,7 +214,8 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
                   run.audit.append({ ...result, status: "completed" });
                 } else {
                   const { keptFrom, ...checkpoint } = result;
-                  context.summary = checkpoint.summary;
+                  context.checkpoint = checkpoint.content;
+                  context.nativeTokens = checkpoint.content.kind === "native" ? checkpoint.completion.usage?.output ?? 0 : 0;
                   context.groups = context.groups.slice(keptFrom);
                   context.anchor = null;
                   run.audit.append({ ...checkpoint, status: "completed" });
@@ -247,7 +251,8 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           };
           run.audit.append({ type: "request", index, target, system: prepared.system });
           const response = await deps.execution.run({
-            ...request, signal: current, requestParentId: parent, purpose: "subagent", messages, contextPhantoms, observer: { event },
+            ...request, checkpoint: context.checkpoint?.kind === "native" ? context.checkpoint : undefined,
+            signal: current, requestParentId: parent, purpose: "subagent", messages, contextPhantoms, observer: { event },
             usage: [turnUsage, ...skillCatalogUsage(prepared.catalogBlock)],
           }, { content, output: content });
           parent = response.responseId;

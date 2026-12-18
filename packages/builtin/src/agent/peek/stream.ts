@@ -16,6 +16,7 @@ export async function collectPeekResponse(events: AsyncIterable<ModelEvent>, sig
   for await (const event of events) {
     signal.throwIfAborted();
     if (finish) throw new Error("The investigation stream continued after completion.");
+    if (event.type === "compaction") throw new Error("Unexpected compaction during an investigation.");
     if (event.type === "finish") {
       finish = event; callbacks.finish(event);
       continue;

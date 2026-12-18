@@ -15,7 +15,7 @@ import { modelInputSchema } from "../shared/configuration.ts";
 function input(protocol: ModelInput["settings"]["provider"]["protocol"] = "openai-responses"): ModelInput {
   return {
     settings: {
-      provider: { id: "p", name: "Test", protocol, baseUrl: "https://example.invalid/v1", enabled: true, auth: "none", compatibility: [] },
+      provider: { id: "p", name: "Test", protocol, baseUrl: "https://example.invalid/v1", enabled: true, auth: "none", compaction: "summary", compatibility: [] },
       model: { providerId: "p", modelId: "test", name: "Test", enabled: true, contextWindow: null, cost: null,
         capabilities: { reasoning: true, thinkingLevels: [...thinkingLevels], tools: true },
         generation: { temperature: null, topP: null, maxOutputTokens: 4096 }, compatibility: [] }, thinking: "low",

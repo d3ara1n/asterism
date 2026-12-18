@@ -1,7 +1,7 @@
 import {
   mcpSettingsSchema, shellSettingsSchema, modelExpressionSchema, parseModelExpression, thinkingSchema, type ThinkingLevel,
   thinkingLevels, modelCostSchema, uiTextSchema, modelMediaModalities, modelInputModalitiesSchema,
-  languageModelProviderFixedFields, languageModelProtocolIds, oauthProviderIdSchema, providerUsageIdSchema, usageProviderInfoSchema, languageModelProviderPresetSchema, providerIconIdSchema,
+  languageModelCompactionSchema, languageModelProviderFixedFields, languageModelProtocolIds, oauthProviderIdSchema, providerUsageIdSchema, usageProviderInfoSchema, languageModelProviderPresetSchema, providerIconIdSchema,
 } from "@asterism-app/sdk/contracts";
 export { modelExpressionSchema, parseModelExpression, formatModelExpression, modelReference, thinkingSchema, type ModelExpression, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
@@ -25,6 +25,7 @@ const endpoint = z.string().trim().url().pipe(z.string().refine(value => {
 export const modelProviderInputSchema = z.strictObject({
   id: modelProviderIdSchema, name, protocol: protocolSchema, baseUrl: endpoint, enabled: z.boolean(), auth: z.enum(["api_key", "none", "oauth"]), oauthProvider: oauthProviderIdSchema.optional(),
   compatibility: modelCompatibilitySchema,
+  compaction: languageModelCompactionSchema,
   iconId: providerIconIdSchema.optional(),
   usage: providerUsageIdSchema.nullable().optional(),
   fixedFields: z.array(modelProviderFixedFieldSchema).refine(fields => new Set(fields).size === fields.length,
@@ -61,6 +62,7 @@ export const modelInputSchema = z.strictObject({
     maxOutputTokens: z.number().int().positive().nullable(),
   }),
   compatibility: modelCompatibilitySchema,
+  compaction: languageModelCompactionSchema.optional(),
 });
 export const modelSchema = modelInputSchema;
 export const testErrorSchema = z.enum(["configuration", "credential", "authentication", "model_unavailable", "rate_limit", "network", "timeout", "protocol", "server", "cancelled"]);
@@ -207,8 +209,20 @@ export interface ConfigurationBridge {
   onChanged(listener: () => void): () => void;
 }
 
+type ModelConfiguration = Pick<ConfigurationSnapshot, "languageModelProviders" | "languageModels">;
+
+/** Project the effective connection settings without materializing inherited values in edit drafts. */
+export function catalogLanguageModels(snapshot: ModelConfiguration, scope: "all" | "enabled") {
+  const providers = new Map(snapshot.languageModelProviders.map(provider => [provider.id, provider]));
+  return snapshot.languageModels.flatMap(model => {
+    const provider = providers.get(model.providerId);
+    if (!provider || (scope === "enabled" && (!provider.enabled || !model.enabled))) return [];
+    return [{ ...model, protocol: provider.protocol, compaction: model.compaction ?? provider.compaction }];
+  });
+}
+
 /** Selectors and execution share this existence/enabled check without maintaining configuration references or cascaded state. */
-export function resolveLanguageModel(snapshot: Pick<ConfigurationSnapshot, "languageModelProviders" | "languageModels">, reference: string | null): { model: ProviderModel; provider: ModelProvider } | null {
+export function resolveLanguageModel(snapshot: ModelConfiguration, reference: string | null): { model: ProviderModel; provider: ModelProvider } | null {
   const expression = reference === null ? null : parseModelExpression(reference);
   if (!expression) return null;
   const model = snapshot.languageModels.find(item => item.providerId === expression.provider && item.modelId === expression.model);

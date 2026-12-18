@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -11,13 +11,27 @@ function snapshot(...values: NewNode[]) {
   const path = values.map((value, index) => node(String(index), index ? String(index - 1) : null, value));
   return sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
 }
-const summary = event(ContextSummary.id, {
-  summary: "Compressed history", keptFrom: "1", model: "p/m", tokensBefore: 100,
+const summary = event(ContextCheckpoint.id, {
+  content: { kind: "summary", text: "Compressed history" }, keptFrom: "1", model: "p/m", tokensBefore: 100,
   completion: { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null },
 }, { source: agentSource("a") });
 
 // Agent investigation contract: record projection preserves original text, timeline order, and status, with access confined to the target snapshot.
 describe("peek record projection and retrieval", () => {
+  it("includes native checkpoint text or identity in the outline without admitting provider data into retrieval", () => {
+    const native = (content: { text?: string }) => event(ContextCheckpoint.id, {
+      content: { kind: "native", protocol: "anthropic", payload: { encrypted: "private" }, ...content },
+      keptFrom: "0", model: "p/native", tokensBefore: 100,
+      completion: { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null },
+    }, { source: agentSource("a") });
+    const records = projectPeekRecords(snapshot(message("a", "Start"), native({ text: "Earlier work" }), native({})), "a", true);
+    const outline = peekOutline(records);
+    expect(outline).toContain("Earlier work");
+    expect(outline).toContain("anthropic");
+    expect(outline).toContain("p/native");
+    expect(JSON.stringify(records)).not.toContain("private");
+  });
+
   it("Original text before compression and incomplete records remain readable; other agents and private events do not enter the projection", () => {
     const records = projectPeekRecords(snapshot(
       message("a", "Original decision"), message("b", "Other agent"),

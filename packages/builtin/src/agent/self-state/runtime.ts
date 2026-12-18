@@ -3,7 +3,8 @@ import { formatModelExpression, parseModelExpression } from "@asterism-app/sdk/c
 import { defineTopLevelTool, type LanguageModelServices, type ObjectReader, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
 import { Agent } from "@asterism-app/builtin-api/contracts";
 import { selectionOf, type AgentSelectionService } from "../selection.ts";
-import { diagnosticHistory } from "../diagnostics/history.ts";
+import { agentMeasurementsRead } from "../context/insight.ts";
+import { readRecords } from "../../shared/record-reading.ts";
 import { diagnosticModel } from "../diagnostics/cost.ts";
 import { GetAgentStateResult, type AgentRequestState } from "./contract.ts";
 import { accountBalances, accountQuotas, agentContextUsage } from "./metrics.ts";
@@ -40,10 +41,13 @@ export function createAgentStateTool(deps: {
       }
       const models = deps.models.list().map(model => ({
         providerId: model.provider, modelId: parseModelExpression(model.model)!.model, contextWindow: model.contextWindow, reference: model.model,
+        compaction: model.compaction, protocol: model.protocol,
       }));
-      const { requests } = diagnosticHistory(object.session.snapshot(), object.ref.id, "timeline");
-      const context = agentContextUsage(requests, models.find(model => model.reference === effective.model)?.contextWindow ?? null,
-        request => diagnosticModel(request, models)?.reference === effective.model);
+      const target = models.find(model => model.reference === effective.model);
+      const { records } = object.session.snapshot();
+      const { usage } = readRecords(agentMeasurementsRead(records.index({ scope: "timeline" }), object.ref.id, target), records.all);
+      const context = agentContextUsage(usage, target?.contextWindow ?? null,
+        usage && diagnosticModel({ model: usage.model, modelScope: usage.scope }, models)?.reference === effective.model);
       const account = await deps.usage.query(parseModelExpression(effective.model)!.provider, { signal });
       const data = { ...effective, context, balance: accountBalances(account), quota: accountQuotas(account) };
       return account.state === "error"

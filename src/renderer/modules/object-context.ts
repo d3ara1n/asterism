@@ -1,6 +1,7 @@
 import { createElement, useMemo, type ReactNode } from "react";
 import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesCatalog } from "@asterism-app/sdk/contracts";
+import { catalogLanguageModels } from "@asterism-app/runtime/shared/configuration";
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { useWorkbench } from "../features/workbench/context";
 import { useObjectLive, useSession } from "../features/session/state";
@@ -16,8 +17,10 @@ export function RendererCatalogProvider({ ready, children }: { ready: boolean; c
   const value = useMemo<RendererCatalogs>(() => ({
     error: configuration.readError,
     get(contract) {
-      const raw = Object.is(contract, LanguageModelCatalog) ? configuration.snapshot
-        : Object.is(contract, ShellProfilesCatalog) ? configuration.snapshot?.shell : null;
+      const { snapshot } = configuration;
+      const raw = Object.is(contract, LanguageModelCatalog) && snapshot
+        ? { languageModelProviders: snapshot.languageModelProviders, languageModels: catalogLanguageModels(snapshot, "all") }
+        : Object.is(contract, ShellProfilesCatalog) ? snapshot?.shell : null;
       const parsed = contract.schema.safeParse(raw);
       return parsed.success ? parsed.data : null;
     },

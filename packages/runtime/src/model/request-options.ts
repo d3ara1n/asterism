@@ -4,7 +4,7 @@ import { languageModelProtocol } from "./protocols/index.ts";
 import type { ProviderOptions } from "./protocols/contract.ts";
 
 type Connection = Pick<ModelProviderInput, "protocol" | "compatibility">;
-type RequestPurpose = { purpose: "probe" } | { purpose: "execution"; thinking: ThinkingLevel | null; system?: string; maxOutputTokens?: number; conversationId?: string };
+type RequestPurpose = { purpose: "probe" } | { purpose: "execution"; thinking: ThinkingLevel | null; system?: string; maxOutputTokens?: number; conversationId?: string; compact?: boolean };
 interface RequestOptions {
   maxRetries: 0;
   system?: string;
@@ -36,6 +36,6 @@ export function requestOptions(provider: Connection, model: ProviderModel, reque
   if (model.capabilities.reasoning && request.thinking !== null)
     options.reasoning = request.thinking === "off" ? "none" : request.thinking;
   return { ...options, ...protocol.callOptions(target, {
-    purpose: "execution", system: request.system, reasoning: options.reasoning, conversationId: request.conversationId,
+    purpose: "execution", system: request.system, reasoning: options.reasoning, conversationId: request.conversationId, compact: request.compact,
   }) };
 }

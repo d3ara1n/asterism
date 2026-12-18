@@ -4,7 +4,7 @@ import { AiSdkAdapter } from "../model/ai-sdk.ts";
 import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
 import { runModelRequest } from "../execution/request.ts";
 import { formatModelExpression, languageModelInfoSchema, type ModelRunRequest, type ModelRunResult, type LanguageModelTarget, type StreamRequest, type SystemPrompt } from "@asterism-app/sdk/contracts";
-import { modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
+import { catalogLanguageModels, modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
 import { modelExpression, modelScope, type ModelSettings } from "../shared/model.ts";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { exchangeAdapter } from "../model/exchange.ts";
@@ -100,8 +100,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
   };
   const catalog = {
     languageModels: () => {
-      const config = current();
-      return config.languageModels.filter(model => resolveLanguageModel(config, modelReference(model))).map(model =>
+      return catalogLanguageModels(current(), "enabled").map(model =>
         languageModelInfoSchema.parse({ ...model, model: modelReference(model), provider: model.providerId }));
     },
   };
@@ -119,8 +118,8 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     list: catalog.languageModels,
     async validate(request, options) {
       request.signal.throwIfAborted();
-      const { target, system, messages, userAgent, sessionId, conversationId } = structuredClone({
-        target: request.target, system: request.system, messages: request.messages,
+      const { target, system, messages, checkpoint, compact, userAgent, sessionId, conversationId } = structuredClone({
+        target: request.target, system: request.system, messages: request.messages, checkpoint: request.checkpoint, compact: request.compact,
         userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       let content: ModelContent | undefined;
@@ -128,7 +127,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         content = capture(messages, options?.content);
         const { settings, adapter } = await resolve(target, false);
         request.signal.throwIfAborted();
-        adapter.validate({ settings, system, messages, userAgent, sessionId, conversationId,
+        adapter.validate({ settings, system, messages, checkpoint, compact, userAgent, sessionId, conversationId,
           tools: [] });
       } catch (error) {
         if (error instanceof PluginApiError) throw error;
@@ -139,8 +138,9 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     },
     async *stream(request, options) {
       request.signal.throwIfAborted();
-      const { target, system, messages, tools, maxOutputTokens, userAgent, sessionId, conversationId } = structuredClone({
-        target: request.target, system: request.system, messages: request.messages, tools: request.tools, maxOutputTokens: request.maxOutputTokens,
+      const { target, system, messages, checkpoint, compact, tools, maxOutputTokens, userAgent, sessionId, conversationId } = structuredClone({
+        target: request.target, system: request.system, messages: request.messages, checkpoint: request.checkpoint, compact: request.compact,
+        tools: request.tools, maxOutputTokens: request.maxOutputTokens,
         userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       const startedAt = Date.now();
@@ -154,7 +154,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         const resolvedMessages = await resolveInput(messages, content, request.signal);
         const source = { model: modelExpression(resolved.settings), adapter: resolved.adapter.format(resolved.settings), scope: modelScope(resolved.settings) };
         for await (const event of resolved.adapter.prepare({
-          settings: resolved.settings, system, messages: resolvedMessages, maxOutputTokens, userAgent, sessionId, conversationId,
+          settings: resolved.settings, system, messages: resolvedMessages, checkpoint, compact, maxOutputTokens, userAgent, sessionId, conversationId,
           tools: resolved.settings.model.capabilities.tools ? tools ?? [] : [],
         }).stream(request.signal)) {
           request.signal.throwIfAborted();
@@ -180,8 +180,8 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     },
     run(request) {
       const system = structuredClone(request.system);
-      const { messages, target, userAgent, sessionId, conversationId } = structuredClone({
-        messages: request.messages, target: request.target,
+      const { messages, checkpoint, target, userAgent, sessionId, conversationId } = structuredClone({
+        messages: request.messages, checkpoint: request.checkpoint, target: request.target,
         userAgent: request.userAgent, sessionId: request.sessionId, conversationId: request.conversationId,
       });
       const startedAt = Date.now();
@@ -192,7 +192,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       catch (error) { captured = Promise.reject(error); }
       const preparation = [resolve(target, true, request.signal).then(resolved => { settings = resolved.settings; return resolved; }), Promise.resolve(system), captured] as const;
       const environment = Promise.all(preparation).then(async ([resolved, preparedSystem]) => ({
-        ...resolved, userAgent, sessionId, conversationId, tools: request.tools,
+        ...resolved, checkpoint, userAgent, sessionId, conversationId, tools: request.tools,
         messages: await resolveInput(messages, content, request.signal),
         system: structuredClone(preparedSystem),
       })).catch(error => {

@@ -37,7 +37,7 @@ export default defineModule(plugin => ({
       async execute({ model }, { signal }) {
         signal.throwIfAborted();
         const info = plugin.languageModels.list().find(entry => entry.model === model);
-        return info ? { kind: "succeeded", data: info }
+        return info ? { kind: "succeeded", data: GetModelResult.schema.parse(info) }
           : { kind: "rejected", error: { code: "not_found", message: `No enabled model ${JSON.stringify(model)} is configured. list_models returns available model expressions.` } };
       },
     }),

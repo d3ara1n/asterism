@@ -10,6 +10,7 @@ type ResponsesInputFields = {
   adjacentToolResults: boolean; omitStoredItems: boolean;
 };
 type InputStep =
+  | { kind: "compaction" } | { kind: "compaction_trigger" }
   | { kind: "thinking"; item: Record<string, unknown> }
   | { kind: "message"; role: "developer" | "system" | "user" | "assistant"; text?: string }
   | { kind: "call"; callId: string; freeform: boolean; input: unknown; itemId: unknown }
@@ -59,6 +60,7 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
           return false;
         }
         if (part.type === "text") steps.push({ kind: "message", role: "assistant", text: part.text });
+        else if (part.type === "custom" && part.kind === "openai.compaction") steps.push({ kind: "compaction" });
         else if (part.type === "tool-call") {
           const freeform = part.providerOptions?.asterism?.freeform === true;
           if (freeform) freeformCalls.add(part.toolCallId);
@@ -75,6 +77,7 @@ function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: 
       prompt.push(message);
     }
   }
+  if (openai.compactionTrigger) steps.push({ kind: "compaction_trigger" });
   return { prompt, steps };
 }
 
@@ -93,7 +96,10 @@ function encodeHistory(body: unknown, steps: readonly InputStep[], adjacent: boo
     const item: unknown = request.input[index++];
     if (!item || typeof item !== "object" || Array.isArray(item)) encodingFailure();
     const encoded = item as Record<string, unknown>;
-    if (step.kind === "message") {
+    if (step.kind === "compaction" || step.kind === "compaction_trigger") {
+      if (encoded.type !== step.kind) encodingFailure();
+      input.push(item);
+    } else if (step.kind === "message") {
       if (encoded.role !== step.role || (encoded.type !== undefined && encoded.type !== "message")) encodingFailure();
       if (step.text !== undefined && encoded.content !== step.text) encodingFailure();
       input.push(item);
@@ -158,6 +164,8 @@ export function withResponsesInput(createModel: (transport: typeof fetch) => Res
     if (fields.omitStoredItems && body.store === false && Array.isArray(body.input)) {
       body.input = body.input.flatMap((item: unknown) => {
         if (!item || typeof item !== "object" || Array.isArray(item)) return [item];
+        // The encrypted checkpoint carries its own identity even in a stateless request.
+        if ("type" in item && item.type === "compaction") return [item];
         const { id: _id, ...content } = item as Record<string, unknown>;
         return content.type === "item_reference" ? [] : [content];
       });

@@ -8,7 +8,7 @@ import { reviewResult } from "./context-shake.ts";
 import { readRecords } from "../shared/record-reading.ts";
 
 export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, startsTurn?: boolean,
-  shakeTargets?: Set<string>) => ModelItem[];
+  shakeTargets?: Set<string>, context?: AgentContext) => ModelItem[];
 
 function projectUnits(context: AgentContext, agentId: string, snapshot: Parameters<WorkMessages>[0]) {
   const first = context.path[0];
@@ -22,7 +22,7 @@ function projectUnits(context: AgentContext, agentId: string, snapshot: Paramete
     turns.set(record.id, turn);
   }
   const units: AgentContextUnit[] = [];
-  if (context.summary) units.push({ turn: 0, items: [{ item: contextMessages({ ...context, groups: [] })[0]! }] });
+  if (context.checkpoint?.data.content.kind === "summary") units.push({ turn: 0, items: [{ item: contextMessages({ ...context, groups: [] })[0]! }] });
   for (const group of context.groups) {
     const first = context.path[group.first]!;
     const sourceTurn = group.startRecord !== undefined ? (group.startRecord === null ? 0 : turns.get(group.startRecord)) : turns.get(first.id);
@@ -37,8 +37,7 @@ function projectUnits(context: AgentContext, agentId: string, snapshot: Paramete
 
 /** Work and summary requests share this projection. Retention boundaries use the untransformed timeline. */
 export function createWorkProjection(plugin?: Pick<PluginContext, "transformers">): WorkMessages {
-  return (snapshot, agentId, startsTurn, shakeTargets) => {
-    const context = projectAgentContext(snapshot, agentId);
+  return (snapshot, agentId, startsTurn, shakeTargets, context = projectAgentContext(snapshot, agentId)) => {
     const run = plugin && captureAgentContextTransforms(plugin);
     if (!run && !shakeTargets) return contextMessages(context);
     const base = projectUnits(context, agentId, snapshot);

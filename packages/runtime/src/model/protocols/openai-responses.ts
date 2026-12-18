@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { compactionFailure } from "../compaction.ts";
 import { randomUUID } from "node:crypto";
 import { createOpenAI, openai } from "@ai-sdk/openai";
 import { ModelFailure, type ModelEvent } from "../contract.ts";
@@ -6,6 +8,7 @@ import { mappedEffort, setEffort, withRequestEncoding } from "../request-encodin
 import { bearerHeaders, namespaced, pickNative, type LanguageModelProtocol, type ProviderOptions } from "./contract.ts";
 import { withResponsesInput } from "./responses-input.ts";
 
+const compactionPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
 const nativeFreeform = (target: CompatibilityTarget) => !compatibility(target).has("responsesWrapFreeformTools");
 
@@ -101,6 +104,7 @@ export const openaiResponses: LanguageModelProtocol = {
       ...(fields.systemRole ? { system: request.system } : {}),
       providerOptions: { openai: {
         // Explicit false matters too: otherwise the SDK automatically requests encrypted reasoning by model name.
+        ...(request.compact ? { compactionTrigger: true } : {}),
         store: false, forceReasoning: reasoning, passThroughUnsupportedFiles: true,
         ...(!fields.omitPromptCacheKey && request.conversationId !== undefined ? { promptCacheKey: request.conversationId } : {}),
         ...(reasoning && fields.encryptedContent ? { include: ["reasoning.encrypted_content"] } : {}),
@@ -121,6 +125,31 @@ export const openaiResponses: LanguageModelProtocol = {
     return options;
   },
   replaysThinking: (part, native) => Boolean(part.text || part.summary || typeof native.reasoningEncryptedContent === "string"),
+  compaction: {
+    replay(checkpoint) {
+      const payload = compactionPayload.safeParse(checkpoint.payload);
+      if (!payload.success) throw compactionFailure("The Responses checkpoint is invalid.");
+      return { role: "assistant", content: [{ type: "custom", kind: "openai.compaction", providerOptions: { openai: payload.data } }] };
+    },
+    decoder() {
+      let item: unknown;
+      let count = 0;
+      return {
+        observe(part) {
+          if (part.type === "custom" && part.kind === "openai.compaction") {
+            item = part.providerMetadata?.openai;
+            count++;
+          }
+        },
+        finish(event) {
+          const payload = compactionPayload.safeParse(item);
+          if (event.reason !== "stop" || count !== 1 || !payload.success)
+            throw compactionFailure("Responses did not return one complete encrypted compaction item.");
+          return { kind: "native", protocol: "openai-responses", payload: payload.data };
+        },
+      };
+    },
+  },
   decoder,
   failureEvent: raw => raw.type === "response.failed",
   meter: () => ({

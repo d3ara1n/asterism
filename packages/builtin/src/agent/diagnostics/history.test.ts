@@ -3,11 +3,11 @@ import { present, type ModelCompletion } from "@asterism-app/sdk/contracts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
-import { ContextShake, ContextSummary, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { ContextShake, ContextCheckpoint, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { diagnosticHistory } from "./history.ts";
 
-const completion: ModelCompletion = { finishReason: "stop", rawFinishReason: null, providerResponseId: "upstream-id",
-  usage: { input: 100, output: 10, total: 110, cacheRead: 0, cacheWrite: 0, reasoning: 0 } };
+const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: "upstream-id",
+  usage: { input: 100, output: 10, total: 110, cacheRead: 0, cacheWrite: 0, reasoning: 0 } } satisfies ModelCompletion;
 // Diagnostics contract: count by actual response identity and distinguish branches using the real parent chain.
 describe("Agent diagnostic history", () => {
   // User input alone is not a saved response; actual timing from successful summaries remains consumable.
@@ -16,7 +16,7 @@ describe("Agent diagnostic history", () => {
       firstOutputMs: null, firstTextMs: null, firstReasoningMs: null, lastOutputMs: null, outputChunks: 0, outcome: "failed" };
     const nodes = [
       node("input", null, message("a", "Start")),
-      node("summary", "input", event(ContextSummary.id, { summary: "S", keptFrom: "input", model: "p/m", tokensBefore: 777,
+      node("summary", "input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "input", model: "p/m", tokensBefore: 777,
         completion: { ...completion, timing: { ...timing, outcome: "completed" } } }, { source: agentSource("a") })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "summary")), "a", "timeline");
@@ -33,7 +33,7 @@ describe("Agent diagnostic history", () => {
       node("shake", "tool", event(ContextShake.id, { reasons: { tool: "Superseded" }, model: "p/m", tokensBefore: 900, completion }, { source: agentSource("a") })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "shake")), "a", "timeline");
-    expect(result.requests[0]).toMatchObject({ kind: "shake", summary: null, reasons: { tool: "Superseded" }, tokensBefore: 900 });
+    expect(result.requests[0]).toMatchObject({ kind: "shake", checkpoint: null, reasons: { tool: "Superseded" }, tokensBefore: 900 });
   });
   it("Response blocks saved out of order count as one request, and current-path and all-branch views do not duplicate shared ancestors", () => {
     const nodes = [
@@ -63,40 +63,52 @@ describe("Agent diagnostic history", () => {
     const nodes = [
       node("input", null, message("a", "Start")),
       node("answer", "input", text("a", "r", 0, "Done", { requestParentId: "input", completion })),
-      node("summary", "answer", event(ContextSummary.id, { summary: "Summary", keptFrom: "input", model: "p/m:off", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("summary", "answer", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Summary" }, keptFrom: "input", model: "p/m:off", tokensBefore: 1000, completion }, { source: agentSource("a") })),
       node("invalid", "summary", event(Execution.id, {}, { source: agentSource("a") })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "invalid")), "a", "timeline");
     expect(result.requests).toHaveLength(2);
     expect(result.requests.map(request => request.completion?.usage)).toEqual([completion.usage, completion.usage]);
-    expect(result.requests[0]).toMatchObject({ kind: "compression", model: "p/m:off", summary: "Summary", inputHasFiles: false });
+    expect(result.requests[0]).toMatchObject({ kind: "compression", model: "p/m:off", checkpoint: { kind: "summary", text: "Summary" }, inputHasFiles: false });
     expect(result.requests[1]).toMatchObject({ responseId: "r", blocks: [{ record: { id: "answer" } }] });
     expect(result.unreadable).toBe(1);
   });
 
-  it("Determines input modalities along the request's actual parent chain; old attachments removed by compression no longer affect new requests", () => {
+  it("checks files along the actual request path using the selected checkpoint even after another model compacted the path", () => {
     const file = { kind: "file", file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png" };
+    const selected = (checkpointId: string | null) => ({ ...completion, extensions: [present(AgentRequestContext, { checkpointId })] });
     const nodes = [
       node("file", null, event(AgentInputMessage.id, { sender: { kind: "user" }, startsTurn: true, parts: [file] }, { source: agentSource("a") })),
       node("before", "file", text("a", "before", 0, "Read file", { requestParentId: "file", completion })),
-      node("recent", "before", message("a", "Continue in text")),
-      node("summary", "recent", event(ContextSummary.id, { summary: "File summarized", keptFrom: "recent", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
-      node("after", "summary", text("a", "after", 0, "Text", { requestParentId: "summary", completion })),
+      node("native", "before", event(ContextCheckpoint.id, {
+        content: { kind: "native", protocol: "openai-responses", payload: { encrypted: "private" } },
+        keptFrom: "file", model: "p/native", tokensBefore: 1000, completion,
+      }, { source: agentSource("a") })),
+      node("recent", "native", message("a", "Continue in text")),
+      node("summary", "recent", event(ContextCheckpoint.id, { content: { kind: "summary", text: "File summarized" }, keptFrom: "recent", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("after", "summary", text("a", "after", 0, "Text", { requestParentId: "summary", completion: selected("summary") })),
+      node("older", "summary", text("a", "older", 0, "File", { requestParentId: "summary", completion: selected("native") })),
+      node("full", "summary", text("a", "full", 0, "File", { requestParentId: "summary", completion: selected(null) })),
+      node("unknown", "summary", text("a", "unknown", 0, "Unknown", { requestParentId: "summary", completion })),
       node("branch", "file", text("a", "branch", 0, "Still file", { requestParentId: "file", completion })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "after")), "a", "session");
     expect(result.requests.find(request => request.responseId === "before")?.inputHasFiles).toBe(true);
     expect(result.requests.find(request => request.responseId === "after")?.inputHasFiles).toBe(false);
+    expect(result.requests.find(request => request.responseId === "older")?.inputHasFiles).toBe(true);
+    expect(result.requests.find(request => request.responseId === "full")?.inputHasFiles).toBe(true);
+    expect(result.requests.find(request => request.responseId === "unknown")?.inputHasFiles).toBeNull();
+    expect(JSON.stringify(result.requests)).not.toContain("private");
     expect(result.requests.find(request => request.responseId === "branch")?.inputHasFiles).toBe(true);
   });
 
   // Diagnostics come from the same terminal state; rewinding to a block provides the complete data.
   it("Request diagnostics are saved with terminal state, and rewound paths and branches consume only their own extensions", () => {
-    const sent = { system: [{ kind: "agent", role: "worker", characters: 4 }], tools: ["resource_list"] };
+    const sent = { system: [{ kind: "agent" as const, role: "worker", characters: 4 }], tools: ["resource_list"] };
     const nodes = [
       node("input", null, message("a", "Start")),
       node("first", "input", text("a", "first", 0, "One", { requestParentId: "input", completion })),
-      node("summary", "first", event(ContextSummary.id, { summary: "S", keptFrom: "input", model: "p/m", tokensBefore: 777, completion }, { source: agentSource("a") })),
+      node("summary", "first", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "input", model: "p/m", tokensBefore: 777, completion }, { source: agentSource("a") })),
       node("second", "summary", text("a", "second", 0, "Two", { requestParentId: "summary",
         completion: { ...completion, extensions: [present(AgentRequestContext, sent)] } })),
       node("branch", "summary", text("a", "branch", 0, "Branch", { requestParentId: "summary", completion })),

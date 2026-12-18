@@ -23,6 +23,7 @@ export const diagnosticMessages = pluginNamespace("asterism.builtin").messages("
   responseId: { id: "diagnostics.responseId", defaultMessage: "Response ID" },
   providerResponseId: { id: "diagnostics.providerResponseId", defaultMessage: "Provider response ID" },
   requestParent: { id: "diagnostics.requestParent", defaultMessage: "Request origin" },
+  checkpoint: { id: "diagnostics.checkpoint", defaultMessage: "Context checkpoint" },
   finishReason: { id: "diagnostics.finishReason", defaultMessage: "Finish reason" },
   finished: { id: "diagnostics.finished", defaultMessage: "Response finished" },
   failed: { id: "diagnostics.failed", defaultMessage: "Request failed" },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCompletion } from "@asterism-app/sdk/contracts";
-import { ContextSummary } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
@@ -42,7 +42,7 @@ describe("Per-turn conversation measurements", () => {
       node("u", "old-response", message("a", "Current")),
       node("r1", "u", text("a", "r1", 0, "First response", { completion: completion(100, 20, 50, 2000) })),
       node("other-input", "r1", message("b", "Another agent")),
-      node("compression", "other-input", event(ContextSummary.id, { summary: "S", keptFrom: "u", model: "p/m", tokensBefore: 1000,
+      node("compression", "other-input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "u", model: "p/m", tokensBefore: 1000,
         completion: completion(999, 999, 0, 1000) }, { source: agentSource("a") })),
       node("r2", "compression", text("a", "r2", 0, "Continued", { completion: completion(300, 80, 270, 1000) })),
     ];

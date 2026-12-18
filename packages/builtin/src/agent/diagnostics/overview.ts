@@ -20,7 +20,7 @@ export interface DiagnosticOverview {
 }
 
 const sameSnapshot = (a: DiagnosticRequest, b: DiagnosticRequest) =>
-  a.sent !== null && b.sent !== null && a.modelScope === b.modelScope && a.model === b.model
+  a.sent !== null && b.sent !== null && a.modelScope === b.modelScope && a.model === b.model && a.sent.checkpointId === b.sent.checkpointId
   && JSON.stringify([a.sent.system, a.sent.tools]) === JSON.stringify([b.sent.system, b.sent.tools]);
 
 /** All values come from saved reported usage and request diagnostics; trend, maintenance history, and headroom are meaningful only for a single path. */

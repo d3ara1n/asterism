@@ -1,3 +1,4 @@
+import type { NativeCompaction } from "../compaction.ts";
 import type { ModelPart, LanguageModelProtocolId } from "@asterism-app/sdk/contracts";
 import type { Tool, wrapLanguageModel } from "ai";
 import type { ProtocolTarget } from "../compatibility.ts";
@@ -10,7 +11,7 @@ export type ProviderPart = Awaited<ReturnType<ReturnType<typeof wrapLanguageMode
 export type ProtocolRequest =
   | { purpose: "probe" }
   /** `reasoning` is the resolved standard level sent as the SDK reasoning option, when the model reasons and a level is set. */
-  | { purpose: "execution"; system?: string; reasoning?: string; conversationId?: string };
+  | { purpose: "execution"; system?: string; reasoning?: string; conversationId?: string; compact?: boolean };
 
 /** Shared connection state for creating one SDK model; transport already carries identity, credentials, and redirect policy. */
 export interface ModelConnection { baseURL: string; apiKey: string; fetch: typeof fetch }
@@ -47,6 +48,7 @@ export interface LanguageModelProtocol {
   replay(part: ModelPart, continuation: Record<string, Json>, target: ProtocolTarget): ProviderOptions;
   /** Whether a thinking part has input this protocol can encode. */
   replaysThinking(part: { text: string; summary: string }, continuation: Record<string, Json>, target: ProtocolTarget): boolean;
+  readonly compaction?: NativeCompaction;
   decoder?(): RawDecoder;
   /** Protocol-specific terminal failure events beyond the shared `error` event shape. */
   failureEvent?(raw: Record<string, unknown>): boolean;

@@ -1,8 +1,9 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextShake, ContextSummary, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
 import type { MaintenanceActivity, MaintenanceOperation, InlineFeedback } from "../feedback.ts";
 import type { HistoryBoundary } from "./history-window.ts";
+import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 import { isFinalReply } from "../response-messages.ts";
 
 type DisplayBlock<T = ModelBlock> = T extends ModelBlock ? Omit<T, "source" | "requestParentId" | "continuation" | "completion" | "summary"> : never;
@@ -14,8 +15,7 @@ type SavedBlock = DisplayBlock & {
 };
 export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "message"; id: string; createdAt: string; parts: readonly AgentInputPart[]; sender: AgentMessageSender; startsTurn?: boolean }
-  | { kind: "summary"; id: string; text: string }
-  | { kind: "compression-summary"; id: string; text: string }
+  | { kind: "checkpoint" | "compression-boundary"; id: string; checkpoint: CheckpointDisplay }
   | { kind: "maintenance"; id: string; operation: MaintenanceOperation; removed?: number;
       status: Exclude<MaintenanceActivity["status"], "running"> | "completed"; details?: MaintenanceActivity["details"] }
   | ({ kind: "turn-metrics"; id: string; metrics: TurnMetricsData } & Omit<TurnMeasurement, "nextInputId" | "metrics">)
@@ -47,8 +47,8 @@ type ObservedBlock = ModelBlock & { id: string; createdAt: string };
 type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "maintenance" }>;
 function item(record: SessionRecord, agentId: string): RecordedItem | null {
   if (record.source?.resource?.id !== agentId) return null;
-  const summary = ContextSummary.decode(record);
-  if (summary?.status === "known") return { kind: "maintenance", operation: "compression", id: record.id, status: "completed" };
+  const checkpoint = ContextCheckpoint.decode(record);
+  if (checkpoint?.status === "known") return { kind: "maintenance", operation: "compression", id: record.id, status: "completed" };
   const shake = ContextShake.decode(record);
   if (shake?.status === "known") return { kind: "maintenance", operation: "shake", id: record.id, status: "completed",
     removed: Object.keys(shake.data.reasons).length };
@@ -73,7 +73,7 @@ export interface SavedTimeline { items: readonly TimelineItem[]; keys: ReadonlyS
 type ProjectionOptions = {
   boundary?: HistoryBoundary | null;
   from?: string;
-  /** Summary record when the reading window reached keptFrom while the later summary occurrence lies outside the active window. */
+  /** Checkpoint record when the reading window reached keptFrom while the later occurrence lies outside the active window. */
   boundaryRecord?: SessionRecord;
   /** True when the active window ends mid-turn before an unloaded later chunk. */
   tailCutMidTurn?: boolean;
@@ -116,13 +116,13 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
   const keys = new Set<string>();
   const visibleTurns = new Set<string>();
   const entries: { id: string; value: TimelineItem | null }[] = [];
-  // The summary belongs immediately before keptFrom, not at the top of every loaded page.
+  // The checkpoint belongs immediately before keptFrom.
   if (options.boundary && startId === options.boundary.keptFrom) {
-    const record = byId.get(options.boundary.summaryId) ?? options.boundaryRecord;
-    const summary = record ? ContextSummary.decode(record) : null;
-    if (summary?.status !== "known") throw new Error("The conversation boundary summary could not be decoded.");
-    const id = `compression-boundary:${options.boundary.summaryId}`;
-    entries.push({ id, value: { kind: "compression-summary", id, text: summary.data.summary } });
+    const record = byId.get(options.boundary.checkpointId) ?? options.boundaryRecord;
+    const checkpoint = record ? ContextCheckpoint.decode(record) : null;
+    if (checkpoint?.status !== "known") throw new Error("The conversation boundary checkpoint could not be decoded.");
+    const id = `compression-boundary:${options.boundary.checkpointId}`;
+    entries.push({ id, value: { kind: "compression-boundary", id, checkpoint: checkpointDisplay(checkpoint.data) } });
   }
   let inputId: string | null = null;
   for (const [index, record] of path.entries()) {

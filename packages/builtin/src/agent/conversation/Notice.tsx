@@ -40,7 +40,8 @@ export function IncidentBlock({ message, details }: { message: ReactNode; detail
 /** Inline feedback inside a turn states either what went wrong or what merely happened. */
 export function FeedbackNotice({ node }: { node: Extract<TimelineItem, { kind: "notice" }> }) {
   const i18n = useI18n();
-  const message = node.form === "occurrence" && node.omittedFiles
+  const message = node.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
+    : node.form === "occurrence" && node.omittedFiles
     ? i18n.formatMessage(conversationMessages.attachmentsOmitted, { files: node.omittedFiles.join(", ") })
     : node.message;
   if (node.form === "occurrence") return <OccurrenceRow>{message}</OccurrenceRow>;

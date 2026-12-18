@@ -2,7 +2,9 @@ import { AgentSelection, AgentDrafts } from "./data.ts";
 import { PluginApiError, type LanguageModelServices, type ObjectReader, type ObjectExecutor, type ObjectInitializer, type ObjectWriter, type ContentReader } from "@asterism-app/sdk/runtime";
 import { type SubmitAgentInputData, AgentInputMessage, AgentInputAccepted, type AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
-import type { SystemPrompt } from "@asterism-app/sdk/contracts";
+import { nativeCheckpoint } from "./context-projection.ts";
+import { projectAgentContext } from "./projection.ts";
+import { formatModelExpression, type SystemPrompt } from "@asterism-app/sdk/contracts";
 import type { WorkMessages } from "./work-projection.ts";
 import { duplicateSubmission, rememberSubmission } from "./submissions.ts";
 import { projectInputMessage } from "./input-message.ts";
@@ -16,7 +18,7 @@ function writeInput(input: SubmitAgentInputData, object: ObjectReader, writer: O
 }
 
 /** Resource actions accept inputs independently and share model preflight checks; submission identity and persistence form one atomic acceptance. */
-export function createAdmission(deps: { selection: AgentSelectionService; validate: LanguageModelServices["validate"]; running(object: ObjectReader): boolean; projectMessages: WorkMessages; systemPrompt: (agent: Pick<AgentConfiguration, "id" | "systemPrompt">) => SystemPrompt }) {
+export function createAdmission(deps: { selection: AgentSelectionService; models: LanguageModelServices; running(object: ObjectReader): boolean; projectMessages: WorkMessages; systemPrompt: (agent: Pick<AgentConfiguration, "id" | "systemPrompt">) => SystemPrompt }) {
   const idle = (object: ObjectReader) => {
     if (deps.running(object)) throw new PluginApiError("conflict", "This agent is running. Cancel or wait for it to finish.");
   };
@@ -28,10 +30,12 @@ export function createAdmission(deps: { selection: AgentSelectionService; valida
     const current = object.get(AgentSelection);
     if (!current) return;
     const agent = deps.selection.agent(current.selection), snapshot = object.session.snapshot();
-    const messages = deps.projectMessages(snapshot, object.ref.id, !!input);
-    if (input) messages.push(projectInputMessage(input));
     const target = deps.selection.target(current.selection);
-    await deps.validate({ target, system: deps.systemPrompt(agent), messages, signal }, { content });
+    const info = deps.models.list().find(entry => entry.model === formatModelExpression(target));
+    const context = projectAgentContext(snapshot, object.ref.id, info);
+    const messages = deps.projectMessages(snapshot, object.ref.id, !!input, undefined, context);
+    if (input) messages.push(projectInputMessage(input));
+    await deps.models.validate({ target, checkpoint: nativeCheckpoint(context), system: deps.systemPrompt(agent), messages, signal }, { content });
   };
   return {
     acceptInitial(input: SubmitAgentInputData, object: ObjectInitializer) {

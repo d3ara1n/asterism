@@ -49,12 +49,12 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   const content: TimelineItem[] = [];
   if (request.relatedInput) content.push({ kind: "message", ...request.relatedInput });
   content.push(...request.blocks.map(({ record, block }) => savedTimelineBlock(record, block)));
-  if (request.summary) content.push({ kind: "summary", id: request.id, text: request.summary });
+  if (request.checkpoint) content.push({ kind: "checkpoint", id: request.id, checkpoint: request.checkpoint });
   const [contentView, setContentView] = useState<"rendered" | "raw">("rendered");
   const raw = useMemo(() => request.kind === "shake"
     ? { input: request.relatedInput, reasons: request.reasons, tokensBefore: request.tokensBefore, completion: request.completion }
     : request.kind === "compression"
-      ? { input: request.relatedInput, summary: request.summary, tokensBefore: request.tokensBefore, completion: request.completion }
+      ? { input: request.relatedInput, checkpoint: request.checkpoint, tokensBefore: request.tokensBefore, completion: request.completion }
       : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
   const shakeEntries = request.reasons ? Object.entries(request.reasons) : null;
   const hasContent = content.length > 0 || shakeEntries !== null;
@@ -65,6 +65,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   if (request.completion) metadata.push([messages.finishReason, [request.completion.finishReason, request.completion.rawFinishReason].filter(Boolean).join(" / ")]);
   if (request.responseId) metadata.push([messages.responseId, request.responseId]);
   if (request.requestParentId) metadata.push([messages.requestParent, request.requestParentId]);
+  if (request.sent?.checkpointId) metadata.push([messages.checkpoint, request.sent.checkpointId]);
   if (request.completion?.providerResponseId) metadata.push([messages.providerResponseId, request.completion.providerResponseId]);
   const count = (value: number | null | undefined) => value == null ? "—" : formatCount(value);
   return <>

@@ -23,6 +23,7 @@ function* query(): Generator<ModelEvent> {
   yield { type: "part.end", partId: "call", input: { kind: "structured", value: { id: "saved" } } };
 }
 const model = { model: "p/m", provider: "p", name: "Model", contextWindow: 65536, cost: null, generation: { maxOutputTokens: null },
+  protocol: "openai-responses" as const, compaction: "summary" as const,
   capabilities: { reasoning: false, tools: true, thinkingLevels: [] } };
 const deps = (stream: LanguageModelServices["stream"]) => ({
   models: { stream, list: () => [model] }, utility: () => ({ provider: "p", model: "m" }), userAgent: "Asterism/test",

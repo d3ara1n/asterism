@@ -1,6 +1,6 @@
 import type { ModelItem } from "@asterism-app/sdk/contracts";
-import type { AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
-import { estimateItems, retentionStart } from "../agent/context-budget.ts";
+import type { CheckpointContent, AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { estimateItems, compressionRange, type CompressionPlan } from "../agent/context-budget.ts";
 import { applyShake, reviewResult } from "../agent/context-shake.ts";
 import { summaryItem } from "../agent/context-projection.ts";
 import { responseMessages } from "../agent/response-messages.ts";
@@ -15,7 +15,8 @@ interface MessageGroup {
 export interface SubagentContextState {
   /** Atomic message groups since the latest compression: each input/context or response + tool results. */
   groups: MessageGroup[];
-  summary: string | null;
+  checkpoint: CheckpointContent | null;
+  nativeTokens: number;
   /** Latest provider-reported input token count and how many groups preceded that request's response. */
   anchor: { input: number; afterGroupCount: number } | null;
 }
@@ -31,8 +32,8 @@ export function appendSubagentResponse(state: SubagentContextState, blocks: read
   state.groups.push({ items, results });
 }
 
-export function activeSubagentMessages(state: Pick<SubagentContextState, "groups" | "summary">, targets?: Set<string>): ModelItem[] {
-  const messages = state.summary === null ? [] : [summaryItem(state.summary)];
+export function activeSubagentMessages(state: Pick<SubagentContextState, "groups" | "checkpoint">, targets?: Set<string>): ModelItem[] {
+  const messages = state.checkpoint?.kind === "summary" ? [summaryItem(state.checkpoint.text)] : [];
   for (const { items, results } of state.groups) {
     for (const item of items) {
       const id = item.kind === "result" && results?.get(item.callId);
@@ -61,7 +62,7 @@ export function estimateSubagentContext(state: SubagentContextState, systemToken
   if (state.anchor !== null) {
     return state.anchor.input + estimateItems(state.groups.slice(state.anchor.afterGroupCount).flatMap(group => group.items));
   }
-  return systemTokens + estimateItems(activeSubagentMessages(state));
+  return systemTokens + state.nativeTokens + estimateItems(activeSubagentMessages(state));
 }
 
 /**
@@ -69,14 +70,12 @@ export function estimateSubagentContext(state: SubagentContextState, systemToken
  * When the first group alone pushes total tokens across the recent-retention budget (for example, an oversized background context),
  * cut at index 1 so the remaining recent input/output stays verbatim.
  */
-export function planSubagentCompression({ groups }: Pick<SubagentContextState, "groups">): { keptFrom: number } | null {
-  if (groups.length < 2) return null;
-  const desired = retentionStart(groups, group => group.items);
-  if (desired < 0) return null;
-  const start = desired === 0 ? 1 : desired;
-  for (let cut = start; cut > 0; cut--) {
+export function planSubagentCompression({ groups }: Pick<SubagentContextState, "groups">, capacity?: number): CompressionPlan<number> | null {
+  const range = compressionRange(groups, capacity);
+  if (!range) return null;
+  for (let cut = Math.max(range.desired, 1); cut > 0; cut--) {
     if (!groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output")) continue;
-    return { keptFrom: cut };
+    return { keptFrom: cut, replace: cut, read: range.read };
   }
   return null;
 }

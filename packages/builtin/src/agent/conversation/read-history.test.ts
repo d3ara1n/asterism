@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RecordQuery, SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
-import { ContextSummary, ToolExecution } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint, ToolExecution } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text } from "@asterism-app/runtime/session/test-nodes";
@@ -62,8 +62,8 @@ describe("Conversation display reads", () => {
 
   it("renders the boundary summary when teleported to keptFrom even after the later summary occurrence is outside the window", async () => {
     const path = Array.from({ length: 300 }, (_, i) => node(`m-${i}`, i ? `m-${i - 1}` : null, message("a", `Input ${i}`)));
-    path.push(node("summary", "m-299", event(ContextSummary.id, {
-      summary: "Compacted handoff", keptFrom: "m-50", model: "p/m", tokensBefore: 1000, completion,
+    path.push(node("summary", "m-299", event(ContextCheckpoint.id, {
+      content: { kind: "summary", text: "Compacted handoff" }, keptFrom: "m-50", model: "p/m", tokensBefore: 1000, completion,
     }, { source: agentSource("a") })));
     const { remote } = fixture(path);
     const window = new ConversationHistoryWindow("a");
@@ -73,7 +73,7 @@ describe("Conversation display reads", () => {
     expect(teleported.earlier).toBe(false);
     expect(teleported.later).toBe(true);
     const timeline = withLive(conversationTimeline(teleported.projection, false), []);
-    expect(timeline[0]).toEqual({ kind: "compression-summary", id: "compression-boundary:summary", text: "Compacted handoff" });
+    expect(timeline[0]).toEqual({ kind: "compression-boundary", id: "compression-boundary:summary", checkpoint: { kind: "summary", text: "Compacted handoff" } });
     expect(timeline[1]).toMatchObject({ kind: "message", id: "m-50" });
     expect(timeline.some(item => item.id === "summary")).toBe(false);
   });
@@ -173,20 +173,19 @@ describe("Conversation display reads", () => {
       node("old", "input", text("a", "old", 0, "Earlier progress")),
       node("kept", "old", event("example/checkpoint", { large: "Unused checkpoint data" })),
       node("reply", "kept", text("a", "final", 0, "Retained answer", { completion })),
-      node("summary", "reply", event(ContextSummary.id, { summary: "Compacted", keptFrom: "kept", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("summary", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Compacted" }, keptFrom: "kept", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
     ]);
     const result = await readConversation(remote, new ConversationHistoryWindow("a"));
     expect(reads).not.toContain("kept");
     const timeline = withLive(conversationTimeline(result.projection, false), []);
     expect(timeline.map(item => item.id)).toEqual(["compression-boundary:summary", "reply", "summary", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ metrics: { count: 2 }, replyMarkdown: "Retained answer" });
-    expect(timeline[0]).toMatchObject({ kind: "compression-summary", text: "Compacted" });
+    expect(timeline[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "summary", text: "Compacted" } });
   });
 
-  // The live model has moved to a new summary while the existing reader still owns an earlier boundary.
-  it("reads the summary belonging to the retained reading window rather than substituting the latest summary", async () => {
-    const summary = (body: string, keptFrom: string) => event(ContextSummary.id,
-      { summary: body, keptFrom, model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
+  it("pins the open reader and opens new readers at the latest checkpoint across models without retaining provider payloads", async () => {
+    const summary = (body: string, keptFrom: string) => event(ContextCheckpoint.id,
+      { content: { kind: "summary", text: body }, keptFrom, model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
     const path = [
       node("old", null, message("a", "Earlier")),
       node("kept", "old", message("a", "Retained")),
@@ -195,13 +194,17 @@ describe("Conversation display reads", () => {
     const window = new ConversationHistoryWindow("a");
     await readConversation(fixture(path).remote, window);
     path.push(node("newer", "first-summary", message("a", "Newer")),
-      node("second-summary", "newer", summary("Second handoff", "newer")));
+      node("native", "newer", event(ContextCheckpoint.id, {
+        content: { kind: "native", protocol: "openai-responses", payload: { encrypted: "private" } },
+        keptFrom: "newer", model: "p/other", tokensBefore: 1000, completion,
+      }, { source: agentSource("a") })));
     const { remote } = fixture(path);
     const existing = await readConversation(remote, window);
     const reopened = await readConversation(remote, new ConversationHistoryWindow("a"));
     const items = (result: typeof existing) => withLive(conversationTimeline(result.projection, false), []);
-    expect(items(existing)[0]).toMatchObject({ kind: "compression-summary", text: "First handoff" });
-    expect(items(reopened)[0]).toMatchObject({ kind: "compression-summary", text: "Second handoff" });
+    expect(items(existing)[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "summary", text: "First handoff" } });
+    expect(items(reopened)[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "native", protocol: "openai-responses", model: "p/other" } });
+    expect(JSON.stringify(reopened.projection)).not.toContain("private");
     expect(items(existing).some(item => item.id === "kept")).toBe(true);
     expect(items(reopened).some(item => item.id === "kept")).toBe(false);
   });

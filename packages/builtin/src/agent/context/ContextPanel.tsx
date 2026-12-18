@@ -98,7 +98,9 @@ export function ContextPanel({ data }: { data: z.infer<typeof AgentView.schema> 
   const i18n = useI18n();
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
-  const result = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentInsight(snapshot, object.ref.id, signal), [object.ref.id]), { keepPrevious: true });
+  const { snapshot: configuration } = useSettingsConfiguration();
+  const model = configuration && data.selection ? resolveAgentModel(configuration, data.selection) : null;
+  const result = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentInsight(snapshot, object.ref.id, signal, model ?? undefined), [object.ref.id, model]), { keepPrevious: true });
   return <PanelBody>
     {result.status === "loading" && !result.data && <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p>}
     {result.error && <Alert variant="destructive"><AlertDescription>{i18n.text(messages.unavailable)}

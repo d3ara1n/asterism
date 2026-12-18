@@ -28,7 +28,7 @@ const items: UsageItem[] = [
   { type: "balance", id: "wallet", label: "Wallet", scope: "account", remaining: 3, unit: { type: "currency", code: "USD" } },
 ];
 const value = { id: "my-glm", name: "My GLM", protocol: "openai-chat" as const, auth: "api_key" as const,
-  baseUrl: "https://example.test/v1", enabled: true, compatibility: [], usage: "test-usage" };
+  baseUrl: "https://example.test/v1", enabled: true, compaction: "summary" as const, compatibility: [], usage: "test-usage" };
 const save = (service: ApplicationService, id: string | null = null, name = "My GLM") => service.configuration.execute({
   type: "languageModelProvider.save", id, value: { ...value, name, apiKey: "private-test-key" },
 });

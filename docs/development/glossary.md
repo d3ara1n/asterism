@@ -8,7 +8,8 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | --- | --- |
 | Workspace | Persistent ownership of application configuration, folders, sessions, and templates |
 | Folder | Optional named, colored grouping of sessions and templates |
-| Session | A piece of ongoing work with one record tree and execution cursor |
+| Session | A piece of ongoing work with a history tree, an execution cursor, and a workbench of resources and links |
+| Canvas | Spatial view of a session's resources and their links |
 | Active session | A non-sleeping, non-archived session eligible to attach runtime resources |
 | Sleeping session | A paused session retained in the sidebar whose runtime lifetimes are ended until opened again |
 | Agent configuration | Reusable instructions, model defaults, and execution budgets |
@@ -43,6 +44,7 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Snapshot | Fixed observation boundary, not an implicit restoration capability |
 | Current data | Latest session/object values, independent of history reconstruction |
 | Record source | Host-stamped emitting plugin and optional resource |
+| Conversation | One workbench Agent's messages, response blocks, tool exchanges, and context maintenance records on a session timeline |
 | Input message | Text, stored-file, and file-reference parts submitted to an Agent, with source attribution and independent delivery timing |
 | Message sender | User, communicating Agent, or emitting resource, distinct from the receiving record writer |
 | Resource event message | Plugin-formatted facts submitted as an Agent message with the emitting resource's identity and name |
@@ -50,10 +52,12 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Request | One model response and its tool batch |
 | Block | Output organization and persistence unit |
 | Model projection | Request-specific representation of historical facts |
+| Model context | System instructions, projected conversation, and tool declarations available to the model for one request |
 | Request environment | Configuration, credentials, context, and access captured for one request |
 | Context maintenance | Relieving working-context pressure through context shake and compaction without altering recorded history |
+| Context checkpoint | A saved summary or protocol-native prefix and the boundary where original conversation records resume |
 | Context shake | Model-selected removal of redundant tool exchanges from working context, leaving retrospective reasons in place |
-| Compaction | Summary substitution in model input while retaining original history |
+| Compaction | Replacing a prefix of model input with a checkpoint while retaining original history |
 | Resource busy | Active work that depends on the current timeline |
 | Settled | Relevant work has actually finished, including required cleanup |
 | Last write wins | Later backend-processed writes replace earlier current values |

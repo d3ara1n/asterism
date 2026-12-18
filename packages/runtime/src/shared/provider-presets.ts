@@ -9,6 +9,7 @@ export function modelProviderPresetDraft(preset: LanguageModelProviderPreset, oc
   for (let suffix = 2; occupiedIds.includes(id); suffix++) id = `${preset.id}-${suffix}`;
   const { enabled: _, ...draft } = modelProviderInputSchema.parse({
     id, name: preset.name, ...structuredClone(preset.connection), enabled: true,
+    compaction: preset.connection.compaction ?? "summary",
     ...(preset.iconId !== undefined && { iconId: preset.iconId }),
   });
   return draft;
