@@ -1,4 +1,4 @@
-import type { ModelCredential, LanguageModelProviderConnection, LanguageModelProviderPreset } from "./model-provider.ts";
+import type { ModelCredential, LanguageModelCompaction, LanguageModelProviderConnection, LanguageModelProviderPreset } from "./model-provider.ts";
 
 export interface LanguageModelProviderServices {
   presets(): readonly LanguageModelProviderPreset[];
@@ -13,4 +13,5 @@ export interface LanguageModelProviderInfo extends LanguageModelProviderConnecti
   id: string;
   name: string;
   enabled: boolean;
+  compaction: LanguageModelCompaction;
 }

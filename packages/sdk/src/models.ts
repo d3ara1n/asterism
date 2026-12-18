@@ -1,4 +1,5 @@
 /** Shared model protocol: independent of resource implementations, agent configuration, and host adapters. */
+import type { LanguageModelProtocolId } from "./model-provider.ts";
 import type { ModelTarget } from "./model-selection.ts";
 import type { Json } from "./json.ts";
 import type { LanguageModelInfo } from "./model-catalog.ts";
@@ -43,7 +44,10 @@ export interface Usage {
 export type StreamPart =
   | { id: string; kind: "text" | "thinking" }
   | { id: string; kind: "toolcall"; callId: string; name: string; inputKind: ToolCallInput["kind"] };
+/** Opaque protocol-owned prefix. Replay the entire checkpoint on the same protocol, including any readable text. */
+export type NativeCheckpoint = { kind: "native"; protocol: LanguageModelProtocolId; payload: Json; text?: string };
 export type ModelEvent =
+  | { type: "compaction"; checkpoint: NativeCheckpoint }
   | { type: "part.start"; part: StreamPart }
   | { type: "part.delta"; partId: string; delta: string; channel?: "summary" }
   | { type: "part.end"; partId: string; input?: ToolCallInput; continuation?: Json }
@@ -140,6 +144,8 @@ export interface ModelRunRequest extends ModelRequestIdentity {
   requestParentId: string | null;
   target: LanguageModelTarget;
   system: SystemPrompt;
+  /** Native prefix before the retained messages, independent of model and provider identity. */
+  checkpoint?: NativeCheckpoint;
   messages: ModelItem[];
   tools?: ModelTools;
   /** Synchronously package domain data after final request preparation; delivered with the actual response's completion. */
@@ -164,7 +170,11 @@ export interface ModelRequestContext {
 export interface StreamRequest extends ModelRequestIdentity {
   target: LanguageModelTarget;
   system: SystemPrompt;
+  /** Native prefix before the retained messages, independent of model and provider identity. */
+  checkpoint?: NativeCheckpoint;
   messages: ModelItem[];
+  /** Request one native compaction event followed by finish in place of response parts. */
+  compact?: boolean;
   /** The output limit for this completion; uses the smaller of this value and the model's configured limit. */
   maxOutputTokens?: number;
   tools?: ModelToolDeclaration[];
@@ -173,7 +183,7 @@ export interface StreamRequest extends ModelRequestIdentity {
 export interface ModelInputOptions { content?: ContentReader }
 export interface LanguageModelServices {
   /** Check explicit request input and target without sending a model request or saving state. */
-  validate(request: Pick<StreamRequest, "target" | "system" | "messages" | "signal" | "userAgent" | "sessionId" | "conversationId">, options?: ModelInputOptions): Promise<void>;
+  validate(request: Pick<StreamRequest, "target" | "system" | "messages" | "checkpoint" | "compact" | "signal" | "userAgent" | "sessionId" | "conversationId">, options?: ModelInputOptions): Promise<void>;
   stream(request: StreamRequest, options?: ModelInputOptions): AsyncIterable<ModelEvent>;
   /** One request and its tool batch; neither saves history nor drives the next request. */
   run(request: ModelRunRequest, options?: ModelInputOptions): Promise<ModelRunResult>;

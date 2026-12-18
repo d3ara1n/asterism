@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineRecord, defineOperationRecord, modelBlockSchema, modelToolCallBlockSchema, modelCompletionSchema, toolOutcomeSchema,
-  type Decoded, type SessionRecord } from "@asterism-app/sdk/contracts";
+  jsonSchema, languageModelProtocolIds, type Decoded, type SessionRecord } from "@asterism-app/sdk/contracts";
 import { builtin } from "./identity.ts";
 import { agentMessageSenderSchema } from "./messaging.ts";
 import { agentInputPartSchema } from "./input.ts";
@@ -45,11 +45,17 @@ export const ContextShake = defineRecord(builtin.name("agent.context-shake"), {
     completion: modelCompletionSchema,
   }),
 });
-/** A summary replaces only the prefix of model input; keptFrom points to the first retained record. */
-export const ContextSummary = defineRecord(builtin.name("agent.context-summary"), {
+const checkpointContentSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("summary"), text: z.string().trim().min(1) }),
+  z.strictObject({ kind: z.literal("native"), protocol: z.enum(languageModelProtocolIds), payload: jsonSchema, text: z.string().optional() }),
+]);
+export type CheckpointContent = z.infer<typeof checkpointContentSchema>;
+
+/** A checkpoint replaces the prefix before keptFrom. The persisted contract ID is stable across content formats. */
+export const ContextCheckpoint = defineRecord(builtin.name("agent.context-summary"), {
   preview: "primary",
   schema: z.strictObject({
-    summary: z.string().trim().min(1),
+    content: checkpointContentSchema,
     keptFrom: z.string().min(1),
     model: z.string().min(1),
     tokensBefore: z.number().nonnegative(),

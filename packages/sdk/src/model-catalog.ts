@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineData } from "./presentation.ts";
 import { modelCostSchema } from "./model-cost.ts";
+import { languageModelCompactionSchema, languageModelProtocolIds } from "./model-provider.ts";
 import { thinkingSchema } from "./model-selection.ts";
 
 export const modelMediaModalities = ["image", "audio", "video", "document"] as const;
@@ -10,6 +11,7 @@ export const modelInputModalitiesSchema = z.array(modelMediaModalitySchema);
 
 export const languageCatalogModelSchema = z.object({
   providerId: z.string(), modelId: z.string(), name: z.string(), enabled: z.boolean(),
+  protocol: z.enum(languageModelProtocolIds), compaction: languageModelCompactionSchema,
   contextWindow: z.number().nullable(), cost: modelCostSchema.nullable(),
   generation: z.object({ maxOutputTokens: z.number().nullable() }),
   capabilities: z.object({ reasoning: z.boolean(), tools: z.boolean(), thinkingLevels: z.array(thinkingSchema), inputModalities: modelInputModalitiesSchema.optional() }),
