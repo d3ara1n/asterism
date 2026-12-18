@@ -10,6 +10,8 @@ export class ShellExecutor implements ShellExecution {
     private readonly temporaryRoot?: string) {}
   async execute(cwd: string, args: { command: string; timeout?: number }, options: {
     signal: AbortSignal; publish(data: ExecResult): void;
+    env?: Readonly<Record<string, string>>;
+    onSpawn?(pid: number, lifetime: AbortSignal): void;
   }): Promise<CallResult<ExecResult>> {
     if (args.timeout !== undefined && (!Number.isFinite(args.timeout) || args.timeout <= 0 || args.timeout > MAX_TIMEOUT_SECONDS))
       return { kind: "rejected", error: { code: "invalid_timeout", message: `timeout must be greater than 0 and at most ${MAX_TIMEOUT_SECONDS} seconds.` } };
@@ -31,7 +33,11 @@ export class ShellExecutor implements ShellExecution {
       ...output.snapshot(), shell: shell.executable, termination: "running",
       exitCode: null, signal: null, durationMs: Math.round(performance.now() - started),
     });
-    const stop = () => cleanup ??= process!.stop().catch(error => { cleanupError = error; });
+    const foreground = new AbortController();
+    const stop = () => {
+      foreground.abort();
+      return cleanup ??= process!.stop().catch(error => { cleanupError = error; });
+    };
     const publish = () => {
       update = undefined;
       if (!publishing || progressError) return;
@@ -41,18 +47,20 @@ export class ShellExecutor implements ShellExecution {
     const cancel = () => { reason ??= "cancelled"; void stop(); };
     try {
       process = startShellProcess(shell.executable, [...shell.profile.args, ...shell.profile.commandArgs, args.command], {
-        cwd, env: shell.env,
+        cwd, env: { ...shell.env, ...options.env },
         onData: async (stream, bytes) => {
           await output.append(stream, bytes);
           if (publishing && !progressError) update ??= setTimeout(publish, 100);
         },
       });
+      if (process.pid) options.onSpawn?.(process.pid, foreground.signal);
       publish();
       signal.addEventListener("abort", cancel, { once: true });
       if (signal.aborted) cancel();
       if (args.timeout !== undefined) timeout = setTimeout(() => { reason ??= "timeout"; void stop(); }, args.timeout * 1000);
       // After the main command exits, only finalize output; background programs already started continue according to their own command lifecycles.
       const exit = await process.exited;
+      foreground.abort();
       const settled = await process.settled;
       publishing = false;
       clearTimeout(update);
@@ -75,6 +83,7 @@ export class ShellExecutor implements ShellExecution {
       return process ? { kind: "unknown", data, message: `Command execution failed: ${String(error)}` }
         : { kind: "failed", data, error: { code: "spawn_error", message: String(error) } };
     } finally {
+      foreground.abort();
       publishing = false;
       clearTimeout(timeout); clearTimeout(update);
       signal.removeEventListener("abort", cancel);

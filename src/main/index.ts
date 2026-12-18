@@ -13,7 +13,7 @@ import { connectionRequestChannel } from "@asterism-app/runtime/shared/connectio
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
 import { RuntimeHost } from "./runtime-host.ts";
-import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl } from "@asterism-app/runtime/shared/application.ts";
+import { applicationBrand, applicationDataDirectory, applicationId, applicationStorage, applicationRendererUrl, helperExecutable } from "@asterism-app/runtime/shared/application.ts";
 import { followWindowAppearance, initialWindowAppearance } from "./window-appearance.ts";
 import { applyThemeSource, readAppearance, serveAppearance } from "./appearance.ts";
 import { initialWindowState, trackWindowState } from "./window-state.ts";
@@ -322,7 +322,7 @@ function createWindow(): void {
     closeConnection();
     const { port1, port2 } = new MessageChannelMain();
     const id = randomUUID();
-    if (runtime.connect(id, port1)) {
+    if (runtime.connect(id, port1, true)) {
       connection = id;
       event.sender.postMessage(connectionRequestChannel, null, [port2]);
     } else {
@@ -499,7 +499,9 @@ const startup = new StartupCoordinator({
   },
   startRuntime: async (failures, pluginBuild) => {
     await network?.apply();
-    await runtime.start(join(here, "runtime.js"), dataRoot, failures, pluginBuild, crashReports.arguments());
+    const helper = join(app.isPackaged ? join(process.resourcesPath, "helper") : join(here, "../../native/helper/dist"),
+      helperExecutable(process.platform));
+    await runtime.start(join(here, "runtime.js"), dataRoot, failures, pluginBuild, [helper, ...crashReports.arguments()]);
     void updates?.check();
   },
 });

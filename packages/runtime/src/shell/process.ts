@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 export interface ProcessExit { exitCode: number | null; signal: string | null; error: string | null }
 export interface ShellProcess {
+  readonly pid?: number;
   /** Observes exit and output finalization separately; waiting itself does not terminate the process. */
   exited: Promise<ProcessExit>;
   settled: Promise<ProcessExit>;
@@ -91,5 +92,5 @@ export function startShellProcess(executable: string, args: string[], options: {
     if (stopping) finish(); else armIdle();
   });
   child.once("close", finish);
-  return { exited, settled, stop };
+  return { pid: child.pid, exited, settled, stop };
 }

@@ -65,7 +65,8 @@ export interface PluginContext {
   readonly assets: { path(relativePath: string): string };
   readonly agentCatalog: AgentCatalog;
   readonly log: PluginLogger;
-  readonly ipc: { readonly events: PluginEvents; readonly calls: PluginCalls; readonly entries: PluginEntries };
+  readonly ipc: { readonly events: PluginEvents; readonly calls: PluginCalls; readonly entries: PluginEntries;
+    readonly helper: import("./runtime-calls.ts").BindHelper };
   config<T extends Json>(contract: ConfigContract<T>): PluginConfig<T>;
   readonly secrets: PluginSecrets;
   db(): DatabaseSync;

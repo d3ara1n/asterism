@@ -1,5 +1,5 @@
 import { belongsTo, jsonSchema, type CallContract, type CallOptions, type Json, type PluginCalls, type ResourceRef, type Source } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type CallContribution, type ContentReader } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type BindHelper, type CallContribution, type ContentReader } from "@asterism-app/sdk/runtime";
 import type { SdkContext } from "./sdk-context.ts";
 import type { RunGroup } from "./lifecycle.ts";
 import type { PluginHostServices } from "./loader.ts";
@@ -12,6 +12,7 @@ const emptyContent: ContentReader = {
 
 /** Calls route by contract independently of resource action queues; object association grants no access to private data. */
 export class CallRegistry {
+  helperEndpoint?: BindHelper;
   private entries = new Map<string, { owner: string; contribution: CallContribution; sdk: SdkContext | null; runs: RunGroup }>();
   constructor(private readonly host: PluginHostServices) {}
   declare(owner: string, contribution: CallContribution, sdk: SdkContext, runs: RunGroup) {
@@ -34,8 +35,16 @@ export class CallRegistry {
     return { kind: "call" as const, contractId: id };
   }
   async invoke(id: string, input: Json, options: CallOptions & { content?: ContentReader; contentScopeId?: string }, source: Source, contract?: CallContract): Promise<Json> {
+    return this.dispatch(id, input, options, source, contract, false);
+  }
+  async invokeHelper(id: string, input: Json, object: ResourceRef, signal: AbortSignal): Promise<string | null> {
+    const result = await this.dispatch(id, input, { object, signal }, null, undefined, true);
+    return typeof result === "string" ? result : null;
+  }
+  private async dispatch(id: string, input: Json, options: CallOptions & { content?: ContentReader; contentScopeId?: string },
+    source: Source, contract: CallContract | undefined, helper: boolean): Promise<Json> {
     const entry = this.entries.get(id);
-    if (!entry) throw new PluginApiError("unavailable", "The plugin call is unavailable.");
+    if (!entry || !!entry.contribution.helper !== helper) throw new PluginApiError("unavailable", "The plugin call is unavailable.");
     if (contract && contract !== entry.contribution.contract) throw new PluginApiError("invalid_argument", "Use the declared call contract instance.");
     let ref: ResourceRef | undefined;
     if (entry.contribution.contract.scope === "object") {
@@ -68,8 +77,12 @@ export class CallRegistry {
       }, { object: ref, signal: options.signal, affectsHistory: false }).done;
     } finally { await lease?.close(); }
   }
-  client(owner: string, runs: RunGroup): PluginCalls {
-    return { invoke: (contract, input, options) => runs.start(async signal => {
+  client(owner: string, runs: RunGroup): PluginCalls & { helper: BindHelper } {
+    return { helper: (id, object, context) => {
+      const entry = this.entries.get(id);
+      if (entry?.owner !== owner || !entry.contribution.helper) throw new PluginApiError("unavailable", "Unknown helper callback.");
+      return this.helperEndpoint?.(id, object, context) ?? null;
+    }, invoke: (contract, input, options) => runs.start(async signal => {
       const result = await this.invoke(contract.id, input, { ...options, signal }, { plugin: owner, resource: null }, contract);
       return contract.output.parse(result);
     }, { object: options.object, signal: options.signal, affectsHistory: false }).done };

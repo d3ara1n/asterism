@@ -20,6 +20,14 @@ export const localIpcEndpointSchema = z.strictObject({
 export type LocalIpcEndpoint = z.infer<typeof localIpcEndpointSchema>;
 
 export const ipcClientFrameSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("helper"),
+    route: z.strictObject({
+      signature: z.string(), contract: z.string(), context: z.string(),
+      object: z.strictObject({ sessionId: z.string(), id: z.string(), kind: z.string() }),
+    }),
+    args: z.array(z.string()),
+  }),
   z.strictObject({ type: z.literal("auth"), token: z.string().min(1), protocolVersion: z.number().int(), version: z.string().min(1) }),
   z.strictObject({ type: z.literal("list_entries") }),
   z.strictObject({ type: z.literal("list_commands") }),

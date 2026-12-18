@@ -126,9 +126,9 @@ export class RuntimeHost {
   }
 
   /** Hand one end of the renderer's direct connection to the task process; return false if unavailable so the caller closes the other end. */
-  connect(id: string, port: MessagePortMain): boolean {
+  connect(id: string, port: MessagePortMain, desktop = false): boolean {
     if (!this.ready) return false;
-    try { this.child!.postMessage({ kind: "connection.open", id }, [port]); return true; }
+    try { this.child!.postMessage({ kind: "connection.open", id, ...(desktop ? { desktop } : {}) }, [port]); return true; }
     catch { this.setStatus("unavailable"); return false; }
   }
   disconnect(id: string): void {

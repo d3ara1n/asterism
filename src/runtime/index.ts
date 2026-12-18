@@ -67,7 +67,7 @@ try {
 
   const { service, catalogs } = booted;
   try {
-    ipcServer = await startLocalIpcServer(root, service);
+    ipcServer = await startLocalIpcServer(root, service, { helper: process.argv[5] });
   } catch (error) {
     console.error("Local IPC attach endpoint could not be started; desktop will continue without CLI attachment.", error);
   }
@@ -118,7 +118,7 @@ try {
         post: message => endpoint.postMessage(message),
         onMessage: listener => endpoint.on("message", event => listener(event.data as RendererFrame)),
         close: () => endpoint.close(),
-      }, () => { if (connections.get(data.id) === connection) connections.delete(data.id); });
+      }, () => { if (connections.get(data.id) === connection) connections.delete(data.id); }, data.desktop === true);
       // Destroying renderer pages closes their ports and ends connections.
       endpoint.on("close", () => connection.close());
       connections.set(data.id, connection);

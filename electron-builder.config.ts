@@ -1,5 +1,5 @@
 import type { Configuration } from "electron-builder";
-import { applicationBrand, applicationId, applicationRepository } from "@asterism-app/runtime/shared/application.ts";
+import { applicationBrand, applicationId, applicationRepository, helperExecutable } from "@asterism-app/runtime/shared/application.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { verifyPackagedPlugins } from "./scripts/verify-package.ts";
@@ -31,6 +31,7 @@ const config: Configuration = {
     await finalizeAppImageUpdateMetadata(event, applicationRepository);
   },
   extraResources: [
+    { from: `native/helper/dist/${helperExecutable(process.platform)}`, to: `helper/${helperExecutable(process.platform)}` },
     { from: "assets/icon/asterism-full.png", to: "asterism-full.png" },
     { from: "scripts/cli", to: "cli" },
   ],
