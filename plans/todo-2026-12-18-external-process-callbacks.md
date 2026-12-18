@@ -1,0 +1,31 @@
+# Revisit external process callbacks when a plugin needs them
+
+Filed 2026-12-18. Deferred. The interfaces and interactions below are proposals, not available features.
+
+## When to reopen
+
+Start with a concrete external caller that needs a running plugin to do something and return a result. Check whether `asterism run` and an existing headless command already suffice. Do not build a generic transport just to support a password prompt, or count hypothetical editor integrations as evidence that the transport is needed.
+
+The earlier design (`d1e1f8a7`, `b938a4b9`) coupled ordinary callbacks to a native client, a second process for peer inspection, and platform-specific identity checks. One inherited route also forced unrelated callbacks in the same shell to share a destination. These are costs to justify independently, not requirements to reproduce.
+
+## Preferred direction if needed
+
+- **One CLI.** Prefer `asterism call` in the existing TypeScript CLI, using local IPC to reach an already running instance. Unlike `run`, a callback must not cold-boot a replacement runtime when the original work is gone. Keep this path independent of full runtime startup. Avoid a separate native executable and build chain.
+- **Explicit plugin entry points.** Only operations declared for external use should be callable. Consider the existing plugin and object scopes. A plugin invoked from Bash may have no Agent, Directory, or shell execution. An execution-bound interaction may need all three. The host routes calls; the plugin owns their meaning, association, and completion. Builtin owns Directory exec, not an extension point for other plugins.
+- **Arguments.** Merge named CLI options with environment defaults field by field; an explicit value overrides only its own default. Separate routing options from the caller's original arguments, including empty strings, option-like filenames and prompts. Preserve working-directory semantics where relevant. Define stdout, failure status and disconnect behavior around the actual caller.
+- **Environment.** Each integration decides what to supply after shell profile resolution, only for that invocation. Do not invent a global precedence switch, an environment policy registry, or a list of known terminal editors. Preserve explicit choices made inside the shell command.
+- **Attention.** Consider a tool-context `notice()` using the same call indication and resource attention event as `requiresNotice`. A tool can request attention when a prompt actually appears, including a later prompt in the same execution. Do not notify for every shell launch, HUD mount or reconnect. Reuse session indicators and desktop notifications.
+- **Waiting.** Interactive capability does not imply user presence. Hiding a window, switching sessions, collapsing a HUD or dismissing a notice does not answer or cancel a request. Reopening the view should reveal pending work. A reply, explicit cancellation, requester disconnect or the end of the owning execution settles the wait. An explicit outer timeout ends work; it never grants consent or chooses a default.
+
+## Open decisions by use case
+
+- [ ] **External editor.** In a shell without a PTY, inherited `EDITOR` and `VISUAL` may name a TUI such as `micro`. Consider supplying a workbench editor in interactive Directory exec while leaving Terminal sessions alone. Decide how to handle path-only launchers, unsupported arguments, relative paths and files outside the linked Directory.
+- [ ] **Git editors.** Decide whether to rely on Git's own editor selection or explicitly set `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR`, including the implications for `core.editor` and `sequence.editor`. Git interprets editor values as shell commands. Account for metadata outside a worktree. Saving a file and accepting an edit so Git can proceed are separate actions.
+- [ ] **Routing and launch forms.** Decide how an independent CLI caller selects an instance and how a plugin associates a callback with live work. If a temporary opaque binding is needed, give it the owner's lifetime rather than requiring signed resource routes for every call. Multiple integrations must coexist in one environment. Programs accepting only an executable path cannot run a subcommand string. Weigh a thin alternate launcher sharing the CLI against leaving those callers unsupported; never guess a route from arbitrary prompt text.
+- [ ] **sudo Askpass (optional).** Prefer respecting an existing `SUDO_ASKPASS`. Leaving authentication to a user or system provider is a valid outcome. `sudo -A` executes a path and supplies the prompt as an argument. A route inherited by descendants identifies work, not the recipient of a password. Do not add a generic password-returning CLI operation. Revisit an in-app password field only with a credible way to establish the recipient, or consider a separately managed operation if changing transparent script behavior is acceptable. If native peer observation ever has independent consumers, weigh an optional capability against its platform and packaging costs; do not put sudo policy in the host.
+
+If an in-app interaction becomes justified, display the original shell source without interpreting scripts. Use the original prompt as the plain-text HUD title, visible even when collapsed, with a localized fallback. Keep sensitive input on the local desktop, outside conversation drafts, retained state, model context, tool results and logs. Treat authentication as distinct from approval of an individual command.
+
+## Validation when a consumer exists
+
+Check argument boundaries, mixed option sources, independent concurrent requests, cancellation without success, and cleanup when the requester exits. For execution-bound work, distinguish foreground exit from output still draining through inherited pipes. Use isolated temporary repositories and files, not global Git or shell configuration. Verify actual platform contracts separately: a Node parent in an IPC test does not establish that an unprivileged Linux desktop can read a privileged parent's `/proc/<pid>/exe`. See [proc_pid_exe(5)](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html), [sudo(8)](https://man7.org/linux/man-pages/man8/sudo.8.html) and [git-var](https://git-scm.com/docs/git-var).

@@ -4,9 +4,6 @@ import packageMetadata from "../../../../package.json" with { type: "json" };
 export const applicationId = "dev.dearain.asterism";
 export const applicationBrand = { en: "Asterism", zh: "星图" } as const;
 export const applicationSlug = "asterism";
-export function helperExecutable(platform: string): string {
-  return `${applicationSlug}-helper${platform === "win32" ? ".exe" : ""}`;
-}
 /** Packaged renderer document served through the application-owned artifact protocol. */
 export const applicationRendererUrl = "asterism-plugin://app/index.html";
 export const applicationRepository = { owner: "d3ara1n", name: "asterism" } as const;

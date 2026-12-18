@@ -10,14 +10,6 @@ The root gives file operations their scope and commands their initial working di
 
 Sharing a Directory lets participants work on the same current files; it does not copy those files into every Agent's context or establish an editing order. An Agent may still need to read material changed by another participant. Decide who owns overlapping edits when parallel work touches the same output.
 
-### Authenticate a command
-
-For a direct interactive Directory command on macOS or Linux, `sudo -A` can ask for a password in the desktop app even though the shell has no terminal. The prompt appears above the calling Agent's composer and Steps. Review the displayed shell command before answering: it is the original command, not necessarily the individual operation inside a script. Use the password field rather than sending a chat message. Collapsing the prompt keeps the request pending; cancelling it declines that request. Stopping execution cannot undo completed work.
-
-The system decides whether authentication is needed. Ordinary `sudo` in a script may still require a terminal. If the system does not let Asterism verify the requesting process, no password prompt is offered. This can happen on Linux when information about privileged processes is restricted. The password form is not available through Web access or standalone headless execution.
-
-Windows uses the system's own UAC prompts, not this password form. Availability and execution behavior depend on Windows and the user's Sudo for Windows configuration. Asterism does not enable it or change its mode.
-
 ### Start without a prepared project folder
 
 An Agent can inspect a local path and list its immediate contents before a Directory is linked. This is useful when the project location is known but the working material has not yet been organized into session resources. The inspection describes the filesystem at that moment; it does not reserve a project name.

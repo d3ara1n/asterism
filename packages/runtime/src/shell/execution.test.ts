@@ -38,7 +38,7 @@ function setup() {
       // Accepted output precedes foreground exit; settlement is controlled independently.
       void options.onData("stdout", Buffer.from("retained"));
       started.resolve();
-      return { pid: 42, exited: exited.promise, settled: settled.promise, stop };
+      return { exited: exited.promise, settled: settled.promise, stop };
     },
   );
   const executor = new ShellExecutor(
@@ -47,23 +47,6 @@ function setup() {
   );
   return { executor, exited, settled, started, stop };
 }
-
-// Background children can hold output open, but must no longer be able to request an interaction.
-it("revokes foreground callbacks before inherited output finishes draining", async () => {
-  const { executor, exited, started, settled } = setup();
-  let lifetime!: AbortSignal;
-  const result = executor.execute("/unused", { command: "command" }, {
-    signal: new AbortController().signal, publish() {},
-    onSpawn(_pid, signal) { lifetime = signal; },
-  });
-  await started.promise;
-  expect(lifetime.aborted).toBe(false);
-  exited.resolve(exit);
-  await exited.promise;
-  expect(lifetime.aborted).toBe(true);
-  settled.resolve(exit);
-  await result;
-});
 
 it("keeps cancellation active after foreground exit until output settles and reports uncertain effects", async () => {
   const { executor, exited, started, stop } = setup();

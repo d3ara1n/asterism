@@ -64,12 +64,6 @@ The result records actual termination, exit status, timing, and truncation infor
 
 Zero exit is success; an ordinary nonzero or signal exit is failure. Cancellation before starting is cancelled. Interruption after starting with uncertain effects is unknown. Stopping does not undo side effects.
 
-### Directory authentication
-
-Direct interactive calls from a Builtin Agent on macOS and Linux can supply `SUDO_ASKPASS` through the desktop Helper. Directory exec associates a random token with the target resource, calling Agent and detached shell's Unix session leader. Registration starts at spawn and ends at foreground exit or stop, before output settlement. A surviving descendant cannot extend that lifetime. No shell source rewriting, terminal emulation or authentication cache is involved.
-
-The callback requires a matching live execution, the same Unix process session and a direct parent identified as `/usr/bin/sudo` with effective UID zero. Missing parent metadata fails closed. Each prompt is a separate wait, cancelled by callback disconnect or execution end. The Agent's local desktop channel receives the original shell command and a prompt ID, never the execution token. A reply resolves only the current prompt for that Agent. Passwords travel back to the Helper on its own connection, not through conversation input, tool results or shell output collection. The system owns password checks, retries and any cached authorization.
-
 ## Interactive terminals
 
 The SDK exposes interactive terminal sessions backed by the host's PTY, screen, process supervision, and readiness integration. Plugins decide how to represent and use them. Builtin's terminal resource persists its title, initial directory, and profile selection. Its PTY, screen, variables, and jobs belong to the current application run.

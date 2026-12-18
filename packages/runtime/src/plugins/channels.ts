@@ -5,7 +5,6 @@ import type { PluginHostServices } from "./loader.ts";
 
 /** Other channel endpoint (renderer connection): receives backend messages and termination notifications. */
 export interface ChannelPeer {
-  readonly desktop?: boolean;
   deliver(data: ChannelValue): void;
   ended(end: ChannelEnd): void;
 }
@@ -67,7 +66,7 @@ export class ChannelRegistry {
   }
   connect(contractId: string, object: ResourceRef, peer: ChannelPeer): OpenedChannel {
     const entry = this.entries.get(contractId);
-    if (!entry || (entry.contribution.desktopOnly && !peer.desktop)) throw new PluginApiError("unavailable", "The channel is unavailable.");
+    if (!entry) throw new PluginApiError("unavailable", "The channel is unavailable.");
     const ref = Object.freeze({ ...object });
     const actual = this.host.refOf(ref.id, ref.sessionId);
     if (!actual || actual.kind !== ref.kind || actual.sessionId !== ref.sessionId || !belongsTo(entry.owner, ref.kind) ||

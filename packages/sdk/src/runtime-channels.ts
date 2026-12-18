@@ -14,8 +14,6 @@ export interface ObjectChannel<Up extends ChannelValue = ChannelValue, Down exte
 }
 export interface ChannelContribution {
   readonly contract: ChannelContract;
-  /** Only connections handed off by the local desktop window may open this channel. */
-  readonly desktopOnly?: boolean;
   /** Called when the frontend opens a channel; throwing PluginApiError ends the channel with unavailable. */
   open(channel: ObjectChannel): void | Promise<void>;
 }

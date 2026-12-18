@@ -7,9 +7,6 @@ export interface ShellProfiles { get(): ShellSettings; list(): Promise<ShellProf
 export interface ShellExecution {
   execute(cwd: string, args: { command: string; timeout?: number }, options: {
     signal: AbortSignal; publish(data: ExecResult): void;
-    /** Per-invocation additions and foreground lifetime. On Unix the PID is the new session leader. */
-    env?: Readonly<Record<string, string>>;
-    onSpawn?(pid: number, lifetime: AbortSignal): void;
   }): Promise<CallResult<ExecResult>>;
 }
 /** Host shell capabilities share configured profiles; plugins own how they compose commands and terminal sessions. */

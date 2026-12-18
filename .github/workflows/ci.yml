@@ -27,17 +27,3 @@ jobs:
         if: inputs.plugin_integration
         run: npm run test:plugins
       - run: npm run build
-
-  helper:
-    if: inputs.plugin_integration
-    strategy:
-      matrix:
-        os: [macos-26, windows-2025]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-node
-      - run: npm ci
-      - run: npm run build:plugin-tool
-      - run: npm run build:helper
-      - run: npx --no-install vitest run --config vitest.plugins.config.ts packages/runtime/src/plugins/helper.integration.test.ts

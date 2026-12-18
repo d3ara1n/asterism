@@ -7,7 +7,6 @@ import type { Json } from "@asterism-app/sdk/contracts";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { applicationVersion } from "../shared/application.ts";
 import type { ApplicationService } from "../runtime/service.ts";
-import { createHelperEndpoint } from "./helper.ts";
 import {
   attachNdjsonReader,
   ipcClientFrameSchema,
@@ -52,7 +51,7 @@ function writeEndpointAtomic(path: string, endpoint: LocalIpcEndpoint): void {
 export async function startLocalIpcServer(
   dataDir: string,
   service: ApplicationService,
-  options: { readonly version?: string; readonly pid?: number; readonly helper?: string } = {},
+  options: { readonly version?: string; readonly pid?: number } = {},
 ): Promise<LocalIpcServer> {
   const root = resolve(dataDir);
   mkdirSync(root, { recursive: true });
@@ -74,11 +73,9 @@ export async function startLocalIpcServer(
   }
 
   const sockets = new Set<Socket>();
-  const helper = options.helper ? createHelperEndpoint(options.helper, socketPath, service.sessions.calls) : null;
   const server: Server = createServer(socket => {
     sockets.add(socket);
     let authenticated = false;
-    let callback = false;
     let activeAbort: AbortController | null = null;
     let activeStdin: PassThrough | null = null;
 
@@ -96,17 +93,6 @@ export async function startLocalIpcServer(
     };
 
     const handleFrame = (frame: IpcClientFrame) => {
-      if (callback) { socket.destroy(); return; }
-      if (frame.type === "helper") {
-        if (authenticated || !helper) { socket.destroy(); return; }
-        callback = true;
-        const controller = activeAbort = new AbortController();
-        // A one-byte success marker precedes raw UTF-8 stdout. Never echo callback errors or payloads.
-        void helper.run(socket, frame, controller.signal).then(result => {
-          if (!socket.destroyed) socket.end(result === null ? "-" : `+${result}`);
-        }, () => { if (!socket.destroyed) socket.end("-"); });
-        return;
-      }
       if (!authenticated) {
         if (frame.type !== "auth") {
           fail("unauthorized", "Authentication required.");
@@ -260,14 +246,12 @@ export async function startLocalIpcServer(
     throw error;
   }
 
-  if (helper) service.sessions.calls.helperEndpoint = helper.bind;
   let closed = false;
   return {
     endpoint,
     async close() {
       if (closed) return;
       closed = true;
-      if (helper) delete service.sessions.calls.helperEndpoint;
       for (const socket of sockets) socket.destroy();
       sockets.clear();
       await new Promise<void>(resolveClose => server.close(() => resolveClose()));

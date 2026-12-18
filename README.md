@@ -95,8 +95,6 @@ Asterism publishes its plugin authoring packages under `@asterism-app`:
 
 Use Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` and npm `^12.2.3` for lockfile v4. The [shared CI setup](.github/actions/setup-node/action.yml) pins the exact versions used for checks, builds, and publishing.
 
-Desktop development, builds and plugin integration tests compile Asterism Helper for the local platform. Use Xcode Command Line Tools on macOS, a C11 compiler and libc headers on Linux, or Visual Studio Build Tools with the x64 C++ toolchain and Windows SDK on Windows. Installed applications include the executable and require no compiler.
-
 ```bash
 npm install
 npm run dev
@@ -107,7 +105,6 @@ Useful scripts:
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Build the bundled plugin and start Electron + Vite in development mode |
-| `npm run build:helper` | Compile the local process callback client and peer inspector |
 | `npm run check` | Run TypeScript typechecks, unit tests, and i18n checks |
 | `npm run test:plugins` | Run process-backed plugin build and loading integration tests |
 | `npm run build` | Build plugins and desktop application bundles |

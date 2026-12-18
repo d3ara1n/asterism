@@ -14,8 +14,7 @@ import type { ApplicationService } from "./service.ts";
 /** Channel table for one direct renderer connection; renderer-assigned numbers are valid only within this connection. */
 class ChannelPeer {
   private readonly open = new Map<number, OpenedChannel>();
-  constructor(private readonly registry: ChannelRegistry, private readonly send: (frame: RuntimeFrame) => void,
-    private readonly desktop: boolean) {}
+  constructor(private readonly registry: ChannelRegistry, private readonly send: (frame: RuntimeFrame) => void) {}
   receive(control: ChannelControl) {
     if (control.type === "message") { this.open.get(control.id)?.receive(control.data); return; }
     if (control.type === "close") {
@@ -28,7 +27,6 @@ class ChannelPeer {
     const id = control.id;
     try {
       this.open.set(id, this.registry.connect(control.contract, control.object, {
-        desktop: this.desktop,
         deliver: data => this.send({ kind: "channels", frame: { type: "message", id, data } }),
         ended: end => { if (this.open.delete(id)) this.send({ kind: "channels", frame: { type: "closed", id, end } }); },
       }));
@@ -65,10 +63,10 @@ export class RendererConnection {
   private closed = false;
   private readonly watchOwner = { active: true };
   constructor(private readonly service: ApplicationService, private readonly port: ConnectionPort<RendererFrame, RuntimeFrame>,
-    private readonly onClosed: () => void = () => {}, desktop = false) {
+    private readonly onClosed: () => void = () => {}) {
     this.events = new EventPeer(service.sessions.events, frame => this.send({ kind: "events", frame }));
     this.calls = new CallPeer(service.sessions.calls, frame => this.send({ kind: "calls", frame }), service.sessions.entries);
-    this.channels = new ChannelPeer(service.sessions.channels, frame => this.send(frame), desktop);
+    this.channels = new ChannelPeer(service.sessions.channels, frame => this.send(frame));
     this.content = new ContentTransferService(service.sessions);
     port.onMessage(frame => this.receive(frame));
   }
