@@ -29,13 +29,11 @@ import type { ReactNode } from "react";
 import type { StatusTone } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
 import { markMonogram } from "./provider-mark";
-import charmHyper from "./provider-icons/charm-hyper.png?url";
 
 /** Select bundled brand marks explicitly; an icon ID cannot resolve to an arbitrary file or URL. */
 const providerIcons = new Map(Object.entries({
   anthropic: { src: anthropic, mono: true },
   bailian: { src: bailian },
-  "charm-hyper": { src: charmHyper },
   commandcode: { src: commandcode, mono: true },
   deepseek: { src: deepseek },
   exa: { src: exa, mono: true },

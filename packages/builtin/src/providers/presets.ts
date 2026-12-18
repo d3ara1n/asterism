@@ -306,7 +306,7 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   commandCodePreset("commandcode-plan", "subscription", "openai-responses"),
   commandCodePreset("commandcode-plan-anthropic", "subscription", "anthropic"),
   {
-    id: "charm-hyper", name: "Charm Hyper", iconId: "charm-hyper", billing: "usage",
+    id: "charm-hyper", name: "Charm Hyper", billing: "usage",
     connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://hyper.charm.land/v1", auth: "api_key", compatibility: [], usage: "charm-hyper" },
     keyUrl: "https://hyper.charm.land/app/api-keys",
     sources: ["https://hyper.charm.land/docs/coding-agents/codex.md", "https://hyper.charm.land/docs/api/credits.md"],
