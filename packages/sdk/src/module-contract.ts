@@ -51,6 +51,8 @@ export interface StructuredImplementationContract<S extends Json, T extends Tool
 export interface FreeformImplementationContract<S extends Json, O extends Json> extends ImplementationMetadata<S, O> {
   tool: FreeformToolContract;
   targetSchema?: never;
+  /** Resource-specific syntax shown before the tool's shared guidelines during inspection. */
+  inputGuidelines?: readonly string[];
 }
 export type ImplementationContract<S extends Json, T extends ToolInput, A extends ToolInput, O extends Json> =
   StructuredImplementationContract<S, T, A, O> | FreeformImplementationContract<S, O>;
@@ -86,6 +88,8 @@ export function defineImplementation<S extends Json, T extends ToolInput, A exte
 export function defineImplementation(definition: ImplementationContract<Json, ToolInput, ToolInput, Json>) {
   if (definition.tool.kind === "freeform") {
     if ("targetSchema" in definition) throw new Error(`Freeform tools do not declare a target schema: ${definition.id}`);
+    if ("inputGuidelines" in definition && definition.inputGuidelines?.some(line => !line.trim()))
+      throw new Error(`Empty input guideline: ${definition.id}`);
   } else requireDescription(definition.targetSchema!, `${definition.id}.target`);
   requireDescription(definition.schema, `${definition.id}.result`);
   return definition;

@@ -96,7 +96,7 @@ Requests hold each captured relationship until their work finishes. A disconnect
 
 ## Tools and saved results
 
-A tool contract owns its identity, meaning, input kind, description, and usage guidance. A structured resource tool shares an argument schema across implementations, while each implementation defines the target schema for selecting content, scope, or a view. A freeform tool defines a text contract in its guidance; the implementation receives the text unchanged and interprets it without a separate target. A top-level tool declares its input directly, without a resource implementation.
+A tool contract owns its identity, meaning, input kind, description, and shared usage guidance. A structured resource tool shares an argument schema across implementations, while each implementation defines the target schema for selecting content, scope, or a view. A freeform tool defines a text contract in its guidance. Each implementation can describe its own parameters and receives the text unchanged without a separate target. A top-level tool declares its input directly, without a resource implementation.
 
 Resource tool names express operation semantics. Across resources that expose the same tool, its meaning and shared input contract remain consistent; selection within the resource, execution behavior, and results belong to the implementation. Distinct operation contracts use distinct names. Domain qualifiers describe the operation's scope, not the package or file that declares it.
 

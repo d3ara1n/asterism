@@ -175,6 +175,7 @@ export function adaptTool(contribution: ToolContribution, sdk: SdkContext, host:
     reference: reference(contract), resourceKind: contract.resource.kind, tool: contract.tool,
     effect: contract.effect, resultSchema: contract.schema,
     ...(contract.targetSchema ? { targetSchema: contract.targetSchema } : {}),
+    ...("inputGuidelines" in contract ? { inputGuidelines: contract.inputGuidelines } : {}),
     ...(contribution.capture ? { capture(resource: FoldedObject, caller: ToolCaller) {
       const captured = snapshot(host, resource);
       const bound = contribution.capture!(captured, sdk.reader(captured.ref, undefined, captured), caller);

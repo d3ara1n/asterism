@@ -18,6 +18,8 @@ Reuse a public tool contract when its meaning and shared input are the same acro
 
 Choose structured input when the model must supply independent choices or when a distinct target makes resource-specific selection clearer. Choose freeform when the whole input belongs to one text syntax, and validate that syntax at the operation boundary. An operation that takes text and independent options can still be structured. Keep provider-specific encoding out of the domain contract.
 
+For a shared freeform tool, put common syntax in the tool's `guidelines` and resource-specific parameters in the implementation's `inputGuidelines`. Default inspection presents the selected implementation's guidance first, followed by the shared guidance.
+
 Design for discovery: explain the purpose, required context, result, and how its outputs can be used next in the tool's own guidance and schemas. Explain the absence of a result or an uncertain effect where it changes the caller's next decision. A short write receipt should report what changed, not repeat the input or the display diff. The model should be able to call the tool without having read this manual.
 
 ## Keep execution with its owner

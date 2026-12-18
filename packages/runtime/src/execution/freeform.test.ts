@@ -18,7 +18,8 @@ const resource = { id: "doc", kind: document.kind, title: "Test document", data:
 const patch = defineImplementation({
   ...ns.data("patch", z.string().describe("The resulting text.")), resource: document,
   tool: defineTool({ id: ns.id + "/patch-text", name: "patch", kind: "freeform", description: "Preview a replacement patch.",
-    guidelines: ["The first line is the text to replace. The rest is the replacement."] }),
+    guidelines: ["The rest is the replacement."] }),
+  inputGuidelines: ["The first line is the text to replace."],
   effect: "read", execution: "sequential",
 });
 const show = defineImplementation({
@@ -94,6 +95,8 @@ describe("Freeform tool dispatch", () => {
       expect(freeform).toMatchObject({ kind: "freeform" });
       expect(freeform).not.toHaveProperty("args");
       expect(freeform).not.toHaveProperty("target");
+      if (detail === "default") expect(freeform).toMatchObject({ guidelines: [...patch.inputGuidelines!, ...patch.tool.guidelines] });
+      else expect(freeform).not.toHaveProperty("guidelines");
       expect(items.find(tool => tool.name === "show")).toMatchObject({ kind: "structured", args: { type: "object" }, target: { type: "null" } });
     }
     for (const [name, input] of [["resource_call", structured({ resource_id: "doc", tool: "patch" })],

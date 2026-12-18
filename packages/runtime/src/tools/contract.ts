@@ -29,6 +29,7 @@ export interface ToolImplementation {
   tool: ToolContract;
   effect: "read" | "write";
   targetSchema?: z.ZodType<ToolInput>;
+  inputGuidelines?: readonly string[];
   resultSchema: z.ZodType<Json>;
   capture?(resource: FoldedObject, caller: ToolCaller): ToolImplementation;
   prepare(resource: FoldedObject, target: Json, args: Json, caller: ToolCaller, interactive?: boolean): Invocation | PreparedResult;

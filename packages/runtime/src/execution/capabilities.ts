@@ -56,7 +56,10 @@ export class AgentCapabilities {
       const projected = projectTool(implementation.tool);
       const { name, kind, description, guidelines, requiresInteraction, requiresNotice } = projected;
       const tool: Record<string, Json> = { name, kind, implementation: implementation.reference };
-      if (detail === "default") { tool.description = description; tool.guidelines = guidelines; }
+      if (detail === "default") {
+        tool.description = description;
+        tool.guidelines = implementation.inputGuidelines ? [...implementation.inputGuidelines, ...guidelines] : guidelines;
+      }
       if (kind === "structured") {
         tool.args = projected.args;
         tool.target = schemaOf(implementation.targetSchema!);
