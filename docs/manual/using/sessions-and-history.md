@@ -10,6 +10,14 @@ Folders help you find related sessions and reusable setups. They are organizatio
 
 Separate sessions do not isolate external effects. Two contexts can still refer to the same files or service. If their work overlaps, agree on ownership and handoffs rather than assuming that separate conversations prevent interference.
 
+## Refer to another session
+
+Choose **Copy as reference** from a session's sidebar menu, or type `@` in the composer and choose **Sessions**. The link points to the whole session in this workspace. Its label can describe a decision or topic instead of repeating the title. Renaming or moving the session leaves the link and its original label intact.
+
+Hover to see the current title, status, and folder without waking the session. Opening the link works like selecting the session in the sidebar. An archived session must be restored before you can open it.
+
+Sending the link does not add the other session's history to the conversation. An Agent with a linked [Session Manager](resources/session-manager.md) can look up the session and read its history.
+
 ## Distinguish history, context, and current reality
 
 Each Agent has its own **conversation** on the active timeline. If two Agents share a session, a message you send to one does not automatically appear in the other's conversation.

@@ -1,5 +1,6 @@
 import type { ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import type { ListedReferenceTarget, ReferenceTarget } from "@asterism-app/sdk/renderer";
+import type { ReferenceSession } from "@asterism-app/sdk/ui";
 
 /** Pure navigation and ranking for the composer's `@` reference menu. */
 
@@ -10,8 +11,8 @@ export interface MenuSkill {
 }
 
 /** Top-level groups of the reference menu. Each category drills down into its own items. */
-export type MenuCategory = "skills" | "resources";
-export const menuCategories: readonly MenuCategory[] = ["skills", "resources"];
+export type MenuCategory = "skills" | "resources" | "sessions";
+export const menuCategories: readonly MenuCategory[] = ["skills", "resources", "sessions"];
 
 /** Root shows categories (or cross-category results while searching); a category shows only its items. */
 export type MenuView = { level: "root" } | { level: "category"; category: MenuCategory }
@@ -21,6 +22,7 @@ export type MenuRow =
   | { kind: "category"; category: MenuCategory; count: number }
   | { kind: "skill"; skill: MenuSkill }
   | { kind: "resource"; resource: ResourceSnapshot }
+  | { kind: "session"; session: ReferenceSession }
   | { kind: "target"; target: ReferenceTarget };
 
 /**
@@ -56,15 +58,20 @@ export function filterTargets(items: readonly ListedReferenceTarget[], query: st
 }
 
 export function menuRows(view: Exclude<MenuView, { level: "resource" }>, query: string, skills: readonly MenuSkill[],
-  resources: readonly ResourceSnapshot[]): MenuRow[] {
-  if (view.level === "root" && !query.trim())
-    return menuCategories.map(category => ({ kind: "category", category, count: category === "skills" ? skills.length : resources.length }));
+  resources: readonly ResourceSnapshot[], sessions: readonly ReferenceSession[]): MenuRow[] {
+  const needle = query.trim().toLowerCase();
+  if (view.level === "root" && !needle) {
+    const catalogs = { skills, resources, sessions };
+    return menuCategories.map(category => ({ kind: "category", category, count: catalogs[category].length }));
+  }
   const rows: MenuRow[] = [];
   if (view.level === "root" || view.category === "skills")
     rows.push(...rankSkills(skills, query).map((skill): MenuRow => ({ kind: "skill", skill })));
   if (view.level === "root" || view.category === "resources") {
-    const needle = query.trim().toLowerCase();
     for (const resource of resources) if (resource.title.toLowerCase().includes(needle)) rows.push({ kind: "resource", resource });
+  }
+  if (view.level === "root" || view.category === "sessions") {
+    for (const session of sessions) if (session.title.toLowerCase().includes(needle)) rows.push({ kind: "session", session });
   }
   return rows;
 }

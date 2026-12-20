@@ -38,7 +38,7 @@ describe("Markdown navigation", () => {
 
   it("preserves reference destinations through streaming and final parsing", async () => {
     const parse = createMessageParser();
-    const destinations = ["resource:abc/src/main.ts#2-9", "agent:A%20B", "model:provider/a%2Fb", "skill:review/SKILL.md"];
+    const destinations = ["resource:abc/src/main.ts#2-9", "agent:A%20B", "model:provider/a%2Fb", "skill:review/SKILL.md", "session:Ab-2"];
     const source = destinations.map(url => `[ref:detail](${url})`).join(" ");
     for (const streaming of [true, false]) {
       const links: unknown[] = [];

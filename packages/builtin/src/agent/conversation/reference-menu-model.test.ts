@@ -14,13 +14,21 @@ describe("Reference menu", () => {
     expect(rankSkills(skills, "PRI").map(s => s.name)).toEqual(["pricing-b", "pricing-a"]);
   });
 
-  it("matches resource titles at the root and keeps Skills isolated in its category", () => {
+  it("matches titles across categories and keeps same-named sessions distinct by ID", () => {
     const skills = [skill("ads"), skill("pricing")];
     const directory = { ref: { sessionId: "s", id: "r", kind: "directory" }, title: "Ad assets", data: {} };
-    expect(menuRows({ level: "root" }, "ad", skills, [directory])).toEqual([
+    const sessions = [
+      { id: "a", title: "Ads", folderName: "Campaigns" },
+      { id: "ads", title: "Costs", folderName: null },
+      { id: "b", title: "Ads", folderName: null },
+    ];
+    const matches = [{ kind: "session", session: sessions[0] }, { kind: "session", session: sessions[2] }];
+    expect(menuRows({ level: "root" }, "ad", skills, [directory], sessions)).toEqual([
       { kind: "skill", skill: skills[0] }, { kind: "resource", resource: directory },
+      ...matches,
     ]);
-    expect(menuRows({ level: "category", category: "skills" }, "ad", skills, [directory])).toEqual([{ kind: "skill", skill: skills[0] }]);
+    expect(menuRows({ level: "category", category: "skills" }, "ad", skills, [directory], sessions)).toEqual([{ kind: "skill", skill: skills[0] }]);
+    expect(menuRows({ level: "category", category: "sessions" }, "ad", skills, [directory], sessions)).toEqual(matches);
   });
 
   it("filters the label and explicit keywords in source order, not presentation detail or locations", () => {

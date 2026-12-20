@@ -21,6 +21,7 @@ import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
 import { AccessPanel } from "../features/workbench/AccessPanel";
 import { SessionHistoryPanel } from "../features/session/History";
 import { Sidebar } from "./Sidebar";
+import { SessionReferences } from "./SessionReferences";
 import { readCollapsedGroups, readSidebarView, writeCollapsedGroups, writeSidebarView, type SidebarView } from "./sidebar-state";
 
 import { HomePage } from "../features/home/HomePage";
@@ -220,9 +221,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     dashboard.focusSkill(skill);
     void navigate({ kind: "dashboard" });
   } };
-  const openSession = (sessionId: string) => {
-    void navigate({ kind: "conversation", sessionId });
-  };
+  const openSession = (sessionId: string) => navigate({ kind: "conversation", sessionId });
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
   const visibleSessionId = page === "main" && view.kind === "conversation" ? view.sessionId : null;
@@ -515,6 +514,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     go("settings");
     setSettingsTarget({ category, sequence: ++navigation.current });
   } }}>
+    <SessionReferences snapshot={snapshot} onOpen={openSession}>
     <Window skipTarget={`page-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
       <Space active={page} pages={[
         { id: "settings", label: i18n.formatMessage(settingsMessages.settings), content:
@@ -530,6 +530,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
           </div> },
       ]} />
     </Window>
+    </SessionReferences>
     <Toaster position="bottom-center" containerAriaLabel={i18n.formatMessage(commonMessages.notifications)}
       toastOptions={{ closeButtonAriaLabel: i18n.formatMessage(commonMessages.close) }} />
     {creation.element}

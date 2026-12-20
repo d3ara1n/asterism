@@ -129,6 +129,7 @@ export default defineModule(plugin => {
   return {
     resources: [implementResource(SessionManager, SessionManagerView, {
       guidelines: [
+        "A Markdown reference [label](session:<session_id>) names a workspace session by its percent-encoded ID. The label is free text. The decoded ID is the sessionId used by Session Manager tools.",
         "Reading a session or its history leaves sleeping and archived sessions inactive. Catalog changes apply only to other sessions and leave their history intact.",
         "Resource IDs found in session records identify objects in those sessions. Discovery here does not link them to you.",
       ],

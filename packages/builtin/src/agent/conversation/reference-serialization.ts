@@ -1,11 +1,11 @@
-import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, referenceLinks, referenceMarkdown } from "@asterism-app/sdk/contracts";
+import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSessionUrl, parseSkillUrl, referenceLinks, referenceMarkdown } from "@asterism-app/sdk/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { referenceKind } from "@asterism-app/sdk/ui";
 
 /** Tiptap node type of a composer reference chip. */
 export const referenceNodeName = "referenceChip";
 
-/** Whether a destination addresses a resource location, skill, or configured model. */
+/** Whether a destination can be represented as a reference chip. */
 export function isReferenceHref(href: string): boolean {
   return referenceKind(href) !== null;
 }
@@ -57,6 +57,8 @@ function labelForBareReferenceUrl(href: string): string | null {
   if (skill) return skill.path ? `${skill.name}/${skill.path}` : skill.name;
   const agent = parseAgentUrl(href);
   if (agent) return agent.name;
+  const session = parseSessionUrl(href);
+  if (session) return session.sessionId;
   const model = parseModelUrl(href);
   if (model) return `${model.provider}/${model.model}`;
   return null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentUrl, modelUrl, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, skillUrl } from "./reference-urls.ts";
+import { agentUrl, modelUrl, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSessionUrl, parseSkillUrl, resourceUrl, sessionUrl, skillUrl } from "./reference-urls.ts";
 
 describe("Resource URLs", () => {
   it("encodes each location segment and keeps `/` as the separator", () => {
@@ -32,6 +32,18 @@ describe("Resource URLs", () => {
   it("rejects malformed addresses", () => {
     for (const value of ["resource:abc", "resource://abc/path", "resource:abc/%XX", "file:///etc/passwd", "skill:abc"])
       expect(parseResourceUrl(value)).toBeNull();
+  });
+});
+
+describe("Session URLs", () => {
+  it("preserves a case-sensitive opaque ID as a single Markdown-safe segment", () => {
+    expect(sessionUrl("Ab(1)/%20")).toBe("session:Ab%281%29%2F%2520");
+    expect(parseSessionUrl("session:Ab%281%29%2F%2520")).toEqual({ sessionId: "Ab(1)/%20" });
+  });
+
+  it("rejects empty, malformed and sub-session destinations", () => {
+    for (const href of ["session:", "session:%XX", "session:a/b", "session:a#record", "session:a?q", "session:a b"])
+      expect(parseSessionUrl(href)).toBeNull();
   });
 });
 

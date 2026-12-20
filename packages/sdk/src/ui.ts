@@ -1229,7 +1229,14 @@ export type MarkdownCodeBlocks = Readonly<Record<string, MarkdownCodeBlockRender
 export const MarkdownCodeBlocksProvider: Provider<MarkdownCodeBlocks | null> = hostUi("MarkdownCodeBlocksProvider");
 export const Markdown: UiComponent<{ children: string; streaming?: boolean; document?: boolean }> = hostUi("Markdown");
 
-export type ReferenceKind = "skill" | "resource" | "model" | "agent";
+export type ReferenceKind = "skill" | "resource" | "model" | "agent" | "session";
+/** Non-archived workspace sessions available to user-facing reference pickers. */
+export interface ReferenceSession {
+  readonly id: string;
+  readonly title: string;
+  readonly folderName: string | null;
+}
+export const useReferenceSessions: () => readonly ReferenceSession[] = hostUi("useReferenceSessions");
 export type ReferenceAppearance = "chip" | "link" | "source";
 export interface ReferenceOpenOptions { readonly focus?: boolean }
 export interface ReferenceSkills {

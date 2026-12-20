@@ -115,7 +115,7 @@ export const RefreshSessionManager = defineCall(builtin.name("session-manager.re
   output: SessionManagerView.schema,
 });
 
-const sessionIdSchema = z.string().min(1).describe("Session ID from session_list, session_search, or Session Manager inspection.");
+const sessionIdSchema = z.string().min(1).describe("Session ID from session_list, session_search, Session Manager inspection, or a decoded session: reference.");
 const optionalSessionTarget = z.union([z.null(), z.strictObject({ sessionId: sessionIdSchema })])
   .describe("Pass null to target the current session, or { sessionId } to target any session in the workspace (including sleeping or archived sessions).");
 const explicitOtherSessionTarget = z.strictObject({ sessionId: sessionIdSchema })

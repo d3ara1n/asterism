@@ -67,6 +67,14 @@ describe("Reference serialization", () => {
     expect(serializeDoc(doc)).toBe(input);
   });
 
+  it("keeps a session link's authored label separate from the target when pasting and submitting", () => {
+    const source = "[Decision: use a queue](session:Ab-2)";
+    const content = parsePastedReferences(source);
+    expect(content).toEqual([{ type: "referenceChip", attrs: { label: "Decision: use a queue", href: "session:Ab-2" } }]);
+    expect(serializeDoc({ type: "doc", content: [{ type: "paragraph", content: content! }] })).toBe(source);
+    expect(parsePastedReferences("session:Ab-2")).toEqual([{ type: "referenceChip", attrs: { label: "Ab-2", href: "session:Ab-2" } }]);
+  });
+
   it("round-trips a picked filename with Markdown punctuation and spaces", () => {
     const label = "[Draft] notes (2).md";
     const href = resourceUrl("dir", `reports/${label}`);

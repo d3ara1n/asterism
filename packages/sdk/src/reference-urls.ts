@@ -2,13 +2,16 @@ import { parseModelExpression, type ModelExpression } from "./model-selection.ts
 
 /**
  * Reference URLs are plain strings that name something the model or the user can look up: `resource:` addresses a
- * location inside a session resource, `agent:` addresses an Agent in the current session by title, `skill:` addresses a
+ * location inside a session resource, `session:` addresses a workspace session by ID,
+ * `agent:` addresses an Agent in the current session by title, `skill:` addresses a
  * skill package through the skill catalog, and `model:` addresses a configured model by its provider/model expression.
  * A reference may name something that does not exist; parsing checks only the format.
  */
 
 /** `resource:<resourceId>/<location>[#<fragment>]`: the resource interprets the location and optional navigation fragment. */
 export interface ResourceUrl { readonly resourceId: string; readonly location: string; readonly fragment?: string }
+/** `session:<sessionId>`: a whole session in the current workspace, independent of the link label. */
+export interface SessionUrl { readonly sessionId: string }
 /** `agent:<name>`: an Agent in the current session, addressed by its percent-encoded title. */
 export interface AgentUrl { readonly name: string }
 /** `skill:<name>[/<path>]`: the skill name and an optional package-relative file; undefined means SKILL.md. */
@@ -39,17 +42,31 @@ export function parseResourceUrl(value: string): ResourceUrl | null {
   } catch { return null; }
 }
 
+function encodeIdentity(value: string): string {
+  return encodeURIComponent(value).replaceAll("(", "%28").replaceAll(")", "%29");
+}
+
+function decodeIdentity(value: string | undefined): string | null {
+  if (!value) return null;
+  try { return decodeURIComponent(value); } catch { return null; }
+}
+
+export function sessionUrl(sessionId: string): string {
+  return `session:${encodeIdentity(sessionId)}`;
+}
+
+export function parseSessionUrl(value: string): SessionUrl | null {
+  const sessionId = decodeIdentity(/^session:([^/?#\s]+)$/u.exec(value)?.[1]);
+  return sessionId ? { sessionId } : null;
+}
+
 export function agentUrl(name: string): string {
-  return `agent:${encodeURIComponent(name)}`.replaceAll("(", "%28").replaceAll(")", "%29");
+  return `agent:${encodeIdentity(name)}`;
 }
 
 export function parseAgentUrl(value: string): AgentUrl | null {
-  const match = /^agent:([^/?#\s]+)$/u.exec(value);
-  if (!match) return null;
-  try {
-    const name = decodeURIComponent(match[1]!);
-    return name ? { name } : null;
-  } catch { return null; }
+  const name = decodeIdentity(/^agent:([^/?#\s]+)$/u.exec(value)?.[1]);
+  return name ? { name } : null;
 }
 
 export function skillUrl(name: string, path?: string): string {
@@ -84,6 +101,6 @@ export function referenceMarkdown(label: string, url: string): string {
 
 /** Markdown links whose destination uses a reference scheme; the label is unescaped. Destinations are not parsed further. */
 export function* referenceLinks(text: string): Generator<{ index: number; length: number; label: string; url: string }> {
-  for (const match of text.matchAll(/\[((?:\\[^\r\n]|[^\\\]\r\n])*)\]\(((?:resource|agent|skill|model):[^()\s]+)\)/gu))
+  for (const match of text.matchAll(/\[((?:\\[^\r\n]|[^\\\]\r\n])*)\]\(((?:resource|session|agent|skill|model):[^()\s]+)\)/gu))
     yield { index: match.index, length: match[0].length, label: match[1]!.replace(/\\([\\[\]])/gu, "$1"), url: match[2]! };
 }

@@ -1,10 +1,10 @@
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
-import { commandMotionStyle, commandResizeTransition, commandSurfaceMotion, useCommandContentHeight, useCommandPageMotion, TooltipHint, VirtualList, Badge, commonMessages, cn } from "@asterism-app/sdk/ui";
+import { commandMotionStyle, commandResizeTransition, commandSurfaceMotion, useCommandContentHeight, useCommandPageMotion, useReferenceSessions, TooltipHint, VirtualList, Badge, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { VirtualizerHandle } from "virtua";
-import { BookOpen, ChevronLeft, ChevronRight, Link2, Shapes } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Link2, MessagesSquare, Shapes } from "lucide-react";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResources, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
-import { resourceUrl, skillUrl, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
+import { resourceUrl, sessionUrl, skillUrl, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import { SkillList } from "../../skills/contract";
 import { skillsMessages } from "../../messages/skills";
 import { conversationMessages as messages } from "../../messages/conversation";
@@ -29,6 +29,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
 }) {
   const i18n = useI18n(), calls = useRendererCalls(), descriptions = useRendererResources(), object = useRendererObject();
   const present = useIsPresent();
+  const sessions = useReferenceSessions();
   const reducedMotion = useReducedMotion();
   const [skills, setSkills] = useState<{ items: readonly MenuSkill[]; failed: boolean }>();
   const [view, setView] = useState<MenuView>({ level: "root" });
@@ -57,7 +58,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
   const targets = useReferenceTargets(present ? provider : undefined, selected?.ref, query, composing, calls);
   const rows: MenuRow[] = view.level === "resource"
     ? targets.status === "ready" ? targets.items.map(target => ({ kind: "target", target })) : []
-    : menuRows(view, query, skills?.items ?? [], links.data ?? []);
+    : menuRows(view, query, skills?.items ?? [], links.data ?? [], sessions);
   const page = view.level === "resource" ? `resource:${view.id}` : view.level === "category" ? view.category : "root";
   const rowsKey = `${page}\u0000${query}`;
   const [activeState, setActiveState] = useState({ key: rowsKey, index: 0 });
@@ -87,17 +88,18 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
       case "category": navigate({ level: "category", category: row.category }); break;
       case "skill": onSelect(row.skill.name, skillUrl(row.skill.name)); break;
       case "resource": onSelect(row.resource.title, resourceUrl(row.resource.ref.id, "")); break;
+      case "session": onSelect(row.session.title, sessionUrl(row.session.id)); break;
       case "target":
         if (selected) onSelect(`${selected.title}:${row.target.label}`, resourceUrl(selected.ref.id, row.target.location));
         break;
     }
   };
-  const relevant = view.level === "root" ? (query.trim() ? "both" : "none") : view.level === "category" ? view.category : "targets";
-  const loading = (relevant === "skills" || relevant === "both") && !skills
-    || (relevant === "resources" || relevant === "both") && links.status === "loading"
+  const relevant = view.level === "root" ? (query.trim() ? "all" : "none") : view.level === "category" ? view.category : "targets";
+  const loading = (relevant === "skills" || relevant === "all") && !skills
+    || (relevant === "resources" || relevant === "all") && links.status === "loading"
     || relevant === "targets" && (links.status === "loading" || targets.status === "loading");
-  const failed = (relevant === "skills" || relevant === "both") && skills?.failed
-    || (relevant === "resources" || relevant === "both") && links.status === "error"
+  const failed = (relevant === "skills" || relevant === "all") && skills?.failed
+    || (relevant === "resources" || relevant === "all") && links.status === "error"
     || relevant === "targets" && (targets.status === "error" || (links.status !== "loading" && !provider));
 
   useImperativeHandle(ref, () => ({
@@ -123,9 +125,25 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
     },
   }));
 
-  const categoryLabel = (category: MenuCategory) => i18n.text(category === "skills" ? skillsMessages.category : messages.referenceResources);
-  const categoryIcon = (category: MenuCategory) => category === "skills"
-    ? <BookOpen size={16} className={styles.skillCategoryIcon} /> : <Shapes size={16} className={shared.shrinkMuted} />;
+  const categoryLabel = (category: MenuCategory) => i18n.text({
+    skills: skillsMessages.category, resources: messages.referenceResources, sessions: messages.referenceSessions,
+  }[category]);
+  const categoryIcon = (category: MenuCategory) => category === "skills" ? <BookOpen size={16} className={styles.skillCategoryIcon} />
+    : category === "sessions" ? <MessagesSquare size={16} className={shared.shrinkMuted} /> : <Shapes size={16} className={shared.shrinkMuted} />;
+  const presentRow = (row: MenuRow) => {
+    switch (row.kind) {
+      case "category": return { key: row.category, icon: categoryIcon(row.category), label: categoryLabel(row.category) };
+      case "skill": return { key: row.skill.name, icon: categoryIcon("skills"), label: row.skill.name, detail: row.skill.description };
+      case "session": return { key: row.session.id, icon: categoryIcon("sessions"), label: row.session.title, detail: row.session.folderName };
+      case "resource": {
+        const description = descriptions.get(row.resource.ref.kind);
+        return { key: row.resource.ref.id, icon: description.icon, label: row.resource.title, detail: i18n.text(description.label),
+          browsable: !!description.referenceTargets };
+      }
+      case "target": return { key: row.target.location, icon: <Link2 size={16} className={shared.muted} />, label: row.target.label,
+        detail: row.target.detail && i18n.text(row.target.detail) };
+    }
+  };
   const title = view.level === "category" ? categoryLabel(view.category) : selected?.title ?? i18n.text(messages.referenceResources);
   const hint = loading ? commonMessages.loading : failed ? messages.referenceUnavailable
     : provider?.kind === "search" && targets.status === "idle" ? provider.prompt ?? messages.referenceSearchHint : commonMessages.noMatches;
@@ -150,15 +168,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
             viewportProps={{ id: listId, role: "listbox", "aria-label": i18n.text(messages.referenceMenu) }}
             style={{ height: Math.min(rows.length * rowHeight, maxListHeight) }}>
             {(row, index) => {
-              const description = row.kind === "resource" ? descriptions.get(row.resource.ref.kind) : undefined;
-              const icon = row.kind === "category" ? categoryIcon(row.category) : row.kind === "skill" ? categoryIcon("skills")
-                : row.kind === "resource" ? description?.icon : <Link2 size={16} className={shared.muted} />;
-              const label = row.kind === "category" ? categoryLabel(row.category) : row.kind === "skill" ? row.skill.name
-                : row.kind === "resource" ? row.resource.title : row.target.label;
-              const detail = row.kind === "skill" ? row.skill.description : row.kind === "resource" && description ? i18n.text(description.label)
-                : row.kind === "target" && row.target.detail ? i18n.text(row.target.detail) : undefined;
-              const key = row.kind === "category" ? row.category : row.kind === "skill" ? row.skill.name
-                : row.kind === "resource" ? row.resource.ref.id : row.target.location;
+              const { icon, label, detail, key, browsable } = presentRow(row);
               return <div key={`${row.kind}:${key}`} id={optionId(index)} role="option" aria-selected={index === active}
                 style={{ height: rowHeight }}
                 className={cn(styles.referenceOption, index === active && styles.referenceOptionActive)}
@@ -174,7 +184,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
                 {row.kind === "category" && <>
                   <span className={cn("type-caption", shared.tabular)}>{row.count}</span><ChevronRight size={16} className={shared.shrinkMuted} />
                 </>}
-                {row.kind === "resource" && description?.referenceTargets && <TooltipHint content={i18n.formatMessage(messages.referenceEnterResource, { name: label })}>
+                {row.kind === "resource" && browsable && <TooltipHint content={i18n.formatMessage(messages.referenceEnterResource, { name: label })}>
                   <button type="button" tabIndex={-1} aria-label={i18n.formatMessage(messages.referenceEnterResource, { name: label })}
                     className={styles.referenceEnterButton}
                     onClick={event => { event.stopPropagation(); enterResource(row.resource); }}><ChevronRight size={16} /></button>

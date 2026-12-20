@@ -517,6 +517,7 @@
   "conversation.stop": "停止",
   "conversation.continue": "继续执行",
   "conversation.references.resources": "资源",
+  "conversation.references.sessions": "会话",
   "conversation.references.enterResource": "浏览 {name} 的引用",
   "conversation.references.searchHint": "输入关键词搜索",
   "conversation.references.searchLimited": "请缩小搜索范围",

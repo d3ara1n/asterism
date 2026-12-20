@@ -1,13 +1,14 @@
 import { TooltipHint } from "./tooltip-hint";
 import { InlineLinkLabel } from "./inline-link-label";
-import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
-import { LanguageModelCatalog, formatModelExpression, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl, resourceUrl, type ModelExpression, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
+import { Children, cloneElement, createContext, isValidElement, use, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { LanguageModelCatalog, formatModelExpression, parseAgentUrl, parseModelUrl, parseResourceUrl, parseSessionUrl, parseSkillUrl, resourceUrl, type ModelExpression, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCatalogs, useRendererResourceNavigation, useRendererResources, type RendererResourceIdentity } from "@asterism-app/sdk/renderer";
-import { AtSign, BookOpen, Box, Cpu, Link2, X, type LucideIcon } from "lucide-react";
+import type { ReferenceKind, ReferenceSession } from "@asterism-app/sdk/ui";
+import { AtSign, BookOpen, Box, Cpu, Link2, MessagesSquare, X, type LucideIcon } from "lucide-react";
 import { cn } from "./utils";
 import { commonMessages } from "./messages/common";
 import { failureDisplay } from "./error-display";
-import { referenceKind, splitReferenceLabel, type ReferenceKind } from "./references";
+import { referenceKind, splitReferenceLabel } from "./references";
 import { Badge } from "./ui/badge";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./ui/hover-card";
 import { ScrollArea } from "./ui/scroll-area";
@@ -28,6 +29,8 @@ const kindStyles: Record<ReferenceKind, KindStyle> = {
     link: "decoration-folder-blue/40 hover:decoration-folder-blue" },
   model: { icon: Cpu, iconTone: "text-folder-teal", chip: "border-folder-teal/30 bg-folder-teal/10",
     link: "decoration-folder-teal/40 hover:decoration-folder-teal" },
+  session: { icon: MessagesSquare, iconTone: "text-folder-green", chip: "border-folder-green/30 bg-folder-green/10",
+    link: "decoration-folder-green/40 hover:decoration-folder-green" },
   agent: { icon: AtSign, iconTone: "text-folder-amber", chip: "border-folder-amber/30 bg-folder-amber/10",
     link: "decoration-folder-amber/40 hover:decoration-folder-amber" },
 };
@@ -142,6 +145,19 @@ export interface ReferenceAgents {
 const Agents = createContext<ReferenceAgents | null>(null);
 export const ReferenceAgentsProvider = Agents.Provider;
 
+/** Workspace navigation belongs to the host, independently of any resource linked to an Agent. */
+interface ReferenceSessions {
+  list(): readonly ReferenceSession[];
+  card(sessionId: string): ReactNode;
+  open(sessionId: string): Promise<unknown>;
+}
+const Sessions = createContext<ReferenceSessions | null>(null);
+export const ReferenceSessionsProvider = Sessions.Provider;
+export function useReferenceSessions(): readonly ReferenceSession[] {
+  const list = useContext(Sessions)?.list;
+  return useMemo(() => list?.() ?? [], [list]);
+}
+
 /**
  * A reference with a hover card of the target's current state.
  * Resource references need the session that the resource ID belongs to. openable activates the target on click;
@@ -161,11 +177,15 @@ export function ReferenceChip({ href, sessionId, children, openable = false, sel
   const resource = skill ? null : parseResourceUrl(href);
   const agent = skill || resource ? null : parseAgentUrl(href);
   const model = parseModelUrl(href);
+  const session = parseSessionUrl(href);
+  const sessions = session ? use(Sessions) : null;
   const card = skill ? skills && <skills.Card name={skill.name} path={skill.path} />
+    : session ? sessions?.card(session.sessionId)
     : resource && sessionId ? <ResourceCard sessionId={sessionId} id={resource.resourceId} location={resource.fragment === undefined ? resource.location : `${resource.location}#${resource.fragment}`} />
     : agent && sessionId ? agents && <agents.Card sessionId={sessionId} name={agent.name} />
     : model ? <ModelCard model={model} /> : null;
   const activate = !openable ? null
+    : session ? sessions && (() => sessions.open(session.sessionId))
     : skill ? skills && ((origin: HTMLElement, options?: ReferenceOpenOptions) => skills.open(skill.name, skill.path, origin, options))
     : resource && sessionId ? (origin: HTMLElement, options?: ReferenceOpenOptions) => navigation.open({ sessionId, id: resource.resourceId }, resource.location, { origin, fragment: resource.fragment, focus: options?.focus })
     : agent && sessionId ? agents && ((origin: HTMLElement, options?: ReferenceOpenOptions) => agents.open(sessionId, agent.name, origin, options)) : null;

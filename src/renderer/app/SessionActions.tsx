@@ -1,5 +1,6 @@
 import { DialogSlot } from "@asterism-app/ui/ui/dialog-slot";
-import { Archive, Coffee, LayoutTemplate, ListChecks, MoreHorizontal, Pencil } from "lucide-react";
+import { Archive, Coffee, LayoutTemplate, Link2, ListChecks, MoreHorizontal, Pencil } from "lucide-react";
+import { referenceMarkdown, sessionUrl } from "@asterism-app/sdk/contracts";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { TemplateSummary } from "@asterism-app/runtime/shared/templates";
 import { errorDisplay } from "../../shared/error-display";
@@ -45,6 +46,14 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
   const [menuOpen, setMenuOpen] = useState(false);
   const warnings = useDisposalWarnings(sessionId, confirming ? "all" : null);
   const cannotRename = disabled || sleeping || renameDisabled;
+  const copyReference = async () => {
+    try {
+      await navigator.clipboard.writeText(referenceMarkdown(title, sessionUrl(sessionId)));
+      toast.success(i18n.text(appMessages.referenceCopied));
+    } catch {
+      toast.error(i18n.text(appMessages.referenceCopyFailed));
+    }
+  };
   const move = async (target: string | null) => {
     const failure = await run({ type: "session.move", sessionId, folderId: target });
     if (failure) toast.error(i18n.text(failure));
@@ -76,6 +85,9 @@ export function SessionActions({ sessionId, title, folderId, disabled, sleeping,
       <ActionMenuContent align="end" onCloseAutoFocus={event => { if (renaming || confirming || savingTemplate || creatingFolder) event.preventDefault(); }}>
         <ActionMenuItem disabled={cannotRename} onSelect={() => setRenaming(true)}>
           <Pencil />{i18n.text(appMessages.renameConversation)}…
+        </ActionMenuItem>
+        <ActionMenuItem onSelect={() => { void copyReference(); }}>
+          <Link2 />{i18n.text(appMessages.copyReference)}
         </ActionMenuItem>
         <ActionMenuToggleItem checked={completed} disabled={disabled || marking}
           onCheckedChange={value => { void markCompleted(value); }}><ListChecks />{i18n.text(appMessages.completed)}</ActionMenuToggleItem>

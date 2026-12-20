@@ -110,7 +110,7 @@ import { CodeSections } from "@asterism-app/ui/code-sections";
 import { resolveCodeViewThemes } from "@asterism-app/ui/code-theme";
 import { JsonView } from "@asterism-app/ui/json-view";
 import { Markdown, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider } from "@asterism-app/ui/markdown";
-import { ReferenceAgentsProvider, ReferenceCard, ReferenceChip, ReferenceSkillsProvider, ResourceSource } from "@asterism-app/ui/reference-chip";
+import { ReferenceAgentsProvider, ReferenceCard, ReferenceChip, ReferenceSkillsProvider, ResourceSource, useReferenceSessions } from "@asterism-app/ui/reference-chip";
 import { referenceKind } from "@asterism-app/ui/references";
 import { ResourceLocationActions, useResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
 import {
@@ -214,7 +214,7 @@ const sdkUi = {
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
   JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
-  referenceKind, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
+  referenceKind, useReferenceSessions, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,
   AttachmentActions, AttachmentAction, AttachmentTrigger, AttachmentGroup,
@@ -283,7 +283,7 @@ export {
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
   JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
-  referenceKind, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
+  referenceKind, useReferenceSessions, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,
   AttachmentActions, AttachmentAction, AttachmentTrigger, AttachmentGroup,

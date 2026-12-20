@@ -2,6 +2,13 @@ import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const appMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
   keepAwake: { id: "sessions.keepAwake", defaultMessage: "Keep awake" },
+  active: { id: "sessions.active", defaultMessage: "Active" },
+  archived: { id: "sessions.archived", defaultMessage: "Archived" },
+  copyReference: { id: "sessions.copyReference", defaultMessage: "Copy as reference" },
+  referenceCopied: { id: "sessions.referenceCopied", defaultMessage: "Reference copied" },
+  referenceCopyFailed: { id: "sessions.referenceCopyFailed", defaultMessage: "Could not copy reference." },
+  sessionArchived: { id: "sessions.referenceArchived", defaultMessage: "This session is archived. Restore it from the recycle bin to open it." },
+  sessionMissing: { id: "sessions.referenceMissing", defaultMessage: "Session not found in this workspace." },
   sleeping: { id: "sessions.sleeping", defaultMessage: "Sleeping" },
   completed: { id: "sessions.completed", defaultMessage: "Completed" },
   previewUpdated: { id: "sessions.preview.updated", defaultMessage: "Updated {time}" },

@@ -133,6 +133,7 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
     defaultMessage: "You",
   },
   referenceResources: { id: "conversation.references.resources", defaultMessage: "Resources" },
+  referenceSessions: { id: "conversation.references.sessions", defaultMessage: "Sessions" },
   referenceEnterResource: { id: "conversation.references.enterResource", defaultMessage: "Browse {name} references" },
   referenceSearchHint: { id: "conversation.references.searchHint", defaultMessage: "Type to search" },
   referenceSearchLimited: { id: "conversation.references.searchLimited", defaultMessage: "Refine your search" },
