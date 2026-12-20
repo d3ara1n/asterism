@@ -4,7 +4,7 @@ import { fade } from "comark/effects";
 import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
-import { memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useState, type ComponentProps } from "react";
+import { memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useReducer, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
@@ -46,7 +46,18 @@ function useMarkdownFrame(source: string, streaming: boolean) {
   const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
   const frame = useMemo(() => ({ result: parse(source, { streaming }), streaming }), [parse, source, streaming]);
   // Keep the visible tree and its streaming status together until the final parse is ready.
-  return useDeferredValue(frame);
+  const deferred = useDeferredValue(frame);
+  // Like Comark's MarkdownClient, request a normal update rather than wait for a throttled Suspense retry.
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    let active = true;
+    const settle = () => {
+      if (active) rerender();
+    };
+    deferred.result.then(settle, settle);
+    return () => { active = false; };
+  }, [deferred.result]);
+  return deferred;
 }
 
 // Comark blocks append their styles to the document head; React hoists precedence styles before the host stylesheet instead.
