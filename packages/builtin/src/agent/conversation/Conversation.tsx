@@ -16,7 +16,7 @@ import { AttachAgentDirectories } from "../data";
 import { usePendingResourceJump } from "../../shared/resource-jump";
 import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
-import { followThreshold, useOutputFollow } from "./output-follow";
+import { useOutputFollow } from "./output-follow";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
@@ -46,6 +46,7 @@ export function ConversationHeader({ data }: { data: { executionState: AgentExec
 
 /** Item view state is retained with the agent object: virtualized item recycling, card remounts, and focus switches preserve expansion state. */
 const viewStateKey = "asterism.builtin/agent.timeline-view";
+const historyFillMarginPx = 80;
 
 function recordIdOf(item: TimelineItem): string | null {
   switch (item.kind) {
@@ -206,7 +207,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     const element = scroll.current;
     // When heavily folded turns leave no vertical overflow, expand earlier history up to the high watermark
     // so the user is never locked out of earlier turns with an unscrollable viewport.
-    if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + followThreshold
+    if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + historyFillMarginPx
       && read.data.earlier && read.data.residentCount < historyWindow.highWatermark) {
       if (loadEarlier()) {
         setLoadingDirection("earlier");

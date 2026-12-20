@@ -60,6 +60,8 @@ export default defineConfig({
   renderer: {
     root: "src/renderer",
     resolve: { alias: { "@": resolve("src/renderer") } },
+    // Resolve the optional KaTeX import from comark-mathml's own package, not the optimized React bundle.
+    optimizeDeps: { exclude: ["comark-mathml"] },
     plugins: [
       react(), tailwindcss(), runtimeModules(),
       {

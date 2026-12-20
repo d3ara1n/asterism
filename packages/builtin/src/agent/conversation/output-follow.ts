@@ -1,14 +1,40 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 import type { VirtualizerHandle } from "virtua";
+import { isStartShifted } from "../../shared/record-window";
 import { timelineKey, type TimelineItem } from "./timeline";
 
-export const followThreshold = 80;
-const distanceFromBottom = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight;
+// scrollTop can be fractional while scrollHeight and clientHeight are rounded.
+const atBottom = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 
-/**
- * Follow state is local to the scroll area; successful business acceptance explicitly returns to the latest output.
- * The virtual list compensates for scroll position after measuring items; only scrolling caused by user gestures changes follow state.
- */
+interface ReadingAnchor {
+  key: string;
+  index: number;
+  offset: number;
+  focus?: boolean;
+}
+
+/** Only a structural move inside the list needs a new scroll destination. Virtua
+ * already compensates for changed measurements and shifts at the start of the list. */
+export function relocateAnchor(saved: ReadingAnchor, before: readonly TimelineItem[], content: readonly TimelineItem[],
+  processOwners: ReadonlyMap<string, string>) {
+  const item = content[saved.index];
+  if (item && timelineKey(item) === saved.key) return { anchor: saved, scroll: false };
+  const index = content.findIndex(item => timelineKey(item) === saved.key);
+  if (index >= 0) return { anchor: { ...saved, index }, scroll: !isStartShifted(before, content, timelineKey) };
+  // A process that folded while being read is represented by its summary.
+  const owner = processOwners.get(saved.key);
+  const summary = owner ? content.findIndex(item => timelineKey(item) === owner) : -1;
+  if (summary < 0) return { anchor: null, scroll: false };
+  return { anchor: { key: timelineKey(content[summary]!), index: summary, offset: 0 }, scroll: true };
+}
+
+/** A shorter document can clamp scrollTop to its new end. Only a gesture toward
+ * the actual tip resumes following, not a clamp when generation finishes. */
+export function followsGesture(following: boolean, previousTop: number, top: number, atTip: boolean): boolean {
+  return atTip && (following || top > previousTop);
+}
+
+/** Follow state belongs to the scroll area, independent of the execution lifecycle. */
 export function useOutputFollow(
   content: readonly TimelineItem[],
   processOwners: ReadonlyMap<string, string>,
@@ -17,104 +43,101 @@ export function useOutputFollow(
   hasLater = false,
 ) {
   const follow = useRef(true);
-  const gesture = useRef(false);
-  const anchor = useRef<{ key: string; offset: number; focus?: boolean } | null>(null);
+  const gestureTop = useRef<number | null>(null);
+  const anchor = useRef<ReadingAnchor | null>(null);
+  const previous = useRef(content);
   const area = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const list = useRef<VirtualizerHandle>(null);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const toBottom = useCallback(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+    const element = scroll.current;
+    if (element && !atBottom(element)) element.scrollTop = element.scrollHeight;
   }, []);
-  const restore = useCallback(() => {
-    if (follow.current && !hasLater) { toBottom(); return; }
-    const saved = anchor.current;
-    const virtualizer = list.current;
-    if (!saved || !virtualizer || gesture.current) return;
-    let index = content.findIndex(item => timelineKey(item) === saved.key);
-    // When the process currently being read is automatically collapsed, navigate to its summary row.
-    if (index < 0) {
-      const owner = processOwners.get(saved.key);
-      index = content.findIndex(item => timelineKey(item) === owner);
-      if (index < 0) return;
-      saved.key = timelineKey(content[index]!);
-      saved.offset = 0;
+  const isFollowing = useCallback(() => follow.current && !hasLater, [hasLater]);
+  const onResize = useCallback(() => {
+    if (isFollowing()) toBottom();
+  }, [isFollowing, toBottom]);
+
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = content;
+    if (isFollowing()) {
+      if (before.length !== content.length) toBottom();
+      return;
     }
-    virtualizer.scrollToIndex(index, { align: "start", offset: -saved.offset });
-  }, [content, processOwners, toBottom, startMargin, hasLater]);
+    if (!anchor.current) return;
+    const next = relocateAnchor(anchor.current, before, content, processOwners);
+    anchor.current = next.anchor;
+    if (next.scroll && next.anchor && gestureTop.current === null) {
+      list.current?.scrollToIndex(next.anchor.index, { align: "start", offset: -next.anchor.offset });
+    }
+  }, [content, processOwners, isFollowing, toBottom]);
   const onProcessMount = useCallback((key: string, button: HTMLButtonElement) => {
     const saved = anchor.current;
     if (saved?.key !== key || !saved.focus) return;
     button.focus({ preventScroll: true });
     if (document.activeElement === button) saved.focus = false;
   }, []);
-  useLayoutEffect(restore, [restore]);
   // Root capture includes Radix scrollbar drags before their handlers move the viewport, and precedes the card's native wheel handling.
   useEffect(() => {
     const element = area.current;
     if (!element) return;
-    const start = () => { gesture.current = true; anchor.current = null; onUserGesture(); };
+    const start = () => { gestureTop.current = scroll.current?.scrollTop ?? null; onUserGesture(); };
     const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     for (const name of events) element.addEventListener(name, start, { passive: true, capture: true });
     return () => { for (const name of events) element.removeEventListener(name, start, true); };
   }, [onUserGesture]);
-  const isFollowing = useCallback(() => follow.current && !hasLater, [hasLater]);
-  const isGesturing = useCallback(() => gesture.current, []);
-  /** After a scroll ends, the next scroll must again originate from a user gesture to change follow state. */
-  const onScrollEnd = useCallback(() => { gesture.current = false; }, []);
+  const isGesturing = useCallback(() => gestureTop.current !== null, []);
+  const onScrollEnd = useCallback(() => { gestureTop.current = null; }, []);
   const latest = useCallback(() => {
-    follow.current = true; setAwayFromBottom(false);
+    follow.current = true;
+    gestureTop.current = null;
     anchor.current = null;
+    setAwayFromBottom(false);
     toBottom();
   }, [toBottom]);
-  /** Detaches follow mode and clears any prior scroll anchor before an O(1) window teleport. */
+  /** Detach before an explicit navigation or window teleport. */
   const prepareTeleport = useCallback(() => {
     follow.current = false;
-    gesture.current = false;
+    gestureTop.current = null;
     anchor.current = null;
     setAwayFromBottom(true);
   }, []);
-  /** Navigates by item index without requiring that item to be mounted; `inset` keeps the item that far below the viewport top. */
   const jumpTo = useCallback((index: number, inset = 0) => {
-    follow.current = false;
-    gesture.current = false;
-    anchor.current = content[index] ? { key: timelineKey(content[index]), offset: inset } : null;
+    prepareTeleport();
+    if (content[index]) anchor.current = { key: timelineKey(content[index]), index, offset: inset };
     list.current?.scrollToIndex(index, { align: "start", offset: -inset });
-  }, [content]);
-  /** Remembers the trailing summary's position before expansion or collapse; the virtual list compensates for insertion, removal, and later measurement of items above it. */
+  }, [content, prepareTeleport]);
+  /** Keep the process summary at the same viewport position across expansion and collapse. */
   const preserveItem = useCallback((key: string) => {
     const index = content.findIndex(item => timelineKey(item) === key);
     const virtualizer = list.current;
     if (index < 0 || !virtualizer) return;
     follow.current = false;
-    gesture.current = false;
-    anchor.current = { key, offset: startMargin + virtualizer.getItemOffset(index) - (scroll.current?.scrollTop ?? virtualizer.scrollOffset), focus: true };
+    gestureTop.current = null;
+    anchor.current = { key, index, offset: startMargin + virtualizer.getItemOffset(index) - (scroll.current?.scrollTop ?? virtualizer.scrollOffset), focus: true };
   }, [content, startMargin]);
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    const away = distanceFromBottom(event.currentTarget) >= followThreshold;
-    // Returning to the real tip restores following; historical slices (hasLater) never auto-follow to their temporary end.
-    if (gesture.current || !anchor.current) {
-      if (!away && !hasLater) { follow.current = true; anchor.current = null; }
-      else if (gesture.current) {
-        follow.current = false;
-        const virtualizer = list.current;
-        if (virtualizer) {
-          // The outer React scroll listener may run before the virtual list updates; read the current DOM position directly.
-          const offset = event.currentTarget.scrollTop;
-          // virtua subtracts startMargin in findItemIndex, while getItemOffset remains list-local.
-          const index = virtualizer.findItemIndex(offset);
-          const item = content[index];
-          if (item) anchor.current = { key: timelineKey(item), offset: startMargin + virtualizer.getItemOffset(index) - offset };
-        }
+    const away = !atBottom(event.currentTarget);
+    const offset = event.currentTarget.scrollTop;
+    if (gestureTop.current !== null) {
+      follow.current = followsGesture(follow.current, gestureTop.current, offset, !away && !hasLater);
+      gestureTop.current = offset;
+      const virtualizer = list.current;
+      if (follow.current) anchor.current = null;
+      else if (virtualizer) {
+        // The DOM scroll event can precede Virtua's update. findItemIndex subtracts
+        // startMargin, while getItemOffset is list-local.
+        const index = virtualizer.findItemIndex(offset);
+        const item = content[index];
+        if (item) anchor.current = { key: timelineKey(item), index, offset: startMargin + virtualizer.getItemOffset(index) - offset };
       }
     }
     setAwayFromBottom(away && !follow.current);
   }, [content, startMargin, hasLater]);
   return {
     area, scroll, list, awayFromBottom: awayFromBottom || hasLater, onProcessMount,
-    isFollowing, isGesturing,
-    /** After measurement, continues following output or preserves the user-selected item's position in the viewport. */
-    onResize: restore,
-    onScrollEnd, latest, prepareTeleport, jumpTo, preserveItem, onScroll,
+    isFollowing, isGesturing, onResize, onScrollEnd, latest, prepareTeleport, jumpTo, preserveItem, onScroll,
   };
 }

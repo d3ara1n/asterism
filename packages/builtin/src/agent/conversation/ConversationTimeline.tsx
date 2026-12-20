@@ -1,6 +1,6 @@
 import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type ContentReader } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
-import { memo, useLayoutEffect, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 
@@ -47,13 +47,13 @@ export function ConversationTimeline({ items, viewState }: { items: readonly Tim
 
 /**
  * Virtualized timeline: mounts only items near the viewport, so DOM size does not grow with conversation length.
- * Items unmount and remount during scrolling, restoring per-item view state through viewState; live blocks and the last item stay mounted.
+ * Items restore per-item view state through viewState. Only live blocks and pending exits stay mounted offscreen.
  * Item spacing comes from each item's own top padding; absolutely positioned items cannot rely on sibling selectors.
  */
 export function VirtualConversationTimeline({ items, target, presence, reducedMotion, viewState, scrollRef, startMargin, ref, onResize, onScrollEnd, onToggleProcess, onProcessMount }: {
   items: readonly TimelineItem[]; viewState: TimelineViewState; scrollRef: RefObject<HTMLElement | null>; startMargin: number;
   target: readonly TimelineItem[]; presence: ReturnType<typeof useTimelinePresence>; reducedMotion: boolean;
-  ref?: Ref<VirtualizerHandle>; onResize?: () => void; onScrollEnd?: () => void;
+  ref: RefObject<VirtualizerHandle | null>; onResize?: () => void; onScrollEnd?: () => void;
   onToggleProcess(id: string): void;
   onProcessMount(id: string, button: HTMLButtonElement): void;
 }) {
@@ -68,9 +68,9 @@ export function VirtualConversationTimeline({ items, target, presence, reducedMo
   const keepMounted = useMemo(() => [...new Set([...mountedTimelineIndexes(items),
     ...items.flatMap((item, index) => present.has(timelineKey(item)) ? [] : [index])])].sort((a, b) => a - b), [items, present]);
   return <Virtualizer ref={ref} data={items} scrollRef={scrollRef} startMargin={startMargin} shift={current.shift} keepMounted={keepMounted} onResize={onResize} onScrollEnd={onScrollEnd}>
-    {node => {
+    {(node, index) => {
       const key = timelineKey(node);
-      return <TimelinePresenceItem key={key} itemKey={key} variant={presenceVariant(node)} present={present.has(key)} enter={presence.entering.has(key)}
+      return <TimelinePresenceItem key={key} itemKey={key} list={ref} index={index} variant={presenceVariant(node)} present={present.has(key)} enter={presence.entering.has(key)}
         reducedMotion={reducedMotion} onMount={presence.onMount} onExitComplete={presence.onExitComplete}>{node.kind === "conversation-process"
         ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} onMount={onProcessMount} />
         : <NodeView node={node} entry={viewState.entry(key)} />}</TimelinePresenceItem>;
@@ -83,14 +83,22 @@ function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
   return node.sender.kind === "user" ? "userMessage" : "incomingMessage";
 }
 
-function TimelinePresenceItem({ itemKey, variant, present, enter, reducedMotion, onMount, onExitComplete, children }: {
+function TimelinePresenceItem({ itemKey, list, index, variant, present, enter, reducedMotion, onMount, onExitComplete, children }: {
+  list: RefObject<VirtualizerHandle | null>; index: number;
   itemKey: string; variant: TimelinePresenceVariant; present: boolean; enter: boolean; reducedMotion: boolean; children: ReactNode;
   onMount(key: string): () => void; onExitComplete(key: string): void;
 }) {
   const [animateEntrance] = useState(enter);
+  const slot = useRef<HTMLDivElement>(null);
   const preset = timelinePresenceMotion[variant];
   useLayoutEffect(() => onMount(itemKey), [itemKey, onMount]);
-  return <div className={styles.timelineSlot} inert={!present} aria-hidden={!present || undefined}>
+  // A cache miss must not replace Virtua's previous measurement with an empty Suspense fallback.
+  useLayoutEffect(() => {
+    if (list.current && slot.current?.querySelector("[data-markdown-pending]")) {
+      slot.current.style.setProperty("--timeline-row-size", `${list.current.getItemSize(index)}px`);
+    }
+  }, [list, index]);
+  return <div ref={slot} className={styles.timelineSlot} inert={!present} aria-hidden={!present || undefined}>
     <AnimatePresence initial={animateEntrance} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
       {present && <motion.div key={itemKey} className={styles.timelineItem}
         style={!reducedMotion && "origin" in preset ? { transformOrigin: preset.origin } : undefined}

@@ -2,14 +2,14 @@ import { MarkdownDocument, type MarkdownDocumentProps } from "@comark/react";
 import type { MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
 import { fade } from "comark/effects";
 import { criticCss } from "comark-ui/react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererViewState } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
 import { memo, Suspense, use, useContext, useDeferredValue, useId, useMemo, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
-import { CustomFence } from "./code";
+import { BlockFrame, CustomFence, frameCode, FramedCode } from "./code";
 import { MarkdownLink } from "./link";
 import { blockComponents, createMessageParser } from "./options";
 import { scopedAnchors } from "./anchors";
@@ -32,9 +32,12 @@ const documentDiagramOptions = { ...diagramOptions, zoom: false };
 const components: MarkdownDocumentProps["components"] = {
   ...blockComponents,
   CustomFence,
+  FramedCode,
   pele: function Diagram({ content }: { content: string }) {
     const document = useContext(MarkdownDocumentContext);
-    return <blockComponents.pele content={content} options={document ? documentDiagramOptions : diagramOptions} />;
+    return <BlockFrame label="mermaid">
+      <blockComponents.pele content={content} options={document ? documentDiagramOptions : diagramOptions} />
+    </BlockFrame>;
   },
   FootnoteLabel: ({ id }: { id: string }) => <h2 id={id} className="sr-only">{useI18n().text(markdownMessages.markdownFootnotes)}</h2>,
   a: MarkdownLink,
@@ -42,29 +45,56 @@ const components: MarkdownDocumentProps["components"] = {
     const url = typeof src === "string" ? externalWebUrl(src) : null;
     return url ? <MarkdownImage key={url} src={url} alt={alt ?? ""} title={title} /> : <span>{alt}</span>;
   },
-  table: (props: ComponentProps<"table">) => <div className="surface-tint my-4 overflow-x-auto rounded-lg p-1"><table {...props} /></div>,
+  table: (props: ComponentProps<"table">) => <div className="markdown-table"><table {...props} /></div>,
 };
 
-/** Keep the visible tree and its streaming status together until the final parse is ready. */
+interface StaticFrame {
+  source: string;
+  languages: string;
+  streaming: false;
+  result: Promise<ParsedMarkdown>;
+}
+
+/** A virtual item can contain several Markdown bodies. Reuse their settled promises
+ * on remount without retaining document trees for the lifetime of the conversation. */
+function useMarkdownFrame(source: string, streaming: boolean) {
+  const customBlocks = useContext(MarkdownCodeBlocksContext);
+  const languages = useMemo(() => Object.keys(customBlocks ?? {}), [customBlocks]);
+  const parse = useMemo(() => createMessageParser(languages), [languages]);
+  const [frames] = useRendererViewState("asterism.host/markdown", () => new Set<WeakRef<StaticFrame>>());
+  const frame = useMemo(() => {
+    if (streaming) return { result: parse(source, { streaming: true }), streaming: true };
+    const key = JSON.stringify(languages);
+    for (const ref of frames) {
+      const saved = ref.deref();
+      if (!saved) frames.delete(ref);
+      else if (saved.source === source && saved.languages === key) return saved;
+    }
+    const settled: StaticFrame = { source, languages: key, result: parse(source), streaming: false };
+    frames.add(new WeakRef(settled));
+    return settled;
+  }, [frames, languages, parse, source, streaming]);
+  // Keep the visible tree and its streaming status together until the final parse is ready.
+  return useDeferredValue(frame);
+}
+
 export const Markdown = memo(function Markdown({ children, streaming = false, document = false }: { children: string; streaming?: boolean; document?: boolean }) {
   const id = useId();
   const i18n = useI18n();
   const footnoteBackLabel = i18n.text(markdownMessages.markdownFootnoteBack);
-  const customBlocks = useContext(MarkdownCodeBlocksContext);
-  const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
-  const transformNode = useMemo(() => scopedAnchors(`markdown-${id}-`, footnoteBackLabel), [id, footnoteBackLabel]);
-  const frame = useDeferredValue(useMemo(() => ({ result: parse(children, { streaming }), streaming }), [parse, children, streaming]));
+  const frame = useMarkdownFrame(children, streaming);
+  const transformNode = useMemo(() => [frameCode, scopedAnchors(`markdown-${id}-`, footnoteBackLabel)], [id, footnoteBackLabel]);
   const reducedMotion = useReducedMotion();
   return <MarkdownDocumentContext value={document}>
     <style href="comark-critic" precedence="comark">{criticCss}</style>
-    <Suspense fallback={<div data-render-pending="" />}>
+    <Suspense fallback={<div data-render-pending="" data-markdown-pending="" />}>
       <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
     </Suspense>
   </MarkdownDocumentContext>;
 });
 
 function MarkdownFrame({ result, streaming, transformNode, animate }: {
-  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform; animate: boolean;
+  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform[]; animate: boolean;
 }) {
   const value = use(result);
   const document = useContext(MarkdownDocumentContext);

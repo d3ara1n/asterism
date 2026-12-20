@@ -122,8 +122,7 @@ describe("Agent typed record views", () => {
     expect(generating({ ...live, endedAt: 2000 })).toBe(false);
   });
 
-  // Unmounting live blocks in the virtual list replays streaming animations and loses in-progress state; the last item anchors output following.
-  it("Live blocks and the last item stay mounted while saved items are recycled during scrolling; empty thinking blocks occupy no list position", () => {
+  it("keeps live blocks mounted without pinning the last saved row or reserving empty thinking rows", () => {
     const nodes = [node("u1", null, input("a", "First")), node("a1", "u1", text("a", "r1", 0, "Saved"))];
     const snapshot = sessionSnapshot(nodeView("s", "", nodes, "a1"));
     const live = [
@@ -133,7 +132,7 @@ describe("Agent typed record views", () => {
     const items = displayedTimeline(conversationTimeline(snapshot, "a", live, true));
     expect(items.map(timelineKey)).toEqual(["u1", timelineKey(items[1]!), JSON.stringify(["r2", 1])]);
     expect(mountedTimelineIndexes(items)).toEqual([2]);
-    expect(mountedTimelineIndexes(items.slice(0, 2))).toEqual([1]);
+    expect(mountedTimelineIndexes(items.slice(0, 2))).toEqual([]);
     expect(mountedTimelineIndexes([])).toEqual([]);
   });
 });

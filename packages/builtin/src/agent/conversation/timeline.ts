@@ -210,9 +210,7 @@ export function displayedTimeline(items: readonly TimelineItem[]): TimelineItem[
   return items.filter(item => item.kind !== "thinking" || item.text.trim() !== "");
 }
 
-/** Items kept mounted in the virtual list: unpersisted live blocks (streaming animations and timing must not replay after unmounting) and the last item (the output-following anchor). */
+/** Keep ongoing renderers alive across scrolling. Settled history follows the virtual window. */
 export function mountedTimelineIndexes(items: readonly TimelineItem[]): number[] {
-  const indexes = items.flatMap((item, index) => isModelBlock(item) && !("createdAt" in item) ? [index] : []);
-  if (items.length && indexes.at(-1) !== items.length - 1) indexes.push(items.length - 1);
-  return indexes;
+  return items.flatMap((item, index) => isModelBlock(item) && !("createdAt" in item) ? [index] : []);
 }

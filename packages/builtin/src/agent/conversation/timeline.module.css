@@ -285,6 +285,7 @@
 
 /* Timeline items, messages & footer (ConversationTimeline.tsx, Message*.tsx) */
 .timelineSlot { position: relative; }
+.timelineSlot:has([data-markdown-pending]) { min-height: var(--timeline-row-size); }
 .textBlock { position: relative; border-radius: var(--radius-lg); padding-block: 0.25rem; }
 .message {
   display: flex;

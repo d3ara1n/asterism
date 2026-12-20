@@ -1,0 +1,143 @@
+/* Prose supplies defaults. Comark blocks own their styles in the later comark layer. */
+@layer components {
+  .markdown-content :where(p, ul, ol, blockquote, hr) { margin-block: 1rem; }
+  .markdown-content :where(h1, h2, h3, h4, h5, h6) { margin-block: 1.25rem 0.5rem; font-weight: 600; line-height: 1.3; }
+  .markdown-content h1 { font-size: 1.5em; }
+  .markdown-content h2 { font-size: 1.25em; }
+  .markdown-content h3 { font-size: 1.125em; }
+  .markdown-content :where(ul, ol) { padding-inline-start: 1.5rem; }
+  .markdown-content ul { list-style-type: disc; }
+  .markdown-content ol { list-style-type: decimal; }
+  .markdown-content li { margin-block: 0.25rem; }
+  .markdown-content li > :where(ul, ol, p) { margin-block: 0.25rem; }
+  .markdown-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 1rem; color: var(--muted-foreground); }
+  /* Web and in-document links share the prose reference link face (packages/ui reference-chip): body color, a faint accent underline that turns solid on hover. */
+  .markdown-content a:not([data-reference]) { @apply text-foreground underline decoration-primary-text/40 decoration-1 underline-offset-4 transition-colors hover:decoration-primary-text; }
+  .markdown-content :not(pre) > code { border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
+  .markdown-content pre { white-space: pre; overflow-wrap: normal; }
+  .markdown-content pre code { font: inherit; }
+  .markdown-content .shiki span { color: light-dark(var(--token-light, currentColor), var(--token-dark, currentColor)); }
+  /* The header sits on a tinted frame. Separate borders let the body take the nested radius. */
+  .markdown-content table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  .markdown-content :where(th, td) { padding: 0.5rem 0.75rem; text-align: start; }
+  .markdown-content th { padding-block: 0.25rem 0.375rem; font-weight: 600; }
+  .markdown-content td { background: var(--card); }
+  .markdown-content tbody tr + tr > td { border-top: 1px solid var(--border); }
+  .markdown-content tbody tr:first-child > td:first-child { border-start-start-radius: var(--radius-sm); }
+  .markdown-content tbody tr:first-child > td:last-child { border-start-end-radius: var(--radius-sm); }
+  .markdown-content tbody tr:last-child > td:first-child { border-end-start-radius: var(--radius-sm); }
+  .markdown-content tbody tr:last-child > td:last-child { border-end-end-radius: var(--radius-sm); }
+}
+
+/* The preset loads layered styles on mount. Keep surface ownership here, independent of load order. */
+.markdown-content {
+  --comark-background: var(--card);
+  --comark-radius: var(--radius-lg);
+  --comark-info: var(--folder-blue);
+  --comark-warning: var(--warning);
+  --ck-title-font: var(--font-mono);
+  --ck-surface: var(--card);
+  --ct-active: var(--card);
+  --ct-gap: 0.25rem;
+  --md-inset: 0.25rem;
+  --md-padding: 0.75rem 1rem;
+}
+
+/* A tinted frame hosts the label or controls, with one sheet for each content area. */
+.markdown-content :is(.markdown-frame, .markdown-table, .ct, .cch, .cfs, .cmt-tiles) {
+  min-width: 0;
+  margin-block: 1rem;
+  padding: var(--md-inset);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+}
+.markdown-content :is(.ck > pre, .pele-diagram, .ct-panel, .cch-plot, .cfs-tree, .cfs-panel, .cmt-tile) {
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+}
+.markdown-content :is(.ck > pre, .pele-diagram, .ct-panel, .cch-plot, .cmt-tile) { padding: var(--md-padding); }
+.markdown-table { overflow-x: auto; }
+.markdown-frame { --ck-header: 2rem; }
+.markdown-frame-label {
+  display: block;
+  height: var(--ck-header);
+  line-height: var(--ck-header);
+  padding-inline: 0.5rem var(--ck-controls, 4rem);
+}
+.markdown-content .ck > pre {
+  margin: 0;
+  overflow-x: auto;
+  font: var(--code-font-size, var(--code-view-default-size))/var(--code-view-line-height) var(--font-mono);
+}
+.markdown-frame > .cmm { margin: 0; }
+.markdown-frame .cmm-bar {
+  inset: auto 0 100% auto;
+  height: var(--ck-header);
+  padding: 0;
+  background: none;
+  opacity: 1;
+}
+
+/* The active tab is the header. A code group already has a sheet around its code. */
+.markdown-content .ct-list { background: none; box-shadow: none; }
+.markdown-content .ct[data-tabs-code]::before { content: none; }
+.markdown-content .ct[data-tabs-code] > .ct-panel { padding: 0; margin-top: 0; }
+.markdown-content :is(.ct-panel, .cfs-source) > .ck > pre { box-shadow: none; border-radius: var(--radius-sm); }
+.markdown-content .ct-panel:has(> .ct-caption + .ck:last-child) { padding: 0; }
+.markdown-content .cfs-title { margin: 0.25rem 0.5rem 0.5rem; }
+.markdown-content .cfs-body, .markdown-content .cmt-tiles { gap: var(--md-inset); }
+.markdown-content .cch > :is(figcaption, .cch-description, .cch-data) { margin: 0.375rem 0.5rem; }
+.markdown-content .cch-bar { margin: 0.25rem; }
+.markdown-content .cch-data .markdown-table { margin-bottom: 0; padding: 0; background: none; }
+
+/* Self-contained cards and disclosures need spacing, not a second wrapper. */
+.markdown-content :is(.ccr-group, .ccr-columns, .cdt-accordion, .cft, .cfm, .cfl-group, .cs) { margin-block: 1rem; }
+.markdown-content :is(.ccr, .cft, .cfm, .cfl-group, .cs) { padding: var(--md-padding); border-radius: var(--radius-lg); }
+.markdown-content :is(.cfm, .cfl-group, .cs) { border: 1px solid var(--border); background: var(--card); }
+.markdown-content :is(.cft, .cdt-accordion, .cdt[data-variant="details"]) {
+  border: var(--md-inset) solid var(--surface-tint);
+  background-clip: padding-box;
+}
+.markdown-content .cft { font-family: var(--font-mono); }
+.markdown-content .cfl-group > .cfl:first-child { padding-top: 0; }
+.markdown-content .cfl-group > .cfl:last-child { padding-bottom: 0; border-bottom: 0; }
+.markdown-content .cdt[open] > .cdt-summary { background: var(--surface-tint); }
+.markdown-content .cdt[open]::details-content { padding-top: 0.75rem; }
+
+/* Keep the status signal on the label and icon, with normal contrast for the body. */
+.markdown-content .cgc {
+  --cgc-note: var(--folder-blue);
+  --cgc-tip: var(--success);
+  --cgc-important: var(--folder-violet);
+  --cgc-warning: var(--warning);
+  --cgc-caution: var(--destructive);
+  padding: var(--md-padding);
+  background: color-mix(in oklab, var(--cgc-color) 9%, var(--card));
+  border-color: color-mix(in oklab, var(--cgc-color) 26%, var(--card));
+}
+.markdown-content .cgc-body { color: var(--foreground); }
+.markdown-content :is(.cb, .cmt-delta, kbd) { border-radius: var(--radius-sm); }
+.markdown-content .cb { font-size: var(--text-xs); vertical-align: baseline; }
+.markdown-content :is(.ct-panel, .ccr, .cgc-body) > :first-child,
+.markdown-content .ct-caption + *,
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content :is(.ct-panel, .ccr, .cgc-body) > :last-child,
+.markdown-content > :last-child { margin-bottom: 0; }
+
+/* Pele's palette normally lives on :root. Resolve it against the document's own light surface. */
+[data-markdown-document] {
+  --pele-bg: var(--card);
+  --pele-fg: var(--foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-surface: var(--accent);
+  --pele-surface-alt: var(--secondary);
+  --pele-border: var(--border);
+  --pele-accent: var(--primary);
+}
+[data-markdown-document] :is(.ck-bar button, .ck-status, .cmm-bar) { display: none; }
+[data-markdown-document] .pele-diagram > svg { min-width: 0; }
