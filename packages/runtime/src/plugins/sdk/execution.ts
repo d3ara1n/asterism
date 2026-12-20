@@ -45,6 +45,7 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
     const interactive = (host.isInteractive ? host.isInteractive(ref.sessionId) : true) && request.interactive;
     const inputModalities = host.languageModels.list().find(model => model.model === formatModelExpression(request.target))?.capabilities.inputModalities;
     const caller: ToolCaller = Object.freeze({ ref, title: source.title, ...(request.agent === undefined ? {} : { agent: request.agent }),
+      ...(request.executionId === undefined ? {} : { executionId: request.executionId }),
       modelInputModalities: Object.freeze([...(inputModalities ?? [])]) });
     return { ref, source, linkedRefs, bind() {
       const capabilities = host.sessions.capabilities(linked, policy, caller, interactive, resourcePolicy);

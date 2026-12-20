@@ -176,7 +176,12 @@ export type CallResult<D extends Json = Json> =
   | OptionalData<Exclude<ToolCompletion, { kind: "succeeded" | "partial" }>, D>;
 export type PreparedResult = CallResult & ToolInvocationInfo;
 /** Tool caller identity captured at the request boundary; carries neither private resource state nor operation permissions. */
-export type ToolCaller = Readonly<Pick<ResourceSnapshot, "ref" | "title"> & { agent?: string; modelInputModalities?: readonly ModelMediaModality[] }>;
+export type ToolCaller = Readonly<Pick<ResourceSnapshot, "ref" | "title"> & {
+  agent?: string;
+  /** Paradigm-supplied binding, independent of the access owner, role and provider call ID. */
+  executionId?: string;
+  modelInputModalities?: readonly ModelMediaModality[];
+}>;
 export interface ToolInvocation extends ToolInvocationInfo {
   effect: "read" | "write";
   /** Sequential operations share submission order; parallel operations can overlap either lane. */

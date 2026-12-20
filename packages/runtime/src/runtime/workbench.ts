@@ -3,7 +3,7 @@ import type { ResourceRegistry } from "../resources/registry.ts";
 import { createResourceId } from "../resources/id.ts";
 import type { FoldedObject } from "../session/fold.ts";
 import { SessionError, type SessionTree } from "../session/tree.ts";
-import { ResourceCreated, ResourceRenamed, ResourceRemoved, ResourceAttached, ResourceDetached, type RecordContract, type Json, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
+import { ResourceCreated, ResourceRenamed, ResourceRemoved, ResourceAttached, ResourceDetached, resourceLinkNotice, type RecordContract, type Json, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
 
 import { liveIslands, sessionIslandsSchema, type WorkbenchCommand, type WorkbenchLayout, type WorkbenchObject, type WorkbenchSnapshot, type Point, type Viewport } from "../shared/workbench.ts";
 import type { ContentStore, ContentLease, ContentAccess } from "./content-store.ts";
@@ -11,11 +11,6 @@ import { defaultCardPosition } from "../shared/workbench-layout.ts";
 import { placeObject } from "../shared/workbench-placement.ts";
 import { cardSize } from "../shared/workbench-sizing.ts";
 import type { HeldLink } from "./resource-holds.ts";
-
-function resourceLinkNotice(contract: typeof ResourceAttached | typeof ResourceDetached, resource: FoldedObject): string {
-  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-  return `<${contract.id} resource_id="${escape(resource.id)}" type="${escape(resource.kind)}" title="${escape(resource.title)}" />`;
-}
 
 type ViewRow = { object_id: string; x: number; y: number; hidden: number; collapsed: number; width: number | null; height: number | null };
 

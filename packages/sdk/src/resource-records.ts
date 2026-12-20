@@ -29,3 +29,9 @@ export const ResourceRemoved = defineRecord("object_removed", {
 const linkSchema = z.object({ id: z.string(), receiverId: z.string() });
 export const ResourceAttached = defineRecord("resource_attached", { preview: "omit", schema: linkSchema });
 export const ResourceDetached = defineRecord("resource_detached", { preview: "omit", schema: linkSchema });
+
+/** Model-facing notification for a change to a receiver's incoming links. */
+export function resourceLinkNotice(contract: typeof ResourceAttached | typeof ResourceDetached, resource: { id: string; kind: string; title: string }): string {
+  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+  return `<${contract.id} resource_id="${escape(resource.id)}" type="${escape(resource.kind)}" title="${escape(resource.title)}" />`;
+}
