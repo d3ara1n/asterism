@@ -211,7 +211,9 @@ Artifact header rows share one height and caption size, and frame text starts at
 
 Callouts pair a tinted background and border with an icon and title: blue for notes, green for tips, violet for important information, amber for warnings and red for cautions. The body uses the normal foreground for contrast. Inline badges and keys stay in the text line.
 
-Pele draws Mermaid diagrams locally, with in-place zoom and controls for copying the image or source. Undrawable diagrams show their source. Share documents use their own light palette, wrap code and omit code and diagram controls. A flush interactive widget reports failure in its footer beside the expand action.
+Rich rendering enhances the source. When an artifact cannot render, keep its original content readable and copyable in the body. Place a short, localized warning beside the header label. Hovering or focusing the warning reveals the original diagnostic in a tooltip. Parser output never replaces the content or appears in a shared image. A failure belongs to the affected block, not the entire message.
+
+Mermaid fences show source while input is still arriving. An unfinished block is not a rendering failure. Pele draws diagrams locally, with in-place zoom and controls for copying the image or source. If drawing fails, the standard code view presents the source. Share documents use their own light palette, wrap code and omit code and diagram controls. A flush interactive widget reports failure in its footer beside the expand action.
 
 Links in rendered prose share one face: the label keeps the body color and wraps like text, a leading icon names the destination, and a faint underline turns solid on hover. Web links show the site icon, with a globe while it is unavailable, and an accent underline; references show their kind's icon and tone. The icon and hover card or URL hint distinguish opening in the workbench from opening in the browser. Document presentation, such as a shared image, shows remote images and site icons only as embedded data supplied by its container, so capturing it never depends on the renderer reaching the network.
 

@@ -18,9 +18,12 @@ export function Tabs(props: { code?: unknown; children?: ReactNode }) {
   </CodeGroupContext>;
 }
 
-export function BlockFrame({ label, children }: { label: string; children: ReactNode }) {
+export function BlockFrame({ label, status, children }: { label: string; status?: ReactNode; children: ReactNode }) {
   return <div className="markdown-frame" data-code-header="">
-    <div className="markdown-frame-label type-caption truncate">{label}</div>
+    <div className="markdown-frame-label type-caption">
+      <span className="truncate">{label}</span>
+      {status}
+    </div>
     {children}
   </div>;
 }

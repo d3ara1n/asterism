@@ -9,7 +9,8 @@ import { memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, us
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
-import { BlockFrame, CustomFence, frameCode, FramedCode, Tabs } from "./code";
+import { CustomFence, frameCode, FramedCode, Tabs } from "./code";
+import { Diagram } from "./diagram";
 import { MarkdownLink } from "./link";
 import { blockComponents, createMessageParser } from "./options";
 import { scopedAnchors } from "./anchors";
@@ -25,21 +26,12 @@ export const MarkdownCodeBlocksProvider = MarkdownCodeBlocksContext.Provider;
 // pace() clips unrevealed cells from the active row, causing background flicker and table reflow.
 const effects = [fade({ animation: "blur", unit: "word", duration: 180 })];
 
-// Diagrams are self-contained; links and remote images go through the Markdown components.
-const diagramOptions = { links: false, images: false };
-const documentDiagramOptions = { ...diagramOptions, zoom: false };
-
 const components: MarkdownDocumentProps["components"] = {
   ...blockComponents,
   CustomFence,
   FramedCode,
   Tabs,
-  pele: function Diagram({ content }: { content: string }) {
-    const document = useContext(MarkdownDocumentContext);
-    return <BlockFrame label="mermaid">
-      <blockComponents.pele content={content} options={document ? documentDiagramOptions : diagramOptions} />
-    </BlockFrame>;
-  },
+  pele: Diagram,
   FootnoteLabel: ({ id }: { id: string }) => <h2 id={id} className="sr-only">{useI18n().text(markdownMessages.markdownFootnotes)}</h2>,
   a: MarkdownLink,
   img: ({ src, alt, title }: ComponentProps<"img">) => {

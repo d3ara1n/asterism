@@ -17,6 +17,19 @@ function closedBlocks(document: MarkdownDocument) {
 }
 
 describe("explicit Markdown fences", () => {
+  it("keeps unfinished diagrams as source and releases each closed diagram independently", async () => {
+    const parse = createMessageParser();
+    const first = "flowchart LR\nA --> B[unfinished\n";
+    const second = "flowchart LR\nA --> B\n";
+    const source = "```mermaid\n" + first + "```\n\n```mermaid\n" + second + "```";
+    function diagrams(doc: MarkdownDocument) {
+      return doc.nodes.flatMap(node => Array.isArray(node) && node[0] === "pele"
+        ? [[node[1].content, node[1].status]] : []);
+    }
+    expect(diagrams(await parse(source, { streaming: true }))).toEqual([[first, "complete"], [second, "streaming"]]);
+    expect(diagrams(await parse(source))).toEqual([[first, "complete"], [second, "complete"]]);
+  });
+
   it("keeps nested diagrams inside their container without a custom renderer", async () => {
     const parse = createMessageParser();
     const doc = await parse("> ```mermaid\n> flowchart LR\n> A-->B\n> ```");

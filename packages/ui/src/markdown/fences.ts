@@ -26,11 +26,11 @@ export function codeFences(languages: readonly string[]) {
         if (!token.map || (token.type !== "fence" && token.type !== "pele")) continue;
         const diagram = token.type === "pele";
         const language = diagram ? token.attrGet("language") : token.info.trim().match(/^[^\s[{]+/u)?.[0];
-        if (!message || sourceDepth || !language || !languages.includes(language.toLowerCase())) {
-          // Comark's generic Pele token fallback only runs at the document root.
-          if (diagram) token.type = "mdc_block_shorthand";
-          continue;
-        }
+        // Comark's generic Pele token fallback only runs at the document root.
+        if (diagram) token.type = "mdc_block_shorthand";
+        if (!message || sourceDepth || !language) continue;
+        const custom = languages.includes(language.toLowerCase());
+        if (!custom && !diagram) continue;
         // The token range includes both delimiters. During streaming a real closer
         // must also have a line ending: a suffix can still turn it into body text.
         const [start, end] = token.map;
@@ -39,6 +39,11 @@ export function codeFences(languages: readonly string[]) {
         const closed = end - start === bodyLines + 2 && (!token.content || token.content.endsWith("\n"))
           && (!message.streaming || end < lines.length) && lines[end - 1]?.trimEnd().endsWith(token.markup);
         const status = closed ? "complete" : message.streaming ? "streaming" : "incomplete";
+        if (!custom) {
+          // A partial diagram is source in progress, not a failed render.
+          token.attrSet("status", status);
+          continue;
+        }
         token.type = "mdc_block_shorthand";
         token.tag = "custom-fence";
         token.attrs = [["language", language], ["status", status]];

@@ -1037,6 +1037,7 @@
   "markdown.image.view": "查看图片",
   "markdown.footnotes.label": "脚注",
   "markdown.footnotes.backReference": "返回引用",
+  "markdown.diagram.renderFailed": "无法渲染图表",
   "markdown.image.loadFailed": "图片加载失败，打开来源",
   "common.commands.title": "命令菜单",
   "common.commands.searchPlaceholder": "查找要运行的命令…",

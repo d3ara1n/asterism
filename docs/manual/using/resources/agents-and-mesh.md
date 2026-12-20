@@ -38,6 +38,8 @@ If you plan to paste the answer into an ordinary Markdown editor, ask for plain 
 
 When a code block marks individual lines as added or deleted, its **Copy** button omits the deleted lines. To keep the change markers and both versions of the lines, share the excerpt as Markdown instead.
 
+A Mermaid diagram shows its source while the Agent writes it. If the diagram cannot be drawn, the source stays available to read and copy. Hover over the warning beside **mermaid** or focus it with the keyboard to see the renderer's explanation. A shared image shows the source without the diagnostic.
+
 ### Sharing an excerpt is different from publishing an Agent
 
 A shared excerpt is a static artifact for someone to read outside the workbench, not a connection to the Agent. It does not give its recipient access to the conversation's records or resources. The excerpt keeps the selected messages as they were when sharing opened; later output does not update it. This makes it useful for showing a question and its answer without publishing the full working context.

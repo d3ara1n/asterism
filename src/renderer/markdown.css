@@ -62,9 +62,10 @@
 .markdown-content :is(.ck > pre, .pele-diagram, .cch-plot, .cmt-tile) { padding: var(--md-padding); }
 .markdown-frame { --ck-header: var(--md-header); }
 .markdown-frame-label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: --spacing(2);
   height: var(--md-header);
-  line-height: var(--md-header);
   padding-inline: var(--md-inline) var(--ck-controls, --spacing(16));
 }
 .markdown-content .ck > pre {
