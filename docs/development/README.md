@@ -27,7 +27,8 @@ Choose a primary home by the question the information answers. Another surface c
 | How should a plugin author choose integration boundaries and use the public model? | Plugin-author guides; target-release public exports, source, and tests own interfaces and concrete assembly |
 | What internal design should implementation preserve? | Engineering documentation; local implementation rationale belongs in code comments |
 | What responsibilities, procedures, and completion criteria has the user selected? | Role instructions, skills, and task instructions |
-| What was deferred or investigated, or what did a review find? | `plans/` tasks (`todo`), references (`ref`), and reviews (`review`) |
+| How do maintainers organize product goals and resume work? | [Planning conventions](planning.md) |
+| What are we trying to deliver, what was deferred or investigated, or what did a review find? | `plans/` product goals (`epic`), tasks (`todo`), references (`ref`), and reviews (`review`) |
 
 ### Manual scope
 

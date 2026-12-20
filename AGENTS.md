@@ -49,9 +49,11 @@ Creation entries own creation guidance, resources own discovery state, and tools
 
 ## Plans
 
-Use `todo-<date>-<topic>.md` for deferred work, `ref-<date>-<topic>.md` for research or reference material, and `review-<date>-<topic>.md` for review findings. Use the actual filing date; preserve existing dates when moving records. File tasks only for work deliberately deferred beyond the current session.
+Use `epic-<date>-<topic>.md` for product goals and related plans, `todo-<date>-<topic>.md` for deferred work, `ref-<date>-<topic>.md` for research or reference material, and `review-<date>-<topic>.md` for review findings. Use the actual filing date; preserve existing dates when moving records. File tasks only for work deliberately deferred beyond the current session.
 
-Plans may cite reference and review material as working inputs. Archive completed tasks, consumed references, and reviews whose findings have a disposition in `plans/archived/`; archived records stay there. New investigations start new records. Preserve historical evidence and acceptance caveats. Lasting documentation states generalized conclusions without research-basis sections or dependency on those records.
+Follow [planning conventions](docs/development/planning.md) when maintaining plans. Use [epic-plan](.agents/skills/epic-plan/SKILL.md) to frame or revise a product goal and [epic-review](.agents/skills/epic-review/SKILL.md) to assess it against the product. Related plans are an index, not a completion test.
+
+Archive concluded epics and tasks, consumed references, and reviews whose findings have a disposition in `plans/archived/`; archived records stay there. Keep plan links current when moving records. New investigations start new records. Preserve historical evidence and acceptance caveats. Lasting documentation states generalized conclusions without research-basis sections or dependency on those records.
 
 ## Validation
 
