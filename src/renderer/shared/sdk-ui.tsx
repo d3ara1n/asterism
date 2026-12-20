@@ -110,7 +110,6 @@ import { CodeSections } from "@asterism-app/ui/code-sections";
 import { resolveCodeViewThemes } from "@asterism-app/ui/code-theme";
 import { JsonView } from "@asterism-app/ui/json-view";
 import { Markdown, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider } from "@asterism-app/ui/markdown";
-import { RevealHeight } from "@asterism-app/ui/reveal-height";
 import { ReferenceAgentsProvider, ReferenceCard, ReferenceChip, ReferenceSkillsProvider, ResourceSource } from "@asterism-app/ui/reference-chip";
 import { referenceKind } from "@asterism-app/ui/references";
 import { ResourceLocationActions, useResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
@@ -214,7 +213,7 @@ const sdkUi = {
   DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, ToolScrollArea,
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
-  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, RevealHeight, Markdown,
+  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
   referenceKind, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,
@@ -283,7 +282,7 @@ export {
   DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, ToolScrollArea,
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
-  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, RevealHeight, Markdown,
+  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
   referenceKind, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,

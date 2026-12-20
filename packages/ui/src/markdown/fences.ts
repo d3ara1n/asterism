@@ -1,37 +1,50 @@
-import type { ComarkPlugin } from "comark";
+import { autoCloseMarkdown, type ComarkPlugin } from "comark";
 
-/** A final run can still gain a suffix that makes it part of the code body. */
-export function deferPendingFence(text: string): string {
-  const start = Math.max(text.lastIndexOf("\n"), text.lastIndexOf("\r")) + 1;
-  return /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/u.test(text.slice(start)) ? text.slice(0, start) : text;
-}
+const sourceContainers = new Set(["code-group", "files", "file-tree"]);
 
-/** SDK renderers own their languages before code highlighting or formula typesetting.
- * Pele identifies its fences during tokenization. Emit a Comark block for those tokens
- * as well, since the generic token fallback only runs at the document root. */
-export function codeFences(languages: readonly string[]): ComarkPlugin {
-  return {
+/** Each serialized parser pairs the original Markdown tail with its tokens.
+ * Auto-completion can insert closing delimiters, including inside a list. */
+export function codeFences(languages: readonly string[]) {
+  let input: { source: string; streaming: boolean } | undefined;
+  function autoClose(source: string, streaming = false) {
+    input = { source, streaming };
+    return streaming ? autoCloseMarkdown(source, { htmlTags: false, math: true, bracketMath: true }) : source;
+  }
+  const plugin: ComarkPlugin = {
     name: "code-fences",
-    markdownItPost({ tokens, markdown }) {
+    markdownItPost({ tokens }) {
+      // File previews reuse plugins but parse their own documents without this autoClose hook.
+      const message = input;
+      input = undefined;
       let lines: string[] | undefined;
+      let sourceDepth = 0;
       for (const token of tokens) {
+        if ((token.type === "mdc_block_open" || token.type === "mdc_block_close") && sourceContainers.has(token.tag)) {
+          sourceDepth += token.nesting;
+          continue;
+        }
         if (!token.map || (token.type !== "fence" && token.type !== "pele")) continue;
         const diagram = token.type === "pele";
         const language = diagram ? token.attrGet("language") : token.info.trim().match(/^[^\s[{]+/u)?.[0];
-        if (!language || !languages.includes(language.toLowerCase())) {
+        if (!message || sourceDepth || !language || !languages.includes(language.toLowerCase())) {
+          // Comark's generic Pele token fallback only runs at the document root.
           if (diagram) token.type = "mdc_block_shorthand";
           continue;
         }
-        // The parser's line range includes both delimiters, but the body includes neither.
+        // The token range includes both delimiters. During streaming a real closer
+        // must also have a line ending: a suffix can still turn it into body text.
         const [start, end] = token.map;
-        lines ??= markdown.split(/\r\n?|\n/u);
+        lines ??= message.source.split(/\r\n?|\n/u);
         const bodyLines = token.content.match(/\n/gu)?.length ?? 0;
         const closed = end - start === bodyLines + 2 && (!token.content || token.content.endsWith("\n"))
-          && lines[end - 1].trimEnd().endsWith(token.markup);
+          && (!message.streaming || end < lines.length) && lines[end - 1]?.trimEnd().endsWith(token.markup);
+        const status = closed ? "complete" : message.streaming ? "streaming" : "incomplete";
         token.type = "mdc_block_shorthand";
         token.tag = "custom-fence";
-        token.attrs = [["language", language], [":code", JSON.stringify(token.content)], [":closed", String(closed)]];
+        token.attrs = [["language", language], ["status", status]];
+        if (status !== "streaming") token.attrs.push([":code", JSON.stringify(token.content)]);
       }
     },
   };
+  return { autoClose, plugin };
 }

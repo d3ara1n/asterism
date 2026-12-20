@@ -92,7 +92,7 @@ function TimelinePresenceItem({ itemKey, list, index, variant, present, enter, r
   const slot = useRef<HTMLDivElement>(null);
   const preset = timelinePresenceMotion[variant];
   useLayoutEffect(() => onMount(itemKey), [itemKey, onMount]);
-  // A cache miss must not replace Virtua's previous measurement with an empty Suspense fallback.
+  // Keep Virtua's previous measurement while Markdown suspends on remount.
   useLayoutEffect(() => {
     if (list.current && slot.current?.querySelector("[data-markdown-pending]")) {
       slot.current.style.setProperty("--timeline-row-size", `${list.current.getItemSize(index)}px`);

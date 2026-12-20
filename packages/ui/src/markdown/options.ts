@@ -1,5 +1,5 @@
 import { getSharedHighlighter } from "@pierre/diffs";
-import { autoCloseMarkdown, createSerializedMarkdownParser, type ComarkPlugin, type MarkdownExitPlugin } from "comark";
+import { createSerializedMarkdownParser, type ComarkPlugin, type MarkdownExitPlugin } from "comark";
 import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
 import linkify from "comark/plugins/linkify";
@@ -8,7 +8,7 @@ import taskList from "comark/plugins/task-list";
 import { kebabCase } from "comark/utils";
 import comarkUi from "comark-ui/react";
 import { codeViewThemeOptions } from "../code-theme";
-import { codeFences, deferPendingFence } from "./fences";
+import { codeFences } from "./fences";
 
 const ui = comarkUi({
   // Asterism owns prose, navigation, document images and workbench motion.
@@ -88,12 +88,10 @@ const plugins: ComarkPlugin[] = [
 
 /** Each message owns its incremental parse state, not a separate copy of the preset. */
 export function createMessageParser(customLanguages: readonly string[] = []) {
+  const fences = codeFences(customLanguages);
   return createSerializedMarkdownParser({
     registerDefaultPlugins: false,
-    plugins: [codeFences(customLanguages), ...plugins],
-    // Only heal live prefixes. Final output and history parse the original source.
-    autoClose: (source, streaming) => streaming ? autoCloseMarkdown(deferPendingFence(source), {
-      htmlTags: false, math: true, bracketMath: true,
-    }) : source,
+    plugins: [fences.plugin, ...plugins],
+    autoClose: fences.autoClose,
   });
 }

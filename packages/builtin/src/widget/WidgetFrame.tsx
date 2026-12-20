@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
-import { IconButton, RevealHeight, StatusText, cn } from "@asterism-app/sdk/ui";
+import { IconButton, StatusText, cn } from "@asterism-app/sdk/ui";
 import { Maximize2 } from "lucide-react";
 import { widgetMessages as messages } from "../messages/widget";
 import { loadTailwindRuntime } from "./tailwind-runtime";
@@ -175,14 +175,14 @@ export function WidgetFrame({ code, mode, onExpand }: {
   }
 
   return <div className={cn(styles.inlineShell, onExpand && styles.inlineShellExpandable)} data-render-pending={!settled ? "" : undefined}>
-    <RevealHeight height={height} animate={animateHeight}>
+    <div className={cn(styles.inlineViewport, animateHeight && styles.animateHeight)} style={{ height }}>
       {!settled && initialCached.current === null && (
         <div className={styles.loadingOverlay}>
           <StatusText tone="progress">{i18n.text(messages.rendering)}</StatusText>
         </div>
       )}
       {iframe}
-    </RevealHeight>
+    </div>
     {(onExpand || error) && <div className={styles.footer}>
       {error}
       {onExpand && <div className={styles.expandAction}>

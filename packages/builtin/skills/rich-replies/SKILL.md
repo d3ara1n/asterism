@@ -51,7 +51,7 @@ Open **File → Quick Open** and select a file.
 ::
 ```
 
-Give each tab a distinct label. Put shared instructions before or after the tabs.
+Give each tab a distinct label. Put shared instructions before or after the tabs. Use `::tabs` for rendered diagrams, formulas or interactive widgets. Reserve `::code-group` for comparing ordinary code samples; it can omit blocks transformed into diagrams or formulas.
 
 ### Walk through a check
 

@@ -2,7 +2,7 @@ import { MarkdownDocument, type MarkdownDocumentProps } from "@comark/react";
 import type { MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
 import { fade } from "comark/effects";
 import { criticCss } from "comark-ui/react";
-import { useI18n, useRendererViewState } from "@asterism-app/sdk/renderer";
+import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
 import { memo, Suspense, use, useContext, useDeferredValue, useId, useMemo, useState, type ComponentProps } from "react";
 
@@ -48,32 +48,10 @@ const components: MarkdownDocumentProps["components"] = {
   table: (props: ComponentProps<"table">) => <div className="markdown-table"><table {...props} /></div>,
 };
 
-interface StaticFrame {
-  source: string;
-  languages: string;
-  streaming: false;
-  result: Promise<ParsedMarkdown>;
-}
-
-/** A virtual item can contain several Markdown bodies. Reuse their settled promises
- * on remount without retaining document trees for the lifetime of the conversation. */
 function useMarkdownFrame(source: string, streaming: boolean) {
   const customBlocks = useContext(MarkdownCodeBlocksContext);
-  const languages = useMemo(() => Object.keys(customBlocks ?? {}), [customBlocks]);
-  const parse = useMemo(() => createMessageParser(languages), [languages]);
-  const [frames] = useRendererViewState("asterism.host/markdown", () => new Set<WeakRef<StaticFrame>>());
-  const frame = useMemo(() => {
-    if (streaming) return { result: parse(source, { streaming: true }), streaming: true };
-    const key = JSON.stringify(languages);
-    for (const ref of frames) {
-      const saved = ref.deref();
-      if (!saved) frames.delete(ref);
-      else if (saved.source === source && saved.languages === key) return saved;
-    }
-    const settled: StaticFrame = { source, languages: key, result: parse(source), streaming: false };
-    frames.add(new WeakRef(settled));
-    return settled;
-  }, [frames, languages, parse, source, streaming]);
+  const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
+  const frame = useMemo(() => ({ result: parse(source, { streaming }), streaming }), [parse, source, streaming]);
   // Keep the visible tree and its streaming status together until the final parse is ready.
   return useDeferredValue(frame);
 }

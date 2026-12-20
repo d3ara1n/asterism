@@ -8,6 +8,18 @@
   margin-bottom: 0.25rem;
 }
 
+.inlineViewport {
+  position: relative;
+  min-width: 0;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animateHeight {
+    transition: height var(--motion-fast) var(--ease-out);
+  }
+}
+
 .inlineFrame {
   display: block;
   width: 100%;

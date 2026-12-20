@@ -1,16 +1,19 @@
 import type { MarkdownDocument } from "comark";
-import { resolveAttributes, visit } from "comark/utils";
+import { resolveAttributes, textContent, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
 import { createMessageParser } from "./options";
 
-function closedBlocks(document: MarkdownDocument): string[] {
-  const blocks: string[] = [];
+function previews(document: MarkdownDocument) {
+  const blocks: Record<string, unknown>[] = [];
   visit(document, node => Array.isArray(node) && node[0] === "custom-fence", node => {
     if (!Array.isArray(node)) return;
-    const props = resolveAttributes(node[1], { frontmatter: {}, meta: {}, data: {}, props: {} }, { parseJson: true });
-    if (props.closed && typeof props.code === "string") blocks.push(props.code);
+    blocks.push(resolveAttributes(node[1], { frontmatter: {}, meta: {}, data: {}, props: {} }, { parseJson: true }));
   });
   return blocks;
+}
+
+function closedBlocks(document: MarkdownDocument) {
+  return previews(document).filter(block => block.status === "complete").map(block => block.code);
 }
 
 describe("explicit Markdown fences", () => {
@@ -24,12 +27,42 @@ describe("explicit Markdown fences", () => {
     expect(diagrams).toEqual(["flowchart LR\nA-->B\n"]);
   });
 
-  it("requires a real closing fence inside a component, not a component's attributes or automatic closer", async () => {
-    const parse = createMessageParser(["widget", "mermaid"]);
+  it("withholds a live body healed by a card closer and exposes the actual interrupted source at EOF", async () => {
+    const parse = createMessageParser(["widget"]);
     const source = "::card\n```widget\nhello";
-    expect(closedBlocks(await parse(source, { streaming: true }))).toEqual([]);
+    expect(previews(await parse(source, { streaming: true }))).toEqual([{ language: "widget", status: "streaming" }]);
+    expect(previews(await parse(source))).toEqual([{ language: "widget", status: "incomplete", code: "hello" }]);
     expect(closedBlocks(await parse(source + "\n```\n::"))).toEqual(["hello\n"]);
-    expect(closedBlocks(await parse('::pre{language="widget" fence="closed"}\n`hello`\n::'))).toEqual([]);
+    expect(previews(await parse('::pre{language="widget" fence="closed"}\n`hello`\n::'))).toEqual([]);
+  });
+
+  it("does not publish a preview when inline healing supplies a list fence delimiter", async () => {
+    const parse = createMessageParser(["widget"]);
+    const source = "- ```widget\n  hello\n  ";
+    for (const suffix of ["", "``", "```"]) {
+      const [block] = previews(await parse(source + suffix, { streaming: true }));
+      expect(block?.status).toBe("streaming");
+      expect(block).not.toHaveProperty("code");
+    }
+    expect(closedBlocks(await parse(source + "```\n\nMore", { streaming: true }))).toEqual(["hello\n"]);
+  });
+
+  it("leaves code groups as source and restores previews in the next layout container", async () => {
+    const parse = createMessageParser(["widget"]);
+    const source = "::code-group\n```widget [demo]\nsample\n```\n::\n\n::tabs\n:::tabs-item{label=\"Preview\"}\n```widget\nlive\n```\n:::\n::";
+    const document = await parse(source);
+    const code: string[] = [];
+    visit(document, node => Array.isArray(node) && node[0] === "pre", node => {
+      code.push(textContent(node));
+    });
+    expect(code).toEqual(["sample"]);
+    expect(closedBlocks(document)).toEqual(["live\n"]);
+  });
+
+  it("does not mount a preview from an example nested in a Markdown file", async () => {
+    const parse = createMessageParser(["widget"]);
+    const document = await parse("::files\n````md [demo.md]\n```widget\nexample\n```\n````\n::");
+    expect(previews(document)).toEqual([]);
   });
 
   it("keeps identical bodies independent, including an unclosed block at EOF", async () => {

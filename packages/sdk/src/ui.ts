@@ -1209,29 +1209,24 @@ export interface MarkdownDocumentImages {
   load(url: string): Promise<string>;
 }
 export const MarkdownDocumentImagesProvider: Provider<MarkdownDocumentImages | null> = hostUi("MarkdownDocumentImagesProvider");
-export interface MarkdownCodeBlockProps {
+/** A fence can finish while the surrounding Markdown is still streaming. */
+export type MarkdownCodeBlockProps = {
   readonly language: string;
-  readonly code: string;
-  /** The lifecycle of this block, independent of later text in the message. */
-  readonly status: "streaming" | "complete" | "incomplete";
-  /** Compatibility flag: true whenever the code is not complete, including interrupted input. */
-  readonly streaming: boolean;
-  /** Standard source view, including copy and wrap controls outside document mode. */
-  readonly source: ReactNode;
   /** Presentation for image export. Mark asynchronous content with data-render-pending until ready. */
   readonly document: boolean;
-}
+} & (
+  | { readonly status: "streaming" }
+  | {
+    /** A real closing fence completed the block, or input ended without one. */
+    readonly status: "complete" | "incomplete";
+    readonly code: string;
+    /** Standard source view, including copy and wrap controls outside document mode. */
+    readonly source: ReactNode;
+  }
+);
 export type MarkdownCodeBlockRenderer = ComponentType<MarkdownCodeBlockProps>;
 export type MarkdownCodeBlocks = Readonly<Record<string, MarkdownCodeBlockRenderer>>;
 export const MarkdownCodeBlocksProvider: Provider<MarkdownCodeBlocks | null> = hostUi("MarkdownCodeBlocksProvider");
-export interface RevealHeightProps {
-  height?: number | null;
-  transitionKey?: string | number | boolean;
-  animate?: boolean;
-  className?: string;
-  children: ReactNode;
-}
-export const RevealHeight: UiComponent<RevealHeightProps> = hostUi("RevealHeight");
 export const Markdown: UiComponent<{ children: string; streaming?: boolean; document?: boolean }> = hostUi("Markdown");
 
 export type ReferenceKind = "skill" | "resource" | "model" | "agent";

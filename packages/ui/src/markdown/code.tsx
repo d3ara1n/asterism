@@ -1,7 +1,7 @@
 import type { NodeTransform } from "comark";
 import { useContext, type ReactNode } from "react";
 import { blockComponents } from "./options";
-import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownCodeBlocksContext, MarkdownDocumentContext } from "./presentation";
 
 /** Tabs and file viewers already supply their own code header and panel. */
 export const frameCode: NodeTransform = ({ tag, parent }) => {
@@ -22,12 +22,14 @@ export function FramedCode({ filename, language, ...props }: { filename?: string
   </BlockFrame>;
 }
 
-/** SDK previews receive the original body, independent of Comark's highlighting and copy transformations. */
-export function CustomFence({ code, language, closed }: { code: string; language: string; closed: boolean }) {
+export function CustomFence(props: { language: string } & (
+  { status: "streaming" } | { status: "complete" | "incomplete"; code: string }
+)) {
   const document = useContext(MarkdownDocumentContext);
-  const streaming = useContext(MarkdownStreamingContext);
+  const { language, status } = props;
   const Renderer = useContext(MarkdownCodeBlocksContext)?.[language.toLowerCase()];
-  const status = closed ? "complete" : streaming ? "streaming" : "incomplete";
+  if (status === "streaming") return Renderer ? <Renderer status={status} language={language} document={document} /> : null;
+  const { code } = props;
   const source = <FramedCode language={language}><code>{code}</code></FramedCode>;
-  return Renderer ? <Renderer status={status} streaming={!closed} language={language} code={code} document={document} source={source} /> : source;
+  return Renderer ? <Renderer status={status} language={language} code={code} document={document} source={source} /> : source;
 }
