@@ -113,7 +113,7 @@
 }
 /* shadcn dark: classes bind to resolved light/dark mode; business code does not specify dark:. */
 @custom-variant dark (&:where([data-mode=dark], [data-mode=dark] *));
-/* Shadows barely read on dark tones, so dark layers add a faint light edge and a deeper shadow to keep the same depth as in light mode. */
+/* Shadows barely read on dark tones, so the dark sheet shadow adds a faint, uniform light line marking the sheet boundary, and both shadows deepen. */
 :root[data-mode=dark] {
   --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.4);
   --shadow-lift: 0 1px 2px 0 rgb(0 0 0 / 0.24), 0 8px 24px -12px rgb(0 0 0 / 0.6);
@@ -331,7 +331,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 /* An incident already carries a red line, so its fill stays between the status background and the block tone. */
 .surface-block[data-tone="incident"] { background-color: color-mix(in oklab, var(--destructive-surface) 50%, var(--card-shell)); }
 @media (prefers-reduced-motion: reduce) { .block-state rect { animation: none; } }
-/* Provider marks: brand marks sit on a raised sheet plate (the sheet shadow supplies the dark scheme's light edge); the initial
+/* Provider marks: brand marks sit on a raised sheet plate (the sheet shadow supplies the dark scheme's light line); the initial
    fallback and non-service glyphs sit on the recessed muted plate. The status dot cuts out of the group tone rows sit on. */
 @layer components {
   .provider-mark {

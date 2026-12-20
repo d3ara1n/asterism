@@ -1,5 +1,7 @@
 # Dark elevation and surface tokens
 
+**Disposition (2026-12-20): not implemented.** Review found that swapping the dark sheet and shell tones would invert the composer, peek and command trays (shell tone lifted over a sheet) and make `popover` collide with `secondary` and `muted` fills, which this plan did not cover. A directional top highlight also contradicts a sheet that sits darker than its shell. The existing tones and the uniform light line of the dark sheet shadow are coherent across islands, settings and Markdown frames; the only defect was documentation describing that line as a simulated highlight. The design system, stylesheet and indicator comments now describe it as a boundary line.
+
 Filed 2026-12-20. Deferred to an implementation pass; values below were chosen from rendered comparisons in headless Chromium using the real gray scale and are meant to be applied as written.
 
 ## Problem

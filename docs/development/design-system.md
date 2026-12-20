@@ -56,7 +56,7 @@ Islands, docks, and object cards are shells, and the shared panel and object sur
 
 The stylesheet expresses these layers as `surface` (a bordered shell or card), `surface-floating`, `surface-inset` (a sheet), `surface-group`, `surface-block` (a process block), and `surface-tint`, together with tokens for the sheet shadow, the lift shadow, and the nested inset radius.
 
-Both schemes express the same material. Light tones show depth through shadow; dark tones absorb shadow, so the dark scheme simulates a highlight instead: raised sheets and lifted surfaces add a faint light edge, and their shadows deepen.
+Both schemes express the same material. Light tones show depth through shadow. Dark tones absorb shadow, so the dark sheet shadow adds a faint, uniform light line around each sheet, and dark shadows deepen. The line marks the boundary between layers and implies no light direction.
 
 ### Shape
 
@@ -82,7 +82,7 @@ Shells, floating surfaces, and controls keep their own edges, as described above
 
 | Line | Meaning |
 | --- | --- |
-| Light sheet edge in the dark scheme | A raised sheet where a shadow does not read |
+| Faint light line in the dark scheme | The boundary of a sheet, where a shadow does not read |
 | Ring or border in the ring tone | Keyboard focus, the focused island, dock, or tray, or an executing tool call that requested the user's attention |
 | Moving dashed outline in the ring tone | Only for a tool call whose input is being filled or is ready to run |
 | Still dashed outline in the neutral border tone | A block excluded from model continuation without a generation failure; the outline does not change the fill |

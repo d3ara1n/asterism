@@ -3,7 +3,7 @@ import { useLayoutEffect, type RefObject } from "react"
 /**
  * Shared recessed track and raised travelling indicator surfaces for segmented ToggleGroup and default TabsList.
  * In dark mode `--muted` sits above `--card` and `--card-shell`, so a recessed track drops to `--background`
- * while the raised indicator takes `--secondary` with `--shadow-sheet` (which carries the dark scheme's faint light edge).
+ * while the raised indicator takes `--secondary` with `--shadow-sheet` (which carries the dark scheme's faint light line).
  */
 export const recessedTrackSurface = "bg-muted dark:bg-background"
 export const raisedIndicatorSurface = "bg-background shadow-(--shadow-sheet) dark:bg-secondary"
