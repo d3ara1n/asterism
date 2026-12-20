@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "katex/dist/katex.min.css";
 /* Load base canvas styles before the overrides below, independently of asynchronous workbench loading. */
 @import "@xyflow/react/style.css";
 @source "../../packages/ui/src";
@@ -719,37 +718,67 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .react-flow .react-flow__node.draggable { cursor: default; }
 .react-flow .react-flow__node.draggable.dragging { cursor: grabbing; }
 
-/* The unstyled Markdown engine emits semantic nodes only; typography uses shared text and surface tokens. */
-.markdown-content :where(p, ul, ol, blockquote, hr) { margin-block: 1rem; }
-.markdown-content :where(h1, h2, h3, h4, h5, h6) { margin-block: 1.25rem 0.5rem; font-weight: 600; line-height: 1.3; }
-.markdown-content h1 { font-size: 1.5em; }
-.markdown-content h2 { font-size: 1.25em; }
-.markdown-content h3 { font-size: 1.125em; }
-.markdown-content :where(ul, ol) { padding-inline-start: 1.5rem; }
-.markdown-content ul { list-style-type: disc; }
-.markdown-content ol { list-style-type: decimal; }
-.markdown-content li { margin-block: 0.25rem; }
-.markdown-content li > :where(ul, ol, p) { margin-block: 0.25rem; }
-.markdown-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 1rem; color: var(--muted-foreground); }
-/* Web and in-document links share the prose reference link face (packages/ui reference-chip): body color, a faint accent underline that turns solid on hover. */
-.markdown-content a:not([data-reference]) { @apply text-foreground underline decoration-primary-text/40 decoration-1 underline-offset-4 transition-colors hover:decoration-primary-text; }
-.markdown-content :not(pre) > code { border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
-.markdown-content pre { white-space: pre; overflow-wrap: normal; }
-.markdown-content pre code { font: inherit; }
-/* Tables share the code block's structure: the header row sits on the tinted frame supplied by the Markdown component, and the body
-   rows form a nested sheet with hairlines between them. Separate borders let the sheet's corner cells take the nested radius. */
-.markdown-content table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.markdown-content :where(th, td) { padding: 0.5rem 0.75rem; text-align: start; }
-.markdown-content th { padding-block: 0.25rem 0.375rem; font-weight: 600; }
-.markdown-content td { background: var(--card); }
-.markdown-content tbody tr + tr > td { border-top: 1px solid var(--border); }
-.markdown-content tbody tr:first-child > td:first-child { border-start-start-radius: var(--radius-sm); }
-.markdown-content tbody tr:first-child > td:last-child { border-start-end-radius: var(--radius-sm); }
-.markdown-content tbody tr:last-child > td:first-child { border-end-start-radius: var(--radius-sm); }
-.markdown-content tbody tr:last-child > td:last-child { border-end-end-radius: var(--radius-sm); }
-.markdown-content .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: 0.25rem; }
-.markdown-content > :first-child, .markdown-content > .streamdown-animated > :first-child { margin-top: 0; }
-.markdown-content > :last-child, .markdown-content > .streamdown-animated > :last-child { margin-bottom: 0; }
+/* Prose supplies defaults. Comark blocks own their styles in the later comark layer. */
+@layer components {
+  .markdown-content :where(p, ul, ol, blockquote, hr) { margin-block: 1rem; }
+  .markdown-content :where(h1, h2, h3, h4, h5, h6) { margin-block: 1.25rem 0.5rem; font-weight: 600; line-height: 1.3; }
+  .markdown-content h1 { font-size: 1.5em; }
+  .markdown-content h2 { font-size: 1.25em; }
+  .markdown-content h3 { font-size: 1.125em; }
+  .markdown-content :where(ul, ol) { padding-inline-start: 1.5rem; }
+  .markdown-content ul { list-style-type: disc; }
+  .markdown-content ol { list-style-type: decimal; }
+  .markdown-content li { margin-block: 0.25rem; }
+  .markdown-content li > :where(ul, ol, p) { margin-block: 0.25rem; }
+  .markdown-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 1rem; color: var(--muted-foreground); }
+  /* Web and in-document links share the prose reference link face (packages/ui reference-chip): body color, a faint accent underline that turns solid on hover. */
+  .markdown-content a:not([data-reference]) { @apply text-foreground underline decoration-primary-text/40 decoration-1 underline-offset-4 transition-colors hover:decoration-primary-text; }
+  .markdown-content :not(pre) > code { border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
+  .markdown-content pre { white-space: pre; overflow-wrap: normal; }
+  .markdown-content pre code { font: inherit; }
+  /* Comark supplies the controls and the diagram frame. Give code the same surface without a second shell. */
+  .markdown-content :where(.ck, .cmm) {
+    --comark-background: var(--card);
+    --ck-surface: var(--card);
+    --ck-title-font: var(--font-mono);
+    margin-block: 1.5rem;
+  }
+  .markdown-content [data-code-header] .ck { margin-block: 0; }
+  .markdown-content .ck > pre {
+    padding: 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    font: var(--code-font-size, var(--code-view-default-size))/var(--code-view-line-height) var(--font-mono);
+  }
+  .markdown-content .shiki span { color: light-dark(var(--token-light, currentColor), var(--token-dark, currentColor)); }
+  /* The header sits on a tinted frame. Separate borders let the body take the nested radius. */
+  .markdown-content table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  .markdown-content :where(th, td) { padding: 0.5rem 0.75rem; text-align: start; }
+  .markdown-content th { padding-block: 0.25rem 0.375rem; font-weight: 600; }
+  .markdown-content td { background: var(--card); }
+  .markdown-content tbody tr + tr > td { border-top: 1px solid var(--border); }
+  .markdown-content tbody tr:first-child > td:first-child { border-start-start-radius: var(--radius-sm); }
+  .markdown-content tbody tr:first-child > td:last-child { border-start-end-radius: var(--radius-sm); }
+  .markdown-content tbody tr:last-child > td:first-child { border-end-start-radius: var(--radius-sm); }
+  .markdown-content tbody tr:last-child > td:last-child { border-end-end-radius: var(--radius-sm); }
+  .markdown-content > :first-child { margin-top: 0; }
+  .markdown-content > :last-child { margin-bottom: 0; }
+}
+/* Pele's palette normally lives on :root. Resolve it against the document's own light surface. */
+[data-markdown-document] {
+  --pele-bg: var(--card);
+  --pele-fg: var(--foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-surface: var(--accent);
+  --pele-surface-alt: var(--secondary);
+  --pele-border: var(--border);
+  --pele-accent: var(--primary);
+}
+[data-markdown-document] :is(.ck-bar button, .ck-status, .cmm-bar) { display: none; }
+[data-markdown-document] .pele-diagram > svg { min-width: 0; }
 /* Pierre draws diffs and syntax colors itself; the host supplies shared fonts, sizes, compact spacing, and the background tone. */
 .pierre-code {
   display: block;

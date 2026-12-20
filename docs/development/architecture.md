@@ -206,7 +206,7 @@ macOS builds use a fixed self-signed identity supplied through CI secrets.
 
 The renderer uses restricted desktop capabilities and direct validated business commands. Main accepts trusted-window main-frame requests. Navigation, browser permissions, and external link opening follow explicit allowlists.
 
-Published content uses controlled rendering: untrusted HTML is not executed, KaTeX uses untrusted mode, and Mermaid uses strict rendering. Remote images do not broaden script or connection policy.
+Published Markdown skips raw HTML. Only the preset's authoring vocabulary is available to component syntax; Comark filters the resulting document before rendering. Formulas are typeset locally as MathML and Pele draws Mermaid diagrams without external links or images. Remote images do not broaden script or connection policy.
 
 Resource links define model context and the matching operation scope, not a permission system or an operating system sandbox. Shells, terminals, MCP servers, and trusted plugins run with the current user’s capabilities. Asterism does not implement a general permission model. Auditability comes from attributable records rather than a separate audit layer: history, the usage ledger, and plugin-owned logs take their identity, such as the session, request, tool call, and declaring plugin, from the request context instead of from content a plugin supplies. A new capability becomes auditable by recording its facts through these records.
 

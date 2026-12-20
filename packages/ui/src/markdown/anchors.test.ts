@@ -1,31 +1,44 @@
+import type { ElementNode } from "comark";
+import { applyNodeTransforms, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
-import { scopeMarkdownAnchors } from "./anchors";
+import { scopedAnchors } from "./anchors";
+import { createMessageParser } from "./options";
+
+const scope = scopedAnchors("message-A-", "Return");
+function scoped(node: ElementNode, parent?: ElementNode) {
+  return applyNodeTransforms(scope, node, node[1], { frontmatter: {}, meta: {}, data: {}, props: {} }, parent)?.props ?? node[1];
+}
 
 describe("Markdown navigation", () => {
   it("scopes both footnote directions and accessible descriptions to one document", () => {
-    const reference = { type: "element", properties: {
-      id: "user-content-fnref-1", href: "#user-content-fn-1", ariaDescribedBy: ["footnote-label"],
-    } };
-    const label = { type: "element", properties: { id: "footnote-label" } };
-    const footnote = { type: "element", properties: { id: "user-content-fn-1" },
-      children: [{ type: "element", properties: { href: "#user-content-fnref-1" } }] };
-    const external = { type: "element", properties: { href: "https://example.com/#part" } };
-    scopeMarkdownAnchors({ type: "root", children: [reference, label, footnote, external] }, "message-A-");
-    expect(reference.properties).toEqual({
-      id: "message-A-user-content-fnref-1", href: "#message-A-user-content-fn-1",
-      ariaDescribedBy: ["message-A-footnote-label"],
-    });
-    expect(label.properties.id).toBe("message-A-footnote-label");
-    expect(footnote.properties.id).toBe("message-A-user-content-fn-1");
-    expect(footnote.children[0]!.properties.href).toBe("#message-A-user-content-fnref-1");
-    expect(external.properties.href).toBe("https://example.com/#part");
+    const reference = scoped(["a", { id: "fnref-1", href: "#fn-1" }], ["sup", { class: "footnote-ref" }]);
+    const label = scoped(["h2", { id: "footnotes" }], ["section", { class: "footnotes" }]);
+    const footnote = scoped(["li", { id: "fn-1" }]);
+    const back = scoped(["a", { href: "#fnref-1", class: "footnote-backref" }]);
+    expect(footnote.id).toBe("message-A-fn-1");
+    expect(reference.href).toBe("#" + footnote.id);
+    expect(reference["aria-describedby"]).toBe(label.id);
+    expect(back.href).toBe("#" + reference.id);
+    expect(back["aria-label"]).toBe("Return");
+    expect(scoped(["a", { href: "https://example.com/#part" }]).href).toBe("https://example.com/#part");
   });
 
-  it("preserves the literal percent-encoded IDs emitted for non-ASCII footnote labels", () => {
-    const target = { type: "element", properties: { id: "user-content-fn-%E8%AF%B4%E6%98%8E" } };
-    const link = { type: "element", properties: { href: "#user-content-fn-%E8%AF%B4%E6%98%8E" } };
-    scopeMarkdownAnchors({ type: "root", children: [target, link] }, "message-B-");
-    expect(target.properties.id).toBe("message-B-user-content-fn-%E8%AF%B4%E6%98%8E");
-    expect(link.properties.href).toBe("#message-B-user-content-fn-%E8%AF%B4%E6%98%8E");
+  it("preserves literal percent-encoded fragment IDs", () => {
+    const id = "fn-%E8%AF%B4%E6%98%8E";
+    expect(scoped(["li", { id }]).id).toBe("message-A-" + id);
+    expect(scoped(["a", { href: "#" + id }]).href).toBe("#message-A-" + id);
+  });
+
+  it("preserves reference destinations through streaming and final parsing", async () => {
+    const parse = createMessageParser();
+    const destinations = ["resource:abc/src/main.ts#2-9", "agent:A%20B", "model:provider/a%2Fb", "skill:review/SKILL.md"];
+    const source = destinations.map(url => `[ref:detail](${url})`).join(" ");
+    for (const streaming of [true, false]) {
+      const links: unknown[] = [];
+      visit(await parse(source, { streaming }), node => Array.isArray(node) && node[0] === "a", node => {
+        if (Array.isArray(node) && node[0]) links.push(scoped(node).href);
+      });
+      expect(links).toEqual(destinations);
+    }
   });
 });

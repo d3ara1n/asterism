@@ -85,7 +85,6 @@
 .share-document .markdown-content :where(th, td) { padding: 0.4em 0.75em; }
 .share-document .markdown-content table { table-layout: fixed; overflow-wrap: anywhere; }
 .share-document .markdown-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.share-document .markdown-content .katex-display { white-space: normal; }
 /* The block margins above outrank the host's edge reset; restore it so bubbles keep only their own padding. */
 .share-document .markdown-content > :first-child { margin-top: 0; }
 .share-document .markdown-content > :last-child { margin-bottom: 0; }

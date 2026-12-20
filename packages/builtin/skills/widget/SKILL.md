@@ -1,6 +1,6 @@
 ---
 name: widget
-description: Render flush, interactive inline UI previews directly inside assistant replies using fenced `widget` blocks with offline Tailwind v4 and Asterism's theme tokens. Use when the user wants a visual layout preview, interactive explainer, comparison mock, slider/calculator, or diagram beyond plain Markdown and Mermaid. Do NOT use for full multi-file or standalone app prototypes saved to a directory (write `.html` files to the directory instead so the user can open them in the HTML file previewer).
+description: Build a custom UI mockup or interactive experience inside a reply, such as a calculator, simulator, filterable dashboard, or live layout preview. Use widget when the reader needs custom behavior or a specific visual design. Use rich-replies for standard cards, tabs, charts, comparisons, and reports. Use HTML files for standalone prototypes.
 ---
 
 # Inline Widget Preview
@@ -17,9 +17,10 @@ Emit a fenced `widget` block directly in your Markdown response to render a self
 
 The block renders once its closing fence completes inside an **offline isolated sandbox** (`sandbox="allow-scripts"`): no external network requests, no external CDNs, and no local file access.
 
-## When to use `widget` vs. `.html` files
+## Choose the presentation
 
-- **Use ```` ```widget ````** for quick inline layout previews, interactive visual explanations, calculators, sliders, filterable comparisons, or compact dashboards that belong directly inside the reply and should match Asterism's look and feel.
+- **Use `rich-replies`** for built-in layouts and controls such as cards, tabs, charts, and expandable details. A chart showing measured costs needs no custom UI.
+- **Use ```` ```widget ````** for a custom inline layout preview or behavior, such as a slider that recalculates the cost and redraws the chart as the reader moves it.
 - **Write `.html` files into a linked `Directory`** when creating a standalone, styled, or multi-file software prototype (the built-in HTML file previewer renders disk HTML with zero injected host styles and supports sibling assets and external links).
 - Keep normal HTML code examples in ```` ```html ```` fences—never use ```` ```widget ```` when the user wants to read or copy HTML source code.
 

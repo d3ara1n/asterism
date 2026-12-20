@@ -9,9 +9,8 @@ export interface RevealHeightProps {
    */
   height?: number | null;
   /**
-   * For DOM-measured replacement blocks (such as Mermaid diagrams), animate height
-   * only when this key changes (e.g. `"source"` -> `"diagram"`), avoiding sluggish
-   * transitions during streaming or window resizes.
+   * Animate DOM-measured height only when this key changes, not on each
+   * streaming update or window resize.
    */
   transitionKey?: string | number | boolean;
   /** Whether height transitions are enabled; keep false during streaming or initial cached remounts. */

@@ -1,20 +1,17 @@
-interface MarkdownNode {
-  type: string;
-  properties?: Record<string, unknown>;
-  children?: MarkdownNode[];
-}
+import type { NodeTransform } from "comark";
 
-/** A conversation can contain many documents with the same footnote labels. */
-export function scopeMarkdownAnchors(tree: MarkdownNode, prefix: string): void {
-  const properties = tree.properties;
-  if (properties) {
-    if (typeof properties.id === "string") properties.id = prefix + properties.id;
-    if (typeof properties.href === "string" && properties.href.startsWith("#")) properties.href = "#" + prefix + properties.href.slice(1);
-    if (Array.isArray(properties.ariaDescribedBy)) properties.ariaDescribedBy = properties.ariaDescribedBy.map(id => prefix + id);
-  }
-  for (const child of tree.children ?? []) scopeMarkdownAnchors(child, prefix);
-}
-
-export function rehypeScopedAnchors({ prefix }: { prefix: string }) {
-  return (tree: MarkdownNode) => scopeMarkdownAnchors(tree, prefix);
+/** Scope IDs at render time: the incremental parser reuses previously parsed nodes. */
+export function scopedAnchors(prefix: string, backLabel: string): NodeTransform {
+  return ({ tag, props, parent }) => {
+    const { id, href } = props;
+    const fragment = typeof href === "string" && href.startsWith("#");
+    if (typeof id !== "string" && !fragment) return;
+    const scoped = { ...props };
+    if (typeof id === "string") scoped.id = prefix + id;
+    if (fragment) scoped.href = "#" + prefix + href.slice(1);
+    if (tag === "h2" && parent?.[1].class === "footnotes") return { tag: "FootnoteLabel", props: scoped };
+    if (tag === "a" && parent?.[1].class === "footnote-ref") scoped["aria-describedby"] = prefix + "footnotes";
+    if (props.class === "footnote-backref") scoped["aria-label"] = backLabel;
+    return { props: scoped };
+  };
 }

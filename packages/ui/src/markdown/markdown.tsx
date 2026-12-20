@@ -1,16 +1,18 @@
-import { CachedMarkdown, Streamdown, type StreamdownProps } from "@lobehub/streamdown";
+import { MarkdownDocument, type MarkdownDocumentProps } from "@comark/react";
+import type { MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
+import { fade } from "comark/effects";
+import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
-import { memo, useId, useMemo, useState } from "react";
+import { memo, Suspense, use, useContext, useDeferredValue, useId, useMemo, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
-import { MarkdownCode } from "./code";
-import { deferPendingFence, finishFenceLine, remarkDrainingFences, streamRemend } from "./fences";
+import { CustomFence } from "./code";
 import { MarkdownLink } from "./link";
-import { markdownOptions } from "./options";
-import { rehypeScopedAnchors } from "./anchors";
+import { blockComponents, createMessageParser } from "./options";
+import { scopedAnchors } from "./anchors";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 
@@ -20,58 +22,58 @@ export const MarkdownDocumentImagesProvider = MarkdownDocumentImagesContext.Prov
 /** Supplies custom fenced code block renderers (keyed by lowercase language) below it, bypassing the default code shell. */
 export const MarkdownCodeBlocksProvider = MarkdownCodeBlocksContext.Provider;
 
-const components: NonNullable<StreamdownProps["components"]> = {
-  a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
-  img: ({ src, alt, title }) => {
+// pace() clips unrevealed cells from the active row, causing background flicker and table reflow.
+const effects = [fade({ animation: "blur", unit: "word", duration: 180 })];
+
+// Diagrams are self-contained; links and remote images go through the Markdown components.
+const diagramOptions = { links: false, images: false };
+const documentDiagramOptions = { ...diagramOptions, zoom: false };
+
+const components: MarkdownDocumentProps["components"] = {
+  ...blockComponents,
+  CustomFence,
+  pele: function Diagram({ content }: { content: string }) {
+    const document = useContext(MarkdownDocumentContext);
+    return <blockComponents.pele content={content} options={document ? documentDiagramOptions : diagramOptions} />;
+  },
+  FootnoteLabel: ({ id }: { id: string }) => <h2 id={id} className="sr-only">{useI18n().text(markdownMessages.markdownFootnotes)}</h2>,
+  a: MarkdownLink,
+  img: ({ src, alt, title }: ComponentProps<"img">) => {
     const url = typeof src === "string" ? externalWebUrl(src) : null;
     return url ? <MarkdownImage key={url} src={url} alt={alt ?? ""} title={title} /> : <span>{alt}</span>;
   },
-  pre: ({ node, children }) => {
-    const code = node?.children.find(child => child.type === "element" && child.tagName === "code");
-    if (!code || code.type !== "element") return <pre>{children}</pre>;
-    const classes = code.properties.className;
-    const languageClass = Array.isArray(classes) ? classes.find(value => typeof value === "string" && value.startsWith("language-")) : undefined;
-    const language = typeof languageClass === "string" ? languageClass.slice("language-".length) : "";
-    const text = code.children.map(child => child.type === "text" ? child.value : "").join("");
-    const state = code.properties.dataFenceState;
-    return <MarkdownCode code={text} language={language}
-      fence={state === "closed" || state === "pending" ? state : "open"} />;
-  },
-  table: ({ children }) => <div className="surface-tint my-4 overflow-x-auto rounded-lg p-1"><table>{children}</table></div>,
+  table: (props: ComponentProps<"table">) => <div className="surface-tint my-4 overflow-x-auto rounded-lg p-1"><table {...props} /></div>,
 };
 
-/**
- * Shared Markdown for every plugin; typography and KaTeX styles come from the host stylesheet (`.markdown-content`).
- * History and remounted items render statically with `CachedMarkdown`; live output mounts `Streamdown` and stays on it
- * after generation ends so the subtree does not remount and flash while `Streamdown` stops its frame loop and refolds
- * completed tail spans back into plain text.
- * Document presentation keeps the same parser and components, with wrapped code and non-navigating internal references.
- */
+/** Keep the visible tree and its streaming status together until the final parse is ready. */
 export const Markdown = memo(function Markdown({ children, streaming = false, document = false }: { children: string; streaming?: boolean; document?: boolean }) {
   const id = useId();
   const i18n = useI18n();
-  const footnoteLabel = i18n.text(markdownMessages.markdownFootnotes);
   const footnoteBackLabel = i18n.text(markdownMessages.markdownFootnoteBack);
-  const options = useMemo(() => ({ ...markdownOptions,
-    remarkRehypeOptions: { footnoteLabel, footnoteBackLabel },
-    rehypePlugins: [...markdownOptions.rehypePlugins, [rehypeScopedAnchors, { prefix: `markdown-${id}-` }]],
-  } satisfies Omit<StreamdownProps, "content">), [id, footnoteLabel, footnoteBackLabel]);
-  const [streamed, setStreamed] = useState(streaming);
-  if (streaming && !streamed) setStreamed(true);
+  const customBlocks = useContext(MarkdownCodeBlocksContext);
+  const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
+  const transformNode = useMemo(() => scopedAnchors(`markdown-${id}-`, footnoteBackLabel), [id, footnoteBackLabel]);
+  const frame = useDeferredValue(useMemo(() => ({ result: parse(children, { streaming }), streaming }), [parse, children, streaming]));
   const reducedMotion = useReducedMotion();
-  const useStreamdown = !document && streamed && !reducedMotion;
-  const finalSource = useStreamdown && !streaming ? children : null;
-  const remarkPlugins = useMemo(() => finalSource === null ? markdownOptions.remarkPlugins
-    : [...markdownOptions.remarkPlugins, remarkDrainingFences(finalSource)], [finalSource]);
-  return <MarkdownDocumentContext value={document}><MarkdownStreamingContext value={streaming}>
-    <div data-markdown-root className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]">
-      {useStreamdown
-        ? <Streamdown {...options} remarkPlugins={remarkPlugins} components={components} content={streaming ? children : finishFenceLine(children)}
-            smoothing="balanced" granularity="word" remend={streamRemend} />
-        : <CachedMarkdown {...options} components={components}>{streaming ? deferPendingFence(children) : children}</CachedMarkdown>}
-    </div>
-  </MarkdownStreamingContext></MarkdownDocumentContext>;
+  return <MarkdownDocumentContext value={document}>
+    <style href="comark-critic" precedence="comark">{criticCss}</style>
+    <Suspense fallback={<div data-render-pending="" />}>
+      <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
+    </Suspense>
+  </MarkdownDocumentContext>;
 });
+
+function MarkdownFrame({ result, streaming, transformNode, animate }: {
+  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform; animate: boolean;
+}) {
+  const value = use(result);
+  const document = useContext(MarkdownDocumentContext);
+  return <MarkdownStreamingContext value={streaming}>
+    <MarkdownDocument data-markdown-root data-markdown-document={document || undefined}
+      className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]"
+      value={value} components={components} transformNode={transformNode} streaming={streaming} effects={animate ? effects : undefined} />
+  </MarkdownStreamingContext>;
+}
 
 function MarkdownImage({ src, alt, title }: { src: string; alt: string; title?: string }) {
   const i18n = useI18n();

@@ -1,74 +1,64 @@
-import remarkParse from "remark-parse";
-import remarkRehype from "remark-rehype";
-import remend from "remend";
-import { unified } from "unified";
-import { visit } from "unist-util-visit";
+import type { MarkdownDocument } from "comark";
+import { resolveAttributes, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
-import { deferPendingFence, finishFenceLine, remarkDrainingFences, streamRemend } from "./fences";
-import { markdownOptions } from "./options";
+import { createMessageParser } from "./options";
 
-const parser = unified().use(remarkParse).use(markdownOptions.remarkPlugins).use(remarkRehype);
-
-function closedBlocks(source: string): string[] {
-  const tree = parser.runSync(parser.parse(source));
+function closedBlocks(document: MarkdownDocument): string[] {
   const blocks: string[] = [];
-  visit(tree, "element", node => {
-    if (node.tagName === "code" && node.properties.dataFenceState === "closed") {
-      const body = node.children[0];
-      if (body?.type === "text") blocks.push(body.value);
-    }
+  visit(document, node => Array.isArray(node) && node[0] === "custom-fence", node => {
+    if (!Array.isArray(node)) return;
+    const props = resolveAttributes(node[1], { frontmatter: {}, meta: {}, data: {}, props: {} }, { parseJson: true });
+    if (props.closed && typeof props.code === "string") blocks.push(props.code);
   });
   return blocks;
 }
 
 describe("explicit Markdown fences", () => {
-  it("keeps an open preview pending only while its closing fence is still queued", () => {
-    const prefix = "```widget\nabc";
-    function stateAtEnd(final: string, visible = prefix) {
-      const processor = unified().use(remarkParse).use(markdownOptions.remarkPlugins)
-        .use(remarkDrainingFences(final)).use(remarkRehype);
-      const states: unknown[] = [];
-      visit(processor.runSync(processor.parse(visible)), "element", node => {
-        if (node.tagName === "code") states.push(node.properties.dataFenceState);
-      });
-      return states;
-    }
-    expect(stateAtEnd(prefix + "def\n```")).toEqual(["pending"]);
-    expect(stateAtEnd(prefix)).toEqual(["open"]);
-    const mixed = prefix + "\n```\n\n```widget\nother";
-    for (const suffix of ["", "\n", "\n`", "\n``", "\n```"]) {
-      expect(stateAtEnd(mixed, remend(prefix + suffix, streamRemend))).toEqual(["pending"]);
-    }
-    expect(stateAtEnd(prefix + "def\n```\n\n" + prefix)).toEqual(["open"]);
+  it("keeps nested diagrams inside their container without a custom renderer", async () => {
+    const parse = createMessageParser();
+    const doc = await parse("> ```mermaid\n> flowchart LR\n> A-->B\n> ```");
+    const diagrams: unknown[] = [];
+    visit(doc, node => Array.isArray(node) && node[0] === "pele", node => {
+      if (Array.isArray(node)) diagrams.push(node[1].content);
+    });
+    expect(diagrams).toEqual(["flowchart LR\nA-->B\n"]);
   });
 
-  it("keeps identical bodies independent, including an unclosed block at EOF", () => {
+  it("requires a real closing fence inside a component, not a component's attributes or automatic closer", async () => {
+    const parse = createMessageParser(["widget", "mermaid"]);
+    const source = "::card\n```widget\nhello";
+    expect(closedBlocks(await parse(source, { streaming: true }))).toEqual([]);
+    expect(closedBlocks(await parse(source + "\n```\n::"))).toEqual(["hello\n"]);
+    expect(closedBlocks(await parse('::pre{language="widget" fence="closed"}\n`hello`\n::'))).toEqual([]);
+  });
+
+  it("keeps identical bodies independent, including an unclosed block at EOF", async () => {
+    const parse = createMessageParser(["widget", "mermaid"]);
     const source = "```widget\nsame\n```\n\n```widget\nsame";
-    expect(closedBlocks(source)).toEqual(["same\n"]);
-    expect(closedBlocks(source + "\n```")).toEqual(["same\n", "same\n"]);
+    expect(closedBlocks(await parse(source))).toEqual(["same\n"]);
+    expect(closedBlocks(await parse(source + "\n```"))).toEqual(["same\n", "same\n"]);
   });
 
-  it("uses parser boundaries for nested fences and shorter runs inside code", () => {
+  it("uses parser boundaries for nested fences and shorter runs inside code", async () => {
+    const parse = createMessageParser(["widget", "mermaid"]);
     const source = "> ````mermaid\n> graph TD\n> ```\n> ````\n\n- ~~~widget\n  hello\n  ~~~~";
-    expect(closedBlocks(source)).toEqual(["graph TD\n```\n", "hello\n"]);
+    expect(closedBlocks(await parse(source))).toEqual(["graph TD\n```\n", "hello\n"]);
   });
 
-  it("waits for the whole line before a smoothed prefix can close a block", () => {
-    const pending = "```widget\nabc\n```more\n```  ";
-    for (let end = 1; end <= pending.length; end++) {
-      const prefix = pending.slice(0, end);
-      expect(closedBlocks(remend(prefix, streamRemend))).toEqual([]);
-      expect(closedBlocks(deferPendingFence(prefix))).toEqual([]);
+  it("does not commit a closing line until a newline or the final parse", async () => {
+    const parse = createMessageParser(["widget", "mermaid"]);
+    const source = "```widget\nabc\n```more\n```  ";
+    for (let end = 1; end <= source.length; end++) {
+      expect(closedBlocks(await parse(source.slice(0, end), { streaming: true }))).toEqual([]);
     }
-    const body = ["abc\n```more\n"];
-    expect(closedBlocks(remend(pending + "\n", streamRemend))).toEqual(body);
-    expect(closedBlocks(remend(finishFenceLine(pending), streamRemend))).toEqual(body);
+    expect(closedBlocks(await parse(source, { streaming: false }))).toEqual(["abc\n```more\n"]);
   });
 
-  it("does not promote a cancelled open fence to a completed preview", () => {
+  it("does not promote a cancelled open fence to a completed preview", async () => {
+    const parse = createMessageParser(["widget", "mermaid"]);
     const partial = "> ~~~widget\n> partial\n> ~~";
-    expect(closedBlocks(remend(finishFenceLine(partial), streamRemend))).toEqual([]);
-    expect(closedBlocks(remend(partial + "~", streamRemend))).toEqual([]);
-    expect(closedBlocks(remend(partial + "~\n", streamRemend))).toEqual(["partial\n"]);
+    expect(closedBlocks(await parse(partial))).toEqual([]);
+    expect(closedBlocks(await parse(partial + "~", { streaming: true }))).toEqual([]);
+    expect(closedBlocks(await parse(partial + "~\n", { streaming: true }))).toEqual(["partial\n"]);
   });
 });

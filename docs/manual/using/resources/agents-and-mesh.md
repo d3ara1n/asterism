@@ -30,13 +30,23 @@ The compaction event marks when a checkpoint was created. A freshly loaded conve
 
 A tool's attention notice calls you to its occurrence, not necessarily to a blocked task. A question remains unanswered until it is answered, skipped where allowed, or cancelled through its interaction. Viewing the session or dismissing an enlarged question view does not resolve it, even when the session reminder has disappeared.
 
+### Choosing a reply format
+
+Ask for the comparison or explanation you need, such as “Show how wait times changed and put the measurements under the chart.” The built-in `rich-replies` skill helps an Agent choose cards, tabs, charts, or expandable sections directly in a reply. You can also ask for the skill by name. For a custom interaction, such as moving a slider to recalculate a cost, use `widget` instead.
+
+If you plan to paste the answer into an ordinary Markdown editor, ask for plain Markdown. Asterism renders Comark UI blocks in the conversation, but other readers may show the block syntax as text.
+
+When a code block marks individual lines as added or deleted, its **Copy** button omits the deleted lines. To keep the change markers and both versions of the lines, share the excerpt as Markdown instead.
+
 ### Sharing an excerpt is different from publishing an Agent
 
 A shared excerpt is a static artifact for someone to read outside the workbench, not a connection to the Agent. It does not give its recipient access to the conversation's records or resources. The excerpt keeps the selected messages as they were when sharing opened; later output does not update it. This makes it useful for showing a question and its answer without publishing the full working context.
 
 The image is laid out independently of the Agent card, so a narrow workbench view need not produce a narrow image. It remains one long image rather than a set of pages. Extremely long excerpts can exceed the browser's image limits; a smaller selection or Markdown is more suitable in that case. Sharing includes input text and final replies, not the execution trace. Each message can carry details: its time, and for a final reply the model plus the turn's cache hit rate, output speed, and duration. The model appears by its configured display name; when no configured model matches the record, the upstream model ID appears instead. Provider names, provider IDs, and endpoints never appear. Message details are all shown when sharing opens; the Details menu turns off individual details or all of them for both the image and Markdown, and the choice is not remembered. Attachments remain names rather than embedded file contents. Remote images and web link site icons are downloaded when the preview opens and embedded in the image. A download that fails or exceeds 5 MiB is replaced with a failure label for an image or a globe icon for a site. Internal references are labels in the image; Markdown retains their original syntax, whose destinations still belong to the originating workbench and are not public links.
 
-On desktop, each widget starts as a separate instance in the share preview. Adjust its controls before copying or saving an image. Each image captures the current preview, so you can share several settings without changing the original conversation. Removing the widget's message from the selection or closing the preview discards those adjustments. Markdown keeps the original widget source.
+An image captures the visible state of the share preview. Select the tab or expand the details you want the recipient to see before copying or saving. Markdown keeps the source of all the sections, including those not visible in the image.
+
+On desktop, each widget starts as a separate instance in the share preview. Adjust its controls to share several settings without changing the original conversation. Removing the widget's message from the selection or closing the preview discards those adjustments. Markdown keeps the original widget source.
 
 ### A default role is a starting choice
 

@@ -46,11 +46,11 @@
     "@asterism-app/runtime": "*",
     "@asterism-app/sdk": "*",
     "@asterism-app/ui": "*",
+    "@comark/react": "0.10.1",
     "@formatjs/icu-messageformat-parser": "3.5.23",
     "@formatjs/intl": "6.2.1",
     "@formatjs/intl-localematcher": "0.10.3",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@lobehub/streamdown": "1.4.7",
     "@modelcontextprotocol/client": "2.5.0",
     "@opencode-ai/models": "0.0.163",
     "@pierre/diffs": "1.7.3",
@@ -64,13 +64,13 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "comark": "0.10.1",
+    "comark-ui": "0.18.1",
     "diff": "9.0.0",
     "electron-store": "12.0.0",
     "electron-updater": "6.8.11",
     "elkjs": "^0.12.2",
-    "katex": "0.19.1",
     "lucide-react": "1.91.0",
-    "mermaid": "12.4.1",
     "motion": "15.0.2",
     "nanoid": "6.0.2",
     "node-pty": "1.1.0",
@@ -83,9 +83,6 @@
     "react-dom": "19.3.1",
     "react-intl": "12.2.3",
     "recharts": "3.11.3",
-    "rehype-katex": "7.0.1",
-    "remark-gfm": "4.0.1",
-    "remark-math": "6.0.0",
     "semver": "7.8.6",
     "shell-env": "4.0.3",
     "sonner": "2.0.8",
@@ -122,20 +119,6 @@
   "workspaces": [
     "packages/*"
   ],
-  "overrides": {
-    "@lobehub/streamdown": {
-      "katex": "$katex"
-    },
-    "mermaid": {
-      "katex": "$katex"
-    },
-    "micromark-extension-math": {
-      "katex": "$katex"
-    },
-    "rehype-katex": {
-      "katex": "$katex"
-    }
-  },
   "allowScripts": {
     "node-pty@1.1.0": true,
     "esbuild@0.28.2": true,
