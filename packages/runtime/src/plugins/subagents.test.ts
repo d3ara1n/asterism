@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { defineCreation, pluginNamespace, thinkingLevels, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { definePlugin, implementCreation, implementResource, type PluginContext } from "@asterism-app/sdk/runtime";
+import { definePlugin, defineTopLevelTool, implementCreation, implementResource, type PluginContext, type PluginDefinition } from "@asterism-app/sdk/runtime";
 import { builtin } from "@asterism-app/builtin-api/contracts";
+import { agentServices, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { BuiltinApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
 import { shakePrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/compression-prompt.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
@@ -53,7 +54,7 @@ function inputText(input: ModelInput) {
   return input.messages.flatMap(message => message.kind === "input" || message.kind === "context"
     ? message.parts.flatMap(part => part.kind === "text" ? [part.text] : []) : []);
 }
-async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncIterable<ModelEvent>) {
+async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncIterable<ModelEvent>, plugins: PluginDefinition[] = []) {
   const root = mkdtempSync(join(tmpdir(), "asterism-pool-")); roots.push(root);
   const systemTemp = join(root, "temp");
   mkdirSync(systemTemp);
@@ -68,7 +69,7 @@ async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncI
       project: () => ({}), inspect: async () => ({}),
     })] };
   } });
-  const options = { plugins: [caller], adapterFactory: () => ({
+  const options = { plugins: [caller, ...plugins], adapterFactory: () => ({
     format: () => "pool-test", validate() {},
     prepare(input: ModelInput) {
       if (input.system.blocks.some(block => block.id === "test.parent")) {
@@ -370,6 +371,28 @@ describe("Shared Subagent Pool", () => {
     expect(outcomes[1]!.text).toContain("Readable after the policy edit");
   });
 
+  it("reports pool link changes at the next request alongside the matching tool access", async () => {
+    let pool: ResourceRef, note: ResourceRef;
+    const observed: ModelInput[] = [];
+    const f = await fixture(async function* (input) {
+      observed.push(input);
+      if (observed.length === 1) session.link(pool, note);
+      if (observed.length === 2) session.unlink(pool, note);
+      if (observed.length <= 3) yield* call(note.id, "read");
+      else yield* report("Done");
+    });
+    const session = f.context.session(f.sessionId);
+    pool = await f.createPool();
+    note = await session.create(CreateNote, { title: "A & B", content: "Shared" });
+    const task = await f.delegate(pool, "Follow changes");
+    await f.invoke(pool, "wait", { ids: [task.input.id] });
+    expect(inputText(observed[0]!)).toEqual(["Follow changes"]);
+    expect(inputText(observed[1]!)).toEqual(["Follow changes", expect.stringContaining(`<resource_attached resource_id="${note.id}"`)]);
+    expect(inputText(observed[3]!)).toEqual(["Follow changes", expect.stringContaining('title="A &amp; B"'),
+      expect.stringContaining(`<resource_detached resource_id="${note.id}"`)]);
+    expect(observed[3]!.messages.filter(item => item.kind === "result").map(item => item.error)).toEqual([true, false, true]);
+  });
+
   it("delegates across linked pools with independent task IDs and linked-resource access", async () => {
     let innerPool = "", noteId = "";
     let innerRead = "";
@@ -446,6 +469,94 @@ describe("Shared Subagent Pool", () => {
       "todo_lists", "todo_create_list", "todo_delete_list",
       "inspect_path", "list_agent", "list_models", "get_model", "shell_list_profile",
     ]) expect(declared).toContain(kept);
+  });
+
+  it("exposes the requesting conversation separately from the pool's session and expires the timeline handle", async () => {
+    const ns = pluginNamespace("test.agent-timeline");
+    let agent!: AgentToolContext;
+    let hasDelegation = false;
+    const probe = definePlugin({ namespace: ns, setup(plugin) {
+      return { topLevelTools: [defineTopLevelTool({
+        id: ns.name("read"), name: "read_conversation", description: "Read the requesting conversation.", guidelines: [],
+        argsSchema: z.strictObject({}).describe("No arguments."), resultSchema: z.string().describe("Task input."),
+        effect: "read", execution: "parallel",
+        async execute(_, { caller, session }) {
+          agent = agentServices(plugin).current(caller)!;
+          hasDelegation = !!session.snapshot().records.first(Delegation, { scope: "timeline" });
+          const { path } = agent.timeline.snapshot();
+          const input = path.find(entry => entry.kind === "input");
+          const part = input?.data.parts[0];
+          return { kind: "succeeded", data: part?.kind === "text" ? part.text : "" };
+        },
+      })] };
+    } });
+    const f = await fixture(async function* (input) {
+      const result = input.messages.find(item => item.kind === "result");
+      if (result) {
+        const first = result.parts[0];
+        yield* report(first?.kind === "text" ? first.text : "No input");
+        return;
+      }
+      yield { type: "part.start", part: { id: "r", kind: "toolcall", name: "read_conversation", inputKind: "structured", callId: "r" } };
+      yield { type: "part.end", partId: "r", input: { kind: "structured", value: {} } };
+      yield { type: "finish", reason: "tool-calls", usage: null };
+    }, [probe]);
+    const pool = await f.createPool();
+    const task = await f.delegate(pool, "Read this task");
+    await f.invoke(pool, "wait", { ids: [task.input.id] });
+    expect((await f.check(pool, task.input.id)).output.result).toBe("Read this task");
+    expect(hasDelegation).toBe(true);
+    expect(agent.id).toBe(task.input.runId);
+    expect(() => agent.timeline.snapshot()).toThrow(/request has ended/);
+  });
+
+  it("binds direct and scripted recall to different concurrent conversations with the same role, pool and ref", async () => {
+    const notes = new Map<string, string>(), answers = new Map<string, string>();
+    const entered = gate(), release = gate();
+    const f = await fixture(async function* (input, signal) {
+      const [task] = inputText(input);
+      if (inputText(input).at(-1) === shakePrompt) {
+        yield* report('{"T2":"Superseded"}');
+        return;
+      }
+      const result = input.messages.find(message => message.kind === "result");
+      if (result) {
+        answers.set(task!, result.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join(""));
+        release.resolve();
+        yield* report("Done");
+      } else if (input.messages.length === 1) {
+        for (const event of call(notes.get(task!)!, "read")) {
+          if (event.type === "finish") event.usage = { input: 26000, output: 20, total: 26020, reasoning: null, cacheRead: 0, cacheWrite: null };
+          yield event;
+        }
+      } else {
+        const script = task === "Script";
+        if (script) { entered.resolve(); await until(release, signal); }
+        else await until(entered, signal);
+        yield { type: "part.start", part: { id: "r", kind: "toolcall", name: script ? "resource_script" : "context_recall",
+          inputKind: script ? "freeform" : "structured", callId: "read-back" } };
+        yield { type: "part.end", partId: "r", input: script
+          ? { kind: "freeform", text: '--\nreturn text(await tools.context_recall({ref: "T2"}))' }
+          : { kind: "structured", value: { ref: "T2" } } };
+        yield { type: "finish", reason: "tool-calls", usage: null };
+      }
+    });
+    await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
+      providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: 40_000, cost: null, compatibility: [],
+      capabilities: { tools: true, reasoning: false, thinkingLevels: [...thinkingLevels] },
+      generation: { temperature: null, topP: null, maxOutputTokens: null },
+    } });
+    const pool = await f.createPool(), session = f.context.session(f.sessionId);
+    for (const name of ["Script", "Direct"]) {
+      const note = await session.create(CreateNote, { title: name, content: `${name} evidence` });
+      notes.set(name, note.id);
+      session.link(pool, note);
+    }
+    const first = await f.delegate(pool, "Script"), second = await f.delegate(pool, "Direct");
+    await f.invoke(pool, "wait", { ids: [first.input.id, second.input.id] });
+    expect(answers.get("Direct")).toContain("Direct evidence");
+    expect(answers.get("Script")).toContain("Script evidence");
+    expect(answers.get("Script")).not.toContain("Direct evidence");
   });
 
   it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
@@ -525,7 +636,7 @@ describe("Shared Subagent Pool", () => {
     }));
   });
 
-  it("compresses oversized initial context on the first request and preserves original messages when compression fails", async () => {
+  it("stops before work on terminal compaction failure and otherwise starts from the initial summary", async () => {
     let failSummary = true;
     const seenWork: ModelInput[] = [];
     const f = await fixture(async function* (input) {
@@ -538,7 +649,7 @@ describe("Shared Subagent Pool", () => {
         return;
       }
       seenWork.push(input);
-      yield* report(failSummary ? "Recovered after failure" : "Used initial summary");
+      yield* report("Used initial summary");
     });
     await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
       providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: 40_000, cost: null, compatibility: [],
@@ -551,10 +662,9 @@ describe("Shared Subagent Pool", () => {
     const first = await f.delegate(pool, "First task", { context: hugeBackground });
     await f.invoke(pool, "wait", { ids: [first.input.id] });
     const firstDone = await f.check(pool, first.input.id);
-    expect(firstDone.status).toMatchObject({ outcome: "succeeded" });
-    expect(firstDone.output.result).toBe("Recovered after failure");
+    expect(firstDone.status).toMatchObject({ outcome: "failed", message: "Summary upstream unavailable" });
     expect(firstDone.output.activity).toContainEqual({ kind: "compression", state: "failed" });
-    expect(inputText(seenWork[0]!)).toEqual([hugeBackground, "First task"]);
+    expect(seenWork).toHaveLength(0);
 
     failSummary = false;
     const second = await f.delegate(pool, "Second task", { context: hugeBackground });
@@ -564,10 +674,8 @@ describe("Shared Subagent Pool", () => {
     expect(secondDone.output.result).toBe("Used initial summary");
     expect(secondDone.output.activity).toContainEqual({ kind: "compression", state: "done" });
     expect(secondDone.output.usage).toMatchObject({ requests: 1, input: 205, output: 22, total: 227 });
-    expect(inputText(seenWork[1]!)[0]).toContain("<summary>\n## Goal\nSummarized background\n</summary>");
-    expect(inputText(seenWork[1]!)[1]).toBe("Second task");
-    expect(seenWork[0]!.conversationId).toBe(`${f.sessionId}:${first.input.runId}`);
-    expect(seenWork[1]!.conversationId).toBe(`${f.sessionId}:${second.input.runId}`);
-    expect(seenWork[0]!.conversationId).not.toBe(seenWork[1]!.conversationId);
+    expect(inputText(seenWork[0]!)[0]).toContain("<summary>\n## Goal\nSummarized background\n</summary>");
+    expect(inputText(seenWork[0]!)[1]).toBe("Second task");
+    expect(seenWork[0]!.conversationId).toBe(`${f.sessionId}:${second.input.runId}`);
   });
 });

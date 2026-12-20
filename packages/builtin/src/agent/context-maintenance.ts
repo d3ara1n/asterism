@@ -6,42 +6,42 @@ import { generateMaintenance, InvalidMaintenanceOutput, maintenancePrompts,
   type MaintenancePlan, type MaintenanceCompletion, type MaintenanceRequest, type MaintenanceServices } from "./maintenance-generation.ts";
 import type { MaintenanceOperation } from "./feedback.ts";
 
-type Result<Boundary> = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
+export type MaintenanceResult = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
   | { type: "shake"; reasons: Record<string, string> }
-  | { type: "compression"; keptFrom: Boundary; content: CheckpointContent }
+  | { type: "compression"; keptFrom: string; content: CheckpointContent }
 );
 
-/** The container supplies one captured projection and owns identities, legal boundaries and storage. */
-export interface MaintenanceContext<Boundary> {
+/** A successful operation appends a fact at the tip; the checkpoint boundary refers to an earlier position. */
+export interface MaintenanceContext {
   tokensBefore: number;
   fixedTokens: number;
   window: number | null | undefined;
   native: boolean;
   reviewed: boolean;
   shakeMarkers(): number;
-  planCompression(capacity?: number): CompressionPlan<Boundary> | null;
-  prepare(signal: AbortSignal, plan: MaintenancePlan<Boundary>): MaintenanceRequest | Promise<MaintenanceRequest>;
+  planCompression(capacity?: number): CompressionPlan | null;
+  prepare(signal: AbortSignal, plan: MaintenancePlan): MaintenanceRequest | Promise<MaintenanceRequest>;
   begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
   measured?(completion: MaintenanceCompletion, response: ModelResponse | null): void;
-  apply(result: Result<Boundary>): void;
+  apply(result: MaintenanceResult): void;
 }
 
-type Capture<B> = () => MaintenanceContext<B>;
+type Capture = () => MaintenanceContext;
 /** The activity already carries the failure and its diagnostics. Stop without reporting a second incident. */
 export class MaintenanceFailure extends Error {}
 
-function oversized<B>(context: MaintenanceContext<B>, kind: keyof typeof maintenancePrompts, markers = 0) {
+function oversized(context: MaintenanceContext, kind: keyof typeof maintenancePrompts, markers = 0) {
   return context.window != null && context.tokensBefore + Math.ceil(maintenancePrompts[kind].length / 4) + markers >= context.window;
 }
 
 /** A failed review has no timeline record. Remember exhaustion for this run until a checkpoint starts a new cycle. */
-export function createContextMaintenance<B>(services: MaintenanceServices, signal: AbortSignal) {
+export function createContextMaintenance(services: MaintenanceServices, signal: AbortSignal) {
   let shakeExhausted = false;
-  async function maintain(capture: Capture<B>, context: MaintenanceContext<B>) {
+  async function maintain(capture: Capture, context: MaintenanceContext) {
     const markers = !shakeExhausted && !context.reviewed ? context.shakeMarkers() : 0;
     const segment = markers > 0 && oversized(context, "shake", markers);
     if (markers && !segment) {
-      shakeExhausted = !await perform(services, signal, context, { kind: "shake", targets: new Set() });
+      shakeExhausted = !await perform(services, signal, context, { kind: "shake", targets: new Map() });
       signal.throwIfAborted();
       context = capture();
       if (!underContextPressure(context.tokensBefore, context.window)) return;
@@ -53,25 +53,25 @@ export function createContextMaintenance<B>(services: MaintenanceServices, signa
     }
   }
   // No maintenance means the captured request is ready to use, without another history projection.
-  return (capture: Capture<B>, context = capture()) => {
+  return (capture: Capture, context = capture()) => {
     signal.throwIfAborted();
     if (underContextPressure(context.tokensBefore, context.window)) return maintain(capture, context);
   };
 }
 
-function compaction<B>(context: MaintenanceContext<B>, plan: CompressionPlan<B>): MaintenancePlan<B> {
+function compaction(context: MaintenanceContext, plan: CompressionPlan): MaintenancePlan {
   return { kind: context.native ? "native" : "summary", keptFrom: plan.keptFrom, read: context.native ? plan.replace : plan.read };
 }
 
 /** Manual entry checks eligibility synchronously. A completed segment is never replayed on retry. */
-export function planCompaction<B>(services: MaintenanceServices, capture: Capture<B>, initial = capture(), segment = false) {
+export function planCompaction(services: MaintenanceServices, capture: Capture, initial = capture(), segment = false) {
   if (segment || oversized(initial, initial.native ? "native" : "summary"))
     return (signal: AbortSignal) => compactSegments(services, capture, initial, signal);
   const plan = initial.planCompression();
   return plan && ((signal: AbortSignal) => perform(services, signal, initial, compaction(initial, plan)));
 }
 
-async function compactSegments<B>(services: MaintenanceServices, capture: Capture<B>, context: MaintenanceContext<B>, signal: AbortSignal) {
+async function compactSegments(services: MaintenanceServices, capture: Capture, context: MaintenanceContext, signal: AbortSignal) {
   do {
     signal.throwIfAborted();
     const capacity = context.window! - compressionReserve(context.window) - context.fixedTokens;
@@ -85,7 +85,7 @@ async function compactSegments<B>(services: MaintenanceServices, capture: Captur
   return true;
 }
 
-async function perform<B>(services: MaintenanceServices, signal: AbortSignal, context: MaintenanceContext<B>, plan: MaintenancePlan<B>) {
+async function perform(services: MaintenanceServices, signal: AbortSignal, context: MaintenanceContext, plan: MaintenancePlan) {
   const end = context.begin(plan.kind === "shake" ? "shake" : "compression");
   let completed = false, failure: ErrorDetails | undefined;
   try {

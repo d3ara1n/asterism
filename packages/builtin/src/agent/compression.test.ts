@@ -3,7 +3,7 @@ import { ContextShake, ContextCheckpoint, Execution } from "@asterism-app/builti
 import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
 import { estimateContext, planCompression } from "./compression.ts";
 import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
-import { parseShake } from "./context-shake.ts";
+import { captureRecall, parseShake } from "./context-shake.ts";
 import { reviewedSinceCheckpoint } from "./context-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
@@ -32,7 +32,7 @@ it("uses the newest applicable checkpoint, including a newer portable summary in
   append(path, event(ContextShake.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
   const responses = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
   const messages = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "anthropic" });
-  expect(reviewedSinceCheckpoint(responses(), "a")).toBe(true);
+  expect(reviewedSinceCheckpoint(responses())).toBe(true);
   expect(contextMessages(messages())).toHaveLength(3);
 
   append(path, checkpoint("2", "Decision from the middle turn"));
@@ -42,7 +42,7 @@ it("uses the newest applicable checkpoint, including a newer portable summary in
     { kind: "context", parts: [{ text: expect.stringContaining("Decision from the middle turn") }] },
     { kind: "input", parts: [{ text: "latest" }] },
   ]);
-  expect(reviewedSinceCheckpoint(selected, "a")).toBe(false);
+  expect(reviewedSinceCheckpoint(selected)).toBe(false);
   expect(messages().checkpoint?.record.id).toBe("6");
   const summary = projectAgentContext(view(path), "a", { compaction: "summary", protocol: "anthropic" });
   expect(summary.checkpoint?.record.id).toBe("5");
@@ -50,9 +50,10 @@ it("uses the newest applicable checkpoint, including a newer portable summary in
 
 describe("Context shake", () => {
   it("rejects the entire selection when a target is outside the review or lacks a reason", () => {
-    const targets = new Set(["a"]);
-    expect(() => parseShake('{"a":"duplicate","b":"wrong path"}', targets)).toThrow();
-    expect(() => parseShake('{"a":"  "}', targets)).toThrow();
+    const targets = new Map([["T1", "1"]]);
+    expect(() => parseShake('{"T1":"duplicate","T2":"wrong path"}', targets)).toThrow();
+    expect(() => parseShake('{"1":"raw record ID"}', targets)).toThrow();
+    expect(() => parseShake('{"T1":"  "}', targets)).toThrow();
     expect(() => parseShake("[]", targets)).toThrow();
     expect(parseShake("{}", targets)).toEqual({});
   });
@@ -61,7 +62,7 @@ describe("Context shake", () => {
     const path = pathOf(message("a", "Inspect"),
       call("a", "r", 0, "kept", { requestParentId: "0", completion }),
       event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion, reasons: {} }, { source: agentSource("a") }));
-    expect(estimateContext(context(path), "a", "p/m", 0)).toBeGreaterThanOrEqual(190_000);
+    expect(estimateContext(context(path), "p/m", 0)).toBeGreaterThanOrEqual(190_000);
   });
 
   it("replaces one parallel call only on the reviewing Agent's path and keeps it removed across a retained boundary", () => {
@@ -80,10 +81,19 @@ describe("Context shake", () => {
       { kind: "result", callId: "keep" },
     ]);
     expect(JSON.stringify(current)).not.toContain("old argument");
-    expect(estimateContext(context(path), "a", "p/m", 0)).toBeLessThan(1000);
+    expect(estimateContext(context(path), "p/m", 0)).toBeLessThan(1000);
     expect(projectForAgent(view(path.slice(0, -1)), "a")).toEqual(original);
     append(path, checkpoint("1"));
     expect(projectForAgent(view(path), "a").slice(1)).toEqual(current.slice(1));
+    const retained = context(path);
+    const messages = contextMessages(retained);
+    expect(captureRecall(retained, structuredClone(messages)).get("T3")?.id).toBe("2");
+    // A transform can omit the entire response even though the underlying path still contains the shake.
+    expect(captureRecall(retained, messages.filter(item => item.kind === "input")).size).toBe(0);
+    append(path, message("a", "Later"));
+    append(path, checkpoint("7"));
+    const compacted = context(path);
+    expect(captureRecall(compacted, contextMessages(compacted)).size).toBe(0);
   });
 });
 
@@ -191,12 +201,12 @@ describe("Context compression boundaries", () => {
     const data = Execution.schema.parse(record.data);
     if (data.type !== "block") throw new Error("Expected a block");
     record.data = { ...data, block: { ...data.block, source: { ...data.block.source, model: "p/m:high" } } };
-    const estimated = estimateContext(context(path), "a", "p/m", 100);
+    const estimated = estimateContext(context(path), "p/m", 100);
     expect(estimated).toBeGreaterThan(196_000);
     expect(estimated).toBeLessThan(197_000); // Do not add the 150k cacheRead a second time.
-    expect(estimateContext(context(path), "a", "other/model", 100)).toBeLessThan(7000);
+    expect(estimateContext(context(path), "other/model", 100)).toBeLessThan(7000);
     append(path, checkpoint("1"));
-    expect(estimateContext(context(path), "a", "p/m", 100)).toBeLessThan(7000);
+    expect(estimateContext(context(path), "p/m", 100)).toBeLessThan(7000);
   });
 
 });

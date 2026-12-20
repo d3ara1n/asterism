@@ -7,7 +7,6 @@ const requestStateSchema = z.strictObject({
   model: z.string().describe("Complete provider/model expression, without a thinking suffix."),
   thinking: thinkingSchema.nullable().describe("Effective thinking level; null uses the provider default."),
 });
-export type AgentRequestState = z.infer<typeof requestStateSchema>;
 export const GetAgentStateResult = builtin.data("agent.self-state", requestStateSchema.extend({
   context: z.strictObject({
     max: z.number().nullable().describe("Configured maximum context tokens for the effective model; null when unknown."),

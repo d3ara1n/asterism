@@ -1,13 +1,15 @@
+import { AgentRequests } from "./request-scope.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
-import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks } from "@asterism-app/sdk/runtime";
+import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks, TopLevelToolContext } from "@asterism-app/sdk/runtime";
 import { AgentTurnEnded, ContextShake, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { createAgentController } from "./controller.ts";
+import { createContextRecallTool } from "./context-recall.ts";
 import { estimateItems } from "./context-budget.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
@@ -47,7 +49,7 @@ function manualTasks() {
   } };
 }
 
-const completion: ModelCompletion = { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null };
+const completion = { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null } satisfies ModelCompletion;
 const completedRun: ModelRunResult = { reason: "completed", responseId: null, source: null, completion,
   tools: [], response: null, timing: null };
 function history(completed = true): NewNode[] {
@@ -123,11 +125,12 @@ function fixture(options: { completed?: boolean; window?: number | null; native?
   });
   const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, system: { blocks: [] } });
   const consumeUsage = vi.fn();
-  const controller = createAgentController({ selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
+  const requests = new AgentRequests();
+  const controller = createAgentController({ requests, selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
     usage: { consume: consumeUsage },
     requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => prepare() },
   });
-  return { activities: () => activities, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage,
+  return { activities: () => activities, requests, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage,
     turn: () => projectAgentTurnState(snapshot(), "a"),
     notices: () => publish.mock.calls.filter(([contract]) => contract === ResourceNoticeRaised).map(([, value]) => value.kind),
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
@@ -409,7 +412,7 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   const responseMeta = { connection: { id: "p" }, endpoint: "https://example.test", model: "m", status: 200, receivedAt: 1, headers: {} };
   f.stream.mockImplementationOnce(async function* () {
     yield { type: "part.start", part: { id: "s", kind: "text" } };
-    yield { type: "part.delta", partId: "s", delta: '{"1":"Wrong file"}' };
+    yield { type: "part.delta", partId: "s", delta: '{"T2":"Wrong file"}' };
     yield { type: "part.end", partId: "s" };
     yield { type: "finish", reason: "stop", usage: null, response: responseMeta };
   });
@@ -419,12 +422,42 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   expect(f.stream.mock.calls[0]![0].usage).toEqual([expect.objectContaining({ id: "general", source: "a", part: stillDue ? "3" : "0" })]);
   const review = f.stream.mock.calls[0]![0].messages;
   expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {
-    model: [{ text: expect.stringContaining('id="1"') }, { text: expect.stringContaining("discard") }] } });
+    model: [{ text: expect.stringContaining('id="T2"') }, { text: expect.stringContaining("discard") }] } });
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextShake.id, ContextCheckpoint.id] : [ContextShake.id]);
   const next = stillDue ? f.stream.mock.calls[1]![0].messages : vi.mocked(f.execution.run).mock.calls[0]![0].messages;
   expect(JSON.stringify(next)).not.toContain("discard");
+  expect(next[1]).toMatchObject({ kind: "output", parts: [{ text: expect.stringContaining('ref="T2"') }, { callId: "retain" }] });
   expect(JSON.stringify(next)).toContain("Wrong file");
   expect(f.execution.run).toHaveBeenCalledTimes(1);
+});
+
+it("recalls a failed exchange as a successful read only during the request that carries its removal", async () => {
+  const f = fixture({ values: [
+    message("a", "Inspect"),
+    call("a", "r", 0, "missing", { requestParentId: "0", arguments: { path: "a<b" },
+      outcome: { kind: "failed", error: { code: "missing", message: "Missing file" }, data: "private detail",
+        model: [{ kind: "text", text: "File not found" }] } }),
+    call("a", "r", 1, "kept", { requestParentId: "0" }),
+    event(ContextShake.id, { reasons: { "1": "Wrong path" }, model: "p/m", completion, tokensBefore: 100 }, { source: agentSource("a") }),
+  ] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const tool = createContextRecallTool(f.requests);
+  let caller: TopLevelToolContext;
+  const recall = (ref: string) => tool.execute({ ref }, caller);
+  const reads: Awaited<ReturnType<typeof recall>>[] = [];
+  vi.mocked(f.execution.run).mockImplementationOnce(async ({ executionId }) => {
+    caller = { caller: { ref: f.object.ref, title: "Agent", executionId }, signal: new AbortController().signal } as TopLevelToolContext;
+    reads.push(await recall("T2"), await recall("T3"));
+    return completedRun;
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(reads[0]).toMatchObject({ kind: "succeeded", data: { outcome: "failed", input: { value: { path: "a<b" } } } });
+  const parts = tool.toModel!(reads[0]!.data!);
+  expect(parts).toMatchObject([{ text: expect.stringMatching(/outcome="failed".*a&lt;b/s) }, { text: "File not found" }, { kind: "text" }]);
+  expect(JSON.stringify(reads[0])).not.toContain("private detail");
+  expect(reads[1]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
+  expect(await recall("T2")).toMatchObject({ kind: "rejected" });
 });
 
 it("automatic compaction resumes the original conversation with the summary and retained input", async () => {
@@ -453,13 +486,15 @@ it("automatic compaction resumes the original conversation with the summary and 
 it.each([false, true])("retains the captured request selection and clears it after execution (failed=%s)", async fail => {
   const f = fixture();
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
-  vi.mocked(f.execution.run).mockImplementation(async () => {
+  let executionId: string | undefined;
+  vi.mocked(f.execution.run).mockImplementation(async request => {
+    executionId = request.executionId;
     f.object.commit(writer => { writer.set(AgentSelection, { selection: { agent: "general", model: "other/model", thinking: "high" } }); });
-    expect(f.controller.currentRequest(f.object)).toEqual({ role: "general", model: "p/m", thinking: null });
+    expect(f.requests.current({ executionId })?.state).toEqual({ role: "general", model: "p/m", thinking: null });
     if (fail) throw new Error("Model request failed");
     return completedRun;
   });
   f.controller.start(f.object);
   await f.driver.enter();
-  expect(f.controller.currentRequest(f.object)).toBeNull();
+  expect(f.requests.current({ executionId })).toBeUndefined();
 });

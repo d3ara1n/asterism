@@ -216,9 +216,9 @@ export class ContentStore {
   captureReader(refs: readonly ContentRef[], reader: ContentReader | undefined, owner: string): CapturedContent {
     return this.capture(refs, this.readerAccess(reader, owner));
   }
-  /** Pin the references a value carries into a destination lease, authorized by the caller's reader; all references are checked before any is retained. */
+  /** A retained conversation may return its own earlier files. Validate every new reference before adding any. */
   retain(destination: ContentLease, value: Json, reader: ContentReader | undefined, owner: string): void {
-    const refs = contentReferences(value);
+    const refs = contentReferences(value).filter(ref => !destination.refs.has(ref["$asterism.content"]));
     if (!refs.length) return;
     const access = this.readerAccess(reader, owner);
     for (const row of refs.map(ref => this.assert(ref, access))) destination.add(row.id);

@@ -1,13 +1,12 @@
+import type { AgentRuntime } from "../agent/agent.ts";
 import { join } from "node:path";
 import {
   defineModule, implementResource, implementCreation, implementTool, implementCall, implementChannel, PluginApiError,
-  type CallResult, type ApplicationIdentity, type LanguageModelProviderUsage, type ResourceRef,
+  type CallResult, type ResourceRef,
 } from "@asterism-app/sdk/runtime";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { builtin, type AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import { assertModelSelectableAgent, builtinConfiguration } from "../configuration/runtime.ts";
-import { createRequestAssembly } from "../agent/preparation.ts";
-import type { SkillCatalog } from "../skills/catalog.ts";
 import { subagentPoolCard } from "../shared/card-appearance.ts";
 import { subagentMessages } from "../messages/subagents.ts";
 import {
@@ -34,10 +33,9 @@ async function operation<T extends Json>(signal: AbortSignal, work: () => T | Pr
   }
 }
 
-export function createSubagentPoolModule(application: ApplicationIdentity, usage: LanguageModelProviderUsage, skills: SkillCatalog) {
+export function createSubagentPoolModule(agents: AgentRuntime) {
   return defineModule(plugin => {
     const pools = new Map<string, { ref: ResourceRef; runtime: SubagentPoolRuntime }>();
-    const prepare = createRequestAssembly(plugin, skills);
     const auditRoot = join(plugin.tempDir, "subagent-audits");
     const pool = (ref: ResourceRef) => {
       if (ref.kind !== SubagentPool.kind) throw new PluginApiError("invalid_argument", "The target is not a Subagent Pool.");
@@ -76,8 +74,8 @@ export function createSubagentPoolModule(application: ApplicationIdentity, usage
           const runtime = new SubagentPoolRuntime({
             object, session: plugin.session(reader.ref.sessionId),
             execute: (run, signal) => executeSubagent(run, signal, {
-              access: object.ref, configuration: () => builtinConfiguration(plugin), prepare, models: plugin.languageModels,
-              execution: plugin.execution, content: plugin.content, usage, userAgent: application.userAgent,
+              agents, access: object.ref, linked: () => object.session.snapshot().resources.linkedTo(object.ref),
+              configuration: () => builtinConfiguration(plugin), content: plugin.content,
               changed: () => runtime.changed(),
               auditFailed: (runId, error) => plugin.log.warn(`Could not write subagent audit for ${runId}: ${String(error)}`),
             }),

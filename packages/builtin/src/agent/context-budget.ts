@@ -32,8 +32,8 @@ export function underContextPressure(tokens: number, window: number | null | und
   return tokens > threshold;
 }
 
-export interface CompressionPlan<B> {
-  keptFrom: B;
+export interface CompressionPlan {
+  keptFrom: string;
   /** Group counts before request transforms. Native compaction replaces exactly what it reads. */
   replace: number;
   read: number;

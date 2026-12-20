@@ -8,11 +8,9 @@ import { SubagentPool } from "../subagents/contract.ts";
 import { CreateTerminal } from "../terminal/contract.ts";
 import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
-import { createRequestAssembly } from "./preparation.ts";
-import type { ApplicationIdentity } from "@asterism-app/sdk/runtime";
 import { AgentView, AgentSelection, AgentDrafts, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
-import { agentCreations, registerAgentServices } from "@asterism-app/builtin-api/runtime";
+import { agentCreations, registerAgentServices, type AgentServices } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
   AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextCheckpoint, ContextShake, decodeExecution,
@@ -21,34 +19,34 @@ import {
 import { createSelection, selectionOf } from "./selection.ts";
 import { generateAgentName } from "./name.ts";
 import { agentAttachmentProjection } from "./attachments.ts";
+import type { AgentRuntime } from "./agent.ts";
 import { createAgentController } from "./controller.ts";
 import { createAgentStateTool } from "./self-state/runtime.ts";
+import { createContextRecallTool } from "./context-recall.ts";
 import { createUpdateStepsTool } from "./steps/runtime.ts";
 import { CompactAgentConversation } from "./compression-contract.ts";
 import { commandMessages } from "../messages/command.ts";
 import { createAdmission } from "./admission.ts";
 import { projectAgentTurnState } from "./state-projection.ts";
 import type { AgentTurnState } from "./state.ts";
-import type { LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
 import { createPeekChannel, createPeekClient, createPeekTool } from "./peek/service.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
 import { SaveAgentDraft, SetAgentDraftMode, ExchangeAgentDraft, DiscardAgentDraft, MoveAgentDraft } from "./drafts-contract.ts";
 import { saveDraft, setDraftMode, exchangeDraft, discardDraft, moveDraft } from "./drafts.ts";
 import { createSendTool } from "./send/runtime.ts";
 import { createWaitTool } from "./wait/runtime.ts";
-import type { SkillCatalog } from "../skills/catalog.ts";
 import { BuiltinSettings } from "../settings/contract.ts";
 import { builtinConfiguration, resolveRoleTarget } from "../configuration/runtime.ts";
 import { createShareImageCall } from "./share-image-runtime.ts";
 
 /** The resource entry point only assembles domain modules and contributions; business modules do not depend on the full plugin context. */
-export function createAgentModule(application: ApplicationIdentity, usage: LanguageModelProviderUsage, skills: SkillCatalog) {
+export function createAgentModule(runtime: AgentRuntime) {
   return defineModule(plugin => {
     const projectMessages = createWorkProjection(plugin);
-    const prepareRequest = createRequestAssembly(plugin, skills);
+    const { prepareRequest, requests, usage, userAgent } = runtime;
     const systemPrompt = (agent: Parameters<typeof prepareRequest.estimate>[0]) => prepareRequest.estimate(agent).system;
     const selection = createSelection({ agents: () => builtinConfiguration(plugin).agents, roles: () => builtinConfiguration(plugin).roles });
-    const peek = { models: plugin.languageModels, userAgent: application.userAgent, usage,
+    const peek = { models: plugin.languageModels, userAgent, usage,
       utility: () => resolveRoleTarget(builtinConfiguration(plugin).roles, "utility") };
     const feedback = createAgentFeedback();
     plugin.lifetime.defer(feedback.clear);
@@ -58,15 +56,17 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
       if (!object.snapshot()) throw new PluginApiError("not_found", "The Agent is unavailable on its current session path.");
       return object;
     };
-    const controller = createAgentController({ selection, tasks: plugin.tasks, models: plugin.languageModels, execution: plugin.execution, prepareRequest, projectMessages, userAgent: application.userAgent,
-      requestObject: agentObject, projectAttachments: agentAttachmentProjection(plugin), usage, feedback });
+    const controller = createAgentController({ ...runtime, selection, tasks: plugin.tasks, requestObject: agentObject,
+      projectAttachments: agentAttachmentProjection(plugin), feedback });
     const admission = createAdmission({ selection, models: plugin.languageModels, running: controller.running, systemPrompt, projectMessages });
     const peekAgent = (ref: ResourceRef) => createPeekClient(peek, () => agentObject(ref), plugin.lifetime.signal);
-    registerAgentServices(plugin, {
+    const agents: AgentServices = {
+      current: caller => requests.current(caller),
       get defaultAgentId() { return plugin.config(BuiltinSettings).get().paradigm.defaultAgentId; },
       describe: ref => ({ type: selectionOf(agentObject(ref)).selection.agent }),
       peek: peekAgent,
-    });
+    };
+    registerAgentServices(plugin, agents);
     // Draft and configuration updates reuse the current path's turn state; rederive it only when the history position changes.
     const turns = new Map<string, { nodeId: string | null; state: AgentTurnState }>();
     const executionStateOf = (object: ObjectReader): AgentProfile["state"] => {
@@ -149,7 +149,7 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
           }
         }
         return { created, linked, alreadyLinked };
-      }), createShareImageCall(application.userAgent)],
+      }), createShareImageCall(userAgent)],
       entries: [implementEntry(ConversationEntry, async (input, context) => {
         if (input.parts && input.prompt) throw new PluginApiError("invalid_argument", "Provide either parts or prompt, not both.");
         const parts = input.parts ?? (input.prompt ? [{ kind: "text" as const, text: input.prompt }] : undefined);
@@ -285,7 +285,8 @@ export function createAgentModule(application: ApplicationIdentity, usage: Langu
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
       topLevelTools: [
-        createAgentStateTool({ selection, currentRequest: controller.currentRequest, models: plugin.languageModels, usage }),
+        createAgentStateTool({ agents, models: plugin.languageModels, usage: plugin.languageModelProviderUsage }),
+        createContextRecallTool(agents),
         createUpdateStepsTool(),
       ],
       tools: [createPeekTool(peekAgent), createSendTool(), createWaitTool(controller)],

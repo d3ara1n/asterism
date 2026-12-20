@@ -20,7 +20,7 @@ Use these Markdown sections, keeping each concise:
 The Inputs section contains consequential user requests and corrections, Agent communications, and resource events, with their source attribution, exact wording where it affects the task, and repetition consolidated. Read & Modified Resources distinguishes inspected resources from changed resources and preserves relevant identities and paths. Empty sections contain (none).`;
 
 export const shakePrompt = `Context shake: pause the current task and review the entire conversation for redundant tool calls. This request is for text only.
-Eligible tool results begin with a tool-record tag carrying the ID for this review. Each selected call and its entire result will be replaced in place by a brief removal reason.
+Eligible tool results begin with a tool-record tag. Its id is the letter T followed by the original sequence number. Numbers can have gaps and appear out of order. Only tool-record tags on results in this review identify eligible calls. Each selected call and its entire result will be replaced in place by a brief removal reason.
 Consider corrected mistakes, duplicate or superseded observations, searches whose useful findings are preserved elsewhere, and irrelevant investigations. Retain unique evidence, consequential actions and unresolved failures needed to continue the work.
 Evaluate all removals together. The remaining conversation must suffice even without the reasons, without reconstructing or fetching needed information again. There is no removal quota. Keep uncertain calls.
-Return only a JSON object mapping the selected tool-record IDs to nonempty strings. Each string briefly explains why that call is redundant, not what it contained. Use {} when none qualify.`;
+Return only a JSON object mapping the exact id values from the selected tool-record tags to nonempty strings. Each string briefly explains why that call is redundant, not what it contained. Use {} when none qualify.`;

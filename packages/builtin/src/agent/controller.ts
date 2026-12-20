@@ -1,49 +1,30 @@
-import { PluginApiError, type ObjectExecutor, type ObjectReader, type PluginTasks, type LanguageModelServices, type ExecutionServices, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
-import { ResourceNoticeRaised, describeError, errorMessage, formatModelExpression, type ResourceRef, type ResourceNotice, type ModelRunObserver, type ModelRunResult } from "@asterism-app/sdk/contracts";
-import { ContextShake, ContextCheckpoint, Execution, ToolExecution, AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
-import { runAgentLoop } from "./loop.ts";
+import { PluginApiError, type ObjectExecutor, type ObjectReader, type PluginTasks } from "@asterism-app/sdk/runtime";
+import { ResourceNoticeRaised, describeError, errorMessage, type ResourceRef, type ResourceNotice } from "@asterism-app/sdk/contracts";
+import { AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
+import { createAgent, type AgentRuntime } from "./agent.ts";
+import { sessionTimeline } from "./timeline.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { agentRequestExtensions } from "./request-context.ts";
-import { contextPhantoms } from "./response-messages.ts";
 import { feedbackOrigin } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import type { createAttachmentProjection } from "./attachments.ts";
-import type { createRequestAssembly } from "./preparation.ts";
-import { projectAgentContext } from "./projection.ts";
-import { nativeCheckpoint, reviewedSinceCheckpoint } from "./context-projection.ts";
-import { createWorkProjection, type WorkMessages } from "./work-projection.ts";
-import { checkpointTokens, estimateContext, planCompression } from "./compression.ts";
-import { estimateSystemTokens } from "./context-budget.ts";
-import { MaintenanceFailure, planCompaction, createContextMaintenance, type MaintenanceContext } from "./context-maintenance.ts";
-import { estimateShakeMarkers } from "./context-shake.ts";
-import type { MaintenancePlan } from "./maintenance-generation.ts";
+import { MaintenanceFailure } from "./context-maintenance.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
-import { agentTurnUsage } from "./usage.ts";
-import { skillCatalogUsage } from "../skills/usage.ts";
 import { readRecords } from "../shared/record-reading.ts";
-import type { AgentRequestState } from "./self-state/contract.ts";
 
-interface AgentControllerDependencies {
+interface AgentControllerDependencies extends AgentRuntime {
   selection: AgentSelectionService;
   tasks: PluginTasks;
-  models: LanguageModelServices;
-  execution: ExecutionServices;
   requestObject(ref: ResourceRef): ObjectReader;
-  prepareRequest: ReturnType<typeof createRequestAssembly>;
-  projectMessages?: WorkMessages;
   projectAttachments?: ReturnType<typeof createAttachmentProjection>;
-  userAgent: string;
-  usage?: Pick<LanguageModelProviderUsage, "consume">;
   feedback: ReturnType<typeof createAgentFeedback>;
 }
 
 /** Bind the Agent loop to resource scheduling, timeline records, persistent drafts, and workbench feedback. */
 export function createAgentController(deps: AgentControllerDependencies) {
-  const projectMessages = deps.projectMessages ?? createWorkProjection();
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
-  const active = new Map<string, { key: string; startedAt: number; entered: boolean; request: AgentRequestState | null; end(reason: AgentTurnEndReason): void }>();
+  const active = new Map<string, { key: string; startedAt: number; entered: boolean; end(reason: AgentTurnEndReason): void }>();
   const waiters = new Map<string, Set<() => void>>();
   // Conversation and compression exits both release callers waiting for this Agent to settle.
   const finish = (id: string) => {
@@ -78,7 +59,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     work: (signal: AbortSignal) => Promise<AgentTurnEndReason>,
     ended: (reason: AgentTurnEndReason, entered: boolean) => () => void) => {
     const run = {
-      key: `agent:${object.ref.id}:${++execution}`, startedAt: Date.now(), entered: false, request: null as AgentRequestState | null,
+      key: `agent:${object.ref.id}:${++execution}`, startedAt: Date.now(), entered: false,
       end(reason: AgentTurnEndReason) {
         const notify = ended(reason, run.entered);
         finish(object.ref.id);
@@ -105,62 +86,40 @@ export function createAgentController(deps: AgentControllerDependencies) {
     }
     object.invalidate();
   };
-  const captureRequest = (object: ObjectReader, interactive = true) => {
-    const selection = selectionOf(object).selection;
-    const agent = deps.selection.agent(selection);
-    const target = deps.selection.target(selection);
-    const model = formatModelExpression(target);
-    // A turn can append inputs after the task's object handle captured its content path.
-    const requestObject = deps.requestObject(object.ref);
-    const snapshot = requestObject.session.snapshot(), content = requestObject.content;
-    const info = deps.models.list().find(entry => entry.model === model);
-    const context = projectAgentContext(snapshot, object.ref.id, info);
-    const base = {
-      access: object.ref, interactive, target, agent: agent.id,
-      resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
-      userAgent: deps.userAgent, conversationId: `${object.ref.sessionId}:${object.ref.id}`,
-      checkpoint: nativeCheckpoint(context),
-    };
-    return { agent, model, target, snapshot, content, context, info, base, async prepare(signal: AbortSignal, plan?: MaintenancePlan<string>) {
-      const prepared = await deps.prepareRequest.forRequest(agent, object.ref, signal, snapshot);
-      const segment = plan && plan.kind !== "shake" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
-      const projected = projectMessages(snapshot, object.ref.id, false, plan?.kind === "shake" ? plan.targets : undefined, segment);
-      const modalities = info?.capabilities.inputModalities ?? [];
-      const messages = deps.projectAttachments ? await deps.projectAttachments(projected, snapshot.id, content, modalities, signal) : projected;
-      return { prepared, request: { ...base, system: prepared.system, messages } };
-    } };
-  };
-  const maintenance = (object: ObjectExecutor, turn: string | null = null, captured = captureRequest(object)): MaintenanceContext<string> => {
-    const { agent, model, context, info, base, content, prepare } = captured;
-    const systemTokens = estimateSystemTokens(deps.prepareRequest.estimate(agent).system, deps.execution.toolDeclarations(base));
-    return {
-      tokensBefore: estimateContext(context, object.ref.id, model, systemTokens),
-      fixedTokens: systemTokens + checkpointTokens(context),
-      window: info?.contextWindow,
-      native: info?.compaction === "native",
-      reviewed: reviewedSinceCheckpoint(context, object.ref.id),
-      shakeMarkers: () => estimateShakeMarkers(context.groups.flatMap(group =>
-        group.resultRecords ? Array.from(group.resultRecords.values(), record => record.id) : [])),
-      planCompression: capacity => planCompression(context, capacity),
-      prepare: async (signal, plan) => ({
-        ...(await prepare(signal, plan)).request, content,
-        ...(turn !== null ? { usage: [agentTurnUsage(agent.id, object.ref.id, turn)] } : {}),
-      }),
-      measured(_completion, response) { if (response) deps.usage?.consume(response); },
-      begin: operation => deps.feedback.beginMaintenance(object, operation),
-      apply(result) {
-        object.commit(writer => {
-          const { model, completion, tokensBefore } = result;
-          if (result.type === "shake") writer.append(ContextShake, { reasons: result.reasons, model, completion, tokensBefore });
-          else writer.append(ContextCheckpoint, { keptFrom: result.keptFrom, content: result.content, model, completion, tokensBefore });
-        });
-      },
-    };
-  };
+  const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgent(deps, {
+    id: object.ref.id, access: object.ref, purpose: "conversation", budgetPrompt: "estimate", publishProgress: true,
+    projectAttachments: deps.projectAttachments,
+    select() {
+      const selection = selectionOf(object).selection;
+      return { agent: deps.selection.agent(selection), target: deps.selection.target(selection), interactive: interactive() };
+    },
+    capture() {
+      // A turn can append inputs after the task's object handle captured its content path.
+      const reader = deps.requestObject(object.ref), session = reader.session.snapshot();
+      return { timeline: sessionTimeline(object, session), content: reader.content, linked: session.resources.linkedTo(object.ref) };
+    },
+    beginMaintenance: kind => deps.feedback.beginMaintenance(object, kind),
+    event(event) {
+      if (event.type !== "diagnostic") return;
+      deps.feedback.report(object, event.level === "error"
+        ? { form: "incident", origin: event.origin, code: event.code, message: event.message,
+            ...(event.details ? { details: event.details } : {}),
+            ...(event.responseId ? { responseId: event.responseId } : {}) }
+        : { form: "occurrence", code: event.code, message: event.message,
+            ...(event.omittedFiles ? { omittedFiles: [...event.omittedFiles] } : {}) });
+    },
+    error: (error, signal) => report(object, error, signal),
+    failed(result) {
+      if (result.code === "event_delivery") deps.feedback.report(object, {
+        form: "incident", origin: "software", code: result.code,
+        message: "The model response could not be saved to the timeline. Execution stopped.",
+        ...(result.details ? { details: result.details } : {}),
+      });
+    },
+  });
   return {
     running,
     startedAt: (object: ObjectReader) => running(object) ? active.get(object.ref.id)!.startedAt : null,
-    currentRequest: (object: ObjectReader) => active.get(object.ref.id)?.request ?? null,
     /** Waits for the current conversation or compression task to exit. Later input may start another task. */
     settled(object: ObjectReader, signal: AbortSignal): Promise<void> {
       signal.throwIfAborted();
@@ -184,7 +143,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     /** Starts a context-only interlude. No eligible prefix is a normal no-op, not a task or a turn. */
     compact(object: ObjectExecutor): boolean {
       idle(object);
-      const compress = planCompaction(deps, () => maintenance(object));
+      const compress = conversation(object, () => true).planCompaction();
       if (!compress) return false;
       startTask(object, async signal => {
         const completed = await compress(signal);
@@ -203,89 +162,23 @@ export function createAgentController(deps: AgentControllerDependencies) {
         const input = readRecords(turnStartRead(object.ref.id), snapshot.records.all);
         return { inputId: input?.id ?? null, position: snapshot.position };
       };
-      startTask(object, async signal => {
-        let turn: string | null = null;
-        const maintain = createContextMaintenance<string>(deps, signal);
-        const capture = () => maintenance(object, turn, captureRequest(object, turnInteractive));
-        return runAgentLoop({
-          retry: {
-            maxRetries: agentRequestRetries,
-            requesting: attempt => deps.feedback.activity(object, attempt ? { attempt, max: agentRequestRetries, resumeAt: null } : null),
-            waiting: (attempt, resumeAt) => deps.feedback.activity(object, { attempt, max: agentRequestRetries, resumeAt }),
-          },
-          consume: () => deliverDrafts(object, "request"),
-          nextTurn(reason) {
-            const ended = boundary();
-            if (!deliverDrafts(object, "turn")) return false;
-            // Follow-up drafts open a new turn governed by host capability rather than inheriting an earlier unattended flag.
-            turnInteractive = true;
-            object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
-            return true;
-          },
-          completed: async () => maintain(capture),
-          async request(index, current) {
-            if (index === 0) turn = readRecords(turnStartRead(object.ref.id), object.session.snapshot().records.all)?.id ?? null;
-            // Preparation failures end execution before consuming another input.
-            let captured = captureRequest(object, turnInteractive);
-            const pending = maintain(capture, maintenance(object, turn, captured));
-            if (pending) {
-              await pending;
-              captured = captureRequest(object, turnInteractive);
-            }
-            const toolRecords = new Map<string, string>();
-            const observer: ModelRunObserver = {
-              event(event) {
-                if (event.type === "progress") return;
-                if (event.type === "diagnostic") {
-                  // A recorded level picks the form: a failure stays an incident, anything else merely happened.
-                  deps.feedback.report(object, event.level === "error"
-                    ? { form: "incident", origin: event.origin, code: event.code, message: event.message,
-                        ...(event.details ? { details: event.details } : {}),
-                        ...(event.responseId ? { responseId: event.responseId } : {}) }
-                    : { form: "occurrence", code: event.code, message: event.message,
-                        ...(event.omittedFiles ? { omittedFiles: [...event.omittedFiles] } : {}) });
-                  return;
-                }
-                const { type, block } = event;
-                const { phantom } = block;
-                if (phantom === undefined) throw new Error("An Agent response must select its context before publication.");
-                object.commit(writer => {
-                  if (type === "tool.begin") toolRecords.set(block.callId, writer.begin(ToolExecution, { ...block, phantom }));
-                  else if (type === "tool.complete") writer.complete(ToolExecution, toolRecords.get(block.callId)!, block.outcome!);
-                  else writer.append(Execution, { type, block: { ...block, phantom } });
-                });
-              },
-            };
-            let result: ModelRunResult;
-            const run = active.get(object.ref.id)!;
-            try {
-              const { agent, model, target, snapshot, content, context, prepare } = captured;
-              run.request = { role: agent.id, model, thinking: target.thinking ?? null };
-              const { prepared, request } = await prepare(current);
-              result = await deps.execution.withProgress(object.ref, progress => deps.execution.run({
-                ...request, requestParentId: snapshot.position.nodeId, purpose: "conversation", contextPhantoms,
-                completionExtensions: input => agentRequestExtensions(prepared.blocks, input, context.checkpoint?.record.id ?? null),
-                usage: [agentTurnUsage(agent.id, object.ref.id, turn), ...skillCatalogUsage(prepared.catalogBlock)],
-                signal: current,
-                observer: { event(event) { progress.event(event); return observer.event(event); } },
-              }, { content }));
-            } catch (error) {
-              report(object, error, current);
-              return { reason: current.aborted ? "cancelled" : "failed", hasTools: false };
-            } finally { run.request = null; }
-            if (result.response) deps.usage?.consume(result.response);
-            if (result.reason === "failed" && result.code === "event_delivery") {
-              deps.feedback.report(object, { form: "incident", origin: "software", code: "event_delivery",
-                message: "The model response could not be saved to the timeline. Execution stopped.",
-                ...(result.details ? { details: result.details } : {}) });
-              return { reason: "failed", hasTools: false, halt: true };
-            }
-            return { reason: result.reason, hasTools: result.tools.length > 0,
-              halt: result.reason === "failed" && result.code === "native_compaction_failed",
-              ...(result.reason === "failed" ? { retryable: result.retryable, details: result.details } : {}) };
-          },
-        }, signal);
-      }, reason => {
+      const agent = conversation(object, () => turnInteractive);
+      startTask(object, signal => agent.run(signal, {
+        turnId: () => boundary().inputId,
+        retry: {
+          requesting: attempt => deps.feedback.activity(object, attempt ? { attempt, max: agentRequestRetries, resumeAt: null } : null),
+          waiting: (attempt, resumeAt) => deps.feedback.activity(object, { attempt, max: agentRequestRetries, resumeAt }),
+        },
+        consume: () => deliverDrafts(object, "request"),
+        nextTurn(reason) {
+          const ended = boundary();
+          if (!deliverDrafts(object, "turn")) return false;
+          // A follow-up draft starts a new turn governed by the current host capability.
+          turnInteractive = true;
+          object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
+          return true;
+        },
+      }), reason => {
         deps.feedback.activity(object, null);
         const ended = boundary();
         return () => {

@@ -18,9 +18,9 @@ export interface MaintenanceCompletion {
   providerResponseId: string | null;
   timing?: RequestTiming;
 }
-export type MaintenancePlan<B> =
-  | { kind: "shake"; targets: Set<string> }
-  | { kind: "summary" | "native"; keptFrom: B; read: number };
+export type MaintenancePlan =
+  | { kind: "shake"; targets: Map<string, string> }
+  | { kind: "summary" | "native"; keptFrom: string; read: number };
 
 export const maintenancePrompts = { shake: shakePrompt, summary: summaryPrompt, native: "" };
 
@@ -29,11 +29,11 @@ export class InvalidMaintenanceOutput extends Error {
   constructor(message: string, readonly retryable = true) { super(message); }
 }
 
-export async function generateMaintenance<B>(
+export async function generateMaintenance(
   { models, execution }: MaintenanceServices,
   signal: AbortSignal,
   request: MaintenanceRequest,
-  plan: MaintenancePlan<B>,
+  plan: MaintenancePlan,
   measured?: (completion: MaintenanceCompletion, response: ModelResponse | null) => void,
 ) {
   const prompt = maintenancePrompts[plan.kind];

@@ -1,24 +1,15 @@
-import {
-  formatModelExpression, parseModelExpression, type ModelBlock, type ModelLiveBlock,
-  type ModelRunEvent, type LanguageModelTarget, type ResourceRef, type Usage,
-} from "@asterism-app/sdk/contracts";
-import { PluginApiError, type ContentServices, type ExecutionServices, type LanguageModelProviderUsage, type LanguageModelServices } from "@asterism-app/sdk/runtime";
-import { agentResponseBlockSchema, type AgentConfiguration, type AgentResponseBlock, type ModelRole } from "@asterism-app/builtin-api/contracts";
+import { formatModelExpression, parseModelExpression, type ModelLiveBlock, type LanguageModelTarget,
+  type ResourceRef, type ResourceSnapshot, type Usage } from "@asterism-app/sdk/contracts";
+import { PluginApiError, type ContentServices } from "@asterism-app/sdk/runtime";
+import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
-import type { createRequestAssembly } from "../agent/preparation.ts";
-import { runAgentLoop, type AgentLoopStatus } from "../agent/loop.ts";
-import { contextPhantoms } from "../agent/response-messages.ts";
-import { agentRequestRetries } from "../agent/retry.ts";
-import { estimateItems, estimateNativeTokens, estimateSystemTokens } from "../agent/context-budget.ts";
-import { createContextMaintenance } from "../agent/context-maintenance.ts";
-import { estimateShakeMarkers } from "../agent/context-shake.ts";
+import { createAgent, type AgentRuntime } from "../agent/agent.ts";
+import type { AgentLoopStatus } from "../agent/loop.ts";
+import { contextMessages } from "../agent/context-projection.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
 import { activityOf, toolCall, type DeliveredSteer, type RecordedMaintenance } from "./activity.ts";
-import { activeSubagentMessages, appendSubagentResponse, estimateSubagentContext, planSubagentCompression,
-  shakeSubagentContext, type SubagentContextState } from "./compression.ts";
-import { agentTurnUsage } from "../agent/usage.ts";
-import { skillCatalogUsage } from "../skills/usage.ts";
+import { MemoryTimeline } from "./timeline.ts";
 
 /** Session-level resource topology/identity tools and Agent-only state tools excluded from pool-hosted subagents. */
 export const subagentExcludedTools = [
@@ -47,14 +38,11 @@ export interface ActiveRun {
   audit: AuditLog;
 }
 export interface ExecutionDependencies {
+  agents: AgentRuntime;
+  linked(): readonly ResourceSnapshot[];
   access: ResourceRef;
   configuration(): { agents: readonly AgentConfiguration[]; roles: readonly ModelRole[] };
-  prepare: ReturnType<typeof createRequestAssembly>;
-  models: Pick<LanguageModelServices, "stream" | "list">;
-  execution: ExecutionServices;
   content: ContentServices;
-  usage: Pick<LanguageModelProviderUsage, "consume">;
-  userAgent: string;
   changed(): void;
   auditFailed(runId: string, error: unknown): void;
 }
@@ -120,18 +108,12 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
   const current = AbortSignal.any([signal, budget.signal]);
   return deps.content.withScope(async content => {
     run.audit.start(content);
-    const context: SubagentContextState = {
-      groups: [],
-      checkpoint: null, nativeTokens: 0,
-      anchor: null,
-    };
-    if (snapshot.input.context) context.groups.push({ items: [{ kind: "context", parts: [{ kind: "text", text: snapshot.input.context }] }] });
-    const addInput = (text: string) => context.groups.push({ items: [{ kind: "input", parts: [{ kind: "text", text }] }] });
-    addInput(snapshot.input.task);
-    run.audit.append({ type: "input", messages: activeSubagentMessages(context) });
+    const timeline = new MemoryTimeline(snapshot.input.task, snapshot.input.context);
+    run.blocks = timeline.blocks;
+    run.audit.append({ type: "input", messages: contextMessages(timeline.snapshot().context) });
     const consume = () => {
       const inputs = run.queue.splice(0);
-      for (const text of inputs) addInput(text);
+      for (const text of inputs) timeline.input(text);
       for (const text of inputs) run.steers.push({ at: run.blocks.length, text });
       if (inputs.length) run.audit.append({ type: "steering-delivered", messages: inputs });
       return inputs.length > 0;
@@ -151,128 +133,78 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
       snapshot.status = { phase: "running", activity: "starting" };
       timer = setTimeout(() => { if (!current.aborted) { exhausted = true; budget.abort(); } }, agent.subagent.budget.maxDurationSeconds * 1000);
       consume(); deps.changed();
-      let parent: string | null = null;
-      const maintain = createContextMaintenance<number>(deps, current);
       let failure: { code: string; message: string } | null = null;
-      const status = await runAgentLoop({
+      let lastTextOrdinal = -1;
+      const contained = createAgent(deps.agents, {
+        id: snapshot.input.runId, access: deps.access, purpose: "subagent", budgetPrompt: "prepared",
+        tools: { exclude: [...subagentExcludedTools] },
+        select() {
+          const role = resolveAgent(deps.configuration(), snapshot.input.role);
+          const systemPrompt = [role.systemPrompt, role.subagent.instructions].filter(text => text.trim()).join("\n\n");
+          return { agent: { ...role, systemPrompt }, target, interactive: false };
+        },
+        capture() {
+          const linked = deps.linked();
+          const notices = timeline.syncLinks(linked);
+          if (notices.length) run.audit.append({ type: "resource-links", notices });
+          return { timeline, linked, content, output: content };
+        },
+        beginMaintenance(kind, tokensBefore, model) {
+          const marker: RecordedMaintenance = { kind, at: run.blocks.length, state: "running" };
+          run.maintenance.push(marker);
+          if (snapshot.status.phase === "running") snapshot.status.activity = kind === "shake" ? "shaking" : "compressing";
+          snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+          deps.changed();
+          return (status, error) => {
+            marker.state = status === "completed" ? "done" : status;
+            if (error) run.audit.append({ type: kind, status: "failed", tokensBefore, model, error });
+            if (snapshot.status.phase === "running") snapshot.status.activity = "starting";
+            snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+            deps.changed();
+          };
+        },
+        maintained: result => run.audit.append({ ...result, status: "completed" }),
+        measured: recordUsage,
+        requestStarted(index, target, system) {
+          snapshot.output.usage.requests++;
+          lastTextOrdinal = -1;
+          failure = null;
+          run.audit.append({ type: "request", index, target, system });
+        },
+        event(event) {
+          if (event.type === "progress") {
+            run.live = [...event.blocks];
+            const last = event.blocks.at(-1);
+            if (snapshot.status.phase === "running" && last) {
+              snapshot.status.activity = last.kind === "toolcall" ? `tool:${toolCall(last.name, last.input, last.draft).name}` : last.kind;
+            }
+          } else {
+            run.audit.append({ type: "execution", event });
+            if (event.type === "diagnostic") {
+              if (event.level === "error") failure = { code: event.code, message: event.message };
+            } else if (event.block.kind === "text" && event.block.ordinal > lastTextOrdinal) {
+              lastTextOrdinal = event.block.ordinal;
+              snapshot.output.result = event.block.text;
+            }
+          }
+          snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
+          deps.changed();
+        },
+        failed(result) {
+          failure ??= { code: result.code, message: result.details?.message ?? "The model request failed." };
+        },
+      });
+      const status = await contained.run(current, {
+        turnId: () => snapshot.input.runId,
         retry: {
-          maxRetries: agentRequestRetries,
           requesting: () => { if (snapshot.status.phase === "running") snapshot.status.activity = "starting"; deps.changed(); },
           waiting: () => { if (snapshot.status.phase === "running") snapshot.status.activity = "retrying"; deps.changed(); },
         },
         requestLimit: () => agent.subagent.budget.maxRequests,
-        completed: async () => { run.accepting = false; },
+        finish: () => { run.accepting = false; },
         consume,
         nextTurn: () => false,
-        async request(index) {
-          const blocks: AgentResponseBlock[] = [];
-          const submitted = new Set<string>();
-          const currentAgent = resolveAgent(deps.configuration(), snapshot.input.role);
-          const prepared = await deps.prepare.forRequest({ ...currentAgent, systemPrompt: [
-            currentAgent.systemPrompt,
-            currentAgent.subagent.instructions,
-          ].filter(text => text.trim()).join("\n\n") }, deps.access, current);
-          const request = {
-            access: deps.access, interactive: false, target, agent: currentAgent.id,
-            resources: { allow: currentAgent.resources ?? undefined, exclude: currentAgent.excludeResources ?? undefined },
-            userAgent: deps.userAgent, conversationId: `${deps.access.sessionId}:${snapshot.input.runId}`,
-            tools: { exclude: [...subagentExcludedTools] }, system: prepared.system,
-          };
-          const turnUsage = agentTurnUsage(currentAgent.id, deps.access.id, snapshot.input.runId);
-          const info = deps.models.list().find(entry => entry.model === modelExpression);
-          const systemTokens = estimateSystemTokens(prepared.system, deps.execution.toolDeclarations(request));
-          await maintain(() => {
-            const tokensBefore = estimateSubagentContext(context, systemTokens);
-            return {
-              tokensBefore, window: info?.contextWindow, native: info?.compaction === "native",
-              fixedTokens: systemTokens + context.nativeTokens + estimateItems(activeSubagentMessages({ ...context, groups: [] })),
-              reviewed: run.maintenance.findLast(entry => entry.state === "done")?.kind === "shake",
-              shakeMarkers: () => estimateShakeMarkers(context.groups.flatMap(group => group.results ? [...group.results.values()] : [])),
-              planCompression: capacity => planSubagentCompression(context, capacity),
-              prepare: (_, plan) => ({ ...request, content, usage: [turnUsage],
-                checkpoint: context.checkpoint?.kind === "native" ? context.checkpoint : undefined,
-                messages: plan.kind === "shake" ? activeSubagentMessages(context, plan.targets)
-                  : activeSubagentMessages({ ...context, groups: context.groups.slice(0, plan.read) }) }),
-              measured(completion, response) {
-                recordUsage(completion.usage);
-                if (response) deps.usage.consume(response);
-              },
-              begin(kind) {
-                const marker: RecordedMaintenance = { kind, at: run.blocks.length, state: "running" };
-                run.maintenance.push(marker);
-                if (snapshot.status.phase === "running") snapshot.status.activity = kind === "shake" ? "shaking" : "compressing";
-                snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
-                deps.changed();
-                return (status, error) => {
-                  marker.state = status === "completed" ? "done" : status;
-                  if (error) run.audit.append({ type: kind, status: "failed", tokensBefore, model: modelExpression, error });
-                  if (snapshot.status.phase === "running") snapshot.status.activity = "starting";
-                  snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
-                  deps.changed();
-                };
-              },
-              apply(result) {
-                if (result.type === "shake") {
-                  shakeSubagentContext(context, result.reasons);
-                  run.audit.append({ ...result, status: "completed" });
-                } else {
-                  const { keptFrom, ...checkpoint } = result;
-                  context.checkpoint = checkpoint.content;
-                  context.nativeTokens = checkpoint.content.kind === "native"
-                    ? estimateNativeTokens(checkpoint.content, checkpoint.completion.usage?.output) : 0;
-                  context.groups = context.groups.slice(keptFrom);
-                  context.anchor = null;
-                  run.audit.append({ ...checkpoint, status: "completed" });
-                }
-              },
-            };
-          });
-          const groupsBefore = context.groups.length;
-          const messages = activeSubagentMessages(context);
-          snapshot.output.usage.requests++;
-          const event = (event: ModelRunEvent): undefined => {
-            if (event.type === "progress") {
-              run.live = [...event.blocks];
-              const last = event.blocks.at(-1);
-              if (snapshot.status.phase === "running" && last) {
-                snapshot.status.activity = last.kind === "toolcall" ? `tool:${toolCall(last.name, last.input, last.draft).name}` : last.kind;
-              }
-            } else {
-              run.audit.append({ type: "execution", event });
-              if (event.type === "block" || event.type === "tool.begin" || event.type === "tool.complete") {
-                const block = agentResponseBlockSchema.parse(event.block);
-                const replace = (items: ModelBlock[]) => {
-                  const at = items.findIndex(block => block.responseId === event.block.responseId && block.ordinal === event.block.ordinal);
-                  if (at < 0) items.push(block); else items[at] = block;
-                };
-                replace(blocks); replace(run.blocks);
-                if (event.type === "tool.begin") submitted.add(event.block.callId);
-              }
-              if (event.type === "diagnostic" && event.level === "error") failure = { code: event.code, message: event.message };
-            }
-            snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
-            deps.changed();
-          };
-          run.audit.append({ type: "request", index, target, system: prepared.system });
-          const response = await deps.execution.run({
-            ...request, checkpoint: context.checkpoint?.kind === "native" ? context.checkpoint : undefined,
-            signal: current, requestParentId: parent, purpose: "subagent", messages, contextPhantoms, observer: { event },
-            usage: [turnUsage, ...skillCatalogUsage(prepared.catalogBlock)],
-          }, { content, output: content });
-          parent = response.responseId;
-          const reportedInput = response.completion?.usage?.input;
-          if (reportedInput != null) context.anchor = { input: reportedInput, afterGroupCount: groupsBefore };
-          appendSubagentResponse(context, blocks, submitted);
-          const last = [...blocks].sort((a, b) => a.ordinal - b.ordinal).findLast(block => block.kind === "text");
-          if (last?.kind === "text") snapshot.output.result = last.text;
-          recordUsage(response.completion?.usage ?? null);
-          if (response.response) deps.usage.consume(response.response);
-          if (response.reason === "failed" && !failure)
-            failure = { code: response.code, message: response.details?.message ?? "The model request failed." };
-          return { reason: response.reason, hasTools: response.tools.length > 0,
-            ...(response.reason === "failed" ? { retryable: response.retryable, details: response.details } : {}) };
-        },
-      }, current);
+      });
       ending = { kind: "loop", status, failure };
     } catch (error) {
       ending = { kind: "error", error };

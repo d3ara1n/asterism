@@ -21,7 +21,7 @@ export const environment = (applicationName: string): AgentPromptBlock => ({
     "Reference labels can include a colon followed by supplementary information: [label:supplement](reference-url). Everything after the first colon is the supplement, such as a file name, line range, or section name; for example, [teach:SKILL.md#Description](skill:teach/SKILL.md).",
     "Footnotes use standard Markdown syntax.",
     inputMessageDescription,
-    "A removed-tool-call envelope stands in place of a historical tool call and its result. Its body is a retrospective removal reason and can refer to later events.",
+    "A removed-tool-call envelope stands in place of a historical tool call and its result. Its body is a retrospective removal reason and can refer to later events. Its ref identifies the original exchange. Where available, context_recall reads the recorded input and result by ref without executing the original tool again.",
     "Each model request and its tool batch use the resource scope captured at request start. Link changes take effect on the next request.",
   ].join("\n"),
 });

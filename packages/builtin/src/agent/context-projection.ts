@@ -1,8 +1,8 @@
 import type { SessionRecord, SessionSnapshot, ModelItem, RecordInfo, LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
-import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentTimelineSnapshot, type ExecutionEntry, type TimelineEntry, type TimelinePosition } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "./input-message.ts";
-import { applyShake } from "./context-shake.ts";
+import { applyShake, removedToolCall } from "./context-shake.ts";
 import { responseMessages } from "./response-messages.ts";
 import { readRecords, type RecordRead } from "../shared/record-reading.ts";
 
@@ -10,20 +10,28 @@ import { readRecords, type RecordRead } from "../shared/record-reading.ts";
 export class ContextProjectionError extends Error {}
 export type CheckpointSelection = Pick<LanguageModelInfo, "compaction" | "protocol">;
 
-export function reviewedSinceCheckpoint(context: AgentContext, agentId: string) {
-  return context.path.some(record => record.source?.resource?.id === agentId && record.contract.id === ContextShake.id
-    && (!context.checkpoint || record.sequence > context.checkpoint.record.sequence));
+export function reviewedSinceCheckpoint(context: AgentTimelineSnapshot) {
+  return context.path.some(record => record.kind === "shake" && (!context.checkpoint || record.sequence > context.checkpoint.record.sequence));
+}
+export function changedByShake(record: TimelineEntry) {
+  return record.kind === "shake" && Object.keys(record.data.reasons).length > 0;
 }
 export function effectiveShake(record: SessionRecord): boolean {
   const shake = ContextShake.decode(record);
   return shake?.status === "known" && Object.keys(shake.data.reasons).length > 0;
 }
 /** A response and all its tool results are indivisible; indices address AgentContext.path. */
-export interface ContextGroup { items: ModelItem[]; first: number; last: number; resultRecords?: ReadonlyMap<string, SessionRecord>; startRecord?: string | null }
-export interface AgentContext {
-  path: readonly SessionRecord[];
+export interface ContextGroup {
+  items: ModelItem[];
+  first: number;
+  last: number;
+  resultRecords?: ReadonlyMap<string, ExecutionEntry>;
+  /** Exact generated annotation to original record, for matching after context transforms. */
+  removedRecords?: ReadonlyMap<string, ExecutionEntry>;
+  startRecord?: string | null;
+}
+export interface AgentContext extends AgentTimelineSnapshot {
   groups: ContextGroup[];
-  checkpoint: { record: SessionRecord; data: z.infer<typeof ContextCheckpoint.schema> } | null;
 }
 export function summaryItem(summary: string): ModelItem {
   return { kind: "context", parts: [{ kind: "text", text: `The following summary describes earlier conversation. Recent messages follow it.\n<summary>\n${summary}\n</summary>` }] };
@@ -41,6 +49,9 @@ export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, 
 }
 
 /** The reading window follows the latest occurrence. Model input follows the latest applicable checkpoint. */
+export function acceptsCheckpoint(content: z.infer<typeof ContextCheckpoint.schema>["content"], selection?: CheckpointSelection) {
+  return !selection || content.kind === "summary" || (selection.compaction === "native" && content.protocol === selection.protocol);
+}
 export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<AgentContext["checkpoint"]> {
   let before: string | undefined;
   for (;;) {
@@ -49,9 +60,9 @@ export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: stri
     const checkpoint = ContextCheckpoint.decode(record);
     if (checkpoint?.status !== "known") throw new ContextProjectionError("The context checkpoint could not be decoded.");
     const { content } = checkpoint.data;
-    if (!selection || content.kind === "summary" || (selection.compaction === "native" && content.protocol === selection.protocol)) {
+    if (acceptsCheckpoint(content, selection)) {
       validateContextBoundary(index, checkpoint);
-      return checkpoint;
+      return { record: { id: record.id, sequence: record.sequence }, data: checkpoint.data };
     }
     before = record.id;
   }
@@ -61,30 +72,49 @@ export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: stri
 export function* agentContextRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<AgentContext> {
   const checkpoint = yield* agentCheckpointRead(index, agentId, selection);
   const path = yield { scope: "timeline", ...(checkpoint ? { from: checkpoint.data.keptFrom } : {}) };
-  const preceding = boundaryPrelude(index, path, agentId, checkpoint);
+  const retained = path.map(record => sessionEntry(record, agentId));
+  const preceding = boundaryPrelude(index, retained, checkpoint);
   const prelude = preceding.length ? yield { scope: "timeline", ids: preceding } : [];
-  return projectContextRecords([...prelude, ...path], agentId, checkpoint, index);
+  const entries = prelude.length ? [...prelude.map(record => sessionEntry(record, agentId)), ...retained] : retained;
+  return projectTimeline({ path: entries, checkpoint }, index);
 }
 
-function validateContextBoundary(index: readonly RecordInfo[], checkpoint: AgentContext["checkpoint"]): void {
-  if (!checkpoint) return;
+function sessionEntry(record: SessionRecord, agentId: string): TimelineEntry {
+  const position = { id: record.id, sequence: record.sequence };
+  if (record.source?.resource?.id === agentId) {
+    const input = AgentInputMessage.decode(record);
+    if (input?.status === "known") return { ...position, kind: "input", data: input.data };
+    const execution = decodeExecution(record);
+    if (execution?.status === "known") return { ...position, kind: "execution", block: execution.data.block, submitted: !!execution.data.submitted };
+    const shake = ContextShake.decode(record);
+    if (shake?.status === "unknown") throw new ContextProjectionError("The context shake could not be decoded.");
+    if (shake) return { ...position, kind: "shake", data: shake.data };
+    const checkpoint = ContextCheckpoint.decode(record);
+    if (checkpoint?.status === "known") return { ...position, kind: "checkpoint", data: checkpoint.data };
+  }
+  const context = record.context;
+  return context && (context.recipient === null || context.recipient === agentId)
+    ? { ...position, kind: "context", text: context.text } : { ...position, kind: "position" };
+}
+
+export function validateContextBoundary(index: readonly TimelinePosition[], checkpoint: AgentTimelineSnapshot["checkpoint"]): number {
+  if (!checkpoint) return 0;
   const boundary = index.findIndex(record => record.id === checkpoint.data.keptFrom);
   const end = index.findIndex(record => record.id === checkpoint.record.id);
   if (boundary < 0 || end <= boundary)
     throw new ContextProjectionError("The context checkpoint retained boundary is not a preceding record on this path.");
+  return boundary;
 }
 
 /** A response may start before the retained interval. Read only its intervening positions to validate the cut in projected order. */
-function boundaryPrelude(index: readonly RecordInfo[], path: readonly SessionRecord[], agentId: string, checkpoint: AgentContext["checkpoint"]): string[] {
+function boundaryPrelude(index: readonly RecordInfo[], path: readonly TimelineEntry[], checkpoint: AgentContext["checkpoint"]): string[] {
   if (!checkpoint) return [];
   const positions = new Map(index.map((record, position) => [record.id, position]));
   const boundary = positions.get(checkpoint.data.keptFrom)!;
   let start = boundary;
   for (const record of path) {
-    if (record.source?.resource?.id !== agentId) continue;
-    const execution = decodeExecution(record);
-    if (execution?.status !== "known" || execution.data.block.phantom) continue;
-    const origin = execution.data.block.requestParentId;
+    if (record.kind !== "execution" || record.block.phantom) continue;
+    const origin = record.block.requestParentId;
     const position = origin === null ? -1 : positions.get(origin);
     if (position !== undefined) start = Math.min(start, position + 1);
   }
@@ -92,19 +122,14 @@ function boundaryPrelude(index: readonly RecordInfo[], path: readonly SessionRec
 }
 
 /** Body projection operates on the retained interval; ancestry validation uses the complete metadata path. */
-function projectContextRecords(path: readonly SessionRecord[], agentId: string, checkpoint: AgentContext["checkpoint"],
-  index: readonly RecordInfo[]): AgentContext {
+export function projectTimeline({ path, checkpoint }: AgentTimelineSnapshot, index: readonly TimelinePosition[]): AgentContext {
   const positions = new Map(index.map((record, position) => [record.id, position]));
   const local = new Map(path.map((record, position) => [record.id, position]));
-  const responses = new Map<string, { record: SessionRecord; block: AgentResponseBlock }[]>();
-  const submitted = new Set<string>();
+  const responses = new Map<string, ExecutionEntry[]>();
   const reasons = new Map<string, string>();
   for (const record of path) {
-    if (record.source?.resource?.id !== agentId) continue;
-    const shake = ContextShake.decode(record);
-    if (shake?.status === "unknown") throw new ContextProjectionError("The context shake could not be decoded.");
-    if (shake) {
-      for (const [id, reason] of Object.entries(shake.data.reasons)) {
+    if (record.kind === "shake") {
+      for (const [id, reason] of Object.entries(record.data.reasons)) {
         const position = positions.get(id);
         if (position === undefined || position >= positions.get(record.id)!)
           throw new ContextProjectionError("The removed tool call does not precede its context shake.");
@@ -112,18 +137,16 @@ function projectContextRecords(path: readonly SessionRecord[], agentId: string, 
       }
       continue;
     }
-    const decoded = decodeExecution(record);
-    if (decoded?.status !== "known") continue;
-    const block = decoded.data.block;
-    if (decoded.data.submitted && block.kind === "toolcall") submitted.add(block.callId);
+    if (record.kind !== "execution") continue;
+    const { block } = record;
     const blocks = responses.get(block.responseId) ?? [];
-    blocks.push({ record, block }); responses.set(block.responseId, blocks);
+    blocks.push(record); responses.set(block.responseId, blocks);
   }
-  const after = new Map<string | null, { record: SessionRecord; block: AgentResponseBlock }[][]>();
+  const after = new Map<string | null, ExecutionEntry[][]>();
   for (const blocks of responses.values()) {
     const origin = blocks[0]!.block.requestParentId;
     const position = origin === null ? -1 : positions.get(origin);
-    if (position === undefined || blocks.some(item => item.block.requestParentId !== origin || position >= positions.get(item.record.id)!))
+    if (position === undefined || blocks.some(item => item.block.requestParentId !== origin || position >= positions.get(item.id)!))
       throw new ContextProjectionError("Response request origin is not a preceding record on this path.");
     const groups = after.get(origin) ?? [];
     blocks.sort((a, b) => a.block.ordinal - b.block.ordinal);
@@ -132,31 +155,34 @@ function projectContextRecords(path: readonly SessionRecord[], agentId: string, 
   const groups: ContextGroup[] = [];
   const emit = (origin: string | null) => {
     for (const blocks of after.get(origin) ?? []) {
-      const resultRecords = new Map<string, SessionRecord>();
+      const resultRecords = new Map<string, ExecutionEntry>();
       const removed = new Map<string, string>();
-      for (const { block, record } of blocks) {
+      const removedRecords = new Map<string, ExecutionEntry>();
+      const submitted = new Set<string>();
+      for (const record of blocks) {
+        const { block } = record;
+        if (record.submitted && block.kind === "toolcall") submitted.add(block.callId);
         if (block.kind !== "toolcall" || block.phantom || !block.outcome) continue;
         const reason = reasons.get(record.id);
-        if (reason) removed.set(block.callId, reason);
-        else resultRecords.set(block.callId, record);
+        if (reason) {
+          const annotation = removedToolCall(record.sequence, block.name, block.outcome.kind, reason);
+          removed.set(block.callId, annotation);
+          removedRecords.set(annotation, record);
+        } else resultRecords.set(block.callId, record);
       }
       const response = responseMessages(blocks.map(({ block }) => block), submitted);
-      const items = removed.size ? applyShake(response, id => removed.get(id)) : response;
-      const indices = blocks.map(({ record }) => local.get(record.id)!);
+      const items = applyShake(response, removed);
+      const indices = blocks.map(record => local.get(record.id)!);
       if (items.length) groups.push({ items, first: Math.min(...indices), last: Math.max(...indices),
-        startRecord: origin, resultRecords,
+        startRecord: origin, resultRecords, removedRecords,
       });
     }
   };
   emit(null);
   for (const origin of after.keys()) if (origin !== null && !local.has(origin)) emit(origin);
   for (const [index, record] of path.entries()) {
-    const message = AgentInputMessage.decode(record);
-    if (message?.status === "known" && record.source?.resource?.id === agentId)
-      groups.push({ first: index, last: index, items: [projectInputMessage(message.data)] });
-    const context = record.context;
-    if (context && (context.recipient === null || context.recipient === agentId))
-      groups.push({ first: index, last: index, items: [{ kind: "context", parts: [{ kind: "text", text: context.text }] }] });
+    if (record.kind === "input") groups.push({ first: index, last: index, items: [projectInputMessage(record.data)] });
+    if (record.kind === "context" || record.kind === "background") groups.push({ first: index, last: index, items: [{ kind: "context", parts: [{ kind: "text", text: record.text }] }] });
     emit(record.id);
   }
   if (!checkpoint) return { path, checkpoint, groups };

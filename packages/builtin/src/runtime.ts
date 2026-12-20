@@ -1,7 +1,9 @@
+import { AgentRequests } from "./agent/request-scope.ts";
+import { createRequestAssembly } from "./agent/preparation.ts";
 import { z } from "zod";
 import { definePlugin, defineAgentInstructions, defineAgentSkills, implementCall } from "@asterism-app/sdk/runtime";
 import { builtin, CreateAgent, agentCreateSchema } from "@asterism-app/builtin-api/contracts";
-import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
+import { captureAgentContextTransforms, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { createAgentModule } from "./agent/runtime.ts";
 import { createFilesystemModule, directoryContext, directorySkills } from "./filesystem/runtime.ts";
 import { CreateDirectory } from "./filesystem/contract.ts";
@@ -48,7 +50,11 @@ export default definePlugin({ namespace: builtin,
       const application = plugin.application;
       const settings = plugin.config(BuiltinSettings);
       const skills = new SkillCatalog(plugin.agentCatalog);
-      const usage = plugin.languageModelProviderUsage;
+      const agents = {
+        requests: new AgentRequests(), prepareRequest: createRequestAssembly(plugin, skills),
+        transforms: () => captureAgentContextTransforms(plugin), userAgent: application.userAgent,
+        usage: plugin.languageModelProviderUsage, execution: plugin.execution, models: plugin.languageModels,
+      };
       return {
         calls: [
           implementCall(UpdateParadigmConfiguration, async input => {
@@ -57,8 +63,8 @@ export default definePlugin({ namespace: builtin,
           })],
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
         defineAgentSkills([{ id: "builtin", path: "skills" }]),
-        providers, models, createAgentModule(application, usage, skills), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
-        resourceOperations, mcp, web, browser, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(application, usage, skills),
+        providers, models, createAgentModule(agents), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
+        resourceOperations, mcp, web, browser, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(agents),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateWeb.id, creation: CreateWeb,
           description: "Create a Web resource to search for sources and retrieve content from URLs.",

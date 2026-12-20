@@ -14,11 +14,9 @@ import { directoryContext } from "../filesystem/runtime.ts";
 const sharedTransformers: TransformerDirectory = {
   capture() { throw new Error("Unused in agent preparation test"); },
 };
-function context(id: string, _sessions: unknown, catalog: AgentCatalog, controller: AbortController,
-  linked: readonly ResourceSnapshot[] = []): PluginContext {
+function context(id: string, catalog: AgentCatalog, controller: AbortController): PluginContext {
   return {
     id, transformers: sharedTransformers, agentCatalog: catalog, lifetime: { signal: controller.signal },
-    session: () => ({ snapshot: () => ({ resources: { linkedTo: () => linked } }) }),
   } as unknown as PluginContext;
 }
 function emptyCatalog(overrides: Partial<AgentCatalog> = {}): AgentCatalog {
@@ -34,11 +32,9 @@ function emptyCatalog(overrides: Partial<AgentCatalog> = {}): AgentCatalog {
     ...overrides,
   };
 }
-const agentRef: ResourceRef = { sessionId: "s1", id: "agent-1", kind: "asterism.builtin/agent" };
 
 describe("Agent request preparation", () => {
   it.each(["", " \n "])("omits an empty role without losing resource context, and includes user-written instructions: %j", async systemPrompt => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -48,13 +44,13 @@ describe("Agent request preparation", () => {
       await writeFile(projectFile, "Project context");
       const realProjectFile = await realpath(projectFile);
       const dirSnapshot: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-1", kind: Directory.kind }, title: "Project", data: { path: project } };
-      const plugin = context("asterism.builtin", sessions, catalog, controller, [dirSnapshot]);
+      const plugin = context("asterism.builtin", catalog, controller);
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
-      const empty = await assemble.forRequest({ id: "general", systemPrompt }, agentRef);
+      const empty = await assemble.forRequest({ id: "general", systemPrompt }, [dirSnapshot]);
       expect(empty.blocks.map(block => block.kind)).toEqual(["context"]);
       expect(empty.system.blocks.map(block => block.text)).toEqual([`<context file="${realProjectFile}">\nProject context\n</context>`]);
-      const written = await assemble.forRequest({ id: "general", systemPrompt: "My instructions" }, agentRef);
+      const written = await assemble.forRequest({ id: "general", systemPrompt: "My instructions" }, [dirSnapshot]);
       expect(written.system.blocks.map(block => block.text)).toEqual([
         '<agent role="general">\nMy instructions\n</agent>', `<context file="${realProjectFile}">\nProject context\n</context>`,
       ]);
@@ -66,7 +62,6 @@ describe("Agent request preparation", () => {
   });
 
   it("reads global and linked directory AGENTS.md anew without caching and deduplicates identical paths", async () => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -84,25 +79,22 @@ describe("Agent request preparation", () => {
         { ref: { sessionId: "s1", id: "dir-global", kind: Directory.kind }, title: "Global", data: { path: globalDir } },
         { ref: { sessionId: "s1", id: "dir-project", kind: Directory.kind }, title: "Project", data: { path: project } },
       ];
-      const plugin = {
-        id: "asterism.builtin", transformers: sharedTransformers, sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
-        session: () => ({ snapshot: () => ({ resources: { linkedTo: () => linked } }) }),
-      } as unknown as PluginContext;
+      const plugin = context("asterism.builtin", catalog, controller);
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
       const role = { id: "general", systemPrompt: "" };
-      expect((await assemble.forRequest(role, agentRef)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
         { kind: "context", file: globalPath, text: "Personal defaults" },
         { kind: "context", file: projectPath, text: "Project v1" },
       ]);
       await writeFile(projectFile, "Project v2");
-      expect((await assemble.forRequest(role, agentRef)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
         { kind: "context", file: globalPath, text: "Personal defaults" },
         { kind: "context", file: projectPath, text: "Project v2" },
       ]);
       linked = [];
       await writeFile(file, "Updated defaults");
-      expect((await assemble.forRequest(role, agentRef)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
         { kind: "context", file: globalPath, text: "Updated defaults" },
       ]);
     } finally {
@@ -113,13 +105,12 @@ describe("Agent request preparation", () => {
   });
 
   it("starts every resource context provider even when another throws synchronously", async () => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const catalog = emptyCatalog();
     const ns = pluginNamespace("test.context");
     const Failing = ns.resource("failing", z.object({}));
     const Pending = ns.resource("pending", z.object({}));
     const controller = new AbortController();
-    const plugin = context("test.context", sessions, catalog, controller);
+    const plugin = context("test.context", catalog, controller);
     let finish!: () => void, started = false, completed = false;
     const gate = new Promise<void>(resolve => { finish = resolve; });
     defineResourceContext(Failing, () => { throw new Error("Context failed."); }).setup(plugin);
@@ -137,7 +128,6 @@ describe("Agent request preparation", () => {
   });
 
   it("composes preparers in registration order, keeps provenance, and isolates prepared results", () => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const source = { id: "example.skills:main", plugin: "example.skills", directory: "/skills" };
     const catalog = emptyCatalog({
       skills: () => [{ ...source, issues: [], skills: ["keep", "remove"].map(name => ({ name, description: name, directory: `/skills/${name}`, source, enabled: true })) }],
@@ -147,14 +137,14 @@ describe("Agent request preparation", () => {
     defineAgentPreparer({ id: "filter", prepare(value) {
       value.skills = value.skills.filter(skill => skill.name === "keep");
       value.blocks[0]!.text = "Edited";
-    } }).setup(context("example.first", sessions, catalog, first));
+    } }).setup(context("example.first", catalog, first));
     let retained: import("@asterism-app/builtin-api/runtime").AgentPreparation | undefined;
     defineAgentPreparer({ id: "append", prepare(value) {
       expect(value.blocks[0]!.text).toBe("Edited");
       value.blocks[0]!.text += " after filtering";
       retained = value;
-    } }).setup(context("example.second", sessions, catalog, second));
-    const assemble = createRequestAssembly(context("asterism.builtin", sessions, catalog, new AbortController()), new SkillCatalog(catalog));
+    } }).setup(context("example.second", catalog, second));
+    const assemble = createRequestAssembly(context("asterism.builtin", catalog, new AbortController()), new SkillCatalog(catalog));
     const prepared = assemble.estimate({ id: "worker", systemPrompt: "Work" });
     expect(prepared.skills.map(skill => [skill.name, skill.source.plugin])).toEqual([["keep", "example.skills"]]);
     expect(prepared.blocks[0]).toMatchObject({ text: "Edited after filtering", source: { id: "example.instructions:one", plugin: "example.instructions" } });
@@ -166,7 +156,6 @@ describe("Agent request preparation", () => {
   });
 
   it("exposes the full catalog (including linked resource skills) to preparers and omits disable-model-invocation skills only during prompt projection", async () => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
     const source = { id: "/user", plugin: null, directory: "/user" };
     const dirRef: ResourceRef = { sessionId: "s1", id: "dir-1", kind: Directory.kind };
     const dirSource = { id: "/project/.agents/skills", plugin: null, directory: "/project/.agents/skills", resource: dirRef };
@@ -190,10 +179,10 @@ describe("Agent request preparation", () => {
     defineAgentPreparer({ id: "filter-drop", prepare(value) {
       seenByPreparer.push(...value.skills.map(skill => skill.name));
       value.skills = value.skills.filter(skill => skill.name !== "drop");
-    } }).setup(context("example.preparer", sessions, catalog, controller));
+    } }).setup(context("example.preparer", catalog, controller));
     const dirSnapshot: ResourceSnapshot = { ref: dirRef, title: "Project", data: { path: "/project" } };
-    const assemble = createRequestAssembly(context("asterism.builtin", sessions, catalog, new AbortController(), [dirSnapshot]), new SkillCatalog(catalog), "/nonexistent-home");
-    const prepared = await assemble.forRequest({ id: "worker", systemPrompt: "" }, agentRef);
+    const assemble = createRequestAssembly(context("asterism.builtin", catalog, new AbortController()), new SkillCatalog(catalog), "/nonexistent-home");
+    const prepared = await assemble.forRequest({ id: "worker", systemPrompt: "" }, [dirSnapshot]);
     expect(seenByPreparer).toEqual(["drop", "manual", "project", "project-manual", "visible"]);
     expect(prepared.skills.map(skill => skill.name)).toEqual(["manual", "project", "project-manual", "visible"]);
     expect(prepared.catalogBlock?.text).toContain('"name":"visible"');
@@ -210,14 +199,13 @@ describe("Agent request preparation", () => {
         ],
       }],
     });
-    const manualOnlyPrepared = createRequestAssembly(context("asterism.builtin", sessions, onlyManual, new AbortController()), new SkillCatalog(onlyManual))
+    const manualOnlyPrepared = createRequestAssembly(context("asterism.builtin", onlyManual, new AbortController()), new SkillCatalog(onlyManual))
       .estimate({ id: "worker", systemPrompt: "" });
     expect(manualOnlyPrepared.skills.map(skill => skill.name)).toEqual(["manual"]);
     expect(manualOnlyPrepared.catalogBlock).toBeNull();
   });
 
-  it("deduplicates identical AGENTS.md paths across multiple linked directories and reuses an explicit session snapshot", async () => {
-    const sessions = { list: () => [], sleeping: () => [], archived: () => [] };
+  it("deduplicates identical AGENTS.md paths across multiple linked directories in a captured resource set", async () => {
     const catalog = emptyCatalog();
     const home = await mkdtemp(join(tmpdir(), "asterism-agent-home-"));
     const project = await mkdtemp(join(tmpdir(), "asterism-agent-project-"));
@@ -228,16 +216,10 @@ describe("Agent request preparation", () => {
       const realProjectFile = await realpath(projectFile);
       const dirOne: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-1", kind: Directory.kind }, title: "One", data: { path: project } };
       const dirTwo: ResourceSnapshot = { ref: { sessionId: "s1", id: "dir-2", kind: Directory.kind }, title: "Two", data: { path: project } };
-      let liveSessionReads = 0;
-      const plugin = {
-        id: "asterism.builtin", transformers: sharedTransformers, sessions, agentCatalog: catalog, lifetime: { signal: controller.signal },
-        session: () => ({ snapshot: () => { liveSessionReads++; return { resources: { linkedTo: () => [] } }; } }),
-      } as unknown as PluginContext;
+      const plugin = context("asterism.builtin", catalog, controller);
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
-      const explicitSnapshot = { resources: { linkedTo: () => [dirOne, dirTwo] } } as unknown as import("@asterism-app/sdk/runtime").SessionSnapshot;
-      const prepared = await assemble.forRequest({ id: "general", systemPrompt: "" }, agentRef, controller.signal, explicitSnapshot);
-      expect(liveSessionReads).toBe(0);
+      const prepared = await assemble.forRequest({ id: "general", systemPrompt: "" }, [dirOne, dirTwo], controller.signal);
       expect(prepared.blocks).toMatchObject([
         { kind: "context", file: realProjectFile, text: "Shared instructions" },
       ]);

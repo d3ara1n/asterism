@@ -13,6 +13,7 @@ export type AuditEntry =
   | { type: "input"; messages: ModelItem[] }
   | { type: "steering-queued"; message: string }
   | { type: "steering-delivered"; messages: string[] }
+  | { type: "resource-links"; notices: string[] }
   | { type: "compression"; status: "completed"; tokensBefore: number; model: string; content: CheckpointContent; completion: MaintenanceCompletion }
   | { type: "shake"; status: "completed"; tokensBefore: number; model: string; reasons: Record<string, string>; completion: MaintenanceCompletion }
   | { type: "compression" | "shake"; status: "failed"; tokensBefore: number; model: string; error: ErrorDetails }

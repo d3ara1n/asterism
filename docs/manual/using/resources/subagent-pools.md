@@ -12,7 +12,7 @@ A task starts with the material supplied in its assignment, not the submitting A
 
 Make the pool available to the Agent that should delegate work. Separately, make directories, Notes, Terminals, or other working resources available to the pool. These links express the resources its tasks can use; they are not links to individual task views. For example, a Directory linked only to the coordinator remains unavailable to its delegated task until the Directory is also made available to the pool.
 
-The submitting Agent's access is not inherited simply because it assigned the work. A task's role can further restrict the resources it uses. Responsibility for investigating a directory and actual access to that directory are separate parts of the setup. A pool shared by several delegators supplies a common resource environment rather than a private copy of each delegator's links. Changes to that environment apply to later model requests, not to a request already in progress.
+The submitting Agent's access is not inherited simply because it assigned the work. A task's role can further restrict the resources it uses. Responsibility for investigating a directory and actual access to that directory are separate parts of the setup. A pool shared by several delegators supplies a common resource environment rather than a private copy of each delegator's links. Each task sees changes to the pool’s incoming links at its next request. A request already in progress keeps its original access.
 
 Delegation policy is another boundary. A role can be suitable for receiving an assignment without being allowed to delegate further. Decide whether nested delegation serves the task and which decisions remain with the original coordinator or user.
 
@@ -24,7 +24,7 @@ A shared pool is a shared coordination surface. Agents with access can observe a
 
 A subagent uses its selected role's instructions and additional subagent instructions, but it is not an independent Agent resource on the workbench. Its execution and resource access belong to the pool. A role identifies how the task should work; it does not give the task the same resource identity as a continuing Agent.
 
-This distinction shapes the tools a subagent sees. Because a pool-hosted subagent has no independent Agent resource identity and cannot alter the host session's topology or titles, Agent self-inspection (`get_agent_state`) and session-level resource and title management tools—alongside resource creation tools—are excluded from the subagent tool catalog rather than exposed only to fail.
+Each task has its own temporary conversation. The pool does not give a task access to another task’s conversation, even when both use the same role. The task catalog excludes `get_agent_state`, resource creation, and session-level resource and title management.
 
 Subagent tasks also run without direct user interaction. This is an execution limit separate from resource identity: giving the pool more links does not enable a task to ask the user a question. Arrange the working resources in advance, and use a continuing Agent for work that depends on direct user decisions during execution.
 
@@ -36,7 +36,7 @@ A useful report makes its scope, evidence, conclusions, and unresolved questions
 
 An execution budget bounds effort; it does not prove completeness. A partial report can contain valuable findings while still leaving the assignment unfinished. The coordinator decides whether to narrow the question, continue in another assignment, or return a decision to the user.
 
-When context space runs low, a subagent can review redundant tool calls and compact earlier exchanges using the configured method. If the whole input is too large to review, compaction proceeds in segments without a shake. Both shake and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
+When context space runs low, a subagent can review redundant tool calls and compact earlier exchanges using the configured method. If the whole input is too large to review, compaction proceeds in segments without a shake. While a removal marker remains visible, `context_recall` can retrieve the original tool input and recorded result without running the tool again. This lookup is limited to the current task. Both shake and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
 
 ## Guide the work deliberately
 

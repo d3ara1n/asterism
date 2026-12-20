@@ -41,6 +41,15 @@ describe("Agent model projection", () => {
     ] } });
   });
 
+  it("keeps submission local to a response when the provider reuses a call ID", () => {
+    const first = call("a", "first", 0, "same", { requestParentId: "0", outcome: null });
+    const earlier = { ...first, contract: ToolExecution.id, pending: true,
+      data: { input: Execution.schema.parse(first.data).block, output: null } };
+    const items = project(records(message("a", "go"), earlier,
+      call("a", "second", 0, "same", { requestParentId: "1", outcome: null })));
+    expect(items.filter(item => item.kind === "result").map(item => item.outcome.kind)).toEqual(["unknown", "cancelled"]);
+  });
+
   it("replays exact freeform input and excludes unfinished drafts from model history", () => {
     const body = '  {"literal":true}\r\n';
     const common = { kind: "toolcall", name: "example_text", responseId: "r", requestParentId: "0",

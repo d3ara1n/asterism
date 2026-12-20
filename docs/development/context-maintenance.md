@@ -2,9 +2,17 @@
 
 Context maintenance keeps working context relevant, reliable, and small enough for the model to use. A context shake reviews tool exchanges for relevance. Compaction frees space by replacing an older prefix with a checkpoint. Both preserve the original conversation. The Agent controls timing and retention. The model protocol owns the encoding and validation of native checkpoints.
 
+## Agent timelines
+
+An Agent owns its conversation independently of the resource that supplies access. A workbench Agent reads its records and addressed context from the selected session path. The adapter preserves positions needed to order responses without exposing other Agents' message bodies. A [contained Agent](subagent-pool.md) appends facts to a private linear timeline in memory. The same projection groups responses, pairs tools within each response, applies shake decisions and selects the retained suffix in both cases. A provider call ID reused in another response does not establish submission or completion here.
+
+Work, shake and compaction use the same context transforms. The transform's Agent ID identifies the conversation, which can be a contained run rather than a resource. A transform may omit an exchange without changing the underlying timeline or the retention boundary.
+
+The Agent reads a snapshot and writes through a timeline adapter. A response recorder pairs each tool submission with the completion sink returned by that adapter. The session adapter fills a pending operation at its original position. The memory adapter replaces the pending entry at the same sequence and updates the activity view. Neither completion changes a previously captured request. Checkpoints and shake decisions append at the tip in both stores.
+
 ## Selecting a checkpoint
 
-For each workbench Agent request, search this Agent's checkpoints on the current timeline from newest to oldest and use the first applicable one. A text summary is always applicable. A native checkpoint requires [Native mode](model-configuration.md#context-compaction) and the same protocol, even when it contains readable text. A newer summary therefore supersedes an older compatible native checkpoint. With no match, project the conversation from the beginning. Shake decisions and text summaries are local to the conversation and work across models, connections, and protocols.
+For each Agent request, search its checkpoints on the current timeline from newest to oldest and use the first applicable one. A text summary is always applicable. A native checkpoint requires [Native mode](model-configuration.md#context-compaction) and the same protocol, even when it contains readable text. A newer summary therefore supersedes an older compatible native checkpoint. With no match, project the conversation from the beginning. Shake decisions and text summaries are local to the conversation and work across models, connections, and protocols.
 
 The model service carries a native checkpoint separately from ordinary model messages. It replays the checkpoint before the retained groups. A summary enters the message projection as a context item. Both forms can be used by subsequent work, shake, and compaction requests. The configured method determines how the next checkpoint is generated, so native compaction can start from a text summary. Work request diagnostics record which checkpoint was used, with null denoting the full path.
 
@@ -34,15 +42,23 @@ A shake aims to be lossless for the task. The model judges which exchanges are i
 
 If there are completed calls in the active projection and no shake since the selected checkpoint, review the calls. Otherwise plan compaction. A successful review, including an empty selection, triggers an immediate budget check. Continued pressure or a later threshold crossing goes directly to compaction. The cycle restarts when a checkpoint is applied, independently of the retention boundary.
 
-Eligible tool results carry temporary `tool-record` tags. A workbench Agent uses the timeline record ID after request transforms. A pool-hosted subagent uses the response ID and block ordinal from its run. The final input asks for a JSON object mapping those IDs to brief removal reasons. There is no removal quota. The retained material must independently support continuation even if all the selected exchanges and their reasons were absent. A reason explains redundancy rather than preserving unique evidence.
+Eligible tool results carry temporary `tool-record` tags. Each reference is `T` followed by the original one-based sequence: the session record's append position for a workbench Agent or the entry's append position on the contained Agent's timeline. Removing or reordering items leaves references unchanged. The numbers can have gaps. Each review attempt accepts only references actually tagged in its projection. A workbench Agent resolves them to timeline record IDs after request transforms. A pool-hosted subagent resolves them to response IDs and block ordinals. Shake decisions use those underlying identities in history and the run audit.
 
-The complete selection must parse and refer only to tagged results, with a nonempty reason for each. Invalid output fails the review without recording a partial selection. A workbench Agent stores reasons and measurements in a `ContextShake` record. A pool-hosted subagent records them in its audit and updates its in-memory groups. Each affected assistant call becomes an escaped `removed-tool-call` text annotation in its original position, and its result is omitted. Other calls remain paired. Neither the maintenance event nor the temporary task is a conversation message.
+The final input asks for a JSON object mapping the selected labels to brief removal reasons. There is no removal quota. The retained material must independently support continuation even if all the selected exchanges and their reasons were absent. A reason explains redundancy rather than preserving unique evidence.
+
+The complete selection must parse and refer only to tagged results, with a nonempty reason for each. Invalid output fails the review without recording a partial selection. Both stores append the reasons and measurements as a shake fact. The workbench uses a `ContextShake` record; a pool-hosted run also reports the decision in its diagnostic audit. Each affected assistant call becomes an escaped `removed-tool-call` text annotation in its original position, and its result is omitted. Other calls remain paired. Neither the maintenance event nor the temporary task is a conversation message.
 
 Moving before a shake excludes its effects. A later compaction reads the reviewed projection. The handoff instruction asks the model to omit maintenance annotations from the checkpoint. Replacements in the retained suffix remain effective even after the next cycle starts.
 
+### Recalling a removed exchange
+
+The `ref` on a `removed-tool-call` annotation matches the reference used during review. For each work request, the Agent matches intact annotations in projected assistant output against removals in retained response groups. The resulting lookup belongs to the request and its tool batch. An omitted group, a reference in a summary, or a number from another path cannot by itself make a record available.
+
+`context_recall` reads the original input, outcome status and saved model-facing result parts. A successful read can describe a failed operation. The read is a new tool exchange; it neither replays the operation nor changes the removal. Recorded files remain content references. The conversation retains access to those files across request batches for its lifetime.
+
 ## Execution ownership
 
-Both containers run maintenance inside the existing task and cancellation scope. The shared policy owns threshold checks, operation selection, generation, retries, result validation and the budget check after a shake. The container supplies the current projection and usage estimate, legal retention boundaries, activity feedback and result application. Workbench Agents project timeline records. [Pool-hosted subagents](subagent-pool.md) operate on linear in-memory groups.
+Both containers run maintenance inside the existing task and cancellation scope. The shared policy owns threshold checks, operation selection, generation, retries, result validation and the budget check after a shake. Both containers use the same usage estimate and checkpoint planner. Each supplies its history, request environment, activity feedback and append operation.
 
 The independent compaction entry requires a settled Agent, whether its last turn completed or remains incomplete. The controller checks that condition and registers its task synchronously, so the condition applies to backend callers as well as interface commands. An existing conversation or compaction task rejects another independent start. No eligible prefix is a normal no-op without a model request.
 

@@ -8,6 +8,8 @@ Host language model services perform individual generation requests and tool bat
 
 A session can contain several workbench Agents. Its active timeline is the path through the history tree to the execution cursor. Selecting the conversation records for one Agent on that path gives its **conversation**. Asterism represents these records as input messages, response blocks, tool exchanges, and context maintenance events. A message from another Agent belongs to the receiving Agent's conversation once recorded there.
 
+The builtin paradigm runs workbench and contained Agents through `createAgent`. One implementation selects and prepares requests, maintains context, binds the requesting conversation for tools, records model events, accounts for usage and drives retries. The container supplies the timeline, resource environment, turn policy and feedback. The workbench controller manages drafts, interactive turns and persistent operations. The pool coordinates independent one-shot conversations, budgets, steering, audit and report delivery.
+
 > **Terminology note.** In informal discussions of history, *session* often stands for the active timeline. In other agent software and in discussions of a single Agent's work, *session* often means what Asterism calls a *conversation*.
 
 For each request, the built-in Agent projects the conversation into model input and supplies the current system instructions and tool declarations. Together they form the **model context**. The target protocol determines how to encode them. For example, OpenAI Responses can carry system instructions in a developer message at the start of `input` or in the separate `instructions` field.
@@ -82,7 +84,9 @@ At each request boundary, capture the message path, agent configuration, model t
 
 Changes recorded during a response affect the next request. Captured access does not freeze external file contents.
 
-Tool caller identity carries the access owner's resource reference and title plus the paradigm-supplied Agent role name when present. A workbench Agent uses itself as the access owner; a subagent uses its pool while supplying its own role name. Resource and top-level tool implementations receive this identity without the Agent's configuration or runtime object.
+Tool caller identity separates the resource supplying access (reference and title), the paradigm's role name and its optional opaque execution binding. The builtin paradigm binds each work request to an Agent and its captured timeline through completion of the tool batch, including nested script calls. Concurrent contained Agents can share both a pool and a role without sharing a conversation. The host passes the binding through without inspecting the Agent or using the binding to change resource visibility.
+
+The [builtin Agent service](../../packages/builtin-api/docs/agents.md#read-the-calling-agents-conversation) resolves that binding to a request-scoped conversation view. The SDK session facade remains the interface for workspace state and resource operations. Interaction availability is a separate execution capability.
 
 Resource type policy is enforced centrally by the resource dispatcher. Listing remains resource state discovery. Inspection returns the same state and tool definitions, adding a notice only when the current role is denied. Calls on a denied type return a rejected result before entering the resource tool implementation. Denial feedback names the captured role so a later request under a different role can interpret earlier feedback correctly. Resource policy leaves linked context and top-level tool behavior unchanged.
 

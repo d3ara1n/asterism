@@ -19,6 +19,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it("retains a returned file from an earlier request in the same conversation but not a different conversation", async () => {
+  const { store } = fixture();
+  const conversation = store.scope(), other = store.scope(), batch = store.scope();
+  const ref = await store.writer({ scope: conversation }).stage(Uint8Array.of(7));
+  const source = store.reader({ scope: batch, owner: "test" });
+  store.retain(conversation, { file: ref }, source, "test");
+  expect(() => store.retain(other, { file: ref }, source, "test")).toThrow("does not belong");
+});
+
 it("reclaims a file renamed for an upload whose index insert fails, without waiting for startup", async () => {
   const { db, store, sealed } = fixture();
   db.exec("CREATE TRIGGER fail_insert BEFORE INSERT ON contents BEGIN SELECT RAISE(FAIL, 'test insert failure'); END;");

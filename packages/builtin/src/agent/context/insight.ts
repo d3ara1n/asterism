@@ -1,6 +1,6 @@
 import { completionData, type ModelInputPart, type ModelItem, type SessionSnapshot, type SessionRecord, type ModelBlock, type RecordInfo } from "@asterism-app/sdk/contracts";
-import { contextMessages, agentContextRead, agentCheckpointRead, effectiveShake, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
-import { decodeExecution, executionRecordIds, AgentRequestContext, AgentInputMessage, ContextShake, type AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
+import { contextMessages, agentContextRead, agentCheckpointRead, effectiveShake, changedByShake, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
+import { decodeExecution, executionRecordIds, AgentRequestContext, ContextShake, type AgentRequestContextData, type TimelinePosition, type AgentTimelineSnapshot } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
 /** Fixed categories and display order for conversation composition. */
@@ -42,10 +42,8 @@ export function contextInsight(snapshot: Pick<SessionSnapshot, "records">, agent
 }
 export function* agentInsightRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<ContextInsight> {
   const context = yield* agentContextRead(index, agentId, selection);
-  const measurement = contextMeasurement(context.path, agentId) ?? (yield* latestMeasurementRead(agentId, context.path[0]?.id));
-  const staleAfterMaintenance = measurement !== null && (changedCheckpoint(measurement, context.checkpoint) || context.path.some(record =>
-    record.source?.resource?.id === agentId && record.sequence > measurement.record.sequence && effectiveShake(record)));
-  return contextInsightFromRecords(context, measurement, staleAfterMaintenance);
+  const measurement = latestTimelineMeasurement(context) ?? (yield* latestMeasurementRead(agentId, context.path[0]?.id));
+  return contextInsightFromRecords(context, measurement, staleMeasurement(context, measurement));
 }
 export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<Pick<ContextInsight, "usage" | "system">> {
   const measurement = yield* latestMeasurementRead(agentId);
@@ -78,7 +76,19 @@ function* latestMeasurementRead(agentId: string, before?: string): RecordRead<Co
     limit = 32;
   }
 }
-interface ContextMeasurement { record: SessionRecord; block: ModelBlock }
+interface ContextMeasurement { record: TimelinePosition; block: ModelBlock }
+function latestTimelineMeasurement(timeline: AgentTimelineSnapshot): ContextMeasurement | null {
+  const record = timeline.path.findLast(entry => entry.kind === "execution" && entry.block.completion);
+  return record?.kind === "execution" ? { record, block: record.block } : null;
+}
+function staleMeasurement(timeline: AgentTimelineSnapshot, measurement: ContextMeasurement | null) {
+  return measurement !== null && (changedCheckpoint(measurement, timeline.checkpoint) || timeline.path.some(record =>
+    record.sequence > measurement.record.sequence && changedByShake(record)));
+}
+export function timelineUsage(timeline: AgentTimelineSnapshot) {
+  const measurement = latestTimelineMeasurement(timeline);
+  return contextMeasurements(staleMeasurement(timeline, measurement), measurement).usage;
+}
 function contextMeasurement(records: readonly SessionRecord[], agentId: string): ContextMeasurement | null {
   for (let index = records.length - 1; index >= 0; index--) {
     const record = records[index]!;
@@ -101,8 +111,8 @@ function contextInsightFromRecords(context: AgentContext, measurement: ContextMe
     if (summary.kind === "context") addParts(summary.parts, "summary", conversation);
   }
   for (const group of context.groups) {
-    const input = AgentInputMessage.decode(context.path[group.first]!);
-    const sender = input?.status === "known" ? input.data.sender.kind : "user";
+    const input = context.path[group.first]!;
+    const sender = input.kind === "input" ? input.data.sender.kind : "user";
     const category = sender === "user" ? "user" : sender === "agent" ? "agentMessage" : "eventMessage";
     group.items.forEach(item => addItem(item, category, conversation));
   }
