@@ -8,7 +8,7 @@ import type { TimelineItem } from "./timeline";
 type EditTarget = { node: Extract<TimelineItem, { kind: "message" }>; origin: HTMLElement };
 export const EditMessageContext = createContext<((target: EditTarget) => void) | null>(null);
 
-/** The selected row leaves the virtual list when the session moves to its parent. */
+/** The edited message leaves the timeline when the session moves to its parent. */
 export function MessageEditing({ children, composerHidden, onEdited }: { children: ReactNode; composerHidden: boolean; onEdited(): void }) {
   const { canRewind, RewindDialog } = useRendererHistory();
   const interaction = useConversationInteraction();

@@ -21,7 +21,7 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Card | A view of a resource |
 | View state | Presentation choices outside historical records |
 | Retained object state | User-created frontend state retained while an object remains present |
-| Item view state | Per-conversation-item choices retained across virtualization |
+| Item view state | Per-conversation-item choices retained across history eviction and remounts |
 | Object island | Ordinary island presenting an object outside its canvas card; one per object |
 | Auxiliary panel | Supplemental view inside an object surface |
 | Space | Top-level switcher that translates whole pages (main page and settings) as units |

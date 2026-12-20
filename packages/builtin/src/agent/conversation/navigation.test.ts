@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readingPosition } from "./navigation";
+import { readingPosition as locate } from "./navigation";
+
+function readingPosition(starts: number[], offset: number, end: number, inset: number) {
+  return locate(starts.length, index => starts[index]!, offset, end, inset);
+}
 
 const inset = 40;
 

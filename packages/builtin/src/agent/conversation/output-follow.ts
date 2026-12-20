@@ -1,150 +1,83 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
-import type { VirtualizerHandle } from "virtua";
-import { isStartShifted } from "../../shared/record-window";
-import { timelineKey, type TimelineItem } from "./timeline";
+import { useCallback, useRef, useState } from "react";
 
 // scrollTop can be fractional while scrollHeight and clientHeight are rounded.
-const atBottom = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
-
-interface ReadingAnchor {
-  key: string;
-  index: number;
-  offset: number;
-  focus?: boolean;
+export function atBottom({ scrollTop, scrollHeight, clientHeight }: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">) {
+  return scrollHeight - clientHeight - scrollTop <= 1;
 }
 
-/** Only a structural move inside the list needs a new scroll destination. Virtua
- * already compensates for changed measurements and shifts at the start of the list. */
-export function relocateAnchor(saved: ReadingAnchor, before: readonly TimelineItem[], content: readonly TimelineItem[],
-  processOwners: ReadonlyMap<string, string>) {
-  const item = content[saved.index];
-  if (item && timelineKey(item) === saved.key) return { anchor: saved, scroll: false };
-  const index = content.findIndex(item => timelineKey(item) === saved.key);
-  if (index >= 0) return { anchor: { ...saved, index }, scroll: !isStartShifted(before, content, timelineKey) };
-  // A process that folded while being read is represented by its summary.
-  const owner = processOwners.get(saved.key);
-  const summary = owner ? content.findIndex(item => timelineKey(item) === owner) : -1;
-  if (summary < 0) return { anchor: null, scroll: false };
-  return { anchor: { key: timelineKey(content[summary]!), index: summary, offset: 0 }, scroll: true };
+/** Compare actual scroll positions, not input events. A document shrinking under a
+ * reader can move the viewport up to the new end, but cannot mean 'follow again'. */
+export function followsOutput(following: boolean, previousTop: number, top: number, atTip: boolean) {
+  if (top < previousTop && !atTip) return false;
+  if (top > previousTop && atTip) return true;
+  return following;
 }
 
-/** A shorter document can clamp scrollTop to its new end. Only a gesture toward
- * the actual tip resumes following, not a clamp when generation finishes. */
-export function followsGesture(following: boolean, previousTop: number, top: number, atTip: boolean): boolean {
-  return atTip && (following || top > previousTop);
-}
-
-/** Follow state belongs to the scroll area, independent of the execution lifecycle. */
-export function useOutputFollow(
-  content: readonly TimelineItem[],
-  processOwners: ReadonlyMap<string, string>,
-  onUserGesture: () => void,
-  startMargin: number,
-  hasLater = false,
-) {
-  const [following, setFollowing] = useState(true);
-  // Scroll and resize callbacks can run before React commits the button's visibility.
-  const follow = useRef(true);
-  const updateFollow = useCallback((next: boolean) => {
-    follow.current = next;
-    setFollowing(next);
-  }, []);
-  const gestureTop = useRef<number | null>(null);
-  const anchor = useRef<ReadingAnchor | null>(null);
-  const previous = useRef(content);
-  const previousMargin = useRef(startMargin);
-  const area = useRef<HTMLDivElement>(null);
+/** The button describes the document. Following only controls what to do when it grows. */
+export function useOutputFollow(hasLater: boolean) {
   const scroll = useRef<HTMLDivElement>(null);
-  const list = useRef<VirtualizerHandle>(null);
-  const toBottom = useCallback(() => {
-    const element = scroll.current;
-    if (element && !atBottom(element)) element.scrollTop = element.scrollHeight;
-  }, []);
+  const [away, setAway] = useState(false);
+  const follow = useRef(true);
+  const lastTop = useRef(0);
+  const destination = useRef<number | null>(null);
   const isFollowing = useCallback(() => follow.current && !hasLater, [hasLater]);
-  const onResize = useCallback(() => {
-    if (isFollowing()) toBottom();
-  }, [isFollowing, toBottom]);
 
-  useLayoutEffect(() => {
-    const before = previous.current;
-    previous.current = content;
-    const marginDelta = startMargin - previousMargin.current;
-    previousMargin.current = startMargin;
-    if (isFollowing()) {
-      if (before.length !== content.length || marginDelta) toBottom();
-      return;
-    }
-    if (!anchor.current) return;
-    const next = relocateAnchor(anchor.current, before, content, processOwners);
-    anchor.current = next.anchor;
-    if (next.scroll && next.anchor && gestureTop.current === null) {
-      list.current?.scrollToIndex(next.anchor.index, { align: "start", offset: -next.anchor.offset });
-    } else if (next.anchor && marginDelta && scroll.current) {
-      // The history header is outside Virtua's measured items. Its startMargin
-      // changes list coordinates but doesn't move the viewport with the content.
-      scroll.current.scrollTop += marginDelta;
-      if (gestureTop.current !== null) gestureTop.current = scroll.current.scrollTop;
-    }
-  }, [content, processOwners, startMargin, isFollowing, toBottom]);
-  const onProcessMount = useCallback((key: string, button: HTMLButtonElement) => {
-    const saved = anchor.current;
-    if (saved?.key !== key || !saved.focus) return;
-    button.focus({ preventScroll: true });
-    if (document.activeElement === button) saved.focus = false;
+  const measure = useCallback((viewport: HTMLElement) => {
+    setAway(!atBottom(viewport));
+    lastTop.current = viewport.scrollTop;
   }, []);
-  // Root capture includes Radix scrollbar drags before their handlers move the viewport, and precedes the card's native wheel handling.
-  useEffect(() => {
-    const element = area.current;
-    if (!element) return;
-    const start = () => { gestureTop.current = scroll.current?.scrollTop ?? null; onUserGesture(); };
-    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-    for (const name of events) element.addEventListener(name, start, { passive: true, capture: true });
-    return () => { for (const name of events) element.removeEventListener(name, start, true); };
-  }, [onUserGesture]);
-  const isGesturing = useCallback(() => gestureTop.current !== null, []);
-  const onScrollEnd = useCallback(() => { gestureTop.current = null; }, []);
-  const latest = useCallback(() => {
-    updateFollow(true);
-    gestureTop.current = null;
-    anchor.current = null;
-    toBottom();
-  }, [updateFollow, toBottom]);
-  /** Detach before an explicit navigation or window teleport. */
-  const prepareTeleport = useCallback(() => {
-    updateFollow(false);
-    gestureTop.current = null;
-    anchor.current = null;
-  }, [updateFollow]);
-  const jumpTo = useCallback((index: number, inset = 0) => {
-    prepareTeleport();
-    if (content[index]) anchor.current = { key: timelineKey(content[index]), index, offset: inset };
-    list.current?.scrollToIndex(index, { align: "start", offset: -inset });
-  }, [content, prepareTeleport]);
-  /** Keep the process summary at the same viewport position across expansion and collapse. */
-  const preserveItem = useCallback((key: string) => {
-    const index = content.findIndex(item => timelineKey(item) === key);
-    const virtualizer = list.current;
-    if (index < 0 || !virtualizer) return;
-    prepareTeleport();
-    anchor.current = { key, index, offset: startMargin + virtualizer.getItemOffset(index) - (scroll.current?.scrollTop ?? virtualizer.scrollOffset), focus: true };
-  }, [content, startMargin, prepareTeleport]);
-  const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    if (gestureTop.current === null) return;
-    const offset = event.currentTarget.scrollTop;
-    updateFollow(followsGesture(follow.current, gestureTop.current, offset, atBottom(event.currentTarget) && !hasLater));
-    gestureTop.current = offset;
-    const virtualizer = list.current;
-    if (follow.current) anchor.current = null;
-    else if (virtualizer) {
-      // The DOM scroll event can precede Virtua's update. findItemIndex subtracts
-      // startMargin, while getItemOffset is list-local.
-      const index = virtualizer.findItemIndex(offset);
-      const item = content[index];
-      if (item) anchor.current = { key: timelineKey(item), index, offset: startMargin + virtualizer.getItemOffset(index) - offset };
+
+  // A layout correction is not reader movement. Record its result before the scroll event.
+  const position = useCallback((top: number, smooth = false) => {
+    const viewport = scroll.current;
+    if (!viewport) return;
+    const end = viewport.scrollHeight - viewport.clientHeight;
+    const goal = Math.max(0, Math.min(top, end));
+    const animate = smooth && Math.abs(goal - viewport.scrollTop) > 1;
+    destination.current = animate ? goal : null;
+    viewport.scrollTo({ top: goal, behavior: animate ? "smooth" : "instant" });
+    measure(viewport);
+  }, [measure]);
+
+  const pause = useCallback(() => {
+    follow.current = false;
+    destination.current = null;
+  }, []);
+  const latest = useCallback((smooth = false) => {
+    follow.current = true;
+    if (scroll.current) position(scroll.current.scrollHeight, smooth);
+  }, [position]);
+  const jumpTo = useCallback((row: HTMLElement, inset: number, smooth: boolean) => {
+    pause();
+    position(row.offsetTop - inset, smooth);
+  }, [pause, position]);
+
+  const onResize = useCallback(() => {
+    const viewport = scroll.current;
+    if (!viewport) return;
+    if (destination.current === null && isFollowing() && !atBottom(viewport)) position(viewport.scrollHeight);
+    else setAway(!atBottom(viewport));
+  }, [isFollowing, position]);
+  const onScroll = useCallback(() => {
+    const viewport = scroll.current;
+    if (!viewport) return;
+    if (destination.current === null) {
+      follow.current = followsOutput(isFollowing(), lastTop.current, viewport.scrollTop, !hasLater && atBottom(viewport));
     }
-  }, [content, startMargin, hasLater, updateFollow]);
-  return {
-    area, scroll, list, showLatest: !following || hasLater, onProcessMount,
-    isFollowing, isGesturing, onResize, onScrollEnd, latest, prepareTeleport, jumpTo, preserveItem, onScroll,
-  };
+    measure(viewport);
+  }, [hasLater, isFollowing, measure]);
+  const onScrollEnd = useCallback(() => {
+    const goal = destination.current;
+    const viewport = scroll.current;
+    if (!viewport) return;
+    if (goal === null) return onScroll();
+    destination.current = null;
+    // Native smooth scrolling can be interrupted by the reader. Only a completed
+    // return should catch up to output that arrived during the animation.
+    if (Math.abs(viewport.scrollTop - goal) > 1) follow.current = !hasLater && atBottom(viewport);
+    if (isFollowing()) latest();
+    else measure(viewport);
+  }, [hasLater, isFollowing, latest, measure, onScroll]);
+
+  return { scroll, showLatest: hasLater || away, isFollowing, latest, pause, jumpTo, position, onResize, onScroll, onScrollEnd };
 }

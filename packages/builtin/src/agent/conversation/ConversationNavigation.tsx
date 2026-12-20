@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
-import type { VirtualizerHandle } from "virtua";
+import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from "motion/react";
 import { TableOfContents } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
@@ -9,14 +8,14 @@ import { conversationMessages } from "../../messages/conversation";
 import { messageSenderLabel } from "../message-presentation";
 import { conversationTransition, immediateTransition } from "./motion";
 import type { TimelineItem } from "./timeline";
-import { readingPosition } from "./navigation";
+import { readingPosition, timelineRow } from "./navigation";
 import shared from "../../shared/shared.module.css";
 import styles from "./timeline.module.css";
 
 export interface ConversationNavigationHandle {
   update(): void;
   /** Scroll to a loaded turn by its input record ID and flash its landing ring. Returns false when not loaded. */
-  jumpToTurn(id: string): boolean;
+  jumpToTurn(id: string, smooth?: boolean): boolean;
 }
 
 /** Navigation lands inputs this far below the viewport top so the floating pill does not cover them. */
@@ -24,8 +23,6 @@ const readingInset = 32;
 /** Longer outlines gain a search field. */
 const searchThreshold = 8;
 const previewLength = 600;
-/** Frames to wait for a navigated input to mount before skipping the landing highlight. */
-const landingAttempts = 8;
 
 interface Chapter {
   id: string;
@@ -49,14 +46,12 @@ const swap: Variants = {
 /**
  * Floating outline for input chapters. The pill's background fills with the reading position through the current input's replies,
  * shows the current input once it scrolls under the reading line, and its counter opens an outline of every loaded input.
- * Positions come from virtualizer measurements, so unmounted inputs are located too.
  */
-export function ConversationNavigation({ timeline, scroll, list, startMargin, onSelect, ref }: {
+export function ConversationNavigation({ timeline, scroll, rows, onSelect, ref }: {
   timeline: readonly TimelineItem[];
   scroll: RefObject<HTMLDivElement | null>;
-  list: RefObject<VirtualizerHandle | null>;
-  startMargin: number;
-  onSelect(index: number, inset: number): void;
+  rows: RefObject<HTMLDivElement | null>;
+  onSelect(row: HTMLElement, inset: number, smooth: boolean): void;
   ref?: Ref<ConversationNavigationHandle>;
 }) {
   const i18n = useI18n();
@@ -72,8 +67,6 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
   const outline = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const lastChapter = useRef(-1);
-  const landing = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(landing.current), []);
 
   const chapters = useMemo(() => {
     const result: Chapter[] = [];
@@ -95,10 +88,10 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
 
   const update = useCallback(() => {
     const element = scroll.current;
-    const virtualizer = list.current;
-    if (!element || !virtualizer || !chapters.length) return;
+    const slots = rows.current;
+    if (!element || !slots || !chapters.length) return;
     const end = Math.max(0, element.scrollHeight - element.clientHeight);
-    const position = readingPosition(chapters.map(chapter => startMargin + virtualizer.getItemOffset(chapter.index)),
+    const position = readingPosition(chapters.length, index => timelineRow(slots, chapters[index]!.index)!.offsetTop,
       element.scrollTop, end, readingInset);
     // Scroll progress writes the fill directly; React rerenders only when the chapter or its visibility changes.
     if (fill.current) fill.current.style.transform = `scaleX(${position.progress})`;
@@ -108,33 +101,27 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
     }
     setActiveId(chapters[position.chapter]!.id);
     setPast(position.past);
-  }, [chapters, scroll, list, startMargin]);
-  // The landed input's bubble briefly rings so the eye finds it after the jump; it waits for the virtual list to mount the item.
-  const highlightLanding = useCallback((id: string) => {
-    cancelAnimationFrame(landing.current);
-    const attempt = (remaining: number) => {
-      const surface = scroll.current?.querySelector<HTMLElement>(`[data-conversation-message="${CSS.escape(id)}"] [data-message-surface]`);
-      if (!surface) {
-        if (remaining > 0) landing.current = requestAnimationFrame(() => attempt(remaining - 1));
-        return;
-      }
-      const color = getComputedStyle(surface).getPropertyValue("--ring").trim() || "currentColor";
-      surface.animate([
-        { boxShadow: `0 0 0 2px ${color}` },
-        { boxShadow: `0 0 0 ${reducedMotion ? 2 : 8}px transparent` },
-      ], { duration: 900, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
-    };
-    landing.current = requestAnimationFrame(() => attempt(landingAttempts));
-  }, [scroll, reducedMotion]);
+  }, [chapters, scroll, rows]);
+  const select = useCallback((chapter: Chapter, smooth = true) => {
+    const row = rows.current && timelineRow(rows.current, chapter.index);
+    if (!row) return;
+    setOpen(false);
+    onSelect(row, readingInset, smooth && !reducedMotion);
+    const surface = row.querySelector<HTMLElement>("[data-message-surface]");
+    if (!surface) return;
+    const color = getComputedStyle(surface).getPropertyValue("--ring").trim() || "currentColor";
+    surface.animate([
+      { boxShadow: `0 0 0 2px ${color}` },
+      { boxShadow: `0 0 0 ${reducedMotion ? 2 : 8}px transparent` },
+    ], { duration: 900, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  }, [onSelect, rows, reducedMotion]);
 
-  const jumpToTurn = useCallback((id: string) => {
+  const jumpToTurn = useCallback((id: string, smooth = true) => {
     const chapter = chapters.find(item => item.id === id);
     if (!chapter) return false;
-    setOpen(false);
-    onSelect(chapter.index, readingInset);
-    highlightLanding(chapter.id);
+    select(chapter, smooth);
     return true;
-  }, [chapters, onSelect, highlightLanding]);
+  }, [chapters, select]);
 
   // The owner of the scroll container forwards scroll and measurement events; this effect covers chapter changes.
   useImperativeHandle(ref, () => ({ update, jumpToTurn }), [update, jumpToTurn]);
@@ -144,11 +131,6 @@ export function ConversationNavigation({ timeline, scroll, list, startMargin, on
   if (!current) return null;
   const multiple = chapters.length > 1;
   const visible = multiple || past;
-  const select = (chapter: Chapter) => {
-    setOpen(false);
-    onSelect(chapter.index, readingInset);
-    highlightLanding(chapter.id);
-  };
   const position = i18n.formatMessage(conversationMessages.outlinePosition, { current: current.number, total: chapters.length });
   const outlineLabel = i18n.text(conversationMessages.outline);
   const backLabel = i18n.text(conversationMessages.chapterStart);

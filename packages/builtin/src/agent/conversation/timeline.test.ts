@@ -3,7 +3,7 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { node, text, thinking, message as input } from "@asterism-app/runtime/session/test-nodes";
 import type { ModelLiveBlock, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { displayedTimeline, generating, isModelBlock, liveTimeline, mountedTimelineIndexes, savedTimeline, timelineKey, withLive } from "./timeline";
+import { displayedTimeline, generating, isModelBlock, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
 import type { InlineFeedback } from "../feedback";
 
 /** The same two-layer composition as the agent card: saved content plus live blocks. */
@@ -122,7 +122,7 @@ describe("Agent typed record views", () => {
     expect(generating({ ...live, endedAt: 2000 })).toBe(false);
   });
 
-  it("keeps live blocks mounted without pinning the last saved row or reserving empty thinking rows", () => {
+  it("omits empty thinking rows without dropping subsequent live output", () => {
     const nodes = [node("u1", null, input("a", "First")), node("a1", "u1", text("a", "r1", 0, "Saved"))];
     const snapshot = sessionSnapshot(nodeView("s", "", nodes, "a1"));
     const live = [
@@ -131,8 +131,5 @@ describe("Agent typed record views", () => {
     ];
     const items = displayedTimeline(conversationTimeline(snapshot, "a", live, true));
     expect(items.map(timelineKey)).toEqual(["u1", timelineKey(items[1]!), JSON.stringify(["r2", 1])]);
-    expect(mountedTimelineIndexes(items)).toEqual([2]);
-    expect(mountedTimelineIndexes(items.slice(0, 2))).toEqual([]);
-    expect(mountedTimelineIndexes([])).toEqual([]);
   });
 });

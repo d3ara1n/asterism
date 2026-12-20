@@ -1,15 +1,14 @@
 import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type ContentReader } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Component, memo, useState, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Virtualizer, type VirtualizerHandle } from "virtua";
 
 import { FeedbackNotice } from "./Notice";
 import { cn, Markdown } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
 import { displayInputParts } from "@asterism-app/builtin-api/contracts";
 import { ThinkingBlock } from "./ThinkingBlock";
-import { generating, mountedTimelineIndexes, timelineKey, type TimelineItem } from "./timeline";
+import { generating, timelineKey, type TimelineItem } from "./timeline";
 import { ToolCall } from "./ToolCall";
 import { MessageAttachments, type InputFile } from "../../shared/attachments";
 import { BlockStateLine, Disclosure } from "./Disclosure";
@@ -22,9 +21,9 @@ import { MaintenanceMarker } from "./MaintenanceMarker";
 import { CheckpointBody, CompressionSummary } from "./CompressionSummary";
 import type { CheckpointDisplay } from "../checkpoint-display";
 import type { useTimelinePresence } from "./timeline-presence";
+import { rowIndexAt, timelineRow } from "./navigation";
 import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
-import { isStartShifted } from "../../shared/record-window";
 import { WidgetMarkdownProvider } from "../../widget/provider";
 import styles from "./timeline.module.css";
 
@@ -45,37 +44,71 @@ export function ConversationTimeline({ items, viewState }: { items: readonly Tim
   })}</>;
 }
 
-/**
- * Virtualized timeline: mounts only items near the viewport, so DOM size does not grow with conversation length.
- * Items restore per-item view state through viewState. Only live blocks and pending exits stay mounted offscreen.
- * Item spacing comes from each item's own top padding; absolutely positioned items cannot rely on sibling selectors.
- */
-export function VirtualConversationTimeline({ items, target, presence, reducedMotion, viewState, scrollRef, startMargin, ref, onResize, onScrollEnd, onToggleProcess, onProcessMount }: {
-  items: readonly TimelineItem[]; viewState: TimelineViewState; scrollRef: RefObject<HTMLElement | null>; startMargin: number;
-  target: readonly TimelineItem[]; presence: ReturnType<typeof useTimelinePresence>; reducedMotion: boolean;
-  ref: RefObject<VirtualizerHandle | null>; onResize?: () => void; onScrollEnd?: () => void;
+interface AgentTimelineProps {
+  rows: RefObject<HTMLDivElement | null>;
+  scroll: RefObject<HTMLDivElement | null>;
+  presence: ReturnType<typeof useTimelinePresence>;
+  owners: ReadonlyMap<string, string>;
+  reducedMotion: boolean;
+  viewState: TimelineViewState;
+  isFollowing(): boolean;
+  restore(top: number): void;
   onToggleProcess(id: string): void;
-  onProcessMount(id: string, button: HTMLButtonElement): void;
-}) {
-  const [previous, setPrevious] = useState(() => ({ items, shift: false }));
-  let current = previous;
-  if (previous.items !== items) {
-    // Only a pure start prepend or pure head trim shifts virtua's measurements; folding and live output can also change item count.
-    current = { items, shift: isStartShifted(previous.items, items, timelineKey) };
-    setPrevious(current);
+}
+
+interface ReadingSnapshot {
+  row: HTMLElement;
+  offset: number;
+  owner?: string;
+}
+
+/** Capture the old document immediately before React mutates it, not on every
+ * scroll or when an asynchronous history request starts. Ordinary reflow is native. */
+export class AgentTimeline extends Component<AgentTimelineProps, {}, ReadingSnapshot> {
+  override getSnapshotBeforeUpdate(previous: AgentTimelineProps): ReadingSnapshot | null {
+    const { rows, scroll, presence, owners, isFollowing } = this.props;
+    const viewport = scroll.current;
+    const list = rows.current;
+    const before = previous.presence.items;
+    if (!viewport || !list || !before.length || isFollowing() || before === presence.items) return null;
+    if (before.length === presence.items.length && before.every((item, index) =>
+      item === presence.items[index] || timelineKey(item) === timelineKey(presence.items[index]!))) return null;
+
+    // Disclosure inserts its body above the focused summary. Keep the control
+    // under the reader's hand, including when Motion finishes removing the body.
+    const focused = list.querySelector<HTMLElement>(":scope > [data-process]:focus-within");
+    const top = viewport.scrollTop;
+    if (focused && focused.offsetTop >= top && focused.offsetTop < top + viewport.clientHeight) {
+      return { row: focused, offset: focused.offsetTop - top };
+    }
+    const index = rowIndexAt(list, top);
+    const row = timelineRow(list, index)!;
+    return { row, offset: row.offsetTop - top, owner: owners.get(timelineKey(before[index]!)) };
   }
-  const present = useMemo(() => new Set(target.map(timelineKey)), [target]);
-  const keepMounted = useMemo(() => [...new Set([...mountedTimelineIndexes(items),
-    ...items.flatMap((item, index) => present.has(timelineKey(item)) ? [] : [index])])].sort((a, b) => a - b), [items, present]);
-  return <Virtualizer ref={ref} data={items} scrollRef={scrollRef} startMargin={startMargin} shift={current.shift} keepMounted={keepMounted} onResize={onResize} onScrollEnd={onScrollEnd}>
-    {(node, index) => {
+
+  override componentDidUpdate(_previous: AgentTimelineProps, _state: {}, saved?: ReadingSnapshot) {
+    const { rows, scroll, presence, restore } = this.props;
+    if (!saved || !rows.current || !scroll.current) return;
+    let top: number;
+    if (rows.current.contains(saved.row)) top = saved.row.offsetTop - saved.offset;
+    else {
+      if (!saved.owner) return;
+      const index = presence.items.findIndex(item => item.kind === "conversation-process" && item.id === saved.owner);
+      if (index < 0) return;
+      top = timelineRow(rows.current, index)!.offsetTop;
+    }
+    if (Math.abs(scroll.current.scrollTop - top) > 1) restore(top);
+  }
+
+  override render() {
+    const { rows, presence, reducedMotion, viewState, onToggleProcess } = this.props;
+    return <div ref={rows}>{presence.items.map(node => {
       const key = timelineKey(node);
-      return <TimelinePresenceItem key={key} itemKey={key} list={ref} index={index} variant={presenceVariant(node)} present={present.has(key)} enter={presence.entering.has(key)}
-        reducedMotion={reducedMotion} onMount={presence.onMount} onExitComplete={presence.onExitComplete}>{node.kind === "conversation-process"
-        ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} onMount={onProcessMount} />
-        : <NodeView node={node} entry={viewState.entry(key)} />}</TimelinePresenceItem>;
-    }}
-  </Virtualizer>;
+      return <TimelinePresenceItem key={key} itemKey={key} node={node} viewState={viewState} present={presence.present.has(key)}
+        enter={presence.entering.has(key)} reducedMotion={reducedMotion} onExitComplete={presence.onExitComplete}
+        onToggleProcess={onToggleProcess} />;
+    })}</div>;
+  }
 }
 
 function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
@@ -83,34 +116,28 @@ function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
   return node.sender.kind === "user" ? "userMessage" : "incomingMessage";
 }
 
-function TimelinePresenceItem({ itemKey, list, index, variant, present, enter, reducedMotion, onMount, onExitComplete, children }: {
-  list: RefObject<VirtualizerHandle | null>; index: number;
-  itemKey: string; variant: TimelinePresenceVariant; present: boolean; enter: boolean; reducedMotion: boolean; children: ReactNode;
-  onMount(key: string): () => void; onExitComplete(key: string): void;
+const TimelinePresenceItem = memo(function TimelinePresenceItem({ itemKey, node, viewState, present, enter, reducedMotion, onExitComplete, onToggleProcess }: {
+  itemKey: string; node: TimelineItem; viewState: TimelineViewState; present: boolean; enter: boolean; reducedMotion: boolean;
+  onExitComplete(key: string): void;
+  onToggleProcess(id: string): void;
 }) {
-  const [animateEntrance] = useState(enter);
-  const slot = useRef<HTMLDivElement>(null);
-  const preset = timelinePresenceMotion[variant];
-  useLayoutEffect(() => onMount(itemKey), [itemKey, onMount]);
-  // Keep Virtua's previous measurement while Markdown suspends on remount.
-  useLayoutEffect(() => {
-    if (list.current && slot.current?.querySelector("[data-markdown-pending]")) {
-      slot.current.style.setProperty("--timeline-row-size", `${list.current.getItemSize(index)}px`);
-    }
-  }, [list, index]);
-  return <div ref={slot} className={styles.timelineSlot} inert={!present} aria-hidden={!present || undefined}>
-    <AnimatePresence initial={animateEntrance} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
+  const preset = timelinePresenceMotion[presenceVariant(node)];
+  return <div className={styles.timelineSlot} data-process={node.kind === "conversation-process" ? "" : undefined}
+    inert={!present} aria-hidden={!present || undefined}>
+    <AnimatePresence initial={enter} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
       {present && <motion.div key={itemKey} className={styles.timelineItem}
         style={!reducedMotion && "origin" in preset ? { transformOrigin: preset.origin } : undefined}
         initial={reducedMotion ? false : preset.initial}
         animate={preset.animate}
         exit={reducedMotion ? preset.animate : preset.exit}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
-        {children}
+        {node.kind === "conversation-process"
+          ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} />
+          : <NodeView node={node} entry={viewState.entry(itemKey)} />}
       </motion.div>}
     </AnimatePresence>
   </div>;
-}
+});
 
 /** Timeline items are projected from snapshots with stable identities; outer rerenders such as canvas dragging do not recompute existing items. */
 const NodeView = memo(function NodeView({ node, entry }: { node: TimelineItem; entry: RendererViewStateEntry }) {
@@ -146,7 +173,7 @@ function MessageNode({ node, content }: { node: Extract<TimelineItem, { kind: "m
   const parts = displayInputParts(node);
   const files = parts.filter((part): part is InputFile => part.kind !== "text");
   const texts = parts.flatMap(part => part.kind === "text" && part.text ? [part.text] : []);
-  return <MessageFooter node={node} text={texts.join("\n")}>{footer => <article data-conversation-message={node.id}
+  return <MessageFooter node={node} text={texts.join("\n")}>{footer => <article
     className={cn(styles.message, user ? styles.messageUser : styles.messageIncoming)}>
     <MessageSender sender={node.sender} />
     <MessageAttachments parts={files} content={content} align={user ? "end" : "start"} {...(texts.length ? {} : { "data-message-surface": "" })} />

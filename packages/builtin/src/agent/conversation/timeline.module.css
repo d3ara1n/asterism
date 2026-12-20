@@ -14,9 +14,11 @@
   scroll-padding-top: 1rem;
   user-select: text;
   overscroll-behavior: contain;
-  overflow-anchor: none;
 }
+/* Row offsets belong to the unscaled scroll content, even on a zoomed canvas. */
+.scrollContent { position: relative; }
 .edgeLoading {
+  overflow-anchor: none;
   display: flex;
   height: 2rem;
   align-items: center;
@@ -285,7 +287,6 @@
 
 /* Timeline items, messages & footer (ConversationTimeline.tsx, Message*.tsx) */
 .timelineSlot { position: relative; }
-.timelineSlot:has([data-markdown-pending]) { min-height: var(--timeline-row-size); }
 .textBlock { position: relative; border-radius: var(--radius-lg); padding-block: 0.25rem; }
 .message {
   display: flex;

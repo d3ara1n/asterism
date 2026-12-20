@@ -1,7 +1,8 @@
 import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages, cn } from "@asterism-app/sdk/ui";
 import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { VirtualConversationTimeline } from "./ConversationTimeline";
+import { AgentTimeline } from "./ConversationTimeline";
+import { rowIndexAt } from "./navigation";
 import { MessageEditing } from "./MessageEditing";
 import { ConversationSharing } from "./share/ConversationSharing";
 import { ConversationNavigation, type ConversationNavigationHandle } from "./ConversationNavigation";
@@ -16,7 +17,7 @@ import { AttachAgentDirectories } from "../data";
 import { usePendingResourceJump } from "../../shared/resource-jump";
 import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
-import { useOutputFollow } from "./output-follow";
+import { atBottom, useOutputFollow } from "./output-follow";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
@@ -44,7 +45,7 @@ export function ConversationHeader({ data }: { data: { executionState: AgentExec
   return <CardHeader status={data.executionState === "running" ? { tone: "progress", label: i18n.formatMessage(conversationMessages.working) } : undefined} />;
 }
 
-/** Item view state is retained with the agent object: virtualized item recycling, card remounts, and focus switches preserve expansion state. */
+/** Expansion choices survive history eviction, card remounts, and focus switches. */
 const viewStateKey = "asterism.builtin/agent.timeline-view";
 const historyFillMarginPx = 80;
 
@@ -117,129 +118,100 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   const tipRunning = running && !later;
   const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, tipRunning);
   const reducedMotion = useReducedMotion() === true;
-  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data !== null, read.data);
-  const { skipEntrances, suppressNext } = presence;
+  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data);
   const timeline = presence.items;
-  const timelineRef = useRef(timeline);
-  timelineRef.current = timeline;
-  const header = useRef<HTMLDivElement>(null);
-  const [startMargin, setStartMargin] = useState(0);
   const hasSnapshot = snapshot !== null;
-  useLayoutEffect(() => {
-    const element = header.current;
-    if (!element) return;
-    const measure = () => setStartMargin(element.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [hasSnapshot]);
+  const rows = useRef<HTMLDivElement>(null);
   const {
-    area, scroll, list, showLatest, isFollowing, isGesturing, latest, jumpTo, prepareTeleport,
-    preserveItem, onProcessMount, onScroll, onResize, onScrollEnd,
-  } = useOutputFollow(timeline, processOwners, skipEntrances, startMargin, later);
+    scroll, showLatest, isFollowing, latest, pause, jumpTo, position, onScroll, onResize, onScrollEnd,
+  } = useOutputFollow(later);
+  const toggleProcess = useCallback((id: string) => {
+    pause();
+    toggle(id);
+  }, [pause, toggle]);
   const navigation = useRef<ConversationNavigationHandle>(null);
+  useLayoutEffect(() => {
+    const viewport = scroll.current;
+    const content = rows.current?.parentElement;
+    if (!viewport || !content) return;
+    const observer = new ResizeObserver(() => {
+      onResize();
+      navigation.current?.update();
+    });
+    observer.observe(viewport);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasSnapshot, scroll, rows, onResize]);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
-  const pendingLocate = useRef<{ id: string; afterData: unknown } | null>(null);
-  const pendingLatest = useRef<{ afterData: unknown } | null>(null);
+  const pendingJump = useRef<{ after: typeof read.data; turn: string | null } | null>(null);
   const [loadingDirection, setLoadingDirection] = useState<"earlier" | "later" | null>(null);
   const activeLoadingDirection = read.status === "loading" ? loadingDirection : null;
 
-  const evictFromViewport = useCallback((atBottom: boolean) => {
+  const evictFromViewport = useCallback(() => {
     const element = scroll.current;
-    const virtualizer = list.current;
-    if (!element || !virtualizer) return null;
-    const currentTimeline = timelineRef.current;
-    const topIndex = virtualizer.findItemIndex(element.scrollTop);
-    const bottomIndex = virtualizer.findItemIndex(element.scrollTop + element.clientHeight);
-    const anchorId = nearestRecordId(currentTimeline, topIndex, "backward");
-    const endAnchorId = nearestRecordId(currentTimeline, bottomIndex, "forward");
+    const slots = rows.current;
+    if (!element || !slots || !read.data || read.data.residentCount <= historyWindow.highWatermark) return null;
+    const topIndex = rowIndexAt(slots, element.scrollTop);
+    const bottomIndex = rowIndexAt(slots, element.scrollTop + element.clientHeight);
+    const anchorId = nearestRecordId(timeline, topIndex, "backward");
+    const endAnchorId = nearestRecordId(timeline, bottomIndex, "forward");
     const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
     return evict({
       anchorId,
       endAnchorId,
-      atBottom,
+      atBottom: !read.data.later && atBottom(element),
       allowHead: element.scrollTop > windowEvictionMarginPx,
       allowTail: distanceBottom > windowEvictionMarginPx,
     });
-  }, [scroll, list, evict]);
+  }, [scroll, rows, read.data, historyWindow, timeline, evict]);
 
   const checkEdgePrefetch = useCallback(() => {
-    if (read.status !== "ready" || !read.data) return;
-    if (pendingLocate.current || pendingLatest.current) return;
+    if (read.status !== "ready" || !read.data || pendingJump.current) return;
     const element = scroll.current;
     if (!element) return;
     if (read.data.earlier && element.scrollTop <= windowPrefetchMarginPx) {
-      if (loadEarlier()) {
-        setLoadingDirection("earlier");
-        suppressNext(read.data);
-      }
+      if (loadEarlier()) setLoadingDirection("earlier");
       return;
     }
     const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
     if (read.data.later && distanceBottom <= windowPrefetchMarginPx) {
-      if (loadLater()) {
-        setLoadingDirection("later");
-        suppressNext(read.data);
-      }
+      if (loadLater()) setLoadingDirection("later");
     }
-  }, [read.status, read.data, scroll, suppressNext, loadEarlier, loadLater]);
+  }, [read.status, read.data, scroll, loadEarlier, loadLater]);
 
   // Clear edge loading indicator once a read settles, fill unscrollable folded viewports, and evict distant chunks.
   useEffect(() => {
     if (read.status !== "loading") setLoadingDirection(null);
     if (read.status !== "ready" || !read.data) return;
-    if (pendingLatest.current && read.data !== pendingLatest.current.afterData && !read.data.later) {
-      pendingLatest.current = null;
-      latest();
+    const jump = pendingJump.current;
+    if (jump) {
+      if (read.data === jump.after) return;
+      pendingJump.current = null;
+      if (jump.turn === null) latest();
+      else if (!navigation.current?.jumpToTurn(jump.turn, false)) toast.info(i18n.text(conversationMessages.jumpNotFound));
       return;
     }
-    if (pendingLocate.current && read.data !== pendingLocate.current.afterData) {
-      const targetId = pendingLocate.current.id;
-      pendingLocate.current = null;
-      if (!navigation.current?.jumpToTurn(targetId)) {
-        toast.info(i18n.text(conversationMessages.jumpNotFound));
-      }
-      return;
-    }
-    if (pendingLatest.current || pendingLocate.current) return;
     const element = scroll.current;
     // When heavily folded turns leave no vertical overflow, expand earlier history up to the high watermark
     // so the user is never locked out of earlier turns with an unscrollable viewport.
     if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + historyFillMarginPx
       && read.data.earlier && read.data.residentCount < historyWindow.highWatermark) {
-      if (loadEarlier()) {
-        setLoadingDirection("earlier");
-        suppressNext(read.data);
-      }
+      if (loadEarlier()) setLoadingDirection("earlier");
       return;
     }
-    // When following at the tip, batch-evict distant head chunks once resident count exceeds the high watermark.
-    if (isFollowing()) {
-      const evicted = evictFromViewport(true);
-      if (evicted) {
-        suppressNext(read.data);
-        return;
-      }
-    }
-    if (!isFollowing() && !isGesturing()) checkEdgePrefetch();
-  }, [
-    read.status, read.data, historyWindow, latest, isFollowing, isGesturing,
-    loadEarlier, evictFromViewport, suppressNext, checkEdgePrefetch, scroll, i18n,
-  ]);
+    if (!isFollowing()) checkEdgePrefetch();
+    else if (element && atBottom(element)) evictFromViewport();
+  }, [read.status, read.data, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, i18n]);
 
   usePendingResourceJump(object.ref, read.status === "ready" && read.data !== null, id => {
     if (navigation.current?.jumpToTurn(id)) return;
     const outcome = locate(id);
     if (outcome === "teleported") {
-      prepareTeleport();
-      suppressNext(read.data);
-      pendingLocate.current = { id, afterData: read.data };
+      pause();
+      pendingJump.current = { turn: id, after: read.data };
     } else if (outcome === "before-boundary") {
       toast.info(i18n.text(conversationMessages.jumpCompacted));
-    } else if (outcome === "inside") {
-      if (!navigation.current?.jumpToTurn(id)) toast.info(i18n.text(conversationMessages.jumpNotFound));
     } else {
       toast.info(i18n.text(conversationMessages.jumpNotFound));
     }
@@ -247,24 +219,17 @@ export function Conversation({ feedback, maintenance, activity = null, execution
 
   const handleScrollEnd = useCallback(() => {
     onScrollEnd();
-    if (read.status !== "ready" || !read.data) return;
-    if (pendingLocate.current || pendingLatest.current) return;
-    const evicted = evictFromViewport(isFollowing());
-    if (evicted) {
-      suppressNext(read.data);
-      return;
-    }
-    checkEdgePrefetch();
-  }, [onScrollEnd, read.status, read.data, evictFromViewport, isFollowing, suppressNext, checkEdgePrefetch]);
+    if (read.status !== "ready" || pendingJump.current) return;
+    if (!evictFromViewport()) checkEdgePrefetch();
+  }, [onScrollEnd, read.status, evictFromViewport, checkEdgePrefetch]);
 
-  const returnToLatest = useCallback(() => {
+  const returnToLatest = useCallback((animate = false) => {
     if (later && jumpToLatest()) {
-      suppressNext(read.data);
-      pendingLatest.current = { afterData: read.data };
+      pendingJump.current = { turn: null, after: read.data };
     } else {
-      latest();
+      latest(animate && !reducedMotion);
     }
-  }, [suppressNext, later, jumpToLatest, latest, read.data]);
+  }, [later, jumpToLatest, latest, read.data, reducedMotion]);
 
   // The share of the execution status row inside the viewport; the composer edge light takes over as it scrolls out.
   // It starts visible so a run starting at the end shows no edge light before the row is first measured.
@@ -298,12 +263,15 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
     <AgentUIRegion position="top" />
     <div className={styles.body}>
-      <ConversationNavigation ref={navigation} timeline={timeline} scroll={scroll} list={list} startMargin={startMargin} onSelect={jumpTo} />
-      {/* Virtua owns anchoring. Overlay scrollbars keep width stable without a native scrollbar gutter. */}
-      <ScrollArea ref={area} viewportRef={scroll} className={styles.scrollArea}
-        viewportClassName={styles.scrollViewport}
-        viewportProps={{ onScroll: event => { onScroll(event); navigation.current?.update(); if (!isFollowing() || isGesturing()) checkEdgePrefetch(); } }}>
-        <div ref={header}>
+      <ConversationNavigation ref={navigation} timeline={timeline} scroll={scroll} rows={rows} onSelect={jumpTo} />
+      <ScrollArea viewportRef={scroll} className={styles.scrollArea}
+        viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
+        viewportProps={{ onScrollEnd: handleScrollEnd, onScroll: () => {
+          onScroll();
+          navigation.current?.update();
+          if (!isFollowing()) checkEdgePrefetch();
+        } }}>
+        <div>
           {read.data?.earlier && activeLoadingDirection === "earlier" && (
             <div className={cn(styles.edgeLoading, styles.edgeLoadingTop)} role="status">
               <StatusIcon tone="progress" className={styles.loadingIcon} />
@@ -318,10 +286,8 @@ export function Conversation({ feedback, maintenance, activity = null, execution
           </ConversationSeam></div>}
         </div>
         <MessageEditing composerHidden={composerHidden} onEdited={() => { returnToLatest(); composer.current?.focus(); }}>
-          <VirtualConversationTimeline ref={list} items={timeline} viewState={viewState} scrollRef={scroll} startMargin={startMargin}
-            target={target} presence={presence} reducedMotion={reducedMotion}
-            onResize={() => { onResize(); navigation.current?.update(); }} onScrollEnd={handleScrollEnd} onProcessMount={onProcessMount}
-            onToggleProcess={id => { preserveItem(id); toggle(id); }} />
+          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} presence={presence} owners={processOwners}
+            reducedMotion={reducedMotion} isFollowing={isFollowing} restore={position} onToggleProcess={toggleProcess} />
         </MessageEditing>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
@@ -345,7 +311,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
             transition={reducedMotion ? immediateTransition : conversationTransition}>
-            <Button variant="ghost" size="sm" onClick={returnToLatest}><ArrowDown />{i18n.formatMessage(conversationMessages.latestOutput)}</Button>
+            <Button variant="ghost" size="sm" onClick={() => returnToLatest(true)}><ArrowDown />{i18n.formatMessage(conversationMessages.latestOutput)}</Button>
           </motion.div>}
         </AnimatePresence>
       </div>

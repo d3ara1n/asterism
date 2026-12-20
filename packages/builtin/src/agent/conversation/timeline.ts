@@ -205,12 +205,7 @@ export function liveTimeline(previous: LiveTimelineState | null, blocks: readonl
   return { blocks, retaining, visible };
 }
 
-/** Items with displayable content; empty thinking blocks occupy no list position, preventing spacing-only empty items in the virtual list. */
+/** Empty thinking blocks must not leave a gap in the timeline. */
 export function displayedTimeline(items: readonly TimelineItem[]): TimelineItem[] {
   return items.filter(item => item.kind !== "thinking" || item.text.trim() !== "");
-}
-
-/** Keep ongoing renderers alive across scrolling. Settled history follows the virtual window. */
-export function mountedTimelineIndexes(items: readonly TimelineItem[]): number[] {
-  return items.flatMap((item, index) => isModelBlock(item) && !("createdAt" in item) ? [index] : []);
 }

@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { HistoryRange } from "./history-window";
 import { isModelBlock, timelineKey, type TimelineItem } from "./timeline";
 
 function isSavedAnchor(item: TimelineItem): boolean {
@@ -18,11 +19,10 @@ export function enteringTimelineKeys(
   previous: readonly TimelineItem[],
   target: readonly TimelineItem[],
   owners: ReadonlyMap<string, string>,
-  pending: ReadonlySet<string> = new Set(),
 ): Set<string> {
   const previousKeys = new Set(previous.map(timelineKey));
   const targetKeys = new Set(target.map(timelineKey));
-  const entrances = new Set([...pending].filter(key => targetKeys.has(key)));
+  const entrances = new Set<string>();
   const monotonic = previous.every(item => {
     if (!isSavedAnchor(item)) return true;
     const key = timelineKey(item);
@@ -51,12 +51,13 @@ export function enteringTimelineKeys(
   return entrances;
 }
 
-/** Exiting items retain valid virtual-list positions until Motion finishes; offscreen items and disjoint window teleports are removed directly. */
+/** Keep exiting items in reading order until Motion finishes, except across disjoint windows. */
 export function retainExitingItems(
   previous: readonly TimelineItem[], target: readonly TimelineItem[],
-  mounted: ReadonlySet<string>, owners: ReadonlyMap<string, string>,
-): TimelineItem[] {
+  owners: ReadonlyMap<string, string>,
+): readonly TimelineItem[] {
   const keys = new Set(target.map(timelineKey));
+  if (previous.every(item => keys.has(timelineKey(item)))) return target;
   // Disjoint window changes (such as O(1) locate teleports or branch resets) replace the viewport outright with no lingering exits.
   const hadSavedAnchors = previous.some(isSavedAnchor);
   if (hadSavedAnchors && target.length > 0 && !previous.some(item => {
@@ -66,7 +67,7 @@ export function retainExitingItems(
     const owner = owners.get(key);
     return owner !== undefined && keys.has(owner);
   })) {
-    return [...target];
+    return target;
   }
   const positions = new Map(target.map((item, index) => [timelineKey(item), index]));
   const before = new Map<string | null, TimelineItem[]>();
@@ -74,7 +75,6 @@ export function retainExitingItems(
   for (let index = previous.length - 1; index >= 0; index--) {
     const item = previous[index]!, key = timelineKey(item);
     if (keys.has(key)) { next = key; continue; }
-    if (!mounted.has(key)) continue;
     // Automatic folding adds a summary row; exiting process items stay above it.
     const owner = owners.get(key);
     const replacement = owner && keys.has(owner) ? owner : null;
@@ -87,48 +87,29 @@ export function retainExitingItems(
   return [...target.flatMap(item => [...(before.get(timelineKey(item)) ?? []), item]), ...(before.get(null) ?? [])];
 }
 
-const noSuppress = Symbol("no-suppress");
-
-/** Coordinates only item presence in the virtual list; AnimatePresence handles animation timing and mid-animation reversal. */
+/** Only changes inside the same reading window animate. An open edge remains
+ * the same boundary when the first input arrives or the live tail grows. */
 export function useTimelinePresence(
   target: readonly TimelineItem[],
   owners: ReadonlyMap<string, string>,
   reducedMotion: boolean,
-  loaded = true,
-  source?: unknown,
+  range: HistoryRange | null,
 ) {
-  const mounted = useRef(new Set<string>());
-  const entering = useRef(new Set<string>());
-  const suppressAfter = useRef<unknown>(noSuppress);
-  const [state, setState] = useState(() => ({ target, items: target, hydrated: loaded }));
-  let items = state.items;
-  const shouldSuppress = suppressAfter.current !== noSuppress
-    && (suppressAfter.current === undefined || (source !== null && source !== undefined && source !== suppressAfter.current));
-  if (state.target !== target || state.hydrated !== loaded || (reducedMotion && state.items !== target)) {
-    const ready = loaded && state.hydrated;
-    entering.current = !ready || reducedMotion || shouldSuppress ? new Set() : enteringTimelineKeys(state.target, target, owners, entering.current);
-    items = !ready || reducedMotion || shouldSuppress ? target : retainExitingItems(state.items, target, mounted.current, owners);
-    setState({ target, items, hydrated: loaded });
+  const loaded = range !== null;
+  const from = range?.earlier ? range.from : undefined;
+  const before = range?.before;
+  const present = useMemo(() => new Set(target.map(timelineKey)), [target]);
+  const [state, setState] = useState(() => ({ target, items: target, loaded, from, before, entering: new Set<string>() }));
+  const sameWindow = state.from === from && state.before === before;
+  if (state.target !== target || state.loaded !== loaded || !sameWindow || (reducedMotion && state.items !== target)) {
+    const animate = loaded && state.loaded && sameWindow && !reducedMotion;
+    setState({ target, loaded, from, before,
+      entering: animate ? enteringTimelineKeys(state.target, target, owners) : new Set(),
+      items: animate ? retainExitingItems(state.items, target, owners) : target });
   }
-  useLayoutEffect(() => {
-    if (suppressAfter.current !== noSuppress
-      && (suppressAfter.current === undefined || (source !== null && source !== undefined && source !== suppressAfter.current))) {
-      suppressAfter.current = noSuppress;
-    }
-  }, [source, target]);
-  const onMount = useCallback((key: string) => {
-    mounted.current.add(key);
-    entering.current.delete(key);
-    return () => { mounted.current.delete(key); };
-  }, []);
   const onExitComplete = useCallback((key: string) => {
     setState(current => current.target.some(item => timelineKey(item) === key) ? current
       : { ...current, items: current.items.filter(item => timelineKey(item) !== key) });
   }, []);
-  const skipEntrances = useCallback(() => { entering.current.clear(); }, []);
-  const suppressNext = useCallback((afterSource?: unknown) => {
-    suppressAfter.current = afterSource;
-    entering.current.clear();
-  }, []);
-  return { items, entering: entering.current, onMount, onExitComplete, skipEntrances, suppressNext };
+  return { items: state.items, present, entering: state.entering, onExitComplete };
 }

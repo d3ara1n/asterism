@@ -38,7 +38,7 @@ export function WidgetFrame({ code, mode, onExpand }: {
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
 
-  // Remounts with a cached height skip entrance expansion so virtual-list scrolling stays static.
+  // Reopening a card or reloading a history chunk should not replay the widget's initial expansion.
   const initialCached = useRef(inDocument ? null : cachedWidgetHeight(code));
   const [animateHeight, setAnimateHeight] = useState(() => initialCached.current === null);
   const [height, setHeight] = useState<number>(() => initialCached.current ?? PLACEHOLDER_HEIGHT);

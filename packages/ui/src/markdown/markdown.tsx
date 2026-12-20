@@ -75,7 +75,7 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const reducedMotion = useReducedMotion();
   useEffect(addCriticStyles, []);
   return <MarkdownDocumentContext value={document}>
-    <Suspense fallback={<div data-render-pending="" data-markdown-pending="" />}>
+    <Suspense fallback={<div data-render-pending="" />}>
       <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
     </Suspense>
   </MarkdownDocumentContext>;

@@ -1,6 +1,6 @@
 import type { RendererViewStateEntry } from "@asterism-app/sdk/renderer";
 
-/** Conversation timeline item view state: saved per item by `timelineKey`, retained by the agent object, and restored when items remount during scrolling. */
+/** Per-item choices survive history window eviction and card remounts. */
 export class TimelineViewState {
   private entries = new Map<string, RendererViewStateEntry>();
   openProcesses: ReadonlySet<string> = new Set();

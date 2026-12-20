@@ -20,7 +20,7 @@ const metrics = (inputId: string): TimelineItem => ({
 const process: TimelineItem = { kind: "conversation-process", id: "process", open: false,
   summary: { errors: 0, partial: 0, notices: 0, compressions: 0 }, tools: [], content: [] };
 
-describe("Entering item selection in the virtual list", () => {
+describe("Timeline entrances", () => {
   it("Animates user, event, and external agent messages appended at the live tail, even before trailing live blocks or turn metrics", () => {
     const first = message("first");
     expect([...enteringTimelineKeys([], [first], new Map())]).toEqual(["first"]);
@@ -68,23 +68,13 @@ describe("Entering item selection in the virtual list", () => {
   });
 });
 
-describe("Exiting item order in the virtual list", () => {
-  // Automatic folding adds a new summary row; retained visible process items should stay above it, while offscreen content occupies no exit position.
-  it("Visible process items stay above the new summary, while offscreen process items are removed immediately", () => {
-    const hidden = text("offscreen"), visible = text("visible"), answer = text("answer");
-    const result = retainExitingItems([hidden, visible, answer], [process, answer],
-      new Set([timelineKey(visible), timelineKey(answer)]),
-      new Map([[timelineKey(hidden), process.id], [timelineKey(visible), process.id]]));
-    expect(result.map(item => item.id)).toEqual(["visible", "process", "answer"]);
-  });
-
+describe("Timeline exit order", () => {
   // Steer closes the preceding group; exiting entries stay above their own summary on each side of the input.
   it("Exiting process items do not cross intervening supplemental messages", () => {
     const before = text("before"), after = text("after"), answer = text("answer");
     const earlier: TimelineItem = { ...process, id: "earlier-process" };
     const steer: TimelineItem = { kind: "message", id: "steer", createdAt: "2026-07-21T10:00:00Z", parts: [], sender: { kind: "user" }, startsTurn: false };
     const result = retainExitingItems([before, steer, after, answer], [earlier, steer, process, answer],
-      new Set([timelineKey(before), timelineKey(after)]),
       new Map([[timelineKey(before), earlier.id], [timelineKey(after), process.id]]));
     expect(result.map(item => item.id)).toEqual(["before", "earlier-process", "steer", "after", "process", "answer"]);
   });
@@ -93,7 +83,7 @@ describe("Exiting item order in the virtual list", () => {
   it("Restoring an item during exit uses the target content and shows it exactly once", () => {
     const old = text("visible"), updated = { ...text("visible"), text: "Updated" };
     const target = [updated, { ...process, open: true }];
-    const result = retainExitingItems([old, process], target, new Set([timelineKey(old), process.id]), new Map());
+    const result = retainExitingItems([old, process], target, new Map());
     expect(result).toEqual(target);
     expect(result[0]).toBe(updated);
   });
@@ -101,7 +91,7 @@ describe("Exiting item order in the virtual list", () => {
   // Path switches also remove visible items; without a folding summary, position them relative to their original successor, keeping trailing exit items at the end.
   it("Ordinary removal preserves relative order and newly added items in the target", () => {
     const a = text("a"), b = text("b"), c = text("c"), d = text("d"), added = text("new");
-    expect(retainExitingItems([a, b, c, d], [a, added, c], new Set([timelineKey(b), timelineKey(d)]), new Map()).map(item => item.id))
+    expect(retainExitingItems([a, b, c, d], [a, added, c], new Map()).map(item => item.id))
       .toEqual(["a", "new", "b", "c", "d"]);
   });
 
@@ -112,7 +102,6 @@ describe("Exiting item order in the virtual list", () => {
     const result = retainExitingItems(
       [oldMsg, oldReply],
       [newMsg, newReply],
-      new Set([timelineKey(oldMsg), timelineKey(oldReply)]),
       new Map(),
     );
     expect(result.map(item => item.id)).toEqual(["new-msg", "new-reply"]);

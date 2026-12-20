@@ -29,17 +29,15 @@ function toolGroups(tools: readonly ToolCallNode[]) {
   return [...groups.values()];
 }
 
-export function ConversationProcess({ node, onToggle, onMount }: {
+export function ConversationProcess({ node, onToggle }: {
   node: Extract<TimelineItem, { kind: "conversation-process" }>;
   onToggle(): void;
-  onMount(id: string, button: HTMLButtonElement): void;
 }) {
   const i18n = useI18n();
   const tools = useRendererTools();
   const groups = toolGroups(node.tools);
   const { errors, partial, notices, compressions } = node.summary;
-  return <ConversationSeam open={node.open} aria-expanded={node.open} onClick={onToggle} className={styles.processSeam}
-    ref={button => { if (button) onMount(node.id, button); }}>
+  return <ConversationSeam open={node.open} aria-expanded={node.open} onClick={onToggle} className={styles.processSeam}>
     <IconSwap swapKey={node.open ? "open" : "folded"}>{node.open ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}</IconSwap>
     <span className={shared.shrink}>{i18n.formatMessage(conversationMessages.executionProcess)}</span>
     {node.content.map(kind => <span key={kind} className={styles.processKind}>
