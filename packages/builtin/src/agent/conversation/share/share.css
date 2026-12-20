@@ -28,9 +28,16 @@
   --border: #e0e0e0;
   --input: #d9d9d9;
   --destructive: #ce2c31;
+  --success: #218358;
+  --warning: #ab6400;
+  --folder-blue: #0090ff;
+  --folder-violet: #6e56cf;
   --canvas: #f0f0f0;
   --radius: 8px;
   --radius-sm: 4px;
+  --radius-lg: var(--radius);
+  --spacing: 4px;
+  --text-xs: 12px;
   --shadow-sheet: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 0 2px 0 rgb(0 0 0 / 0.04);
   --code-font-size: 13px;
   box-sizing: border-box;

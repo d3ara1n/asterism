@@ -42,14 +42,20 @@ export function useOutputFollow(
   startMargin: number,
   hasLater = false,
 ) {
+  const [following, setFollowing] = useState(true);
+  // Scroll and resize callbacks can run before React commits the button's visibility.
   const follow = useRef(true);
+  const updateFollow = useCallback((next: boolean) => {
+    follow.current = next;
+    setFollowing(next);
+  }, []);
   const gestureTop = useRef<number | null>(null);
   const anchor = useRef<ReadingAnchor | null>(null);
   const previous = useRef(content);
+  const previousMargin = useRef(startMargin);
   const area = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const list = useRef<VirtualizerHandle>(null);
-  const [awayFromBottom, setAwayFromBottom] = useState(false);
   const toBottom = useCallback(() => {
     const element = scroll.current;
     if (element && !atBottom(element)) element.scrollTop = element.scrollHeight;
@@ -62,8 +68,10 @@ export function useOutputFollow(
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = content;
+    const marginDelta = startMargin - previousMargin.current;
+    previousMargin.current = startMargin;
     if (isFollowing()) {
-      if (before.length !== content.length) toBottom();
+      if (before.length !== content.length || marginDelta) toBottom();
       return;
     }
     if (!anchor.current) return;
@@ -71,8 +79,13 @@ export function useOutputFollow(
     anchor.current = next.anchor;
     if (next.scroll && next.anchor && gestureTop.current === null) {
       list.current?.scrollToIndex(next.anchor.index, { align: "start", offset: -next.anchor.offset });
+    } else if (next.anchor && marginDelta && scroll.current) {
+      // The history header is outside Virtua's measured items. Its startMargin
+      // changes list coordinates but doesn't move the viewport with the content.
+      scroll.current.scrollTop += marginDelta;
+      if (gestureTop.current !== null) gestureTop.current = scroll.current.scrollTop;
     }
-  }, [content, processOwners, isFollowing, toBottom]);
+  }, [content, processOwners, startMargin, isFollowing, toBottom]);
   const onProcessMount = useCallback((key: string, button: HTMLButtonElement) => {
     const saved = anchor.current;
     if (saved?.key !== key || !saved.focus) return;
@@ -91,19 +104,17 @@ export function useOutputFollow(
   const isGesturing = useCallback(() => gestureTop.current !== null, []);
   const onScrollEnd = useCallback(() => { gestureTop.current = null; }, []);
   const latest = useCallback(() => {
-    follow.current = true;
+    updateFollow(true);
     gestureTop.current = null;
     anchor.current = null;
-    setAwayFromBottom(false);
     toBottom();
-  }, [toBottom]);
+  }, [updateFollow, toBottom]);
   /** Detach before an explicit navigation or window teleport. */
   const prepareTeleport = useCallback(() => {
-    follow.current = false;
+    updateFollow(false);
     gestureTop.current = null;
     anchor.current = null;
-    setAwayFromBottom(true);
-  }, []);
+  }, [updateFollow]);
   const jumpTo = useCallback((index: number, inset = 0) => {
     prepareTeleport();
     if (content[index]) anchor.current = { key: timelineKey(content[index]), index, offset: inset };
@@ -114,30 +125,26 @@ export function useOutputFollow(
     const index = content.findIndex(item => timelineKey(item) === key);
     const virtualizer = list.current;
     if (index < 0 || !virtualizer) return;
-    follow.current = false;
-    gestureTop.current = null;
+    prepareTeleport();
     anchor.current = { key, index, offset: startMargin + virtualizer.getItemOffset(index) - (scroll.current?.scrollTop ?? virtualizer.scrollOffset), focus: true };
-  }, [content, startMargin]);
+  }, [content, startMargin, prepareTeleport]);
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    const away = !atBottom(event.currentTarget);
+    if (gestureTop.current === null) return;
     const offset = event.currentTarget.scrollTop;
-    if (gestureTop.current !== null) {
-      follow.current = followsGesture(follow.current, gestureTop.current, offset, !away && !hasLater);
-      gestureTop.current = offset;
-      const virtualizer = list.current;
-      if (follow.current) anchor.current = null;
-      else if (virtualizer) {
-        // The DOM scroll event can precede Virtua's update. findItemIndex subtracts
-        // startMargin, while getItemOffset is list-local.
-        const index = virtualizer.findItemIndex(offset);
-        const item = content[index];
-        if (item) anchor.current = { key: timelineKey(item), index, offset: startMargin + virtualizer.getItemOffset(index) - offset };
-      }
+    updateFollow(followsGesture(follow.current, gestureTop.current, offset, atBottom(event.currentTarget) && !hasLater));
+    gestureTop.current = offset;
+    const virtualizer = list.current;
+    if (follow.current) anchor.current = null;
+    else if (virtualizer) {
+      // The DOM scroll event can precede Virtua's update. findItemIndex subtracts
+      // startMargin, while getItemOffset is list-local.
+      const index = virtualizer.findItemIndex(offset);
+      const item = content[index];
+      if (item) anchor.current = { key: timelineKey(item), index, offset: startMargin + virtualizer.getItemOffset(index) - offset };
     }
-    setAwayFromBottom(away && !follow.current);
-  }, [content, startMargin, hasLater]);
+  }, [content, startMargin, hasLater, updateFollow]);
   return {
-    area, scroll, list, awayFromBottom: awayFromBottom || hasLater, onProcessMount,
+    area, scroll, list, showLatest: !following || hasLater, onProcessMount,
     isFollowing, isGesturing, onResize, onScrollEnd, latest, prepareTeleport, jumpTo, preserveItem, onScroll,
   };
 }

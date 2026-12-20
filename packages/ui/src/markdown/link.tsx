@@ -1,5 +1,6 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { Globe } from "lucide-react";
+import { fragmentIds } from "./anchors";
 import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 import { parseAgentUrl, parseModelUrl, parseResourceUrl, parseSkillUrl } from "@asterism-app/sdk/contracts";
@@ -15,14 +16,19 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   const documentMode = useContext(MarkdownDocumentContext);
   const streaming = useContext(MarkdownStreamingContext);
   if (documentMode && href && (parseModelUrl(href) || parseSkillUrl(href) || parseResourceUrl(href) || parseAgentUrl(href))) return <span>{children}</span>;
+  // Comark's file browser delegates panel selection to the document click handler.
+  if (href?.startsWith("#") && "data-file" in props) return <a {...props} href={href} title={title}>{children}</a>;
   if (href?.startsWith("#")) return <TooltipHint content={title}><a {...props} href={href} onAuxClick={event => event.preventDefault()} onClick={event => {
     event.preventDefault();
     const root = event.currentTarget.closest("[data-markdown-root]");
-    const target = root?.querySelector<HTMLElement>(`#${CSS.escape(href.slice(1))}`);
-    if (!target) return;
-    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: "nearest" });
+    for (const id of fragmentIds(href)) {
+      const target = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+      if (!target) continue;
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+      break;
+    }
   }}>{children}</a></TooltipHint>;
   if (href && parseModelUrl(href)) return <ReferenceChip appearance="link" href={href}>{children}</ReferenceChip>;
   if (href && parseSkillUrl(href)) return <ReferenceChip appearance="link" href={href} openable>{children}</ReferenceChip>;

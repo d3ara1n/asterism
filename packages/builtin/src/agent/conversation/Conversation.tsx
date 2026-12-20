@@ -135,7 +135,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     return () => observer.disconnect();
   }, [hasSnapshot]);
   const {
-    area, scroll, list, awayFromBottom, isFollowing, isGesturing, latest, jumpTo, prepareTeleport,
+    area, scroll, list, showLatest, isFollowing, isGesturing, latest, jumpTo, prepareTeleport,
     preserveItem, onProcessMount, onScroll, onResize, onScrollEnd,
   } = useOutputFollow(timeline, processOwners, skipEntrances, startMargin, later);
   const navigation = useRef<ConversationNavigationHandle>(null);
@@ -340,7 +340,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
       <div aria-hidden className={styles.bottomFade} />
       <div className={styles.jumpToLatestAnchor}>
         <AnimatePresence>
-          {awayFromBottom && <motion.div className={cn("surface-floating", styles.jumpToLatestPill)}
+          {showLatest && <motion.div className={cn("surface-floating", styles.jumpToLatestPill)}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}

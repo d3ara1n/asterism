@@ -5,7 +5,7 @@ import {
   type FileDiffOptions, type FileOptions, type WorkerInitializationRenderOptions, type WorkerPoolOptions,
 } from "@pierre/diffs/react";
 import {
-  i18n as pierreI18n, parsePatchFiles, preloadHighlighter,
+  hasResolvedLanguages, i18n as pierreI18n, parsePatchFiles, preloadHighlighter, resolveLanguage,
   type BaseCodeOptions, type DiffsMessages, type FileDiffMetadata, type SupportedLanguages,
 } from "@pierre/diffs";
 import { codeViewThemeOptions } from "./code-theme";
@@ -114,41 +114,26 @@ export function CodeRows({ rows, filename, dimmed, overflow }: {
   return rows.length ? <File file={file} options={options} className="pierre-code" /> : null;
 }
 
-/** Resolved languages; remounting (such as scrolling back in a virtualized list) highlights immediately without first falling back to plain text. */
-const resolvedLanguages = new Map<string, string>();
-
-/** Whole text in an explicit language, such as fenced Markdown code or script source; Pierre resolves aliases and loads grammars itself. */
+/** Resolve explicit language names against Pierre's grammar registry. Unknown names stay plain text. */
 export function CodeText({ contents, language, lineNumbers = false, overflow = "scroll", themeType = "system" }: {
   contents: string; language: string; lineNumbers?: boolean; overflow?: "wrap" | "scroll"; themeType?: "system" | "light" | "dark";
 }) {
-  const requested = language.toLowerCase();
-  const [, setResolved] = useState<string>();
+  const requested = language.toLowerCase() || "text";
+  const [resolved, setResolved] = useState<string>();
+  const lang = requested === resolved || hasResolvedLanguages(requested) ? requested : "text";
   useEffect(() => {
+    if (requested === lang) return;
     let active = true;
-    if (!requested || requested === "text" || resolvedLanguages.has(requested)) return;
-    // A resolved grammar is not yet attached to Pierre's shared highlighter. Prepare it
-    // before committing the language so a static capture cannot observe the plain-text fallback.
-    void preloadHighlighter({ themes: [codeViewOptions.theme.light, codeViewOptions.theme.dark],
-      langs: [requested], preferredHighlighter: codeViewOptions.preferredHighlighter }).then(() => {
-      resolvedLanguages.set(requested, requested);
+    void resolveLanguage(requested).then(() => {
       if (active) setResolved(requested);
-    }, () => {
-      // Unrecognized languages retain their original labels; the body remains readable and copyable as plain text.
-      resolvedLanguages.set(requested, "text");
-      if (active) setResolved(requested);
-    });
+    }, () => {});
     return () => { active = false; };
-  }, [requested]);
-  const lang = resolvedLanguages.get(requested) ?? "text";
+  }, [requested, lang]);
   const file = useMemo(() => ({ name: "code", contents, lang }), [contents, lang]);
-  const [rendered, setRendered] = useState<typeof file | null>(null);
   const options = useMemo<FileOptions<undefined, undefined>>(() => ({
     ...codeViewOptions, disableLineNumbers: !lineNumbers, overflow, themeType,
-    onPostRender(_node, _instance, phase) { if (phase !== "unmount") setRendered(file); },
-  }), [file, lineNumbers, overflow, themeType]);
-  return <div data-render-pending={rendered !== file || (requested && requested !== "text" && !resolvedLanguages.has(requested)) ? "" : undefined}>
-    <File file={file} options={options} className="pierre-code" />
-  </div>;
+  }), [lineNumbers, overflow, themeType]);
+  return <File file={file} options={options} className="pierre-code" />;
 }
 
 const diffViewOptions = {

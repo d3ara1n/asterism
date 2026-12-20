@@ -1,7 +1,7 @@
 import type { ElementNode } from "comark";
 import { applyNodeTransforms, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
-import { scopedAnchors } from "./anchors";
+import { fragmentIds, scopedAnchors } from "./anchors";
 import { createMessageParser } from "./options";
 
 const scope = scopedAnchors("message-A-", "Return");
@@ -23,10 +23,17 @@ describe("Markdown navigation", () => {
     expect(scoped(["a", { href: "https://example.com/#part" }]).href).toBe("https://example.com/#part");
   });
 
-  it("preserves literal percent-encoded fragment IDs", () => {
+  it("prefers a literal percent-encoded ID and accepts literal percent signs", () => {
     const id = "fn-%E8%AF%B4%E6%98%8E";
-    expect(scoped(["li", { id }]).id).toBe("message-A-" + id);
-    expect(scoped(["a", { href: "#" + id }]).href).toBe("#message-A-" + id);
+    expect(fragmentIds(String(scoped(["a", { href: "#" + id }]).href))[0]).toBe(scoped(["li", { id }]).id);
+    expect(fragmentIds("#100%")).toEqual(["100%"]);
+  });
+
+  it("matches a Markdown link to a Chinese heading within its own document", async () => {
+    const { nodes } = await createMessageParser()("## 中文标题\n\n[跳转](#中文标题)");
+    const heading = nodes[0] as ElementNode;
+    const link = (nodes[1] as ElementNode)[2] as ElementNode;
+    expect(fragmentIds(String(scoped(link).href))).toContain(scoped(heading).id);
   });
 
   it("preserves reference destinations through streaming and final parsing", async () => {
