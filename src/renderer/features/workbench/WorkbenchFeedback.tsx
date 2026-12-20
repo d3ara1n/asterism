@@ -1,4 +1,5 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
+import { useDelayedBusy } from "@asterism-app/ui/async-control";
 import { Alert, AlertDescription, AlertTitle } from "@asterism-app/ui/ui/alert";
 import { Button } from "@asterism-app/ui/ui/button";
 import { PageState } from "@asterism-app/ui/ui/page-state";
@@ -13,7 +14,9 @@ export function WorkbenchFeedback({ phase, hasContent, error, onRetry }: {
   phase: WorkbenchPhase; hasContent: boolean; error: UiText | null; onRetry(): void;
 }) {
   const i18n = useI18n();
+  const showSyncing = useDelayedBusy(phase === "loading", { busyDelay: 500, busyMinDuration: 0 });
   if (phase === "ready" || phase === "stopping") return null;
+  if (phase === "loading" && !showSyncing) return null;
   if (phase === "loading" || phase === "starting") return <div className="absolute inset-0 flex items-center justify-center" role="status">
     <StatusText tone="progress">{i18n.text(phase === "starting" ? messages.connecting : messages.syncing)}</StatusText>
   </div>;

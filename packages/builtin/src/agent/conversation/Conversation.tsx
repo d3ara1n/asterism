@@ -67,7 +67,7 @@ function ConversationBody({ preparing, reducedMotion, children }: {
   preparing: boolean; reducedMotion: boolean; children: ReactNode;
 }) {
   const i18n = useI18n();
-  const showLoading = useDelayedBusy(preparing, { busyMinDuration: 0 });
+  const showLoading = useDelayedBusy(preparing, { busyDelay: 500, busyMinDuration: 0 });
   return <div className={styles.body}>
     {preparing && showLoading && <EmptyState className={styles.emptyState}
       icon={<StatusIcon tone="progress" />} label={i18n.text(commonMessages.loading)} />}

@@ -110,7 +110,8 @@ Motion uses the shared Motion library for presence, layout, and shared elements,
 | Height folding | Items join or leave a list, a section opens and closes, or a form choice adds or removes fields |
 | Value transition | A value changed; unchanged values stay still |
 | Activity trace | Work is in progress: an orbit around a stop control, a light along a tray edge, a moving dash on a forming block |
-| Delayed busy and completion | An asynchronous control stays still for fast operations, holds a spinner for a minimum duration once shown, and cross-fades to a brief drawn check on in-place saves |
+| View loading | Navigation or the new view's frame acknowledges the change. A placeholder explains a longer wait for the content. |
+| Control busy and completion | An asynchronous control stays still for fast operations, holds a spinner for a minimum duration once shown, and cross-fades to a brief drawn check on in-place saves |
 
 Command and searchable-choice surfaces share one motion definition across application and Agent palettes, command popovers, and reference suggestions: a short fade with restrained scale and translation, entering from the trigger-facing edge. One container owns sizing in these surfaces, and nested pages preserve the focus and state ownership of their control instead of remounting it.
 
@@ -239,7 +240,9 @@ Interface copy serves user understanding and action, not code comments or schema
 
 Status uses the shared status components with text and icons. Use animated progress for ongoing work in live views. A point-in-time result uses a static indicator even when the observed state is running. Feedback stays with the operation it belongs to: field errors with fields, command progress at its entry, and Agent execution errors and warnings inline in the owning conversation, without live announcements. Independent interface command failures use toasts. One failure is never shown both inline and as a toast, and a background reread never becomes a global saving indicator.
 
-Asynchronous controls avoid flashing through intermediate states on fast local operations: loading indicators wait past the shared busy delay before appearing and remain for a minimum display duration once shown. Operations end only when their effect is visible to the initiating view (such as a refreshed configuration snapshot) rather than merely when the backend write returns. Immediate setting controls—switches, selects, and segmented toggles—apply the chosen value optimistically without disabling while pending, serialize rapid changes with latest-wins semantics, and roll back automatically on failure without success badges.
+**View loading.** When navigation or the new view's frame already signals the change, wait 500 ms before showing a loading placeholder. A brief placeholder would add an unnecessary visual step between the old and new content. Show content or an error as soon as it is available, with no minimum placeholder duration. The workbench and the Agent conversation measure this delay independently, starting when each begins preparing its first view.
+
+**Control feedback.** Asynchronous controls acknowledge an operation at its entry. By default, their busy indicators appear after 150 ms and stay visible for at least 300 ms once shown to avoid flicker. Operations end only when their effect is visible to the initiating view (such as a refreshed configuration snapshot) rather than merely when the backend write returns. Immediate setting controls—switches, selects, and segmented toggles—apply the chosen value optimistically without disabling while pending, serialize rapid changes with latest-wins semantics, and roll back automatically on failure without success badges.
 
 ### Buttons
 
