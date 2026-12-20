@@ -194,9 +194,22 @@ A settled result is a snapshot of what the operation observed or produced when i
 
 Shared controls give code, diffs, Markdown, math, diagrams, and reference chips a consistent presentation. The containing view owns the height budget; a tool body that exceeds it scrolls inside that height. The default tool scroll region supplies a budget when the view does not need its own. A text, diff, or file control may show non-contiguous excerpts of one text: each excerpt keeps its absolute line numbers and a trimmed separator marks the gap, so distant parts of a single result stay reachable in one region rather than becoming separate regions or disappearing behind a count. Outcome feedback sits above the body, outside its scrolling content. It names the outcome and its code when present, with the operation's own explanation unedited and bounded. The body shows valid data regardless of outcome, or the submitted intent when the operation has no result to show.
 
-Markdown prose uses the workbench text roles. Comark UI owns block interactions; the workbench owns the surrounding surfaces and spacing. Code, diagrams, tables, charts and tabs sit in a tint with a quarter-rem inset. Labels, actions and tab selectors occupy the frame above the content sheet. A file viewer or code group already supplies a header, so its code does not get a second frame. Markdown code uses the same monospaced font, size and Pierre light and dark palettes as file views. Table rows separate with hairlines. Inline code takes a slightly stronger tint.
+Markdown prose uses the workbench text roles. Comark UI owns block interactions; the workbench owns the surrounding surfaces and spacing. Comark styles sit in their own cascade layer above the base reset and prose defaults, so a block keeps its own anatomy wherever it appears.
 
-Cards and disclosures keep their own boundaries. Callouts pair a tinted background and border with an icon and title: blue for notes, green for tips, violet for important information, amber for warnings and red for cautions. The body uses the normal foreground for contrast. Inline badges and keys stay in the text line.
+Rendered blocks take a shell by role, so nested blocks stay distinguishable instead of repeating one frame:
+
+| Role | Shell | Blocks |
+|---|---|---|
+| Artifact | A tint with a quarter-rem inset; a header row carries the label, actions or column names above a raised sheet | Code, diagrams, tables, charts, file viewers, metrics, code groups |
+| Headerless artifact | The tint alone | File trees |
+| Selector | A segmented track with a raised indicator over panels that stay in the reading flow | Tabs |
+| Container | An outline around flow content | Disclosures, accordions, cards |
+| Flow | Hairlines between entries, no surface | Steps, fields, properties |
+| Status | A status tone | Callouts |
+
+Artifact header rows share one height and caption size, and frame text starts at one inset, so labels, code, table cells and chart titles share a left edge. A table's body draws its sheet behind the cells, and its rows separate with hairlines. A code group's tab list is its header, so its code takes no second frame; a file viewer's source likewise sits inside the viewer's sheet. Markdown code uses the same monospaced font, size and Pierre light and dark palettes as file views. Inline code takes a slightly stronger tint.
+
+Callouts pair a tinted background and border with an icon and title: blue for notes, green for tips, violet for important information, amber for warnings and red for cautions. The body uses the normal foreground for contrast. Inline badges and keys stay in the text line.
 
 Pele draws Mermaid diagrams locally, with in-place zoom and controls for copying the image or source. Undrawable diagrams show their source. Share documents use their own light palette, wrap code and omit code and diagram controls. A flush interactive widget reports failure in its footer beside the expand action.
 

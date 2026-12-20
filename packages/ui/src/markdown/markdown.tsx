@@ -4,12 +4,12 @@ import { fade } from "comark/effects";
 import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { useReducedMotion } from "./reduced-motion";
-import { memo, Suspense, use, useContext, useDeferredValue, useId, useMemo, useState, type ComponentProps } from "react";
+import { memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
-import { BlockFrame, CustomFence, frameCode, FramedCode } from "./code";
+import { BlockFrame, CustomFence, frameCode, FramedCode, Tabs } from "./code";
 import { MarkdownLink } from "./link";
 import { blockComponents, createMessageParser } from "./options";
 import { scopedAnchors } from "./anchors";
@@ -33,6 +33,7 @@ const components: MarkdownDocumentProps["components"] = {
   ...blockComponents,
   CustomFence,
   FramedCode,
+  Tabs,
   pele: function Diagram({ content }: { content: string }) {
     const document = useContext(MarkdownDocumentContext);
     return <BlockFrame label="mermaid">
@@ -56,6 +57,15 @@ function useMarkdownFrame(source: string, streaming: boolean) {
   return useDeferredValue(frame);
 }
 
+// Comark blocks append their styles to the document head; React hoists precedence styles before the host stylesheet instead.
+function addCriticStyles() {
+  if (document.querySelector("style[data-comark-critic]")) return;
+  const style = document.createElement("style");
+  style.setAttribute("data-comark-critic", "");
+  style.textContent = criticCss;
+  document.head.append(style);
+}
+
 export const Markdown = memo(function Markdown({ children, streaming = false, document = false }: { children: string; streaming?: boolean; document?: boolean }) {
   const id = useId();
   const i18n = useI18n();
@@ -63,8 +73,8 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const frame = useMarkdownFrame(children, streaming);
   const transformNode = useMemo(() => [frameCode, scopedAnchors(`markdown-${id}-`, footnoteBackLabel)], [id, footnoteBackLabel]);
   const reducedMotion = useReducedMotion();
+  useEffect(addCriticStyles, []);
   return <MarkdownDocumentContext value={document}>
-    <style href="comark-critic" precedence="comark">{criticCss}</style>
     <Suspense fallback={<div data-render-pending="" data-markdown-pending="" />}>
       <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
     </Suspense>

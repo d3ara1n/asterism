@@ -1,13 +1,22 @@
 import type { NodeTransform } from "comark";
-import { useContext, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { blockComponents } from "./options";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext } from "./presentation";
 
-/** Tabs and file viewers already supply their own code header and panel. */
+/** A file viewer's source panel supplies its own code header. */
 export const frameCode: NodeTransform = ({ tag, parent }) => {
-  if (tag !== "pre" || parent?.[0] === "tabs-item" || parent?.[1].class === "cfs-source") return;
+  if (tag !== "pre" || parent?.[1].class === "cfs-source") return;
   return { tag: "FramedCode" };
 };
+
+// A code group's tab list is the header of its code, so its blocks render without their own frame.
+const CodeGroupContext = createContext(false);
+
+export function Tabs(props: { code?: unknown; children?: ReactNode }) {
+  return <CodeGroupContext value={Boolean(props.code)}>
+    <blockComponents.Tabs {...props} />
+  </CodeGroupContext>;
+}
 
 export function BlockFrame({ label, children }: { label: string; children: ReactNode }) {
   return <div className="markdown-frame" data-code-header="">
@@ -17,9 +26,8 @@ export function BlockFrame({ label, children }: { label: string; children: React
 }
 
 export function FramedCode({ filename, language, ...props }: { filename?: string; language?: string; children?: ReactNode }) {
-  return <BlockFrame label={filename || language || "text"}>
-    <blockComponents.Pre {...props} language={language} filename={filename} />
-  </BlockFrame>;
+  const pre = <blockComponents.Pre {...props} language={language} filename={filename} />;
+  return useContext(CodeGroupContext) ? pre : <BlockFrame label={filename || language || "text"}>{pre}</BlockFrame>;
 }
 
 export function CustomFence(props: { language: string } & (

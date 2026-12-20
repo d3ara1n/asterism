@@ -1,3 +1,5 @@
+/* Comark UI blocks sit above Tailwind's preflight and the prose defaults, below utilities and the unlayered workbench rules. */
+@layer theme, base, components, comark, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
 /* Load base canvas styles before the overrides below, independently of asynchronous workbench loading. */

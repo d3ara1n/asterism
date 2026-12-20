@@ -38,6 +38,8 @@
   --radius-lg: var(--radius);
   --spacing: 4px;
   --text-xs: 12px;
+  --text-sm: 14px;
+  --radius-md: 6px;
   --shadow-sheet: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 0 2px 0 rgb(0 0 0 / 0.04);
   --code-font-size: 13px;
   box-sizing: border-box;

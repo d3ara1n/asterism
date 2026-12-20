@@ -1,4 +1,4 @@
-/* Prose supplies defaults. Comark blocks own their styles in the later comark layer. */
+/* Prose supplies defaults. Comark blocks own their styles in the comark layer, which follows components. */
 @layer components {
   .markdown-content :where(p, ul, ol, blockquote, hr) { margin-block: --spacing(4); }
   .markdown-content :where(h1, h2, h3, h4, h5, h6) { margin-block: --spacing(5) --spacing(2); font-weight: 600; line-height: 1.3; }
@@ -16,33 +16,35 @@
   .markdown-content pre { white-space: pre; overflow-wrap: normal; }
   .markdown-content pre code { font: inherit; }
   .markdown-content .shiki span { color: light-dark(var(--token-light, currentColor), var(--token-dark, currentColor)); }
-  /* The header sits on a tinted frame. Separate borders let the body take the nested radius. */
   .markdown-content table { width: 100%; border-collapse: separate; border-spacing: 0; }
-  .markdown-content :where(th, td) { padding: --spacing(2) --spacing(3); text-align: start; }
-  .markdown-content th { padding-block: --spacing(1) --spacing(1.5); font-weight: 600; }
-  .markdown-content td { background: var(--card); }
-  .markdown-content tbody tr + tr > td { border-top: 1px solid var(--border); }
-  .markdown-content tbody tr:first-child > td:first-child { border-start-start-radius: var(--radius-sm); }
-  .markdown-content tbody tr:first-child > td:last-child { border-start-end-radius: var(--radius-sm); }
-  .markdown-content tbody tr:last-child > td:first-child { border-end-start-radius: var(--radius-sm); }
-  .markdown-content tbody tr:last-child > td:last-child { border-end-end-radius: var(--radius-sm); }
+  .markdown-content :where(th, td) { padding: --spacing(2) var(--md-inline); text-align: start; }
 }
 
-/* The preset loads layered styles on mount. Keep surface ownership here, independent of load order. */
+/*
+ * Blocks take a shell by role:
+ * - Artifacts (code, diagrams, tables, charts, file viewers, metrics, code groups): a tinted frame with a header row above a raised sheet.
+ * - Headerless artifacts (file trees): the tint alone.
+ * - Tabs: a segmented selector over panels that stay in the reading flow, so nested blocks keep their own shell.
+ * - Disclosures and cards: an outline around flow content.
+ * - Steps, fields and properties: flow content separated by hairlines.
+ * - Callouts: a status tone.
+ * Frame text starts --md-inline inside the frame's inset, so labels, code, cells and chart titles share one left edge.
+ */
 .markdown-content {
   --comark-background: var(--card);
   --comark-radius: var(--radius-lg);
   --comark-info: var(--folder-blue);
   --comark-warning: var(--warning);
   --ck-title-font: var(--font-mono);
-  --ck-surface: var(--card);
+  --md-header: --spacing(8);
+  --md-inline: --spacing(3);
+  --md-padding: --spacing(3) var(--md-inline);
+  /* Tab selectors: a raised sheet indicator on a tinted track. */
   --ct-active: var(--card);
-  --ct-gap: --spacing(1);
-  --md-padding: --spacing(3) --spacing(4);
 }
 
-/* A tinted frame hosts the label or controls, with one sheet for each content area. */
-.markdown-content :is(.markdown-frame, .markdown-table, .ct, .cch, .cfs, .cmt-tiles) {
+/* Artifact frames and their sheets. */
+.markdown-content :is(.markdown-frame, .markdown-table, .ct[data-tabs-code], .cch, .cfs, .cmt-tiles) {
   min-width: 0;
   margin-block: --spacing(4);
   padding: --spacing(1);
@@ -50,80 +52,125 @@
   border-radius: var(--radius-lg);
   background: var(--surface-tint);
 }
-.markdown-content :is(.ck > pre, .pele-diagram, .ct-panel, .cch-plot, .cfs-tree, .cfs-panel, .cmt-tile) {
+.markdown-content :is(.ck > pre, .pele-diagram, .ct[data-tabs-code] > .ct-panel, .cch-plot, .cfs-tree, .cfs-panel, .cmt-tile) {
   min-width: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--card);
   box-shadow: var(--shadow-sheet);
 }
-.markdown-content :is(.ck > pre, .pele-diagram, .ct-panel, .cch-plot, .cmt-tile) { padding: var(--md-padding); }
-.markdown-table { overflow-x: auto; }
-.markdown-frame { --ck-header: --spacing(8); }
+.markdown-content :is(.ck > pre, .pele-diagram, .cch-plot, .cmt-tile) { padding: var(--md-padding); }
+.markdown-frame { --ck-header: var(--md-header); }
 .markdown-frame-label {
   display: block;
-  height: var(--ck-header);
-  line-height: var(--ck-header);
-  padding-inline: --spacing(2) var(--ck-controls, --spacing(16));
+  height: var(--md-header);
+  line-height: var(--md-header);
+  padding-inline: var(--md-inline) var(--ck-controls, --spacing(16));
 }
 .markdown-content .ck > pre {
   margin: 0;
   overflow-x: auto;
   font: var(--code-font-size, var(--code-view-default-size))/var(--code-view-line-height) var(--font-mono);
 }
+/* A sheet nested in another sheet's panel or a file viewer's source is part of that sheet. */
+.markdown-content :is(.ct[data-tabs-code] > .ct-panel, .cfs-source) > .ck > pre { box-shadow: none; }
 .markdown-frame > .cmm { margin: 0; }
 .markdown-frame .cmm-bar {
   inset: auto 0 100% auto;
-  height: var(--ck-header);
+  height: var(--md-header);
   padding: 0;
   background: none;
   opacity: 1;
 }
 
-/* The active tab is the header. A code group already has a sheet around its code. */
-.markdown-content .ct-list { background: none; box-shadow: none; }
-.markdown-content .ct[data-tabs-code]::before { content: none; }
-.markdown-content .ct[data-tabs-code] > .ct-panel { padding: 0; margin-top: 0; }
-.markdown-content :is(.ct-panel, .cfs-source) > .ck > pre { box-shadow: none; border-radius: var(--radius-sm); }
-.markdown-content .ct-panel:has(> .ct-caption + .ck:last-child) { padding: 0; }
-.markdown-content .cfs-title { margin: --spacing(1) --spacing(2) --spacing(2); }
-.markdown-content .cfs-body, .markdown-content .cmt-tiles { gap: --spacing(1); }
-.markdown-content .cch > :is(figcaption, .cch-description, .cch-data) { margin: --spacing(1.5) --spacing(2); }
-.markdown-content .cch-bar { margin: --spacing(1); }
-.markdown-content .cch-data .markdown-table { margin-bottom: 0; padding: 0; background: none; }
-
-/* Self-contained cards and disclosures need spacing, not a second wrapper. */
-.markdown-content :is(.ccr-group, .ccr-columns, .cdt-accordion, .cft, .cfm, .cfl-group, .cs) { margin-block: --spacing(4); }
-.markdown-content :is(.ccr, .cft, .cfm, .cfl-group, .cs) { padding: var(--md-padding); border-radius: var(--radius-lg); }
-.markdown-content :is(.cfm, .cfl-group, .cs) { border: 1px solid var(--border); background: var(--card); }
-.markdown-content :is(.cft, .cdt-accordion, .cdt[data-variant="details"]) {
-  border: --spacing(1) solid var(--surface-tint);
-  background-clip: padding-box;
+/* Tables: the header row sits on the frame and the body draws the sheet behind its cells, since table sections do not round their own shadow. */
+.markdown-table { overflow-x: auto; }
+.markdown-content .markdown-table > table { isolation: isolate; }
+.markdown-content .markdown-table th { height: var(--md-header); padding-block: 0; vertical-align: middle; font-weight: 500; }
+.markdown-content .markdown-table tbody { position: relative; }
+.markdown-content .markdown-table tbody::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
 }
-.markdown-content .cft { font-family: var(--font-mono); }
-.markdown-content .cfl-group > .cfl:first-child { padding-top: 0; }
-.markdown-content .cfl-group > .cfl:last-child { padding-bottom: 0; border-bottom: 0; }
-.markdown-content .cdt[open] > .cdt-summary { background: var(--surface-tint); }
-.markdown-content .cdt[open]::details-content { padding-top: --spacing(3); }
+.markdown-content .markdown-table tbody tr + tr > td { border-top: 1px solid var(--border); }
 
-/* Keep the status signal on the label and icon, with normal contrast for the body. */
+/* Charts: the title, actions and data disclosure share the header row geometry. */
+.markdown-content .cch > figcaption,
+.markdown-content .cch-data > summary {
+  margin: 0;
+  padding-inline: var(--md-inline);
+  line-height: var(--md-header);
+  font-size: var(--text-xs);
+}
+.markdown-content .cch > figcaption { font-weight: 500; }
+.markdown-content .cch > .cch-description { margin: 0 var(--md-inline) --spacing(2); font-size: var(--text-xs); }
+.markdown-content .cch-bar { align-self: center; margin: 0 --spacing(1); }
+.markdown-content .cch-data { margin: 0; }
+.markdown-content .cch-data > summary { color: var(--muted-foreground); }
+.markdown-content .cch-data .markdown-table { margin: 0; padding: 0; background: none; }
+.markdown-content .cch-data table { margin: 0; color: var(--foreground); }
+.markdown-content .cch-data :is(th, td) { border-bottom: 0; }
+
+/* File viewers and metrics. */
+.markdown-content .cfs-title { margin: 0; padding-inline: var(--md-inline); line-height: var(--md-header); font-size: var(--text-xs); }
+.markdown-content .cfs-body, .markdown-content .cmt-tiles { gap: --spacing(1); }
+
+/* Code groups: the tab list is the frame's header. */
+.markdown-content .ct[data-tabs-code] { --ck-header: var(--md-header); --ct-font-size: var(--text-xs); }
+.markdown-content .ct[data-tabs-code]::before { content: none; }
+.markdown-content .ct[data-tabs-code] > .ct-list { height: var(--md-header); padding: 2px; align-items: center; }
+.markdown-content .ct[data-tabs-code] > .ct-panel { margin-top: 0; padding: 0; }
+
+/* Tabs: a segmented selector; panels stay in the reading flow. */
+.markdown-content .ct:not([data-tabs-code]) { --ct-font-size: var(--text-sm); --ct-gap: --spacing(3); margin-block: --spacing(4); }
+.markdown-content .ct:not([data-tabs-code]) > .ct-list {
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+  box-shadow: none;
+}
+.markdown-content .ct-tab { border-radius: var(--radius-md); }
+.markdown-content .ct-tab[aria-selected="true"] > .ct-indicator { box-shadow: var(--shadow-sheet); }
+.markdown-content .ct:not([data-tabs-code]) > .ct-panel { padding: 0; }
+
+/* Disclosures and cards: an outline around flow content. */
+.markdown-content :is(.ccr-group, .ccr-columns, .cdt-accordion, .cfl-group, .cs, .cfm) { margin-block: --spacing(4); }
+.markdown-content .ccr { border-radius: var(--radius-lg); }
+.markdown-content :is(.cdt-accordion, .cdt[data-variant="details"]) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; }
+.markdown-content .cdt-summary { font-size: var(--text-sm); }
+@media (hover: hover) { .markdown-content .cdt:not([data-variant="collapsible"]) > .cdt-summary:hover { background: var(--surface-tint); } }
+
+/* Headerless artifacts take the tint alone. */
+.markdown-content .cft {
+  margin-block: --spacing(4);
+  padding: var(--md-padding);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+  font-family: var(--font-mono);
+}
+
+/* Callouts keep the status signal on the label and icon, with normal contrast for the body. */
 .markdown-content .cgc {
   --cgc-note: var(--folder-blue);
   --cgc-tip: var(--success);
   --cgc-important: var(--folder-violet);
   --cgc-warning: var(--warning);
   --cgc-caution: var(--destructive);
-  padding: var(--md-padding);
   background: color-mix(in oklab, var(--cgc-color) 9%, var(--card));
   border-color: color-mix(in oklab, var(--cgc-color) 26%, var(--card));
 }
 .markdown-content .cgc-body { color: var(--foreground); }
 .markdown-content :is(.cb, .cmt-delta, kbd) { border-radius: var(--radius-sm); }
-.markdown-content .cb { font-size: var(--text-xs); vertical-align: baseline; }
-.markdown-content :is(.ct-panel, .ccr, .cgc-body) > :first-child,
-.markdown-content .ct-caption + *,
+.markdown-content .cb { vertical-align: baseline; }
+.markdown-content :is(.ct-panel, .ccr) > :first-child,
 .markdown-content > :first-child { margin-top: 0; }
-.markdown-content :is(.ct-panel, .ccr, .cgc-body) > :last-child,
+.markdown-content :is(.ct-panel, .ccr) > :last-child,
 .markdown-content > :last-child { margin-bottom: 0; }
 
 /* Pele's palette normally lives on :root. Resolve it against the document's own light surface. */
@@ -138,5 +185,5 @@
   --pele-accent: var(--primary);
 }
 [data-markdown-document] :is(.ck-bar, .cmm-bar) { display: none; }
-[data-markdown-document] .markdown-frame-label { padding-inline-end: --spacing(2); }
+[data-markdown-document] .markdown-frame-label { padding-inline-end: var(--md-inline); }
 [data-markdown-document] .pele-diagram > svg { min-width: 0; }
