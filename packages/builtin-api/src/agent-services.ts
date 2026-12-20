@@ -1,9 +1,12 @@
 import type { ResourceRef, TransformerDirectory } from "@asterism-app/sdk/contracts";
-import { PluginApiError, type PluginContext } from "@asterism-app/sdk/runtime";
+import { PluginApiError, type PluginContext, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { PeekClient } from "./peek.ts";
+import type { AgentToolContext } from "./agent-timeline.ts";
 
-/** Agent defaults and resource operations for trusted plugins; resource operations take authorized references. */
+/** Agent requests and workbench resource operations are independent capabilities. */
 export interface AgentServices {
+  /** Resolve the caller of a direct or scripted tool. Other requests have no builtin Agent context. */
+  current(caller: ToolCaller): AgentToolContext | undefined;
   /** Current default configuration ID for new conversations, read on access. The configuration may be disabled or missing; this does not select a model or change existing Agents. */
   readonly defaultAgentId: string;
   describe(target: ResourceRef): { type: string };

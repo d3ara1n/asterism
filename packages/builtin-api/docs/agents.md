@@ -72,13 +72,32 @@ To contribute linked-resource context files (such as a directory's `AGENTS.md`) 
 
 Keep preparation deterministic within the captured request environment. Changes to configuration or catalogs belong to later requests rather than altering the meaning of a request already being assembled.
 
+## Read the calling Agent's conversation
+
+In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the Agent that issued the request. It returns `undefined` outside an active builtin Agent request. Direct calls and calls inside a resource script use the same binding. The Agent ID identifies a conversation, not necessarily a resource. Two contained Agents can have the same role and use the same pool without sharing any messages.
+
+The returned `AgentToolContext` carries the Agent ID, captured role, model and thinking level, and a read handle for its timeline. The handle expires when the request and its tool batch settle. Read it during the call:
+
+```ts
+const agent = agentServices(plugin).current(caller);
+if (agent) {
+  const { checkpoint, path } = agent.timeline.snapshot();
+  const boundary = checkpoint?.data.keptFrom;
+  const inputs = path.filter(entry => entry.kind === "input");
+}
+```
+
+`snapshot()` returns a detached `AgentTimelineSnapshot` for computing over retained facts in append order. The checkpoint identifies the selected summary or native continuation and the first retained position. A position without a body preserves ordering where another record supplied the request origin. The snapshot predates the current response and tool batch. It is neither the entire session history nor the transformed messages sent to the provider.
+
+`agent.timeline.recall(ref)` returns a detached `RecalledExchange` only for a removal annotation present in the projected request. An unavailable reference returns `undefined`. A retrieved operation can have failed; retrieval does not execute it again. Use the SDK session interface for workspace operations such as changing a title or linking resources. The resource providing access does not identify a conversation.
+
 ## Transform model context without rewriting history
 
 Register `implementTransformer(AgentContextProjection, { id, transform })` in the module’s `transformers`. This is a one-way, synchronous projection, not a provider exchange: there is no response to restore. `defineAgentContextTransform` is the module shorthand for that same registration.
 
 Use context transforms to shape what a particular request needs, not to change the recorded facts. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
 
-Provenance accompanies the model items but is not sent to the model. Preserve a part's original identity only when forwarding that part. Synthetic or replaced parts do not claim its provenance. Treat a recall ticket as an address, not authority: resolve it on the calling Agent's request path and return the original content as a new tool result. Projection changes neither the saved timeline nor user-facing history.
+Provenance accompanies the model items but is not sent to the model. Preserve a part's original identity only when forwarding that part. Synthetic or replaced parts do not claim its provenance. Projection changes neither the saved timeline nor user-facing history.
 
 ## Extend presentation without owning execution
 

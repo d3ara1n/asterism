@@ -1,0 +1,41 @@
+import type { ModelInputPart, RecordInfo, ThinkingLevel, ToolCallInput, ToolOutcome } from "@asterism-app/sdk/contracts";
+import type { z } from "zod";
+import type { AgentInputMessage, AgentResponseBlock, ContextCheckpoint, ContextShake } from "./records.ts";
+
+/** Positions preserve ordering and request origins without exposing unrelated session records. */
+export type TimelinePosition = Pick<RecordInfo, "id" | "sequence">;
+export type ExecutionEntry = TimelinePosition & { kind: "execution"; block: AgentResponseBlock; submitted: boolean };
+export type TimelineEntry = ExecutionEntry | TimelinePosition & (
+  | { kind: "position" }
+  | { kind: "input"; data: z.infer<typeof AgentInputMessage.schema> }
+  | { kind: "background" | "context"; text: string }
+  | { kind: "shake"; data: z.infer<typeof ContextShake.schema> }
+  | { kind: "checkpoint"; data: z.infer<typeof ContextCheckpoint.schema> }
+);
+
+/** One conversation's retained facts before request transforms, in append order. */
+export interface AgentTimelineSnapshot {
+  readonly path: readonly TimelineEntry[];
+  readonly checkpoint: { record: TimelinePosition; data: z.infer<typeof ContextCheckpoint.schema> } | null;
+}
+
+export type RecalledExchange = {
+  ref: string;
+  name: string;
+  input: ToolCallInput;
+  outcome: ToolOutcome["kind"];
+  result: ModelInputPart[];
+};
+
+/** A read handle for the issuing Agent, scoped to the active request and its tool batch. */
+export interface AgentToolContext {
+  /** Identifies the conversation, independently of the resource that supplies access. */
+  readonly id: string;
+  readonly state: { readonly role: string; readonly model: string; readonly thinking: ThinkingLevel | null };
+  readonly timeline: {
+    /** A detached snapshot of the selected checkpoint and retained entries for local folds. */
+    snapshot(): AgentTimelineSnapshot;
+    /** A recorded exchange only when its removal annotation survives in this request. Never executes a tool. */
+    recall(ref: string): RecalledExchange | undefined;
+  };
+}
