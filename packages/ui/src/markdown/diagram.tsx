@@ -4,12 +4,12 @@ import { useContext, useMemo, useState } from "react";
 import { markdownMessages } from "../messages/markdown";
 import { TooltipHint } from "../tooltip-hint";
 import { StatusIcon } from "../ui/status";
-import { BlockFrame, FramedCode } from "./code";
+import { BlockFrame, SourceBlock } from "./code";
 import { blockComponents } from "./options";
 import { MarkdownDocumentContext } from "./presentation";
 
 export function Diagram({ content, status }: { content: string; status?: "streaming" | "complete" | "incomplete" }) {
-  if (status === "streaming") return <FramedCode language="mermaid"><code>{content}</code></FramedCode>;
+  if (status === "streaming") return <SourceBlock language="mermaid" code={content} />;
   // An error belongs to this source only. Editing it starts a fresh preview.
   return <DiagramPreview key={content} content={content} />;
 }
@@ -32,9 +32,7 @@ function DiagramPreview({ content }: { content: string }) {
         <span className="truncate">{i18n.text(markdownMessages.markdownDiagramFailed)}</span>
       </span>
     </TooltipHint>;
-    return <BlockFrame label="mermaid" status={warning}>
-      <blockComponents.Pre language="mermaid"><code>{content}</code></blockComponents.Pre>
-    </BlockFrame>;
+    return <SourceBlock language="mermaid" code={content} status={warning} />;
   }
   return <BlockFrame label="mermaid">
     <blockComponents.pele content={content} options={options} data-render-pending={document && state === "pending" ? "" : undefined} />

@@ -1,4 +1,3 @@
-import { getSharedHighlighter } from "@pierre/diffs";
 import { createSerializedMarkdownParser, type ComarkPlugin, type MarkdownExitPlugin } from "comark";
 import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
@@ -7,25 +6,13 @@ import security from "comark/plugins/security";
 import taskList from "comark/plugins/task-list";
 import { kebabCase } from "comark/utils";
 import comarkUi from "comark-ui/react";
-import { codeViewThemeOptions } from "../code-theme";
 import { codeFences } from "./fences";
+import { markdownShiki } from "./highlight";
 
 const ui = comarkUi({
   // Asterism owns prose, navigation, document images and workbench motion.
   typeset: false, tableLayout: false, links: false, chips: false, zoom: false, motion: false,
-  shiki: {
-    themes: codeViewThemeOptions.theme,
-    async highlighter(language) {
-      const lang = language.toLowerCase();
-      const { theme: themes, preferredHighlighter } = codeViewThemeOptions;
-      const shared = await getSharedHighlighter({ themes: Object.values(themes), langs: [lang], preferredHighlighter })
-        .catch(() => undefined); // Unknown fence languages remain readable as plain code.
-      // The workbench and the share sheet can use different schemes in the same window.
-      return shared && { codeToTokens: code => shared.codeToTokens(code, {
-        lang, themes, defaultColor: false, cssVariablePrefix: "--token-",
-      }) };
-    },
-  },
+  shiki: markdownShiki,
   github: { html: false, references: false },
   footnotes: { hr: false },
   // Keep the preset's no-file readers. No remote diagram rendering, external players or icon downloads.

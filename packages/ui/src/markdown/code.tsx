@@ -1,5 +1,6 @@
 import type { NodeTransform } from "comark";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { sourceHighlighter, sourceParts } from "./highlight";
 import { blockComponents } from "./options";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext } from "./presentation";
 
@@ -28,9 +29,33 @@ export function BlockFrame({ label, status, children }: { label: string; status?
   </div>;
 }
 
-export function FramedCode({ filename, language, ...props }: { filename?: string; language?: string; children?: ReactNode }) {
+export function FramedCode({ filename, language, status, ...props }: { filename?: string; language?: string; status?: ReactNode; children?: ReactNode }) {
   const pre = <blockComponents.Pre {...props} language={language} filename={filename} />;
-  return useContext(CodeGroupContext) ? pre : <BlockFrame label={filename || language || "text"}>{pre}</BlockFrame>;
+  return useContext(CodeGroupContext) ? pre : <BlockFrame label={filename || language || "text"} status={status}>{pre}</BlockFrame>;
+}
+
+/** Only mounted source views load a grammar. Successful previews never tokenize their fallback. */
+export function SourceBlock({ code, language, status }: { code: string; language: string; status?: ReactNode }) {
+  return <FramedCode language={language} status={status}>
+    <SourceText key={language} language={language} code={code} />
+  </FramedCode>;
+}
+
+function SourceText({ code, language }: { code: string; language: string }) {
+  const [highlighter, setHighlighter] = useState<ReturnType<typeof sourceHighlighter> | undefined>(() => sourceHighlighter(language));
+  useEffect(() => {
+    if (!(highlighter instanceof Promise)) return;
+    let active = true;
+    void highlighter.then(loaded => { if (active) setHighlighter(loaded); });
+    return () => { active = false; };
+  }, [highlighter]);
+
+  const children = useMemo(() => {
+    if (highlighter instanceof Promise) return code;
+    return sourceParts(code, highlighter).map(part => typeof part === "string" ? part
+      : <span key={part.offset} style={part.htmlStyle}>{part.content}</span>);
+  }, [code, highlighter]);
+  return <code className="shiki" data-render-pending={highlighter instanceof Promise ? "" : undefined}>{children}</code>;
 }
 
 export function CustomFence(props: { language: string } & (
@@ -41,6 +66,6 @@ export function CustomFence(props: { language: string } & (
   const Renderer = useContext(MarkdownCodeBlocksContext)?.[language.toLowerCase()];
   if (status === "streaming") return Renderer ? <Renderer status={status} language={language} document={document} /> : null;
   const { code } = props;
-  const source = <FramedCode language={language}><code>{code}</code></FramedCode>;
+  const source = <SourceBlock language={language} code={code} />;
   return Renderer ? <Renderer status={status} language={language} code={code} document={document} source={source} /> : source;
 }

@@ -257,6 +257,6 @@ Host shell capabilities that depend on client-specific runtime infrastructure—
 - `complete` supplies `code` and `source` once the closing fence line ends, either with a line break or at the end of input. The preview can start while later prose or other blocks are still streaming.
 - `incomplete` supplies `code` and `source` when input ends without a closing fence. A renderer can show the interrupted source or an incomplete state instead of running a preview.
 
-`code` is the parsed fence body before highlighting and copy transformations. `source` is the standard code view with the surrounding document's presentation and controls.
+`code` is the parsed fence body before highlighting and copy transformations. `source` is the standard code view with the surrounding document's presentation and controls. Mounting it highlights recognized languages and leaves other languages as plain code. A preview that never displays `source` does not load a grammar for it.
 
 In `document` mode, render content suitable for a static image at the document's layout width. Keep `data-render-pending` on a descendant element while preparing asynchronous content and remove it on success or visible failure. A preview can remain interactive when its exporter can sample the displayed state. For example, the builtin excerpt exporter asks each sandboxed widget for its current image and substitutes it only in the export copy. Markdown export preserves the original text independently of this presentation.
