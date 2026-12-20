@@ -78,7 +78,7 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const reducedMotion = useReducedMotion();
   useEffect(addCriticStyles, []);
   return <MarkdownDocumentContext value={document}>
-    <Suspense fallback={<div data-render-pending="" />}>
+    <Suspense fallback={<div data-render-pending="markdown" />}>
       <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
     </Suspense>
   </MarkdownDocumentContext>;
@@ -89,10 +89,14 @@ function MarkdownFrame({ result, streaming, transformNode, animate }: {
 }) {
   const value = use(result);
   const document = useContext(MarkdownDocumentContext);
+  // Comark selects its stream renderer by the presence of effects. Keep that
+  // renderer through the final frame without mounting it for static history.
+  const [streamed, setStreamed] = useState(streaming);
+  if (streaming && !streamed) setStreamed(true);
   return <MarkdownStreamingContext value={streaming}>
     <MarkdownDocument data-markdown-root data-markdown-document={document || undefined}
       className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]"
-      value={value} components={components} transformNode={transformNode} streaming={streaming} effects={animate ? effects : undefined} />
+      value={value} components={components} transformNode={transformNode} streaming={streaming} effects={animate && streamed ? effects : undefined} />
   </MarkdownStreamingContext>;
 }
 

@@ -1,4 +1,4 @@
-import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages, cn } from "@asterism-app/sdk/ui";
+import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { AgentTimeline } from "./ConversationTimeline";
@@ -18,7 +18,7 @@ import { usePendingResourceJump } from "../../shared/resource-jump";
 import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
 import { atBottom, useOutputFollow } from "./output-follow";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
 import { ConversationHistoryWindow } from "./history-window";
@@ -48,6 +48,35 @@ export function ConversationHeader({ data }: { data: { executionState: AgentExec
 /** Expansion choices survive history eviction, card remounts, and focus switches. */
 const viewStateKey = "asterism.builtin/agent.timeline-view";
 const historyFillMarginPx = 80;
+
+/** Only the Markdown Suspense fallback replaces an entire message body.
+ * Embedded previews and images can finish independently of the first layout. */
+function whenMarkdownReady(rows: HTMLElement, layout: () => void) {
+  const pending = () => rows.querySelector('[data-render-pending="markdown"]');
+  if (!pending()) return layout();
+  const observer = new MutationObserver(() => {
+    if (pending()) return;
+    observer.disconnect();
+    layout();
+  });
+  observer.observe(rows, { childList: true, subtree: true });
+  return () => observer.disconnect();
+}
+
+function ConversationBody({ preparing, reducedMotion, children }: {
+  preparing: boolean; reducedMotion: boolean; children: ReactNode;
+}) {
+  const i18n = useI18n();
+  const showLoading = useDelayedBusy(preparing, { busyMinDuration: 0 });
+  return <div className={styles.body}>
+    {preparing && showLoading && <EmptyState className={styles.emptyState}
+      icon={<StatusIcon tone="progress" />} label={i18n.text(commonMessages.loading)} />}
+    <motion.div className={styles.body} inert={preparing} aria-busy={preparing} initial={false}
+      animate={{ opacity: preparing ? 0 : 1 }} transition={preparing || reducedMotion ? immediateTransition : conversationTransition}>
+      {children}
+    </motion.div>
+  </div>;
+}
 
 function recordIdOf(item: TimelineItem): string | null {
   switch (item.kind) {
@@ -121,6 +150,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data);
   const timeline = presence.items;
   const hasSnapshot = snapshot !== null;
+  const [presented, setPresented] = useState(false);
   const rows = useRef<HTMLDivElement>(null);
   const {
     scroll, showLatest, isFollowing, latest, pause, jumpTo, position, onScroll, onResize, onScrollEnd,
@@ -131,6 +161,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   }, [pause, toggle]);
   const navigation = useRef<ConversationNavigationHandle>(null);
   useLayoutEffect(() => {
+    if (!presented) return;
     const viewport = scroll.current;
     const content = rows.current?.parentElement;
     if (!viewport || !content) return;
@@ -141,7 +172,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     observer.observe(viewport);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [hasSnapshot, scroll, rows, onResize]);
+  }, [hasSnapshot, presented, scroll, rows, onResize]);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
   const pendingJump = useRef<{ after: typeof read.data; turn: string | null } | null>(null);
@@ -180,42 +211,51 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     }
   }, [read.status, read.data, scroll, loadEarlier, loadLater]);
 
-  // Clear edge loading indicator once a read settles, fill unscrollable folded viewports, and evict distant chunks.
-  useEffect(() => {
-    if (read.status !== "loading") setLoadingDirection(null);
-    if (read.status !== "ready" || !read.data) return;
-    const jump = pendingJump.current;
-    if (jump) {
-      if (read.data === jump.after) return;
-      pendingJump.current = null;
-      if (jump.turn === null) latest();
-      else if (!navigation.current?.jumpToTurn(jump.turn, false)) toast.info(i18n.text(conversationMessages.jumpNotFound));
-      return;
-    }
-    const element = scroll.current;
-    // When heavily folded turns leave no vertical overflow, expand earlier history up to the high watermark
-    // so the user is never locked out of earlier turns with an unscrollable viewport.
-    if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + historyFillMarginPx
-      && read.data.earlier && read.data.residentCount < historyWindow.highWatermark) {
-      if (loadEarlier()) setLoadingDirection("earlier");
-      return;
-    }
-    if (!isFollowing()) checkEdgePrefetch();
-    else if (element && atBottom(element)) evictFromViewport();
-  }, [read.status, read.data, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, i18n]);
-
-  usePendingResourceJump(object.ref, read.status === "ready" && read.data !== null, id => {
-    if (navigation.current?.jumpToTurn(id)) return;
+  // A reference can open the card. Choose its window before the first layout,
+  // then position even an already resident target against the finished bodies.
+  usePendingResourceJump(object.ref, read.status === "ready", id => {
+    if (presented && navigation.current?.jumpToTurn(id)) return;
     const outcome = locate(id);
-    if (outcome === "teleported") {
+    if (outcome === "teleported" || (!presented && outcome === "inside")) {
       pause();
-      pendingJump.current = { turn: id, after: read.data };
+      pendingJump.current = { turn: id, after: outcome === "teleported" ? read.data : null };
     } else if (outcome === "before-boundary") {
       toast.info(i18n.text(conversationMessages.jumpCompacted));
     } else {
       toast.info(i18n.text(conversationMessages.jumpNotFound));
     }
   });
+
+  useEffect(() => {
+    if (read.status !== "loading") setLoadingDirection(null);
+    if (read.status !== "ready" || !rows.current) return;
+    const { data } = read;
+    const layout = () => {
+      const jump = pendingJump.current;
+      const element = scroll.current;
+      if (jump) {
+        if (data === jump.after) return;
+        pendingJump.current = null;
+        if (jump.turn === null) latest();
+        else if (!navigation.current?.jumpToTurn(jump.turn, false)) toast.info(i18n.text(conversationMessages.jumpNotFound));
+      } else if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + historyFillMarginPx
+        && data.earlier && data.residentCount < historyWindow.highWatermark && loadEarlier()) {
+        // Folded turns may leave the viewport too short to scroll to earlier history.
+        if (presented) setLoadingDirection("earlier");
+        return;
+      } else if (presented) {
+        if (!isFollowing()) checkEdgePrefetch();
+        else if (element && atBottom(element)) evictFromViewport();
+      }
+      if (!presented) {
+        onResize();
+        navigation.current?.update();
+        setPresented(true);
+      }
+    };
+    if (!presented) return whenMarkdownReady(rows.current, layout);
+    layout();
+  }, [read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onResize, i18n]);
 
   const handleScrollEnd = useCallback(() => {
     onScrollEnd();
@@ -262,11 +302,12 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   };
   return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
     <AgentUIRegion position="top" />
-    <div className={styles.body}>
+    <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>
       <ConversationNavigation ref={navigation} timeline={timeline} scroll={scroll} rows={rows} onSelect={jumpTo} />
       <ScrollArea viewportRef={scroll} className={styles.scrollArea}
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
-        viewportProps={{ onScrollEnd: handleScrollEnd, onScroll: () => {
+        viewportProps={{ onScrollEnd: presented ? handleScrollEnd : undefined, onScroll: () => {
+          if (!presented) return;
           onScroll();
           navigation.current?.update();
           if (!isFollowing()) checkEdgePrefetch();
@@ -278,7 +319,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {read.status === "loading" && !read.data && <p className={cn("type-caption", styles.initialLoading)} role="status">{i18n.text(commonMessages.loading)}</p>}
+          {presented && read.status === "loading" && !read.data && <p className={cn("type-caption", styles.initialLoading)} role="status">{i18n.text(commonMessages.loading)}</p>}
           {read.status === "error" && <div className={styles.errorSeamRow}><ConversationSeam onClick={read.retry}>
             <StatusIcon tone="warning" className={sharedStyles.iconSm} />
             <span className={sharedStyles.truncate}>{i18n.text(conversationMessages.historyReadFailed)}</span>
@@ -315,7 +356,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
           </motion.div>}
         </AnimatePresence>
       </div>
-    </div>
+    </ConversationBody>
     <AgentUIRegion position="bottom" />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
