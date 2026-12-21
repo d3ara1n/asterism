@@ -1,0 +1,1383 @@
+---
+// "Everything is an object": a white bento panel that crosses from the dark hero into the paper band.
+// Each cell pairs one resource with a small live illustration built from the app's own mock vocabulary.
+import Icon from "./Icon.astro";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].objects;
+const c = t.cells;
+---
+
+<section id="objects" class="objects band tone-paper" data-tone="paper" data-objects>
+  <div class="bridge" aria-hidden="true"></div>
+  <div class="grid layout">
+    <div class="intro">
+      <h2 class="heading" data-rise>{t.title}</h2>
+      <p class="lede" data-reveal>{t.body}</p>
+      <p class="count mono" data-reveal style="--i:1"><span data-count>{t.count}</span> {t.countLabel}</p>
+    </div>
+
+    <div class="panel m-surface" data-panel data-reveal-group>
+      <!-- Directory -->
+      <article class="cell span-4" data-reveal>
+        <figure class="art art-dir" aria-hidden="true">
+          <div class="m-card mini">
+            <header class="m-card-head"><span class="m-card-icon"><Icon name="folder" /></span><span class="m-card-names"><span class="m-card-kind">{c.directory.kind}</span><span class="m-card-title">~/asterism</span></span></header>
+            <div class="m-card-body">
+              <div class="m-tree m-tree-dense">
+                <span><Icon name="chevron-right" class="m-dim" /><Icon name="folder" />docs</span>
+                <span><Icon name="chevron-down" class="m-dim" /><Icon name="folder-open" />src</span>
+                <span class="m-tree-in"><Icon name="file" />runtime.ts<em>M</em></span>
+                <span class="m-tree-in grow-in"><Icon name="file" />links.ts<em class="is-added">A</em></span>
+                <span><Icon name="file" />CHANGELOG.md</span>
+              </div>
+            </div>
+          </div>
+          <ul class="tools mono"><li>read</li><li>grep</li><li>edit</li><li>exec</li></ul>
+        </figure>
+        <h3>{c.directory.title}</h3>
+        <p>{c.directory.body}</p>
+      </article>
+
+      <!-- Terminal -->
+      <article class="cell span-4" data-reveal style="--i:1">
+        <figure class="art art-term" aria-hidden="true">
+          <div class="term mono">
+            <div class="term-bar"><i></i><i></i><i></i><span>zsh</span></div>
+            <p><span class="pr">~/asterism ❯</span> <span class="type" data-type="npm test links"></span><span class="caret"></span></p>
+            <p class="out o1"><span class="ok">✓</span> links.test.ts <span class="dim">14</span></p>
+            <p class="out o2"><span class="ok">✓</span> detach.test.ts <span class="dim">3</span></p>
+            <p class="out o3 dim">Tests 17 passed</p>
+          </div>
+          <span class="you mono"><i></i>{c.terminal.shared}</span>
+        </figure>
+        <h3>{c.terminal.title}</h3>
+        <p>{c.terminal.body}</p>
+      </article>
+
+      <!-- Note -->
+      <article class="cell span-4" data-reveal style="--i:2">
+        <figure class="art art-note" aria-hidden="true">
+          <div class="paper">
+            <b>{c.note.heading}</b>
+            <ul>
+              {c.note.lines.map((line, i) => <li style={`--d:${i}`}><span class="box"></span>{line}</li>)}
+            </ul>
+            <span class="pen"></span>
+          </div>
+        </figure>
+        <h3>{c.note.title}</h3>
+        <p>{c.note.body}</p>
+      </article>
+
+      <!-- Subagent Pool: wide -->
+      <article class="cell span-6 tall" data-reveal>
+        <figure class="art art-pool" aria-hidden="true">
+          <div class="lead">
+            <span class="node"><Icon name="bot" />{c.pool.lead}</span>
+          </div>
+          <svg class="fan" viewBox="0 0 300 120" preserveAspectRatio="none">
+            <path d="M150 0 C150 60, 50 50, 50 120" />
+            <path d="M150 0 L150 120" />
+            <path d="M150 0 C150 60, 250 50, 250 120" />
+          </svg>
+          <div class="tasks">
+            {c.pool.tasks.map((task, i) => (
+              <div class="task" style={`--d:${i}`}>
+                <span class="spin"><Icon name="loader-circle" /></span>
+                <span class="done"><Icon name="circle-check" /></span>
+                <b>{task}</b>
+                <span class="ctx mono">{c.pool.context}</span>
+              </div>
+            ))}
+          </div>
+        </figure>
+        <h3>{c.pool.title}</h3>
+        <p>{c.pool.body}</p>
+      </article>
+
+      <!-- Mesh: wide -->
+      <article class="cell span-6 tall" data-reveal style="--i:1">
+        <figure class="art art-mesh" aria-hidden="true">
+          <svg class="wires" viewBox="0 0 400 170">
+            <circle class="ring" cx="200" cy="85" r="30" />
+            <path d="M200 85 L70 40" /><path d="M200 85 L330 40" /><path d="M200 85 L90 140" /><path d="M200 85 L310 140" />
+            <circle class="pkt p1" r="3" /><circle class="pkt p2" r="3" /><circle class="pkt p3" r="3" />
+          </svg>
+          <span class="hub mono">#{c.mesh.channel}</span>
+          {c.mesh.members.map((m, i) => (
+            <span class={`member m${i}`}><b>{m.name}</b><span>{m.session}</span></span>
+          ))}
+        </figure>
+        <h3>{c.mesh.title}</h3>
+        <p>{c.mesh.body}</p>
+      </article>
+
+      <!-- Web -->
+      <article class="cell span-3" data-reveal>
+        <figure class="art art-web" aria-hidden="true">
+          <div class="q"><Icon name="search" /><span>{c.web.query}</span></div>
+          {c.web.results.map((r, i) => (
+            <div class="r" style={`--d:${i}`}><b>{r.title}</b><span class="mono">{r.domain}</span></div>
+          ))}
+        </figure>
+        <h3>{c.web.title}</h3>
+        <p>{c.web.body}</p>
+      </article>
+
+      <!-- Chat -->
+      <article class="cell span-3" data-reveal style="--i:1">
+        <figure class="art art-chat" aria-hidden="true">
+          <div class="providers mono">{c.chat.providers.map(p => <span>{p}</span>)}</div>
+          <div class="bubble in" style="--d:0">{c.chat.incoming}</div>
+          <div class="bubble typing" style="--d:1"><i></i><i></i><i></i></div>
+          <div class="bubble out" style="--d:2">{c.chat.reply}</div>
+        </figure>
+        <h3>{c.chat.title}</h3>
+        <p>{c.chat.body}</p>
+      </article>
+
+      <!-- Schedules -->
+      <article class="cell span-3" data-reveal style="--i:2">
+        <figure class="art art-clock" aria-hidden="true">
+          <div class="dial">
+            {Array.from({ length: 12 }, (_, i) => <i style={`--r:${i * 30}deg`}></i>)}
+            <span class="hand h"></span><span class="hand m"></span><span class="hand s"></span>
+            <span class="hub"></span>
+          </div>
+          <div class="alarm mono"><span>{c.schedule.time}</span><span class="badge">{c.schedule.badge}</span></div>
+        </figure>
+        <h3>{c.schedule.title}</h3>
+        <p>{c.schedule.body}</p>
+      </article>
+
+      <!-- Todo -->
+      <article class="cell span-3" data-reveal style="--i:3">
+        <figure class="art art-todo" aria-hidden="true">
+          {c.todo.items.map((item, i) => (
+            <div class="item" style={`--d:${i}`}><span class="chk"><Icon name="check" /></span><span class="tt">{item}</span></div>
+          ))}
+        </figure>
+        <h3>{c.todo.title}</h3>
+        <p>{c.todo.body}</p>
+      </article>
+
+      <!-- Browser -->
+      <article class="cell span-4" data-reveal>
+        <figure class="art art-browser" aria-hidden="true">
+          <div class="win">
+            <div class="chrome"><i></i><i></i><i></i><span class="url mono">{c.browser.url}</span></div>
+            <div class="page">
+              <span class="blk w70"></span><span class="blk w45"></span>
+              <span class="btn">{c.browser.button}</span>
+              <span class="ptr"><svg width="14" height="14" viewBox="0 0 20 20"><path d="M3.5 2.2v14.3l3.6-3.4 2.4 5.3 2.3-1-2.3-5.2h5z" /></svg></span>
+            </div>
+          </div>
+        </figure>
+        <h3>{c.browser.title}</h3>
+        <p>{c.browser.body}</p>
+      </article>
+
+      <!-- MCP -->
+      <article class="cell span-4" data-reveal style="--i:1">
+        <figure class="art art-mcp" aria-hidden="true">
+          <div class="servers">
+            {c.mcp.servers.map((s, i) => (
+              <div class="srv" style={`--d:${i}`}><Icon name="server" /><b>{s.name}</b><span class="mono">{s.tools}</span><i class="led"></i></div>
+            ))}
+          </div>
+        </figure>
+        <h3>{c.mcp.title}</h3>
+        <p>{c.mcp.body}</p>
+      </article>
+
+      <!-- Board -->
+      <article class="cell span-4" data-reveal style="--i:2">
+        <figure class="art art-board" aria-hidden="true">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path class="dep" pathLength="1" d="M16 50 C33 50, 33 26, 50 26" /><path class="dep" pathLength="1" d="M16 50 C33 50, 33 74, 50 74" /><path class="dep" pathLength="1" d="M50 26 C67 26, 67 50, 84 50" /><path class="dep" pathLength="1" d="M50 74 C67 74, 67 50, 84 50" />
+          </svg>
+          {c.board.tasks.map((task, i) => <span class={`bt b${i}`}>{task}</span>)}
+        </figure>
+        <h3>{c.board.title}</h3>
+        <p>{c.board.body}</p>
+      </article>
+
+      <!-- Plugin: same shape, different ink -->
+      <article class="cell span-12 plugin" data-reveal>
+        <div class="plugin-copy">
+          <span class="label">{c.plugin.label}</span>
+          <h3>{c.plugin.title}</h3>
+          <p>{c.plugin.body}</p>
+          <a class="link-accent" href={c.plugin.href}>{c.plugin.cta} <span class="arrow">→</span></a>
+        </div>
+        <figure class="art art-code mono" aria-hidden="true">
+          <pre><code><span class="k">import</span> {"{ "}defineImplementation, defineTool{" }"} <span class="k">from</span> <span class="s">"@asterism-app/sdk/contracts"</span>;
+
+<span class="k">export const</span> <span class="f">ApplyPatch</span> = defineImplementation({"{"}
+  resource: <span class="t">Directory</span>,          <span class="c">// extend a built-in resource</span>
+  tool: defineTool({"{"}
+    name: <span class="s">"apply_patch"</span>, kind: <span class="s">"freeform"</span>,
+    description: <span class="s">"Apply a Codex-format text patch…"</span>,
+  {"}"}),
+{"}"});</code></pre>
+          <span class="file">asterism-plugins/apply-patch/src/contract.ts</span>
+        </figure>
+      </article>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { reduced, riseLines, gsap } from "../scripts/motion";
+
+  const root = document.querySelector<HTMLElement>("[data-objects]");
+  if (root) {
+    root.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el));
+
+    // Cells start their illustrations when they scroll into view, and pause when they leave.
+    const cells = [...root.querySelectorAll<HTMLElement>(".cell")];
+    if (reduced) cells.forEach(cell => cell.classList.add("is-live"));
+    else {
+      const io = new IntersectionObserver(
+        entries => entries.forEach(e => e.target.classList.toggle("is-live", e.isIntersecting)),
+        { rootMargin: "0px 0px -10% 0px" },
+      );
+      cells.forEach(cell => io.observe(cell));
+    }
+
+    // Terminal: type the command, print output, then loop.
+    const typed = root.querySelector<HTMLElement>(".art-term .type");
+    const term = root.querySelector<HTMLElement>(".art-term");
+    if (typed && term) {
+      const text = typed.dataset.type ?? "";
+      if (reduced) {
+        typed.textContent = text;
+        term.classList.add("is-done");
+      } else {
+        let i = 0;
+        let wait = 0;
+        setInterval(() => {
+          if (!term.closest(".is-live")) return;
+          if (wait > 0) return void wait--;
+          if (i <= text.length) {
+            typed.textContent = text.slice(0, i++);
+            if (i > text.length) {
+              term.classList.add("is-done");
+              wait = 55;
+            }
+          } else {
+            i = 0;
+            typed.textContent = "";
+            term.classList.remove("is-done");
+            wait = 6;
+          }
+        }, 70);
+      }
+    }
+
+    // The panel lifts slightly from the dark band as it crosses the boundary.
+    const panel = root.querySelector<HTMLElement>("[data-panel]");
+    if (panel && !reduced) {
+      gsap.fromTo(panel, { y: 60 }, { y: 0, ease: "none", scrollTrigger: { trigger: root, start: "top bottom", end: "top 20%", scrub: 0.5 } });
+    }
+  }
+</script>
+
+<style>
+  .objects {
+    padding-bottom: clamp(5rem, 10vw, 9rem);
+  }
+
+  /* The top of the band continues the hero's night so the white panel straddles the boundary. */
+  .bridge {
+    position: absolute;
+    inset: 0 0 auto;
+    height: clamp(9rem, 16vw, 15rem);
+    z-index: -1;
+    background: var(--night);
+  }
+
+  .layout {
+    align-items: start;
+  }
+
+  .intro {
+    grid-column: 1 / span 3;
+    position: sticky;
+    top: 6rem;
+    display: grid;
+    gap: 1.25rem;
+    padding-top: clamp(11rem, 19vw, 18rem);
+    padding-right: var(--pad);
+  }
+
+  .intro .lede {
+    padding-inline: var(--pad);
+    font-size: var(--t-base);
+  }
+
+  .count {
+    padding-inline: var(--pad);
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+  }
+
+  .count span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .panel {
+    grid-column: 4 / -1;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    overflow: hidden;
+    border-radius: 14px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow:
+      0 0 0 1px rgb(17 20 18 / 0.06),
+      0 30px 80px -40px rgb(0 0 0 / 0.55),
+      0 8px 24px -12px rgb(0 0 0 / 0.25);
+    font-family: var(--font);
+    font-size: inherit;
+    line-height: inherit;
+    user-select: auto;
+    -webkit-user-select: auto;
+  }
+
+  .cell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: clamp(1rem, 1.8vw, 1.5rem);
+    border-right: 1px solid rgb(17 20 18 / 0.07);
+    border-bottom: 1px solid rgb(17 20 18 / 0.07);
+    min-width: 0;
+  }
+
+  .span-3 { grid-column: span 3; }
+  .span-4 { grid-column: span 4; }
+  .span-6 { grid-column: span 6; }
+  .span-12 { grid-column: span 12; }
+
+  .cell h3 {
+    margin-top: 0.4rem;
+    font-size: var(--t-lg);
+    font-weight: 450;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .cell > p {
+    font-size: var(--t-sm);
+    line-height: 1.5;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  .art {
+    position: relative;
+    height: 172px;
+    margin: 0 0 0.6rem;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--fg);
+  }
+
+  .tall .art {
+    height: 210px;
+  }
+
+  /* Directory */
+  .art-dir {
+    place-items: center start;
+    grid-template-columns: 1fr auto;
+    gap: 0.8rem;
+  }
+
+  .art-dir .mini {
+    width: 100%;
+    max-width: 220px;
+    box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.35);
+  }
+
+  .art-dir .grow-in {
+    opacity: 0;
+    translate: -6px 0;
+    transition: opacity 0.5s 0.6s, translate 0.5s 0.6s var(--ease-out);
+  }
+
+  .is-live .art-dir .grow-in {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .tools {
+    display: grid;
+    gap: 4px;
+    font-size: 10.5px;
+  }
+
+  .tools li {
+    padding: 2px 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--shell);
+    color: var(--muted-fg);
+    opacity: 0;
+    translate: 6px 0;
+    transition: opacity 0.4s, translate 0.4s var(--ease-out);
+  }
+
+  .tools li:nth-child(2) { transition-delay: 0.1s; }
+  .tools li:nth-child(3) { transition-delay: 0.2s; }
+  .tools li:nth-child(4) { transition-delay: 0.3s; }
+
+  .is-live .tools li {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  /* Terminal */
+  .art-term {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .term {
+    width: 100%;
+    max-width: 280px;
+    padding: 0 12px 12px;
+    border-radius: 9px;
+    background: #111412;
+    color: #e6e9e4;
+    font-size: 11px;
+    box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.6);
+  }
+
+  .term-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    margin-bottom: 6px;
+    color: #8a918b;
+  }
+
+  .term-bar i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #3a3f3c;
+  }
+
+  .term-bar span {
+    margin-left: auto;
+  }
+
+  .term p {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .term .pr {
+    color: var(--star);
+  }
+
+  .term .ok {
+    color: #7fd6a0;
+  }
+
+  .term .dim {
+    color: #7c837e;
+  }
+
+  .caret {
+    display: inline-block;
+    width: 6px;
+    height: 12px;
+    margin-left: 1px;
+    vertical-align: -2px;
+    background: #e6e9e4;
+    animation: blink 1s steps(1) infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  .term .out {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .is-done .out { opacity: 1; }
+  .is-done .o2 { transition-delay: 0.25s; }
+  .is-done .o3 { transition-delay: 0.5s; }
+
+  .you {
+    align-self: flex-end;
+    margin-right: 6%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .you i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: blink 1.6s steps(1) infinite;
+  }
+
+  /* Note */
+  .paper {
+    position: relative;
+    width: 100%;
+    max-width: 230px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: #fffdf6;
+    box-shadow: 0 0 0 1px rgb(17 20 18 / 0.06), 0 14px 30px -18px rgb(0 0 0 / 0.4);
+    rotate: -1.5deg;
+    transition: rotate 0.8s var(--ease-out);
+  }
+
+  .is-live .paper {
+    rotate: 0deg;
+  }
+
+  .paper b {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .paper li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    color: #3c423e;
+  }
+
+  .box {
+    position: relative;
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border: 1.25px solid #9aa09b;
+    border-radius: 3px;
+  }
+
+  .box::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    border-radius: 1.5px;
+    background: var(--ember);
+    scale: 0;
+    transition: scale 0.35s var(--ease-out);
+    transition-delay: calc(0.6s + var(--d) * 0.55s);
+  }
+
+  .is-live .paper li:not(:last-child) .box::after {
+    scale: 1;
+  }
+
+  .pen {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    width: 2px;
+    height: 12px;
+    background: var(--ember);
+    animation: blink 1s steps(1) infinite;
+  }
+
+  /* Subagent Pool */
+  .art-pool {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .lead {
+    display: flex;
+    justify-content: center;
+  }
+
+  .node {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font-weight: 600;
+    box-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.4);
+  }
+
+  .fan {
+    width: 100%;
+    height: 58px;
+  }
+
+  .fan path {
+    fill: none;
+    stroke: var(--ember);
+    stroke-width: 1.25;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.6;
+  }
+
+  .is-live .fan path {
+    animation: dash 1.2s linear infinite;
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -16; }
+  }
+
+  .tasks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .task {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 8px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--shell);
+    font-size: 11px;
+  }
+
+  .task b {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .task .ctx {
+    font-size: 9.5px;
+    color: var(--muted-fg);
+  }
+
+  .task .spin,
+  .task .done {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+  }
+
+  .task .spin {
+    color: var(--warning);
+    animation: spin 1s linear infinite;
+  }
+
+  .task .done {
+    color: var(--success);
+    opacity: 0;
+  }
+
+  .is-live .task .spin {
+    animation: spin 1s linear infinite, hide 0.01s forwards;
+    animation-delay: 0s, calc(1.4s + var(--d) * 0.9s);
+  }
+
+  .is-live .task .done {
+    animation: show 0.4s forwards;
+    animation-delay: calc(1.4s + var(--d) * 0.9s);
+  }
+
+  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes hide { to { opacity: 0; } }
+  @keyframes show { to { opacity: 1; } }
+
+  /* Mesh */
+  .art-mesh {
+    display: block;
+  }
+
+  .wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .wires path {
+    stroke: rgb(17 20 18 / 0.18);
+    stroke-width: 1;
+  }
+
+  .wires .ring {
+    fill: none;
+    stroke: var(--ember);
+    stroke-opacity: 0.35;
+    transform-origin: 200px 85px;
+  }
+
+  .is-live .wires .ring {
+    animation: pulse 2.4s var(--ease-out) infinite;
+  }
+
+  @keyframes pulse {
+    from { scale: 0.6; opacity: 1; }
+    to { scale: 2.4; opacity: 0; }
+  }
+
+  .pkt {
+    fill: var(--ember);
+    offset-rotate: 0deg;
+  }
+
+  .p1 { offset-path: path("M200 85 L70 40"); }
+  .p2 { offset-path: path("M200 85 L310 140"); }
+  .p3 { offset-path: path("M330 40 L200 85"); }
+
+  .is-live .pkt {
+    animation: travel 2.2s var(--ease) infinite;
+  }
+
+  .is-live .p2 { animation-delay: 0.7s; }
+  .is-live .p3 { animation-delay: 1.4s; }
+
+  @keyframes travel {
+    from { offset-distance: 0%; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    to { offset-distance: 100%; opacity: 0; }
+  }
+
+  .hub {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 10.5px;
+  }
+
+  .member {
+    position: absolute;
+    display: grid;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font-size: 11px;
+    box-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.35);
+  }
+
+  .member span {
+    color: var(--muted-fg);
+    font-size: 10px;
+  }
+
+  .m0 { left: 4%; top: 8%; }
+  .m1 { right: 4%; top: 8%; }
+  .m2 { left: 10%; bottom: 6%; }
+  .m3 { right: 10%; bottom: 6%; }
+
+  /* Web */
+  .art-web {
+    display: grid;
+    align-content: center;
+    place-items: stretch;
+    gap: 6px;
+  }
+
+  .q {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--muted-fg);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .r {
+    display: grid;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--shell);
+    opacity: 0;
+    translate: 0 6px;
+    transition: opacity 0.4s, translate 0.5s var(--ease-out);
+    transition-delay: calc(0.4s + var(--d) * 0.3s);
+  }
+
+  .r b {
+    font-weight: 600;
+    font-size: 11px;
+  }
+
+  .r span {
+    font-size: 9.5px;
+    color: #4f7a5f;
+  }
+
+  .is-live .r {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  /* Chat */
+  .art-chat {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .providers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 4px;
+    font-size: 9.5px;
+  }
+
+  .providers span {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--shell);
+    color: var(--muted-fg);
+  }
+
+  .bubble {
+    max-width: 85%;
+    padding: 6px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    opacity: 0;
+    translate: 0 6px;
+    transition: opacity 0.35s, translate 0.45s var(--ease-out);
+    transition-delay: calc(0.3s + var(--d) * 0.7s);
+  }
+
+  .bubble.in {
+    align-self: flex-start;
+    background: var(--shell);
+    border-bottom-left-radius: 4px;
+  }
+
+  .bubble.out {
+    align-self: flex-end;
+    background: var(--ink);
+    color: var(--paper);
+    border-bottom-right-radius: 4px;
+  }
+
+  .bubble.typing {
+    align-self: flex-end;
+    display: flex;
+    gap: 3px;
+    background: var(--shell);
+  }
+
+  .bubble.typing i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--muted-fg);
+    animation: bob 1s ease-in-out infinite;
+  }
+
+  .bubble.typing i:nth-child(2) { animation-delay: 0.15s; }
+  .bubble.typing i:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes bob {
+    50% { translate: 0 -3px; }
+  }
+
+  .is-live .bubble {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .is-live .bubble.typing {
+    animation: gone 0.01s forwards;
+    animation-delay: 1.65s;
+  }
+
+  @keyframes gone { to { opacity: 0; height: 0; padding: 0; margin: -3px 0; } }
+
+  /* Clock */
+  .art-clock {
+    grid-template-columns: auto;
+    gap: 10px;
+  }
+
+  .dial {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: radial-gradient(circle, #fff 60%, var(--shell));
+    box-shadow: 0 10px 24px -16px rgb(0 0 0 / 0.4);
+  }
+
+  .dial i {
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    width: 1px;
+    height: 5px;
+    background: #9aa09b;
+    transform-origin: 50% 46px;
+    rotate: var(--r);
+  }
+
+  .hand {
+    position: absolute;
+    left: 50%;
+    bottom: 50%;
+    transform-origin: 50% 100%;
+    border-radius: 2px;
+  }
+
+  .hand.h { width: 3px; height: 26px; margin-left: -1.5px; background: var(--ink); rotate: 270deg; }
+  .hand.m { width: 2px; height: 36px; margin-left: -1px; background: var(--ink); rotate: 0deg; }
+  .hand.s { width: 1px; height: 40px; margin-left: -0.5px; background: var(--ember); }
+
+  .is-live .hand.s { animation: tick 60s steps(60) infinite; }
+  .is-live .hand.m { animation: tick 3600s linear infinite; }
+
+  @keyframes tick { to { rotate: 360deg; } }
+
+  .dial .hub {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: var(--ember);
+  }
+
+  .alarm {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .alarm .badge {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--success-bg);
+    color: var(--success);
+    font-size: 9.5px;
+    font-weight: 500;
+  }
+
+  /* Todo */
+  .art-todo {
+    display: grid;
+    align-content: center;
+    place-items: stretch;
+    gap: 6px;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #fff;
+    font-size: 11px;
+  }
+
+  .chk {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 1.25px solid #9aa09b;
+    border-radius: 4px;
+    color: transparent;
+    transition: background-color 0.3s, border-color 0.3s, color 0.3s;
+    transition-delay: calc(0.5s + var(--d) * 0.8s);
+  }
+
+  .chk :global(.icon) {
+    width: 10px;
+    height: 10px;
+  }
+
+  .tt {
+    background: linear-gradient(currentColor, currentColor) 0 55% / 0 1px no-repeat;
+    transition: background-size 0.4s var(--ease-out), color 0.3s;
+    transition-delay: calc(0.6s + var(--d) * 0.8s);
+  }
+
+  .is-live .item:not(:last-child) .chk {
+    background: var(--success);
+    border-color: var(--success);
+    color: #fff;
+  }
+
+  .is-live .item:not(:last-child) .tt {
+    background-size: 100% 1px;
+    color: var(--muted-fg);
+  }
+
+  /* Browser */
+  .win {
+    width: 100%;
+    max-width: 250px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 14px 30px -18px rgb(0 0 0 / 0.4);
+  }
+
+  .chrome {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    background: var(--shell);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chrome i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #d6d8d4;
+  }
+
+  .url {
+    flex: 1;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: #fff;
+    color: var(--muted-fg);
+    font-size: 9.5px;
+  }
+
+  .page {
+    position: relative;
+    display: grid;
+    gap: 7px;
+    padding: 14px 14px 18px;
+  }
+
+  .blk {
+    height: 7px;
+    border-radius: 3px;
+    background: #e6e8e3;
+  }
+
+  .w70 { width: 70%; }
+  .w45 { width: 45%; }
+
+  .btn {
+    justify-self: start;
+    margin-top: 4px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 10.5px;
+    transition: box-shadow 0.2s;
+  }
+
+  .ptr {
+    position: absolute;
+    left: 80%;
+    top: 10%;
+    fill: var(--ink);
+    stroke: #fff;
+    stroke-width: 1.2;
+  }
+
+  .is-live .ptr {
+    animation: aim 3.4s var(--ease) infinite;
+  }
+
+  .is-live .btn {
+    animation: press 3.4s infinite;
+  }
+
+  @keyframes aim {
+    0%, 10% { left: 80%; top: 10%; }
+    45%, 70% { left: 22%; top: 66%; }
+    100% { left: 80%; top: 10%; }
+  }
+
+  @keyframes press {
+    0%, 48% { box-shadow: 0 0 0 0 rgb(163 79 12 / 0); }
+    52% { box-shadow: 0 0 0 4px rgb(163 79 12 / 0.35); }
+    70%, 100% { box-shadow: 0 0 0 0 rgb(163 79 12 / 0); }
+  }
+
+  /* MCP */
+  .servers {
+    display: grid;
+    width: 100%;
+    max-width: 250px;
+    gap: 6px;
+  }
+
+  .srv {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--shell);
+    font-size: 11px;
+  }
+
+  .srv span {
+    color: var(--muted-fg);
+    font-size: 9.5px;
+  }
+
+  .led {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c9ccc7;
+    transition: background-color 0.3s, box-shadow 0.3s;
+    transition-delay: calc(0.4s + var(--d) * 0.35s);
+  }
+
+  .is-live .led {
+    background: var(--success);
+    box-shadow: 0 0 0 3px var(--success-bg);
+  }
+
+  /* Board */
+  .art-board svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .dep {
+    fill: none;
+    stroke: rgb(17 20 18 / 0.3);
+    stroke-width: 1.2;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 1.2s var(--ease-out) 0.3s;
+  }
+
+  .is-live .dep {
+    stroke-dashoffset: 0;
+  }
+
+  .bt {
+    position: absolute;
+    translate: -50% -50%;
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    font-size: 10.5px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px -8px rgb(0 0 0 / 0.35);
+  }
+
+  .b0 { left: 16%; top: 50%; border-color: var(--success); color: var(--success); }
+  .b1 { left: 50%; top: 26%; border-color: var(--success); color: var(--success); }
+  .b2 { left: 50%; top: 74%; border-color: var(--warning); }
+  .b3 { left: 84%; top: 50%; color: var(--muted-fg); }
+
+  /* Plugin row */
+  .plugin {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: clamp(1.25rem, 3vw, 2.5rem);
+    align-items: center;
+    border-right: 0;
+    border-bottom: 0;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .plugin .label {
+    color: var(--star);
+  }
+
+  .plugin h3 {
+    font-size: var(--t-xl);
+    color: #fff;
+  }
+
+  .plugin p {
+    margin-block: 0.4rem 1rem;
+    color: #b9beb9;
+  }
+
+  .plugin .link-accent {
+    color: var(--star);
+  }
+
+  .art-code {
+    height: auto;
+    display: block;
+    margin: 0;
+    padding: 18px 20px;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 10px;
+    background: #161a18;
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+
+  .art-code pre {
+    margin: 0;
+    color: #d9ddd7;
+  }
+
+  .art-code .k { color: #c4a2f0; }
+  .art-code .s { color: #9fd8a8; }
+  .art-code .f { color: var(--star); }
+  .art-code .t { color: #8ec5ff; }
+  .art-code .c { color: #6f776f; }
+
+  .art-code .file {
+    display: block;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgb(255 255 255 / 0.07);
+    font-size: 10.5px;
+    color: #7c837e;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cell :global(*) {
+      transition-delay: 0s !important;
+      animation-delay: 0s !important;
+    }
+
+    .bubble.typing {
+      display: none;
+    }
+  }
+
+  @media (max-width: 72rem) {
+    .intro {
+      grid-column: 1 / -1;
+      position: static;
+      padding-top: clamp(4rem, 8vw, 6rem);
+      padding-bottom: 2rem;
+    }
+
+    .bridge {
+      display: none;
+    }
+
+    .panel {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 52rem) {
+    .span-3,
+    .span-4,
+    .span-6 {
+      grid-column: span 6;
+    }
+
+    .plugin {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Phones: the panel becomes a swipeable strip of cells that bleeds to the screen edges. */
+  @media (max-width: 34rem) {
+    .panel {
+      display: flex;
+      width: 100vw;
+      margin-inline: calc((100vw - var(--frame)) / -2);
+      padding-inline: calc((100vw - var(--frame)) / 2 + var(--pad));
+      gap: 0.75rem;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: calc((100vw - var(--frame)) / 2 + var(--pad));
+      scrollbar-width: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .panel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .panel > .cell {
+      flex: 0 0 84%;
+      scroll-snap-align: start;
+      border: 0;
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 0 0 1px rgb(17 20 18 / 0.06), 0 16px 40px -28px rgb(0 0 0 / 0.5);
+    }
+
+    .panel > .plugin {
+      background: var(--ink);
+    }
+
+    .plugin {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

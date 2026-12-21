@@ -14,9 +14,19 @@ npm run build    # type check and write dist/
 
 The constellation mark is rendered from `packages/ui/src/brand/geometry.ts`, so the site builds from a repository checkout that includes that file.
 
+## Design and motion
+
+The page follows one set of rules: a 12-column grid with dotted column rails, dark and light bands in a fixed order regardless of the system color scheme, ember and star-gold accents, Geist and Geist Mono with Instrument Serif for italic accents (all self-hosted through Fontsource), and mono uppercase labels. Each section then takes the form that fits its content.
+
+Motion uses GSAP (ScrollTrigger, Flip, SplitText, DrawSVG) with Lenis smooth scrolling, set up once in `src/scripts/motion.ts`. Sections import `gsap`, `ScrollTrigger` and `reduced` from there so they share one ticker and one scroll source. `[data-reveal]` fades an element in when it enters the viewport; items inside `[data-reveal-group]` reveal together. Every effect has a complete static state under `prefers-reduced-motion`, and pinned or scroll-stepped scenes fall back to their final state on narrow screens.
+
+## Repository activity
+
+The "Built in the open" chart reads `src/data/activity.json`: daily lines added and removed on `main` and the stable release tags. Regenerate it from `website/` with `node scripts/activity.mjs` and commit the result. Merge commits, lockfiles, binaries, build output and snapshots are excluded. The site build never runs Git.
+
 ## Agent role downloads
 
-The homepage and static `/roles/{id}.json` endpoints share the English prompt files and metadata in `src/roles/`. The same download serves both locales. The site builds offline from these sources; visitors need no access to the upstream repositories. The JSON contains one editable builtin Agent configuration using the local `default` model role. It has no model credentials, tool installation or enforced planning mode.
+The homepage and static `/roles/{id}.json` endpoints share the English prompt files and metadata in `src/roles/`. Each role's card quotes an `excerpt` that must appear verbatim in its prompt; the build fails otherwise. The same download serves both locales. The site builds offline from these sources; visitors need no access to the upstream repositories. The JSON contains one editable builtin Agent configuration using the local `default` model role. It has no model credentials, tool installation or enforced planning mode.
 
 | Role | Upstream inputs | Adaptation |
 | --- | --- | --- |

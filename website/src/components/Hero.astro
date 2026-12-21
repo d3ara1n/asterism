@@ -1,5 +1,7 @@
 ---
-import { content, repoUrl, type Locale } from "../i18n/content";
+import Demo from "./Demo.astro";
+import Starfield from "./Starfield.astro";
+import { content, releasesUrl, repoUrl, type Locale } from "../i18n/content";
 
 interface Props {
   locale: Locale;
@@ -9,64 +11,210 @@ const { locale } = Astro.props;
 const t = content[locale].hero;
 ---
 
-<section class="hero wrap">
-  <h1>{t.lede}</h1>
-  <p class="sublede">{t.sublede}</p>
-  <div class="actions">
-    <a class="button button-solid" href="#download">{t.download}</a>
-    <a class="button button-ghost" href={repoUrl}>{t.source}</a>
+<section class="hero band tone-dark" data-tone="dark" data-hero>
+  <Starfield density={1.15} seed={3} />
+  <div class="glow" aria-hidden="true"></div>
+
+  <div class="top grid">
+    <div class="copy">
+      <a class="dispatch mono" href={releasesUrl} data-reveal>
+        <span class="pulse" aria-hidden="true"></span>
+        <span class="label">{t.dispatchLabel}</span>
+        <span class="sep">//</span>
+        <span>{t.dispatch}</span>
+        <span class="arrow" aria-hidden="true">→</span>
+      </a>
+      <h1 class="title" data-hero-title set:html={t.lede} />
+    </div>
+    <div class="side">
+      <p class="lede" data-reveal style="--i:2" set:html={t.sublede} />
+      <div class="actions" data-reveal style="--i:3">
+        <a class="button button-accent" href="#download">{t.download}<span class="arrow" aria-hidden="true">→</span></a>
+        <a class="button" href={repoUrl}>{t.source}</a>
+      </div>
+      <p class="meta mono" data-reveal style="--i:4">{t.meta}</p>
+    </div>
+  </div>
+
+  <div class="stage frame" data-hero-stage>
+    <Demo locale={locale} />
   </div>
 </section>
 
+<script>
+  import { gsap, reduced, riseLines } from "../scripts/motion";
+
+  const hero = document.querySelector<HTMLElement>("[data-hero]");
+  const title = hero?.querySelector<HTMLElement>("[data-hero-title]");
+  const stage = hero?.querySelector<HTMLElement>(".stage-wrap .stage");
+  if (hero && title) riseLines(title, { start: "top 100%" });
+
+  if (hero && stage && !reduced) {
+    // The window arrives tilted back and settles face-on as the reader scrolls into it.
+    gsap.fromTo(
+      stage,
+      { "--tilt": "24deg", "--zoom": 0.9, opacity: 0.4, y: 40 },
+      {
+        "--tilt": "0deg",
+        "--zoom": 1,
+        opacity: 1,
+        y: 0,
+        ease: "none",
+        scrollTrigger: { trigger: hero.querySelector("[data-hero-stage]"), start: "top 95%", end: "top 30%", scrub: 0.6 },
+      },
+    );
+  }
+</script>
+
 <style>
   .hero {
+    padding-top: clamp(7rem, 15vh, 10rem);
+    padding-bottom: clamp(4rem, 8vw, 7rem);
+    overflow: clip;
+  }
+
+  .glow {
+    position: absolute;
+    inset: auto 0 0;
+    height: 70%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(50% 40% at 50% 78%, rgb(244 200 105 / 0.08), transparent 70%);
+  }
+
+  .top {
+    align-items: end;
+    row-gap: 2rem;
+    margin-bottom: clamp(3rem, 6vw, 5rem);
+  }
+
+  .copy {
+    grid-column: 1 / span 7;
+    padding-inline: var(--pad);
+  }
+
+  .side {
+    grid-column: 9 / span 4;
     display: grid;
-    justify-items: center;
-    text-align: center;
-    padding-block: clamp(3.5rem, 9vh, 6.5rem) clamp(2.75rem, 6vh, 4rem);
+    gap: 1.5rem;
+    padding-inline: var(--pad);
   }
 
-  h1 {
-    max-width: 15ch;
-    font-size: clamp(2.6rem, 5.6vw, 5rem);
-    line-height: 1.02;
-    font-weight: 330;
-    font-stretch: 112%;
-    letter-spacing: -0.035em;
-    text-wrap: balance;
-    animation: rise 0.9s var(--ease) both;
-  }
-
-  :global(html:lang(zh)) h1 {
-    max-width: 12em;
-    font-size: clamp(2.35rem, 4.8vw, 4.25rem);
-    font-weight: 320;
-    letter-spacing: -0.01em;
-    line-height: 1.18;
-  }
-
-  .sublede {
-    max-width: 34em;
-    margin-top: 1.35rem;
-    font-size: clamp(1rem, 1.2vw, 1.125rem);
+  .dispatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: clamp(1.5rem, 3vw, 2.25rem);
+    font-size: var(--t-xs);
     color: var(--ink-2);
+    transition: color 0.2s;
+  }
+
+  .dispatch:hover {
+    color: var(--ink);
+  }
+
+  .dispatch .sep {
+    color: var(--ink-3);
+  }
+
+  .dispatch .arrow {
+    transition: translate 0.3s var(--ease-out);
+  }
+
+  .dispatch:hover .arrow {
+    translate: 3px 0;
+  }
+
+  .pulse {
+    position: relative;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .pulse::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    animation: ping 2.4s var(--ease-out) infinite;
+  }
+
+  @keyframes ping {
+    from {
+      opacity: 0.9;
+      scale: 0.4;
+    }
+    to {
+      opacity: 0;
+      scale: 1.6;
+    }
+  }
+
+  .title {
+    font-size: var(--t-4xl);
+    line-height: 0.92;
+    font-weight: 360;
+    letter-spacing: -0.055em;
     text-wrap: balance;
-    animation: rise 0.9s 0.08s var(--ease) both;
+  }
+
+  .title :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--accent);
+  }
+
+  :global(html:lang(zh)) .title {
+    font-size: clamp(2.6rem, 1rem + 5vw, 7rem);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    font-weight: 460;
+  }
+
+  .lede {
+    color: var(--ink-2);
+  }
+
+  .lede :global(strong) {
+    color: var(--ink);
+    font-weight: 500;
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.75rem;
-    margin-top: 2.1rem;
-    animation: rise 0.9s 0.16s var(--ease) both;
+    gap: 0.6rem;
   }
 
-  @keyframes rise {
-    from {
-      opacity: 0;
-      translate: 0 10px;
+  .meta {
+    font-size: var(--t-xs);
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+  }
+
+  .stage {
+    padding-inline: var(--pad);
+  }
+
+  :global(.rise-line) {
+    padding-bottom: 0.06em;
+  }
+
+  @media (max-width: 64rem) {
+    .copy,
+    .side {
+      grid-column: 1 / -1;
+    }
+
+    .side {
+      max-width: 36rem;
     }
   }
 </style>

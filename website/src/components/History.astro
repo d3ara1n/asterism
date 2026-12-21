@@ -1,0 +1,628 @@
+---
+// History branches. A conversation drawn as a tree: two trunk turns, then two continuations side by side.
+// Scrolling draws the first branch, marks the fork and grows the second; the first stays in place, dimmed.
+// A Note follows the selected branch while a Directory keeps its current state.
+import Icon from "./Icon.astro";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].history;
+const lane = (id: string) => (id.endsWith("b") ? "b" : "a");
+const row = { t1: 1, t2: 2, t3a: 4, t4a: 5, t3b: 4, t4b: 5 } as const;
+---
+
+<section id="history" class="history band tone-paper" data-tone="paper" data-history data-versions={JSON.stringify(t.note.versions)}>
+  <div class="grid layout">
+    <header class="head">
+      <span class="label" data-reveal>{t.label}</span>
+      <h2 class="heading" data-rise set:html={t.title} />
+      <p class="lede" data-reveal style="--i:1">{t.body}</p>
+      <ol class="facts">
+        {t.facts.map((fact, i) => (
+          <li data-reveal style={`--i:${i + 2}`}>
+            <span class="mono n">0{i + 1}</span>
+            <div>
+              <h3>{fact.title}</h3>
+              <p>{fact.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </header>
+
+    <div class="work">
+      <div class="tree m-surface" data-tree>
+        <svg class="lines" data-lines aria-hidden="true">
+          <path class="spine trunk" data-spine="trunk" pathLength="1" />
+          <path class="spine lane-a" data-spine="a" pathLength="1" />
+          <path class="spine lane-b" data-spine="b" pathLength="1" />
+        </svg>
+
+        {t.turns.map(item => {
+          const who = item.id === "t1" || item.id.startsWith("t3") ? "you" : "agent";
+          return (
+            <article class:list={["turn", `is-${who}`, `lane-${lane(item.id)}`]} data-turn={item.id} data-lane={item.id === "t1" || item.id === "t2" ? "trunk" : lane(item.id)} style={`grid-row:${row[item.id]}`}>
+              <span class="dot" aria-hidden="true"></span>
+              <p class="who mono">
+                {who === "you" ? t.you : <><Icon name="bot" />{t.agent}</>}
+              </p>
+              {item.tool && <p class="tool mono"><Icon name="check" />{item.tool}</p>}
+              <p class="text">{item.text}</p>
+            </article>
+          );
+        })}
+
+        <span class="fork mono" data-fork aria-hidden="true"><Icon name="git-branch" />{t.branchFrom}</span>
+
+        <div class="tabs" role="group" aria-label={t.label}>
+          {t.branches.map((name, i) => (
+            <button type="button" class:list={["tab", `lane-${i ? "b" : "a"}`, { "is-on": i === 1 }]} data-branch={i ? "b" : "a"} aria-pressed={i === 1 ? "true" : "false"}>
+              <Icon name="git-branch" />{name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="objects">
+        <div class="obj note" data-reveal>
+          <header>
+            <span class="ic"><Icon name="file-text" /></span>
+            <span class="nm"><span class="kd mono">{t.note.kind}</span><b>{t.note.title}</b></span>
+            <span class="badge mono is-follow">{t.note.follows}</span>
+          </header>
+          <div class="note-body" data-note>
+            <p class="note-h" data-note-heading>{t.note.versions[1].heading}</p>
+            <ul data-note-lines>
+              {t.note.versions[1].lines.map(line => <li>{line}</li>)}
+            </ul>
+          </div>
+        </div>
+        <div class="obj dir" data-reveal style="--i:1">
+          <header>
+            <span class="ic"><Icon name="folder" /></span>
+            <span class="nm"><span class="kd mono">{t.directory.kind}</span><b>{t.directory.title}</b></span>
+            <span class="badge mono">{t.directory.stays}</span>
+          </header>
+          <p class="file mono"><Icon name="file" />{t.directory.file}<span>{t.directory.here}</span></p>
+        </div>
+      </div>
+      <p class="hint mono">{t.hint}</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { gsap, reduced, riseLines } from "../scripts/motion";
+
+  type Version = { heading: string; lines: string[] };
+  const root = document.querySelector<HTMLElement>("[data-history]");
+  if (root) {
+    root.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el));
+    const versions: Version[] = JSON.parse(root.dataset.versions ?? "[]");
+    const tree = root.querySelector<HTMLElement>("[data-tree]")!;
+    const svg = root.querySelector<SVGSVGElement>("[data-lines]")!;
+    const spines = Object.fromEntries([...svg.querySelectorAll<SVGPathElement>("[data-spine]")].map(p => [p.dataset.spine!, p]));
+    const turns = Object.fromEntries([...tree.querySelectorAll<HTMLElement>("[data-turn]")].map(el => [el.dataset.turn!, el]));
+    const fork = tree.querySelector<HTMLElement>("[data-fork]")!;
+    const tabs = [...tree.querySelectorAll<HTMLButtonElement>("[data-branch]")];
+    const note = root.querySelector<HTMLElement>("[data-note]")!;
+    const heading = root.querySelector<HTMLElement>("[data-note-heading]")!;
+    const lines = root.querySelector<HTMLElement>("[data-note-lines]")!;
+
+    // Spines run through each turn's dot. Lane B leaves the trunk at the second turn and curves across.
+    const dot = (id: string) => {
+      const d = turns[id].querySelector<HTMLElement>(".dot")!;
+      const r = d.getBoundingClientRect();
+      const c = tree.getBoundingClientRect();
+      return { x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+    };
+    const layout = () => {
+      svg.setAttribute("viewBox", `0 0 ${tree.clientWidth} ${tree.clientHeight}`);
+      const [t1, t2, t3a, t4a, t3b, t4b] = ["t1", "t2", "t3a", "t4a", "t3b", "t4b"].map(dot);
+      spines.trunk.setAttribute("d", `M${t1.x} ${t1.y - 18} L${t2.x} ${t2.y}`);
+      spines.a.setAttribute("d", `M${t2.x} ${t2.y} L${t3a.x} ${t3a.y} L${t4a.x} ${t4a.y + 18}`);
+      const mid = t2.y + (t3b.y - t2.y) * 0.55;
+      spines.b.setAttribute("d", `M${t2.x} ${t2.y} C${t2.x} ${mid}, ${t3b.x} ${t2.y + 8}, ${t3b.x} ${t3b.y} L${t4b.x} ${t4b.y + 18}`);
+    };
+
+    let branch: "a" | "b" = "b";
+    const select = (next: "a" | "b", animate = !reduced) => {
+      branch = next;
+      tree.dataset.active = next;
+      tabs.forEach(tab => {
+        const on = tab.dataset.branch === next;
+        tab.classList.toggle("is-on", on);
+        tab.setAttribute("aria-pressed", String(on));
+      });
+      const v = versions[next === "a" ? 0 : 1];
+      const apply = () => {
+        heading.textContent = v.heading;
+        lines.replaceChildren(...v.lines.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+      };
+      if (!animate) return apply();
+      gsap.timeline()
+        .to(note, { opacity: 0, y: -6, duration: 0.18, ease: "power2.in" })
+        .add(apply)
+        .fromTo(note, { y: 8 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" });
+    };
+    tabs.forEach(tab => tab.addEventListener("click", () => select(tab.dataset.branch as "a" | "b")));
+    Object.entries(turns).forEach(([id, el]) => {
+      if (id.endsWith("a") || id.endsWith("b")) el.addEventListener("click", () => select(id.endsWith("a") ? "a" : "b"));
+    });
+
+    new ResizeObserver(layout).observe(tree);
+    layout();
+    tree.dataset.active = branch;
+
+    // Scroll draws the story: trunk, first branch, the fork marker, then the second branch, which becomes current.
+    if (!reduced) {
+      const show = (ids: string[]) => ids.map(id => turns[id]);
+      gsap.set(Object.values(spines), { strokeDashoffset: 1 });
+      gsap.set(Object.values(turns), { opacity: 0, y: 14 });
+      gsap.set(fork, { opacity: 0, scale: 0.8 });
+      tree.dataset.active = "a";
+      const tl = gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: { trigger: tree, start: "top 78%", end: "bottom 62%", scrub: 0.6 },
+      });
+      tl.to(spines.trunk, { strokeDashoffset: 0, duration: 1 })
+        .to(show(["t1"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0)
+        .to(show(["t2"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.6)
+        .to(spines.a, { strokeDashoffset: 0, duration: 1.2 }, 1)
+        .to(show(["t3a"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 1.3)
+        .to(show(["t4a"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 1.8)
+        .to(fork, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2)" }, 2.4)
+        .to(spines.b, { strokeDashoffset: 0, duration: 1.2 }, 2.8)
+        .to(show(["t3b"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 3.1)
+        .to(show(["t4b"]), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 3.6)
+        .to(fork, { opacity: 0.55, duration: 0.3 }, 4)
+        .to({}, { duration: 0.2 });
+      // Reversing the scroll past the fork returns to the first branch until the visitor picks one.
+      tl.eventCallback("onUpdate", () => {
+        if (tree.classList.contains("is-hands-on")) return;
+        const past = tl.time() >= 3.1;
+        if (past && branch !== "b") select("b");
+        if (!past && branch !== "a") select("a");
+      });
+      tabs.forEach(tab => tab.addEventListener("click", () => tree.classList.add("is-hands-on")));
+      Object.values(turns).forEach(el => el.addEventListener("click", () => tree.classList.add("is-hands-on")));
+      select("a", false);
+    }
+  }
+</script>
+
+<style>
+  .history {
+    padding-block: clamp(5rem, 10vw, 8rem);
+  }
+
+  .layout {
+    row-gap: 3rem;
+    align-items: start;
+  }
+
+  .head {
+    grid-column: 1 / span 5;
+    display: grid;
+    gap: 1.25rem;
+    position: sticky;
+    top: 6rem;
+  }
+
+  .head .label,
+  .head .lede,
+  .facts {
+    padding-inline: var(--pad);
+  }
+
+  .head .heading :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }
+
+  .head .lede {
+    font-size: var(--t-base);
+  }
+
+  .facts {
+    display: grid;
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .facts li {
+    display: grid;
+    grid-template-columns: 2.25rem 1fr;
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .facts .n {
+    padding-top: 0.2em;
+    font-size: var(--t-xs);
+    color: var(--accent);
+  }
+
+  .facts h3 {
+    font-size: var(--t-base);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .facts p {
+    margin-top: 0.25rem;
+    font-size: var(--t-sm);
+    color: var(--ink-2);
+  }
+
+  .work {
+    grid-column: 7 / -1;
+    display: grid;
+    gap: 1rem;
+    padding-inline: var(--pad);
+  }
+
+  /* The tree: trunk and the first branch in the left lane, the second branch in the right lane. */
+  .tree {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 3.25rem auto auto auto;
+    column-gap: clamp(1rem, 2.4vw, 2rem);
+    row-gap: 0.9rem;
+    padding: clamp(1rem, 2.2vw, 1.75rem);
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(17 20 18 / 0.07), 0 40px 70px -46px rgb(17 20 18 / 0.5);
+  }
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .spine {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    transition: stroke 0.4s, opacity 0.4s;
+  }
+
+  .spine.trunk {
+    stroke: var(--ink);
+  }
+
+  .spine.lane-a,
+  .spine.lane-b {
+    stroke: var(--ember);
+  }
+
+  .tree[data-active="b"] .spine.lane-a,
+  .tree[data-active="a"] .spine.lane-b {
+    stroke: rgb(17 20 18 / 0.25);
+  }
+
+  .turn {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.8rem 0.95rem 0.85rem 2.15rem;
+    border: 1px solid rgb(17 20 18 / 0.09);
+    border-radius: 12px;
+    background: #fafaf7;
+    font-size: var(--t-sm);
+    line-height: 1.45;
+    grid-column: 1;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+
+  .turn.lane-b {
+    grid-column: 2;
+  }
+
+  .turn:is(.lane-a, .lane-b):not([data-lane="trunk"]) {
+    cursor: pointer;
+  }
+
+  .turn.is-you {
+    background: #fff;
+  }
+
+  .dot {
+    position: absolute;
+    left: 0.8rem;
+    top: 1.05rem;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 0 3px #fafaf7;
+    translate: -50% 0;
+  }
+
+  .turn:not([data-lane="trunk"]) .dot {
+    background: var(--ember);
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .who :global(.icon) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    justify-self: start;
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: rgb(17 20 18 / 0.05);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  .tool :global(.icon) {
+    width: 11px;
+    height: 11px;
+    color: #2f7d5b;
+  }
+
+  .text {
+    color: var(--ink);
+  }
+
+  /* The branch that is not current stays in place, dimmed. */
+  .tree[data-active="b"] .turn.lane-a:not([data-lane="trunk"]),
+  .tree[data-active="a"] .turn.lane-b {
+    border-style: dashed;
+    background: transparent;
+  }
+
+  .tree[data-active="b"] .turn.lane-a:not([data-lane="trunk"]) > :not(.dot),
+  .tree[data-active="a"] .turn.lane-b > :not(.dot) {
+    opacity: 0.45;
+  }
+
+  .tree[data-active="b"] .turn.lane-a:not([data-lane="trunk"]) .dot,
+  .tree[data-active="a"] .turn.lane-b .dot {
+    background: rgb(17 20 18 / 0.3);
+  }
+
+  .tree[data-active="a"] .turn.lane-a:not([data-lane="trunk"]),
+  .tree[data-active="b"] .turn.lane-b {
+    border-color: rgb(163 79 12 / 0.35);
+    box-shadow: 0 10px 24px -18px rgb(163 79 12 / 0.6);
+  }
+
+  .fork {
+    grid-row: 3;
+    grid-column: 2;
+    align-self: center;
+    justify-self: start;
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: 1.6rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--ember);
+    color: #fff8ee;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .fork :global(.icon) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .tabs {
+    grid-row: 6;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: inherit;
+    margin-top: 0.4rem;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: transparent;
+    font-family: var(--mono);
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    cursor: pointer;
+    transition: background-color 0.25s, color 0.25s, border-color 0.25s;
+  }
+
+  .tab :global(.icon) {
+    width: 13px;
+    height: 13px;
+  }
+
+  .tab:hover {
+    color: var(--ink);
+  }
+
+  .tab.is-on {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  /* Objects beside the tree */
+  .objects {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 1rem;
+  }
+
+  .obj {
+    display: grid;
+    align-content: start;
+    gap: 0.7rem;
+    padding: 0.85rem 1rem 1rem;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(17 20 18 / 0.07), 0 20px 40px -32px rgb(17 20 18 / 0.5);
+    font-size: var(--t-sm);
+  }
+
+  .obj header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .obj .ic {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #f1f1ee;
+  }
+
+  .obj .ic :global(.icon) {
+    width: 15px;
+    height: 15px;
+  }
+
+  .obj .nm {
+    display: grid;
+    line-height: 1.2;
+  }
+
+  .obj .kd {
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .obj b {
+    font-weight: 500;
+  }
+
+  .badge {
+    margin-left: auto;
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: rgb(17 20 18 / 0.05);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .badge.is-follow {
+    background: var(--accent-soft);
+    color: var(--ember);
+  }
+
+  .note-h {
+    font-weight: 500;
+  }
+
+  /* Note lines are replaced by script when the branch changes. */
+  .note-body ul {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 0.35rem;
+    color: var(--ink-2);
+  }
+
+  .note-body :global(li)::before {
+    content: "– ";
+    color: var(--ink-3);
+  }
+
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--t-xs);
+  }
+
+  .file :global(.icon) {
+    width: 13px;
+    height: 13px;
+    color: var(--ink-3);
+  }
+
+  .file span {
+    margin-left: auto;
+    color: var(--ink-3);
+  }
+
+  .hint {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+  }
+
+  @media (max-width: 63.99rem) {
+    .head {
+      grid-column: 1 / -1;
+      position: static;
+    }
+
+    .work {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 34rem) {
+    .tree {
+      column-gap: 0.6rem;
+      padding: 0.75rem;
+    }
+
+    .turn {
+      padding: 0.65rem 0.65rem 0.7rem 1.6rem;
+      font-size: 12.5px;
+    }
+
+    .dot {
+      left: 0.6rem;
+    }
+
+    .fork {
+      margin-left: 0.4rem;
+    }
+
+    .objects {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

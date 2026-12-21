@@ -23,8 +23,8 @@ const ogImage = new URL(`${base}og.png`, site).href;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{t.title}</title>
     <meta name="description" content={t.description} />
-    <meta name="theme-color" content="#eceeef" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1b1e21" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#0c0f0e" />
+    <script is:inline>document.documentElement.classList.add("js");</script>
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" hreflang="en" href={enUrl} />
@@ -48,5 +48,9 @@ const ogImage = new URL(`${base}og.png`, site).href;
   <body>
     <a class="skip-link" href="#main">{t.skipToContent}</a>
     <slot />
+    <script>
+      import { startMotion } from "../scripts/motion";
+      startMotion();
+    </script>
   </body>
 </html>

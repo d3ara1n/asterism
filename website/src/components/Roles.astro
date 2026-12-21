@@ -1,0 +1,861 @@
+---
+// Agent roles as four calling cards. They share one skeleton (name, motif, tagline, traits, flip) and each wears its
+// own character: a terminal, an editor plan, a printed index, a chat thread. The back quotes the role's own prompt.
+import Icon from "./Icon.astro";
+import { roles } from "../roles";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].roles;
+const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
+const version = (v: string) => (/^[a-f0-9]{40}$/.test(v) ? v.slice(0, 8) : v);
+---
+
+<section id="roles" class="roles band tone-paper" data-tone="paper" data-roles>
+  <div class="grid layout">
+    <header class="head">
+      <span class="label" data-reveal>{t.label}</span>
+      <h2 class="heading is-xl" data-rise set:html={t.title} />
+    </header>
+    <div class="aside">
+      <p class="lede" data-reveal>{t.body}</p>
+      <p class="path mono" data-reveal style="--i:1"><span>{t.importLabel}</span> {t.importPath}</p>
+    </div>
+
+    <ul class="deck">
+      {roles.map((role, i) => {
+        const card = t.cards[role.id];
+        return (
+          <li class:list={["slot", `is-${role.id}`]} data-reveal style={`--i:${i}`}>
+            <article class="card" data-card aria-labelledby={`role-${role.id}`}>
+              <div class="face front">
+                <header class="top">
+                  <span class="no mono">0{i + 1}</span>
+                  <h3 id={`role-${role.id}`}>{role.name}</h3>
+                </header>
+
+                <div class="motif" aria-hidden="true">
+                  {role.id === "codex" && (
+                    <div class="term mono">
+                      <p><b>›</b> explore src/ <span class="ok">12 files</span></p>
+                      <p><b>›</b> ask: keep the v1 API?</p>
+                      <p class="dim">⇉ delegate 2 questions</p>
+                      <p><b>›</b> verify npm test <span class="ok">✓</span></p>
+                      <p><b>›</b> <i class="caret"></i></p>
+                    </div>
+                  )}
+                  {role.id === "opencode" && (
+                    <div class="editor mono">
+                      <p class="tabs"><span class="on">plan</span><span>diff</span></p>
+                      <p class="done"><Icon name="square-check" />read the router</p>
+                      <p class="done"><Icon name="square-check" />split handlers</p>
+                      <p class="steer"><span>+</span>keep old routes</p>
+                      <p><i class="box"></i>update tests</p>
+                    </div>
+                  )}
+                  {role.id === "hermes" && (
+                    <div class="index">
+                      <p class="index-h">Index</p>
+                      <p><span>skills, loading</span><i></i><b>1</b></p>
+                      <p><span>tasks, tracking</span><i></i><b>2</b></p>
+                      <p><span>results, checking</span><i></i><b>3</b></p>
+                      <p class="seal"><Icon name="check" /></p>
+                    </div>
+                  )}
+                  {role.id === "openclaw" && (
+                    <div class="chat">
+                      <p class="in">any updates?</p>
+                      <p class="out">checking now</p>
+                      <p class="chip mono"><Icon name="alarm-clock" />Mon–Fri 09:00</p>
+                      <p class="chip mono"><Icon name="bell" />watching #team</p>
+                    </div>
+                  )}
+                </div>
+
+                <p class="tagline">{card.tagline}</p>
+                <ul class="traits mono">
+                  {card.traits.map(trait => <li>{trait}</li>)}
+                </ul>
+                <button type="button" class="flip mono" data-flip aria-expanded="false">
+                  {t.flip} <Icon name="chevron-right" />
+                </button>
+              </div>
+
+              <div class="face back" inert>
+                <p class="body">{card.body}</p>
+                <figure class="quote">
+                  <figcaption class="mono">{t.excerpt}</figcaption>
+                  <blockquote lang="en">“{role.excerpt}”</blockquote>
+                </figure>
+                <p class="origin mono">
+                  {t.adaptedFrom}{" "}
+                  <a href={`https://github.com/${role.upstream.repository}/tree/${role.upstream.version}`}>{role.upstream.repository} {version(role.upstream.version)}</a>
+                  {" · "}
+                  <a href={`${base}/${role.id}-license.txt`}>{role.upstream.license}</a>
+                </p>
+                <div class="actions">
+                  <a class="button button-solid get" download={`${role.id}.json`} href={`${base}/${role.id}.json`}>
+                    <Icon name="download" /> {t.download}<span class="visually-hidden"> {role.name}</span>
+                  </a>
+                  <button type="button" class="link mono" data-open-prompt={role.id}>{t.preview}</button>
+                </div>
+                <button type="button" class="flip mono back-flip" data-flip>
+                  <Icon name="chevron-right" class="rev" /> {t.flipBack}
+                </button>
+              </div>
+            </article>
+
+            <dialog class="prompt" data-prompt={role.id} aria-labelledby={`prompt-${role.id}`}>
+              <header>
+                <h4 id={`prompt-${role.id}`}>{role.name} <span class="mono">{t.preview}</span></h4>
+                <form method="dialog"><button class="close" aria-label={t.close}><Icon name="x" /></button></form>
+              </header>
+              <pre lang="en" tabindex="0">{role.systemPrompt}</pre>
+            </dialog>
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+</section>
+
+<script>
+  import { reduced, riseLines } from "../scripts/motion";
+
+  const root = document.querySelector<HTMLElement>("[data-roles]");
+  if (root) {
+    root.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el));
+
+    for (const card of root.querySelectorAll<HTMLElement>("[data-card]")) {
+      const [front, back] = card.querySelectorAll<HTMLElement>(".face");
+      const flip = (on: boolean) => {
+        card.classList.toggle("is-flipped", on);
+        front.inert = on;
+        back.inert = !on;
+        card.querySelector<HTMLElement>(".front [data-flip]")!.setAttribute("aria-expanded", String(on));
+        (on ? back : front).querySelector<HTMLElement>("[data-flip]")?.focus({ preventScroll: true });
+      };
+      card.querySelectorAll<HTMLElement>("[data-flip]").forEach(btn => btn.addEventListener("click", () => flip(!card.classList.contains("is-flipped"))));
+
+      // Tilt toward the pointer on devices that hover.
+      if (!reduced && matchMedia("(hover: hover)").matches) {
+        card.addEventListener("pointermove", e => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty("--rx", `${((e.clientY - r.top) / r.height - 0.5) * -7}deg`);
+          card.style.setProperty("--ry", `${((e.clientX - r.left) / r.width - 0.5) * 9}deg`);
+          card.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`);
+          card.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
+        });
+        card.addEventListener("pointerleave", () => {
+          card.style.removeProperty("--rx");
+          card.style.removeProperty("--ry");
+        });
+      }
+    }
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-open-prompt]")) {
+      const dialog = root.querySelector<HTMLDialogElement>(`dialog[data-prompt="${btn.dataset.openPrompt}"]`)!;
+      btn.addEventListener("click", () => dialog.showModal());
+      dialog.addEventListener("click", e => e.target === dialog && dialog.close());
+    }
+  }
+</script>
+
+<style>
+  .roles {
+    padding-block: clamp(5rem, 10vw, 8rem);
+  }
+
+  .layout {
+    row-gap: clamp(2rem, 4vw, 3rem);
+    align-items: end;
+  }
+
+  .head {
+    grid-column: 1 / span 7;
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .head .label {
+    padding-inline: var(--pad);
+  }
+
+  .head .heading :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }
+
+  .aside {
+    grid-column: 8 / -1;
+    display: grid;
+    gap: 1rem;
+    padding-inline: var(--pad);
+  }
+
+  .aside .lede {
+    font-size: var(--t-base);
+  }
+
+  .path {
+    font-size: var(--t-xs);
+  }
+
+  .path span {
+    color: var(--ink-3);
+  }
+
+  /* Deck */
+  .deck {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(0.75rem, 1.6vw, 1.25rem);
+    padding-inline: var(--pad);
+    padding-top: 1rem;
+  }
+
+  .slot {
+    perspective: 1100px;
+  }
+
+  .card {
+    --rx: 0deg;
+    --ry: 0deg;
+    position: relative;
+    display: grid;
+    height: 100%;
+    min-height: 30rem;
+    transform-style: preserve-3d;
+    transform: rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--turn, 0deg)));
+    transition: transform 0.7s var(--ease-out);
+  }
+
+  .card:hover {
+    transition: transform 0.25s var(--ease-out);
+  }
+
+  .card.is-flipped {
+    --turn: 180deg;
+    transition: transform 0.8s var(--ease-out);
+  }
+
+  .face {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem;
+    border-radius: 18px;
+    backface-visibility: hidden;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgb(17 20 18 / 0.08), 0 30px 60px -34px rgb(17 20 18 / 0.55);
+  }
+
+  /* A soft highlight follows the pointer across the front face. */
+  .front::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / 0.16), transparent 55%);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+
+  .card:hover .front::after {
+    opacity: 1;
+  }
+
+  .back {
+    transform: rotateY(180deg);
+    gap: 0.9rem;
+  }
+
+  /* A face turned away still takes part in hit testing; only the visible face receives the pointer. */
+  .card:not(.is-flipped) .back,
+  .card.is-flipped .front {
+    pointer-events: none;
+  }
+
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .top .no {
+    order: 2;
+    font-size: var(--t-xs);
+    opacity: 0.6;
+  }
+
+  h3 {
+    font-size: var(--t-xl);
+    font-weight: 420;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .motif {
+    flex: 1;
+    display: grid;
+    align-content: center;
+    min-height: 11rem;
+  }
+
+  .tagline {
+    font-size: var(--t-base);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .traits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 10.5px;
+  }
+
+  .traits li {
+    padding: 2px 8px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    opacity: 0.72;
+  }
+
+  .flip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--t-xs);
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  .flip:hover {
+    opacity: 1;
+  }
+
+  .flip :global(.icon) {
+    width: 13px;
+    height: 13px;
+    transition: translate 0.25s var(--ease-out);
+  }
+
+  .flip:hover :global(.icon) {
+    translate: 2px 0;
+  }
+
+  .flip :global(.rev) {
+    rotate: 180deg;
+  }
+
+  .flip:hover :global(.rev) {
+    translate: -2px 0;
+  }
+
+  .body {
+    font-size: var(--t-sm);
+    line-height: 1.5;
+  }
+
+  .quote {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    background: rgb(127 127 127 / 0.1);
+  }
+
+  .quote figcaption {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+
+  .quote blockquote {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: var(--t-base);
+    line-height: 1.3;
+  }
+
+  .origin {
+    font-size: 10.5px;
+    line-height: 1.5;
+    opacity: 0.8;
+  }
+
+  .origin a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+  }
+
+  .actions .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--t-xs);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .get :global(.icon) {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Codex: a terminal */
+  .is-codex .face {
+    background: #0d100f;
+    color: #d7f5df;
+    font-family: var(--mono);
+  }
+
+  .is-codex h3 {
+    font-family: var(--mono);
+    font-size: var(--t-lg);
+    letter-spacing: -0.02em;
+  }
+
+  .is-codex h3::before {
+    content: "$ ";
+    color: #6fd39a;
+  }
+
+  .is-codex .tagline {
+    font-weight: 400;
+    font-size: var(--t-sm);
+  }
+
+  .term {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.9rem;
+    border: 1px solid rgb(111 211 154 / 0.2);
+    border-radius: 8px;
+    background: rgb(111 211 154 / 0.04);
+    font-size: 11.5px;
+  }
+
+  .term b {
+    color: #6fd39a;
+    font-weight: 400;
+  }
+
+  .term .ok {
+    color: #6fd39a;
+    opacity: 0.8;
+  }
+
+  .term .dim {
+    opacity: 0.55;
+  }
+
+  .caret {
+    display: inline-block;
+    width: 7px;
+    height: 13px;
+    vertical-align: -2px;
+    background: #d7f5df;
+    animation: blink 1.1s steps(1) infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  .is-codex .get {
+    background: #6fd39a;
+    border-color: #6fd39a;
+    color: #0d100f;
+  }
+
+  .is-codex .quote {
+    background: rgb(111 211 154 / 0.08);
+  }
+
+  .is-codex .quote blockquote {
+    font-family: var(--mono);
+    font-style: normal;
+    font-size: var(--t-xs);
+  }
+
+  /* OpenCode: an editor panel with a plan */
+  .is-opencode .face {
+    background: #f6f7fb;
+    color: #1b2030;
+  }
+
+  .is-opencode .front {
+    background-image: linear-gradient(#e7e9f2, #e7e9f2);
+    background-size: 100% 2.9rem;
+    background-repeat: no-repeat;
+  }
+
+  .is-opencode h3 {
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+
+  .editor {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.5rem 0.7rem 0.8rem;
+    border: 1px solid #d9dce8;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 11.5px;
+  }
+
+  .editor .tabs {
+    display: flex;
+    gap: 0.9rem;
+    margin: 0 -0.7rem 0.3rem;
+    padding: 0 0.7rem 0.35rem;
+    border-bottom: 1px solid #e3e5ee;
+    color: #8a90a6;
+  }
+
+  .editor .tabs .on {
+    color: #1b2030;
+    box-shadow: 0 0.4rem 0 -0.25rem #4f6bed;
+  }
+
+  .editor p:not(.tabs) {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .editor :global(.icon) {
+    width: 13px;
+    height: 13px;
+    color: #4f6bed;
+  }
+
+  .editor .done {
+    color: #8a90a6;
+    text-decoration: line-through;
+  }
+
+  .editor .steer {
+    margin-inline: -0.7rem;
+    padding: 0.1rem 0.7rem;
+    background: #eaf0ff;
+    color: #2d46c9;
+  }
+
+  .editor .steer span {
+    width: 13px;
+    text-align: center;
+  }
+
+  .editor .box {
+    width: 11px;
+    height: 11px;
+    margin-inline: 1px;
+    border: 1.5px solid #b5bbd0;
+    border-radius: 3px;
+  }
+
+  .is-opencode .traits li {
+    border-color: #c8cde0;
+  }
+
+  .is-opencode .get {
+    background: #4f6bed;
+    border-color: #4f6bed;
+  }
+
+  /* Hermes: a printed messenger's card with an index */
+  .is-hermes .face {
+    background:
+      radial-gradient(circle at 0 0, rgb(163 79 12 / 0.06), transparent 50%),
+      #f3ecdf;
+    color: #2b2217;
+    box-shadow: 0 0 0 1px rgb(43 34 23 / 0.14), inset 0 0 0 6px #f3ecdf, inset 0 0 0 7px rgb(43 34 23 / 0.18), 0 30px 60px -34px rgb(43 34 23 / 0.55);
+  }
+
+  .is-hermes h3 {
+    font-family: var(--serif);
+    font-size: var(--t-2xl);
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.01em;
+  }
+
+  .is-hermes .tagline {
+    font-family: var(--serif);
+    font-size: var(--t-lg);
+    font-weight: 400;
+  }
+
+  html:lang(zh) .is-hermes .tagline {
+    font-family: var(--font);
+    font-size: var(--t-base);
+  }
+
+  .index {
+    position: relative;
+    display: grid;
+    gap: 0.45rem;
+    padding-block: 0.6rem;
+    border-block: 1px solid rgb(43 34 23 / 0.3);
+    font-family: var(--serif);
+    font-size: 15px;
+  }
+
+  .index-h {
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+
+  .index p:not(.index-h, .seal) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+
+  .index i {
+    flex: 1;
+    border-bottom: 1px dotted rgb(43 34 23 / 0.45);
+  }
+
+  .index b {
+    font-weight: 400;
+  }
+
+  .seal {
+    position: absolute;
+    right: -0.25rem;
+    bottom: -1.4rem;
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 50%;
+    background: var(--ember);
+    color: #f3ecdf;
+    rotate: -12deg;
+    box-shadow: 0 0 0 3px #f3ecdf, 0 0 0 4px var(--ember);
+  }
+
+  .seal :global(.icon) {
+    width: 16px;
+    height: 16px;
+  }
+
+  .is-hermes .get {
+    background: #2b2217;
+    border-color: #2b2217;
+  }
+
+  /* OpenClaw: a chat thread and schedule chips */
+  .is-openclaw .face {
+    background: linear-gradient(160deg, #ffe3cf, #ffd0dc 60%, #e9d7ff);
+    color: #3a1d2c;
+  }
+
+  .is-openclaw h3 {
+    font-weight: 650;
+    letter-spacing: -0.04em;
+  }
+
+  .chat {
+    display: grid;
+    gap: 0.45rem;
+    font-size: 12.5px;
+  }
+
+  .chat .in,
+  .chat .out {
+    max-width: 78%;
+    padding: 0.45rem 0.75rem;
+    border-radius: 14px;
+    line-height: 1.3;
+  }
+
+  .chat .in {
+    justify-self: start;
+    border-bottom-left-radius: 4px;
+    background: #fff;
+  }
+
+  .chat .out {
+    justify-self: end;
+    border-bottom-right-radius: 4px;
+    background: #3a1d2c;
+    color: #ffe3cf;
+  }
+
+  .chat .chip {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.6);
+    font-size: 10.5px;
+    rotate: -2deg;
+  }
+
+  .chat .chip + .chip {
+    justify-self: end;
+    rotate: 2deg;
+  }
+
+  .chat :global(.icon) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .is-openclaw .quote {
+    background: rgb(255 255 255 / 0.45);
+  }
+
+  .is-openclaw .get {
+    background: #3a1d2c;
+    border-color: #3a1d2c;
+  }
+
+  /* Full prompt */
+  .prompt {
+    width: min(52rem, calc(100vw - 2rem));
+    max-height: min(80vh, 48rem);
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--night);
+    color: #f2f3ef;
+    box-shadow: 0 40px 100px -30px rgb(0 0 0 / 0.7);
+  }
+
+  .prompt::backdrop {
+    background: rgb(12 15 14 / 0.6);
+    backdrop-filter: blur(4px);
+  }
+
+  .prompt[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .prompt header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem 1rem 0.9rem 1.25rem;
+    border-bottom: 1px solid rgb(242 243 239 / 0.12);
+  }
+
+  .prompt h4 {
+    font-weight: 500;
+  }
+
+  .prompt h4 span {
+    margin-left: 0.5rem;
+    font-size: var(--t-xs);
+    color: #868d88;
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 8px;
+    background: rgb(242 243 239 / 0.08);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .prompt pre {
+    margin: 0;
+    padding: 1.25rem;
+    overflow: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: #c2c7c2;
+  }
+
+  @media (max-width: 72rem) {
+    .deck {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 63.99rem) {
+    .head,
+    .aside {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 34rem) {
+    .deck {
+      grid-template-columns: 1fr;
+    }
+
+    .card {
+      min-height: 27rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card,
+    .card.is-flipped {
+      transform: none;
+      transition: none;
+    }
+
+    .back {
+      transform: none;
+      visibility: hidden;
+    }
+
+    .card.is-flipped .back {
+      visibility: visible;
+    }
+
+    .card.is-flipped .front {
+      visibility: hidden;
+    }
+
+    .caret {
+      animation: none;
+    }
+  }
+</style>

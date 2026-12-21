@@ -46,30 +46,9 @@ const accessRows = [
 const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
 ---
 
-<section class="demo" data-demo aria-label={t.label}>
-  <div class="wrap demo-head">
-    <ol class="chapters" role="list">
-      {
-        t.chapters.map((chapter, index) => (
-          <li>
-            <button type="button" class:list={["chapter", { "is-active": index === 0 }]} data-chapter={index} aria-current={index === 0 ? "step" : undefined}>
-              <span class="chapter-bar"><span /></span>
-              <span class="chapter-num">0{index + 1}</span>
-              <span class="chapter-title">{chapter.title}</span>
-              <span class="chapter-body">{chapter.body}</span>
-            </button>
-          </li>
-        ))
-      }
-    </ol>
-    <button type="button" class="play" data-play data-label-pause={u.pause} data-label-play={u.play} aria-label={u.pause}>
-      <span class="play-pause"><Icon name="pause" size={14} /></span>
-      <span class="play-play"><Icon name="play" size={14} /></span>
-    </button>
-  </div>
-
-  <div class="stage-wrap wrap">
-    <div class="stage" data-stage role="img" aria-label={t.label}>
+<div class="demo" data-demo>
+  <div class="stage-wrap" data-stage-wrap>
+    <div class="stage m-dark" data-stage role="img" aria-label={t.label}>
       <div class:list={["m-window m-surface", mods("fade:fade")]} data-window data-class="fade:fade" aria-hidden="true">
         <span class="m-lights"><i /><i /><i /></span>
 
@@ -378,7 +357,27 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
       </div>
     </div>
   </div>
-</section>
+
+  <div class="rail">
+    <ol class="chapters" role="list">
+      {
+        t.chapters.map((chapter, index) => (
+          <li>
+            <button type="button" class:list={["chapter", { "is-active": index === 0 }]} data-chapter={index} aria-current={index === 0 ? "step" : undefined}>
+              <span class="chapter-bar"><span /></span>
+              <span class="chapter-head"><span class="chapter-num">0{index + 1}</span><span class="chapter-title">{chapter.title}</span></span>
+              <span class="chapter-body">{chapter.body}</span>
+            </button>
+          </li>
+        ))
+      }
+    </ol>
+    <button type="button" class="play" data-play data-label-pause={u.pause} data-label-play={u.play} aria-label={u.pause}>
+      <span class="play-pause"><Icon name="pause" size={14} /></span>
+      <span class="play-play"><Icon name="play" size={14} /></span>
+    </button>
+  </div>
+</div>
 
 <script>
   import { chapterAt, chapterStarts, cursorCues, loopLength, matches, stateAt, typing } from "./demo-timeline";
@@ -563,15 +562,41 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
 <style>
   .demo {
     position: relative;
-    padding-bottom: clamp(5rem, 10vw, 8rem);
   }
 
-  /* Chapter controls */
-  .demo-head {
+  /* Stage: fixed 1280×800 window scaled to the available width, tilted in perspective until the hero settles. */
+  .stage-wrap {
+    position: relative;
+    perspective: 2200px;
+    perspective-origin: 50% 0%;
+  }
+
+  .stage-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -18% -8% -10%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(42% 46% at 50% 52%, rgb(244 200 105 / 0.16), transparent 70%),
+      radial-gradient(60% 60% at 50% 60%, rgb(120 150 140 / 0.12), transparent 75%);
+    filter: blur(10px);
+  }
+
+  .stage {
+    position: relative;
+    aspect-ratio: 1280 / 800;
+    transform-origin: 50% 0%;
+    transform: rotateX(var(--tilt, 0deg)) scale(var(--zoom, 1));
+    will-change: transform;
+  }
+
+  /* Chapter rail: a player timeline under the window. */
+  .rail {
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    margin-bottom: clamp(1.25rem, 2.6vw, 2rem);
+    margin-top: clamp(1.5rem, 3vw, 2.5rem);
   }
 
   .chapters {
@@ -579,15 +604,12 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: clamp(0.75rem, 2vw, 1.75rem);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   .chapter {
     display: grid;
     width: 100%;
-    gap: 0.2rem;
+    gap: 0.3rem;
     padding: 0;
     border: 0;
     background: none;
@@ -605,7 +627,7 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
   .chapter-bar {
     position: relative;
     height: 2px;
-    margin-bottom: 0.85rem;
+    margin-bottom: 0.7rem;
     overflow: hidden;
     border-radius: 2px;
     background: var(--line);
@@ -614,14 +636,16 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
   .chapter-bar span {
     position: absolute;
     inset: 0;
-    background: var(--ink);
+    background: var(--accent);
     transform-origin: 0 50%;
     transform: scaleX(0);
+    box-shadow: 0 0 12px var(--accent);
   }
 
   .chapter.is-past .chapter-bar span {
     transform: scaleX(1);
     opacity: 0.35;
+    box-shadow: none;
   }
 
   .chapter.is-active .chapter-bar span {
@@ -632,24 +656,32 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     transform: scaleX(1);
   }
 
+  .chapter-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
   .chapter-num {
     font-family: var(--mono);
-    font-size: 0.6875rem;
+    font-size: var(--t-xs);
     color: var(--ink-3);
   }
 
+  .chapter.is-active .chapter-num {
+    color: var(--accent);
+  }
+
   .chapter-title {
-    font-size: 1.0625rem;
-    font-weight: 520;
-    font-stretch: 106%;
-    letter-spacing: -0.01em;
+    font-size: var(--t-sm);
+    font-weight: 500;
   }
 
   .chapter-body {
-    font-size: 0.875rem;
+    font-size: var(--t-xs);
     line-height: 1.45;
     color: var(--ink-2);
-    opacity: 0.55;
+    opacity: 0.5;
     transition: opacity 0.3s;
     text-wrap: pretty;
   }
@@ -664,9 +696,9 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     flex: none;
     width: 2rem;
     height: 2rem;
-    margin-top: 0.85rem;
+    margin-top: -0.95rem;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--surface);
     color: var(--ink-2);
     cursor: pointer;
@@ -691,24 +723,6 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
     display: flex;
   }
 
-  /* Stage: fixed 1280×800 window scaled to the available width */
-  .stage-wrap {
-    position: relative;
-  }
-
-  .stage-wrap::before {
-    content: "";
-    position: absolute;
-    inset: -8% 0 -14%;
-    pointer-events: none;
-    background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--surface) 90%, transparent), transparent 75%)
-      center / 108% 100% no-repeat;
-  }
-
-  .stage {
-    position: relative;
-    aspect-ratio: 1280 / 800;
-  }
 
   .stage[data-narrow] {
     aspect-ratio: 760 / 800;
@@ -745,14 +759,12 @@ const readSel = "read:tool1 !tool1-done, rtool !rtool-done";
       0 14px 30px -18px rgb(16 19 22 / 0.3);
   }
 
-  @media (prefers-color-scheme: dark) {
-    .m-window {
-      box-shadow:
-        0 0 0 0.5px rgb(255 255 255 / 0.16),
-        0 1px 0 rgb(255 255 255 / 0.08) inset,
-        0 40px 90px -30px rgb(0 0 0 / 0.8),
-        0 14px 30px -18px rgb(0 0 0 / 0.6);
-    }
+  :global(.m-dark) .m-window {
+    box-shadow:
+      0 0 0 0.5px rgb(255 255 255 / 0.16),
+      0 1px 0 rgb(255 255 255 / 0.08) inset,
+      0 40px 90px -30px rgb(0 0 0 / 0.8),
+      0 14px 30px -18px rgb(0 0 0 / 0.6);
   }
 
   .m-window > *,

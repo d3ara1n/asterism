@@ -1,0 +1,419 @@
+---
+// Built in the open: the repository's daily history as a mirrored bar chart, with stable releases marked.
+// Data comes from src/data/activity.json, written by scripts/activity.mjs; the build reads only that file.
+import activity from "../data/activity.json";
+import { content, repoUrl, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].open;
+const days = activity.days as [string, number, number, number][];
+const peakAdd = Math.max(...days.map(d => d[1]));
+const peakDel = Math.max(...days.map(d => d[2]));
+// Additions and removals share one linear scale so the two halves stay comparable.
+const downShare = peakDel / (peakAdd + peakDel);
+const fmt = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US");
+const totals = days.reduce((sum, d) => ({ add: sum.add + d[1], del: sum.del + d[2] }), { add: 0, del: 0 });
+const releases = activity.releases.map(r => ({ ...r, index: days.findIndex(d => d[0] === r.date) }));
+const stats = [
+  { value: activity.commits, label: t.stats.commits },
+  { value: days.length, label: t.stats.days },
+  { value: releases.length, label: t.stats.releases },
+];
+const monthFmt = new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", { month: "short", timeZone: "UTC" });
+const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ index: i, label: monthFmt.format(new Date(d[0] + "T00:00:00Z")) }] : []));
+---
+
+<section id="open" class="open band tone-white" data-tone="paper" data-open data-tooltip={t.tooltip}>
+  <div class="grid layout">
+    <header class="head">
+      <span class="label" data-reveal>{t.label}</span>
+      <h2 class="heading is-xl" data-rise set:html={t.title} />
+    </header>
+    <div class="aside">
+      <p class="lede" data-reveal>{t.body}</p>
+      <a class="link-accent mono" href={repoUrl} data-reveal style="--i:1">{t.cta} <span class="arrow">→</span></a>
+    </div>
+
+    <dl class="stats">
+      {stats.map((s, i) => (
+        <div data-reveal style={`--i:${i}`}>
+          <dt class="mono">{s.label}</dt>
+          <dd data-count={s.value}>{fmt.format(s.value)}</dd>
+        </div>
+      ))}
+      <div data-reveal style="--i:3">
+        <dt class="mono">{t.stats.license}</dt>
+        <dd>{t.stats.licenseValue}</dd>
+      </div>
+    </dl>
+
+    <figure class="chart" style={`--down:${downShare}`}>
+      <div class="legend mono" aria-hidden="true">
+        <span class="add"><i></i>+{fmt.format(totals.add)} {t.added}</span>
+        <span class="del"><i></i>−{fmt.format(totals.del)} {t.removed}</span>
+      </div>
+      <div class="plot" data-plot role="img" aria-label={`${t.label}: +${fmt.format(totals.add)} ${t.added}, −${fmt.format(totals.del)} ${t.removed}`}>
+        {releases.map(r => (
+          <span class="release mono" style={`--x:${(r.index + 0.5) / days.length}`}><b>{r.tag}</b></span>
+        ))}
+        <div class="bars" data-bars>
+          {days.map(([date, add, del, commits]) => (
+            <span class:list={["day", { "is-idle": !commits }]} data-day={date} data-add={add} data-del={del} data-commits={commits}>
+              <i class="up" style={`--h:${add / peakAdd}`}></i>
+              <i class="down" style={`--h:${del / peakDel}`}></i>
+            </span>
+          ))}
+        </div>
+        <div class="tip mono" data-tip hidden></div>
+      </div>
+      <div class="axis mono" aria-hidden="true">
+        {months.map(m => <span style={`--x:${m.index / days.length}`}>{m.label}</span>)}
+      </div>
+      <figcaption class="note">{t.note}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<script>
+  import { gsap, reduced, riseLines } from "../scripts/motion";
+
+  const root = document.querySelector<HTMLElement>("[data-open]");
+  if (root) {
+    root.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el));
+    const plot = root.querySelector<HTMLElement>("[data-plot]")!;
+    const bars = root.querySelector<HTMLElement>("[data-bars]")!;
+    const days = [...bars.querySelectorAll<HTMLElement>("[data-day]")];
+    const tip = root.querySelector<HTMLElement>("[data-tip]")!;
+    const template = root.dataset.tooltip ?? "";
+    const locale = document.documentElement.lang.startsWith("zh") ? "zh-CN" : "en-US";
+    const fmt = new Intl.NumberFormat(locale);
+
+    // Bars grow out of the axis left to right, numbers count up, when the chart enters the viewport.
+    if (!reduced) {
+      root.classList.add("is-waiting");
+      new IntersectionObserver(
+        (entries, io) => {
+          if (!entries[0].isIntersecting) return;
+          io.disconnect();
+          days.forEach((el, i) => el.style.setProperty("--d", String(i * 9)));
+          root.classList.remove("is-waiting");
+          root.classList.add("is-growing");
+          for (const dd of root.querySelectorAll<HTMLElement>("[data-count]")) {
+            const to = Number(dd.dataset.count);
+            gsap.to({ v: 0 }, { v: to, duration: 1.6, ease: "power3.out", onUpdate() { dd.textContent = fmt.format(Math.round(this.targets()[0].v)); } });
+          }
+        },
+        { rootMargin: "0px 0px -20% 0px" },
+      ).observe(plot);
+    }
+
+    // Hover or touch reads one day.
+    const show = (x: number) => {
+      const r = bars.getBoundingClientRect();
+      const i = Math.max(0, Math.min(days.length - 1, Math.floor(((x - r.left) / r.width) * days.length)));
+      const d = days[i];
+      days.forEach(el => el.classList.toggle("is-hot", el === d));
+      const date = new Date(d.dataset.day + "T00:00:00Z").toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+      tip.replaceChildren(
+        Object.assign(document.createElement("b"), { textContent: date }),
+        Object.assign(document.createElement("span"), {
+          textContent: template
+            .replace("{add}", fmt.format(Number(d.dataset.add)))
+            .replace("{del}", fmt.format(Number(d.dataset.del)))
+            .replace("{commits}", d.dataset.commits!),
+        }),
+      );
+      tip.hidden = false;
+      const left = ((i + 0.5) / days.length) * r.width;
+      tip.style.left = `${Math.max(70, Math.min(r.width - 70, left))}px`;
+    };
+    plot.addEventListener("pointermove", e => show(e.clientX));
+    plot.addEventListener("pointerleave", () => {
+      tip.hidden = true;
+      days.forEach(el => el.classList.remove("is-hot"));
+    });
+  }
+</script>
+
+<style>
+  .open {
+    padding-block: clamp(5rem, 10vw, 8rem);
+    border-top: 1px solid var(--line);
+  }
+
+  .layout {
+    row-gap: clamp(2rem, 4vw, 3rem);
+    align-items: end;
+  }
+
+  .head {
+    grid-column: 1 / span 7;
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .head .label {
+    padding-inline: var(--pad);
+  }
+
+  .head .heading :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }
+
+  .aside {
+    grid-column: 8 / -1;
+    display: grid;
+    gap: 1rem;
+    justify-items: start;
+    padding-inline: var(--pad);
+  }
+
+  .aside .lede {
+    font-size: var(--t-base);
+  }
+
+  .aside .link-accent {
+    font-size: var(--t-sm);
+  }
+
+  .stats {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-block: 1px solid var(--line);
+  }
+
+  .stats div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 0.3rem;
+    padding: 1.4rem var(--pad);
+  }
+
+  .stats div + div {
+    border-left: 1px solid var(--line);
+  }
+
+  .stats dt {
+    font-size: var(--t-xs);
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .stats dd {
+    font-size: var(--t-3xl);
+    font-weight: 340;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Chart */
+  .chart {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 0.75rem;
+    padding-inline: var(--pad);
+  }
+
+  .legend {
+    display: flex;
+    gap: 1.5rem;
+    font-size: var(--t-xs);
+    color: var(--ink-2);
+  }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+
+  .legend .del i {
+    background: var(--ember);
+  }
+
+  .plot {
+    position: relative;
+    height: clamp(15rem, 30vw, 24rem);
+    padding-top: 1.6rem;
+    cursor: crosshair;
+    touch-action: pan-y;
+  }
+
+  .bars {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: calc((1 - var(--down)) * 100%) calc(var(--down) * 100%);
+    height: 100%;
+  }
+
+  /* The axis */
+  .bars::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc((1 - var(--down)) * 100%);
+    border-top: 1px solid var(--ink);
+  }
+
+  .day {
+    display: grid;
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    padding-inline: max(0.5px, 12%);
+  }
+
+  .day i {
+    display: block;
+    transform-origin: 50% 100%;
+    transition: transform 0.9s var(--ease-out), background-color 0.2s;
+  }
+
+  .day .up {
+    align-self: end;
+    height: calc(var(--h) * 100%);
+    min-height: 1px;
+    border-radius: 2px 2px 0 0;
+    background: var(--ink);
+  }
+
+  .day .down {
+    align-self: start;
+    height: calc(var(--h) * 100%);
+    border-radius: 0 0 2px 2px;
+    background: var(--ember);
+    transform-origin: 50% 0;
+  }
+
+  .day.is-idle .up {
+    min-height: 0;
+  }
+
+  .plot:hover .day:not(.is-hot) i {
+    background-color: rgb(17 20 18 / 0.25);
+  }
+
+  .plot:hover .day:not(.is-hot) .down {
+    background-color: rgb(163 79 12 / 0.3);
+  }
+
+  :global(.is-waiting) .day i {
+    transform: scaleY(0);
+  }
+
+  :global(.is-growing) .day i {
+    transition-delay: calc(var(--d, 0) * 1ms);
+  }
+
+  .release {
+    position: absolute;
+    top: 0;
+    bottom: calc(var(--down) * (100% - 1.6rem));
+    left: calc(var(--x) * 100%);
+    z-index: 1;
+    border-left: 1px dashed var(--ember);
+    pointer-events: none;
+  }
+
+  .release b {
+    position: absolute;
+    top: 0;
+    left: 0;
+    translate: -50% 0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--ember);
+    color: #fff8ee;
+    font-size: 10.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .tip {
+    position: absolute;
+    top: 2.2rem;
+    z-index: 2;
+    translate: -50% 0;
+    display: grid;
+    gap: 0.15rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    background: var(--night);
+    color: #f2f3ef;
+    font-size: 11px;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 12px 30px -12px rgb(0 0 0 / 0.5);
+  }
+
+  .tip :global(b) {
+    font-weight: 500;
+    color: var(--star);
+  }
+
+  .axis {
+    position: relative;
+    height: 1.2rem;
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+  }
+
+  .axis span {
+    position: absolute;
+    left: calc(var(--x) * 100%);
+  }
+
+  .note {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+  }
+
+  @media (max-width: 63.99rem) {
+    .head,
+    .aside {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 44rem) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stats div:nth-child(3) {
+      border-left: 0;
+    }
+
+    .stats div:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
+
+    .release b {
+      font-size: 9.5px;
+      padding: 1px 4px;
+    }
+
+    .release:nth-of-type(3) b {
+      translate: -50% 1.3rem;
+    }
+  }
+</style>

@@ -1,7 +1,8 @@
 ---
+// Close: Download on the left, Build a plugin on the right, on the last dark band before the footer.
 import Icon from "./Icon.astro";
-import Mark from "./Mark.astro";
-import { content, releasesUrl, type Locale } from "../i18n/content";
+import Starfield from "./Starfield.astro";
+import { content, releasesUrl, sdkUrl, type Locale } from "../i18n/content";
 
 interface Props {
   locale: Locale;
@@ -9,59 +10,73 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = content[locale].download;
+const b = content[locale].build;
 const quarantineCmd = "xattr -dr com.apple.quarantine /Applications/Asterism.app";
 ---
 
-<section id="download" class="download">
-  <div class="wrap">
-    <div class="top">
-      <Mark size={52} class="mark" />
-      <h2>{t.title}</h2>
-    </div>
+<section id="download" class="close band tone-dark" data-tone="dark">
+  <Starfield density={0.9} seed={29} />
+  <div class="grid layout">
+    <div class="get">
+      <span class="label" data-reveal>{t.label}</span>
+      <h2 class="heading is-xl" data-rise set:html={t.title} />
+      <p class="lede" data-reveal style="--i:1">{t.body}</p>
 
-    <ul class="platforms" data-platforms>
-      {
-        t.platforms.map(platform => (
-          <li class="platform-item" data-os={platform.id}>
-            <a class="platform-main" href={`${releasesUrl}/latest/download/${platform.asset}`}>
-              <span class="os-row">
-                <span class="os">{platform.os}</span>
-                <span class="rec" data-rec hidden>{t.recommended}</span>
-              </span>
-              <span class="detail">
-                {platform.arch} <span class="type">{platform.type}</span>
-              </span>
+      <ul class="platforms" data-platforms>
+        {t.platforms.map((platform, i) => (
+          <li data-os={platform.id} data-reveal style={`--i:${i + 2}`}>
+            <a class="platform" href={`${releasesUrl}/latest/download/${platform.asset}`}>
+              <span class="os">{platform.os}</span>
+              <span class="rec mono" data-rec hidden>{t.recommended}</span>
+              <span class="detail mono">{platform.arch} · {platform.type}</span>
+              <span class="go" aria-hidden="true"><Icon name="download" /></span>
             </a>
           </li>
-        ))
-      }
-    </ul>
+        ))}
+      </ul>
 
-    <div class="foot">
-      <details class="quarantine">
-        <summary>{t.quarantine.summary}</summary>
-        <p>{t.quarantine.body}</p>
-        <div class="code-box">
-          <pre><code>{quarantineCmd}</code></pre>
-          <button
-            type="button"
-            class="copy-btn"
-            data-copy={quarantineCmd}
-            data-label-copy={t.copy}
-            data-label-copied={t.copied}
-          >
-            <span class="icon-copy"><Icon name="copy" size={14} /></span>
-            <span class="icon-check" hidden><Icon name="check" size={14} /></span>
-            <span data-copy-text>{t.copy}</span>
-          </button>
-        </div>
-      </details>
-      <a class="all" href={releasesUrl}>{t.all}</a>
+      <div class="foot">
+        <details class="quarantine">
+          <summary>{t.quarantine.summary}</summary>
+          <p>{t.quarantine.body}</p>
+          <div class="code">
+            <pre><code>{quarantineCmd}</code></pre>
+            <button type="button" class="copy" data-copy={quarantineCmd} data-label-copy={t.copy} data-label-copied={t.copied}>
+              <span class="icon-copy"><Icon name="copy" size={14} /></span>
+              <span class="icon-check" hidden><Icon name="check" size={14} /></span>
+              <span data-copy-text>{t.copy}</span>
+            </button>
+          </div>
+        </details>
+        <a class="link mono" href={releasesUrl}>{t.all} <span class="arrow">→</span></a>
+      </div>
     </div>
+
+    <aside class="build" aria-labelledby="build-title">
+      <span class="label" data-reveal>{b.label}</span>
+      <h3 id="build-title" data-reveal>{b.title}</h3>
+      <p class="body" data-reveal style="--i:1">{b.body}</p>
+      <ol class="steps">
+        {b.steps.map((step, i) => (
+          <li data-reveal style={`--i:${i + 2}`}>
+            <span class="n mono">0{i + 1}</span>
+            <div>
+              <p class="t">{step.title}</p>
+              <p class="d">{step.body}</p>
+              {step.code && <code class="mono">{step.code}</code>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <a class="link-accent mono" href={sdkUrl} data-reveal style="--i:5">{b.sdk} <span class="arrow">→</span></a>
+    </aside>
   </div>
 </section>
 
 <script>
+  import { riseLines } from "../scripts/motion";
+
+  document.querySelectorAll<HTMLElement>("#download [data-rise]").forEach(el => riseLines(el));
   const list = document.querySelector<HTMLElement>("[data-platforms]");
 
   // Highlight the visitor's likely platform without hiding the others.
@@ -69,150 +84,167 @@ const quarantineCmd = "xattr -dr com.apple.quarantine /Applications/Asterism.app
   const detected = ua.includes("mac") ? "mac" : ua.includes("win") ? "win" : ua.includes("linux") ? "linux" : null;
   if (detected && list) {
     const item = list.querySelector<HTMLElement>(`[data-os="${detected}"]`);
-    const badge = item?.querySelector<HTMLElement>("[data-rec]");
     item?.classList.add("is-detected");
+    const badge = item?.querySelector<HTMLElement>("[data-rec]");
     if (badge) badge.hidden = false;
   }
 
   // Copy helper for the macOS quarantine command.
-  const copyBtn = document.querySelector<HTMLButtonElement>("[data-copy]");
+  const copyBtn = document.querySelector<HTMLButtonElement>("#download [data-copy]");
   if (copyBtn) {
     let timer = 0;
     copyBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(copyBtn.dataset.copy!);
-        const text = copyBtn.querySelector<HTMLElement>("[data-copy-text]");
-        const iconCopy = copyBtn.querySelector<HTMLElement>(".icon-copy");
-        const iconCheck = copyBtn.querySelector<HTMLElement>(".icon-check");
-        if (text) text.textContent = copyBtn.dataset.labelCopied!;
-        if (iconCopy) iconCopy.hidden = true;
-        if (iconCheck) iconCheck.hidden = false;
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          if (text) text.textContent = copyBtn.dataset.labelCopy!;
-          if (iconCopy) iconCopy.hidden = false;
-          if (iconCheck) iconCheck.hidden = true;
-        }, 1800);
       } catch {
         // Leave the selectable code block for manual copy if clipboard access is denied.
+        return;
       }
+      const text = copyBtn.querySelector<HTMLElement>("[data-copy-text]")!;
+      const iconCopy = copyBtn.querySelector<HTMLElement>(".icon-copy")!;
+      const iconCheck = copyBtn.querySelector<HTMLElement>(".icon-check")!;
+      text.textContent = copyBtn.dataset.labelCopied!;
+      iconCopy.hidden = true;
+      iconCheck.hidden = false;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        text.textContent = copyBtn.dataset.labelCopy!;
+        iconCopy.hidden = false;
+        iconCheck.hidden = true;
+      }, 1800);
     });
   }
 </script>
 
 <style>
-  .download {
-    background: var(--ink);
-    color: var(--bg);
-    padding-block: clamp(5rem, 11vw, 9rem) 3rem;
-
-    --line-inv: color-mix(in srgb, var(--bg) 18%, transparent);
-    --ink-inv: color-mix(in srgb, var(--bg) 64%, transparent);
+  .close {
+    padding-block: clamp(6rem, 12vw, 10rem) clamp(4rem, 8vw, 6rem);
+    border-bottom: 1px solid var(--line);
   }
 
-  .top {
+  .layout {
+    row-gap: 4rem;
+    align-items: start;
+  }
+
+  .get {
+    grid-column: 1 / span 7;
     display: grid;
-    justify-items: start;
-    gap: 1.4rem;
+    gap: 1.25rem;
   }
 
-  .top :global(.mark) {
-    opacity: 0.92;
+  .get > .label,
+  .get > .lede {
+    padding-inline: var(--pad);
   }
 
-  h2 {
-    font-size: clamp(3rem, 7.5vw, 6.5rem);
-    line-height: 0.95;
-    font-weight: 300;
-    font-stretch: 120%;
-    letter-spacing: -0.045em;
+  .get .lede {
+    max-width: 34rem;
+    font-size: var(--t-base);
   }
 
-  :global(html:lang(zh)) h2 {
-    letter-spacing: 0;
-    font-stretch: 100%;
+  .get .heading :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: -0.01em;
   }
 
   .platforms {
-    list-style: none;
-    margin: clamp(3rem, 6.5vw, 4.75rem) 0 0;
-    padding: 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-top: 1px solid var(--line-inv);
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--line);
   }
 
-  .platform-item {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-
-  .platform-item + .platform-item {
-    border-left: 1px solid var(--line-inv);
-  }
-
-  .platform-main {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    flex: 1;
-    padding: 1.75rem 1.5rem 1.75rem 0;
-    transition: background-color 0.25s, padding 0.35s var(--ease);
-  }
-
-  .platform-item + .platform-item .platform-main {
-    padding-left: 1.5rem;
-  }
-
-  .platform-main:hover {
-    background: color-mix(in srgb, var(--bg) 6%, transparent);
-    padding-left: 1.5rem;
-  }
-
-  .os-row {
-    display: flex;
-    flex-wrap: wrap;
+  .platform {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.9rem;
+    padding: 1.1rem var(--pad);
+    border-bottom: 1px solid var(--line);
+    transition: background-color 0.25s, padding 0.35s var(--ease-out);
+  }
+
+  .platform:hover {
+    background: rgb(242 243 239 / 0.04);
+    padding-left: calc(var(--pad) + 0.6rem);
   }
 
   .os {
-    font-size: 1.5rem;
-    font-weight: 420;
-    font-stretch: 110%;
-    letter-spacing: -0.015em;
+    font-size: var(--t-xl);
+    font-weight: 380;
+    letter-spacing: -0.03em;
   }
 
   .rec {
-    padding: 0.12rem 0.5rem;
+    padding: 1px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--bg) 13%, transparent);
-    color: var(--bg);
-    font-size: 0.72rem;
-    font-weight: 500;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10.5px;
+  }
+
+  .rec[hidden] {
+    display: none;
+  }
+
+  /* Fixed columns keep every row aligned whether or not the badge shows. */
+  .os {
+    grid-column: 1;
+  }
+
+  .rec {
+    grid-column: 2;
+  }
+
+  .go {
+    grid-column: 4;
   }
 
   .detail {
-    font-size: 0.875rem;
-    color: var(--ink-inv);
+    grid-column: 3;
+    justify-self: end;
+    font-size: var(--t-xs);
+    color: var(--ink-3);
   }
 
-  .type {
-    margin-left: 0.35rem;
-    font-family: var(--mono);
-    font-size: 0.75rem;
+  .go {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    transition: background-color 0.25s, color 0.25s, border-color 0.25s;
+  }
+
+  .go :global(.icon) {
+    width: 15px;
+    height: 15px;
+  }
+
+  .platform:hover .go,
+  .is-detected .go {
+    border-color: var(--star);
+    background: var(--star);
+    color: #1a1408;
   }
 
   .foot {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 2rem;
-    padding-top: 1.75rem;
-    border-top: 1px solid var(--line-inv);
-    font-size: 0.875rem;
-    color: var(--ink-inv);
+    gap: 1rem 2rem;
+    padding-inline: var(--pad);
+    font-size: var(--t-sm);
+    color: var(--ink-3);
+  }
+
+  .foot .link {
+    font-size: var(--t-xs);
   }
 
   .quarantine {
@@ -223,7 +255,6 @@ const quarantineCmd = "xattr -dr com.apple.quarantine /Applications/Asterism.app
   summary {
     cursor: pointer;
     list-style: none;
-    transition: color 0.2s;
   }
 
   summary::-webkit-details-marker {
@@ -241,99 +272,147 @@ const quarantineCmd = "xattr -dr com.apple.quarantine /Applications/Asterism.app
     rotate: 45deg;
   }
 
-  summary:hover,
-  .all:hover {
-    color: var(--bg);
+  summary:hover {
+    color: var(--ink);
   }
 
   details p {
-    margin-top: 0.9rem;
     max-width: 36em;
-    text-wrap: pretty;
+    margin-top: 0.8rem;
   }
 
-  .code-box {
+  .code {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     margin-top: 0.75rem;
     padding: 0.5rem 0.55rem 0.5rem 0.9rem;
-    border: 1px solid var(--line-inv);
-    border-radius: 0.65rem;
-    background: color-mix(in srgb, var(--bg) 4%, transparent);
-    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: rgb(242 243 239 / 0.04);
   }
 
   pre {
-    margin: 0;
     flex: 1;
+    margin: 0;
     overflow-x: auto;
-    color: var(--bg);
     font-family: var(--mono);
-    font-size: 0.8125rem;
+    font-size: 12.5px;
+    color: var(--ink);
   }
 
-  .copy-btn {
+  .copy {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
     flex: none;
     padding: 0.35rem 0.65rem;
-    border: 1px solid var(--line-inv);
-    border-radius: 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 7px;
     background: transparent;
-    color: var(--ink-inv);
-    font-size: 0.75rem;
+    color: var(--ink-2);
+    font-size: var(--t-xs);
     cursor: pointer;
-    transition: color 0.2s, border-color 0.2s, background-color 0.2s;
   }
 
-  .copy-btn:hover {
-    color: var(--bg);
-    border-color: color-mix(in srgb, var(--bg) 45%, transparent);
-    background: color-mix(in srgb, var(--bg) 7%, transparent);
-  }
-
-  .copy-btn span[hidden] {
+  .copy span[hidden] {
     display: none;
   }
 
-  .all {
-    flex: none;
-    border-bottom: 1px solid var(--line-inv);
-    padding-bottom: 0.12rem;
-    transition: color 0.2s, border-color 0.2s;
+  /* Build a plugin */
+  .build {
+    grid-column: 9 / -1;
+    display: grid;
+    gap: 1rem;
+    justify-items: start;
+    margin-top: 0.4rem;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: rgb(22 26 24 / 0.75);
+    backdrop-filter: blur(6px);
   }
 
-  .all:hover {
-    border-color: var(--bg);
+  .build h3 {
+    font-size: var(--t-xl);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
   }
 
-  .download :global(:focus-visible) {
-    outline-color: var(--bg);
+  .build .body {
+    font-size: var(--t-sm);
+    color: var(--ink-2);
   }
 
-  @media (max-width: 52rem) {
-    .platforms {
-      grid-template-columns: 1fr;
+  .steps {
+    display: grid;
+    width: 100%;
+    border-top: 1px solid var(--line);
+  }
+
+  .steps li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding-block: 0.8rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .steps .n {
+    padding-top: 0.15em;
+    font-size: var(--t-xs);
+    color: var(--accent);
+  }
+
+  .steps .t {
+    font-size: var(--t-sm);
+    font-weight: 500;
+  }
+
+  .steps .d {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+  }
+
+  .steps code {
+    display: block;
+    margin-top: 0.45rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    background: rgb(242 243 239 / 0.06);
+    font-size: 11px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .build .link-accent {
+    font-size: var(--t-xs);
+  }
+
+  @media (max-width: 63.99rem) {
+    .get,
+    .build {
+      grid-column: 1 / -1;
     }
 
-    .platform-item + .platform-item {
-      border-left: 0;
-      border-top: 1px solid var(--line-inv);
+    .build {
+      margin-inline: var(--pad);
+    }
+  }
+
+  @media (max-width: 34rem) {
+    .platform {
+      grid-template-columns: auto 1fr auto;
     }
 
-    .platform-item + .platform-item .platform-main,
-    .platform-main {
-      padding-left: 0;
+    .go {
+      grid-column: 3;
     }
 
-    .foot {
-      flex-direction: column;
-    }
-
-    .code-box {
-      flex-wrap: wrap;
+    .detail {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: start;
     }
   }
 </style>

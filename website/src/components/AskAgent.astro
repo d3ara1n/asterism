@@ -1,4 +1,6 @@
 ---
+// Ask an AI agent: a prompt card styled like an agent's composer. The selected prompt types itself out once in view;
+// Copy always copies the full text, which also stays in the DOM for selection and assistive technology.
 import Icon from "./Icon.astro";
 import { content, type Locale } from "../i18n/content";
 
@@ -13,64 +15,86 @@ const articleUrl = new URL(`${import.meta.env.BASE_URL}about.md`, site).href;
 const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", articleUrl) }));
 ---
 
-<section id="ask-agent" class="ask wrap">
-  <div class="head">
-    <h2>{t.title}</h2>
-    <p>{t.body}</p>
-  </div>
+<section id="ask-agent" class="ask band tone-paper" data-tone="paper">
+  <div class="grid layout">
+    <header class="head">
+      <span class="label" data-reveal>{t.label}</span>
+      <h2 class="heading" data-rise>{t.title}</h2>
+      <p class="lede" data-reveal style="--i:1">{t.body}</p>
+      <a class="link mono source" href={articleUrl} data-reveal style="--i:2">{t.source} <span class="arrow">→</span></a>
+    </header>
 
-  <div class="box" data-ask>
-    <div class="bar">
+    <div class="box" data-ask data-hints={JSON.stringify(tabs.map(tab => tab.hint))}>
       <div class="tabs" role="tablist" aria-label={t.tabsLabel}>
-        {
-          tabs.map((tab, index) => (
-            <button
-              type="button"
-              role="tab"
-              id={`ask-tab-${tab.id}`}
-              aria-controls={`ask-panel-${tab.id}`}
-              aria-selected={index === 0 ? "true" : "false"}
-              tabindex={index === 0 ? 0 : -1}
-              data-tab
-            >
-              {tab.label}
-            </button>
-          ))
-        }
+        {tabs.map((tab, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`ask-tab-${tab.id}`}
+            aria-controls={`ask-panel-${tab.id}`}
+            aria-selected={index === 0 ? "true" : "false"}
+            tabindex={index === 0 ? 0 : -1}
+            data-tab
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
-      <button type="button" class="copy-btn" data-ask-copy data-label-copy={t.copy} data-label-copied={t.copied}>
-        <span class="icon-copy"><Icon name="copy" size={14} /></span>
-        <span class="icon-check" hidden><Icon name="check" size={14} /></span>
-        <span data-copy-text>{t.copy}</span>
-      </button>
-    </div>
 
-    {
-      tabs.map((tab, index) => (
-        <div
-          class="panel"
-          role="tabpanel"
-          id={`ask-panel-${tab.id}`}
-          aria-labelledby={`ask-tab-${tab.id}`}
-          hidden={index !== 0}
-          data-panel
-        >
-          <p class="prompt" data-prompt>{tab.prompt}</p>
-          <p class="hint">{tab.hint}</p>
+      {tabs.map((tab, index) => (
+        <div class="panel" role="tabpanel" id={`ask-panel-${tab.id}`} aria-labelledby={`ask-tab-${tab.id}`} hidden={index !== 0} data-panel>
+          <p class="prompt">
+            <span class="visually-hidden" data-prompt>{tab.prompt}</span>
+            <span class="ghost" aria-hidden="true">{tab.prompt}</span>
+            <span class="typed" aria-hidden="true"><span data-typed>{tab.prompt}</span><i class="caret"></i></span>
+          </p>
         </div>
-      ))
-    }
-  </div>
+      ))}
 
-  <a class="source" href={articleUrl}>{t.source}</a>
+      <div class="bar">
+        <p class="hint" data-hint>{tabs[0].hint}</p>
+        <button type="button" class="copy" data-ask-copy data-label-copy={t.copy} data-label-copied={t.copied}>
+          <span class="icon-copy"><Icon name="copy" size={14} /></span>
+          <span class="icon-check" hidden><Icon name="check" size={14} /></span>
+          <span data-copy-text>{t.copy}</span>
+        </button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <script>
-  const root = document.querySelector<HTMLElement>("[data-ask]");
-  if (root) {
+  import { reduced, riseLines } from "../scripts/motion";
+
+  const section = document.querySelector<HTMLElement>("#ask-agent");
+  const root = section?.querySelector<HTMLElement>("[data-ask]");
+  if (section && root) {
+    section.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el));
     const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
     const panels = [...root.querySelectorAll<HTMLElement>("[data-panel]")];
+    const hint = root.querySelector<HTMLElement>("[data-hint]")!;
+    const hints = JSON.parse(root.dataset.hints ?? "[]") as string[];
     let active = 0;
+    let seen = false;
+
+    // The visible copy types itself out; the full prompt stays in a hidden twin for assistive technology and Copy.
+    let typing = 0;
+    const type = (panel: HTMLElement) => {
+      if (reduced || !seen) return;
+      const full = panel.querySelector<HTMLElement>("[data-prompt]")!.textContent ?? "";
+      const out = panel.querySelector<HTMLElement>("[data-typed]")!;
+      const duration = Math.min(2400, 700 + full.length * 3.2);
+      const start = performance.now();
+      cancelAnimationFrame(typing);
+      panel.classList.add("is-typing");
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / duration);
+        out.textContent = full.slice(0, Math.round(full.length * (1 - Math.pow(1 - k, 1.6))));
+        if (k < 1) typing = requestAnimationFrame(step);
+        else panel.classList.remove("is-typing");
+      };
+      typing = requestAnimationFrame(step);
+    };
 
     const select = (index: number, focus: boolean) => {
       active = index;
@@ -79,7 +103,9 @@ const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", ar
         tab.tabIndex = i === index ? 0 : -1;
       });
       panels.forEach((panel, i) => (panel.hidden = i !== index));
+      hint.textContent = hints[index] ?? hint.textContent;
       if (focus) tabs[index].focus();
+      type(panels[index]);
     };
 
     tabs.forEach((tab, index) => {
@@ -98,74 +124,163 @@ const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", ar
       });
     });
 
+    new IntersectionObserver(
+      (entries, io) => {
+        if (!entries[0].isIntersecting) return;
+        io.disconnect();
+        seen = true;
+        type(panels[active]);
+      },
+      { rootMargin: "0px 0px -25% 0px" },
+    ).observe(root);
+
     // Copies the prompt of the selected tab; the text stays selectable if clipboard access is denied.
-    const copyBtn = root.querySelector<HTMLButtonElement>("[data-ask-copy]");
-    if (copyBtn) {
-      const label = copyBtn.querySelector<HTMLElement>("[data-copy-text]");
-      const iconCopy = copyBtn.querySelector<HTMLElement>(".icon-copy");
-      const iconCheck = copyBtn.querySelector<HTMLElement>(".icon-check");
-      let timer = 0;
-      copyBtn.addEventListener("click", async () => {
-        const prompt = panels[active]?.querySelector<HTMLElement>("[data-prompt]")?.textContent ?? "";
-        try {
-          await navigator.clipboard.writeText(prompt);
-        } catch {
-          return;
-        }
-        if (label) label.textContent = copyBtn.dataset.labelCopied!;
-        if (iconCopy) iconCopy.hidden = true;
-        if (iconCheck) iconCheck.hidden = false;
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          if (label) label.textContent = copyBtn.dataset.labelCopy!;
-          if (iconCopy) iconCopy.hidden = false;
-          if (iconCheck) iconCheck.hidden = true;
-        }, 1800);
-      });
-    }
+    const copyBtn = root.querySelector<HTMLButtonElement>("[data-ask-copy]")!;
+    const label = copyBtn.querySelector<HTMLElement>("[data-copy-text]")!;
+    const iconCopy = copyBtn.querySelector<HTMLElement>(".icon-copy")!;
+    const iconCheck = copyBtn.querySelector<HTMLElement>(".icon-check")!;
+    let timer = 0;
+    copyBtn.addEventListener("click", async () => {
+      const prompt = panels[active]?.querySelector<HTMLElement>("[data-prompt]")?.textContent ?? "";
+      try {
+        await navigator.clipboard.writeText(prompt);
+      } catch {
+        return;
+      }
+      label.textContent = copyBtn.dataset.labelCopied!;
+      iconCopy.hidden = true;
+      iconCheck.hidden = false;
+      copyBtn.classList.add("is-done");
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        label.textContent = copyBtn.dataset.labelCopy!;
+        iconCopy.hidden = false;
+        iconCheck.hidden = true;
+        copyBtn.classList.remove("is-done");
+      }, 1800);
+    });
   }
 </script>
 
 <style>
   .ask {
     padding-block: clamp(5rem, 10vw, 8rem);
-    background: linear-gradient(var(--line), var(--line)) top center / calc(100% - var(--gutter) * 2) 1px no-repeat;
+    border-top: 1px solid var(--line);
+  }
+
+  .layout {
+    row-gap: 2.5rem;
+    align-items: start;
   }
 
   .head {
+    grid-column: 1 / span 5;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(1.25rem, 6vw, 6rem);
-    align-items: end;
+    gap: 1.1rem;
+    justify-items: start;
   }
 
-  h2 {
-    font-size: clamp(2rem, 3.8vw, 3.25rem);
-    line-height: 1.05;
-    font-weight: 340;
-    font-stretch: 110%;
-    letter-spacing: -0.03em;
-    text-wrap: balance;
+  .head .label,
+  .head .lede,
+  .source {
+    padding-inline: var(--pad);
   }
 
-  :global(html:lang(zh)) h2 {
-    letter-spacing: 0;
-    line-height: 1.24;
+  .head .lede {
+    font-size: var(--t-base);
   }
 
-  .head p {
-    max-width: 26em;
-    color: var(--ink-2);
-    text-wrap: pretty;
+  .source {
+    font-size: var(--t-xs);
   }
 
-  /* Same shell-and-surface shape as the resource tiles and the demo's workbench cards. */
+  /* Composer card */
   .box {
-    margin-top: clamp(2.5rem, 5vw, 3.75rem);
-    padding: 0 4px 4px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--surface) 70%, var(--bg));
+    grid-column: 7 / -1;
+    margin-inline: var(--pad);
+    display: grid;
+    border-radius: 18px;
+    background: var(--night);
+    color: #f2f3ef;
+    box-shadow: 0 40px 70px -40px rgb(12 15 14 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.06);
+    overflow: hidden;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.6rem;
+    border-bottom: 1px solid rgb(242 243 239 / 0.1);
+  }
+
+  .tabs button {
+    padding: 0.4rem 0.8rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #868d88;
+    font-size: var(--t-sm);
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+  }
+
+  .tabs button:hover {
+    color: #f2f3ef;
+  }
+
+  .tabs button[aria-selected="true"] {
+    background: rgb(242 243 239 / 0.08);
+    color: #f2f3ef;
+  }
+
+  .panel {
+    padding: 1.25rem 1.4rem;
+  }
+
+  .prompt {
+    font-family: var(--mono);
+    font-size: var(--t-sm);
+    line-height: 1.65;
+    color: #d6dad6;
+    overflow-wrap: anywhere;
+  }
+
+  /* The ghost holds the full prompt's height so typing never moves the layout. */
+  .prompt {
+    display: grid;
+  }
+
+  .ghost,
+  .typed {
+    grid-area: 1 / 1;
+  }
+
+  .ghost {
+    visibility: hidden;
+  }
+
+  .caret {
+    display: inline-block;
+    width: 0.55em;
+    height: 1.1em;
+    margin-left: 2px;
+    vertical-align: -0.2em;
+    background: var(--star);
+    animation: blink 1.1s steps(1) infinite;
+  }
+
+  .is-typing .caret {
+    animation: none;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .caret {
+      animation: none;
+    }
   }
 
   .bar {
@@ -173,122 +288,47 @@ const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", ar
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.4rem 0.35rem 0.4rem 0.2rem;
-  }
-
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.15rem;
-    min-width: 0;
-  }
-
-  [role="tab"] {
-    padding: 0.4rem 0.8rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 0.2s, background-color 0.2s;
-  }
-
-  [role="tab"]:hover {
-    color: var(--ink);
-  }
-
-  [role="tab"][aria-selected="true"] {
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 0 2px rgb(0 0 0 / 0.04);
-  }
-
-  .copy-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex: none;
-    padding: 0.35rem 0.65rem;
-    border: 1px solid var(--line);
-    border-radius: 0.45rem;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-    transition: color 0.2s, border-color 0.2s;
-  }
-
-  .copy-btn:hover {
-    color: var(--ink);
-    border-color: var(--ink-3);
-  }
-
-  .copy-btn span[hidden] {
-    display: none;
-  }
-
-  .panel {
-    border-radius: 8px;
-    background: var(--surface);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.05), 0 0 2px rgb(0 0 0 / 0.03);
-  }
-
-  .panel[hidden] {
-    display: none;
-  }
-
-  .prompt {
-    padding: 1.4rem 1.5rem 1.5rem;
-    font-family: var(--mono);
-    font-size: 0.875rem;
-    line-height: 1.75;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    padding: 0.7rem 0.7rem 0.7rem 1.4rem;
+    border-top: 1px solid rgb(242 243 239 / 0.1);
   }
 
   .hint {
-    padding: 0.75rem 1.5rem 0.85rem;
-    border-top: 1px solid var(--line);
-    font-size: 0.8125rem;
-    color: var(--ink-3);
+    font-size: var(--t-xs);
+    color: #868d88;
   }
 
-  .source {
-    display: inline-block;
-    margin-top: 1.1rem;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 0.12rem;
-    font-size: 0.875rem;
-    color: var(--ink-2);
-    transition: color 0.2s, border-color 0.2s;
+  .copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex: none;
+    padding: 0.5rem 0.9rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--star);
+    color: #1a1408;
+    font-size: var(--t-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: translate 0.2s var(--ease-out), background-color 0.2s;
   }
 
-  .source:hover {
-    color: var(--ink);
-    border-color: var(--ink);
+  .copy:hover {
+    translate: 0 -1px;
   }
 
-  @media (max-width: 60rem) {
-    .head {
-      grid-template-columns: 1fr;
-    }
+  .copy.is-done {
+    background: #8fd3c4;
   }
 
-  @media (max-width: 42rem) {
-    .bar {
-      align-items: flex-start;
-    }
+  .copy span[hidden] {
+    display: none;
+  }
 
-    .prompt {
-      padding: 1.1rem 1.1rem 1.2rem;
-    }
-
-    .hint {
-      padding-inline: 1.1rem;
+  @media (max-width: 63.99rem) {
+    .head,
+    .box {
+      grid-column: 1 / -1;
     }
   }
 </style>

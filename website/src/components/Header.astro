@@ -1,6 +1,6 @@
 ---
 import Mark from "./Mark.astro";
-import { content, repoUrl, type Locale } from "../i18n/content";
+import { content, repoUrl, releasesUrl, type Locale } from "../i18n/content";
 
 interface Props {
   locale: Locale;
@@ -13,50 +13,170 @@ const home = locale === "en" ? base : `${base}zh/`;
 const other = locale === "en" ? `${base}zh/` : base;
 ---
 
-<header class="header wrap">
-  <a class="brand" href={home} aria-label="Asterism">
-    <Mark size={22} />
-    <span>Asterism</span>
-  </a>
-  <nav class="nav">
-    <a href={repoUrl}>{t.source}</a>
-    <a href={other} hreflang={locale === "en" ? "zh-CN" : "en"} aria-label={t.switchLabel}>{t.switchName}</a>
-  </nav>
+<header class="header" data-header>
+  <div class="bar frame">
+    <a class="brand" href={home} aria-label="Asterism">
+      <Mark size={20} class="brand-mark" />
+      <span>Asterism</span>
+    </a>
+    <nav class="nav" aria-label={t.label}>
+      {t.links.map(link => <a href={link.href}>{link.label}</a>)}
+      <a href={releasesUrl}>{t.releases}</a>
+    </nav>
+    <div class="end">
+      <a class="locale" href={other} hreflang={locale === "en" ? "zh-CN" : "en"} aria-label={t.switchLabel}>{t.switchName}</a>
+      <a class="gh" href={repoUrl} aria-label={t.source}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <a class="button button-accent cta" href="#download">{t.download}<span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+  </div>
 </header>
+
+<script>
+  // The header takes the tone of the band beneath it, so it reads on dark and light sections alike.
+  const header = document.querySelector<HTMLElement>("[data-header]");
+  if (header) {
+    const bands = [...document.querySelectorAll<HTMLElement>("[data-tone]")];
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const probe = header.offsetHeight / 2;
+      const band = bands.find(b => {
+        const box = b.getBoundingClientRect();
+        return box.top <= probe && box.bottom > probe;
+      });
+      header.dataset.on = band?.dataset.tone ?? "dark";
+      header.classList.toggle("is-scrolled", scrollY > 8);
+    };
+    addEventListener("scroll", () => (raf ||= requestAnimationFrame(update)), { passive: true });
+    addEventListener("resize", update);
+    update();
+  }
+</script>
 
 <style>
   .header {
-    display: flex;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    --h-fg: #f2f3ef;
+    --h-dim: rgb(242 243 239 / 0.66);
+    --h-bg: rgb(12 15 14 / 0);
+    --h-line: transparent;
+    color: var(--h-fg);
+    transition: color 0.4s, background-color 0.4s, border-color 0.4s;
+    background: var(--h-bg);
+    border-bottom: 1px solid var(--h-line);
+  }
+
+  .header.is-scrolled {
+    --h-bg: rgb(12 15 14 / 0.62);
+    --h-line: rgb(242 243 239 / 0.08);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  }
+
+  .header[data-on="paper"],
+  .header[data-on="white"] {
+    --h-fg: #111412;
+    --h-dim: rgb(17 20 18 / 0.62);
+  }
+
+  .header.is-scrolled[data-on="paper"] {
+    --h-bg: rgb(238 239 232 / 0.72);
+    --h-line: rgb(17 20 18 / 0.08);
+  }
+
+  .header.is-scrolled[data-on="white"] {
+    --h-bg: rgb(255 255 255 / 0.72);
+    --h-line: rgb(17 20 18 / 0.08);
+  }
+
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 1rem;
-    height: 4.5rem;
+    height: 3.75rem;
+    padding-inline: var(--pad);
   }
 
   .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
-    font-weight: 560;
-    font-stretch: 112%;
-    letter-spacing: -0.01em;
-    flex: none;
+    gap: 0.55rem;
+    justify-self: start;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .brand :global(.brand-mark) {
+    color: var(--star);
+    transition: rotate 0.8s var(--ease-out);
+  }
+
+  .brand:hover :global(.brand-mark) {
+    rotate: 120deg;
+  }
+
+  .header[data-on="paper"] .brand :global(.brand-mark),
+  .header[data-on="white"] .brand :global(.brand-mark) {
+    color: var(--ember);
   }
 
   .nav {
     display: flex;
-    align-items: center;
-    gap: clamp(1rem, 2.8vw, 2rem);
-    font-size: 0.9375rem;
-    color: var(--ink-2);
+    gap: clamp(1rem, 2.4vw, 2rem);
+    font-size: var(--t-sm);
+    color: var(--h-dim);
   }
 
   .nav a {
-    white-space: nowrap;
     transition: color 0.2s;
   }
 
   .nav a:hover {
-    color: var(--ink);
+    color: var(--h-fg);
+  }
+
+  .end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1.1rem;
+    font-size: var(--t-sm);
+    color: var(--h-dim);
+  }
+
+  .end a:not(.cta) {
+    transition: color 0.2s;
+  }
+
+  .end a:not(.cta):hover {
+    color: var(--h-fg);
+  }
+
+  .cta {
+    height: 2.1rem;
+    padding-inline: 0.8rem;
+    --accent: var(--star);
+    --accent-ink: #1a1408;
+  }
+
+  .header[data-on="paper"] .cta,
+  .header[data-on="white"] .cta {
+    --accent: var(--ember);
+    --accent-ink: #fff8ee;
+  }
+
+  @media (max-width: 52rem) {
+    .bar {
+      grid-template-columns: 1fr auto;
+    }
+
+    .nav {
+      display: none;
+    }
   }
 </style>

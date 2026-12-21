@@ -1,0 +1,208 @@
+---
+// How we build: manifesto lines that light up one by one as they cross the reading line, then one closing sentence.
+import Starfield from "./Starfield.astro";
+import { content, type Locale } from "../i18n/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = content[locale].manifesto;
+---
+
+<section id="manifesto" class="manifesto band tone-dark" data-tone="dark" data-manifesto>
+  <Starfield density={0.7} seed={19} />
+  <div class="grid layout">
+    <span class="label head" data-reveal>{t.label}</span>
+    <ol class="lines">
+      {t.lines.map((line, i) => (
+        <li class="line" data-line>
+          <span class="n mono">0{i + 1}</span>
+          <p class="no">{line.no}</p>
+          <p class="because"><span class="mono">→</span> {line.because}</p>
+        </li>
+      ))}
+    </ol>
+    <div class="closing">
+      <p class="closing-title" data-rise set:html={t.closing} />
+      <p class="closing-body" data-reveal>{t.closingBody}</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { ScrollTrigger, reduced, riseLines } from "../scripts/motion";
+
+  const root = document.querySelector<HTMLElement>("[data-manifesto]");
+  if (root) {
+    root.querySelectorAll<HTMLElement>("[data-rise]").forEach(el => riseLines(el, { start: "top 80%" }));
+    const lines = [...root.querySelectorAll<HTMLElement>("[data-line]")];
+    if (reduced) lines.forEach(line => line.classList.add("is-on"));
+    else
+      lines.forEach(line =>
+        ScrollTrigger.create({
+          trigger: line,
+          start: "top 62%",
+          end: "bottom 38%",
+          onToggle: self => line.classList.toggle("is-on", self.isActive),
+          onLeave: () => line.classList.add("is-past"),
+          onEnterBack: () => line.classList.remove("is-past"),
+        }),
+      );
+  }
+</script>
+
+<style>
+  .manifesto {
+    padding-block: clamp(6rem, 12vw, 10rem);
+    overflow: hidden;
+  }
+
+  .layout {
+    row-gap: clamp(2rem, 4vw, 3rem);
+  }
+
+  .head {
+    grid-column: 1 / -1;
+    padding-inline: var(--pad);
+  }
+
+  .lines {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: baseline;
+    padding-block: clamp(1.2rem, 2.6vw, 2rem);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .n {
+    grid-column: 1;
+    padding-inline: var(--pad);
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    transition: color 0.4s;
+  }
+
+  .no {
+    grid-column: 2 / span 6;
+    padding-inline: var(--pad);
+    font-size: var(--t-3xl);
+    font-weight: 340;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+    color: rgb(242 243 239 / 0.22);
+    transition: color 0.5s;
+  }
+
+  html:lang(zh) .no {
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .because {
+    grid-column: 8 / -1;
+    padding-inline: var(--pad);
+    font-size: var(--t-lg);
+    line-height: 1.35;
+    color: var(--ink-2);
+    opacity: 0;
+    translate: 0 0.6rem;
+    transition: opacity 0.5s, translate 0.7s var(--ease-out);
+  }
+
+  .because .mono {
+    color: var(--accent);
+  }
+
+  .line.is-on .no {
+    color: var(--ink);
+  }
+
+  .line.is-past .no {
+    color: rgb(242 243 239 / 0.55);
+  }
+
+  .line:is(.is-on, .is-past) .because {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .line.is-on .n {
+    color: var(--accent);
+  }
+
+  html:not(.js) .no {
+    color: var(--ink);
+  }
+
+  html:not(.js) .because {
+    opacity: 1;
+    translate: none;
+  }
+
+  .closing {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 1.5rem;
+    padding-top: clamp(3rem, 7vw, 6rem);
+  }
+
+  .closing-title {
+    padding-inline: var(--pad);
+    font-size: var(--t-4xl);
+    font-weight: 320;
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+    text-wrap: balance;
+  }
+
+  html:lang(zh) .closing-title {
+    font-size: var(--t-3xl);
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .closing-title :global(em) {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+
+  .closing-body {
+    max-width: 40rem;
+    margin-left: calc(100% / 12);
+    padding-inline: var(--pad);
+    font-size: var(--t-base);
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 52rem) {
+    .line {
+      grid-template-columns: 2.5rem 1fr;
+      row-gap: 0.6rem;
+    }
+
+    .n {
+      grid-column: 1;
+      padding-right: 0;
+    }
+
+    .no,
+    .because {
+      grid-column: 2;
+      padding-left: 0;
+    }
+
+    .closing-body {
+      margin-left: 0;
+    }
+  }
+</style>

@@ -2,13 +2,14 @@
 import Base from "../layouts/Base.astro";
 import Header from "./Header.astro";
 import Hero from "./Hero.astro";
-import Demo from "./Demo.astro";
+import Objects from "./Objects.astro";
+import Links from "./Links.astro";
 import Paradigms from "./Paradigms.astro";
-import Workflows from "./Workflows.astro";
+import History from "./History.astro";
+import Open from "./Open.astro";
+import Manifesto from "./Manifesto.astro";
+import Roles from "./Roles.astro";
 import AskAgent from "./AskAgent.astro";
-import Resources from "./Resources.astro";
-import Plugins from "./Plugins.astro";
-import Principles from "./Principles.astro";
 import Download from "./Download.astro";
 import Footer from "./Footer.astro";
 import type { Locale } from "../i18n/content";
@@ -24,13 +25,14 @@ const { locale } = Astro.props;
   <Header locale={locale} />
   <main id="main">
     <Hero locale={locale} />
-    <Demo locale={locale} />
+    <Objects locale={locale} />
+    <Links locale={locale} />
     <Paradigms locale={locale} />
-    <Workflows locale={locale} />
+    <History locale={locale} />
+    <Open locale={locale} />
+    <Manifesto locale={locale} />
+    <Roles locale={locale} />
     <AskAgent locale={locale} />
-    <Resources locale={locale} />
-    <Plugins locale={locale} />
-    <Principles locale={locale} />
     <Download locale={locale} />
   </main>
   <Footer locale={locale} />
