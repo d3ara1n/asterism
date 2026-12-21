@@ -11,7 +11,7 @@ const completion = { finishReason: "stop", rawFinishReason: null, providerRespon
 // Diagnostics contract: count by actual response identity and distinguish branches using the real parent chain.
 describe("Agent diagnostic history", () => {
   // User input alone is not a saved response; actual timing from successful summaries remains consumable.
-  it("No diagnostic request exists without a reply, while successful compression retains timing", () => {
+  it("No diagnostic request exists without a reply, while successful compaction retains timing", () => {
     const timing = { startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:01.000Z", durationMs: 1000,
       firstOutputMs: null, firstTextMs: null, firstReasoningMs: null, lastOutputMs: null, outputChunks: 0, outcome: "failed" };
     const nodes = [
@@ -22,7 +22,7 @@ describe("Agent diagnostic history", () => {
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "summary")), "a", "timeline");
     expect(diagnosticHistory(sessionView(nodeView("s", "", nodes, "input")), "a", "timeline").requests).toEqual([]);
     expect(result.requests).toHaveLength(1);
-    expect(result.requests[0]).toMatchObject({ kind: "compression", completion: { timing: { outcome: "completed" } }, sent: null, reasons: null });
+    expect(result.requests[0]).toMatchObject({ kind: "compaction", completion: { timing: { outcome: "completed" } }, sent: null, reasons: null });
     expect(result.unreadable).toBe(0);
   });
 
@@ -69,7 +69,7 @@ describe("Agent diagnostic history", () => {
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "invalid")), "a", "timeline");
     expect(result.requests).toHaveLength(2);
     expect(result.requests.map(request => request.completion?.usage)).toEqual([completion.usage, completion.usage]);
-    expect(result.requests[0]).toMatchObject({ kind: "compression", model: "p/m:off", checkpoint: { kind: "summary", text: "Summary" }, inputHasFiles: false });
+    expect(result.requests[0]).toMatchObject({ kind: "compaction", model: "p/m:off", checkpoint: { kind: "summary", text: "Summary" }, inputHasFiles: false });
     expect(result.requests[1]).toMatchObject({ responseId: "r", blocks: [{ record: { id: "answer" } }] });
     expect(result.unreadable).toBe(1);
   });
@@ -116,7 +116,7 @@ describe("Agent diagnostic history", () => {
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "second")), "a", "timeline");
     expect(result.requests.find(request => request.responseId === "second")?.sent).toEqual(sent);
     expect(result.requests.find(request => request.responseId === "first")?.sent).toBeNull();
-    expect(result.requests.find(request => request.kind === "compression")).toMatchObject({ tokensBefore: 777, sent: null });
+    expect(result.requests.find(request => request.kind === "compaction")).toMatchObject({ tokensBefore: 777, sent: null });
     const branch = diagnosticHistory(sessionView(nodeView("s", "", nodes, "branch")), "a", "timeline");
     expect(branch.requests.some(request => request.responseId === "second")).toBe(false);
     expect(branch.requests.find(request => request.responseId === "branch")?.sent).toBeNull();

@@ -36,7 +36,7 @@ export function ConversationProcess({ node, onToggle }: {
   const i18n = useI18n();
   const tools = useRendererTools();
   const groups = toolGroups(node.tools);
-  const { errors, partial, notices, compressions } = node.summary;
+  const { errors, partial, notices, compactions } = node.summary;
   return <ConversationSeam open={node.open} aria-expanded={node.open} onClick={onToggle} className={styles.processSeam}>
     <IconSwap swapKey={node.open ? "open" : "folded"}>{node.open ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}</IconSwap>
     <span className={shared.shrink}>{i18n.formatMessage(conversationMessages.executionProcess)}</span>
@@ -60,6 +60,6 @@ export function ConversationProcess({ node, onToggle }: {
     {errors > 0 && <span className={shared.shrink}>· <StatusLabel tone="error">{i18n.formatMessage(conversationMessages.processErrorCount, { count: errors })}</StatusLabel></span>}
     {partial > 0 && <span className={shared.shrink}>· <StatusLabel tone="warning">{i18n.formatMessage(conversationMessages.processPartialCount, { count: partial })}</StatusLabel></span>}
     {notices > 0 && <span className={shared.shrink}>· {i18n.formatMessage(conversationMessages.processNoticeCount, { count: notices })}</span>}
-    {compressions > 0 && <span className={shared.shrink}>· {i18n.formatMessage(conversationMessages.processCompressionCount, { count: compressions })}</span>}
+    {compactions > 0 && <span className={shared.shrink}>· {i18n.formatMessage(conversationMessages.processCompactionCount, { count: compactions })}</span>}
   </ConversationSeam>;
 }

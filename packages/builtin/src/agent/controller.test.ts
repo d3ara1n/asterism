@@ -172,6 +172,7 @@ it("retries only the failed native segment and resumes with the last committed c
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.stream.mock.calls.map(([r]) => [r.compact, r.checkpoint?.payload])).toEqual([[true, undefined], [true, 1], [true, 1]]);
+  expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(["compaction", "compaction", "compaction"]);
   const requests = [...f.stream.mock.calls.map(([r]) => r), vi.mocked(f.execution.run).mock.calls[0]![0]];
   expect(requests[3]!.checkpoint?.payload).toBe(2);
   expect(requests.map(r => r.messages.flatMap(item => item.kind === "input" && item.parts[0]?.kind === "text"
@@ -326,7 +327,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.publish).not.toHaveBeenCalled();
   });
 
-  it.each(["conversation", "compression"] as const)("rejects compaction while a %s is queued or executing", async kind => {
+  it.each(["conversation", "compaction"] as const)("rejects compaction while a %s is queued or executing", async kind => {
     const hold = gate(), f = fixture({ summaryGate: hold });
     if (kind === "conversation") {
       vi.mocked(f.execution.run).mockImplementation(async () => {
@@ -442,6 +443,7 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.consumeUsage).toHaveBeenCalledWith(responseMeta);
+  expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(stillDue ? ["pruning", "compaction"] : ["pruning"]);
   expect(f.stream.mock.calls[0]![0].usage).toEqual([expect.objectContaining({ id: "general", source: "a", part: stillDue ? "3" : "0" })]);
   const review = f.stream.mock.calls[0]![0].messages;
   expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {

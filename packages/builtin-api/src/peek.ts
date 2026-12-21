@@ -13,7 +13,7 @@ export const Peek = defineTool({
   guidelines: [
     "target selects an Agent according to the resource implementation's schema.",
     "question describes what to summarize or explain and includes context for follow-up questions.",
-    "Each call reads a fresh, fixed snapshot of the selected Agent's current timeline, including records preceding context compression.",
+    "Each call reads a fresh, fixed snapshot of the selected Agent's current timeline, including records preceding context compaction.",
     "includeThinking admits saved readable thinking into the investigation; its default is false.",
   ],
   argsSchema: peekQuestionSchema,

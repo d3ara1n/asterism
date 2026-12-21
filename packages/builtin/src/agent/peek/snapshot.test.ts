@@ -12,7 +12,7 @@ function snapshot(...values: NewNode[]) {
   return sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
 }
 const summary = event(ContextCheckpoint.id, {
-  content: { kind: "summary", text: "Compressed history" }, keptFrom: "1", model: "p/m", tokensBefore: 100,
+  content: { kind: "summary", text: "Compacted history" }, keptFrom: "1", model: "p/m", tokensBefore: 100,
   completion: { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null },
 }, { source: agentSource("a") });
 
@@ -32,7 +32,7 @@ describe("peek record projection and retrieval", () => {
     expect(JSON.stringify(records)).not.toContain("private");
   });
 
-  it("Original text before compression and incomplete records remain readable; other agents and private events do not enter the projection", () => {
+  it("Original text before compaction and incomplete records remain readable; other agents and private events do not enter the projection", () => {
     const records = projectPeekRecords(snapshot(
       message("a", "Original decision"), message("b", "Other agent"),
       call("a", "r", 1, "c", { arguments: { path: "/saved/path" }, outcome: { kind: "failed", data: { diff: "Evidence" },
@@ -84,7 +84,7 @@ describe("peek record projection and retrieval", () => {
     const outline = peekOutline(records);
     expect(outline).toContain(dialogue);
     expect(outline).toContain("Assistant conclusion");
-    expect(outline).toContain("Compressed history");
+    expect(outline).toContain("Compacted history");
     expect(outline).toContain('"kind":"tool"');
     expect(outline).toContain('"kind":"thinking"');
     expect(outline).not.toMatch(/hidden-tool-argument|hidden-thinking-body/);

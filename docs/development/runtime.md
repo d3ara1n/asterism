@@ -1,6 +1,6 @@
 # Agent runtime and model execution
 
-The built-in Agent owns conversation projection and the execution loop. The loop controls request iteration and turn boundaries through supplied conversation and execution operations. Its workbench integration owns persistent drafts, timeline records, compression storage, and presentation.
+The built-in Agent owns conversation projection and the execution loop. The loop controls request iteration and turn boundaries through supplied conversation and execution operations. Its workbench integration owns persistent drafts, timeline records, checkpoint storage, and presentation.
 
 Host language model services perform individual generation requests and tool batches from explicit messages and executable tools. Session-bound execution separately captures an access owner's environment and binds the shared resource dispatcher. Multiple conversations can use one access owner without sharing message state or a model-request singleton. The caller supplies each response's conversation position; the model service treats it as opaque correlation.
 

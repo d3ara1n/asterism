@@ -91,7 +91,7 @@ describe("Conversation process folding by input groups", () => {
     expect(ids(grouped, [...grouped.owners.values()]))
       .toEqual(["u", "progress", "conversation-process:work", "error", "steer", "tool", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.id === "conversation-process:work"))
-      .toMatchObject({ summary: { errors: 0, partial: 0, notices: 0, compressions: 0 } });
+      .toMatchObject({ summary: { errors: 0, partial: 0, notices: 0, compactions: 0 } });
   });
 
   // The boundary follows input position, including when the previous response completed before steer arrived.
@@ -249,7 +249,7 @@ describe("Conversation process folding by input groups", () => {
       .toMatchObject({ summary: { errors: 1, notices: 0 } });
   });
 
-  it("A turn containing only compression retains its independent marker and errors, and the next turn does not absorb it", () => {
+  it("A turn containing only compaction retains its independent marker and errors, and the next turn does not absorb it", () => {
     const path = [
       node("u", null, message("a", "Work")),
       node("summary", "u", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Context" }, keptFrom: "u", model: "p/m",
@@ -291,14 +291,14 @@ describe("Conversation process folding by input groups", () => {
       { id: "retry", afterNodeId: "tool", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
       { id: "error", afterNodeId: "reply", form: "incident", origin: "model", code: "execution_failed", message: "Could not save the summary" },
     ];
-    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compression", afterNodeId: "reply", status: "failed" }]);
+    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compaction", afterNodeId: "reply", status: "failed" }]);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "failed", "error", "turn-metrics:u"]);
-    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compression", afterNodeId: "reply", status: "running" }])))
+    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compaction", afterNodeId: "reply", status: "running" }])))
       .toEqual(["u", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(ids(grouped, ["conversation-process:final"]))
       .toEqual(["u", "tool", "conversation-process:final", "retry", "before", "reply", "failed", "error", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.kind === "conversation-process"))
-      .toMatchObject({ summary: { errors: 1, notices: 0, compressions: 1 } });
+      .toMatchObject({ summary: { errors: 1, notices: 0, compactions: 1 } });
   });
 
   // Each folded item counts once by what happened: a failed compaction or tool call is an error, not also a compaction or call.
@@ -322,11 +322,11 @@ describe("Conversation process folding by input groups", () => {
       { id: "occurrence", afterNodeId: "rejected", form: "occurrence", code: "omitted", message: "Left out" },
     ];
     const maintenance: MaintenanceActivity[] = [
-      { id: "compression-failed", operation: "compression", afterNodeId: "unknown", status: "failed" },
-      { id: "compression-cancelled", operation: "compression", afterNodeId: "partial", status: "cancelled" },
+      { id: "compaction-failed", operation: "compaction", afterNodeId: "unknown", status: "failed" },
+      { id: "compaction-cancelled", operation: "compaction", afterNodeId: "partial", status: "cancelled" },
     ];
     expect(project(path, false, [], feedback, maintenance).items.find(item => item.kind === "conversation-process"))
-      .toMatchObject({ summary: { errors: 5, partial: 1, notices: 2, compressions: 1 } });
+      .toMatchObject({ summary: { errors: 5, partial: 1, notices: 2, compactions: 1 } });
   });
 
   // A direct answer has nothing to hide, while a thinking-only completion has no final body; neither may generate fabricated output.

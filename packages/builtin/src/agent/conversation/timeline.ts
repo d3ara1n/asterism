@@ -15,14 +15,14 @@ type SavedBlock = DisplayBlock & {
 };
 export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "message"; id: string; createdAt: string; parts: readonly AgentInputPart[]; sender: AgentMessageSender; startsTurn?: boolean }
-  | { kind: "checkpoint" | "compression-boundary"; id: string; checkpoint: CheckpointDisplay }
+  | { kind: "checkpoint" | "checkpoint-boundary"; id: string; checkpoint: CheckpointDisplay }
   | { kind: "maintenance"; id: string; operation: MaintenanceOperation; removed?: number;
       status: Exclude<MaintenanceActivity["status"], "running"> | "completed"; details?: MaintenanceActivity["details"] }
   | ({ kind: "turn-metrics"; id: string; metrics: TurnMetricsData } & Omit<TurnMeasurement, "nextInputId" | "metrics">)
   | { kind: "conversation-process"; id: string; content: readonly ("text" | "thinking")[]; tools: readonly Extract<SavedBlock | ModelLiveBlock, { kind: "toolcall" }>[]; summary: ProcessSummary; open: boolean }
   | ({ kind: "notice" } & InlineFeedback);
 /** Folded items by what happened; each item counts in exactly one field, and successful tool calls appear only as tools. */
-export interface ProcessSummary { errors: number; partial: number; notices: number; compressions: number }
+export interface ProcessSummary { errors: number; partial: number; notices: number; compactions: number }
 /** Saved and live model blocks; notices may carry a responseId but are not blocks. */
 export function isModelBlock(item: TimelineItem): item is SavedBlock | ModelLiveBlock {
   return "ordinal" in item;
@@ -48,7 +48,7 @@ type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "m
 function item(record: SessionRecord, agentId: string): RecordedItem | null {
   if (record.source?.resource?.id !== agentId) return null;
   const checkpoint = ContextCheckpoint.decode(record);
-  if (checkpoint?.status === "known") return { kind: "maintenance", operation: "compression", id: record.id, status: "completed" };
+  if (checkpoint?.status === "known") return { kind: "maintenance", operation: "compaction", id: record.id, status: "completed" };
   const pruning = ContextPruning.decode(record);
   if (pruning?.status === "known") return { kind: "maintenance", operation: "pruning", id: record.id, status: "completed",
     removed: Object.keys(pruning.data.reasons).length };
@@ -85,7 +85,7 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
   const byId = new Map(bodies.map(record => [record.id, record]));
   const startId = options.from ?? options.boundary?.keptFrom;
   const start = startId ? path.findIndex(record => record.id === startId) : 0;
-  if (start < 0) throw new Error("The conversation compression boundary is not on the current timeline.");
+  if (start < 0) throw new Error("The conversation checkpoint boundary is not on the current timeline.");
   const values = path.map(info => { const record = byId.get(info.id); return record ? item(record, agentId) : null; });
   const responses = new Map<string, ObservedBlock[]>();
   for (const value of values) {
@@ -121,8 +121,8 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
     const record = byId.get(options.boundary.checkpointId) ?? options.boundaryRecord;
     const checkpoint = record ? ContextCheckpoint.decode(record) : null;
     if (checkpoint?.status !== "known") throw new Error("The conversation boundary checkpoint could not be decoded.");
-    const id = `compression-boundary:${options.boundary.checkpointId}`;
-    entries.push({ id, value: { kind: "compression-boundary", id, checkpoint: checkpointDisplay(checkpoint.data) } });
+    const id = `checkpoint-boundary:${options.boundary.checkpointId}`;
+    entries.push({ id, value: { kind: "checkpoint-boundary", id, checkpoint: checkpointDisplay(checkpoint.data) } });
   }
   let inputId: string | null = null;
   for (const [index, record] of path.entries()) {

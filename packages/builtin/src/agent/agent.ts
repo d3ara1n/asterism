@@ -11,7 +11,7 @@ import type { captureAgentContextTransforms } from "@asterism-app/builtin-api/ru
 import { runAgentLoop, type AgentLoopPort } from "./loop.ts";
 import { agentRequestRetries } from "./retry.ts";
 import { createContextMaintenance, type MaintenanceContext } from "./context-maintenance.ts";
-import { maintenanceBudget } from "./compression.ts";
+import { maintenanceBudget } from "./compaction.ts";
 import { estimateSystemTokens, underContextPressure } from "./context-budget.ts";
 import { nativeCheckpoint } from "./context-projection.ts";
 import { projectWork } from "./work-projection.ts";
@@ -148,7 +148,7 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       const info = runtime.models.list().find(entry => entry.model === model);
       const { context } = env.capture().timeline.snapshot(info);
       const budget = maintenanceBudget(context, info, model, estimateSystemTokens(runtime.prepareRequest.estimate(agent).system, []));
-      if (!underContextPressure(budget.tokensBefore, budget.window) && !budget.planCompression(false)) return null;
+      if (!underContextPressure(budget.tokensBefore, budget.window) && !budget.planCompaction(false)) return null;
       return async (signal: AbortSignal) => { await advance(signal, null, createContextMaintenance(), "manual"); };
     },
     run(signal: AbortSignal, turns: AgentTurns) {

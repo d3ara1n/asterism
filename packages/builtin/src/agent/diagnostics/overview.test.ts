@@ -14,8 +14,8 @@ function request(sequence: number, input: number | null, extra: Partial<Diagnost
     ...extra,
   };
 }
-const compression = (sequence: number, tokensBefore: number) => request(sequence, 50, {
-  id: `s${sequence}`, kind: "compression", responseId: null, sent: null, tokensBefore,
+const compaction = (sequence: number, tokensBefore: number) => request(sequence, 50, {
+  id: `s${sequence}`, kind: "compaction", responseId: null, sent: null, tokensBefore,
 });
 const pruning = (sequence: number, tokensBefore: number, reasons: Record<string, string>) => request(sequence, 50, {
   id: `k${sequence}`, kind: "pruning", responseId: null, sent: null, tokensBefore, reasons,
@@ -23,12 +23,12 @@ const pruning = (sequence: number, tokensBefore: number, reasons: Record<string,
 
 // Use only reported usage; deltas are valid only when model and system snapshots match and no effective maintenance intervenes.
 describe("Diagnostic overview", () => {
-  it("Provides deltas only between comparable adjacent requests and records effective pruning reviews and compressions in maintenance history", () => {
+  it("Provides deltas only between comparable adjacent requests and records effective pruning reviews and compactions in maintenance history", () => {
     const requests = [
       request(1, 1000), pruning(2, 1100, {}), request(3, 1500),
       request(4, 1800, { sent: { ...sent, tools: ["resource_list", "resource_call"] } }),
       pruning(5, 1850, { c1: "duplicate" }), request(6, 1200),
-      compression(7, 1900), request(8, 600), request(9, 700, { sent: null }),
+      compaction(7, 1900), request(8, 600), request(9, 700, { sent: null }),
     ];
     const { trend, maintenance } = diagnosticOverview(requests.reverse(), () => null);
     expect(trend.map(point => [point.input, point.delta])).toEqual([
@@ -36,16 +36,16 @@ describe("Diagnostic overview", () => {
     ]);
     expect(maintenance).toEqual([
       expect.objectContaining({ kind: "pruning", tokensBefore: 1850, after: 1200 }),
-      expect.objectContaining({ kind: "compression", tokensBefore: 1900, after: 600 }),
+      expect.objectContaining({ kind: "compaction", tokensBefore: 1900, after: 600 }),
     ]);
   });
 
-  it("Cache hits include only work requests; headroom invalidates after compression or nonempty pruning, not an empty review", () => {
+  it("Cache hits include only work requests; headroom invalidates after compaction or nonempty pruning, not an empty review", () => {
     const window = 100_000;
-    const open = diagnosticOverview([request(1, 1000), compression(2, 900), request(3, 4000)], () => window);
+    const open = diagnosticOverview([request(1, 1000), compaction(2, 900), request(3, 4000)], () => window);
     expect(open.cache).toEqual({ read: 500 + 2000, input: 5000 });
     expect(open.headroom).toEqual({ input: 4000, window, threshold: 83_616, remaining: 79_616 });
-    expect(diagnosticOverview([request(1, 1000), compression(2, 900)], () => window).headroom).toBe("updated");
+    expect(diagnosticOverview([request(1, 1000), compaction(2, 900)], () => window).headroom).toBe("updated");
     expect(diagnosticOverview([request(1, 1000), pruning(2, 900, { c1: "old" })], () => window).headroom).toBe("updated");
     expect(diagnosticOverview([request(1, 1000), pruning(2, 900, {})], () => window).headroom).toEqual({
       input: 1000, window, threshold: 83_616, remaining: 82_616,

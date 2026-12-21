@@ -24,7 +24,7 @@ import { createAgentController } from "./controller.ts";
 import { createAgentStateTool } from "./self-state/runtime.ts";
 import { createContextRecallTool } from "./context-recall.ts";
 import { createUpdateStepsTool } from "./steps/runtime.ts";
-import { CompactAgentConversation } from "./compression-contract.ts";
+import { CompactAgentConversation } from "./compaction-contract.ts";
 import { commandMessages } from "../messages/command.ts";
 import { createAdmission } from "./admission.ts";
 import { projectAgentTurnState } from "./state-projection.ts";

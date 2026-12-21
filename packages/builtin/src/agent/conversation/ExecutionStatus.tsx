@@ -13,7 +13,7 @@ import styles from "./timeline.module.css";
 
 const visibilitySteps = Array.from({ length: 21 }, (_, index) => index / 20);
 const orbSize = 16;
-const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working", pruning: "compacting", compressing: "compacting", retrying: "retrying", waiting: "waiting" };
+const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working", pruning: "compacting", compacting: "compacting", retrying: "retrying", waiting: "waiting" };
 
 /**
  * The execution status at the end of the conversation: an orb whose motion names the phase, the phase text and the elapsed
@@ -44,7 +44,7 @@ export function ExecutionStatus({ activity, maintenance, startedAt, viewport, vi
   const phase = executionPhase(activity, maintenance, now);
   const duration = formatElapsedTime(startedAt, now);
   const label = phase.kind === "pruning" ? i18n.text(conversationMessages.pruning)
-    : phase.kind === "compressing" ? i18n.text(conversationMessages.compressing)
+    : phase.kind === "compacting" ? i18n.text(conversationMessages.compacting)
     : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });

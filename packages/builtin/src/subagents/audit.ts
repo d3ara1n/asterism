@@ -14,9 +14,9 @@ export type AuditEntry =
   | { type: "steering-queued"; message: string }
   | { type: "steering-delivered"; messages: string[] }
   | { type: "resource-links"; notices: string[] }
-  | { type: "compression"; status: "completed"; tokensBefore: number; model: string; content: CheckpointContent; completion: MaintenanceCompletion }
+  | { type: "compaction"; status: "completed"; tokensBefore: number; model: string; content: CheckpointContent; completion: MaintenanceCompletion }
   | { type: "pruning"; status: "completed"; tokensBefore: number; model: string; reasons: Record<string, string>; completion: MaintenanceCompletion }
-  | { type: "compression" | "pruning"; status: "failed"; tokensBefore: number; model: string; error: ErrorDetails }
+  | { type: "compaction" | "pruning"; status: "failed"; tokensBefore: number; model: string; error: ErrorDetails }
   | { type: "request"; index: number; target: LanguageModelTarget; system: SystemPrompt }
   | { type: "execution"; event: ModelRunEvent }
   | { type: "finished"; completion: TaskCompletion };

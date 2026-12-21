@@ -100,15 +100,15 @@ describe("Subagent activity log", () => {
     timeline.input("Focus on errors");
     const meta = { tokensBefore: 40000, model: "p/m", completion: { finishReason: "stop", rawFinishReason: null, providerResponseId: null, usage: null } };
     timeline.maintain({ ...meta, type: "pruning", reasons: {} });
-    timeline.maintain({ ...meta, type: "compression", keptFrom: "3", content: { kind: "summary", text: "Earlier" } });
+    timeline.maintain({ ...meta, type: "compaction", keptFrom: "3", content: { kind: "summary", text: "Earlier" } });
     timeline.append({ ...text("r2", 0, "Done."), phantom: false });
-    expect(activityOf(timeline.history, [], [{ at: timeline.history.length, kind: "compression", state: "failed" }], false)).toEqual([
+    expect(activityOf(timeline.history, [], [{ at: timeline.history.length, kind: "compaction", state: "failed" }], false)).toEqual([
       { kind: "tool", name: "read", implementation: null, subject: "a.ts", state: "succeeded" },
       { kind: "steer", text: "Focus on errors" },
       { kind: "pruning", state: "done" },
-      { kind: "compression", state: "done" },
+      { kind: "compaction", state: "done" },
       { kind: "text", preview: "Done." },
-      { kind: "compression", state: "failed" },
+      { kind: "compaction", state: "failed" },
     ]);
   });
 });

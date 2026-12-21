@@ -13,7 +13,7 @@ export function currentActivity(task: Pick<TaskSnapshot, "status" | "output">): 
 }
 
 /** Only ongoing and unsuccessful maintenance lack a timeline record. */
-export type MaintenanceActivity = { at: number } & Extract<ActivityEntry, { kind: "compression" | "pruning" }>;
+export type MaintenanceActivity = { at: number } & Extract<ActivityEntry, { kind: "compaction" | "pruning" }>;
 
 const previewLength = 120;
 function oneLine(text: string): string {
@@ -69,7 +69,7 @@ export function activityOf(history: readonly TimelineEntry[], live: readonly Mod
     if (entry.kind === "input" && !entry.data.startsTurn) {
       for (const part of entry.data.parts) if (part.kind === "text") entries.push({ kind: "steer", text: part.text });
     } else if (entry.kind === "checkpoint" || entry.kind === "pruning") {
-      entries.push({ kind: entry.kind === "checkpoint" ? "compression" : "pruning", state: "done" });
+      entries.push({ kind: entry.kind === "checkpoint" ? "compaction" : "pruning", state: "done" });
     } else if (entry.kind === "execution") {
       const response: ExecutionEntry[] = [entry];
       while (i < history.length) {

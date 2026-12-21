@@ -13,11 +13,16 @@ function migrateTask(value: Json): Json {
   const output = object(data.output);
   const activity = (output ?? data).activity;
   const next = { ...data };
-  if (status?.phase === "running" && status.activity === "shaking") next.status = { ...status, activity: "pruning" };
+  if (status?.phase === "running") {
+    if (status.activity === "shaking") next.status = { ...status, activity: "pruning" };
+    if (status.activity === "compressing") next.status = { ...status, activity: "compacting" };
+  }
   if (!Array.isArray(activity)) return next;
   const steps = activity.map(item => {
     const step = object(item);
-    return step?.kind === "shake" ? { ...step, kind: "pruning" } : item;
+    if (step?.kind === "shake") return { ...step, kind: "pruning" };
+    if (step?.kind === "compression") return { ...step, kind: "compaction" };
+    return item;
   });
   if (output) next.output = { ...output, activity: steps };
   else next.activity = steps;

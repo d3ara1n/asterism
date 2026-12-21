@@ -29,21 +29,21 @@ it("Keeps model and software feedback at their occurrence positions and releases
   expect(state.get(object)).toEqual({ inline: [], maintenance: [], activity: null });
 });
 
-// Error feedback may be appended during compression; finalizing the activity must preserve it, hand successful activity over to persistent records, and keep failures/cancellations at their original positions.
-it("Hands off compression activity according to outcome; successful retries do not erase earlier failures or intervening feedback", () => {
+// Error feedback may be appended during compaction; finalizing the activity must preserve it, hand successful activity over to persistent records, and keep failures/cancellations at their original positions.
+it("Hands off compaction activity according to outcome; successful retries do not erase earlier failures or intervening feedback", () => {
   let nodeId = "input";
   const object = { ref: { id: "agent" }, session: { snapshot: () => ({ position: { nodeId } }) },
     invalidate: vi.fn(), events: { publish: vi.fn() } } as unknown as ObjectExecutor;
   const state = createAgentFeedback();
-  const fail = state.beginMaintenance(object, "compression");
-  expect(state.get(object).maintenance.map(value => [value.afterNodeId, value.operation, value.status])).toEqual([["input", "compression", "running"]]);
-  state.report(object, { form: "occurrence", code: "context_compression_failed", message: "Failed" });
+  const fail = state.beginMaintenance(object, "compaction");
+  expect(state.get(object).maintenance.map(value => [value.afterNodeId, value.operation, value.status])).toEqual([["input", "compaction", "running"]]);
+  state.report(object, { form: "occurrence", code: "context_compaction_failed", message: "Failed" });
   fail("failed");
   nodeId = "next";
   state.beginMaintenance(object, "pruning")("completed");
-  state.beginMaintenance(object, "compression")("cancelled");
+  state.beginMaintenance(object, "compaction")("cancelled");
   expect(state.get(object).maintenance.map(value => [value.afterNodeId, value.operation, value.status])).toEqual([
-    ["input", "compression", "failed"], ["next", "compression", "cancelled"],
+    ["input", "compaction", "failed"], ["next", "compaction", "cancelled"],
   ]);
   expect(state.get(object).inline.map(value => value.message)).toEqual(["Failed"]);
 });

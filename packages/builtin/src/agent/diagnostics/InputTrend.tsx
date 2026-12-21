@@ -53,7 +53,7 @@ export function InputTrend({ points, maintenance, threshold }: { points: readonl
           <line x1="0" x2="100" y1="100" y2="100" className={styles.trendAxis} vectorEffect="non-scaling-stroke" />
           {showThreshold && <line x1="0" x2="100" y1={y(threshold)} y2={y(threshold)} className={styles.trendThresholdLine}
             strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-          {markers.map(marker => <line key={marker.id} x1={marker.x} x2={marker.x} y1="0" y2="100" className={styles.trendCompressionLine}
+          {markers.map(marker => <line key={marker.id} x1={marker.x} x2={marker.x} y1="0" y2="100" className={styles.trendMaintenanceLine}
             strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />)}
           <path d={area(item => item.input)} className={styles.trendInputArea} />
           <path d={area(item => item.cacheRead ?? 0)} className={styles.trendCacheArea} />

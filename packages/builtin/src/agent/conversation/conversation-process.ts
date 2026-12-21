@@ -15,7 +15,7 @@ type FoldedEvent = Extract<TimelineItem, { kind: "notice" | "maintenance" }>;
  * compaction or tool call is not also counted as a compaction or a call. Tool outcomes follow their header tone.
  */
 export function processSummary(tools: readonly ToolCallItem[], events: readonly FoldedEvent[]): ProcessSummary {
-  const summary = { errors: 0, partial: 0, notices: 0, compressions: 0 };
+  const summary = { errors: 0, partial: 0, notices: 0, compactions: 0 };
   for (const tool of tools) {
     const kind = "outcome" in tool ? tool.outcome?.kind : undefined;
     const tone = kind ? toolOutcomeTone(kind) : null;
@@ -26,7 +26,7 @@ export function processSummary(tools: readonly ToolCallItem[], events: readonly 
     if (event.kind === "notice") event.form === "incident" ? summary.errors++ : summary.notices++;
     else if (event.status === "failed") summary.errors++;
     else if (event.status === "cancelled" || event.operation === "pruning") summary.notices++;
-    else summary.compressions++;
+    else summary.compactions++;
   }
   return summary;
 }

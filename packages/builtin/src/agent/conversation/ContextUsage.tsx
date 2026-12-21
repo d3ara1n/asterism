@@ -29,7 +29,7 @@ export function ContextUsage() {
   const input = usage && !usage.staleAfterMaintenance ? usage.input : null;
   const ratio = input !== null && window ? input / window : null;
   const status = !result ? read.status === "loading" ? commonMessages.loading : messages.unavailable
-    : !usage ? messages.noUsage : usage.staleAfterMaintenance ? messages.compressed : null;
+    : !usage ? messages.noUsage : usage.staleAfterMaintenance ? messages.awaitingRequest : null;
   const value = ratio !== null ? percent(i18n, input!, window!, 1) : input !== null ? formatCount(input) : "—";
 
   return <MetricCard label={i18n.text(messages.window)} value={value}

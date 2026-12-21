@@ -8,7 +8,7 @@ export const contextMessages = pluginNamespace("asterism.builtin").messages("en"
   reserve: { id: "context.reserve", defaultMessage: "Context reserve" },
   free: { id: "context.free", defaultMessage: "Free" },
   noUsage: { id: "context.noUsage", defaultMessage: "Not measured" },
-  compressed: { id: "context.compressed", defaultMessage: "Awaiting next request" },
+  awaitingRequest: { id: "context.awaitingRequest", defaultMessage: "Awaiting next request" },
   windowUnknown: { id: "context.windowUnknown", defaultMessage: "Window size not configured" },
   modelChanged: { id: "context.modelChanged", defaultMessage: "Measured with {model}" },
   conversation: { id: "context.conversation", defaultMessage: "Conversation" },

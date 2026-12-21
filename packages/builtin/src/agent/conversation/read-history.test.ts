@@ -73,7 +73,7 @@ describe("Conversation display reads", () => {
     expect(teleported.earlier).toBe(false);
     expect(teleported.later).toBe(true);
     const timeline = withLive(conversationTimeline(teleported.projection, false), []);
-    expect(timeline[0]).toEqual({ kind: "compression-boundary", id: "compression-boundary:summary", checkpoint: { kind: "summary", text: "Compacted handoff" } });
+    expect(timeline[0]).toEqual({ kind: "checkpoint-boundary", id: "checkpoint-boundary:summary", checkpoint: { kind: "summary", text: "Compacted handoff" } });
     expect(timeline[1]).toMatchObject({ kind: "message", id: "m-50" });
     expect(timeline.some(item => item.id === "summary")).toBe(false);
   });
@@ -160,14 +160,14 @@ describe("Conversation display reads", () => {
     expect(new Set(reads)).toEqual(new Set(["input", "operation", "reply"]));
     const timeline = withLive(conversationTimeline(result.projection, false, [
       { id: "notice", afterNodeId: "unrelated", form: "occurrence", code: "info", message: "At this position" },
-    ], [{ id: "compression-failed", operation: "compression", afterNodeId: "other", status: "failed" }]), []);
-    expect(timeline.map(item => item.id)).toEqual(["input", "operation", "notice", "compression-failed", "reply", "turn-metrics:input"]);
+    ], [{ id: "compaction-failed", operation: "compaction", afterNodeId: "other", status: "failed" }]), []);
+    expect(timeline.map(item => item.id)).toEqual(["input", "operation", "notice", "compaction-failed", "reply", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ incomplete: false, replyMarkdown: "Done", metrics: { count: 2, usage: { input: { value: 100 } } } });
     expect(timeline.find(item => item.id === "operation")).toMatchObject({ kind: "toolcall", outcome });
   });
 
-  // A compression boundary can point at a host record with no display body; excluding it must not invalidate the range.
-  it("keeps a metadata-only compression boundary without reading its body or resurrecting earlier output", async () => {
+  // A checkpoint boundary can point at a host record with no display body; excluding it must not invalidate the range.
+  it("keeps a metadata-only checkpoint boundary without reading its body or resurrecting earlier output", async () => {
     const { remote, reads } = fixture([
       node("input", null, message("a", "Work")),
       node("old", "input", text("a", "old", 0, "Earlier progress")),
@@ -178,9 +178,9 @@ describe("Conversation display reads", () => {
     const result = await readConversation(remote, new ConversationHistoryWindow("a"));
     expect(reads).not.toContain("kept");
     const timeline = withLive(conversationTimeline(result.projection, false), []);
-    expect(timeline.map(item => item.id)).toEqual(["compression-boundary:summary", "reply", "summary", "turn-metrics:input"]);
+    expect(timeline.map(item => item.id)).toEqual(["checkpoint-boundary:summary", "reply", "summary", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ metrics: { count: 2 }, replyMarkdown: "Retained answer" });
-    expect(timeline[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "summary", text: "Compacted" } });
+    expect(timeline[0]).toMatchObject({ kind: "checkpoint-boundary", checkpoint: { kind: "summary", text: "Compacted" } });
   });
 
   it("pins the open reader and opens new readers at the latest checkpoint across models without retaining provider payloads", async () => {
@@ -202,8 +202,8 @@ describe("Conversation display reads", () => {
     const existing = await readConversation(remote, window);
     const reopened = await readConversation(remote, new ConversationHistoryWindow("a"));
     const items = (result: typeof existing) => withLive(conversationTimeline(result.projection, false), []);
-    expect(items(existing)[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "summary", text: "First handoff" } });
-    expect(items(reopened)[0]).toMatchObject({ kind: "compression-boundary", checkpoint: { kind: "native", protocol: "openai-responses", model: "p/other" } });
+    expect(items(existing)[0]).toMatchObject({ kind: "checkpoint-boundary", checkpoint: { kind: "summary", text: "First handoff" } });
+    expect(items(reopened)[0]).toMatchObject({ kind: "checkpoint-boundary", checkpoint: { kind: "native", protocol: "openai-responses", model: "p/other" } });
     expect(JSON.stringify(reopened.projection)).not.toContain("private");
     expect(items(existing).some(item => item.id === "kept")).toBe(true);
     expect(items(reopened).some(item => item.id === "kept")).toBe(false);

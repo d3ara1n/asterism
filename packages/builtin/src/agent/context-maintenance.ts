@@ -1,15 +1,15 @@
 import { describeError, type ErrorDetails, type Usage, type ModelResponse } from "@asterism-app/sdk/contracts";
 import type { CheckpointContent } from "@asterism-app/builtin-api/contracts";
 import type { RequestExecution } from "@asterism-app/sdk/runtime";
-import { underContextPressure, type CompressionPlan } from "./context-budget.ts";
+import { underContextPressure, type CompactionPlan } from "./context-budget.ts";
 import { agentRequestRetries, nextRetry, waitForRetry } from "./retry.ts";
-import { generateMaintenance, InvalidMaintenanceOutput, maintenancePrompts,
+import { generateMaintenance, InvalidMaintenanceOutput, maintenanceOperation, maintenancePrompts,
   type MaintenancePlan, type MaintenanceCompletion, type MaintenanceRequest } from "./maintenance-generation.ts";
 import type { MaintenanceOperation } from "./feedback.ts";
 
 export type MaintenanceResult = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
   | { type: "pruning"; reasons: Record<string, string> }
-  | { type: "compression"; keptFrom: string; content: CheckpointContent }
+  | { type: "compaction"; keptFrom: string; content: CheckpointContent }
 );
 
 /** A successful operation appends a fact at the tip; the checkpoint boundary refers to an earlier position. */
@@ -21,7 +21,7 @@ export interface MaintenanceContext {
   native: boolean;
   reviewed: boolean;
   pruningMarkers(): number;
-  planCompression(segmented: boolean): CompressionPlan | null;
+  planCompaction(segmented: boolean): CompactionPlan | null;
   prepare(plan: MaintenancePlan): MaintenanceRequest | Promise<MaintenanceRequest>;
   begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
   measured?(usage: Usage | null, response: ModelResponse | null): void;
@@ -51,7 +51,7 @@ export function createContextMaintenance() {
     const segmented = mode === "segment" || markers > 0 || oversized(context, kind);
     if (context.capacity !== undefined && context.capacity <= 0)
       throw new Error("The model window has no space for conversation groups after fixed input and the context reserve.");
-    const plan = context.planCompression(segmented);
+    const plan = context.planCompaction(segmented);
     if (!plan) {
       if (segmented) throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
       return "ready";
@@ -63,7 +63,7 @@ export function createContextMaintenance() {
 }
 
 async function perform(signal: AbortSignal, context: MaintenanceContext, plan: MaintenancePlan) {
-  const end = context.begin(plan.kind === "pruning" ? "pruning" : "compression");
+  const end = context.begin(maintenanceOperation(plan));
   let completed = false, failure: ErrorDetails | undefined;
   try {
     let result;

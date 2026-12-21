@@ -6,14 +6,14 @@ function isSavedAnchor(item: TimelineItem): boolean {
   return item.kind === "message"
     || item.kind === "conversation-process"
     || (item.kind === "maintenance" && item.status === "completed")
-    || item.kind === "compression-boundary"
+    || item.kind === "checkpoint-boundary"
     || item.kind === "checkpoint"
     || (isModelBlock(item) && "createdAt" in item);
 }
 
 /**
  * Selects newly appearing timeline keys that should play an entrance animation.
- * Process and compression transitions animate whenever added; messages animate only when appended at the live tail of a monotonic timeline.
+ * Process and compaction transitions animate whenever added; messages animate only when appended at the live tail of a monotonic timeline.
  */
 export function enteringTimelineKeys(
   previous: readonly TimelineItem[],

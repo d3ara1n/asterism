@@ -10,7 +10,7 @@ import styles from "./subagents.module.css";
 const toolTones: Record<Extract<ActivityEntry, { kind: "tool" }>["state"], StatusTone> = {
   running: "progress", succeeded: "success", partial: "warning", rejected: "error", failed: "error", cancelled: "neutral", unknown: "neutral",
 };
-const compressionTones: Record<Extract<ActivityEntry, { kind: "compression" }>["state"], StatusTone> = {
+const maintenanceTones: Record<Extract<ActivityEntry, { kind: "pruning" | "compaction" }>["state"], StatusTone> = {
   running: "progress", done: "neutral", failed: "error", cancelled: "neutral",
 };
 
@@ -41,7 +41,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   switch (entry.kind) {
     case "steer": return <SteerRow text={entry.text} />;
     case "pruning":
-    case "compression": return <Row tone={compressionTones[entry.state]} icon={entry.state === "running" ? undefined : Minimize2}>
+    case "compaction": return <Row tone={maintenanceTones[entry.state]} icon={entry.state === "running" ? undefined : Minimize2}>
       <span className={entry.state === "done" || entry.state === "cancelled" ? shared.muted : undefined}>
         {i18n.formatMessage(messages[entry.kind], { state: entry.state })}
       </span>

@@ -167,10 +167,10 @@ it("preserves the recorded script and provider finish without inferring applicat
       extensions: [{ contract, data: { tools: ["resource_script"], checkpointId: { unknown: true } } }] } } });
 });
 
-describe("saved subagent pruning activity", () => {
+describe("saved subagent maintenance activity", () => {
   const migrate = agentToolHistoryStorage.migrations[5];
-  const activity: Json[] = [{ kind: "shake", state: "done" }, { kind: "text", preview: "shake" }];
-  const converted: Json[] = [{ kind: "pruning", state: "done" }, { kind: "text", preview: "shake" }];
+  const activity: Json[] = [{ kind: "shake", state: "done" }, { kind: "compression", state: "failed" }, { kind: "text", preview: "compression" }];
+  const converted: Json[] = [{ kind: "pruning", state: "done" }, { kind: "compaction", state: "failed" }, { kind: "text", preview: "compression" }];
   const status = { phase: "running", activity: "shaking" };
   const running = { phase: "running", activity: "pruning" };
 
@@ -192,11 +192,12 @@ describe("saved subagent pruning activity", () => {
   });
 
   it("converts inline wait entries and completion metadata on the same block", () => {
+    const status = { phase: "running", activity: "compressing" };
     const outcome = { implementation: { id: "asterism.builtin/subagent.wait-result" }, data: { tasks: [{ status, activity }] } };
     const entry = { ...call, outcome, completion: { finishReason: "stop" } };
     expect(migrate(execution, block(entry))).toEqual(block({ ...entry,
       completion: { finishReason: "stop", termination: { reason: "unknown" } },
-      outcome: { ...outcome, data: { tasks: [{ status: running, activity: converted }] } },
+      outcome: { ...outcome, data: { tasks: [{ status: { phase: "running", activity: "compacting" }, activity: converted }] } },
     }));
   });
 });

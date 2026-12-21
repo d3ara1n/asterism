@@ -5,7 +5,7 @@ import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display
 
 export type DiagnosticScope = "timeline" | "session";
 export interface DiagnosticRequest {
-  id: string; kind: "response" | "compression" | "pruning"; responseId: string | null;
+  id: string; kind: "response" | "compaction" | "pruning"; responseId: string | null;
   model: string; modelScope: string | null; createdAt: string; sequence: number;
   requestParentId: string | null; completion: ModelCompletion | null;
   blocks: { record: SessionRecord; block: ModelBlock }[];
@@ -23,7 +23,7 @@ export interface DiagnosticRequest {
 
 /** A checkpoint or nonempty pruning review changes the active projection; an empty review leaves it unchanged. */
 export function changesContext(request: Pick<DiagnosticRequest, "kind" | "reasons">): boolean {
-  return request.kind === "compression" || (request.kind === "pruning" && Object.keys(request.reasons ?? {}).length > 0);
+  return request.kind === "compaction" || (request.kind === "pruning" && Object.keys(request.reasons ?? {}).length > 0);
 }
 interface HistoryState { lastFile: number | null; lastCheckpoint: number; input: DiagnosticRequest["relatedInput"] }
 export interface DiagnosticHistory { requests: DiagnosticRequest[]; unreadable: number }
@@ -82,7 +82,7 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
       const id = `${checkpoint ? "checkpoint" : "pruning"}:${record.id}`;
       const { model, completion, tokensBefore } = maintenance.data;
       requests.set(id, {
-        id, kind: checkpoint ? "compression" : "pruning", responseId: null, model, modelScope: completionData(completion, MaintenanceSource)?.scope ?? null,
+        id, kind: checkpoint ? "compaction" : "pruning", responseId: null, model, modelScope: completionData(completion, MaintenanceSource)?.scope ?? null,
         requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
         blocks: [],
         checkpoint: checkpoint?.status === "known" ? checkpointDisplay(checkpoint.data) : null,

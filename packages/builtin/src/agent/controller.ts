@@ -26,7 +26,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
   const active = new Map<string, { key: string; startedAt: number; entered: boolean; end(reason: AgentTurnEndReason): void }>();
   const waiters = new Map<string, Set<() => void>>();
-  // Conversation and compression exits both release callers waiting for this Agent to settle.
+  // Conversation and compaction exits both release callers waiting for this Agent to settle.
   const finish = (id: string) => {
     active.delete(id);
     const pending = waiters.get(id);
@@ -119,7 +119,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
   return {
     running,
     startedAt: (object: ObjectReader) => running(object) ? active.get(object.ref.id)!.startedAt : null,
-    /** Waits for the current conversation or compression task to exit. Later input may start another task. */
+    /** Waits for the current conversation or compaction task to exit. Later input may start another task. */
     settled(object: ObjectReader, signal: AbortSignal): Promise<void> {
       signal.throwIfAborted();
       if (!running(object)) return Promise.resolve();
@@ -142,13 +142,13 @@ export function createAgentController(deps: AgentControllerDependencies) {
     /** Starts a context-only interlude. No eligible prefix is a normal no-op, not a task or a turn. */
     compact(object: ObjectExecutor): boolean {
       idle(object);
-      const compress = conversation(object, () => true).planCompaction();
-      if (!compress) return false;
+      const runCompaction = conversation(object, () => true).planCompaction();
+      if (!runCompaction) return false;
       startTask(object, async signal => {
-        await compress(signal);
+        await runCompaction(signal);
         return "completed";
       }, (reason, entered) => {
-        if (!entered) deps.feedback.beginMaintenance(object, "compression")(reason === "cancelled" ? "cancelled" : "failed");
+        if (!entered) deps.feedback.beginMaintenance(object, "compaction")(reason === "cancelled" ? "cancelled" : "failed");
         return () => publishResult(object, reason);
       });
       return true;

@@ -54,7 +54,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   const [contentView, setContentView] = useState<"rendered" | "raw">("rendered");
   const raw = useMemo(() => request.kind === "pruning"
     ? { input: request.relatedInput, reasons: request.reasons, tokensBefore: request.tokensBefore, completion: request.completion }
-    : request.kind === "compression"
+    : request.kind === "compaction"
       ? { input: request.relatedInput, checkpoint: request.checkpoint, tokensBefore: request.tokensBefore, completion: request.completion }
       : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
   const pruningEntries = request.reasons ? Object.entries(request.reasons) : null;
@@ -176,8 +176,8 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
         return <li key={entry.id} className={shared.between}>
           <span className={styles.maintenanceRow}>
             <span className="type-caption">{i18n.text(messages[entry.kind])}</span>
-            <span className={cn("type-body", shared.tabular)}>{entry.after === null ? i18n.formatMessage(messages.compressionPending, { before })
-              : i18n.formatMessage(messages.compressionRow, { before, after: formatCount(entry.after) })}</span>
+            <span className={cn("type-body", shared.tabular)}>{entry.after === null ? i18n.formatMessage(messages.maintenancePending, { before })
+              : i18n.formatMessage(messages.maintenanceRow, { before, after: formatCount(entry.after) })}</span>
           </span>
           <span className={cn("type-caption", shared.shrink, shared.tabular)}>{i18n.formatDate(Date.parse(entry.createdAt), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
         </li>;

@@ -1,10 +1,10 @@
 import type { ModelItem, ModelToolDeclaration, NativeCheckpoint, SystemPrompt } from "@asterism-app/sdk/contracts";
 
 /** Context budget policy shared by both Agent containers and diagnostic displays. */
-export const COMPRESSION_KEEP_RECENT = 20_000;
+export const COMPACTION_KEEP_RECENT = 20_000;
 
 /** Preserve working space on small models: maintenance reserves at most a quarter of the window. */
-export function compressionReserve(window: number): number {
+export function maintenanceReserve(window: number): number {
   return Math.min(Math.floor(window / 4), Math.max(16_384, Math.ceil(window * 0.15)));
 }
 
@@ -24,13 +24,13 @@ export function estimateNativeTokens(checkpoint: NativeCheckpoint, output: numbe
   return output ?? Math.ceil((checkpoint.text?.length ?? 0) / 4);
 }
 
-/** Automatic triggering is separate from the compression operation; an unknown window never triggers automatically. */
+/** Automatic triggering is separate from the compaction operation; an unknown window never triggers automatically. */
 export function underContextPressure(tokens: number, window: number | null | undefined): boolean {
   if (window == null) return false;
-  return tokens > window - compressionReserve(window);
+  return tokens > window - maintenanceReserve(window);
 }
 
-export interface CompressionPlan {
+export interface CompactionPlan {
   keptFrom: string;
   /** Group counts before request transforms. Native compaction replaces exactly what it reads. */
   replace: number;
@@ -38,7 +38,7 @@ export interface CompressionPlan {
 }
 
 /** Limit the review to complete groups, then retain recent groups for continuity between segments. */
-export function compressionRange(groups: readonly { items: ModelItem[] }[], capacity?: number, keep = COMPRESSION_KEEP_RECENT) {
+export function compactionRange(groups: readonly { items: ModelItem[] }[], capacity?: number, keep = COMPACTION_KEEP_RECENT) {
   let read = 0;
   let remaining = capacity ?? Infinity;
   for (const group of groups) {

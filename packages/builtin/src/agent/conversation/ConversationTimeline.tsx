@@ -18,7 +18,7 @@ import { MessageFooter } from "./MessageFooter";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
 import { MaintenanceMarker } from "./MaintenanceMarker";
-import { CheckpointBody, CompressionSummary } from "./CompressionSummary";
+import { CheckpointBody, CheckpointBoundary } from "./CheckpointBoundary";
 import type { CheckpointDisplay } from "../checkpoint-display";
 import { rowIndexAt, timelineRow } from "./navigation";
 import { conversationTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
@@ -155,7 +155,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
     case "thinking": return node.text.trim() ? <ThinkingBlock node={node} /> : null;
     case "toolcall": return <ToolCall node={node} />;
     case "checkpoint": return <Summary checkpoint={node.checkpoint} />;
-    case "compression-boundary": return <CompressionSummary checkpoint={node.checkpoint} />;
+    case "checkpoint-boundary": return <CheckpointBoundary checkpoint={node.checkpoint} />;
     case "maintenance": return <MaintenanceMarker node={node} />;
     case "turn-metrics": return <TurnFooter {...node} />;
     case "notice": return <FeedbackNotice node={node} />;

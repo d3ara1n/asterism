@@ -12,13 +12,13 @@ describe("Execution row handoff", () => {
   it("yields to an early footer unless separate work still needs a status", () => {
     const answered = { ...working, hasFooter: true };
     expect(executionRow(answered)).toBeNull();
-    expect(executionRow({ ...answered, operation: "compression" })).toBe("status");
+    expect(executionRow({ ...answered, operation: "compaction" })).toBe("status");
   });
 });
 
 describe("Execution phase", () => {
   it("Shows maintenance operation even while a retry is recorded", () => {
-    expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "compression", 2000)).toEqual({ kind: "compressing" });
+    expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "compaction", 2000)).toEqual({ kind: "compacting" });
     expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "pruning", 2000)).toEqual({ kind: "pruning" });
   });
 

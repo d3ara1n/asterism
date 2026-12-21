@@ -16,13 +16,13 @@ export function executionRow({ running, activeTail, hasFooter, activity, operati
 export type ExecutionPhase =
   | { kind: "working" }
   | { kind: "pruning" }
-  | { kind: "compressing" }
+  | { kind: "compacting" }
   | { kind: "retrying"; attempt: number; max: number }
   | { kind: "waiting"; attempt: number; max: number; seconds: number };
 
 export function executionPhase(activity: AgentActivity | null, maintenance: MaintenanceOperation | undefined, now: number): ExecutionPhase {
   if (maintenance === "pruning") return { kind: "pruning" };
-  if (maintenance === "compression") return { kind: "compressing" };
+  if (maintenance === "compaction") return { kind: "compacting" };
   if (!activity) return { kind: "working" };
   const { attempt, max, resumeAt } = activity;
   if (resumeAt === null) return { kind: "retrying", attempt, max };

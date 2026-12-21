@@ -5,10 +5,10 @@ import { IncidentBlock, OccurrenceRow } from "./Notice";
 import type { TimelineItem } from "./timeline";
 
 const labels = {
-  compression: {
+  compaction: {
     completed: conversationMessages.compactionCompleted,
-    failed: conversationMessages.compressionFailed,
-    cancelled: conversationMessages.compressionCancelled,
+    failed: conversationMessages.compactionFailed,
+    cancelled: conversationMessages.compactionCancelled,
   },
   pruning: {
     failed: conversationMessages.pruningFailed,
@@ -19,14 +19,14 @@ const labels = {
 /** An occurrence on the recorded timeline, distinct from the checkpoint at the retained-content boundary. */
 export function MaintenanceMarker({ node }: { node: Extract<TimelineItem, { kind: "maintenance" }> }) {
   const i18n = useI18n();
-  const code = node.operation === "pruning" ? "context_pruning_failed" : "context_compression_failed";
+  const code = node.operation === "pruning" ? "context_pruning_failed" : "context_compaction_failed";
   const details = node.details ? <ExecutionErrorDetails code={code} details={node.details} /> : undefined;
   const label = node.details?.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
     : node.operation === "pruning"
     ? node.status === "completed"
       ? (node.removed ? i18n.formatMessage(conversationMessages.pruningCompleted, { count: node.removed }) : i18n.text(conversationMessages.pruningNoChanges))
       : i18n.text(labels.pruning[node.status])
-    : i18n.text(labels.compression[node.status]);
+    : i18n.text(labels.compaction[node.status]);
   // A failed maintenance step is the one incident here; a completed or stopped one merely happened.
   return node.status === "failed"
     ? <IncidentBlock message={label} details={details} />

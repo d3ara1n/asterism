@@ -202,7 +202,7 @@
   color: var(--muted-foreground);
 }
 .outlineNumberCurrent { font-weight: 500; color: var(--foreground); }
-.outlineSender, .phaseOrb, .compressionChevron { display: block; }
+.outlineSender, .phaseOrb, .checkpointChevron { display: block; }
 .outlineSummary {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -382,8 +382,8 @@
   justify-content: center;
 }
 
-/* Compression summary (CompressionSummary.tsx) */
-.compressionTrigger {
+/* Checkpoint boundary (CheckpointBoundary.tsx) */
+.checkpointTrigger {
   width: 100%;
   gap: 0.5rem;
   padding-inline: 0;
@@ -393,11 +393,11 @@
   color: var(--muted-foreground);
 }
 
-@media (hover: hover) { .compressionTrigger:where(:not(:disabled)):hover { color: var(--accent-foreground); } }
+@media (hover: hover) { .checkpointTrigger:where(:not(:disabled)):hover { color: var(--accent-foreground); } }
 
-.compressionIcon { display: inline-flex; align-items: center; justify-content: center; width: 0.875rem; height: 0.875rem; }
-.compressionIcon svg { width: 0.875rem; height: 0.875rem; }
-.compressionContent { padding-top: 0.5rem; }
+.checkpointIcon { display: inline-flex; align-items: center; justify-content: center; width: 0.875rem; height: 0.875rem; }
+.checkpointIcon svg { width: 0.875rem; height: 0.875rem; }
+.checkpointContent { padding-top: 0.5rem; }
 
 /* Notices & ripple (Notice.tsx, NoticeRipple.tsx) */
 .occurrenceRow { min-height: 2rem; }

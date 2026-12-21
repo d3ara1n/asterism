@@ -52,7 +52,7 @@ export const activityEntrySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("text"), preview: z.string() }),
   z.strictObject({ kind: z.literal("tool"), name: z.string(), implementation: z.string().nullable(), subject: z.string().nullable(), state: toolStateSchema }),
   z.strictObject({ kind: z.literal("steer"), text: z.string() }),
-  z.strictObject({ kind: z.literal("compression"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
+  z.strictObject({ kind: z.literal("compaction"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
   z.strictObject({ kind: z.literal("pruning"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
 ]);
 export const outputSchema = z.strictObject({

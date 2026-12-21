@@ -16,20 +16,20 @@ export function CheckpointBody({ checkpoint }: { checkpoint: CheckpointDisplay }
 }
 
 /** Expanding the checkpoint never loads the original records. */
-export function CompressionSummary({ checkpoint }: { checkpoint: CheckpointDisplay }) {
+export function CheckpointBoundary({ checkpoint }: { checkpoint: CheckpointDisplay }) {
   const i18n = useI18n();
   const [open, setOpen] = useRendererViewState(viewStateKeys.disclosure, false);
   const reducedMotion = useReducedMotion();
   return <Collapsible open={open} onOpenChange={setOpen}>
     <Marker variant="separator" asChild><CollapsibleTrigger asChild>
-      <Button type="button" variant="ghost" size="sm" className={styles.compressionTrigger}>
-        <MarkerIcon className={styles.compressionIcon}><motion.span className={styles.compressionChevron} initial={false}
+      <Button type="button" variant="ghost" size="sm" className={styles.checkpointTrigger}>
+        <MarkerIcon className={styles.checkpointIcon}><motion.span className={styles.checkpointChevron} initial={false}
           animate={{ rotate: open ? 90 : 0 }} transition={reducedMotion ? immediateTransition : conversationTransition}>
           <ChevronRight size={14} />
         </motion.span></MarkerIcon>
-        <MarkerContent>{i18n.text(checkpoint.kind === "native" ? conversationMessages.nativeCompaction : conversationMessages.compressedHistory)}</MarkerContent>
+        <MarkerContent>{i18n.text(checkpoint.kind === "native" ? conversationMessages.nativeCompaction : conversationMessages.compactionSummary)}</MarkerContent>
       </Button>
     </CollapsibleTrigger></Marker>
-    <CollapsibleContent className={styles.compressionContent}><CheckpointBody checkpoint={checkpoint} /></CollapsibleContent>
+    <CollapsibleContent className={styles.checkpointContent}><CheckpointBody checkpoint={checkpoint} /></CollapsibleContent>
   </Collapsible>;
 }

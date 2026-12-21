@@ -32,7 +32,7 @@ function WindowUsage({ insight, selection }: { insight: ContextInsight; selectio
   const measured = diagnosticModel({ model: usage.model, modelScope: usage.scope }, configuration?.languageModels ?? []);
   const current = configuration && selection ? resolveAgentModel(configuration, selection) : null;
   const changed = measured && current && modelReference(measured) !== modelReference(current);
-  if (usage.staleAfterMaintenance) return <Section title={i18n.text(messages.window)}><p className="type-caption">{i18n.text(messages.compressed)}</p></Section>;
+  if (usage.staleAfterMaintenance) return <Section title={i18n.text(messages.window)}><p className="type-caption">{i18n.text(messages.awaitingRequest)}</p></Section>;
   const window = measured?.contextWindow ?? null;
   return <Section title={i18n.text(messages.window)} aside={window ? percent(i18n, usage.input, window) : undefined}>
     <div className={styles.usageReadout}>

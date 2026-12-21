@@ -8,7 +8,7 @@ import { definePlugin, defineTopLevelTool, implementCreation, implementResource,
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { agentServices, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { BuiltinApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
-import { pruningPrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/compression-prompt.ts";
+import { pruningPrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/maintenance-prompts.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
 import { CreateNote } from "../../../../packages/builtin/src/notes/contract.ts";
 import { applicationTempRoot } from "../storage/temporary.ts";
@@ -560,7 +560,7 @@ describe("Shared Subagent Pool", () => {
     expect(answers.get("Script")).not.toContain("Direct evidence");
   });
 
-  it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
+  it("compacts long-running subagent context with update_steps preserved, records audit and usage, and isolates compaction from request budget", async () => {
     let noteId = "";
     const seenWork: ModelInput[] = [];
     const pruningRequests: ModelInput[] = [];
@@ -619,11 +619,11 @@ describe("Shared Subagent Pool", () => {
 
     expect(completed.status).toMatchObject({ outcome: "succeeded" });
     expect(completed.output.result).toBe("Compacted final report");
-    // 4 work requests fit within maxRequests=4 even though compression ran in between.
+    // 4 work requests fit within maxRequests=4 even though compaction ran in between.
     expect(completed.output.usage.requests).toBe(4);
     expect(seenWork.map(turn => turn.conversationId)).toEqual(Array(4).fill(`${f.sessionId}:${task.input.runId}`));
     expect(completed.output.activity).toContainEqual({ kind: "pruning", state: "done" });
-    expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
+    expect(completed.output.activity).toContainEqual({ kind: "compaction", state: "done" });
     expect(pruningRequests).toHaveLength(1);
     expect(seenSummaries).toHaveLength(1);
     const summary = seenSummaries[0]!;
@@ -636,7 +636,7 @@ describe("Shared Subagent Pool", () => {
 
     const auditEntries = readFileSync(f.auditPath(task.input.runId), "utf8").trim().split("\n").map(line => JSON.parse(line));
     expect(auditEntries).toContainEqual(expect.objectContaining({
-      type: "compression",
+      type: "compaction",
       status: "completed",
       content: { kind: "summary", text: "## Goal\nFinish note audit\n## Progress\nStep 1 done" },
     }));
@@ -669,7 +669,7 @@ describe("Shared Subagent Pool", () => {
     await f.invoke(pool, "wait", { ids: [first.input.id] });
     const firstDone = await f.check(pool, first.input.id);
     expect(firstDone.status).toMatchObject({ outcome: "failed", message: "Summary upstream unavailable" });
-    expect(firstDone.output.activity).toContainEqual({ kind: "compression", state: "failed" });
+    expect(firstDone.output.activity).toContainEqual({ kind: "compaction", state: "failed" });
     expect(seenWork).toHaveLength(0);
 
     failSummary = false;
@@ -678,7 +678,7 @@ describe("Shared Subagent Pool", () => {
     const secondDone = await f.check(pool, second.input.id);
     expect(secondDone.status).toMatchObject({ outcome: "succeeded" });
     expect(secondDone.output.result).toBe("Used initial summary");
-    expect(secondDone.output.activity).toContainEqual({ kind: "compression", state: "done" });
+    expect(secondDone.output.activity).toContainEqual({ kind: "compaction", state: "done" });
     expect(secondDone.output.usage).toMatchObject({ requests: 1, input: 205, output: 22, total: 227 });
     expect(inputText(seenWork[0]!)[0]).toContain("<summary>\n## Goal\nSummarized background\n</summary>");
     expect(inputText(seenWork[0]!)[1]).toBe("Second task");

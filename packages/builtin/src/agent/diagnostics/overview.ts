@@ -1,4 +1,4 @@
-import { compressionReserve } from "../context-budget.ts";
+import { maintenanceReserve } from "../context-budget.ts";
 import { changesContext, type DiagnosticRequest } from "./history.ts";
 import { cacheUsage } from "./usage";
 
@@ -8,7 +8,7 @@ export interface TrendPoint {
   delta: number | null;
 }
 export interface MaintenanceEntry {
-  id: string; kind: "compression" | "pruning"; createdAt: string; sequence: number;
+  id: string; kind: "compaction" | "pruning"; createdAt: string; sequence: number;
   tokensBefore: number | null; after: number | null;
 }
 export interface DiagnosticOverview {
@@ -28,7 +28,7 @@ const sameSnapshot = (a: DiagnosticRequest, b: DiagnosticRequest) =>
 export function diagnosticOverview<R extends DiagnosticRequest>(requests: readonly R[], windowOf: (request: R) => number | null): DiagnosticOverview {
   const ordered = [...requests].sort((a, b) => a.sequence - b.sequence);
   const work = ordered.filter(request => request.kind === "response" && request.completion?.usage?.input != null);
-  const effective = ordered.filter((request): request is R & { kind: "compression" | "pruning" } => changesContext(request));
+  const effective = ordered.filter((request): request is R & { kind: "compaction" | "pruning" } => changesContext(request));
   const cached = cacheUsage(ordered);
   const cache = cached ? { read: cached.read, input: cached.input } : null;
   const trend = work.map((request, index): TrendPoint => {
@@ -50,7 +50,7 @@ export function diagnosticOverview<R extends DiagnosticRequest>(requests: readon
     if (effective.some(item => item.sequence > latest.sequence)) headroom = "updated";
     else if (!window) headroom = "unknown";
     else {
-      const input = latest.completion!.usage!.input!, threshold = Math.max(window - compressionReserve(window), 0);
+      const input = latest.completion!.usage!.input!, threshold = Math.max(window - maintenanceReserve(window), 0);
       headroom = { input, window, threshold, remaining: threshold - input };
     }
   }

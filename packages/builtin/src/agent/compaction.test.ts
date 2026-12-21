@@ -2,7 +2,7 @@ import { projectForAgent } from "./test-projection.ts";
 import { describe, expect, it, vi } from "vitest";
 import { ContextPruning, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, contextMessages } from "./projection.ts";
-import { estimateContext, planCompression } from "./compression.ts";
+import { estimateContext, planCompaction } from "./compaction.ts";
 import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
 import { captureRecall, parsePruning } from "./context-pruning.ts";
 import { reviewedSinceCheckpoint } from "./context-projection.ts";
@@ -103,15 +103,15 @@ describe("Context pruning", () => {
   });
 });
 
-// Compression replaces only the prefix; original text, tool pairing, branches, and request starting points remain unchanged.
-describe("Context compression boundaries", () => {
+// Compaction replaces only the prefix; original text, tool pairing, branches, and request starting points remain unchanged.
+describe("Context compaction boundaries", () => {
   it("shortens segment overlap only as far as the first input after intervening events", () => {
     const path = pathOf(message("a", "Earlier"), attached("a", "files", "x".repeat(4_000)),
       message("a", "Keep this"), message("a", "y".repeat(120_000)));
     // The preferred cut would retain an event first. Both the event and the next input fit in 2k.
-    expect(planCompression(context(path), 2_000)).toEqual({ keptFrom: "2", replace: 2, read: 3 });
+    expect(planCompaction(context(path), 2_000)).toEqual({ keptFrom: "2", replace: 2, read: 3 });
     // A smaller segment cannot cross the event to reach that input.
-    expect(planCompression(context(path), 500)).toBeNull();
+    expect(planCompaction(context(path), 500)).toBeNull();
   });
 
   // Tool results commit in completion order; continuing from the first result does not imply that earlier ordinals were compacted.
@@ -149,7 +149,7 @@ describe("Context compression boundaries", () => {
       call("a", "r", 1, "c1", { requestParentId: "2" }),
       attached("a", "between"), call("a", "r", 2, "c2", { requestParentId: "2" }));
     const original = structuredClone(path), full = projectForAgent(view(path), "a");
-    const plan = planCompression(context(path))!;
+    const plan = planCompaction(context(path))!;
     expect(plan.keptFrom).toBe("2");
     append(path, checkpoint(plan.keptFrom));
     const projected = projectForAgent(view(path), "a");
@@ -169,20 +169,20 @@ describe("Context compression boundaries", () => {
       call("a", "r2", 0, "new-tool", { requestParentId: "1", outcome: { kind: "succeeded", data: null,
         model: [{ kind: "text", text: "R".repeat(90_000) }] } }));
     const before = projectForAgent(view(path), "a");
-    const plan = planCompression(context(path))!;
+    const plan = planCompaction(context(path))!;
     expect(plan.keptFrom).toBe("2"); // Intervening events occur earlier on the physical path and must also be retained.
     append(path, checkpoint(plan.keptFrom));
     expect(projectForAgent(view(path), "a").slice(1)).toEqual(before.slice(3));
   });
 
-  it("Repeated compression carries forward the previous summary and surviving original text without resummarizing the replaced prefix or stacking summaries", () => {
+  it("Repeated compaction carries forward the previous summary and surviving original text without resummarizing the replaced prefix or stacking summaries", () => {
     const path = pathOf(message("a", "Ancient detail"), text("a", "r0", 0, "Ancient answer", { requestParentId: "0" }),
       message("a", "Previously retained" + "r".repeat(80_000)), text("a", "r1", 0, "Recent answer", { requestParentId: "2" }));
     append(path, checkpoint("2", "Persistent decision"));
     append(path, message("a", "Newest request" + "n".repeat(80_000)));
     append(path, text("a", "r2", 0, "Newest answer", { requestParentId: "5" }));
     const before = contextMessages(context(path));
-    const plan = planCompression(context(path))!;
+    const plan = planCompaction(context(path))!;
     expect(plan.keptFrom).toBe("5");
     expect(before[0]).toMatchObject({ kind: "context", parts: [{ text: expect.stringContaining("Persistent decision") }] });
     append(path, checkpoint(plan.keptFrom, "Merged decision"));
@@ -199,7 +199,7 @@ describe("Context compression boundaries", () => {
     expect(() => context(path)).toThrow("not a preceding record");
   });
 
-  it("Reported input includes cached tokens and is counted once; new tool results enter the budget, and old anchors are not reused after compression or a model switch", () => {
+  it("Reported input includes cached tokens and is counted once; new tool results enter the budget, and old anchors are not reused after compaction or a model switch", () => {
     const path = pathOf(message("a", "Input"),
       call("a", "r", 0, "c", { requestParentId: "0", completion, outcome: { kind: "succeeded", data: null,
         model: [{ kind: "text", text: "result".repeat(4000) }] } }));
@@ -219,7 +219,7 @@ describe("Context compression boundaries", () => {
 });
 
 // The reserve scales with large windows but retains headroom on smaller windows; unknown capacity cannot supply a trigger.
-describe("Automatic compression threshold", () => {
+describe("Automatic compaction threshold", () => {
   it("uses measured native output when available and estimates only readable text otherwise", () => {
     const checkpoint = { kind: "native", protocol: "anthropic", text: "Five!", payload: { signature: "x".repeat(1000) } } as const;
     expect(estimateNativeTokens(checkpoint, null)).toBe(2);

@@ -56,7 +56,7 @@
 .trendSvg { width: 100%; height: 100%; overflow: visible; }
 .trendAxis { stroke: var(--border); }
 .trendThresholdLine { stroke: var(--muted-foreground); }
-.trendCompressionLine { stroke: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
+.trendMaintenanceLine { stroke: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
 .trendInputArea { fill: color-mix(in oklab, var(--chart-1) 15%, transparent); }
 .trendCacheArea { fill: color-mix(in oklab, var(--chart-2) 35%, transparent); }
 .trendInputLine { stroke: var(--chart-1); }

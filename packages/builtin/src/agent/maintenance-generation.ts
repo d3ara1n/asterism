@@ -1,9 +1,10 @@
 import { present, formatModelExpression, type ModelEvent, type ModelResponse, type NativeCheckpoint,
   type ModelCompletion, type Usage } from "@asterism-app/sdk/contracts";
 import type { ContentReader, RequestExecution, ResourceModelRequest } from "@asterism-app/sdk/runtime";
-import { pruningPrompt, summaryPrompt } from "./compression-prompt.ts";
+import { pruningPrompt, summaryPrompt } from "./maintenance-prompts.ts";
 import { MaintenanceSource } from "./model-identity.ts";
 import { parsePruning } from "./context-pruning.ts";
+import type { MaintenanceOperation } from "./feedback.ts";
 
 export type MaintenanceRequest = Pick<ResourceModelRequest, "target" |
   "system" | "messages" | "checkpoint" | "userAgent" | "conversationId" | "usage"> & { content: ContentReader };
@@ -12,6 +13,11 @@ export type MaintenanceCompletion = ModelCompletion & { finishReason: string };
 export type MaintenancePlan =
   | { kind: "pruning"; targets: Map<string, string> }
   | { kind: "summary" | "native"; keptFrom: string; read: number };
+
+/** Activity and usage identify the operation, independently of the checkpoint method. */
+export function maintenanceOperation(plan: MaintenancePlan): MaintenanceOperation {
+  return plan.kind === "pruning" ? "pruning" : "compaction";
+}
 
 export const maintenancePrompts = { pruning: pruningPrompt, summary: summaryPrompt, native: "" };
 
@@ -40,7 +46,7 @@ export async function generateMaintenance(
       messages: [...request.messages, { kind: "input" as const, parts: [{ kind: "text" as const, text: prompt }] }],
     }),
     userAgent: request.userAgent, conversationId: request.conversationId,
-    purpose: "compression", usage: request.usage,
+    purpose: maintenanceOperation(plan), usage: request.usage,
   }, { content: request.content })) {
     signal.throwIfAborted();
     if (finish) throw new InvalidMaintenanceOutput("The context maintenance stream continued after completion.");
@@ -73,7 +79,7 @@ export async function generateMaintenance(
   const metadata = { model: finish.source?.model ?? formatModelExpression(request.target), completion };
   if (plan.kind === "native") {
     if (!native || parts.size) throw new InvalidMaintenanceOutput("Expected one native checkpoint.");
-    return { ...metadata, type: "compression" as const, keptFrom: plan.keptFrom, content: native };
+    return { ...metadata, type: "compaction" as const, keptFrom: plan.keptFrom, content: native };
   }
   if (finish.reason !== "stop" || !text.trim() || [...parts.values()].some(part => !part.ended))
     throw new InvalidMaintenanceOutput(`Incomplete context maintenance output (${finish.reason}).`,
@@ -82,5 +88,5 @@ export async function generateMaintenance(
     try { return { ...metadata, type: "pruning" as const, reasons: parsePruning(text, plan.targets) }; }
     catch (error) { throw new InvalidMaintenanceOutput((error as Error).message); }
   }
-  return { ...metadata, type: "compression" as const, keptFrom: plan.keptFrom, content: { kind: "summary" as const, text: text.trim() } };
+  return { ...metadata, type: "compaction" as const, keptFrom: plan.keptFrom, content: { kind: "summary" as const, text: text.trim() } };
 }

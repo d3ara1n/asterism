@@ -27,7 +27,7 @@ const conversationWindowConfig: RecordWindowConfig = {
 
 /**
  * Frontend-only conversation residency window retained per Agent card.
- * Keeps the compression lower bound pinned across appended checkpoints while delegating
+ * Keeps the checkpoint lower bound pinned across appended checkpoints while delegating
  * forward-aligned chunking, bidirectional auto-loading, O(1) locate teleportation, and
  * watermark batch eviction to RecordResidencyWindow.
  */
@@ -97,7 +97,7 @@ export class ConversationHistoryWindow {
 
   /**
    * Locates a target conversation record in O(1) fetches.
-   * Targets preceding the active compression boundary fail immediately without reading bodies.
+   * Targets preceding the active checkpoint boundary fail immediately without reading bodies.
    */
   locate(path: readonly RecordInfo[], targetId: string): ConversationLocateResult {
     const bound = this.lowerBound(path);

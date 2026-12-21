@@ -4,7 +4,7 @@ import { changedByPruning, reviewedSinceCheckpoint } from "./context-projection.
 import { estimatePruningMarkers } from "./context-pruning.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
 import { recordedScope } from "./model-identity.ts";
-import { COMPRESSION_KEEP_RECENT, compressionReserve, compressionRange, estimateItems, estimateNativeTokens, type CompressionPlan } from "./context-budget.ts";
+import { COMPACTION_KEEP_RECENT, maintenanceReserve, compactionRange, estimateItems, estimateNativeTokens, type CompactionPlan } from "./context-budget.ts";
 
 export function checkpointTokens(context: AgentContext) {
   const data = context.checkpoint?.data;
@@ -35,10 +35,10 @@ export function estimateContext(context: AgentContext, model: string, systemToke
   return systemTokens + checkpointTokens(context) + estimateItems(context.groups.flatMap(group => group.items));
 }
 /** Projection can move a response before intervening events; a cut is valid only when the two resulting parts also do not interleave on the timeline. */
-export function planCompression(context: AgentContext, capacity?: number, keep = COMPRESSION_KEEP_RECENT): CompressionPlan | null {
+export function planCompaction(context: AgentContext, capacity?: number, keep = COMPACTION_KEEP_RECENT): CompactionPlan | null {
   const { groups, path } = context;
   if (groups.length < 2) return null;
-  const range = compressionRange(groups, capacity, keep);
+  const range = compactionRange(groups, capacity, keep);
   if (!range) return null;
   // A standalone background can be replaced while keeping the complete task input.
   const desired = range.desired || (path[groups[0]!.first]?.kind === "background" ? 1 : 0);
@@ -64,15 +64,15 @@ export function planCompression(context: AgentContext, capacity?: number, keep =
 export function maintenanceBudget(context: AgentContext, info: LanguageModelInfo | undefined, model: string, systemTokens: number) {
   const fixedTokens = systemTokens + checkpointTokens(context);
   const window = info?.contextWindow;
-  const capacity = window == null ? undefined : window - compressionReserve(window) - fixedTokens;
+  const capacity = window == null ? undefined : window - maintenanceReserve(window) - fixedTokens;
   // Keep at most half the usable history budget, leaving room to make progress after the cut.
-  const keep = capacity === undefined ? COMPRESSION_KEEP_RECENT : Math.min(COMPRESSION_KEEP_RECENT, Math.max(1, Math.floor(capacity / 2)));
+  const keep = capacity === undefined ? COMPACTION_KEEP_RECENT : Math.min(COMPACTION_KEEP_RECENT, Math.max(1, Math.floor(capacity / 2)));
   return {
     tokensBefore: estimateContext(context, model, systemTokens),
     capacity, window,
     native: info?.compaction === "native",
     reviewed: reviewedSinceCheckpoint(context),
     pruningMarkers: () => estimatePruningMarkers(context.groups.flatMap(group => group.resultRecords ? [...group.resultRecords.values()] : [])),
-    planCompression: (segmented: boolean) => planCompression(context, segmented ? capacity : undefined, keep),
+    planCompaction: (segmented: boolean) => planCompaction(context, segmented ? capacity : undefined, keep),
   };
 }

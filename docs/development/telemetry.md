@@ -14,7 +14,7 @@ The host records each model request when it settles, including failures and canc
 
 Cost is estimated at recording time from the configured model prices, with per-category amounts and long-context tier selection, so later price edits do not rewrite history. Requests with unknown or partial pricing keep a status that the interface reports instead of counting unknown parts as zero.
 
-Plugins can pass a purpose identifier with a model request. The host groups by plugin and purpose, displays the identifier verbatim like a tool name, and exports it as `purposeId`. The interface localizes its own labels, including the label for a missing purpose. Plugins report non-model metered usage, such as web search fees, through the telemetry service. Plugins that call external services directly remain outside the ledger.
+Plugins can pass a purpose identifier with a model request. The host groups by plugin and purpose, displays the identifier verbatim like a tool name, and exports it as `purposeId`. Purpose IDs describe requests as recorded. A plugin can refine its categories without rewriting earlier entries or grouping them under current names. The interface localizes its own labels, including the label for a missing purpose. Plugins report non-model metered usage, such as web search fees, through the telemetry service. Plugins that call external services directly remain outside the ledger.
 
 Each model record carries its model category and snapshots the session title, folder, and provider name at recording time. Model and provider groups include the category, so matching provider and service IDs do not collapse records from different categories. Live provider names are resolved in the recorded category; workspace names and folder membership follow live sessions, with snapshots used after deletion.
 
@@ -27,6 +27,8 @@ There are two declaration scopes. A tool (top-level or resource) declares throug
 A subject has a kind, identity, optional source, relation, optional part, and an optional non-negative quantity. Kind and relation are open identifiers stored verbatim. Views choose the declaring plugin whose observations they interpret, independently of the plugin that requested the model call.
 
 The builtin paradigm declares `skill` subjects with relation `read` after resolving the skill name to a catalog source, even if the file read later fails. A name that cannot be resolved appears only as a failed tool call. The Skills view combines those declarations with the actual tool outcomes: only successful reads appear in Skills metrics. Failures remain available in tool records. Agent and subagent requests declare the projected catalog as `skill-catalog` context, measured in Unicode code points. User references are not read attempts and do not enter these metrics.
+
+Builtin records context pruning as `pruning` and both summary and native compaction as `compaction`. These purposes identify the operation being attempted, including retries and failed attempts, rather than the method or the outcome.
 
 Builtin declares a `work-unit` with each conversation or delegated request. It records the role ID, Agent or pool resource identity, and turn-start input or delegation run ID. Requests in one turn share a unit; the host does not scan history to infer it. Reports count distinct units within the session and resource scope, so two Agents with the same role count separately. Missing unit identity is unknown, not an inferred turn.
 
