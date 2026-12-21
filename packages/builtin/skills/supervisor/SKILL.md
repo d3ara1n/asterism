@@ -42,8 +42,9 @@ Clarify and record the supervision boundaries (optionally in a shared `Note` cre
 
 - Inspect your current links with `resource_list` and `resource_inspect`.
 - If no worker `Agent` exists yet and you are intentionally setting up a Planner-led split, inspect `list_agent` and `list_models`, then create a worker via `resource_create` (`asterism.builtin/agent.create`) with an appropriate execution role/model and the required resources.
-- Verify the worker `Agent` has the resources required for its task. If multiple writers will modify the same Git repository concurrently, follow `git-worktree` before dispatching work.
+- Verify the worker `Agent` has the resources required for its task.
 - Ensure communication routes exist in both directions (Agent links or a shared `Room`) and that you have direct read links to the deliverable resources you need to verify.
+- If others are editing the same deliverable, agree on the worker's edit scope, the order of overlapping changes, and who will integrate the results. Choose shared or separate working copies according to the task and the user's instructions.
 - Send a clear initial assignment specifying the objective, deliverables, reporting format, and when to escalate blockers instead of guessing.
 
 ### 3. Follow through and verify

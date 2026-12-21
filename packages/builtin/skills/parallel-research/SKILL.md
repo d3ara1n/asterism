@@ -1,6 +1,6 @@
 ---
 name: parallel-research
-description: Fan out bounded, read-only codebase investigation, multi-angle review, or external research across a Subagent Pool, then cross-check and synthesize findings. Do NOT use for quick 1–3 lookup questions, strictly sequential steps, interactive multi-turn work, or concurrent file-editing tasks (pair with git-worktree for concurrent writers).
+description: Fan out bounded, read-only codebase investigation, multi-angle review, or external research across a Subagent Pool, then cross-check and synthesize findings. Do NOT use for quick 1–3 lookup questions, strictly sequential steps, interactive multi-turn work, or tasks that require edits.
 ---
 
 # Parallel Research Workflow
@@ -16,7 +16,7 @@ Do **NOT** use this workflow when:
 - The question only needs **1–3 direct tool lookups** (read/grep directly instead).
 - Steps have **strict sequential dependencies** where later questions depend on earlier answers.
 - The work requires **ongoing multi-turn interaction** or follow-through (use Workbench `Agent`s and `supervisor` instead).
-- Tasks will **write files concurrently** in the same Git repository (use `git-worktree` to isolate writers).
+- A task requires **editing the deliverable** rather than investigating or reviewing it.
 
 ## Subagent Pool mechanics to respect
 

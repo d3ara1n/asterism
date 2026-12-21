@@ -94,7 +94,7 @@ A Router–Worker arrangement gives one participant responsibility for dispatch 
 
 ## Built-in workflow skills
 
-The bundled `builtin` plugin ships five ready-to-use workflow skills in `packages/builtin/skills/`. These are optional methods—not mandatory harness rules—that you can request explicitly, let an Agent select when appropriate, or override with your own skill of the same name:
+The bundled `builtin` plugin includes the following workflow skills. These are optional methods—not mandatory harness rules—that you can request explicitly, let an Agent select when appropriate, or override with your own skill of the same name:
 
 | Skill | Best fit | How responsibility is divided |
 | --- | --- | --- |
@@ -102,4 +102,5 @@ The bundled `builtin` plugin ships five ready-to-use workflow skills in `package
 | `supervisor` | 1-to-1 multi-turn delegation with ongoing follow-through | One planner/coordinator Agent directs another Workbench Agent and verifies actual deliverables |
 | `swarm` | Large, under-specified, multi-track projects | Aligns hard constraints upfront, freezes blueprints in a `Note` (with optional design `Room`), orchestrates a `Board` DAG with parallel Workers and Reviewers |
 | `parallel-research` | Bounded, read-only multi-angle investigation or review | Fans out independent read-only tasks across a `Subagent Pool`, cross-checks findings, and synthesizes one answer |
-| `git-worktree` | Two or more concurrent writers editing the same Git repository | Isolates each writer in its own linked Git worktree mounted as a separate `Directory` resource |
+
+When Agents edit the same project, agree on who changes what and who checks the combined result. Agents can share a [Directory](resources/files-and-notes.md) for independent edits. If edits overlap, schedule them in sequence or use separate working copies and plan how to combine them.

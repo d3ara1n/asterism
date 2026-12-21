@@ -76,10 +76,11 @@ Treat the move from design to execution as a clean phase boundary:
 3. **Create a `Board` (`asterism.builtin/board.create`) and weave the Space × Time topology in one `board_plan` call**:
    - Use **`groups`** for parallel tracks/workstreams (space topology) or phases.
    - Use **`tasks`** with intra-batch `key`s and **`blockedBy`** edges for ordering (time topology). For high-risk creative or UI projects, place a small **style/prototype validation task** early in the DAG so downstream scenes/pages build on a verified look and structure.
+   - Define what each parallel task may change. Order conflicting edits with `blockedBy` and assign responsibility for integrating and verifying the combined result.
    - Give every task concrete **`acceptance`** criteria and link the spec `Note` in `description`.
 4. **Assemble execution Workers (and optional dedicated Reviewer)**:
    - Choose models/roles deliberately across tiers (strong reasoning for planning/review, balanced execution for Workers, optional `Subagent Pool` linked to Workers for fast parallel sub-tasks).
-   - Link each Worker only to the resources it needs (`Board`, spec `Note`, its `Directory`/`Terminal`/MCP tools). When multiple Workers edit the same Git repository concurrently, follow `git-worktree` to isolate each writer in its own mounted `Directory` and add an explicit integration task downstream on the `Board`.
+   - Link each Worker only to the resources it needs (`Board`, spec `Note`, its `Directory`/`Terminal`/MCP tools). Choose shared or separate working copies according to the task and the user's instructions.
    - Wire `Agent -> Board` exposure links only for Agents that should receive targeted `Board` notifications (while keeping `Board -> Agent` links for tool access).
 
 ### Phase 3: Parallel pipeline execution (`Build <-> Review <-> Refine`)
@@ -93,8 +94,8 @@ Treat the move from design to execution as a clean phase boundary:
 
 ### Phase 4: Integration, verification, and executive handoff
 
-- Execute the terminal integration tasks on the `Board` (merging worktrees per `git-worktree` and running full checks/builds, or assembling the final video/document and inspecting actual rendered outputs).
-- Verify the final result directly against `Board.goal` and all `acceptance` criteria; clean up temporary worktrees/resources safely once landed.
+- Complete the integration tasks on the `Board`. Run the relevant checks on the combined changes or inspect the assembled document or rendered video.
+- Verify the final result directly against `Board.goal` and all `acceptance` criteria. Release temporary resources once their work is complete and the deliverables are preserved.
 - Deliver a concise final report to the user containing:
   - Direct links to final deliverables, the completed `Board`, and key spec `Note`(s).
   - Directly verified checks and evidence (clearly separated from any unverified items).

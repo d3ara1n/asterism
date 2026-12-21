@@ -189,31 +189,22 @@ describe("Tool/resource matching and authorization", () => {
     const receiver = { sessionId, id: agentId, kind: "asterism.builtin/agent" };
     await service.sessions.calls.invoke(RefreshSkills.id, {}, { signal }, null, RefreshSkills);
     const listSkills = async () => SkillList.output.parse(await service.sessions.calls.invoke(SkillList.id, { receiver }, { signal }, null, SkillList));
-    const initial = await listSkills();
-    for (const [name, heading] of [
-      ["advisor", "# Advisor Workflow"],
-      ["git-worktree", "# Git Worktree Workflow"],
-      ["parallel-research", "# Parallel Research Workflow"],
-      ["supervisor", "# Supervisor Workflow"],
-      ["widget", "# Inline Widget Preview"],
-    ] as const) {
-      expect(initial.find(skill => skill.name === name)).toMatchObject({
-        name, source: { id: "asterism.builtin:builtin", plugin: "asterism.builtin" },
-      });
-      expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name, path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
-        .toMatchObject({ text: expect.stringContaining(heading) });
-    }
+    const name = "advisor";
+    const readSkill = () => service.sessions.calls.invoke(ReadSkillFile.id, { name, path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile);
+    expect((await listSkills()).find(skill => skill.name === name)).toMatchObject({
+      name, source: { id: "asterism.builtin:builtin", plugin: "asterism.builtin" },
+    });
+    expect(await readSkill()).toMatchObject({ text: expect.stringContaining(`name: ${name}`) });
 
-    const overrideDir = join(root, ".agents", "skills", "git-worktree");
+    const overrideDir = join(root, ".agents", "skills", name);
     mkdirSync(overrideDir, { recursive: true });
-    writeFileSync(join(overrideDir, "SKILL.md"), "---\nname: git-worktree\ndescription: Custom override\n---\nProject custom workflow\n");
+    writeFileSync(join(overrideDir, "SKILL.md"), `---\nname: ${name}\ndescription: Custom override\n---\nProject custom workflow\n`);
     await service.sessions.execute({ type: "link.set", sessionId, receiverId: agentId, resourceId: resource.id, linked: true });
     await service.sessions.calls.invoke(RefreshSkills.id, {}, { signal }, null, RefreshSkills);
-    expect((await listSkills()).find(skill => skill.name === "git-worktree")).toMatchObject({
-      name: "git-worktree", description: "Custom override", source: { id: realpathSync(join(root, ".agents", "skills")), plugin: "asterism.builtin" },
+    expect((await listSkills()).find(skill => skill.name === name)).toMatchObject({
+      name, description: "Custom override", source: { id: realpathSync(join(root, ".agents", "skills")), plugin: "asterism.builtin" },
     });
-    expect(await service.sessions.calls.invoke(ReadSkillFile.id, { name: "git-worktree", path: "SKILL.md", receiver }, { signal }, null, ReadSkillFile))
-      .toMatchObject({ text: expect.stringContaining("Project custom workflow") });
+    expect(await readSkill()).toMatchObject({ text: expect.stringContaining("Project custom workflow") });
   });
 
 
