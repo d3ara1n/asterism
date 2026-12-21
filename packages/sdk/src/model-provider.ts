@@ -7,9 +7,10 @@ import { providerIconIdSchema } from "./provider-icon.ts";
 /** Host-owned model wire protocols; plugins select one and cannot register their own. */
 export const languageModelProtocolIds = ["openai-responses", "openai-chat", "anthropic"] as const;
 export type LanguageModelProtocolId = typeof languageModelProtocolIds[number];
+export const languageModelTransportSchema = z.enum(["http", "websocket-preferred"]);
 export const languageModelCompactionSchema = z.enum(["summary", "native"]);
 export type LanguageModelCompaction = z.infer<typeof languageModelCompactionSchema>;
-export const languageModelProviderFixedFields = ["protocol", "baseUrl", "auth", "oauthProvider", "compatibility", "usage", "compaction"] as const;
+export const languageModelProviderFixedFields = ["protocol", "transport", "baseUrl", "auth", "oauthProvider", "compatibility", "usage", "compaction"] as const;
 export const oauthProviderIdSchema = z.enum(["chatgpt", "huggingface"]);
 export type OAuthProviderId = z.infer<typeof oauthProviderIdSchema>;
 export type ModelCredential =
@@ -19,6 +20,8 @@ export type ModelCredential =
 
 export interface LanguageModelProviderConnection {
   protocol: LanguageModelProtocolId;
+  /** Responses transport preference. Presets without a preference start with HTTP. */
+  transport?: z.infer<typeof languageModelTransportSchema>;
   baseUrl: string;
   auth: "api_key" | "none" | "oauth";
   /** Selected OAuth adapter, or the bound adapter for an API key / OAuth connection with a fixed oauthProvider field. */
@@ -45,7 +48,7 @@ export interface LanguageModelProviderPreset {
 }
 const webUrl = z.url({ protocol: /^https?$/ });
 export const languageModelProviderConnectionSchema = z.strictObject({
-  protocol: z.enum(languageModelProtocolIds),
+  protocol: z.enum(languageModelProtocolIds), transport: languageModelTransportSchema.optional(),
   baseUrl: webUrl, auth: z.enum(["api_key", "none", "oauth"]), oauthProvider: oauthProviderIdSchema.optional(),
   compatibility: z.array(z.strictObject({ id: z.string().min(1), value: jsonSchema.optional() })),
   compaction: languageModelCompactionSchema.optional(),

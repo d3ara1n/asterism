@@ -11,7 +11,7 @@ const completion = (input: number, output: number, cacheRead: number, durationMs
   finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input, output, cacheRead, cacheWrite: 0, reasoning: 0, total: input + output },
   timing: { startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:02.000Z",
-    durationMs, firstOutputMs: 100, firstTextMs: 100, firstReasoningMs: null, lastOutputMs: durationMs - 100, outputChunks: 2, outcome: "completed" },
+    durationMs, firstOutputMs: 100, firstTextMs: 100, firstReasoningMs: null, lastOutputMs: durationMs - 100, transport: "http", outputChunks: 2, outcome: "completed" },
 } satisfies ModelCompletion);
 const records = (path: ReturnType<typeof node>[]) => sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null)).records.all({ scope: "timeline" });
 

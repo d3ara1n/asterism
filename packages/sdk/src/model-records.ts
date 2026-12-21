@@ -14,6 +14,8 @@ export const modelUsageSchema = z.strictObject({
 });
 /** Dates and times locate events; millisecond offsets come from the same monotonic clock, not from subtracting wall-clock timestamps. */
 export const requestTimingSchema = z.strictObject({
+  /** Actual request path, not the provider preference. */
+  transport: z.enum(["http", "http-fallback", "websocket", "websocket-incremental"]),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime(),
   durationMs: z.number().nonnegative(),

@@ -201,3 +201,16 @@ describe("saved subagent maintenance activity", () => {
     }));
   });
 });
+
+it("labels nested Peek and outer operation timings without rewriting an unrelated tool's data or inventing missing timings", () => {
+  const migrate = agentToolHistoryStorage.migrations[6];
+  const measured = { completion: { timing: { durationMs: 32 } } };
+  const http = { completion: { timing: { durationMs: 32, transport: "http" } } };
+  const untimed = { completion: { finishReason: "stop" } };
+  const output = { implementation: { id: "asterism.builtin/mesh.peek" }, data: { requests: [measured, untimed] } };
+  expect(migrate(toolExecution, { input: { ...call, ...measured }, output })).toEqual({
+    input: { ...call, ...http }, output: { ...output, data: { requests: [http, untimed] } },
+  });
+  const other = block({ ...call, outcome: { ...output, implementation: { id: "external/task" } } });
+  expect(migrate(execution, other)).toEqual(other);
+});

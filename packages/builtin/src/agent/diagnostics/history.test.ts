@@ -13,7 +13,7 @@ describe("Agent diagnostic history", () => {
   // User input alone is not a saved response; actual timing from successful summaries remains consumable.
   it("No diagnostic request exists without a reply, while successful compaction retains timing", () => {
     const timing = { startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:01.000Z", durationMs: 1000,
-      firstOutputMs: null, firstTextMs: null, firstReasoningMs: null, lastOutputMs: null, outputChunks: 0, outcome: "failed" };
+      firstOutputMs: null, firstTextMs: null, firstReasoningMs: null, lastOutputMs: null, transport: "http", outputChunks: 0, outcome: "failed" };
     const nodes = [
       node("input", null, message("a", "Start")),
       node("summary", "input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "input", model: "p/m", tokensBefore: 777,

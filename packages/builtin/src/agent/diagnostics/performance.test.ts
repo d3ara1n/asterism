@@ -6,7 +6,7 @@ import type { DiagnosticRequest } from "./history";
 const timing: RequestTiming = {
   startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:10.000Z",
   durationMs: 10000, firstOutputMs: 2000, firstTextMs: 2000, firstReasoningMs: null,
-  lastOutputMs: 7000, outputChunks: 2, outcome: "completed",
+  lastOutputMs: 7000, transport: "http", outputChunks: 2, outcome: "completed",
 };
 const usage: Usage = { input: 1000, output: 100, total: 1100, reasoning: 0, cacheRead: 800, cacheWrite: null };
 const rates = (clock = timing, counts: Usage | null = usage) =>

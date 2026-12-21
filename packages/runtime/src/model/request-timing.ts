@@ -5,6 +5,7 @@ import type { LanguageModelProtocol, ProviderPart } from "./protocols/contract.t
 
 /** From model invocation start to received terminal state; excludes subsequent caller tool execution. */
 export class RequestTimer {
+  transport: RequestTiming["transport"] = "http";
   private readonly startedAt = new Date().toISOString();
   private readonly started = performance.now();
   private firstOutputMs: number | null = null;
@@ -26,7 +27,7 @@ export class RequestTimer {
 
   end(outcome: RequestTiming["outcome"]): RequestTiming {
     return this.result ??= {
-      startedAt: this.startedAt, endedAt: new Date().toISOString(),
+      transport: this.transport, startedAt: this.startedAt, endedAt: new Date().toISOString(),
       durationMs: performance.now() - this.started,
       firstOutputMs: this.firstOutputMs, firstTextMs: this.firstTextMs,
       firstReasoningMs: this.firstReasoningMs, lastOutputMs: this.lastOutputMs,
