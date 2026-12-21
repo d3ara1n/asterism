@@ -38,6 +38,8 @@ A successful or partial `CallResult` can also carry `reports`: contract-tagged v
 
 Use session-bound execution when a model should work through the session's links and real resources. Use direct model execution when the caller supplies its own messages and executable tools without a workbench object. The caller owns conversation policy, recording, and retry decisions; session access alone does not make work depend on the current history position.
 
+Use `execution.withRequest` when prompt preparation depends on linked resources. Read `linked`, `model` and `declarations` inside its callback. Await `run` for generation and dispatch, or consume `stream` inside the callback for generation alone. Both use the same captured environment as preparation. Use `execution.run` directly for inputs that are already assembled.
+
 Start at the target SDK's public declarations and follow a similar tool from registration to dispatch and result projection in the application source. Verify what discovery actually shows and run the operation through its intended caller, not just its handler. Check invalid input, inaccessible targets where relevant, and whether the result gives the caller enough evidence to continue without guessing or repeating an effect.
 
 ## Transform content at the provider boundary

@@ -76,7 +76,7 @@ Keep preparation deterministic within the captured request environment. Changes 
 
 In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the Agent that issued the request. It returns `undefined` outside an active builtin Agent request. Direct calls and calls inside a resource script use the same binding. The Agent ID identifies a conversation, not necessarily a resource. Two contained Agents can have the same role and use the same pool without sharing any messages.
 
-The returned `AgentToolContext` carries the Agent ID, captured role, model and thinking level, and a read handle for its timeline. The handle expires when the request and its tool batch settle. Read it during the call:
+The returned `AgentToolContext` carries the Agent ID, captured role, model and thinking level, and a read handle for its timeline. `contextUsage` reports the captured window and the input tokens reported for the response issuing this tool call. Missing measurements are null. The timeline snapshot describes the input to that response, not the tools now running. The handle expires when the request and its tool batch settle. Read it during the call:
 
 ```ts
 const agent = agentServices(plugin).current(caller);

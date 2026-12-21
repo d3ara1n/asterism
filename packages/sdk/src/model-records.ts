@@ -28,6 +28,7 @@ export type RequestTiming = z.infer<typeof requestTimingSchema>;
 
 export const modelSourceSchema = z.strictObject({ model: z.string(), adapter: z.string(), scope: z.string() });
 export const modelTerminationSchema = z.discriminatedUnion("reason", [
+  z.strictObject({ reason: z.literal("unknown") }),
   z.strictObject({ reason: z.literal("completed") }),
   z.strictObject({ reason: z.literal("cancelled") }),
   z.strictObject({ reason: z.literal("failed"), origin: z.enum(["model", "software"]), code: z.string(), message: z.string(),

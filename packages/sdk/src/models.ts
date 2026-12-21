@@ -55,6 +55,7 @@ export type ModelEvent =
 export type ModelSource = { model: string; adapter: string; scope: string };
 /** Failure message is a standalone English summary; details preserve original diagnostic text and response data. */
 export type ModelTermination =
+  | { reason: "unknown" }
   | { reason: "completed" }
   | { reason: "cancelled" }
   | { reason: "failed"; origin: "model" | "software"; code: string; message: string; retryable: boolean; details?: ErrorDetails };
@@ -63,7 +64,7 @@ export type ModelCompletion = {
   /** Provider-reported finish reason; null when generation ended before the provider reported one. */
   finishReason: string | null; rawFinishReason: string | null; providerResponseId: string | null;
   timing?: RequestTiming;
-  /** How model generation ended, independently of subsequent tool execution. Omitted in older history. */
+  /** How model generation ended, independently of subsequent tool execution. Generation-only measurements need not carry an execution outcome. */
   termination?: ModelTermination;
   /** Typed data declared and consumed by the domain; the public layer preserves unknown contracts. */
   extensions?: Presentation[];

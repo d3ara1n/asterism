@@ -95,8 +95,6 @@ export interface ToolView {
   attention?: boolean;
 }
 export interface ToolRenderer {
-  /** Raw-detail policy also applies when the renderer cannot decode a historical result. */
-  details?: boolean;
   contract: ContractReference;
   /** Display name of the tool, readable without rendering a call. */
   label?: UiText;
@@ -140,7 +138,7 @@ export function toolRenderer<D extends Json, T extends Json, A extends Json>(
   if (isFreeform(contract)) {
     const view = definition as FreeformToolRendererDefinition<D>;
     const schema = "resultSchema" in contract ? contract.resultSchema : contract.schema;
-    return { contract: reference(contract), label: view.label, icon: view.icon, details: view.details, resolve(props) {
+    return { contract: reference(contract), label: view.label, icon: view.icon, resolve(props) {
       if (props.kind !== "freeform") return null;
       if (props.phase === "input") return view.input ? render(view, view.input, props) : null;
       const data = decodeData(schema, props.result?.data);
@@ -150,7 +148,7 @@ export function toolRenderer<D extends Json, T extends Json, A extends Json>(
     } };
   }
   const view = definition as ToolRendererDefinition<D, T, A>;
-  return { contract: reference(contract), label: view.label, icon: view.icon, details: view.details, resolve(props) {
+  return { contract: reference(contract), label: view.label, icon: view.icon, resolve(props) {
     if (props.kind === "freeform") return null;
     if (props.phase === "input") return view.input ? render(view, view.input, props) : null;
     const data = decodeData(contract.schema, props.result?.data);

@@ -1,6 +1,7 @@
 import type { ContentReader, RetainedContentScope } from "./content-runtime.ts";
-import type { ModelRunRequest, ModelRunResult, ModelRunObserver, ModelToolDeclaration } from "./models.ts";
-import type { ResourceRef } from "./workspace.ts";
+import type { ModelRunRequest, ModelRunResult, ModelRunObserver, ModelToolDeclaration, StreamRequest, ModelEvent, ModelInputOptions } from "./models.ts";
+import type { LanguageModelInfo } from "./model-catalog.ts";
+import type { ResourceRef, ResourceSnapshot } from "./workspace.ts";
 
 export interface ResourceModelRequest extends Omit<ModelRunRequest, "tools" | "sessionId"> {
   /** Resource whose current links and tool caller identity supply this request's access. */
@@ -21,6 +22,17 @@ export interface ExecutionContentOptions {
   /** Retain tool outputs for subsequent requests in a temporary conversation. */
   output?: RetainedContentScope;
 }
+export type ExecutionPolicy = Pick<ResourceModelRequest, "access" | "agent" | "executionId" | "target" | "interactive" | "tools" | "resources" | "signal">;
+/** Available within withRequest. Preparation and generation share the captured resources and effective model. */
+export interface RequestExecution {
+  readonly signal: AbortSignal;
+  readonly linked: readonly ResourceSnapshot[];
+  readonly model: LanguageModelInfo | undefined;
+  readonly declarations: readonly ModelToolDeclaration[];
+  run(input: Omit<ResourceModelRequest, keyof ExecutionPolicy>, options?: ExecutionContentOptions): Promise<ModelRunResult>;
+  /** Generation only, with the same tool declarations but no dispatch. */
+  stream(input: Omit<StreamRequest, "target" | "signal" | "tools" | "sessionId">, options?: ModelInputOptions): AsyncIterable<ModelEvent>;
+}
 export interface ExecutionServices {
   /**
    * Register visible activity for this owned resource until work settles, including waits and cleanup.
@@ -32,8 +44,8 @@ export interface ExecutionServices {
     options?: { signal?: AbortSignal }): Promise<T>;
   /** Publish an open instance of an owned resource. Release the returned marker when the instance ends or is disposed. */
   openInstanceActivity(resource: ResourceRef): () => void;
-  /** Capture the declarations for this execution policy without binding an executor. Pass them to languageModels.stream for a generation-only request. */
-  toolDeclarations(request: Pick<ResourceModelRequest, "access" | "agent" | "executionId" | "target" | "interactive" | "tools" | "resources">): ModelToolDeclaration[];
+  /** Hold the request environment across asynchronous prompt assembly, generation and tool completion. */
+  withRequest<T>(policy: ExecutionPolicy, work: (request: RequestExecution) => Promise<T>): Promise<T>;
   /** Capture the owner's environment and hold resources through one request and tool batch. Callers own any timeline busy scope. */
   run(request: ResourceModelRequest, options?: ExecutionContentOptions): Promise<ModelRunResult>;
   /** Optional workbench output sink; the caller decides which execution events to send to it. */

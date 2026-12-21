@@ -32,6 +32,8 @@ export interface AgentToolContext {
   /** Identifies the conversation, independently of the resource that supplies access. */
   readonly id: string;
   readonly state: { readonly role: string; readonly model: string; readonly thinking: ThinkingLevel | null };
+  /** Current generation's reported input, independent of the pre-generation timeline. */
+  readonly contextUsage: { readonly max: number | null; readonly used: number | null };
   readonly timeline: {
     /** A detached snapshot of the selected checkpoint and retained entries for local folds. */
     snapshot(): AgentTimelineSnapshot;
