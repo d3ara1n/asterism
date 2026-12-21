@@ -128,15 +128,15 @@ export interface HtmlPreviewMount {
   dispose(): Promise<void>;
 }
 
-/**
- * Generic host capability for isolated HTML previews:
- * - `sandboxUrl`: offline isolated sandbox frame URL communicating over `postMessage` (no network, no local files).
- * - `mountDirectory`: mounts a local directory on an isolated cross-origin preview origin for raw HTML file preview.
- * Absent on hosts that do not provide isolated preview origins (such as single-origin Web Access).
- */
-export interface HtmlPreviewServices {
+/** Read-only static HTML. A network mount opens a temporary port on explicit user request. */
+export interface DirectoryPreviewServices {
+  readonly network?: boolean;
+  mountDirectory(root: string, entry: string, signal?: AbortSignal): Promise<HtmlPreviewMount>;
+}
+
+/** Hosts with both directory preview and the offline widget frame. */
+export interface HtmlPreviewServices extends DirectoryPreviewServices {
   readonly sandboxUrl: string;
-  mountDirectory(root: string, entry: string): Promise<HtmlPreviewMount>;
 }
 
 /** Application-wide frontend capabilities shared by plugin interfaces. */
@@ -156,6 +156,8 @@ export interface RendererApplicationServices {
   readonly liveSurface?: LiveSurfaceServices;
   /** Available on hosts that provide isolated cross-origin HTML preview origins (`capabilities.htmlPreview === true`). */
   readonly htmlPreview?: HtmlPreviewServices;
+  /** Static preview independent of offline widget availability. */
+  readonly directoryPreview?: DirectoryPreviewServices;
   preferences(pluginId: string): import("./renderer-creation.ts").RendererPreferences;
   /** Choose an existing directory on the runtime machine. Cancellation returns null. */
   pickDirectory(initialPath?: string): Promise<string | null>;
@@ -174,7 +176,9 @@ export interface RendererApplicationServices {
     pdf(source: PreviewSource, signal: AbortSignal): Promise<{
       page(page: number, signal: AbortSignal): Promise<{ image: Blob; pages: number }>;
     }>;
-    /** Deliver the stream to the current device with the suggested filename. Returns false on observed cancellation. */
+    /** Save an existing file on desktop or request a browser download. The browser owns completion after handoff. */
+    deliver(filename: string, source: PreviewSource, signal?: AbortSignal): Promise<"saved" | "cancelled" | "requested">;
+    /** Save a generated stream on the current device. Web clients assemble it in memory. */
     save(filename: string, source: AsyncIterable<Uint8Array>): Promise<boolean>;
   };
 }
