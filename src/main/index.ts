@@ -243,6 +243,19 @@ function createWindow(): void {
   });
   current.webContents.on("will-navigate", event => event.preventDefault());
   current.webContents.on("will-attach-webview", event => event.preventDefault());
+  current.webContents.on("context-menu", (_event, { frame, isEditable, editFlags }) => {
+    if (!isEditable || frame !== current.webContents.mainFrame) return;
+    Menu.buildFromTemplate([
+      { role: "undo", enabled: editFlags.canUndo },
+      { role: "redo", enabled: editFlags.canRedo },
+      { type: "separator" },
+      { role: "cut", enabled: editFlags.canCut },
+      { role: "copy", enabled: editFlags.canCopy },
+      { role: "paste", enabled: editFlags.canPaste },
+      { type: "separator" },
+      { role: "selectAll", enabled: editFlags.canSelectAll },
+    ]).popup({ window: current });
+  });
   ipcMain.removeHandler(openLocalFileChannel);
   ipcMain.removeHandler(showLocalFileChannel);
   ipcMain.removeHandler(openLogsChannel);
