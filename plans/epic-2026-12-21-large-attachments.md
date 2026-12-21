@@ -23,7 +23,7 @@ The working tree implements stored audio and video playback, draft handoff, imag
 
 Images beyond the preview limits are refused rather than tiled. PDF pages are images, not selectable text. Explicitly opening an image or PDF by reference creates a bounded temporary snapshot. Audio and video need stored content. See the [content design](../docs/development/content.md#media-previews) for the supported envelope.
 
-Web Access currently assembles a Blob for explicit **Save as** in `src/renderer/host.ts`. This remains separate from preview and draft transfer. Do not claim that all Web file operations are bounded without addressing it. General-purpose file editing, transcoding, PDF authoring and changes to model delivery are outside this goal.
+[Web file delivery](epic-2026-12-21-web-file-delivery.md) covers native browser downloads of stored attachments and resource files. Web exports generated in the renderer still assemble a Blob. General-purpose file editing, transcoding, PDF authoring and changes to model delivery are outside this goal.
 
 ## Tracking and acceptance
 
