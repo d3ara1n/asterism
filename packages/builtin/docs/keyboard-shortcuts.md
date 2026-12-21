@@ -21,7 +21,7 @@ For example, choose **Explain current conversation** to open Peek. In Peek’s q
 | Shortcut | What it does |
 | --- | --- |
 | `Enter` on a focused file in the tree | Open that file. |
-| Middle-click or `Alt+Click` on a file, diff, or reference link | Open it in a background island without moving focus. |
+| Middle-click or `Alt+Click` on a file, diff, or reference that opens an island | Open it in a background island without moving focus. Session references navigate to the session. |
 | `Command+S` (macOS) or `Ctrl+S` (Windows/Linux) in an editable file | Save the file. |
 | `Command+F` (macOS) or `Ctrl+F` (Windows/Linux) in the text editor | Open search for the current document. |
 | `Command+Enter` or `Ctrl+Enter` in the Changes commit box | Commit staged changes, stage and commit, or amend the latest commit according to the current commit controls. |

@@ -12,6 +12,12 @@ Retrieved text is evidence of what the provider returned, not a permanent copy o
 
 Web card activity totals are shared within a session during the current application run. Two Web cards in the same session can therefore show the same activity, and restarting the application resets those totals. They are not separate billing ledgers or a replacement for retained request history.
 
+## Browser: work with a live page
+
+Choose Browser when you or a linked Agent need to interact with a live page rather than retrieve a provider’s representation of it. Each resource opens one page on first use. Links that would open a new tab navigate that page instead.
+
+Browser resources share a persistent Chromium profile across sessions, including cookies, logins and site storage. A second Browser gives you another page, not a separate login. Page actions can change an external account; navigating session history does not undo them.
+
 ## MCP Host: shared servers are not private instances
 
 An MCP Host exposes the application's configured MCP server collection. Multiple Hosts share those servers and their enabled state; they are not separate logins or private copies of remote data. A configuration or authorization change can affect work using other Hosts. Removing a Host resource is not the same as removing a server configuration or undoing its external effects.

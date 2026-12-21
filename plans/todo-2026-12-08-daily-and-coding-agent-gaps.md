@@ -26,9 +26,9 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 
 - **Optional coding layout presets (P1)**: side-by-side islands with unified titlebar island navigation remain the single window abstraction for multi-file editing alongside Agent chat. Follow-up work can add optional layout presets or host-level island pinning/grouping if needed for large multi-file workflows.
 
-## 5. Browser Use and Desktop Computer Use (P1–P2)
+## 5. Browser Use and Desktop Computer Use (P2)
 
-- **Interactive Browser Use resource (P1)**: add a shared Browser resource (similar to `Terminal`, building on `plans/ref-2026-11-18-electron-browser-embedding.md`) where the user and linked Agents share live tabs and authenticated sessions, with DOM/accessibility-tree inspection, screenshots, and interaction tools governed by resource links.
+- **Browser tabs**: assess whether switching between several tabs in a single Browser is needed beyond opening separate single-page resources with a shared profile. See [Browser surface and SDK capabilities](todo-2026-12-10-browser-surface-and-sdk-capabilities.md).
 - **Desktop Computer Use (P2)**: add OS-level GUI observation and control (accessibility tree + screenshots + keyboard/mouse) with explicit window/display scoping, a global panic/stop hotkey, and approval gating.
 
 ## 6. Daily-driver personal agent capabilities (P1–P2)
