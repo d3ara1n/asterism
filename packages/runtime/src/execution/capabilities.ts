@@ -148,7 +148,7 @@ export class AgentCapabilities {
     if (!canInteract && tool.tool.requiresInteraction) return { ...this.identity(id), ...interactionUnavailable() };
     const kind = tool.tool.kind ?? "structured";
     if (kind !== input.kind) return { ...this.identity(id), implementation: tool.reference, kind: "rejected",
-      error: { code: "invalid_arguments", message: `This resource tool uses ${kind} input. Call it with ${kind === "freeform" ? "resource_call_text" : "resource_call"}.` } };
+      error: { code: "invalid_arguments", message: `This resource tool uses ${kind} input. It accepts ${kind === "freeform" ? "one complete text string" : "an object with target and args"}.` } };
     if (!this.caller) throw new Error("Tool execution requires a bound caller.");
     const result = tool.prepare(target.resource, input.kind === "freeform" ? null : input.selector,
       input.kind === "freeform" ? input.text : input.args, this.caller, canInteract);

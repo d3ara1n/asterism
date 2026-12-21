@@ -10,6 +10,7 @@ import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
 import { CustomFence, frameCode, FramedCode, Tabs } from "./code";
+import { Chart, fileControls, FileViewButton, Pre } from "./controls";
 import { Diagram } from "./diagram";
 import { MarkdownLink } from "./link";
 import { blockComponents, createMessageParser } from "./options";
@@ -28,6 +29,9 @@ const effects = [fade({ animation: "blur", unit: "word", duration: 180 })];
 
 const components: MarkdownDocumentProps["components"] = {
   ...blockComponents,
+  Pre,
+  Chart,
+  FileViewButton,
   CustomFence,
   FramedCode,
   Tabs,
@@ -74,7 +78,9 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const i18n = useI18n();
   const footnoteBackLabel = i18n.text(markdownMessages.markdownFootnoteBack);
   const frame = useMarkdownFrame(children, streaming);
-  const transformNode = useMemo(() => [frameCode, scopedAnchors(`markdown-${id}-`, footnoteBackLabel)], [id, footnoteBackLabel]);
+  const viewLabel = i18n.text(markdownMessages.fileView);
+  const transformNode = useMemo(() => [frameCode, fileControls(viewLabel), scopedAnchors(`markdown-${id}-`, footnoteBackLabel)],
+    [id, viewLabel, footnoteBackLabel]);
   const reducedMotion = useReducedMotion();
   useEffect(addCriticStyles, []);
   return <MarkdownDocumentContext value={document}>

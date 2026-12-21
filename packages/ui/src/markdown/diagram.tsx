@@ -9,7 +9,7 @@ import { blockComponents } from "./options";
 import { MarkdownDocumentContext } from "./presentation";
 
 export function Diagram({ content, status }: { content: string; status?: "streaming" | "complete" | "incomplete" }) {
-  if (status === "streaming") return <SourceBlock language="mermaid" code={content} />;
+  if (status === "streaming" || status === "incomplete") return <SourceBlock language="mermaid" code={content} />;
   // An error belongs to this source only. Editing it starts a fresh preview.
   return <DiagramPreview key={content} content={content} />;
 }

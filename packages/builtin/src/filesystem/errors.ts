@@ -28,11 +28,11 @@ export function filesystemFailure(error: unknown, operation: string, root = fals
     case "ELOOP":
       return failed("symlink_loop", `${operation}: Symbolic link resolution for ${subject.toLowerCase()} exceeded the system limit, possibly due to a loop.`);
     case "ENAMETOOLONG":
-      return failed("path_too_long", `${operation}: ${root ? "The resource root path" : "target.path"} exceeds a filesystem length limit.`);
+      return failed("path_too_long", `${operation}: ${root ? "The resource root path" : "The target path"} exceeds a filesystem length limit.`);
     case "EINVAL": case "ERR_INVALID_ARG_VALUE":
       return root
         ? failed("invalid_resource_path", `${operation}: The filesystem rejected the resource root path syntax.`)
-        : rejected("invalid_path", `${operation}: The filesystem rejected target.path syntax.`);
+        : rejected("invalid_path", `${operation}: The filesystem rejected the target path syntax.`);
     default: {
       const systemCode = /^[A-Z][A-Z0-9_]+$/.test(code) ? code : "unknown";
       return failed("filesystem_error", `${operation}: A filesystem operation failed (${systemCode}); the cause is unclassified.`);

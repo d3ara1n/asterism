@@ -72,6 +72,13 @@ describe("explicit Markdown fences", () => {
     expect(closedBlocks(document)).toEqual(["live\n"]);
   });
 
+  it("preserves diagram and math source in code groups that only accept pre nodes", async () => {
+    const doc = await createMessageParser()("::code-group\n```mermaid [graph]\ngraph LR\n```\n```math [formula]\nx^2\n```\n::");
+    const sources: string[] = [];
+    visit(doc, node => Array.isArray(node) && node[0] === "pre", node => { sources.push(textContent(node)); });
+    expect(sources).toEqual(["graph LR", "x^2"]);
+  });
+
   it("does not mount a preview from an example nested in a Markdown file", async () => {
     const parse = createMessageParser(["widget"]);
     const document = await parse("::files\n````md [demo.md]\n```widget\nexample\n```\n````\n::");

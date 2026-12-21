@@ -26,9 +26,19 @@ export function codeFences(languages: readonly string[]) {
         if (!token.map || (token.type !== "fence" && token.type !== "pele")) continue;
         const diagram = token.type === "pele";
         const language = diagram ? token.attrGet("language") : token.info.trim().match(/^[^\s[{]+/u)?.[0];
+        // A source container needs ordinary fences before Pele and math turn them into non-code nodes.
+        if (sourceDepth) {
+          if (diagram) {
+            token.type = "fence";
+            token.tag = "code";
+            token.info = [language, token.info].filter(Boolean).join(" ");
+            token.attrs = null;
+          } else if (language === "math") token.info = token.info.replace("math", "tex");
+          continue;
+        }
         // Comark's generic Pele token fallback only runs at the document root.
         if (diagram) token.type = "mdc_block_shorthand";
-        if (!message || sourceDepth || !language) continue;
+        if (!message || !language) continue;
         const custom = languages.includes(language.toLowerCase());
         if (!custom && !diagram) continue;
         // The token range includes both delimiters. During streaming a real closer

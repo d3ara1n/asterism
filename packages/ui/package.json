@@ -63,6 +63,8 @@
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
     "comark": "0.10.1",
+    "comark-charts": "0.18.1",
+    "comark-code": "0.18.1",
     "comark-ui": "0.18.1",
     "lucide-react": "1.91.0",
     "radix-ui": "1.8.4",

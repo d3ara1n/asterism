@@ -12,6 +12,23 @@ import { InlineLinkLabel } from "../inline-link-label";
 
 type AnchorProps = ComponentProps<"a">;
 
+/** Reveal outer containers first, delegating selection to their own controls. */
+function revealFragment(target: HTMLElement, root: Element) {
+  const containers: HTMLElement[] = [];
+  for (let item: HTMLElement | null = target; item && item !== root; item = item.parentElement) {
+    if (item.matches("details, [role=tabpanel], [data-panel]")) containers.push(item);
+  }
+  for (const item of containers.reverse()) {
+    if (item instanceof HTMLDetailsElement) item.open = true;
+    if (item.hasAttribute("data-panel")) item.dispatchEvent(new CustomEvent("comark:reveal", { bubbles: true }));
+    const tab = item.getAttribute("aria-labelledby");
+    if (tab && item.getAttribute("role") === "tabpanel") {
+      const button = root.querySelector<HTMLElement>(`[role=tab]#${CSS.escape(tab)}`);
+      if (button?.getAttribute("aria-selected") === "false") button.click();
+    }
+  }
+}
+
 export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   const documentMode = useContext(MarkdownDocumentContext);
   const streaming = useContext(MarkdownStreamingContext);
@@ -25,6 +42,7 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
     for (const id of fragmentIds(href)) {
       const target = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
       if (!target) continue;
+      revealFragment(target, root!);
       if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });

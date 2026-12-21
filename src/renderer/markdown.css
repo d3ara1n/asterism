@@ -111,6 +111,25 @@
 .markdown-content .cch > figcaption { font-weight: 500; }
 .markdown-content .cch > .cch-description { margin: 0 var(--md-inline) --spacing(2); font-size: var(--text-xs); }
 .markdown-content .cch-bar { align-self: center; margin: 0 --spacing(1); }
+.markdown-copy-status {
+  position: absolute;
+  inset: --spacing(1) --spacing(1) auto auto;
+  z-index: 1;
+  width: max-content;
+  max-width: min(18rem, 90vw);
+  font: var(--text-xs)/1.5 var(--font-sans);
+}
+.cch-bar .markdown-copy-status { inset: auto 0 100% auto; }
+.markdown-copy-status > span {
+  display: none;
+  border-radius: var(--radius-sm);
+  padding: --spacing(1) --spacing(2);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-sheet);
+}
+:is(.ck, .cch-bar):has(> :is(.ck-bar, .cch-copy) > [data-state="done"]) > .markdown-copy-status > [data-copy-state="done"],
+:is(.ck, .cch-bar):has(> :is(.ck-bar, .cch-copy) > [data-state="failed"]) > .markdown-copy-status > [data-copy-state="failed"] { display: block; }
 .markdown-content .cch-data { margin: 0; }
 .markdown-content .cch-data > summary { color: var(--muted-foreground); }
 .markdown-content .cch-data .markdown-table { margin: 0; padding: 0; background: none; }

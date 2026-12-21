@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { reference, type ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import type { TimelineItem } from "./timeline";
 
-import { DirectoryList, DirectoryWrite } from "../../filesystem/contract";
+import { DirectoryList } from "../../filesystem/contract";
 import filesystem from "../../filesystem/renderer";
 import { ViewRegistry } from "../../../../../src/renderer/modules/registry";
-import type { ToolRenderProps, FreeformToolInputRenderProps } from "@asterism-app/sdk/renderer";
+import type { ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { toolCallState } from "./tool-state";
 import { resolveToolView, toolPreparation } from "../../../../../src/renderer/features/conversation/tool-views";
 
@@ -107,20 +107,9 @@ describe("Tool call display projection", () => {
     });
   });
 
-  it("keeps the write header and body intact across input and subsequent phases", () => {
-    const registry = new ViewRegistry([filesystem]);
-    const text = "path src/comp\n--\nhello\nwor";
-    const props: FreeformToolInputRenderProps = { phase: "input", name: "resource_call_text", kind: "freeform", result: null,
-      invocation: { ...invocation, implementation: reference(DirectoryWrite) }, text: `directory write\n${text}` };
-    const view = resolveToolView(props, registry);
-    expect(view.props).toMatchObject({ name: "write", text });
-    for (const phase of ["ready", "executing", "settled"] as const) {
-      const next = resolveToolView(phase === "settled"
-        ? { ...props, phase, result: { kind: "succeeded", data: null } }
-        : { ...props, phase }, registry);
-      expect(next.props).toMatchObject({ name: "write", text });
-    }
-    expect(resolveToolView({ ...props, invocation: {} }, registry).body).toBeUndefined();
+  it("leaves raw details available when the specialized renderer cannot present the input", () => {
+    const view = resolveToolView({ name: "resource_script", args: { code: "return 0" }, target: null,
+      invocation: {}, phase: "settled", result: { kind: "succeeded", data: { calls: [], logs: [], value: 0 } } }, new ViewRegistry([]));
+    expect(view.details).not.toBe(false);
   });
-
 });

@@ -4,7 +4,7 @@ import components from "comark/plugins/components";
 import linkify from "comark/plugins/linkify";
 import security from "comark/plugins/security";
 import taskList from "comark/plugins/task-list";
-import { kebabCase } from "comark/utils";
+import { kebabCase, visit } from "comark/utils";
 import comarkUi from "comark-ui/react";
 import { codeFences } from "./fences";
 import { markdownShiki } from "./highlight";
@@ -65,6 +65,17 @@ const plugins: ComarkPlugin[] = [
   {
     name: "asterism-document",
     post(state) {
+      // Chart diagnostics use one-based ordinals within the batch the preset just processed.
+      const issues = state.tree.meta.issues;
+      if (Array.isArray(issues) && issues.length) {
+        let ordinal = 0;
+        visit(state.tree, node => Array.isArray(node) && node[0] === "chart", node => {
+          if (!Array.isArray(node)) return;
+          const key = "`::chart` " + ++ordinal;
+          const detail = issues.filter(issue => typeof issue === "string" && (issue.startsWith(key + ":") || issue.startsWith(key + " ")));
+          if (detail.length) node[1].diagnostic = detail.join("\n");
+        });
+      }
       if (!state.messagePrefix) return;
       state.reusableNodes = state.messagePrefix;
       state.tree.nodes = state.messagePrefix.concat(state.tree.nodes);

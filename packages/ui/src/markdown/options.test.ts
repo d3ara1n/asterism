@@ -19,6 +19,12 @@ describe("Markdown components", () => {
     }
   });
 
+  it("keeps chart diagnostics on the affected block without dropping the source", async () => {
+    const doc = await createMessageParser()("::chart\nNot a table\n::");
+    const chart = doc.nodes.find(node => Array.isArray(node) && node[0] === "chart");
+    expect(chart).toMatchObject(["chart", { diagnostic: expect.any(String) }, "Not a table"]);
+  });
+
   it("keeps a generated task checkbox and a reference link inside a card", async () => {
     const parse = createMessageParser();
     const doc = await parse("::card\n- [x] [source](resource:abc/path#2)\n::");

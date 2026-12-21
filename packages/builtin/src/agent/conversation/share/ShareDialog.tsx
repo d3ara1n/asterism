@@ -227,9 +227,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
                   style={{ width: width * zoom, height: documentHeight * zoom || undefined }}>
                   <div style={{ width, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
                     <MarkdownDocumentImagesProvider value={images}>
-                      <WidgetMarkdownProvider>
-                        <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} details={details} />
-                      </WidgetMarkdownProvider>
+                      <ShareDocument ref={documentRef} width={width} title={agentName} messages={chosen} label={label} details={details} />
                     </MarkdownDocumentImagesProvider>
                   </div>
                 </div>
@@ -347,7 +345,7 @@ function ShareDocumentMessage({ message, name, details }: { message: ShareMessag
     {message.attachments.length > 0 && <div className="share-attachments">
       {message.attachments.map((file, index) => <span key={index} className="share-attachment"><Paperclip aria-hidden="true" />{file}</span>)}
     </div>}
-    {body && (kind === "reply" ? body : <div className="share-bubble">{body}</div>)}
+    {body && (kind === "reply" ? <WidgetMarkdownProvider>{body}</WidgetMarkdownProvider> : <div className="share-bubble">{body}</div>)}
     {details.length > 0 && <p className="share-details">{details.map(detail => {
       const DetailIcon = detailIcons[detail.kind];
       return <span key={detail.kind} className="share-detail"><DetailIcon aria-hidden="true" />{detail.text}</span>;

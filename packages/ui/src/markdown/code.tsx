@@ -2,6 +2,7 @@ import type { NodeTransform } from "comark";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { sourceHighlighter, sourceParts } from "./highlight";
 import { blockComponents } from "./options";
+import { Pre } from "./controls";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext } from "./presentation";
 
 /** A file viewer's source panel supplies its own code header. */
@@ -30,7 +31,7 @@ export function BlockFrame({ label, status, children }: { label: string; status?
 }
 
 export function FramedCode({ filename, language, status, ...props }: { filename?: string; language?: string; status?: ReactNode; children?: ReactNode }) {
-  const pre = <blockComponents.Pre {...props} language={language} filename={filename} />;
+  const pre = <Pre {...props} language={language} filename={filename} />;
   return useContext(CodeGroupContext) ? pre : <BlockFrame label={filename || language || "text"} status={status}>{pre}</BlockFrame>;
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import type { MaintenanceActivity, InlineFeedback } from "../feedback";
 import { readAgentSteps, readConversation } from "./read-history";
@@ -32,6 +33,14 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, later ? [] : output.visible)) : [],
     [saved, later, output.visible]);
   const steps = stepsRead.data ?? null;
+  // A retained read can still end at the previous input while a new turn is already working.
+  const hasFooter = useMemo(() => {
+    if (!saved?.tail) return false;
+    if (!running || !data || !snapshot) return true;
+    const latest = snapshot.records.index({ scope: "timeline", source: window.agentId, contracts: [AgentInputMessage.id], edge: "last", limit: 1 })[0];
+    const shown = data.index.findLast(record => record.source?.resource?.id === window.agentId && record.contract.id === AgentInputMessage.id);
+    return latest?.id === shown?.id;
+  }, [saved?.tail, running, snapshot, data, window.agentId]);
 
   const loadEarlier = useCallback(() => {
     if (!data?.earlier || status === "loading") return false;
@@ -68,5 +77,5 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     return side;
   }, [data, status, retry, window]);
 
-  return { read, items, steps, activeTail: output.active, hasFooter: !!saved?.tail, loadEarlier, loadLater, locate, jumpToLatest, evict };
+  return { read, items, steps, activeTail: output.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
 }

@@ -72,7 +72,8 @@ export const DirectoryWrite = defineImplementation({
     created: z.boolean().describe("True when this call created the target file; false when it already existed."),
   }).describe("The written file's actual diff and creation status, with an empty anchors array. Full content is limited to 8 MiB.")),
   resource: Directory, tool: Write, effect: "write", execution: "sequential",
-  inputGuidelines: ["Start with path <relative path> on its own line, unquoted even with spaces. Missing parents are created. UTF-8 content is limited to 8 MiB."],
+  inputGuidelines: ["Start with path <relative path> on its own line, unquoted even with spaces. Paths have at most 4096 characters and resolve within the linked root, including through symbolic links.",
+    "Missing parents are created. Existing targets must be UTF-8 text files. The file size limit is 8 MiB."],
 });
 export const DirectorySave = defineImplementation({
   ...builtin.data("directory.save", z.strictObject({ path: filePath, size: z.number().int().nonnegative(), ref: fileRefSchema })

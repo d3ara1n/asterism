@@ -23,7 +23,7 @@ const language = "javascript";
 
 function scriptCode(text: string | null): string {
   const source = parseTimedSource(text ?? "");
-  return "body" in source ? source.body : "";
+  return "body" in source ? source.body : text ?? "";
 }
 function scriptCalls(props: Props): readonly ScriptCall[] {
   return props.result?.data?.calls ?? [];
@@ -133,20 +133,23 @@ function ScriptLogs({ logs }: { logs: readonly string[] }) {
 }
 
 function hasScriptDetails(props: Props): boolean {
-  return props.showCallDetails !== false && (scriptCode(props.text).length > 0 || (props.result?.data?.logs.length ?? 0) > 0
+  return props.showCallDetails !== false && (!!props.text || (props.result?.data?.logs.length ?? 0) > 0
     || (props.phase === "settled" && props.result.data?.value !== undefined));
 }
 
 function ScriptDetails(props: Props) {
   const i18n = useI18n();
   const code = scriptCode(props.text);
+  const parsed = parseTimedSource(props.text ?? "");
+  const raw = "error" in parsed || parsed.timeout !== undefined ? props.text : null;
   const logs = props.result?.data?.logs;
   const logText = useMemo(() => logs?.map(entry => jsonViewText(entry)) ?? [], [logs]);
   const value = props.phase === "settled" ? props.result.data?.value : undefined;
   return <ToolDetailsSwitcher stateKey="asterism/resource-script-details" items={[
-    ...(code ? [{ value: "code", label: i18n.text(messages.toolScriptCode), text: code,
+    ...("body" in parsed && code ? [{ value: "code", label: i18n.text(messages.toolScriptCode), text: code,
       render: () => props.phase === "settled" ? <ResultScriptCode code={code} />
         : <CodeText contents={code} language={language} lineNumbers overflow="wrap" /> }] : []),
+    ...(raw ? [{ value: "input", label: i18n.text(messages.toolScriptInput), text: raw }] : []),
     ...(logText.length > 0 ? [{ value: "logs", label: i18n.text(messages.toolScriptLogs), text: logText,
       render: () => <ScriptLogs logs={logText} /> }] : []),
     ...(value !== undefined ? [{ value: "result", label: i18n.text(messages.toolScriptValue), text: jsonViewText(value) }] : []),

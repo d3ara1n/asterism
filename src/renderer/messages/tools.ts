@@ -45,6 +45,7 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.script.partialCount",
     defaultMessage: "{count} partial",
   },
+  toolScriptInput: { id: "tools.script.input", defaultMessage: "Input" },
   toolScriptCode: {
     id: "tools.script.code",
     defaultMessage: "Code",
