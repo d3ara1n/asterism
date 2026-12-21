@@ -1,5 +1,6 @@
 import { Check, CircleArrowUp, Copy, LogOut, Monitor, Moon, Radio, RefreshCw, Sun, SunMoon } from "lucide-react";
-import type { RendererCommand, RendererCommandContext, RendererCommandGroup } from "@asterism-app/sdk/renderer";
+import type { UiMessage } from "@asterism-app/sdk/contracts";
+import type { I18n, RendererCommand, RendererCommandContext, RendererCommandGroup } from "@asterism-app/sdk/renderer";
 import { Progress } from "@asterism-app/ui/ui/progress";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { commandsMessages } from "../../messages/commands";
@@ -15,6 +16,10 @@ import { useUpdateSummary } from "../updates/controls";
 import { useWebAccess } from "../web-access/state";
 import { useBrowserWebAuth } from "../web-access/browser-auth";
 import { copyWebAccessUrl, formatWebAccessSummary } from "../web-access/controls";
+
+function commandKeywords(i18n: I18n, ...messages: UiMessage[]): string[] {
+  return [...new Set(messages.flatMap(message => [i18n.text(message), message.defaultMessage]))];
+}
 
 const themeOptions = [
   { mode: "system", label: appearanceMessages.system, Icon: Monitor },
@@ -32,7 +37,7 @@ function useThemeCommand(): RendererCommand {
   return {
     id: "theme", label: commandsMessages.theme,
     icon: busy ? <Spinner /> : <SunMoon />, disabled: !ready || busy,
-    keywords: [appearanceMessages.mode, ...themeOptions.map(option => option.label)].map(message => i18n.text(message)),
+    keywords: commandKeywords(i18n, appearanceMessages.mode, ...themeOptions.map(option => option.label)),
     detail: error ? <span className="text-destructive">{i18n.text(error)}</span> : i18n.text(current.label),
     children: themeOptions.map(({ mode, label, Icon }) => ({
       id: mode, label, icon: <Icon />, current: appearance.mode === mode,
@@ -51,7 +56,7 @@ function useUpdateCommand(): RendererCommand {
   const detail = failure?.detail ?? state?.error;
   return {
     id: "updates", label: ready ? updatesMessages.install : installing ? updatesMessages.restarting : updatesMessages.check,
-    keywords: [i18n.text(updatesMessages.title), i18n.text(updatesMessages.check), i18n.text(updatesMessages.install)],
+    keywords: commandKeywords(i18n, updatesMessages.title, updatesMessages.check, updatesMessages.install),
     icon: busy ? <Spinner /> : ready ? <CircleArrowUp /> : state?.status === "current" ? <Check /> : <RefreshCw />,
     disabled: state?.enabled === false || busy,
     detail: <div className="flex min-w-0 flex-col gap-1.5" role="status">
@@ -77,7 +82,7 @@ function useWebAccessCommands(context: RendererCommandContext): RendererCommand[
     return [{
       id: "web-access-sign-out",
       label: webAccessMessages.authCommandSignOut,
-      keywords: [i18n.text(webAccessMessages.title), i18n.text(webAccessMessages.authSignOut), "logout", "sign out", "web"],
+      keywords: commandKeywords(i18n, webAccessMessages.title, webAccessMessages.authSignOut),
       icon: browserAuth.signingOut ? <Spinner /> : <LogOut />,
       disabled: browserAuth.signingOut,
       onAction: () => {
@@ -104,7 +109,7 @@ function useWebAccessCommands(context: RendererCommandContext): RendererCommand[
     {
       id: "web-access-toggle",
       label: enabled ? webAccessMessages.commandTurnOff : webAccessMessages.commandTurnOn,
-      keywords: [i18n.text(webAccessMessages.title), "web", "browser", "server"],
+      keywords: commandKeywords(i18n, webAccessMessages.title, webAccessMessages.enable),
       icon: busy ? <Spinner /> : <Radio />,
       disabled: !state || busy,
       detail: detailText ? <span className={isError ? "text-destructive" : undefined}>{detailText}</span> : undefined,
@@ -114,7 +119,7 @@ function useWebAccessCommands(context: RendererCommandContext): RendererCommand[
       id: "web-access-copy",
       when: !!primaryUrl,
       label: webAccessMessages.commandCopyUrl,
-      keywords: [i18n.text(webAccessMessages.title), i18n.text(webAccessMessages.copyUrl), "url", "web"],
+      keywords: commandKeywords(i18n, webAccessMessages.title, webAccessMessages.copyUrl),
       icon: <Copy />,
       detail: primaryUrl,
       onAction: () => {

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
 import { useSettingsAction } from "@asterism-app/sdk/ui";
 import { commandMessages } from "../../messages/command";
+import { conversationMessages } from "../../messages/conversation";
 import { CompactAgentConversation } from "../compaction-contract";
 import { useConversationInteraction } from "../conversation/interaction";
 import { usePeekCommand } from "../peek/commands";
@@ -15,6 +16,7 @@ export function useConversationCommands(host: CommandHost): CommandContribution 
   const interaction = useConversationInteraction();
   const peek = usePeekCommand(host);
   const { run, busy } = useSettingsAction(commandMessages.compactFailed, message => { toast.error(i18n.text(message)); });
+  const compaction = conversationMessages.recordContextCompaction;
   const canCompact = interaction.executionState !== "running" && interaction.writable;
   return {
     busy,
@@ -22,7 +24,7 @@ export function useConversationCommands(host: CommandHost): CommandContribution 
       id: "conversation", heading: i18n.text(commandMessages.conversation),
       entries: [peek.entry, {
         id: "conversation/compact", label: i18n.text(commandMessages.compact), icon: <Shrink />,
-        keywords: ["compact", "compaction", "压缩"],
+        keywords: [i18n.text(compaction), compaction.defaultMessage],
         when: canCompact, disabled: busy,
         onSelect: () => {
           if (!canCompact) return;

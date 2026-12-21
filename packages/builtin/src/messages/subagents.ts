@@ -31,7 +31,7 @@ export const subagentMessages = builtin.messages("en", defineMessages({
   keepRunning: { id: "subagent.keepRunning", defaultMessage: "Keep running" },
   submittedBy: { id: "subagent.submittedBy", defaultMessage: "From {title}" },
   usage: { id: "subagent.usage", defaultMessage: "{requests} requests · {seconds}s" },
-  activity: { id: "subagent.activity", defaultMessage: "{activity, select, starting {Starting} pruning {Pruning context} compacting {Compacting context} thinking {Thinking} text {Writing} retrying {Waiting to retry} finalizing {Saving result} tool {Using {tool}} other {Working}}" },
+  activity: { id: "subagent.activity", defaultMessage: "{activity, select, starting {Starting} pruning {Pruning context} compacting {Organizing context} thinking {Thinking} text {Writing} retrying {Waiting to retry} finalizing {Saving result} tool {Using {tool}} other {Working}}" },
   finished: { id: "subagent.finished", defaultMessage: "{finished}/{total} finished" },
   earlierSteps: { id: "subagent.earlierSteps", defaultMessage: "{count, plural, one {# earlier step} other {# earlier steps}}" },
   toolState: { id: "subagent.toolState", defaultMessage: "{state, select, running {running} succeeded {succeeded} partial {partially succeeded} rejected {rejected} failed {failed} cancelled {cancelled} other {unknown result}}" },
@@ -40,6 +40,6 @@ export const subagentMessages = builtin.messages("en", defineMessages({
   output: { id: "subagent.output", defaultMessage: "Output" },
   thinking: { id: "subagent.thinking", defaultMessage: "Thinking" },
   steering: { id: "subagent.steering", defaultMessage: "Instructions" },
-  compaction: { id: "subagent.compaction", defaultMessage: "{state, select, running {Compacting context…} done {Context compacted} failed {Context compaction failed} cancelled {Context compaction cancelled} other {Context compaction}}" },
+  compaction: { id: "subagent.compaction", defaultMessage: "{state, select, running {Organizing context…} done {Context organized} failed {Context organization failed} cancelled {Context organization cancelled} other {Context organization}}" },
   pruning: { id: "subagent.pruning", defaultMessage: "{state, select, running {Pruning context…} done {Context pruning completed} failed {Context pruning failed} cancelled {Context pruning cancelled} other {Context pruning}}" },
 }));
