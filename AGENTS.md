@@ -41,6 +41,10 @@ A model must be able to understand and call a tool through discovery alone. In t
 
 Organize tool guidance around purpose and data flow, call shape and result handling, then execution boundaries. Describe parameters and formats without sample invocations or placeholder argument values. Role instructions and skills carry user-selected responsibilities and procedures.
 
+## Builtin skills
+
+Name builtin skills after stable concepts, independent of the implementation or a particular use case. The name identifies the skill, the description explains when to choose it, and the body explains how to use it. Prefer distinctive names because skills from linked resources, users, and other plugins override builtin skills with the same name.
+
 ## Documentation ownership
 
 Creation entries own creation guidance, resources own discovery state, and tools own operation contracts. The interface owns in-context feedback. Manuals explain choices and consequences; engineering docs explain internal design. Role instructions, skills, and task instructions carry user-selected procedures. Verify descriptions of current behavior against the implementation.

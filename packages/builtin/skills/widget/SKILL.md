@@ -1,6 +1,6 @@
 ---
 name: widget
-description: Build a custom UI mockup or interactive experience inside a reply, such as a calculator, simulator, filterable dashboard, or live layout preview. Use widget when the reader needs custom behavior or a specific visual design. Use rich-replies for standard cards, tabs, charts, comparisons, and reports. Use HTML files for standalone prototypes.
+description: Build a custom UI mockup or interactive experience inside a reply, such as a calculator, simulator, filterable dashboard, or live layout preview. Use widget when the reader needs custom behavior or a specific visual design. Use markdown-ui for standard cards, tabs, charts, comparisons, and reports. Use HTML files for standalone prototypes.
 ---
 
 # Inline Widget Preview
@@ -19,7 +19,7 @@ The block renders once its closing fence completes inside an **offline isolated 
 
 ## Choose the presentation
 
-- **Use `rich-replies`** for built-in layouts and controls such as cards, tabs, charts, and expandable details. A chart showing measured costs needs no custom UI.
+- **Use `markdown-ui`** for built-in layouts and controls such as cards, tabs, charts, and expandable details. A chart showing measured costs needs no custom UI.
 - **Use ```` ```widget ````** for a custom inline layout preview or behavior, such as a slider that recalculates the cost and redraws the chart as the reader moves it.
 - **Write `.html` files into a linked `Directory`** when creating a standalone, styled, or multi-file software prototype (the built-in HTML file previewer renders disk HTML with zero injected host styles and supports sibling assets and external links).
 - Keep normal HTML code examples in ```` ```html ```` fences—never use ```` ```widget ```` when the user wants to read or copy HTML source code.

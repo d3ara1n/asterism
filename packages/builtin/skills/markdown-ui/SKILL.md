@@ -1,9 +1,9 @@
 ---
-name: rich-replies
+name: markdown-ui
 description: Read this skill before composing a reply when a visual comparison, chart, progress summary, walkthrough, file tree, or expandable report would help the user understand or decide. Use it proactively even if the user never asks for formatting. Asterism renders cards, tabs, charts, and other native blocks directly in chat. Use plain Markdown for simple answers and widget for custom interactions or UI mockups.
 ---
 
-# Rich replies
+# Markdown UI
 
 Choose the form that helps the reader answer their question. Lead with the answer, then show the comparison, evidence, or procedure. Often one block is enough. Keep essential conclusions and warnings visible outside tabs and folded sections.
 

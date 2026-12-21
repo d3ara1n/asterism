@@ -34,7 +34,7 @@ A tool's attention notice calls you to its occurrence, not necessarily to a bloc
 
 ### Choosing a reply format
 
-Ask for the comparison or explanation you need, such as “Show how wait times changed and put the measurements under the chart.” The built-in `rich-replies` skill helps an Agent choose cards, tabs, charts, or expandable sections directly in a reply. You can also ask for the skill by name. For a custom interaction, such as moving a slider to recalculate a cost, use `widget` instead.
+Ask for the comparison or explanation you need, such as “Show how wait times changed and put the measurements under the chart.” The built-in `markdown-ui` skill helps an Agent choose cards, tabs, charts, or expandable sections directly in a reply. You can also ask for the skill by name. For a custom interaction, such as moving a slider to recalculate a cost, use `widget` instead.
 
 If you plan to paste the answer into an ordinary Markdown editor, ask for plain Markdown. Asterism renders Comark UI blocks in the conversation, but other readers may show the block syntax as text.
 
