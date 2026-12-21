@@ -33,7 +33,10 @@ export function ExecutionStatus({ activity, maintenance, startedAt, viewport, vi
     const element = row.current;
     const root = viewport.current;
     if (!element || !root) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry) visible.set(entry.intersectionRatio); }, { root, threshold: visibilitySteps });
+    const observer = new IntersectionObserver(entries => {
+      const latest = entries.at(-1);
+      if (latest) visible.set(latest.intersectionRatio);
+    }, { root, threshold: visibilitySteps });
     observer.observe(element);
     return () => observer.disconnect();
   }, [viewport, visible]);
