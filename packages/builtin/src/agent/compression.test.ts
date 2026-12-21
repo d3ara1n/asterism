@@ -1,10 +1,10 @@
 import { projectForAgent } from "./test-projection.ts";
 import { describe, expect, it, vi } from "vitest";
-import { ContextShake, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
+import { ContextPruning, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
 import { projectAgentContext, contextMessages } from "./projection.ts";
 import { estimateContext, planCompression } from "./compression.ts";
 import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
-import { captureRecall, parseShake } from "./context-shake.ts";
+import { captureRecall, parsePruning } from "./context-pruning.ts";
 import { reviewedSinceCheckpoint } from "./context-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
@@ -31,7 +31,7 @@ it("uses the newest applicable checkpoint, including a newer portable summary in
     keptFrom, model: "source/model", completion, tokensBefore: 190_000, content: { kind: "native", protocol, payload: { opaque: true } },
   }, { source: agentSource("a") });
   append(path, native("openai-responses", "1"));
-  append(path, event(ContextShake.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
+  append(path, event(ContextPruning.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
   const responses = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
   const messages = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "anthropic" });
   expect(reviewedSinceCheckpoint(responses())).toBe(true);
@@ -50,20 +50,20 @@ it("uses the newest applicable checkpoint, including a newer portable summary in
   expect(summary.checkpoint?.record.id).toBe("5");
 });
 
-describe("Context shake", () => {
+describe("Context pruning", () => {
   it("rejects the entire selection when a target is outside the review or lacks a reason", () => {
     const targets = new Map([["T1", "1"]]);
-    expect(() => parseShake('{"T1":"duplicate","T2":"wrong path"}', targets)).toThrow();
-    expect(() => parseShake('{"1":"raw record ID"}', targets)).toThrow();
-    expect(() => parseShake('{"T1":"  "}', targets)).toThrow();
-    expect(() => parseShake("[]", targets)).toThrow();
-    expect(parseShake("{}", targets)).toEqual({});
+    expect(() => parsePruning('{"T1":"duplicate","T2":"wrong path"}', targets)).toThrow();
+    expect(() => parsePruning('{"1":"raw record ID"}', targets)).toThrow();
+    expect(() => parsePruning('{"T1":"  "}', targets)).toThrow();
+    expect(() => parsePruning("[]", targets)).toThrow();
+    expect(parsePruning("{}", targets)).toEqual({});
   });
 
   it("retains reported pressure when an empty selection leaves the context unchanged", () => {
     const path = pathOf(message("a", "Inspect"),
       call("a", "r", 0, "kept", { requestParentId: "0", completion }),
-      event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion, reasons: {} }, { source: agentSource("a") }));
+      event(ContextPruning.id, { model: "p/m", tokensBefore: 190_010, completion, reasons: {} }, { source: agentSource("a") }));
     const projection = context(path);
     const entry = projection.path[1]!;
     if (entry.kind !== "execution") throw new Error("Expected an execution");
@@ -75,12 +75,12 @@ describe("Context shake", () => {
     const path = pathOf(message("a", "Old"), message("a", "Inspect"),
       call("a", "r", 0, "discard", { requestParentId: "1", completion, arguments: "old argument" }),
       call("a", "r", 1, "keep", { requestParentId: "1" }));
-    const shake = (agent: string) => event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion,
+    const pruning = (agent: string) => event(ContextPruning.id, { model: "p/m", tokensBefore: 190_010, completion,
       reasons: { "2": "wrong <file> & path" } }, { source: agentSource(agent) });
     const original = projectForAgent(view(path), "a");
-    append(path, shake("b"));
+    append(path, pruning("b"));
     expect(projectForAgent(view(path), "a")).toEqual(original);
-    append(path, shake("a"));
+    append(path, pruning("a"));
     const current = projectForAgent(view(path), "a");
     expect(current.slice(2)).toMatchObject([
       { kind: "output", parts: [{ kind: "text", text: expect.stringContaining("wrong &lt;file&gt; &amp; path") }, { kind: "toolcall", callId: "keep" }] },
@@ -94,7 +94,7 @@ describe("Context shake", () => {
     const retained = context(path);
     const messages = contextMessages(retained);
     expect(captureRecall(retained, structuredClone(messages)).get("T3")?.id).toBe("2");
-    // A transform can omit the entire response even though the underlying path still contains the shake.
+    // A transform can omit the entire response even though the underlying path still contains the pruning.
     expect(captureRecall(retained, messages.filter(item => item.kind === "input")).size).toBe(0);
     append(path, message("a", "Later"));
     append(path, checkpoint("7"));

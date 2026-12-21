@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "@asterism-app/sdk/contracts";
 import { agentToolHistoryStorage } from "./agent-tool-history.ts";
+import { delegationStorage } from "./subagent-activity.ts";
 
 const migrate = agentToolHistoryStorage.migrations[1];
 const execution = "asterism.builtin/agent.execution";
@@ -164,4 +165,38 @@ it("preserves the recorded script and provider finish without inferring applicat
   expect(migrate("asterism.builtin/agent.tool-execution", row)).toEqual({ ...row, input: { ...row.input,
     completion: { finishReason: "stop", termination: { reason: "unknown" },
       extensions: [{ contract, data: { tools: ["resource_script"], checkpointId: { unknown: true } } }] } } });
+});
+
+describe("saved subagent pruning activity", () => {
+  const migrate = agentToolHistoryStorage.migrations[5];
+  const activity: Json[] = [{ kind: "shake", state: "done" }, { kind: "text", preview: "shake" }];
+  const converted: Json[] = [{ kind: "pruning", state: "done" }, { kind: "text", preview: "shake" }];
+  const status = { phase: "running", activity: "shaking" };
+  const running = { phase: "running", activity: "pruning" };
+
+  it("keeps task content intact while converting the saved delegation's nested output", () => {
+    const output = { result: "shake", activity };
+    const record = { input: { task: "shaking" }, output: { output, finishedAt: "2026-11-01" } };
+    expect(delegationStorage.migrations[1]("asterism.builtin/subagent.delegation", record)).toEqual({
+      ...record, output: { ...record.output, output: { ...output, activity: converted } },
+    });
+  });
+
+  it("converts a published check even without a completion, preserving the original model text and unrelated implementations", () => {
+    const output = { implementation: { id: "asterism.builtin/subagent.check-result" }, kind: "succeeded",
+      data: { status, output: { activity } }, model: [{ kind: "text", text: JSON.stringify(status) }] };
+    const record = { input: call, output };
+    expect(migrate(toolExecution, record)).toEqual({ input: call, output: { ...output, data: { status: running, output: { activity: converted } } } });
+    const other = { input: call, output: { ...output, implementation: { id: "other/check" } } };
+    expect(migrate(toolExecution, other)).toEqual(other);
+  });
+
+  it("converts inline wait entries and completion metadata on the same block", () => {
+    const outcome = { implementation: { id: "asterism.builtin/subagent.wait-result" }, data: { tasks: [{ status, activity }] } };
+    const entry = { ...call, outcome, completion: { finishReason: "stop" } };
+    expect(migrate(execution, block(entry))).toEqual(block({ ...entry,
+      completion: { finishReason: "stop", termination: { reason: "unknown" } },
+      outcome: { ...outcome, data: { tasks: [{ status: running, activity: converted }] } },
+    }));
+  });
 });

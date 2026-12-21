@@ -1,5 +1,5 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
-import { AgentInputMessage, ContextShake, ContextCheckpoint, executionRecordIds } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, ContextPruning, ContextCheckpoint, executionRecordIds } from "@asterism-app/builtin-api/contracts";
 import type { StepsPrefixCache } from "../steps/projection.ts";
 import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordEvictOptions, type RecordWindowConfig } from "../../shared/record-window.ts";
 
@@ -13,7 +13,7 @@ export interface HistoryRange {
   residentCount: number;
 }
 export type ConversationLocateResult = LocateWindowResult | "before-boundary";
-export const conversationRecordIds: readonly string[] = [AgentInputMessage.id, ContextShake.id, ContextCheckpoint.id, ...executionRecordIds];
+export const conversationRecordIds: readonly string[] = [AgentInputMessage.id, ContextPruning.id, ContextCheckpoint.id, ...executionRecordIds];
 
 const conversationWindowConfig: RecordWindowConfig = {
   chunkSize: 64,

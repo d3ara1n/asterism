@@ -1,6 +1,6 @@
 import { completionData, type ModelInputPart, type ModelItem, type SessionSnapshot, type SessionRecord, type ModelBlock, type RecordInfo } from "@asterism-app/sdk/contracts";
-import { contextMessages, agentContextRead, agentCheckpointRead, effectiveShake, changedByShake, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
-import { decodeExecution, executionRecordIds, AgentRequestContext, ContextShake, type AgentRequestContextData, type TimelinePosition, type AgentTimelineSnapshot } from "@asterism-app/builtin-api/contracts";
+import { contextMessages, agentContextRead, agentCheckpointRead, effectivePruning, changedByPruning, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
+import { decodeExecution, executionRecordIds, AgentRequestContext, ContextPruning, type AgentRequestContextData, type TimelinePosition, type AgentTimelineSnapshot } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
 /** Fixed categories and display order for conversation composition. */
@@ -57,14 +57,14 @@ function changedCheckpoint(measurement: ContextMeasurement, checkpoint: AgentCon
   return used !== (checkpoint?.record.id ?? null);
 }
 function* hasEffectiveMaintenanceAfter(index: readonly RecordInfo[], agentId: string, afterSequence: number): RecordRead<boolean> {
-  const shakeIds: string[] = [];
+  const pruningIds: string[] = [];
   for (const record of index) {
     if (record.source?.resource?.id !== agentId || record.sequence <= afterSequence) continue;
-    if (record.contract.id === ContextShake.id) shakeIds.push(record.id);
+    if (record.contract.id === ContextPruning.id) pruningIds.push(record.id);
   }
-  if (!shakeIds.length) return false;
-  const records = yield { scope: "timeline", ids: shakeIds };
-  return records.some(effectiveShake);
+  if (!pruningIds.length) return false;
+  const records = yield { scope: "timeline", ids: pruningIds };
+  return records.some(effectivePruning);
 }
 function* latestMeasurementRead(agentId: string, before?: string): RecordRead<ContextMeasurement | null> {
   let limit = 1;
@@ -83,7 +83,7 @@ function latestTimelineMeasurement(timeline: AgentTimelineSnapshot): ContextMeas
 }
 function staleMeasurement(timeline: AgentTimelineSnapshot, measurement: ContextMeasurement | null) {
   return measurement !== null && (changedCheckpoint(measurement, timeline.checkpoint) || timeline.path.some(record =>
-    record.sequence > measurement.record.sequence && changedByShake(record)));
+    record.sequence > measurement.record.sequence && changedByPruning(record)));
 }
 function contextMeasurement(records: readonly SessionRecord[], agentId: string): ContextMeasurement | null {
   for (let index = records.length - 1; index >= 0; index--) {

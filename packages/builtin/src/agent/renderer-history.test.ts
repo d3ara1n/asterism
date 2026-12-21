@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ContextShake, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
+import { ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, event, message, node, text } from "@asterism-app/runtime/session/test-nodes.ts";
 import { readAgentMeasurements } from "./renderer-history.ts";
 
-function fixture(onRead?: () => void, mode: "summary" | "shake" | "empty-shake" = "summary") {
+function fixture(onRead?: () => void, mode: "summary" | "pruning" | "empty-pruning" = "summary") {
   const completion = (input: number) => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
     extensions: [{ contract: { id: "asterism.builtin/agent.request-context" }, data: { checkpointId: null } }],
     usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 } });
   const maintenance = mode === "summary"
     ? node("summary", "latest", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Earlier work" }, keptFrom: "kept", model: "p/m",
         tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }))
-    : node("shake", "latest", event(ContextShake.id, { reasons: mode === "shake" ? { "old-output": "superseded" } : {},
+    : node("pruning", "latest", event(ContextPruning.id, { reasons: mode === "pruning" ? { "old-output": "superseded" } : {},
         model: "p/m", tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }));
   const nodes = [
     node("old-input", null, message("a", "Old request")),
@@ -49,22 +49,22 @@ function fixture(onRead?: () => void, mode: "summary" | "shake" | "empty-shake" 
 
 describe("Agent measurement reads", () => {
   // A permanently mounted usage indicator must not turn a paged conversation into a full-history reader.
-  it("reads only the latest own measurement and any subsequent shake without materializing old or unrelated conversation bodies", async () => {
+  it("reads only the latest own measurement and any subsequent pruning without materializing old or unrelated conversation bodies", async () => {
     const summaryCase = fixture();
     expect((await readAgentMeasurements(summaryCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: true });
     expect(summaryCase.read).toEqual(["latest", "summary"]);
-    const shakeCase = fixture(undefined, "shake");
-    expect((await readAgentMeasurements(shakeCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: true });
-    expect(shakeCase.read.sort()).toEqual(["latest", "shake"]);
-    const emptyShakeCase = fixture(undefined, "empty-shake");
-    expect((await readAgentMeasurements(emptyShakeCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: false });
-    expect(emptyShakeCase.read.sort()).toEqual(["latest", "shake"]);
+    const pruningCase = fixture(undefined, "pruning");
+    expect((await readAgentMeasurements(pruningCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: true });
+    expect(pruningCase.read.sort()).toEqual(["latest", "pruning"]);
+    const emptyPruningCase = fixture(undefined, "empty-pruning");
+    expect((await readAgentMeasurements(emptyPruningCase.remote, "a")).usage).toMatchObject({ input: 200, staleAfterMaintenance: false });
+    expect(emptyPruningCase.read.sort()).toEqual(["latest", "pruning"]);
   });
 
   // Cancellation after one remote read ends the whole observation before the next dependent query is issued.
   it("stops a cancelled observation between dependent history reads", async () => {
     const controller = new AbortController();
-    const { remote, read } = fixture(() => controller.abort(new Error("View closed")), "shake");
+    const { remote, read } = fixture(() => controller.abort(new Error("View closed")), "pruning");
     await expect(readAgentMeasurements(remote, "a", controller.signal)).rejects.toThrow("View closed");
     expect(read).toEqual(["latest"]);
   });

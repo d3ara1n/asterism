@@ -1,11 +1,11 @@
 import { completionData, type ModelBlock, type ModelCompletion, type SessionRecord, type SessionView } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextCheckpoint, ContextShake, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextCheckpoint, ContextPruning, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { MaintenanceSource } from "../model-identity.ts";
 import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 
 export type DiagnosticScope = "timeline" | "session";
 export interface DiagnosticRequest {
-  id: string; kind: "response" | "compression" | "shake"; responseId: string | null;
+  id: string; kind: "response" | "compression" | "pruning"; responseId: string | null;
   model: string; modelScope: string | null; createdAt: string; sequence: number;
   requestParentId: string | null; completion: ModelCompletion | null;
   blocks: { record: SessionRecord; block: ModelBlock }[];
@@ -15,15 +15,15 @@ export interface DiagnosticRequest {
   relatedInput: { id: string; createdAt: string; startsTurn: boolean; parts: readonly AgentInputPart[]; sender: AgentMessageSender } | null;
   /** Determines only whether the historical projection contains files; multimodal token totals are not presented as a text breakdown. */
   inputHasFiles: boolean | null;
-  /** Pre-maintenance estimate saved by a shake or compaction request; null for work requests. */
+  /** Pre-maintenance estimate saved by a pruning or compaction request; null for work requests. */
   tokensBefore: number | null;
   /** Domain extension in this request's completion; null when absent. */
   sent: AgentRequestContextData | null;
 }
 
-/** A checkpoint or nonempty shake changes the active projection; an empty review leaves it unchanged. */
+/** A checkpoint or nonempty pruning review changes the active projection; an empty review leaves it unchanged. */
 export function changesContext(request: Pick<DiagnosticRequest, "kind" | "reasons">): boolean {
-  return request.kind === "compression" || (request.kind === "shake" && Object.keys(request.reasons ?? {}).length > 0);
+  return request.kind === "compression" || (request.kind === "pruning" && Object.keys(request.reasons ?? {}).length > 0);
 }
 interface HistoryState { lastFile: number | null; lastCheckpoint: number; input: DiagnosticRequest["relatedInput"] }
 export interface DiagnosticHistory { requests: DiagnosticRequest[]; unreadable: number }
@@ -67,9 +67,9 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     if (record.source?.resource?.id !== agentId) { history.set(record.id, state); continue; }
     const input = AgentInputMessage.decode(record);
     const checkpoint = ContextCheckpoint.decode(record);
-    const shake = ContextShake.decode(record);
+    const pruning = ContextPruning.decode(record);
     const execution = decodeExecution(record);
-    if ([input, checkpoint, shake, execution].some(value => value?.status === "unknown")) {
+    if ([input, checkpoint, pruning, execution].some(value => value?.status === "unknown")) {
       unreadable++; state = { ...state, input: null, lastFile: null };
     }
     if (input?.status === "known") state = {
@@ -77,16 +77,16 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
       input: { id: record.id, createdAt: record.createdAt, startsTurn: input.data.startsTurn, parts: input.data.parts, sender: input.data.sender },
       lastFile: input.data.parts.some(part => part.kind === "file") ? record.sequence : state.lastFile,
     };
-    const maintenance = checkpoint ?? shake;
+    const maintenance = checkpoint ?? pruning;
     if (maintenance?.status === "known") {
-      const id = `${checkpoint ? "checkpoint" : "shake"}:${record.id}`;
+      const id = `${checkpoint ? "checkpoint" : "pruning"}:${record.id}`;
       const { model, completion, tokensBefore } = maintenance.data;
       requests.set(id, {
-        id, kind: checkpoint ? "compression" : "shake", responseId: null, model, modelScope: completionData(completion, MaintenanceSource)?.scope ?? null,
+        id, kind: checkpoint ? "compression" : "pruning", responseId: null, model, modelScope: completionData(completion, MaintenanceSource)?.scope ?? null,
         requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
         blocks: [],
         checkpoint: checkpoint?.status === "known" ? checkpointDisplay(checkpoint.data) : null,
-        reasons: shake?.status === "known" ? shake.data.reasons : null,
+        reasons: pruning?.status === "known" ? pruning.data.reasons : null,
         onTimeline: timelineIds.has(record.id),
         relatedInput: state.input, inputHasFiles: hasFiles(state),
       });

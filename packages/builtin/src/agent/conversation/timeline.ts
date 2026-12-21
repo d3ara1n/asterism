@@ -1,5 +1,5 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
 import type { MaintenanceActivity, MaintenanceOperation, InlineFeedback } from "../feedback.ts";
 import type { HistoryBoundary } from "./history-window.ts";
@@ -49,9 +49,9 @@ function item(record: SessionRecord, agentId: string): RecordedItem | null {
   if (record.source?.resource?.id !== agentId) return null;
   const checkpoint = ContextCheckpoint.decode(record);
   if (checkpoint?.status === "known") return { kind: "maintenance", operation: "compression", id: record.id, status: "completed" };
-  const shake = ContextShake.decode(record);
-  if (shake?.status === "known") return { kind: "maintenance", operation: "shake", id: record.id, status: "completed",
-    removed: Object.keys(shake.data.reasons).length };
+  const pruning = ContextPruning.decode(record);
+  if (pruning?.status === "known") return { kind: "maintenance", operation: "pruning", id: record.id, status: "completed",
+    removed: Object.keys(pruning.data.reasons).length };
   const message = AgentInputMessage.decode(record);
   if (message?.status === "known") return { kind: "message", id: record.id, createdAt: record.createdAt, parts: message.data.parts, sender: message.data.sender, startsTurn: message.data.startsTurn };
   const execution = decodeExecution(record);

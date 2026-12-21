@@ -3,7 +3,8 @@ import { jsonSchema } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
 import { messagingDatabaseStorage, messagingHistoryStorage } from "./storage/messaging.ts";
 import { agentToolHistoryStorage } from "./storage/agent-tool-history.ts";
-import { checkpointStorage } from "./storage/checkpoints.ts";
+import { checkpointStorage, pruningStorage } from "./storage/checkpoints.ts";
+import { delegationStorage } from "./storage/subagent-activity.ts";
 import { meshStorage } from "./storage/mesh.ts";
 import { noteStorage } from "./storage/note.ts";
 
@@ -65,6 +66,8 @@ export default defineStorage([
   messagingHistoryStorage,
   agentToolHistoryStorage,
   checkpointStorage,
+  pruningStorage,
+  delegationStorage,
   meshStorage,
   noteStorage,
 ]);

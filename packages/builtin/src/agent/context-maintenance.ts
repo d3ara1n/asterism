@@ -8,7 +8,7 @@ import { generateMaintenance, InvalidMaintenanceOutput, maintenancePrompts,
 import type { MaintenanceOperation } from "./feedback.ts";
 
 export type MaintenanceResult = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
-  | { type: "shake"; reasons: Record<string, string> }
+  | { type: "pruning"; reasons: Record<string, string> }
   | { type: "compression"; keptFrom: string; content: CheckpointContent }
 );
 
@@ -20,7 +20,7 @@ export interface MaintenanceContext {
   window: number | null | undefined;
   native: boolean;
   reviewed: boolean;
-  shakeMarkers(): number;
+  pruningMarkers(): number;
   planCompression(segmented: boolean): CompressionPlan | null;
   prepare(plan: MaintenancePlan): MaintenanceRequest | Promise<MaintenanceRequest>;
   begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
@@ -37,14 +37,14 @@ function oversized(context: MaintenanceContext, kind: keyof typeof maintenancePr
 
 /** A failed review has no timeline record. Remember exhaustion for this run until a checkpoint starts a new cycle. */
 export function createContextMaintenance() {
-  let shakeExhausted = false;
+  let pruningExhausted = false;
   // One step per captured environment. Each subsequent segment or work request captures afresh.
   return async (context: MaintenanceContext, signal: AbortSignal, mode: "auto" | "manual" | "segment") => {
     signal.throwIfAborted();
     if (mode !== "manual" && !underContextPressure(context.tokensBefore, context.window)) return "ready";
-    const markers = mode === "auto" && !shakeExhausted && !context.reviewed ? context.shakeMarkers() : 0;
-    if (markers && !oversized(context, "shake", markers)) {
-      shakeExhausted = !await perform(signal, context, { kind: "shake", targets: new Map() });
+    const markers = mode === "auto" && !pruningExhausted && !context.reviewed ? context.pruningMarkers() : 0;
+    if (markers && !oversized(context, "pruning", markers)) {
+      pruningExhausted = !await perform(signal, context, { kind: "pruning", targets: new Map() });
       return "auto";
     }
     const kind = context.native ? "native" : "summary";
@@ -57,19 +57,19 @@ export function createContextMaintenance() {
       return "ready";
     }
     await perform(signal, context, { kind, keptFrom: plan.keptFrom, read: context.native ? plan.replace : plan.read });
-    shakeExhausted = false;
+    pruningExhausted = false;
     return segmented ? "segment" : "compacted";
   };
 }
 
 async function perform(signal: AbortSignal, context: MaintenanceContext, plan: MaintenancePlan) {
-  const end = context.begin(plan.kind === "shake" ? "shake" : "compression");
+  const end = context.begin(plan.kind === "pruning" ? "pruning" : "compression");
   let completed = false, failure: ErrorDetails | undefined;
   try {
     let result;
     for (let retries = 0; ; retries++) {
       signal.throwIfAborted();
-      if (plan.kind === "shake") plan.targets.clear();
+      if (plan.kind === "pruning") plan.targets.clear();
       const request = await context.prepare(plan);
       try {
         result = await generateMaintenance(context.stream, signal, request, plan, context.measured);
@@ -87,7 +87,7 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
         // Attached diagnostics can describe the upstream cause rather than the adapter's diagnosis.
         failure = error instanceof Error && "code" in error && error.code === "native_compaction_failed" && details.code !== error.code
           ? { code: error.code, message: error.message, causes: [details] } : details;
-        if (plan.kind === "shake" && error instanceof InvalidMaintenanceOutput) return false;
+        if (plan.kind === "pruning" && error instanceof InvalidMaintenanceOutput) return false;
         throw new MaintenanceFailure(failure.message);
       }
     }

@@ -13,7 +13,7 @@ import { defineModule, implementResource, implementCreation, implementAction, im
 import { agentCreations, registerAgentServices, type AgentServices } from "@asterism-app/builtin-api/runtime";
 import {
   AgentContextProjection, Agent, CreateAgent, SubmitAgentInput, ContinueAgent, ConfigureAgent, CancelAgent, ConversationEntry, RunConversationCommand, inputSummary,
-  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextCheckpoint, ContextShake, decodeExecution,
+  AgentInputMessage, AgentInputAccepted, AgentTurnEnded, Execution, ToolExecution, ContextCheckpoint, ContextPruning, decodeExecution,
   type AgentTurnEndReason, type SubmitAgentInputData,
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
@@ -298,7 +298,7 @@ export function createAgentModule(runtime: AgentRuntime) {
         ],
         card: agentCard,
         template: { current: [AgentSelection], createTitle: generateAgentName },
-        records: [AgentInputMessage, Execution, ToolExecution, ContextCheckpoint, ContextShake],
+        records: [AgentInputMessage, Execution, ToolExecution, ContextCheckpoint, ContextPruning],
         attach(_data, object, lifetime) {
           lifetime.defer(() => { feedback.delete(object.ref.id); turns.delete(object.ref.id); });
         },

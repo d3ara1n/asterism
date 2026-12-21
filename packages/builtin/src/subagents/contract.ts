@@ -53,11 +53,11 @@ export const activityEntrySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("tool"), name: z.string(), implementation: z.string().nullable(), subject: z.string().nullable(), state: toolStateSchema }),
   z.strictObject({ kind: z.literal("steer"), text: z.string() }),
   z.strictObject({ kind: z.literal("compression"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
-  z.strictObject({ kind: z.literal("shake"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
+  z.strictObject({ kind: z.literal("pruning"), state: z.enum(["running", "done", "failed", "cancelled"]) }),
 ]);
 export const outputSchema = z.strictObject({
   result: z.string().nullable(), usage: usageSchema,
-  activity: z.array(activityEntrySchema).describe("Thinking, text, tool, context shake and compression steps in order, with delivered steering at its position."),
+  activity: z.array(activityEntrySchema).describe("Thinking, text, tool, context pruning and compaction steps in order, with delivered steering at its position."),
   undelivered: z.array(z.string()).describe("Steering messages queued but not delivered before the task ended."),
 });
 export const delegationInputSchema = z.strictObject({

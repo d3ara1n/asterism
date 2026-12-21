@@ -1,7 +1,7 @@
 import type { ModelItem } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { AgentToolContext } from "@asterism-app/builtin-api/runtime";
-import { captureRecall } from "./context-shake.ts";
+import { captureRecall } from "./context-pruning.ts";
 import type { AgentContext } from "./context-projection.ts";
 
 /** The conversation and its projected input are fixed for the whole batch, including script calls. */

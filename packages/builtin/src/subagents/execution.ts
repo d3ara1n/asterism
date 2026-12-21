@@ -146,7 +146,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
         beginMaintenance(kind, tokensBefore, model) {
           const marker: MaintenanceActivity = { kind, at: timeline.history.length, state: "running" };
           run.maintenance.push(marker);
-          if (snapshot.status.phase === "running") snapshot.status.activity = kind === "shake" ? "shaking" : "compressing";
+          if (snapshot.status.phase === "running") snapshot.status.activity = kind === "pruning" ? "pruning" : "compressing";
           snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
           deps.changed();
           return (status, error) => {

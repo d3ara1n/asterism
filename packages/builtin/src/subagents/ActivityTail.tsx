@@ -40,7 +40,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const i18n = useI18n(), tools = useRendererTools();
   switch (entry.kind) {
     case "steer": return <SteerRow text={entry.text} />;
-    case "shake":
+    case "pruning":
     case "compression": return <Row tone={compressionTones[entry.state]} icon={entry.state === "running" ? undefined : Minimize2}>
       <span className={entry.state === "done" || entry.state === "cancelled" ? shared.muted : undefined}>
         {i18n.formatMessage(messages[entry.kind], { state: entry.state })}

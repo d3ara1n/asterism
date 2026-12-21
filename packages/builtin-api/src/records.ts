@@ -36,7 +36,7 @@ export function decodeExecution(record: SessionRecord): Decoded<{ type: "block";
   } } };
 }
 /** Reasons explain removals, not the contents of the original calls. Keys are timeline record IDs. */
-export const ContextShake = defineRecord(builtin.name("agent.context-shake"), {
+export const ContextPruning = defineRecord(builtin.name("agent.context-pruning"), {
   preview: "detail",
   schema: z.strictObject({
     reasons: z.record(z.string().min(1), z.string().trim().min(1)),
@@ -52,7 +52,7 @@ const checkpointContentSchema = z.discriminatedUnion("kind", [
 export type CheckpointContent = z.infer<typeof checkpointContentSchema>;
 
 /** A checkpoint replaces the prefix before keptFrom. The persisted contract ID is stable across content formats. */
-export const ContextCheckpoint = defineRecord(builtin.name("agent.context-summary"), {
+export const ContextCheckpoint = defineRecord(builtin.name("agent.context-checkpoint"), {
   preview: "primary",
   schema: z.strictObject({
     content: checkpointContentSchema,

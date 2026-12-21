@@ -8,7 +8,7 @@ import { definePlugin, defineTopLevelTool, implementCreation, implementResource,
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { agentServices, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { BuiltinApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
-import { shakePrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/compression-prompt.ts";
+import { pruningPrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/compression-prompt.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
 import { CreateNote } from "../../../../packages/builtin/src/notes/contract.ts";
 import { applicationTempRoot } from "../storage/temporary.ts";
@@ -516,7 +516,7 @@ describe("Shared Subagent Pool", () => {
     const entered = gate(), release = gate();
     const f = await fixture(async function* (input, signal) {
       const [task] = inputText(input);
-      if (inputText(input).at(-1) === shakePrompt) {
+      if (inputText(input).at(-1) === pruningPrompt) {
         yield* report('{"T2":"Superseded"}');
         return;
       }
@@ -563,11 +563,11 @@ describe("Shared Subagent Pool", () => {
   it("compresses long-running subagent context with update_steps preserved, records audit and usage, and isolates compression from request budget", async () => {
     let noteId = "";
     const seenWork: ModelInput[] = [];
-    const seenShakes: ModelInput[] = [];
+    const pruningRequests: ModelInput[] = [];
     const seenSummaries: ModelInput[] = [];
     const f = await fixture(async function* (input) {
-      if (inputText(input).at(-1) === shakePrompt) {
-        seenShakes.push(input);
+      if (inputText(input).at(-1) === pruningPrompt) {
+        pruningRequests.push(input);
         yield { type: "part.start", part: { id: "k", kind: "text" } };
         yield { type: "part.delta", partId: "k", delta: "{}" };
         yield { type: "part.end", partId: "k" };
@@ -622,9 +622,9 @@ describe("Shared Subagent Pool", () => {
     // 4 work requests fit within maxRequests=4 even though compression ran in between.
     expect(completed.output.usage.requests).toBe(4);
     expect(seenWork.map(turn => turn.conversationId)).toEqual(Array(4).fill(`${f.sessionId}:${task.input.runId}`));
-    expect(completed.output.activity).toContainEqual({ kind: "shake", state: "done" });
+    expect(completed.output.activity).toContainEqual({ kind: "pruning", state: "done" });
     expect(completed.output.activity).toContainEqual({ kind: "compression", state: "done" });
-    expect(seenShakes).toHaveLength(1);
+    expect(pruningRequests).toHaveLength(1);
     expect(seenSummaries).toHaveLength(1);
     const summary = seenSummaries[0]!;
     expect(summary.system).toEqual(seenWork[2]!.system);

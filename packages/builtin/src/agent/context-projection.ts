@@ -1,8 +1,8 @@
 import type { SessionRecord, SessionSnapshot, ModelItem, RecordInfo, LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
-import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage, type AgentTimelineSnapshot, type ExecutionEntry, type TimelineEntry, type TimelinePosition } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentTimelineSnapshot, type ExecutionEntry, type TimelineEntry, type TimelinePosition } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "./input-message.ts";
-import { applyShake, removedToolCall } from "./context-shake.ts";
+import { applyPruning, removedToolCall } from "./context-pruning.ts";
 import { responseMessages } from "./response-messages.ts";
 import { readRecords, type RecordRead } from "../shared/record-reading.ts";
 
@@ -11,14 +11,14 @@ export class ContextProjectionError extends Error {}
 export type CheckpointSelection = Pick<LanguageModelInfo, "compaction" | "protocol">;
 
 export function reviewedSinceCheckpoint(context: AgentTimelineSnapshot) {
-  return context.path.some(record => record.kind === "shake" && (!context.checkpoint || record.sequence > context.checkpoint.record.sequence));
+  return context.path.some(record => record.kind === "pruning" && (!context.checkpoint || record.sequence > context.checkpoint.record.sequence));
 }
-export function changedByShake(record: TimelineEntry) {
-  return record.kind === "shake" && Object.keys(record.data.reasons).length > 0;
+export function changedByPruning(record: TimelineEntry) {
+  return record.kind === "pruning" && Object.keys(record.data.reasons).length > 0;
 }
-export function effectiveShake(record: SessionRecord): boolean {
-  const shake = ContextShake.decode(record);
-  return shake?.status === "known" && Object.keys(shake.data.reasons).length > 0;
+export function effectivePruning(record: SessionRecord): boolean {
+  const pruning = ContextPruning.decode(record);
+  return pruning?.status === "known" && Object.keys(pruning.data.reasons).length > 0;
 }
 /** A response and all its tool results are indivisible; indices address AgentContext.path. */
 export interface ContextGroup {
@@ -86,9 +86,9 @@ function sessionEntry(record: SessionRecord, agentId: string): TimelineEntry {
     if (input?.status === "known") return { ...position, kind: "input", data: input.data };
     const execution = decodeExecution(record);
     if (execution?.status === "known") return { ...position, kind: "execution", block: execution.data.block, submitted: !!execution.data.submitted };
-    const shake = ContextShake.decode(record);
-    if (shake?.status === "unknown") throw new ContextProjectionError("The context shake could not be decoded.");
-    if (shake) return { ...position, kind: "shake", data: shake.data };
+    const pruning = ContextPruning.decode(record);
+    if (pruning?.status === "unknown") throw new ContextProjectionError("The context pruning record could not be decoded.");
+    if (pruning) return { ...position, kind: "pruning", data: pruning.data };
     const checkpoint = ContextCheckpoint.decode(record);
     if (checkpoint?.status === "known") return { ...position, kind: "checkpoint", data: checkpoint.data };
   }
@@ -128,11 +128,11 @@ export function projectTimeline({ path, checkpoint }: AgentTimelineSnapshot, ind
   const responses = new Map<string, ExecutionEntry[]>();
   const reasons = new Map<string, string>();
   for (const record of path) {
-    if (record.kind === "shake") {
+    if (record.kind === "pruning") {
       for (const [id, reason] of Object.entries(record.data.reasons)) {
         const position = positions.get(id);
         if (position === undefined || position >= positions.get(record.id)!)
-          throw new ContextProjectionError("The removed tool call does not precede its context shake.");
+          throw new ContextProjectionError("The removed tool call does not precede its pruning record.");
         reasons.set(id, reason);
       }
       continue;
@@ -171,7 +171,7 @@ export function projectTimeline({ path, checkpoint }: AgentTimelineSnapshot, ind
         } else resultRecords.set(block.callId, record);
       }
       const response = responseMessages(blocks.map(({ block }) => block), submitted);
-      const items = applyShake(response, removed);
+      const items = applyPruning(response, removed);
       const indices = blocks.map(record => local.get(record.id)!);
       if (items.length) groups.push({ items, first: Math.min(...indices), last: Math.max(...indices),
         startRecord: origin, resultRecords, removedRecords,

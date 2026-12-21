@@ -2,7 +2,7 @@ import { parseResourceCallText, withValues, type ToolOutcome } from "@asterism-a
 import { recordRenderer, type RecordRenderContext, type RecordRenderer } from "@asterism-app/sdk/renderer";
 import { Brain, MessageSquareText, Wrench, Info } from "lucide-react";
 
-import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextCheckpoint, ContextShake, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { displayInputParts, inputSummary, Execution, ToolExecution, AgentInputMessage, ContextCheckpoint, ContextPruning, type AgentInputPart, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import { conversationMessages } from "../messages/conversation";
 import { messageAppearance } from "./message-presentation";
 import { checkpointDisplay } from "./checkpoint-display";
@@ -38,17 +38,17 @@ export const agentRecordViews: RecordRenderer[] = [
     detail: (data, context) => toolCallDetail(data.input, data.output, context),
     status: data => data.output === null ? "incomplete" : undefined,
   }),
-  recordRenderer(ContextShake, {
+  recordRenderer(ContextPruning, {
     icon: <Info size={16} />,
-    title: () => conversationMessages.recordContextShake,
+    title: () => conversationMessages.recordContextPruning,
     detail: data => {
       const count = Object.keys(data.reasons).length;
-      return count > 0 ? withValues(conversationMessages.shakeCompleted, { count }) : conversationMessages.shakeNoChanges;
+      return count > 0 ? withValues(conversationMessages.pruningCompleted, { count }) : conversationMessages.pruningNoChanges;
     },
   }),
   recordRenderer(ContextCheckpoint, {
     icon: <Info size={16} />,
-    title: () => conversationMessages.recordContextSummary,
+    title: () => conversationMessages.recordContextCompaction,
     detail: data => {
       const checkpoint = checkpointDisplay(data);
       return checkpoint.kind === "native" && !checkpoint.text

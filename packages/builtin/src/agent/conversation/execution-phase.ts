@@ -15,13 +15,13 @@ export function executionRow({ running, activeTail, hasFooter, activity, operati
 /** The execution phase shown at the end of the conversation. Maintenance takes precedence because a retry cannot run during it. */
 export type ExecutionPhase =
   | { kind: "working" }
-  | { kind: "shaking" }
+  | { kind: "pruning" }
   | { kind: "compressing" }
   | { kind: "retrying"; attempt: number; max: number }
   | { kind: "waiting"; attempt: number; max: number; seconds: number };
 
 export function executionPhase(activity: AgentActivity | null, maintenance: MaintenanceOperation | undefined, now: number): ExecutionPhase {
-  if (maintenance === "shake") return { kind: "shaking" };
+  if (maintenance === "pruning") return { kind: "pruning" };
   if (maintenance === "compression") return { kind: "compressing" };
   if (!activity) return { kind: "working" };
   const { attempt, max, resumeAt } = activity;

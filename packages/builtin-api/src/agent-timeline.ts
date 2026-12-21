@@ -1,6 +1,6 @@
 import type { ModelInputPart, RecordInfo, ThinkingLevel, ToolCallInput, ToolOutcome } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
-import type { AgentInputMessage, AgentResponseBlock, ContextCheckpoint, ContextShake } from "./records.ts";
+import type { AgentInputMessage, AgentResponseBlock, ContextCheckpoint, ContextPruning } from "./records.ts";
 
 /** Positions preserve ordering and request origins without exposing unrelated session records. */
 export type TimelinePosition = Pick<RecordInfo, "id" | "sequence">;
@@ -9,7 +9,7 @@ export type TimelineEntry = ExecutionEntry | TimelinePosition & (
   | { kind: "position" }
   | { kind: "input"; data: z.infer<typeof AgentInputMessage.schema> }
   | { kind: "background" | "context"; text: string }
-  | { kind: "shake"; data: z.infer<typeof ContextShake.schema> }
+  | { kind: "pruning"; data: z.infer<typeof ContextPruning.schema> }
   | { kind: "checkpoint"; data: z.infer<typeof ContextCheckpoint.schema> }
 );
 

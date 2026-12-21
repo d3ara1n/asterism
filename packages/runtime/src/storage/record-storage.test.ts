@@ -8,6 +8,8 @@ import type { PluginCurrentDataStorageDeclaration, PluginRecordStorageDeclaratio
 import { messagingHistoryStorage } from "../../../../packages/builtin/src/storage/messaging.ts";
 import { ChatMessageSent } from "../../../../packages/builtin/src/messaging/contract.ts";
 import { agentToolHistoryStorage } from "../../../../packages/builtin/src/storage/agent-tool-history.ts";
+import { checkpointStorage, pruningStorage } from "../../../../packages/builtin/src/storage/checkpoints.ts";
+import { ContextCheckpoint, ContextPruning } from "@asterism-app/builtin-api/contracts";
 import { SessionTree } from "../session/tree.ts";
 import { openDatabase } from "../runtime/storage.ts";
 import { workspaceDatabaseVersion } from "./formats.ts";
@@ -78,6 +80,44 @@ it("migrates only owned, declared timeline records, keeps session positions, and
   const v3 = { ...declaration, version: 3, migrations: { ...declaration.migrations, 2: (_contract: string, data: Json) => ({ updated: data }) } };
   expect(await prepare(root, v3)).toEqual({ ok: true, plugins: [] });
   expect(listRecoveryPoints(root)[0]?.changes).toEqual([{ id: `records:${owner}/history`, from: 2, to: 3 }]);
+});
+
+it("finds unregistered maintenance records under their original names and upgrades summaries before renaming", async () => {
+  const root = setup(), builtin = "asterism.builtin";
+  const db = openDatabase(root), tree = new SessionTree(db), session = tree.create("Agent");
+  const oldName = `${builtin}/agent.context-shake`;
+  const review = add(tree, session, { reasons: { tool: "Superseded" } }, oldName, builtin);
+  const checkpoint = add(tree, session, { summary: "Earlier work", keptFrom: review.id }, `${builtin}/agent.context-summary`, builtin);
+  const unrelated = add(tree, session, {}, oldName, "test.other");
+  db.close();
+
+  const storage = [checkpointStorage, pruningStorage];
+  expect(await prepare(root, storage, builtin)).toEqual({ ok: true, plugins: [] });
+  const after = openDatabase(root, { declarations: new Map([[builtin, storage]]), failures: new Map() });
+  try {
+    expect(new SessionTree(after).nodes(session)).toEqual([
+      { ...review, contract: ContextPruning.id },
+      { ...checkpoint, contract: ContextCheckpoint.id, data: { content: { kind: "summary", text: "Earlier work" }, keptFrom: review.id } },
+      unrelated,
+    ]);
+  } finally { after.close(); }
+});
+
+it("renames a registered checkpoint without changing its native payload or reapplying the rename on startup", async () => {
+  const root = setup(), builtin = "asterism.builtin", oldName = `${builtin}/agent.context-summary`;
+  const db = openDatabase(root, { declarations: new Map([[builtin, [{
+    kind: "records", id: "agent-checkpoints", version: 2, contracts: [oldName],
+  }]]]), failures: new Map() });
+  const tree = new SessionTree(db), session = tree.create("Native");
+  const checkpoint = add(tree, session, { content: { kind: "native", payload: [oldName] } }, oldName, builtin);
+  db.close();
+
+  expect(await prepare(root, checkpointStorage, builtin)).toEqual({ ok: true, plugins: [] });
+  expect(await prepare(root, checkpointStorage, builtin)).toEqual({ ok: true, plugins: [] });
+  const after = openDatabase(root, { declarations: new Map([[builtin, [checkpointStorage]]]), failures: new Map() });
+  try {
+    expect(new SessionTree(after).node(session, checkpoint.id)).toEqual({ ...checkpoint, contract: ContextCheckpoint.id });
+  } finally { after.close(); }
 });
 
 it("uses the intermediate contract for a payload step between renames and reserves that name to the group", async () => {

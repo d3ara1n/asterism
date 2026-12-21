@@ -25,7 +25,7 @@ export function processSummary(tools: readonly ToolCallItem[], events: readonly 
   for (const event of events) {
     if (event.kind === "notice") event.form === "incident" ? summary.errors++ : summary.notices++;
     else if (event.status === "failed") summary.errors++;
-    else if (event.status === "cancelled" || event.operation === "shake") summary.notices++;
+    else if (event.status === "cancelled" || event.operation === "pruning") summary.notices++;
     else summary.compressions++;
   }
   return summary;

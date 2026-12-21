@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks, TopLevelToolContext } from "@asterism-app/sdk/runtime";
-import { AgentTurnEnded, ContextShake, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
+import { AgentTurnEnded, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -244,7 +244,7 @@ it("stops before sending an indivisible tool group larger than the segment budge
 });
 
 describe("Agent controller manual compaction", () => {
-  it("keeps a fitting native prefix in one request even when a shake instruction would overflow", async () => {
+  it("keeps a fitting native prefix in one request even when a pruning instruction would overflow", async () => {
     const values = Array.from({ length: 6 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
     values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
     const options = { values, window: 0, native: true };
@@ -409,7 +409,7 @@ describe("Agent controller manual compaction", () => {
   });
 });
 
-it.each([false, true])("bounds invalid shake output and continues with available context (can compact=%s)", async canCompact => {
+it.each([false, true])("bounds invalid pruning output and continues with available context (can compact=%s)", async canCompact => {
   // One indivisible response can be reviewed but has no retention boundary.
   const values = canCompact ? [message("a", "Inspect"), call("a", "r", 0, "keep", { requestParentId: "0" }),
     message("a", "x".repeat(100_000))] : [call("a", "r", 0, "keep", { requestParentId: null,
@@ -420,7 +420,7 @@ it.each([false, true])("bounds invalid shake output and continues with available
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.stream).toHaveBeenCalledTimes(canCompact ? 5 : 4);
-  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "shake", status: "failed" }]);
+  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "failed" }]);
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(canCompact ? [ContextCheckpoint.id] : []);
   expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
@@ -446,7 +446,7 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   const review = f.stream.mock.calls[0]![0].messages;
   expect(review[2]).toMatchObject({ kind: "result", callId: "provider-id", outcome: {
     model: [{ text: expect.stringContaining('id="T2"') }, { text: expect.stringContaining("discard") }] } });
-  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextShake.id, ContextCheckpoint.id] : [ContextShake.id]);
+  expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextPruning.id, ContextCheckpoint.id] : [ContextPruning.id]);
   const next = stillDue ? f.stream.mock.calls[1]![0].messages : vi.mocked(f.execution.run).mock.calls[0]![0].messages;
   expect(JSON.stringify(next)).not.toContain("discard");
   expect(next[1]).toMatchObject({ kind: "output", parts: [{ text: expect.stringContaining('ref="T2"') }, { callId: "retain" }] });
@@ -461,7 +461,7 @@ it("recalls a failed exchange as a successful read only during the request that 
       outcome: { kind: "failed", error: { code: "missing", message: "Missing file" }, data: "private detail",
         model: [{ kind: "text", text: "File not found" }] } }),
     call("a", "r", 1, "kept", { requestParentId: "0" }),
-    event(ContextShake.id, { reasons: { "1": "Wrong path" }, model: "p/m", completion, tokensBefore: 100 }, { source: agentSource("a") }),
+    event(ContextPruning.id, { reasons: { "1": "Wrong path" }, model: "p/m", completion, tokensBefore: 100 }, { source: agentSource("a") }),
   ] });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const tool = createContextRecallTool(f.requests);

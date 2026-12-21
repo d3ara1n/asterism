@@ -1,6 +1,6 @@
 import type { ModelRunEvent, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor } from "@asterism-app/sdk/runtime";
-import { ContextCheckpoint, ContextShake, Execution, ToolExecution, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
+import { ContextCheckpoint, ContextPruning, Execution, ToolExecution, type AgentResponseBlock } from "@asterism-app/builtin-api/contracts";
 import type { AgentContext, CheckpointSelection } from "./context-projection.ts";
 import type { MaintenanceResult } from "./context-maintenance.ts";
 import { projectAgentContext } from "./projection.ts";
@@ -65,9 +65,9 @@ export function sessionTimeline(object: ObjectExecutor, session: SessionSnapshot
     },
     maintain(result) {
       object.commit(writer => {
-        if (result.type === "shake") {
+        if (result.type === "pruning") {
           const { type, ...data } = result;
-          writer.append(ContextShake, data);
+          writer.append(ContextPruning, data);
         } else {
           const { type, ...data } = result;
           writer.append(ContextCheckpoint, data);

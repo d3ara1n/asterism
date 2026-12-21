@@ -1,5 +1,6 @@
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginRecordMigration, PluginStorageDeclaration, RecordMigrationEntry } from "@asterism-app/sdk/runtime";
+import { migrateSubagentOutcome } from "./subagent-activity.ts";
 
 // Persisted identities and payload fields for this step are fixed independently of runtime contracts.
 const execution = "asterism.builtin/agent.execution";
@@ -177,12 +178,7 @@ function migrateV4ToV5(contract: string, data: Json): Json {
 }
 
 /** Execution facts cannot be reconstructed from a provider stop reason, a later branch or the current catalog. */
-function migrateV5ToV6(contract: string, data: Json): Json {
-  const field = contract === execution ? "block" : contract === toolExecution ? "input" : null;
-  const payload = object(data);
-  const block = field && payload ? object(payload[field]) : undefined;
-  const completion = object(block?.completion);
-  if (!field || !payload || !block || !completion) return data;
+function migrateCompletion(completion: Record<string, Json>) {
   const next: Record<string, Json> = { termination: { reason: "unknown" }, ...completion };
   if (Array.isArray(completion.extensions)) next.extensions = completion.extensions.map(entry => {
     const extension = object(entry);
@@ -191,7 +187,20 @@ function migrateV5ToV6(contract: string, data: Json): Json {
     if (!measurements || Object.hasOwn(measurements, "checkpointId")) return entry;
     return { ...extension, data: { ...measurements, checkpointId: { unknown: true } } };
   });
-  return { ...payload, [field]: { ...block, completion: next } };
+  return next;
+}
+
+function migrateV5ToV6(contract: string, data: Json): Json {
+  const field = contract === execution ? "block" : contract === toolExecution ? "input" : null;
+  const payload = object(data);
+  const block = field && payload ? object(payload[field]) : undefined;
+  if (!field || !payload || !block) return data;
+  const completion = object(block.completion);
+  const outcome = block.kind === "toolcall" ? migrateSubagentOutcome(block.outcome) : null;
+  const output = contract === toolExecution ? migrateSubagentOutcome(payload.output) : null;
+  if (!completion && !outcome && !output) return data;
+  return { ...payload, [field]: { ...block, ...(completion ? { completion: migrateCompletion(completion) } : {}),
+    ...(outcome ? { outcome } : {}) }, ...(output ? { output } : {}) };
 }
 
 export const agentToolHistoryStorage = {

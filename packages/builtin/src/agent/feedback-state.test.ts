@@ -40,7 +40,7 @@ it("Hands off compression activity according to outcome; successful retries do n
   state.report(object, { form: "occurrence", code: "context_compression_failed", message: "Failed" });
   fail("failed");
   nodeId = "next";
-  state.beginMaintenance(object, "shake")("completed");
+  state.beginMaintenance(object, "pruning")("completed");
   state.beginMaintenance(object, "compression")("cancelled");
   expect(state.get(object).maintenance.map(value => [value.afterNodeId, value.operation, value.status])).toEqual([
     ["input", "compression", "failed"], ["next", "compression", "cancelled"],

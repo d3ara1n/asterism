@@ -90,9 +90,9 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${id}`,
         checkpoint: nativeCheckpoint(context) };
       const messagesFor = async (plan?: MaintenancePlan) => {
-        const segment = plan && plan.kind !== "shake" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+        const segment = plan && plan.kind !== "pruning" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
         const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
-          transforms, plan?.kind === "shake" ? plan.targets : undefined);
+          transforms, plan?.kind === "pruning" ? plan.targets : undefined);
         return env.projectAttachments
           ? env.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal)
           : projected;

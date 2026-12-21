@@ -1,5 +1,5 @@
 import type { ModelInputPart, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { decodeExecution, ContextShake, ContextCheckpoint, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { projectInputMessage } from "../input-message.ts";
 import { checkpointDisplay } from "../checkpoint-display.ts";
 
@@ -25,8 +25,8 @@ export function projectPeekRecords(snapshot: Pick<SessionSnapshot, "records">, a
       const message = AgentInputMessage.decode(record);
       const execution = decodeExecution(record);
       const checkpoint = ContextCheckpoint.decode(record);
-      const shake = ContextShake.decode(record);
-      if ([message, execution, checkpoint, shake].some(value => value?.status === "unknown")) {
+      const pruning = ContextPruning.decode(record);
+      if ([message, execution, checkpoint, pruning].some(value => value?.status === "unknown")) {
         add("notice", `Saved record ${record.contract.id} could not be decoded.`, "unreadable");
       } else if (message?.status === "known") {
         const projected = projectInputMessage(message.data);

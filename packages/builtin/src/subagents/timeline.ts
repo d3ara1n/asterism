@@ -62,9 +62,9 @@ export class MemoryTimeline implements AgentTimeline {
   }
 
   maintain(result: MaintenanceResult) {
-    if (result.type === "shake") {
+    if (result.type === "pruning") {
       const { type, ...data } = result;
-      this.entries.push({ ...this.position(), kind: "shake", data });
+      this.entries.push({ ...this.position(), kind: "pruning", data });
     } else {
       const { type, ...data } = result;
       this.entries.push({ ...this.position(), kind: "checkpoint", data });

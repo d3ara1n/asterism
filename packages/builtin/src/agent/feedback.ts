@@ -26,7 +26,7 @@ export const inlineFeedbackSchema = z.discriminatedUnion("form", [
 export type InlineFeedback = z.infer<typeof inlineFeedbackSchema>;
 
 /** A persistent maintenance record takes over on success. */
-export const maintenanceOperationSchema = z.enum(["shake", "compression"]);
+export const maintenanceOperationSchema = z.enum(["pruning", "compression"]);
 export type MaintenanceOperation = z.infer<typeof maintenanceOperationSchema>;
 export const maintenanceActivitySchema = z.strictObject({
   operation: maintenanceOperationSchema,

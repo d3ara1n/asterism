@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { captureRecall, parseShake } from "../agent/context-shake.ts";
+import { captureRecall, parsePruning } from "../agent/context-pruning.ts";
 import { contextMessages, reviewedSinceCheckpoint } from "../agent/context-projection.ts";
 import { projectWork } from "../agent/work-projection.ts";
 import { planCompression } from "../agent/compression.ts";
@@ -9,7 +9,7 @@ import { MemoryTimeline } from "./timeline.ts";
 const meta = { tokensBefore: 100000, model: "p/m",
   completion: { finishReason: "stop", rawFinishReason: null, providerResponseId: null, usage: null } };
 
-it("keeps an exchange's identity after steering, shake and a prefix cut, even when provider call IDs repeat", () => {
+it("keeps an exchange's identity after steering, pruning and a prefix cut, even when provider call IDs repeat", () => {
   const timeline = new MemoryTimeline("Task", null);
   for (const responseId of ["first", "second"]) {
     const record = responseRecorder(timeline);
@@ -27,7 +27,7 @@ it("keeps an exchange's identity after steering, shake and a prefix cut, even wh
   const before = timeline.snapshot().context;
   const targets = new Map<string, string>();
   projectWork(before, "session", "run", timeline.turn, null, targets);
-  timeline.maintain({ ...meta, type: "shake", reasons: parseShake('{"T4":"Incorrect file"}', targets) });
+  timeline.maintain({ ...meta, type: "pruning", reasons: parsePruning('{"T4":"Incorrect file"}', targets) });
   expect(reviewedSinceCheckpoint(timeline.snapshot().context)).toBe(true);
   timeline.maintain({ ...meta, type: "compression", keptFrom: before.path[2]!.id, content: { kind: "summary", text: "Task" } });
   const after = timeline.snapshot().context;

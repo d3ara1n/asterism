@@ -52,13 +52,13 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   content.push(...request.blocks.map(({ record, block }) => savedTimelineBlock(record, block)));
   if (request.checkpoint) content.push({ kind: "checkpoint", id: request.id, checkpoint: request.checkpoint });
   const [contentView, setContentView] = useState<"rendered" | "raw">("rendered");
-  const raw = useMemo(() => request.kind === "shake"
+  const raw = useMemo(() => request.kind === "pruning"
     ? { input: request.relatedInput, reasons: request.reasons, tokensBefore: request.tokensBefore, completion: request.completion }
     : request.kind === "compression"
       ? { input: request.relatedInput, checkpoint: request.checkpoint, tokensBefore: request.tokensBefore, completion: request.completion }
       : { input: request.relatedInput, blocks: request.blocks.map(({ record, block }) => ({ record: record.id, block })) }, [request]);
-  const shakeEntries = request.reasons ? Object.entries(request.reasons) : null;
-  const hasContent = content.length > 0 || shakeEntries !== null;
+  const pruningEntries = request.reasons ? Object.entries(request.reasons) : null;
+  const hasContent = content.length > 0 || pruningEntries !== null;
   const metadata: [UiMessage, string][] = [
     [messages.model, request.model],
     [messages.recordedAt, i18n.formatDate(Date.parse(request.createdAt), { dateStyle: "short", timeStyle: "medium" })],
@@ -121,9 +121,9 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
         : contentView === "raw" ? <JsonView scrollable={false} className={styles.selectable} value={raw} />
         : <div className={styles.timelineWrap}>
           {content.length > 0 && <ConversationTimeline items={content} />}
-          {shakeEntries && (shakeEntries.length === 0
-            ? <p className="type-caption">{i18n.text(messages.shakeEmpty)}</p>
-            : <dl className={styles.shakeList}>{shakeEntries.map(([id, reason]) => <div key={id} className={styles.shakeItem}>
+          {pruningEntries && (pruningEntries.length === 0
+            ? <p className="type-caption">{i18n.text(messages.pruningEmpty)}</p>
+            : <dl className={styles.pruningList}>{pruningEntries.map(([id, reason]) => <div key={id} className={styles.pruningItem}>
               <dt className={cn("type-caption", shared.mono, shared.breakAll)} translate="no">{id}</dt>
               <dd className={cn("type-body", styles.selectable)}>{reason}</dd>
             </div>)}</dl>)}

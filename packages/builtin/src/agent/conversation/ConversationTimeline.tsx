@@ -182,7 +182,7 @@ function Summary({ checkpoint }: { checkpoint: CheckpointDisplay }) {
   const [open, setOpen] = useRendererViewState(viewStateKeys.disclosure, false);
   const i18n = useI18n();
   return <Disclosure open={open} onOpenChange={setOpen} header={<><Info size={14} className={sharedStyles.iconSm} />
-    <span className={styles.summaryTitle}>{i18n.formatMessage(conversationMessages.contextSummary)}</span></>}>
+    <span className={styles.summaryTitle}>{i18n.formatMessage(conversationMessages.compactionCompleted)}</span></>}>
     <CheckpointBody checkpoint={checkpoint} />
   </Disclosure>;
 }

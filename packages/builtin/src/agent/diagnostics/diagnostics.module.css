@@ -39,8 +39,8 @@
 .timelineWrap > * + * { margin-top: 1rem; }
 .maintenanceList > * + * { margin-top: 0.375rem; }
 .maintenanceRow { display: flex; flex-direction: column; gap: 0.125rem; }
-.shakeList > * + * { margin-top: 0.5rem; }
-.shakeItem > * + * { margin-top: 0.125rem; }
+.pruningList > * + * { margin-top: 0.5rem; }
+.pruningItem > * + * { margin-top: 0.125rem; }
 
 /* InputTrend */
 .trend > * + * { margin-top: 0.5rem; }

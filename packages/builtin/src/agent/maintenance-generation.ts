@@ -1,19 +1,19 @@
 import { present, formatModelExpression, type ModelEvent, type ModelResponse, type NativeCheckpoint,
   type ModelCompletion, type Usage } from "@asterism-app/sdk/contracts";
 import type { ContentReader, RequestExecution, ResourceModelRequest } from "@asterism-app/sdk/runtime";
-import { shakePrompt, summaryPrompt } from "./compression-prompt.ts";
+import { pruningPrompt, summaryPrompt } from "./compression-prompt.ts";
 import { MaintenanceSource } from "./model-identity.ts";
-import { parseShake } from "./context-shake.ts";
+import { parsePruning } from "./context-pruning.ts";
 
 export type MaintenanceRequest = Pick<ResourceModelRequest, "target" |
   "system" | "messages" | "checkpoint" | "userAgent" | "conversationId" | "usage"> & { content: ContentReader };
 
 export type MaintenanceCompletion = ModelCompletion & { finishReason: string };
 export type MaintenancePlan =
-  | { kind: "shake"; targets: Map<string, string> }
+  | { kind: "pruning"; targets: Map<string, string> }
   | { kind: "summary" | "native"; keptFrom: string; read: number };
 
-export const maintenancePrompts = { shake: shakePrompt, summary: summaryPrompt, native: "" };
+export const maintenancePrompts = { pruning: pruningPrompt, summary: summaryPrompt, native: "" };
 
 /** A completed generation can still fail the operation's output contract. */
 export class InvalidMaintenanceOutput extends Error {
@@ -78,8 +78,8 @@ export async function generateMaintenance(
   if (finish.reason !== "stop" || !text.trim() || [...parts.values()].some(part => !part.ended))
     throw new InvalidMaintenanceOutput(`Incomplete context maintenance output (${finish.reason}).`,
       finish.reason !== "length" && finish.reason !== "content-filter");
-  if (plan.kind === "shake") {
-    try { return { ...metadata, type: "shake" as const, reasons: parseShake(text, plan.targets) }; }
+  if (plan.kind === "pruning") {
+    try { return { ...metadata, type: "pruning" as const, reasons: parsePruning(text, plan.targets) }; }
     catch (error) { throw new InvalidMaintenanceOutput((error as Error).message); }
   }
   return { ...metadata, type: "compression" as const, keptFrom: plan.keptFrom, content: { kind: "summary" as const, text: text.trim() } };

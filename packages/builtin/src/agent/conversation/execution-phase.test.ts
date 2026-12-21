@@ -19,7 +19,7 @@ describe("Execution row handoff", () => {
 describe("Execution phase", () => {
   it("Shows maintenance operation even while a retry is recorded", () => {
     expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "compression", 2000)).toEqual({ kind: "compressing" });
-    expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "shake", 2000)).toEqual({ kind: "shaking" });
+    expect(executionPhase({ attempt: 2, max: 5, resumeAt: 9000 }, "pruning", 2000)).toEqual({ kind: "pruning" });
   });
 
   it("Distinguishes a running retry from a retry wait", () => {

@@ -17,7 +17,7 @@ const recalled = z.strictObject({
 export function createContextRecallTool(agents: Pick<AgentServices, "current">) {
   return defineTopLevelTool({
     id: builtin.name("agent.context-recall"), name: "context_recall",
-    description: "Read the recorded input and result of a tool call removed by context shake.",
+    description: "Read the recorded input and result of a tool call removed by context pruning.",
     guidelines: [
       "Each ref belongs to a removed-tool-call envelope in the calling Agent's current request. An unavailable ref returns not_found.",
       "A successful lookup returns the historical name, input and outcome in a recalled-tool-call header followed by the recorded result parts. The original outcome can be a failure.",

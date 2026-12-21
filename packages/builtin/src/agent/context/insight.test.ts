@@ -4,7 +4,7 @@ import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
-import { ContextShake, ContextCheckpoint, AgentRequestContext } from "@asterism-app/builtin-api/contracts";
+import { ContextPruning, ContextCheckpoint, AgentRequestContext } from "@asterism-app/builtin-api/contracts";
 import { allocateTiles, contextInsight } from "./insight.ts";
 
 const completion = (input: number, file?: string): ModelCompletion => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
@@ -41,17 +41,17 @@ describe("Agent context insights", () => {
     expect(result.system).toMatchObject({ responseId: "old", diagnostics: { tools: ["resource_list"] } });
   });
 
-  it("Invalidates reported window usage only after nonempty shakes, leaving empty reviews valid", () => {
+  it("Invalidates reported window usage only after nonempty pruning reviews, leaving empty reviews valid", () => {
     const base = pathOf(
       message("a", "Inspect"),
       call("a", "r", 0, "c1", { requestParentId: "0", completion: completion(500, "/AGENTS.md") }),
     );
-    const withEmptyShake = [...base, node("2", "1", event(ContextShake.id, { reasons: {}, model: "p/m", tokensBefore: 500, completion: completion(500) },
+    const withEmptyPruning = [...base, node("2", "1", event(ContextPruning.id, { reasons: {}, model: "p/m", tokensBefore: 500, completion: completion(500) },
       { source: agentSource("a") }))];
-    expect(insight(withEmptyShake).usage).toMatchObject({ input: 500, staleAfterMaintenance: false });
-    const withEffectiveShake = [...base, node("2", "1", event(ContextShake.id, { reasons: { "1": "duplicate" }, model: "p/m", tokensBefore: 500, completion: completion(500) },
+    expect(insight(withEmptyPruning).usage).toMatchObject({ input: 500, staleAfterMaintenance: false });
+    const withEffectivePruning = [...base, node("2", "1", event(ContextPruning.id, { reasons: { "1": "duplicate" }, model: "p/m", tokensBefore: 500, completion: completion(500) },
       { source: agentSource("a") }))];
-    expect(insight(withEffectiveShake).usage).toMatchObject({ input: 500, staleAfterMaintenance: true });
+    expect(insight(withEffectivePruning).usage).toMatchObject({ input: 500, staleAfterMaintenance: true });
   });
 
   it("Rewinding to a terminal block retrieves both usage and extensions; a missing extension is not borrowed from an earlier request", () => {

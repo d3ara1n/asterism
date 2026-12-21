@@ -3,7 +3,7 @@ import type { PluginContext } from "@asterism-app/sdk/runtime";
 import { captureAgentContextTransforms, type AgentContextUnit } from "@asterism-app/builtin-api/runtime";
 import { contextMessages, type AgentContext } from "./projection.ts";
 import { turnStartRead } from "./input-message.ts";
-import { reviewResult } from "./context-shake.ts";
+import { reviewResult } from "./context-pruning.ts";
 import { readRecords } from "../shared/record-reading.ts";
 
 export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, context: AgentContext, startsTurn: boolean) => ModelItem[];
@@ -40,16 +40,16 @@ export function createWorkProjection(plugin: Pick<PluginContext, "transformers">
 }
 
 export function projectWork(context: AgentContext, sessionId: string, agentId: string, initialTurn: number,
-  run: ReturnType<typeof captureAgentContextTransforms> | undefined, shakeTargets?: Map<string, string>, startsTurn = false): ModelItem[] {
-  if (!run && !shakeTargets) return contextMessages(context);
+  run: ReturnType<typeof captureAgentContextTransforms> | undefined, pruningTargets?: Map<string, string>, startsTurn = false): ModelItem[] {
+  if (!run && !pruningTargets) return contextMessages(context);
   const base = projectUnits(context, initialTurn);
   const turn = startsTurn ? (context.path.at(-1)?.sequence ?? 0) + 1 : base.turn;
   const units = run ? run(base.units, { sessionId, agentId, turn }) : base.units;
-  const results = shakeTargets && new Map(context.groups.flatMap(group =>
+  const results = pruningTargets && new Map(context.groups.flatMap(group =>
     Array.from(group.resultRecords?.values() ?? [], record => [record.id, record] as const)));
   return units.flatMap(unit => unit.items.map(({ item, origin }): ModelItem => {
-    if (!shakeTargets || item.kind !== "result" || !origin) return item;
+    if (!pruningTargets || item.kind !== "result" || !origin) return item;
     const record = results?.get(origin.recordId);
-    return record ? reviewResult(item, record, shakeTargets) : item;
+    return record ? reviewResult(item, record, pruningTargets) : item;
   }));
 }
