@@ -83,6 +83,8 @@ Real data cleanup requires explicit authorization.
 
 Handle older persisted formats exclusively through versioned [migrations](docs/development/architecture.md#data-preparation), including tool results embedded in history. Runtime readers and writers use only the current format. Do not retain legacy fields, alternate decoders, or read-time defaults for backward compatibility. Optional fields must reflect valid current behavior.
 
+Storage versions mark supported format transitions, not commits. Combine changes in the same undistributed step when the migration mechanism permits it, keeping independent conversions separate. Review upgrades from distributed formats. A development workspace that already ran an unfinished step is not a reason to add another version or runtime compatibility code.
+
 Public APIs may change incompatibly. Mark breaking changes in the commit as described below. An API change alone requires no data migration; any accompanying change to a persisted format follows the migration rules above.
 
 Main is the trunk; develop and commit directly on main by default. Branches and PRs are optional when useful for collaboration or review. Use Conventional Commits with a lowercase English type; commit subjects and bodies may use any language.
