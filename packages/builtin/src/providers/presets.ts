@@ -9,7 +9,8 @@ const presetMessages = builtin.messages("en", defineMessages({
 }));
 
 /** Official entry points fix connection details; the editor consumes only rules and does not recognize preset identities. */
-const fixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = ["protocol", "baseUrl", "auth", "compatibility", "usage"];
+const baseFixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = ["protocol", "baseUrl", "auth", "compatibility", "usage"];
+const fixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = [...baseFixedFields, "compaction"];
 
 /** Zhipu and Z.ai use the same Responses adapter; region selects only the address, while billing products retain separate credential guidance. */
 const zaiResponses = (baseUrl: string): LanguageModelProviderPreset["connection"] => ({
@@ -139,13 +140,13 @@ function senseNovaPlanPreset(mainland: boolean): LanguageModelProviderPreset {
 export const languageModelProviderPresets: readonly LanguageModelProviderPreset[] = [
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
-    connection: { fixedFields: [...fixedFields, "oauthProvider"], protocol: "openai-responses", baseUrl: "https://api.openai.com/v1",
+    connection: { fixedFields: [...baseFixedFields, "oauthProvider"], protocol: "openai-responses", baseUrl: "https://api.openai.com/v1",
       auth: "oauth", oauthProvider: "chatgpt", compaction: "native", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] },
     sources: ["https://developers.openai.com/siwc/token-sharing-open-source"], verifiedOn: "2026-11-26",
   },
   {
     id: "openai", name: "OpenAI", iconId: "openai", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", auth: "api_key", compaction: "native",
+    connection: { fixedFields: baseFixedFields, protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", auth: "api_key", compaction: "native",
       compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }], usage: "openai" },
     keyUrl: "https://platform.openai.com/api-keys",
     sources: ["https://developers.openai.com/api/docs/guides/reasoning"],
@@ -153,7 +154,7 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "anthropic", name: "Anthropic", iconId: "anthropic", billing: "usage",
-    connection: { fixedFields, protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", auth: "api_key", compaction: "native",
+    connection: { fixedFields: baseFixedFields, protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", auth: "api_key", compaction: "native",
       compatibility: [{ id: "messagesPromptCaching" }], usage: "anthropic" },
     keyUrl: "https://platform.claude.com/settings/keys",
     sources: ["https://platform.claude.com/docs/en/api/overview", "https://platform.claude.com/docs/en/build-with-claude/thinking-tool-workflows"],

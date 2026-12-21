@@ -238,15 +238,15 @@ describe("Real configuration and consumption boundaries", () => {
     expect(readFileSync(join(root, "configuration.json"), "utf8")).not.toContain("model-key");
   });
 
-  // Hidden does not mean immutable: the command boundary rejects fixed-value changes and rule removal without contaminating configuration or credentials.
-  it("save commands cannot rewrite fixed fields or rules and models cannot override fixed compatibility settings", async () => {
+  // The command boundary enforces fixed settings even when an edit bypasses the form.
+  it("rejects changes to fixed fields, rule removal and model overrides of fixed settings", async () => {
     const { service, root } = setup();
     const value = { ...modelProviderPresetDraft(languageModelProviderPresets.find(preset => preset.id === "kimi")!), enabled: true, apiKey: "original-key" };
     await service.execute({ type: "languageModelProvider.save", id: null, value });
     const original = readFileSync(join(root, "configuration.json"), "utf8");
     const changes: Partial<ModelProviderInput>[] = [
       { protocol: "openai-chat" }, { baseUrl: "https://relay.test/v1" }, { auth: "none" },
-      { compatibility: [] }, { fixedFields: [] }, { fixedFields: undefined },
+      { compatibility: [] }, { compaction: "native" }, { fixedFields: [] }, { fixedFields: undefined },
     ];
     for (const change of changes) {
       await expect(service.execute({ type: "languageModelProvider.save", id: value.id, value: { ...value, ...change, apiKey: "must-not-replace" } })).rejects.toMatchObject({
@@ -260,10 +260,19 @@ describe("Real configuration and consumption boundaries", () => {
     await expect(service.execute({ type: "languageModel.save", id: null, value: { ...model,
       compatibility: [{ id: "responsesReasoning", value: { summary: true } }] } })).rejects.toMatchObject({ code: "invalid_request" });
     await service.execute({ type: "languageModel.save", id: null, value: model });
-    await service.execute({ type: "languageModelProvider.save", id: value.id, value: { ...value, compaction: "native" } });
-    await service.execute({ type: "languageModel.save", id: `${value.id}/test`, value: { ...model, name: "Renamed model", compaction: "summary" } });
-    expect(service.current().languageModelProviders[0]?.compaction).toBe("native");
-    expect(service.current().languageModels[0]).toMatchObject({ name: "Renamed model", compatibility: [], compaction: "summary" });
+    await expect(service.execute({ type: "languageModel.save", id: `${value.id}/test`, value: { ...model, compaction: "native" } }))
+      .rejects.toMatchObject({ code: "invalid_request", display: { id: "providerEditing.fixed" } });
+  });
+
+  it("allows connection and model compaction choices independently of fixed compatibility settings", async () => {
+    const { service } = setup();
+    const value = { ...modelProviderPresetDraft(languageModelProviderPresets.find(preset => preset.id === "openai")!), enabled: true, apiKey: "test-key" };
+    await service.execute({ type: "languageModelProvider.save", id: null, value });
+    await service.execute({ type: "languageModelProvider.save", id: value.id, value: { ...value, compaction: "summary" } });
+    const model = createModelInput(value.id, { modelId: "test", name: "Test" });
+    await service.execute({ type: "languageModel.save", id: null, value: { ...model, compaction: "native" } });
+    expect(service.current().languageModelProviders[0]?.compaction).toBe("summary");
+    expect(service.current().languageModels[0]?.compaction).toBe("native");
   });
 
   // Legacy connections without rules retain custom behavior even when names or addresses match presets; existing configuration is not adopted automatically.

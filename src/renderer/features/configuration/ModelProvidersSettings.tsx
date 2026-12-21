@@ -301,7 +301,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
           onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
           onStopWaiting={oauth.stopWaiting} onChange={oauth.change} /></Fold>}</FoldPresence>
       </FieldGroup></EditorSection>
-      <CompactionField value={value.compaction} onChange={next => set("compaction", next)} />
+      {canEditModelProviderField(value, "compaction") && <CompactionField value={value.compaction} onChange={next => set("compaction", next)} />}
       {canEditModelProviderField(value, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset></form>
 
@@ -456,7 +456,7 @@ function ModelEditor({ initialId, providerId }: { initialId: string | null; prov
         </FieldGroup>
       </EditorSection>
       <ModelCostEditor value={value.cost} onChange={next => set("cost", next)} />
-      {provider && <CompactionField value={value.compaction} onChange={next => set("compaction", next)}
+      {provider && canEditModelProviderField(provider, "compaction") && <CompactionField value={value.compaction} onChange={next => set("compaction", next)}
         inherit={{ value: provider.compaction, onSelect: () => setValue(({ compaction: _, ...rest }) => rest) }} />}
       {provider && canEditModelProviderField(provider, "compatibility") && <ModelCompatibilityEditor value={value.compatibility} inherited={provider.compatibility} onChange={next => set("compatibility", next)} />}
       </fieldset>

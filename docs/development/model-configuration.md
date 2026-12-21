@@ -88,9 +88,9 @@ Conversation, naming, and compaction share encoding; minimal connectivity tests 
 
 ## Context compaction
 
-A connection sets the compaction method. An explicit per-model setting overrides it. Omitting that setting inherits subsequent connection changes. The model catalog exposes the effective method and protocol. Compatibility locks and model parameter lookup leave this choice alone.
+A connection sets the compaction method. Models inherit subsequent connection changes unless they specify an override. When `fixedFields` includes `compaction`, both editors hide the setting and the configuration store rejects changes to the method and per-model overrides. This rule is independent of the compatibility lock. The model catalog exposes the effective method and protocol.
 
-New connections start with Summary unless the preset supplies a method. The OpenAI, ChatGPT, and Anthropic presets select Native. Asterism accepts either choice on any connection. The protocol adapter reports missing implementations when invoked. The endpoint can reject generation or replay even when the protocol implements both. The built-in Agent uses this choice for [checkpoint selection and generation](context-maintenance.md#selecting-a-checkpoint).
+The OpenAI, ChatGPT, and Anthropic presets default to Native, while custom connections default to Summary. Both allow changes. Other built-in presets fix the method to Summary. Presets declare the rule because sharing a protocol does not imply that endpoints support the same operations. The protocol adapter reports missing implementations when invoked. The endpoint can reject generation or replay even when the protocol implements both. The built-in Agent uses this choice for [checkpoint selection and generation](context-maintenance.md#selecting-a-checkpoint).
 
 ## Compatibility settings
 

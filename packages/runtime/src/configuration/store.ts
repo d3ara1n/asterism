@@ -169,7 +169,9 @@ export class ConfigurationStore {
     }
     if (input.kind === "languageModel") {
       const provider = this.get("languageModelProvider", input.value.providerId);
-      if (!provider || canEditModelProviderField(provider, "compatibility")) return;
+      if (!provider) return;
+      if (!canEditModelProviderField(provider, "compaction") && input.value.compaction !== undefined) reject();
+      if (canEditModelProviderField(provider, "compatibility")) return;
       const previous = input.id === null ? null : this.get("languageModel", input.id);
       const compatibility = previous?.providerId === provider.id ? previous.compatibility : [];
       if (!isDeepStrictEqual(compatibility, input.value.compatibility)) reject();

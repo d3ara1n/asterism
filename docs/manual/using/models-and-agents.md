@@ -18,7 +18,9 @@ Check a connection before relying on it for substantial work. A successful test 
 
 ## Choose how to compact long conversations
 
-Set **Context compaction** on the connection. Individual models inherit it unless you choose an override. **Summary** produces readable text that any model can use. **Native** uses the protocol's own compaction operation. The OpenAI, ChatGPT, and Anthropic presets start with Native. A connection test does not check compaction support.
+**Summary** produces readable text that any model can use. **Native** uses the protocol's own compaction operation and requires support from the service and model. A connection test does not check compaction support.
+
+The OpenAI, ChatGPT, and Anthropic presets start with **Native**. Custom connections start with **Summary**. In both cases, you can change **Context compaction** on the connection or override it for an individual model. Other built-in presets use **Summary** and hide the setting in both places. Existing connections keep the editing rules they were saved with.
 
 The Agent continues from the newest checkpoint it can use. In Native mode, a recent text summary takes precedence over an older native checkpoint. The next compaction still uses Native. In Summary mode, the Agent skips native checkpoints. Context shake decisions carry over when you switch models or methods.
 

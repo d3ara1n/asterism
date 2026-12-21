@@ -15,7 +15,7 @@ export const modelProviderIdSchema = z.string().trim().min(1).max(160).regex(/^[
 /** Server model ID: a globally recognized model name allowing `/` but no whitespace. */
 const serverModelId = z.string().trim().min(1).max(160).regex(/^\S+$/u, "Model IDs cannot contain whitespace.");
 export const protocolSchema = z.enum(languageModelProtocolIds);
-/** Connection fields that can be fixed; authentication methods exclude credentials and compatibility settings also constrain model editing. */
+/** Fixed authentication excludes credentials. Fixed compatibility and compaction also constrain model editing. */
 export const modelProviderFixedFieldSchema = z.enum(languageModelProviderFixedFields);
 export type ModelProviderFixedField = z.infer<typeof modelProviderFixedFieldSchema>;
 const endpoint = z.string().trim().url().pipe(z.string().refine(value => {
