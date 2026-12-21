@@ -6,6 +6,16 @@ import type { ContentRef } from "@asterism-app/sdk/contracts";
 const ref: ContentRef = { "$asterism.content": "00000000-0000-4000-8000-000000000001" };
 const reader = { release: async () => {}, read: async () => new Uint8Array(), async *open() {} };
 describe("Message file drafts", () => {
+  it("keeps preview identities distinct across editors even for the same name and deduplicated content", async () => {
+    const createContent = () => ({ ...reader, stage: async () => ref, close: async () => {} });
+    const first = createMessageDraft(createContent), second = createMessageDraft(createContent);
+    const file = new File(["image"], "shot.png", { type: "image/png" });
+    await first.add([file]);
+    await second.add([file]);
+    expect(first.getSnapshot().files[0]!.id).not.toBe(second.getSnapshot().files[0]!.id);
+    await first.close();
+    await second.close();
+  });
   it("retrieves and resends references without reading or staging their content", async () => {
     const forbidden = async (): Promise<never> => { throw new Error("References must not access content storage."); };
     const content: RendererContentInput = { read: forbidden, open: () => { throw new Error("Unexpected read."); },

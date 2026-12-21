@@ -6,7 +6,8 @@ import { mediaMessages } from "../../messages/media.ts";
 export const composerTextLimit = 100_000;
 
 interface CopiedFile { part: Exclude<AgentInputPart, { kind: "text" }>; size: number }
-/** `id` is local to this editor and stable while the file stays attached; it identifies the file to views without depending on list position. */
+/** Preview islands share a key space across editors and can outlive the attachment. */
+let nextFileId = 0;
 interface DraftFile extends CopiedFile { id: number }
 /** A file accepted into the current addition but not yet in the editor's hold; it keeps its `id` when it becomes a `DraftFile`. */
 export interface PendingFile { id: number; name: string; mediaType: string; size: number }
@@ -42,7 +43,6 @@ export type CopiedDraft = Awaited<ReturnType<typeof copyDraft>>;
 /** Drafts belong to the interaction module, independently of Composer mounting; content access eligibility travels only with the submission envelope. */
 export function createMessageDraft(createContent: () => RendererContentInput) {
   let state: DraftState = { text: "", files: [], uploads: [], batch: 0, uploading: false, locked: false, error: null };
-  let nextFileId = 0;
   const attach = (file: CopiedFile): DraftFile => ({ ...file, id: nextFileId++ });
   let content: RendererContentInput | undefined;
   let upload: Upload | undefined;

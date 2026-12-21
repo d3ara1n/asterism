@@ -18,6 +18,8 @@ A mention of a path or a reference to an object tells the Agent what you mean. I
 
 Choose between supplying material in a message and linking a resource according to the work. A supplied excerpt can anchor a discussion in what you saw at that moment. A resource is useful when the Agent needs to consult or act on the underlying object as the task develops. If freshness matters, ask it to inspect the current material.
 
+On Home or in an Agent conversation, click an image attachment to inspect it in a separate island while you write. Once the image loads, removing the attachment leaves the preview open but excludes the image from the message.
+
 ## Choose when to send a message
 
 In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new line. An idle Agent starts work immediately. For a running Agent, choose a default in **Settings → Conversation → Send while the agent is running**.

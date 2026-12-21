@@ -1,0 +1,22 @@
+.imageViewport {
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in oklab, var(--muted) 30%, transparent);
+}
+.imageStage {
+  display: flex;
+  height: max-content;
+  min-height: 100%;
+  width: max-content;
+  min-width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.imageFooter {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 0.375rem 0.75rem;
+  color: var(--muted-foreground);
+}

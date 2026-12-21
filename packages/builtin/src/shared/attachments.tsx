@@ -2,7 +2,7 @@ import { DialogSlot, formatFileSize, TooltipHint, useDelayedBusy, Tooltip, Toolt
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
-import { previewsAsImage, type ModelFilePart } from "@asterism-app/sdk/contracts";
+import { previewsAsImage } from "@asterism-app/sdk/contracts";
 import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon, ImageOff } from "lucide-react";
 import { PdfPreviewDialog } from "./pdf-preview-dialog";
@@ -36,9 +36,6 @@ function useStreamImage(key: string | null, mediaType: string | undefined, open:
   }, [key, mediaType]);
   return { ...preview, fail: () => setPreview({ failed: true }) };
 }
-export function useFileImage(part: ModelFilePart, content: ContentReader): Preview {
-  return useStreamImage(part.file["$asterism.content"], part.mediaType, () => content.open(part.file));
-}
 
 /** Image content and image references preview through their owning content source. */
 export function previewable(part: InputFile): boolean {
@@ -49,7 +46,7 @@ function useOpener(part: InputFile, content: ContentReader) {
   return () => part.kind === "file" ? content.open(part.file) : application.files.open(part.ref);
 }
 /** The image preview of a part, or undefined when the part does not preview as an image. */
-function usePartImage(part: InputFile, content: ContentReader): Preview | undefined {
+export function usePartImage(part: InputFile, content: ContentReader): Preview | undefined {
   const enabled = previewable(part);
   const key = !enabled ? null : part.kind === "file" ? part.file["$asterism.content"] : JSON.stringify(part.ref);
   const preview = useStreamImage(key, part.mediaType, useOpener(part, content));

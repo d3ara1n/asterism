@@ -1,40 +1,55 @@
 import { isFileDrag } from "./file-drop";
-import { TooltipHint, IconButton, Attachment, AttachmentGroup, AttachmentContent, AttachmentTitle, AttachmentActions, AttachmentAction, AttachmentTrigger, Tooltip, TooltipTrigger, TooltipContent, Spinner, cn } from "@asterism-app/sdk/ui";
-import { useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
+import { TooltipHint, IconButton, Attachment, AttachmentGroup, AttachmentContent, AttachmentTitle, AttachmentActions, AttachmentAction, AttachmentTrigger, Tooltip, TooltipTrigger, TooltipContent, Spinner, Alert, AlertDescription, commonMessages, cn } from "@asterism-app/sdk/ui";
+import { lazy, Suspense, useRef, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion, type MotionProps } from "motion/react";
-import { useI18n, type ContentReader } from "@asterism-app/sdk/renderer";
+import { IslandPanel, useI18n, useRendererIsland, type ContentReader } from "@asterism-app/sdk/renderer";
 import { type ModelFilePart, type UiText, previewsAsImage } from "@asterism-app/sdk/contracts";
-import { inputFileName, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { inputFileName } from "@asterism-app/builtin-api/contracts";
 import { File as FileIcon, Image as ImageIcon, Paperclip, X } from "lucide-react";
 import { mediaMessages } from "../../messages/media";
 import type { MessageDraft, PendingFile } from "./draft";
-import { useFileImage } from "../../shared/attachments";
+import { previewable, usePartImage, type InputFile } from "../../shared/attachments";
 import { conversationEase, immediateTransition } from "./motion";
 import shared from "../../shared/shared.module.css";
 import styles from "./composer.module.css";
 
-type InputFile = Exclude<AgentInputPart, { kind: "text" }>;
+const ImageViewer = lazy(() => import("../../shared/ImageViewer"));
 
-/** Mounts with the tooltip overlay; releases image read results and temporary URLs when closed. */
+/** The island owns an independent object URL so a loaded image survives tooltip dismissal and draft removal. */
+function DraftImagePreview({ part, content }: { part: InputFile; content: ContentReader }) {
+  const i18n = useI18n();
+  const preview = usePartImage(part, content);
+  const name = inputFileName(part);
+  if (!preview || preview.failed || !part.mediaType) return <IslandPanel title={name}>
+    <Alert variant="destructive"><AlertDescription>{i18n.text(mediaMessages.unavailable)}</AlertDescription></Alert>
+  </IslandPanel>;
+  const loading = <IslandPanel title={name}><Spinner role="status" aria-label={i18n.text(commonMessages.loading)} /></IslandPanel>;
+  return preview.url ? <Suspense fallback={loading}>
+    <ImageViewer title={name} mediaType={part.mediaType} src={preview.url} />
+  </Suspense> : loading;
+}
+
+/** Hover reads staged content only. Opening a file reference requires an explicit click. */
 function DraftFileDetails({ part, content }: { part: ModelFilePart; content: ContentReader }) {
   const i18n = useI18n();
-  const preview = useFileImage(part, content);
+  const preview = usePartImage(part, content);
   return <div className={styles.fileDetails}>
-    {previewsAsImage(part.mediaType) && (preview.failed
+    {preview && (preview.failed
       ? <p>{i18n.text(mediaMessages.unavailable)}</p>
       : preview.url
         ? <img src={preview.url} alt="" className={styles.filePreviewImage} onError={preview.fail} />
         : <Spinner />)}
-    <p className={shared.breakAll}>{part.filename ?? part.mediaType}</p>
+    <p className={shared.breakAll}>{inputFileName(part)}</p>
     {part.filename && <p>{part.mediaType}</p>}
   </div>;
 }
 
 /** One card from acceptance to completion: a pending file is dimmed under a sweeping sheen and its remove action cancels the addition. */
-function DraftFile({ file, content, disabled, onRemove }: {
-  file: { part: InputFile } | { pending: PendingFile }; content: ContentReader; disabled: boolean; onRemove(): void;
+function DraftFile({ id, file, content, disabled, onRemove }: {
+  id: number; file: { part: InputFile } | { pending: PendingFile }; content: ContentReader; disabled: boolean; onRemove(): void;
 }) {
   const i18n = useI18n();
+  const island = useRendererIsland();
   const reducedMotion = useReducedMotion() === true;
   const pending = "pending" in file ? file.pending : null;
   const part = "part" in file ? file.part : null;
@@ -42,8 +57,12 @@ function DraftFile({ file, content, disabled, onRemove }: {
   const filename = part ? part.filename : pending!.name;
   const dot = filename?.lastIndexOf(".") ?? -1;
   const extension = dot > 0 ? name.slice(dot) : "";
-  const mediaType = part ? (part.kind === "file" ? part.mediaType : null) : pending!.mediaType;
-  const Icon = mediaType && previewsAsImage(mediaType) ? ImageIcon : FileIcon;
+  const isImage = part ? previewable(part) : previewsAsImage(pending!.mediaType);
+  const Icon = isImage ? ImageIcon : FileIcon;
+  const openPreview = isImage && part ? (origin: HTMLElement) => island.open({
+    key: `draft-image:${id}`, label: name, icon: <ImageIcon size={16} />, size: "content", origin,
+    render: () => <DraftImagePreview part={part} content={content} />,
+  }) : null;
   const action = i18n.text(pending ? mediaMessages.cancel : mediaMessages.remove);
   return <Attachment size="xs" state={pending ? "uploading" : "done"}
     className={cn(styles.draftFile, pending && styles.draftFilePending)}>
@@ -62,7 +81,9 @@ function DraftFile({ file, content, disabled, onRemove }: {
       </AttachmentTitle>
     </AttachmentContent>
     <Tooltip>
-      <TooltipTrigger asChild><AttachmentTrigger aria-label={pending ? `${name}, ${i18n.text(mediaMessages.uploading)}` : name} /></TooltipTrigger>
+      <TooltipTrigger asChild><AttachmentTrigger
+        aria-label={openPreview ? `${i18n.text(mediaMessages.preview)}: ${name}` : pending ? `${name}, ${i18n.text(mediaMessages.uploading)}` : name}
+        onClick={openPreview ? event => { void openPreview(event.currentTarget); } : undefined} /></TooltipTrigger>
       <TooltipContent side="top" aria-label={name}>
         <div className={shared.tooltipScroll}>
           {part?.kind === "file" ? <DraftFileDetails part={part} content={content} /> : <p>{name}</p>}
@@ -104,7 +125,7 @@ export function DraftFiles({ draft, disabled, className }: { draft: MessageDraft
       {[...state.files.map(({ id, part }) => ({ id, file: { part } })), ...state.uploads.map(pending => ({ id: pending.id, file: { pending } }))]
         .map(({ id, file }) => <motion.div key={id} className={styles.draftFileMotion} {...fileMotion(reducedMotion)}>
           <div className={styles.draftFileSpacer}>
-            <DraftFile file={file} content={draft.content()} disabled={disabled || ("part" in file && state.uploading)} onRemove={() => {
+            <DraftFile id={id} file={file} content={draft.content()} disabled={disabled || ("part" in file && state.uploading)} onRemove={() => {
               if ("pending" in file) { draft.removeUpload(id); return; }
               // Resolve the position at click time; a leaving item no longer matches and does nothing.
               const index = draft.getSnapshot().files.findIndex(item => item.id === id);

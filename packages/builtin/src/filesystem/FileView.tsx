@@ -11,7 +11,7 @@ import { editorMessages as messages } from "../messages/editor";
 import styles from "./filesystem.module.css";
 
 import shared from "../shared/shared.module.css";
-const ImageViewer = lazy(() => import("./ImageViewer"));
+const ImageViewer = lazy(() => import("../shared/ImageViewer"));
 
 /** Resources supply their read contract, text surface, and location actions; preview availability does not determine external opening. */
 export function FileView({ resource, path, readFile, TextView, navigation, openWatchChannel }: {
@@ -59,7 +59,7 @@ export function FileView({ resource, path, readFile, TextView, navigation, openW
     </>} />
   </IslandPanel>;
   if (file) return <Suspense fallback={loading}>{file.kind === "image"
-    ? <ImageViewer path={path} mediaType={file.mediaType} base64={file.base64} source={source} actions={actions} />
+    ? <ImageViewer title={path} mediaType={file.mediaType} src={`data:${file.mediaType};base64,${file.base64}`} source={source} actions={actions} />
     : <TextView resource={resource} path={path} text={file.text} source={source} actions={actions} navigation={navigation} openWatchChannel={openWatchChannel} />}</Suspense>;
   return error ? <IslandPanel title={path} source={source} action={actions}>
     <Alert variant="destructive"><AlertDescription>{i18n.text(error)}
