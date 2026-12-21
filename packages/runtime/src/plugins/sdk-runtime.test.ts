@@ -63,7 +63,7 @@ function open(plugins: PluginDefinition[], adapterFactory?: () => ModelAdapter, 
 }
 async function configureModel(service: ApplicationService, inputModalities?: ModelMediaModality[]) {
   await service.configuration.execute({ type: "languageModelProvider.save", id: null,
-    value: { id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compaction: "summary", compatibility: [], apiKey: "" } });
+    value: { id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, transport: "http", compaction: "summary", compatibility: [], apiKey: "" } });
   const result = await service.configuration.execute({ type: "languageModel.save", id: null, value: {
     providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
     capabilities: { tools: true, reasoning: false, thinkingLevels: [...thinkingLevels], ...(inputModalities ? { inputModalities } : {}) }, generation: { temperature: null, topP: null, maxOutputTokens: null },

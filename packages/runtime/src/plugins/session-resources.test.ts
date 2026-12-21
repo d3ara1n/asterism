@@ -51,7 +51,7 @@ function latch() {
 }
 async function model(app: ApplicationService) {
   await app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
-    id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compaction: "summary", compatibility: [], apiKey: "",
+    id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, transport: "http", compaction: "summary", compatibility: [], apiKey: "",
   } });
   const saved = await app.configuration.execute({ type: "languageModel.save", id: null, value: {
     providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
@@ -1058,7 +1058,7 @@ describe("Agent resource operation entries", () => {
     const f = open({ adapter: adapter(() => calls) });
     const target = await model(f.app), actor = await f.session.create(Create, 0);
     await f.app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
-      id: "other", name: "Other", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compaction: "summary", compatibility: [], apiKey: "",
+      id: "other", name: "Other", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, transport: "http", compaction: "summary", compatibility: [], apiKey: "",
     } });
     for (const [providerId, modelId, name] of [["test", "nested/shared", "Nested"], ["other", "shared", "Other"]]) {
       await f.app.configuration.execute({ type: "languageModel.save", id: null, value: {
@@ -1079,7 +1079,7 @@ describe("Agent resource operation entries", () => {
     ]) });
     const target = await model(f.app), actor = await f.session.create(Create, 0);
     await f.app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
-      id: "other", name: "Other", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: disabled !== "provider", compaction: "summary", compatibility: [], apiKey: "",
+      id: "other", name: "Other", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: disabled !== "provider", transport: "http", compaction: "summary", compatibility: [], apiKey: "",
     } });
     await f.app.configuration.execute({ type: "languageModel.save", id: null, value: {
       providerId: "other", modelId: "hidden", name: "Hidden", enabled: disabled !== "model", contextWindow: null, cost: null, compatibility: [],

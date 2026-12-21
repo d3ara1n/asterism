@@ -4,13 +4,17 @@ The host owns configured language model connections and callable model records. 
 
 ## Connections and presets
 
-A connection owns its protocol, endpoint, credentials reference, model list, and compatibility settings. A model’s service ID remains distinct from its display name. The same service ID can exist under different connections.
+A connection owns its protocol, transport preference, endpoint, credentials reference, model list, and compatibility settings. A model’s service ID remains distinct from its display name. The same service ID can exist under different connections.
 
 A preset is a one-time template for connection values and editing rules. Saving creates an ordinary connection, without a persistent preset identity or brand-dependent execution branch. Later catalog changes do not rewrite saved connections.
 
 Plugins supply presets. Payment products and regions can require separate entries even for one brand. A subscription description does not establish client admission or authorize impersonating another client.
 
 For OpenAI Responses, the prompt placement pack sends reusable instructions as the first input message rather than turn-scoped top-level `instructions`. The OpenAI and ChatGPT presets select the `developer` role for this cacheable prefix; endpoints requiring a `system` message can select that role instead. Without the pack, placement stays in `instructions`.
+
+Transport is a connection preference, not a compatibility pack or a model override. Builtin presets fix both protocol and transport. They prefer WebSocket only for documented Responses WebSocket endpoints that support connection-local continuation without persistent storage and preserve HTTP inference and model discovery at the same base URL. The OpenCode Console and Go presets also supply the required session header through the affinity pack. Other builtin presets use HTTP.
+
+Custom connections start with HTTP. Only Responses consumes the transport preference. Switching to another protocol hides the choice without clearing it. Discovery and connection probes use HTTP independently of the inference transport.
 
 Fixed fields constrain connection editing without changing credential replacement or request semantics. Custom connections accept explicitly supplied endpoint and compatibility choices.
 

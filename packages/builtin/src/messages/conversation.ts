@@ -1,6 +1,7 @@
 import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const conversationMessages = pluginNamespace("asterism.builtin").messages("en", defineMessages({
+  websocketFailed: { id: "conversation.websocketFailed", defaultMessage: "The WebSocket connection failed. This provider will use HTTP for the next five minutes, including any retries." },
   attachmentsOmitted: { id: "conversation.attachments.omitted", defaultMessage: "Attachments omitted: {files}" },
   earlierMessages: { id: "conversation.history.loadEarlier", defaultMessage: "Load earlier messages" },
   historyReadFailed: { id: "conversation.history.readFailed", defaultMessage: "Conversation history could not be loaded." },

@@ -24,7 +24,7 @@ async function seedDemoModel(service: BuiltinApplicationService): Promise<void> 
     id: null,
     value: {
       id: "demo", name: "Demo", protocol: "openai-responses", baseUrl: "https://example.invalid/v1",
-      enabled: true, auth: "api_key", apiKey: "secret", compaction: "summary", compatibility: [],
+      enabled: true, auth: "api_key", apiKey: "secret", transport: "http", compaction: "summary", compatibility: [],
     },
   });
   await service.configuration.execute({

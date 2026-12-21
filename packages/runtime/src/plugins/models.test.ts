@@ -6,7 +6,7 @@ import { resolveLanguageModelTarget } from "./models.ts";
 function configuration(): Pick<ConfigurationSnapshot, "languageModelProviders" | "languageModels"> {
   return {
     languageModelProviders: [{ id: "p", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid",
-      enabled: true, auth: "none", compaction: "summary", compatibility: [], apiKey: "" }],
+      enabled: true, auth: "none", transport: "http", compaction: "summary", compatibility: [], apiKey: "" }],
     languageModels: [{ providerId: "p", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
       capabilities: { reasoning: true, tools: true, thinkingLevels: [...thinkingLevels] },
       generation: { temperature: null, topP: null, maxOutputTokens: 8192 } }],

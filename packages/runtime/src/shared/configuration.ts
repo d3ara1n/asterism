@@ -1,7 +1,7 @@
 import {
   mcpSettingsSchema, shellSettingsSchema, modelExpressionSchema, parseModelExpression, thinkingSchema, type ThinkingLevel,
   thinkingLevels, modelCostSchema, uiTextSchema, modelMediaModalities, modelInputModalitiesSchema,
-  languageModelCompactionSchema, languageModelProviderFixedFields, languageModelProtocolIds, oauthProviderIdSchema, providerUsageIdSchema, usageProviderInfoSchema, languageModelProviderPresetSchema, providerIconIdSchema,
+  languageModelCompactionSchema, languageModelTransportSchema, languageModelProviderFixedFields, languageModelProtocolIds, oauthProviderIdSchema, providerUsageIdSchema, usageProviderInfoSchema, languageModelProviderPresetSchema, providerIconIdSchema,
 } from "@asterism-app/sdk/contracts";
 export { modelExpressionSchema, parseModelExpression, formatModelExpression, modelReference, thinkingSchema, type ModelExpression, type ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { z } from "zod";
@@ -25,6 +25,7 @@ const endpoint = z.string().trim().url().pipe(z.string().refine(value => {
 export const modelProviderInputSchema = z.strictObject({
   id: modelProviderIdSchema, name, protocol: protocolSchema, baseUrl: endpoint, enabled: z.boolean(), auth: z.enum(["api_key", "none", "oauth"]), oauthProvider: oauthProviderIdSchema.optional(),
   compatibility: modelCompatibilitySchema,
+  transport: languageModelTransportSchema,
   compaction: languageModelCompactionSchema,
   iconId: providerIconIdSchema.optional(),
   usage: providerUsageIdSchema.nullable().optional(),

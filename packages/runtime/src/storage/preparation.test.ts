@@ -23,6 +23,19 @@ const prepare = (directory: string, stores: StorageDefinition[], discover?: Para
 const pointFile = (directory: string, id: string, ...parts: string[]) => join(recoveryPointDirectory(directory, id), "files", ...parts);
 
 describe("Data preparation", () => {
+  it("keeps HTTP on upgrade and fixes transport only where the saved protocol was fixed", async () => {
+    const directory = root();
+    const file = join(directory, "configuration.json");
+    const custom = { id: "openai", protocol: "openai-responses", baseUrl: "https://api.openai.com/v1" };
+    const renamed = { ...custom, id: "work", fixedFields: ["protocol", "auth"] };
+    writeJson(file, { version: 25, languageModelProviders: [custom, renamed] });
+    expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
+    expect(readJson(file)).toEqual({ version: configurationVersion, languageModelProviders: [
+      { ...custom, transport: "http" },
+      { ...renamed, transport: "http", fixedFields: ["protocol", "auth", "transport"] },
+    ] });
+  });
+
   it("migrates the selected Kimi Code query without renaming connections or changing their endpoints and credentials", async () => {
     const directory = root();
     const file = join(directory, "configuration.json");
@@ -36,8 +49,8 @@ describe("Data preparation", () => {
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     expect(readJson(file)).toEqual({
       version: configurationVersion, languageModelProviders: [
-        { ...china, usage: "kimi-plan", compaction: "summary" }, { ...custom, usage: "kimi-plan", compaction: "summary" },
-        { ...international, compaction: "summary" }, { ...balance, compaction: "summary" },
+        { ...china, usage: "kimi-plan", transport: "http", compaction: "summary" }, { ...custom, usage: "kimi-plan", transport: "http", compaction: "summary" },
+        { ...international, transport: "http", compaction: "summary" }, { ...balance, transport: "http", compaction: "summary" },
       ],
       languageModels, disabledSkills: [], sessionEntry: null,
     });
@@ -53,7 +66,7 @@ describe("Data preparation", () => {
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const pack = { ...tag, value: { role: "developer" } };
     expect(readJson(file)).toEqual({ version: configurationVersion,
-      languageModelProviders: [{ compatibility: [pack, other], compaction: "summary" }, { ...untouched, compaction: "summary" }],
+      languageModelProviders: [{ compatibility: [pack, other], transport: "http", compaction: "summary" }, { ...untouched, transport: "http", compaction: "summary" }],
       languageModels: [{ compatibility: [pack] }], disabledSkills: [], sessionEntry: null });
   });
 
@@ -67,7 +80,7 @@ describe("Data preparation", () => {
     expect(await prepare(directory, [configurationStorage(directory)])).toEqual({ ok: true, plugins: [] });
     const migrated = { id: "affinityHeader", value: { header: "x-opencode-session" } };
     expect(readJson(file)).toEqual({ version: configurationVersion,
-      languageModelProviders: [{ compatibility: [migrated, other], compaction: "summary" }, { ...untouched, compaction: "summary" }],
+      languageModelProviders: [{ compatibility: [migrated, other], transport: "http", compaction: "summary" }, { ...untouched, transport: "http", compaction: "summary" }],
       languageModels: [{ compatibility: [migrated] }], disabledSkills: [], sessionEntry: null });
   });
 

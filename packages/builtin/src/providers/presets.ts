@@ -9,7 +9,7 @@ const presetMessages = builtin.messages("en", defineMessages({
 }));
 
 /** Official entry points fix connection details; the editor consumes only rules and does not recognize preset identities. */
-const baseFixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = ["protocol", "baseUrl", "auth", "compatibility", "usage"];
+const baseFixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = ["protocol", "transport", "baseUrl", "auth", "compatibility", "usage"];
 const fixedFields: NonNullable<LanguageModelProviderConnection["fixedFields"]> = [...baseFixedFields, "compaction"];
 
 /** Zhipu and Z.ai use the same Responses adapter; region selects only the address, while billing products retain separate credential guidance. */
@@ -140,17 +140,18 @@ function senseNovaPlanPreset(mainland: boolean): LanguageModelProviderPreset {
 export const languageModelProviderPresets: readonly LanguageModelProviderPreset[] = [
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
-    connection: { fixedFields: [...baseFixedFields, "oauthProvider"], protocol: "openai-responses", baseUrl: "https://api.openai.com/v1",
+    connection: { fixedFields: [...baseFixedFields, "oauthProvider"], protocol: "openai-responses", transport: "websocket-preferred", baseUrl: "https://api.openai.com/v1",
       auth: "oauth", oauthProvider: "chatgpt", compaction: "native", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] },
-    sources: ["https://developers.openai.com/siwc/token-sharing-open-source"], verifiedOn: "2026-11-26",
+    sources: ["https://developers.openai.com/siwc/token-sharing-open-source",
+      "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations"], verifiedOn: "2026-12-21",
   },
   {
     id: "openai", name: "OpenAI", iconId: "openai", billing: "usage",
-    connection: { fixedFields: baseFixedFields, protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", auth: "api_key", compaction: "native",
+    connection: { fixedFields: baseFixedFields, protocol: "openai-responses", transport: "websocket-preferred", baseUrl: "https://api.openai.com/v1", auth: "api_key", compaction: "native",
       compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }], usage: "openai" },
     keyUrl: "https://platform.openai.com/api-keys",
-    sources: ["https://developers.openai.com/api/docs/guides/reasoning"],
-    verifiedOn: "2026-10-14", keywords: ["gpt", "chatgpt"],
+    sources: ["https://developers.openai.com/api/docs/guides/reasoning", "https://developers.openai.com/api/docs/guides/websocket-mode/"],
+    verifiedOn: "2026-12-21", keywords: ["gpt", "chatgpt"],
   },
   {
     id: "anthropic", name: "Anthropic", iconId: "anthropic", billing: "usage",
@@ -217,10 +218,12 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "xai", name: "xAI", iconId: "xai", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://api.x.ai/v1", auth: "api_key", compatibility: [], usage: "xai" },
+    connection: { fixedFields, protocol: "openai-responses", transport: "websocket-preferred",
+      baseUrl: "https://api.x.ai/v1", auth: "api_key", compatibility: [], usage: "xai" },
     keyUrl: "https://console.x.ai/team/default/api-keys",
-    sources: ["https://docs.x.ai/developers/rest-api-reference/inference/responses", "https://docs.x.ai/developers/model-capabilities/text/reasoning"],
-    verifiedOn: "2026-10-14", keywords: ["grok"],
+    sources: ["https://docs.x.ai/developers/rest-api-reference/inference/responses", "https://docs.x.ai/developers/model-capabilities/text/reasoning",
+      "https://docs.x.ai/developers/advanced-api-usage/websocket-mode"],
+    verifiedOn: "2026-12-21", keywords: ["grok"],
   },
   {
     id: "meta", name: "Meta Model API", iconId: "meta", billing: "usage",
@@ -289,18 +292,22 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "opencode", name: "OpenCode Console", iconId: "opencode", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://opencode.ai/inference/v1", auth: "api_key", compatibility: [] },
+    connection: { fixedFields, protocol: "openai-responses", transport: "websocket-preferred",
+      baseUrl: "https://opencode.ai/inference/openai/v1", auth: "api_key",
+      compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] },
     keyUrl: "https://opencode.ai/console",
-    sources: ["https://opencode.ai/docs/zen/", "https://opencode.ai/v2/docs/console/api/inference/"],
-    verifiedOn: "2026-10-15", keywords: ["opencode", "zen", "console"],
+    sources: ["https://opencode.ai/docs/zen/", "https://opencode.ai/docs/console/api/inference",
+      "https://opencode.ai/docs/console/api/responses-websocket"],
+    verifiedOn: "2026-12-21", keywords: ["opencode", "zen", "console"],
   },
   {
     id: "opencode-plan", name: "OpenCode Go", iconId: "opencode", billing: "subscription",
-    connection: { fixedFields, protocol: "openai-responses", baseUrl: "https://opencode.ai/inference/go/v1", auth: "api_key", usage: "opencode-plan",
+    connection: { fixedFields, protocol: "openai-responses", transport: "websocket-preferred",
+      baseUrl: "https://opencode.ai/inference/go/openai/v1", auth: "api_key", usage: "opencode-plan",
       compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] },
     keyUrl: "https://opencode.ai/console",
-    sources: ["https://opencode.ai/docs/go/"],
-    verifiedOn: "2026-10-15", keywords: ["opencode", "go", "go plus", "console"],
+    sources: ["https://opencode.ai/docs/go/", "https://opencode.ai/docs/console/api/responses-websocket"],
+    verifiedOn: "2026-12-21", keywords: ["opencode", "go", "go plus", "console"],
   },
   commandCodePreset("commandcode", "usage", "openai-responses"),
   commandCodePreset("commandcode-anthropic", "usage", "anthropic"),

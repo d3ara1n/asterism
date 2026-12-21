@@ -89,6 +89,7 @@ export class SessionService {
   readonly plugins: readonly PluginManifest[];
   readonly packages: readonly PluginOutcome[] = [];
   readonly configurePlugins: LoadedPlugins["configure"];
+  private readonly closeModelTransports: () => void;
   private readonly closePlugins: () => Promise<void>;
   private readonly releasePlugins: LoadedPlugins["release"];
   private readonly restorePlugins: LoadedPlugins["restore"];
@@ -174,6 +175,7 @@ export class SessionService {
     const ledger = options.usageLedger ?? noUsageRecorder;
     const languageModels = createLanguageModelServices(configuration, options.adapterFactory, record => ledger.recordModelUsage(record),
       () => modules.transformers.capture(ModelProviderExchange));
+    this.closeModelTransports = languageModels.close;
     const folders = new FolderStore(db);
     let modules!: LoadedPlugins;
     const sessionManagement = createSessionManagement({
@@ -1023,6 +1025,7 @@ export class SessionService {
     const deactivated = this.deactivations.size ? await Promise.allSettled(this.deactivations.values()) : [];
     const errors = deactivated.flatMap(result => result.status === "rejected" ? [result.reason] : []);
     try { await this.closePlugins(); } catch (error) { errors.push(error); }
+    this.closeModelTransports();
     try { await this.shared.close(); } catch (error) { errors.push(error); }
     // Failed/cancelled business work is a terminal outcome, not a shutdown failure.
     await Promise.allSettled([...this.pendingCreations.values()].map(pending => pending.done));

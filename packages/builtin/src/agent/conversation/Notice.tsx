@@ -41,6 +41,7 @@ export function IncidentBlock({ message, details }: { message: ReactNode; detail
 export function FeedbackNotice({ node }: { node: Extract<TimelineItem, { kind: "notice" }> }) {
   const i18n = useI18n();
   const message = node.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
+    : node.code === "websocket_transport" ? i18n.text(conversationMessages.websocketFailed)
     : node.form === "occurrence" && node.omittedFiles
     ? i18n.formatMessage(conversationMessages.attachmentsOmitted, { files: node.omittedFiles.join(", ") })
     : node.message;

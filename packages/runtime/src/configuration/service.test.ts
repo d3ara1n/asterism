@@ -25,7 +25,7 @@ function setup(probe: ConnectionProbe = async () => {}, timeout = 30_000, discov
   cleanups.push(() => { service.close(); rmSync(root, { recursive: true, force: true }); });
   return { root, service, changed };
 }
-const providerValue = { id: "local", name: "Local", protocol: "openai-chat" as const, baseUrl: "http://127.0.0.1:1234/v1", enabled: true, auth: "none" as "none" | "api_key", compaction: "summary" as const, compatibility: [], apiKey: "" };
+const providerValue = { id: "local", name: "Local", protocol: "openai-chat" as const, baseUrl: "http://127.0.0.1:1234/v1", enabled: true, auth: "none" as "none" | "api_key", transport: "http" as const, compaction: "summary" as const, compatibility: [], apiKey: "" };
 async function addModel(service: ConfigurationService, auth: "none" | "api_key" = "none") {
   const provider = await service.execute({ type: "languageModelProvider.save", id: null, value: { ...providerValue, auth,
     apiKey: auth === "none" ? "" : "test-key-not-for-network" } });
@@ -245,7 +245,7 @@ describe("Real configuration and consumption boundaries", () => {
     await service.execute({ type: "languageModelProvider.save", id: null, value });
     const original = readFileSync(join(root, "configuration.json"), "utf8");
     const changes: Partial<ModelProviderInput>[] = [
-      { protocol: "openai-chat" }, { baseUrl: "https://relay.test/v1" }, { auth: "none" },
+      { protocol: "openai-chat" }, { transport: "websocket-preferred" }, { baseUrl: "https://relay.test/v1" }, { auth: "none" },
       { compatibility: [] }, { compaction: "native" }, { fixedFields: [] }, { fixedFields: undefined },
     ];
     for (const change of changes) {

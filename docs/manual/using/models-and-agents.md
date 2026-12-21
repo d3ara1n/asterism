@@ -14,7 +14,17 @@ Asterism provides one consistent working environment across models—the same re
 
 Treat discovery and parameter lookup as starting information. The service you actually use determines model availability, supported capabilities, and billing. A familiar model name on a relay is not enough to establish that it behaves or costs the same as another connection.
 
-Check a connection before relying on it for substantial work. A successful test establishes that the tested request worked; it does not validate every input or capability a later task may need.
+Check a connection before relying on it for substantial work. The test checks basic HTTP connectivity, not WebSocket support or every input a later task may need.
+
+### Responses transport
+
+**HTTP / SSE** sends the full context on each request. **Prefer WebSocket** can send only new input during consecutive requests, which helps when uploading a long conversation takes time. Both keep the conversation locally and request no persistent response storage. A long tool wait can let the connection expire. The next request then sends the full context without interrupting the tool.
+
+Built-in presets choose the transport and hide the setting. New connections from the OpenAI, ChatGPT, xAI, OpenCode Console and OpenCode Go presets prefer WebSocket. Other built-in presets use HTTP. Existing connections keep their saved endpoints and transport. On a custom Responses connection, **Transport** defaults to **HTTP / SSE** and applies to all its models.
+
+A WebSocket connection failure appears in the conversation. For five minutes, further requests on that connection use HTTP, including any retries the Agent has available. After that, the next request tries WebSocket again. If your network blocks WebSocket, use a custom connection with **HTTP / SSE** to avoid those attempts. In Agent diagnostics, open a request's timing details to see whether it used HTTP, HTTP fallback, or a full or incremental WebSocket request.
+
+WebSocket responses still report token usage, but they do not carry per-request HTTP headers. If a provider relies on those headers for rate-limit information, WebSocket requests will not refresh that information.
 
 ## Choose how to compact long conversations
 

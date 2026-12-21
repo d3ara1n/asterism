@@ -13,6 +13,7 @@ import { validateRequestIdentity } from "./request-identity.ts";
 import { measureModel, RequestTimer } from "./request-timing.ts";
 import { describeError, type ModelResponse, type ToolCallInput } from "@asterism-app/sdk/contracts";
 import { compactionFailure } from "./compaction.ts";
+import { ResponsesSockets } from "./protocols/responses-websocket.ts";
 import { providerFailure } from "./provider-failure.ts";
 
 function json(value: unknown): Json { return jsonSchema.parse(JSON.parse(JSON.stringify(value))); }
@@ -114,7 +115,7 @@ function requestTools(input: ModelInput, protocol: LanguageModelProtocol): Reque
 export class AiSdkAdapter implements ModelAdapter {
   constructor(private readonly readCredential: (providerId: string) => Promise<ModelCredential | null>,
     private readonly languageModelFactory?: (input: ModelInput, credential: ModelCredential) => Exclude<LanguageModel, string>,
-    private readonly transport: typeof fetch = fetch) {}
+    private readonly transport: typeof fetch = fetch, private readonly sockets = new ResponsesSockets()) {}
   format(settings: ModelSettings): string {
     return languageModelProtocol(settings.provider.protocol).continuationFormat;
   }
@@ -156,10 +157,13 @@ export class AiSdkAdapter implements ModelAdapter {
     const decoder = new TextDecoder();
     const transport: typeof fetch = async (url, init) => {
       let response: Response;
+      const websocket = provider.protocol === "openai-responses" && provider.transport === "websocket-preferred"
+        ? this.sockets.stream(input, url, init, streamSignal, timing) : undefined;
       try {
-        response = await this.transport(url, init);
+        response = websocket ? new Response(websocket, { headers: { "content-type": "text/event-stream" } })
+          : await this.transport(url, init);
       } catch (error) { throw providerFailure(error, { upstream: true }); }
-      responseMetadata = {
+      if (!websocket) responseMetadata = {
         connection: { id: provider.id }, endpoint: provider.baseUrl, model: model.modelId,
         status: response.status, receivedAt: Date.now(), headers: Object.fromEntries(response.headers),
       };
@@ -190,6 +194,7 @@ export class AiSdkAdapter implements ModelAdapter {
     const timing = new RequestTimer();
     const measured = measureModel(languageModel, protocol, timing);
     const classifyFailure = (error: unknown, upstream = false) => {
+      if (readFailure?.error instanceof ModelFailure) return readFailure.error;
       if (input.checkpoint && protocol.compaction?.rejectsCheckpoint?.(error))
         return compactionFailure("The provider rejected the native checkpoint.", describeError(error));
       return providerFailure(error, { upstream, httpStatus: responseMetadata?.status, readFailure });

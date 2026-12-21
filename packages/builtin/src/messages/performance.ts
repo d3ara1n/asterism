@@ -1,6 +1,11 @@
 import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const performanceMessages = pluginNamespace("asterism.builtin").messages("en", defineMessages({
+  transport: { id: "diagnostics.transport", defaultMessage: "Transport" },
+  http: { id: "diagnostics.http", defaultMessage: "HTTP / SSE" },
+  "http-fallback": { id: "diagnostics.httpFallback", defaultMessage: "HTTP / SSE · Fallback" },
+  websocket: { id: "diagnostics.websocket", defaultMessage: "WebSocket · Full" },
+  "websocket-incremental": { id: "diagnostics.websocketIncremental", defaultMessage: "WebSocket · Incremental" },
   timing: { id: "diagnostics.timing", defaultMessage: "Timing" },
   rates: { id: "diagnostics.rates", defaultMessage: "Token rates" },
   performance: { id: "diagnostics.performance", defaultMessage: "Time & throughput" },

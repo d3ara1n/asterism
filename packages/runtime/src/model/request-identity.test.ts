@@ -24,7 +24,7 @@ describe("Model request identity", () => {
     const input: ModelInput = {
       settings: {
         provider: { id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid/v1",
-          auth: "api_key", enabled: true, compaction: "summary", compatibility: [] },
+          auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [] },
         model: { providerId: "test", modelId: "test", name: "Test", enabled: true, contextWindow: null, cost: null,
           capabilities: { reasoning: false, thinkingLevels: [], tools: false }, compatibility: [],
           generation: { temperature: null, topP: null, maxOutputTokens: null } },

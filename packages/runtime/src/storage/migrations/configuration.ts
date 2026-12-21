@@ -61,5 +61,13 @@ export function configurationStorage(root: string, decrypt?: (ciphertext: string
       24: value => {
         const document = value as { languageModelProviders: object[] };
         return { ...document, languageModelProviders: document.languageModelProviders.map(provider => ({ ...provider, compaction: "summary" })) };
+      },
+      25: value => {
+        // Preserve the existing HTTP route and follow the stored protocol lock, not the current preset catalog.
+        const document = value as { languageModelProviders: { fixedFields?: string[] }[] };
+        return { ...document, languageModelProviders: document.languageModelProviders.map(provider => ({
+          ...provider, transport: "http",
+          ...(provider.fixedFields?.includes("protocol") && { fixedFields: [...provider.fixedFields, "transport"] }),
+        })) };
       } } });
 }

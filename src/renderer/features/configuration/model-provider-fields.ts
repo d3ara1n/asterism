@@ -15,6 +15,10 @@ export function modelProviderFields(provider: Omit<ModelProviderInput, "enabled"
     kind: "choice", key: "protocol", label: messages.protocol, default: provider.protocol,
     options: Object.entries(modelProtocolLabels).map(([value, label]) => ({ value, label })),
   });
+  if (provider.protocol === "openai-responses" && canEditModelProviderField(provider, "transport")) fields.push({
+    kind: "choice", key: "transport", label: messages.transport, description: messages.transportHint, default: provider.transport,
+    options: [{ value: "http", label: messages.http }, { value: "websocket-preferred", label: messages.preferWebSocket }],
+  });
   if (canEditModelProviderField(provider, "baseUrl")) fields.push({
     kind: "text", key: "baseUrl", label: commonMessages.baseUrl, required: true,
     description: provider.auth !== "none" ? messages.httpsRequired : undefined,

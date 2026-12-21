@@ -69,7 +69,7 @@ it.each(["inference-api", "profile"])("connects Hugging Face only when authorize
   const service = new ConfigurationService(root);
   const id = randomUUID();
   const value = { id: "huggingface", name: "Hugging Face", baseUrl: "https://router.huggingface.co/v1", protocol: "openai-responses",
-    auth: "api_key", oauthProvider: "huggingface", fixedFields: ["baseUrl", "oauthProvider"], apiKey: "hf-test-key", compaction: "summary", compatibility: [], enabled: true };
+    auth: "api_key", oauthProvider: "huggingface", fixedFields: ["baseUrl", "oauthProvider"], apiKey: "hf-test-key", transport: "http", compaction: "summary", compatibility: [], enabled: true };
   const save = (auth: "api_key" | "oauth", authorization?: string) => service.execute({
     type: "languageModelProvider.save", id: value.id, value: { ...value, auth }, authorization,
   });
@@ -176,7 +176,7 @@ it("reuses the issued registration with fresh authorization parameters, then sav
     expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationRetry).toBeUndefined();
     expect(configuration().languageModelProviders).toEqual([]);
     const value = { id: "chatgpt", name: "ChatGPT", baseUrl: "http://127.0.0.1:1234/v1", protocol: "openai-responses", auth: "oauth",
-      oauthProvider: "chatgpt", apiKey: "", compaction: "summary", compatibility: [], enabled: true };
+      oauthProvider: "chatgpt", apiKey: "", transport: "http", compaction: "summary", compatibility: [], enabled: true };
     const save = (connectionId: string | null, authorization: string | null) => service.execute({ type: "languageModelProvider.save", id: connectionId, value, authorization });
     const { snapshot } = await save(null, id);
     expect(snapshot.languageModelProviders[0]).toEqual({ ...value, oauthState: "connected" });

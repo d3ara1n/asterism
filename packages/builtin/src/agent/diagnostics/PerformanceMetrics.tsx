@@ -31,6 +31,8 @@ export function RequestPerformance({ request }: { request: DiagnosticRequest }) 
     <Section title={i18n.text(messages.timing)}>
       {timing ? <>
         <dl className={styles.metaList}>
+          <div><dt className="type-caption">{i18n.text(messages.transport)}</dt>
+            <dd className={cn("type-caption", styles.metaValue)}>{i18n.text(messages[timing.transport])}</dd></div>
           {([[messages.startedAt, timing.startedAt], [messages.endedAt, timing.endedAt]] as const).map(([label, value]) =>
             <div key={label.id}><dt className="type-caption">{i18n.text(label)}</dt>
               <dd className={cn("type-caption", styles.metaValue, shared.tabular)}>{i18n.formatDate(Date.parse(value),

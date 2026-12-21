@@ -290,7 +290,7 @@ describe("Mesh resource routing", () => {
     const ma = await f.mesh(s), mb = await f.mesh(other); s.link(a, ma); other.link(mb, b);
     await other.invoke(SelectMeshChannel, mb, { channelId: await f.channel(s, ma) });
     await f.app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
-      id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, compaction: "summary", compatibility: [], apiKey: "",
+      id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, transport: "http", compaction: "summary", compatibility: [], apiKey: "",
     } });
     await f.app.configuration.execute({ type: "languageModel.save", id: null, value: {
       providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],

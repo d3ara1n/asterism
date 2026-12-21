@@ -7,7 +7,7 @@ const items: UsageItem[] = [{ id: "quota", label: "Quota", scope: "connection", 
   value: { type: "ratio", remaining: 0.4 }, window: { mode: "unknown", periodSeconds: null, resetAt: null } }];
 function setup(provider: UsageProvider, settings: Partial<LanguageModelProviderInfo> = {}) {
   let connection: LanguageModelProviderInfo = { id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1",
-    auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: provider.id, ...settings };
+    auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: provider.id, ...settings };
   const listeners = new Set<() => void>();
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
   const credential = vi.fn(async () => ({ kind: "api_key" as const, key: "private-key" }));
@@ -165,8 +165,8 @@ describe("shared provider usage", () => {
     const queryA = vi.fn(async () => items);
     const queryB = vi.fn(async () => items);
     const connections: Record<string, LanguageModelProviderInfo> = {
-      a: { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "ua" },
-      b: { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "ub" },
+      a: { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "ua" },
+      b: { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "ub" },
     };
     const configListeners = new Set<(id: string | null) => void>();
     const changed = vi.fn();
@@ -199,8 +199,8 @@ describe("shared provider usage", () => {
     const queryA = vi.fn(async () => items);
     const queryB = vi.fn(async () => items);
     const connections: LanguageModelProviderInfo[] = [
-      { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "ua" },
-      { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "ub" },
+      { id: "a", name: "A", protocol: "openai-chat", baseUrl: "https://a.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "ua" },
+      { id: "b", name: "B", protocol: "openai-chat", baseUrl: "https://b.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "ub" },
     ];
     let catalog = [
       { id: "ua", label: "UA", owner: "p1", source: "query" as const },
@@ -253,8 +253,8 @@ describe("shared provider usage", () => {
     const configListeners = new Set<(id: string | null) => void>();
     const usage = new ProviderUsageService(
       {
-        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "q" }],
-        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "q" }),
+        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "q" }],
+        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "q" }),
         presets: () => [],
         credential: async () => ({ kind: "api_key", key: "k" }),
         subscribe: () => () => {},
@@ -297,8 +297,8 @@ describe("shared provider usage", () => {
     const configListeners = new Set<(id: string | null) => void>();
     const usage = new ProviderUsageService(
       {
-        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "q" }],
-        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, compaction: "summary", compatibility: [], usage: "q" }),
+        list: () => [{ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "q" }],
+        get: () => ({ id: "p", name: "P", protocol: "openai-chat", baseUrl: "https://example.test/v1", auth: "api_key", enabled: true, transport: "http", compaction: "summary", compatibility: [], usage: "q" }),
         presets: () => [],
         credential: async () => ({ kind: "api_key", key: "k" }),
         subscribe: () => () => {},

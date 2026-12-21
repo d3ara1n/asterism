@@ -88,7 +88,7 @@ function useQuickActions() {
 }
 /** Detail drafts and quick actions share field projection; each operation explicitly supplies the enabled state. */
 const providerValue = (provider: ModelProvider): ProviderValue => ({
-  id: provider.id, name: provider.name, protocol: provider.protocol, baseUrl: provider.baseUrl, auth: provider.auth, apiKey: provider.apiKey,
+  id: provider.id, name: provider.name, protocol: provider.protocol, transport: provider.transport, baseUrl: provider.baseUrl, auth: provider.auth, apiKey: provider.apiKey,
   compatibility: structuredClone(provider.compatibility), compaction: provider.compaction,
   ...(provider.oauthProvider && { oauthProvider: provider.oauthProvider }),
   ...(provider.iconId !== undefined && { iconId: provider.iconId }),
@@ -182,7 +182,7 @@ export function slugify(name: string, options: { slash?: boolean } = {}): string
   const allowed = options.slash ? /[^\p{L}\p{N}._\/-]/gu : /[^\p{L}\p{N}._-]/gu;
   return name.trim().toLowerCase().replace(/\s+/gu, "-").replace(allowed, "").replace(/-+/gu, "-").replace(/^-|-$/gu, "");
 }
-const blank: ProviderValue = { id: "", name: "", protocol: "openai-responses", baseUrl: "", auth: "api_key", apiKey: "", compatibility: [], compaction: "summary" };
+const blank: ProviderValue = { id: "", name: "", protocol: "openai-responses", transport: "http", baseUrl: "", auth: "api_key", apiKey: "", compatibility: [], compaction: "summary" };
 
 function CompactionField({ value, onChange, inherit }: {
   value: LanguageModelCompaction | undefined;
@@ -249,7 +249,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
   const oauthState = sameOAuth ? current?.oauthState : undefined;
   const fields = modelProviderFields(value, snapshot?.usageProviders ?? [], keyUrl);
   const values = settingValues(fields, {
-    name: value.name, id: value.id, protocol: value.protocol, baseUrl: value.baseUrl, auth: value.auth, apiKey: value.apiKey,
+    name: value.name, id: value.id, protocol: value.protocol, transport: value.transport, baseUrl: value.baseUrl, auth: value.auth, apiKey: value.apiKey,
     usage: value.usage ? `usage:${value.usage}` : "off", oauthProvider: value.oauthProvider ?? "",
   });
   const complete = modelProviderSchema.safeParse({ ...value, enabled: current?.enabled ?? true }).success

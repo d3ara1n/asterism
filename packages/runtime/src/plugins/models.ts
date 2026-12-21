@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ConfigurationService } from "../configuration/service.ts";
+import { ResponsesSockets } from "../model/protocols/responses-websocket.ts";
 import { AiSdkAdapter } from "../model/ai-sdk.ts";
 import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
 import { runModelRequest } from "../execution/request.ts";
@@ -83,7 +84,8 @@ export function resolveLanguageModelTarget(snapshot: Pick<ConfigurationSnapshot,
 }
 
 export function createLanguageModelServices(configuration: ConfigurationService, adapterFactory?: (settings: ModelSettings) => ModelAdapter,
-  recordUsage: RecordModelUsage = () => {}, transformers: () => readonly ModelExchangeTransformer[] = () => []): HostLanguageModels {
+  recordUsage: RecordModelUsage = () => {}, transformers: () => readonly ModelExchangeTransformer[] = () => []): HostLanguageModels & { close(): void } {
+  const sockets = new ResponsesSockets();
   // Capture current connection settings before requests; catalog reads remain synchronous.
   const current = () => configuration.languageModelCatalog();
   const captureTarget = (target: LanguageModelTarget, execute = true): ResolveModel => {
@@ -100,7 +102,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         signal?.throwIfAborted();
         throw new ModelTargetFailure("credential_unavailable", (error as Error).message);
       });
-      const adapter = adapterFactory?.(settings) ?? new AiSdkAdapter(async () => value ?? null);
+      const adapter = adapterFactory?.(settings) ?? new AiSdkAdapter(async () => value ?? null, undefined, fetch, sockets);
       return { settings, adapter: execute ? exchangeAdapter(adapter, stages, target) : adapter };
     };
   };
@@ -125,6 +127,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     }
   };
   return {
+    close: () => sockets.close(),
     list: catalog.languageModels, capture: captureTarget,
     async validate(request, options) {
       request.signal.throwIfAborted();

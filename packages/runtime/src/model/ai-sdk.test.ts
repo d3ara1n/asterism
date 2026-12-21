@@ -1,3 +1,7 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { WebSocketServer } from "ws";
+import { ResponsesSockets } from "./protocols/responses-websocket.ts";
 import { thinkingLevels } from "@asterism-app/sdk/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
@@ -8,7 +12,7 @@ import { createProviderModel } from "./provider.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 const input: ModelInput = {
-  settings: { provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "anthropic", auth: "api_key", compaction: "summary", compatibility: [] },
+  settings: { provider: { id: "p", name: "Provider", enabled: true, baseUrl: "https://example.invalid", protocol: "anthropic", auth: "api_key", transport: "http", compaction: "summary", compatibility: [] },
     model: { name: "Model", modelId: "test", providerId: "p", enabled: true, contextWindow: null, cost: null, compatibility: [],
       capabilities: { reasoning: true, tools: true, thinkingLevels: [...thinkingLevels] }, generation: { temperature: 0.2, topP: null, maxOutputTokens: 1000 } }, thinking: "low" },
   system: { blocks: [{ id: "test", text: "System" }] }, messages: [{ kind: "input", parts: [{ kind: "text", text: "Read" }] }],
@@ -709,4 +713,94 @@ describe("Explicit native compaction", () => {
     await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
       .rejects.toMatchObject({ code, retryable, details: { responseBody: body, httpStatus: status } });
   });
+});
+
+it("continues a Responses tool call on the same socket and exposes a disconnect before the caller retries over HTTP", async () => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  const sockets = new ResponsesSockets();
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing loopback port.");
+    const current = structuredClone(input);
+    current.conversationId = "conversation";
+    current.settings.provider.protocol = "openai-responses";
+    current.settings.provider.transport = "websocket-preferred";
+    current.settings.provider.baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    const response = { id: "resp_1", model: "test", created_at: 1 };
+    const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "read", arguments: '{"resource_id": "note"}' };
+    const frames = [
+      { type: "response.created", response: { ...response, status: "in_progress" } },
+      { type: "response.output_item.added", output_index: 0, item: { ...call, arguments: "", status: "in_progress" } },
+      { type: "response.function_call_arguments.delta", output_index: 0, item_id: call.id, delta: call.arguments },
+      { type: "response.output_item.done", output_index: 0, item: { ...call, status: "completed" } },
+      { type: "response.completed", response: { ...response, output: [call], status: "completed",
+        usage: { input_tokens: 3, output_tokens: 1, total_tokens: 4 } } },
+    ];
+    const requests: unknown[] = [];
+    let connections = 0;
+    server.on("connection", socket => {
+      connections++;
+      socket.on("message", data => {
+        requests.push(JSON.parse(data.toString()));
+        if (requests.length === 2) socket.terminate();
+        else for (const event of frames) socket.send(JSON.stringify(event));
+      });
+    });
+    const http = vi.fn<typeof fetch>(async () => new Response(frames.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      { headers: { "content-type": "text/event-stream" } }));
+    async function run() {
+      const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, http, sockets);
+      const events: ModelEvent[] = [];
+      for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
+      return events.at(-1);
+    }
+    expect(await run()).toMatchObject({ type: "finish", responseId: response.id, reason: "tool-calls", timing: { transport: "websocket" } });
+    current.messages = [...current.messages, { kind: "output", scope: modelScope(current.settings), adapter: "openai-responses/1",
+      parts: [{ kind: "toolcall", callId: call.call_id, name: "read", input: { kind: "structured", value: { resource_id: "note" } }, continuation: { itemId: call.id } }] },
+      { kind: "result", callId: call.call_id, name: "read", error: false, parts: [{ kind: "text", text: "Note text" }] }];
+    await expect(run()).rejects.toMatchObject({ code: "websocket_transport", retryable: true, timing: { transport: "websocket-incremental" } });
+    expect(connections).toBe(1);
+    expect(requests[1]).toMatchObject({ type: "response.create", store: false, previous_response_id: response.id,
+      input: [{ type: "function_call_output", call_id: call.call_id, output: "Note text" }] });
+    expect(http).not.toHaveBeenCalled();
+    expect(await run()).toMatchObject({ timing: { transport: "http-fallback" } });
+    const body = JSON.parse(String(http.mock.calls[0]![1]?.body));
+    expect(body.input).toHaveLength(3);
+    expect(body).not.toHaveProperty("previous_response_id");
+  } finally {
+    sockets.close();
+    for (const client of server.clients) client.terminate();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+it("preserves a throttled upgrade's retry delay and does not classify it as a broken WebSocket route", async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(429, { "Retry-After": "20", "Set-Cookie": "private" });
+    response.end();
+  });
+  const sockets = new ResponsesSockets();
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing loopback port.");
+    const current = structuredClone(input);
+    current.settings.provider.protocol = "openai-responses";
+    current.settings.provider.transport = "websocket-preferred";
+    current.settings.provider.baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    const http = vi.fn<typeof fetch>();
+    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, http, sockets);
+    const run = () => consume(adapter.prepare(current).stream(new AbortController().signal));
+    const failure = await run().catch(error => error);
+    expect(failure).toMatchObject({ code: "provider_error", details: { httpStatus: 429, responseHeaders: { "retry-after": "20" } } });
+    expect(failure.details.responseHeaders).not.toHaveProperty("set-cookie");
+    await expect(run()).rejects.toMatchObject({ code: "provider_error", timing: { transport: "websocket" } });
+    expect(http).not.toHaveBeenCalled();
+  } finally {
+    sockets.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });
