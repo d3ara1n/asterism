@@ -54,10 +54,10 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Model projection | Request-specific representation of historical facts |
 | Model context | System instructions, projected conversation, and tool declarations available to the model for one request |
 | Request environment | Configuration, credentials, context, and access captured for one request |
-| Context maintenance | Keeping working context relevant and within the model window through context shake and compaction while preserving recorded history |
+| Context maintenance | Keeping working context relevant and within the model window through context pruning and compaction while preserving recorded history |
+| Context pruning | Selectively replacing redundant or irrelevant tool exchanges with removal reasons in working context |
+| Context compaction | Replacing a prefix of model input with a checkpoint while retaining original history |
 | Context checkpoint | A saved summary or protocol-native prefix and the boundary where original conversation records resume |
-| Context shake | Review of tool exchanges for relevance that keeps all exchanges when each still matters |
-| Compaction | Replacing a prefix of model input with a checkpoint while retaining original history |
 | Resource busy | Active work that depends on the current timeline |
 | Settled | Relevant work has actually finished, including required cleanup |
 | Last write wins | Later backend-processed writes replace earlier current values |
