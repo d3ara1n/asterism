@@ -42,6 +42,17 @@ Opening a file should preserve its meaning as file content. Text inside it does 
 
 Use immutable retained content when a preview and an export must refer to exactly the same bytes. A file reference is more appropriate when the intent is to resolve content at consumption time. Make that choice before presenting the transfer as a saved result.
 
+To reuse stored content in another input, call `destination.retain(refs, source)` before closing the source or navigating away from its history. Pass the host's object content reader or input directly. The whole batch must be readable. The destination holds the same references and receives byte sizes in the supplied order. It does not download or re-upload the files.
+
+Use `application.files.thumbnail(content, ref, signal)` for inline images. It returns a small PNG `Blob` from a host content reader and a stored `ContentRef`. If no thumbnail is available, keep the file actions and show metadata rather than fetching the original.
+
+For explicit viewing, supply a `PreviewSource`: `{ content, ref }` for a stored item and `{ file }` for a provider `FileRef`. An image or PDF reference is resolved once into a size-limited temporary snapshot when opened. Audio and video require stored content.
+
+- `application.files.preview(source, mediaType, signal)` returns a temporary `url` for a native image, audio or video element and the stored byte `size`. The host checks the actual image format and dimensions before serving it. Browser codec support determines whether media plays.
+- `application.files.pdf(source, signal)` returns a document handle. Its `page(number, signal)` method returns a JPEG `image` Blob and total `pages`. Page numbers start at one. Cancel an obsolete page independently when changing pages.
+
+Keep the viewer signal live while viewing, including during seeks, and abort it on failure or close. Revoke object URLs created from thumbnail or page Blobs when replacing or removing them. The captured source survives closing the original input but ends with the renderer connection. Keep temporary URLs out of saved data and messages. Errors with `code` set to `preview_too_large` or `preview_password` identify a preview limit or password-protected document; other failures can be presented as an unavailable preview.
+
 The view owns pending indicators and feedback for a transfer it starts. Its cancellation signal should stop that transfer, not unrelated readers or the resource's independent services. Treat an unavailable source or failed transfer as a failure, not as empty content. Gate desktop-only drop features (such as resolving local filesystem paths from dropped `File` objects) on host capabilities like `capabilities.pathForFile` so browser clients degrade cleanly to upload/attachment transfers.
 
 ## Separate settings drafts from shared configuration

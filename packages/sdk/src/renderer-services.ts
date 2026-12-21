@@ -1,5 +1,8 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { Json } from "./json.ts";
+import type { ContentRef } from "./content.ts";
+import type { ContentReader } from "./content-runtime.ts";
+import type { PreviewSource } from "./renderer-content.ts";
 import type { DataContract } from "./presentation.ts";
 import type { ConfigContract } from "./config.ts";
 import type { ModelLiveBlock } from "./models.ts";
@@ -163,6 +166,14 @@ export interface RendererApplicationServices {
   showLocalFile(path: string, directory: boolean): Promise<void>;
   readonly files: {
     open(ref: import("./files.ts").FileRef): AsyncIterable<Uint8Array>;
+    /** Open an image or stored audio/video. Aborting releases the temporary URL, reads and any file snapshot. */
+    preview(source: PreviewSource, mediaType: string, signal: AbortSignal): Promise<{ url: string; size: number }>;
+    /** A small derivative of a stored image; never resolves an external address. */
+    thumbnail(content: ContentReader, ref: ContentRef, signal: AbortSignal): Promise<Blob>;
+    /** Hold one PDF until aborted. One-based page requests have their own cancellation scope. */
+    pdf(source: PreviewSource, signal: AbortSignal): Promise<{
+      page(page: number, signal: AbortSignal): Promise<{ image: Blob; pages: number }>;
+    }>;
     /** Deliver the stream to the current device with the suggested filename. Returns false on observed cancellation. */
     save(filename: string, source: AsyncIterable<Uint8Array>): Promise<boolean>;
   };
