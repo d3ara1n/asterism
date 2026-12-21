@@ -758,6 +758,7 @@
   "tools.script.fileSaved": "已保存 {name}",
   "tools.script.fileSaveFailed": "无法保存该文件。",
   "tools.script.fileUnavailable": "无法预览",
+  "tools.script.fileTooLarge": "图片过大，无法预览。",
   "tools.resources.list": "列出资源",
   "tools.resources.inspect": "查看资源",
   "tools.resources.call": "操作资源",

@@ -1,16 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { contentCommandSchema, contentChunkSize, type ContentCommand, type ContentReply } from "../shared/content.ts";
+import type { MediaSource } from "../shared/media.ts";
+import type { RasterRenderer } from "../shared/raster.ts";
 import type { SessionService } from "./sessions.ts";
 import type { ContentLease, ContentAccess } from "./content-store.ts";
 
 interface Reader { iterator: AsyncIterator<Uint8Array>; first?: IteratorResult<Uint8Array>; tail: Promise<unknown>; controller?: AbortController }
-/** Desktop content transfer manages frontend drafts only; backend commits capture independent holds that reset does not revoke. */
+interface Preview { scope: ContentLease; source?: MediaSource; pdfPath?: string }
+const imageLimit = 32 * 1024 * 1024, pdfLimit = 64 * 1024 * 1024;
+class PreviewTooLarge extends Error {}
+async function* boundedFile(source: AsyncIterable<Uint8Array>, limit: number) {
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.byteLength;
+    if (size > limit) throw new PreviewTooLarge();
+    yield chunk;
+  }
+}
+
+/** Each renderer connection owns its drafts, readers and previews. Backend submissions hold content independently. */
 export class ContentTransferService {
   private readonly inputs = new Map<string, ContentLease>();
   private readonly readers = new Map<string, Reader>();
+  private readonly previews = new Map<string, Preview>();
+  private readonly pages = new Map<string, AbortController>();
   private closed = false;
-  constructor(private readonly sessions: SessionService) {}
+  constructor(private readonly sessions: SessionService, private readonly connectionId?: string, private readonly render?: RasterRenderer) {}
+  mediaSource(id: string): MediaSource | undefined { return this.previews.get(id)?.source; }
   private scope(id: string): ContentLease {
     const scope = this.inputs.get(id);
     if (!scope) throw new PluginApiError("unavailable", "The content input is unavailable.");
@@ -22,6 +39,75 @@ export class ContentTransferService {
     if (!this.sessions.tree.workbench(source.sessionId).objects.some(object => object.id === source.objectId))
       throw new PluginApiError("foreign_resource", "The content object is not on the current session path.");
     return { sessionId: source.sessionId, objectId: source.objectId, recordIds: new Set(path) };
+  }
+  private async openPreview(command: Extract<ContentCommand, { type: "preview.open" | "preview.thumbnail" }>): Promise<ContentReply> {
+    if (!this.connectionId) throw new PluginApiError("unavailable", "Preview requires a renderer connection.");
+    const { id, input } = command;
+    if (this.previews.has(id)) throw new PluginApiError("invalid_argument", "The preview ID is already in use.");
+    const thumbnail = command.type === "preview.thumbnail";
+    const image = thumbnail || command.mediaType.startsWith("image/");
+    const pdf = !thumbnail && command.mediaType === "application/pdf";
+    if ("file" in input && !image && !pdf)
+      throw new PluginApiError("invalid_argument", "File reference previews require images or PDFs.");
+
+    const store = this.sessions.content, scope = store.scope(), signal = scope.controller.signal;
+    const preview: Preview = { scope };
+    this.previews.set(id, preview);
+    try {
+      const limit = pdf ? pdfLimit : imageLimit;
+      const ref = "file" in input
+        ? await store.writer({ scope }).stage(boundedFile(this.sessions.openFile(input.file, signal), limit))
+        : input.ref;
+      const { path, size } = store.holdFile(scope, ref, "file" in input ? { scope } : this.access(input.source));
+      if ((image || pdf) && size > limit) return { kind: "preview.error", code: "preview_too_large" };
+      if (thumbnail) {
+        if (!this.render) return { kind: "preview.error", code: "unavailable" };
+        const result = await scope.track(this.render({ path, kind: "thumbnail" }, signal));
+        if (result.kind === "raster") return result;
+        return { kind: "preview.error", code: result.kind === "error" ? result.code : "unavailable" };
+      }
+      let type = command.mediaType;
+      if (image) {
+        if (!this.render) return { kind: "preview.error", code: "unavailable" };
+        const result = await scope.track(this.render({ path, kind: "inspect" }, signal));
+        signal.throwIfAborted();
+        if (result.kind !== "image") return { kind: "preview.error", code: result.kind === "error" ? result.code : "unavailable" };
+        type = result.mediaType;
+      }
+      if (pdf) preview.pdfPath = path;
+      else {
+        const reader = store.reader({ scope });
+        preview.source = { size, mediaType: type, signal, open: range => reader.open(ref, range) };
+      }
+      return { kind: "preview", id, size, connectionId: this.connectionId };
+    } catch (error) {
+      if (error instanceof PreviewTooLarge) return { kind: "preview.error", code: "preview_too_large" };
+      if (signal.aborted) return { kind: "preview.error", code: "unavailable" };
+      throw error;
+    } finally {
+      // Only a published URL or PDF keeps the hold after opening.
+      if (!preview.source && !preview.pdfPath) {
+        if (this.previews.get(id) === preview) this.previews.delete(id);
+        await scope.close();
+      }
+    }
+  }
+  private async page({ id, page, requestId }: Extract<ContentCommand, { type: "preview.page" }>): Promise<ContentReply> {
+    const preview = this.previews.get(id);
+    if (!preview?.pdfPath || !this.render) return { kind: "preview.error", code: "unavailable" };
+    if (this.pages.has(requestId)) throw new PluginApiError("invalid_argument", "The page request ID is already in use.");
+    const controller = new AbortController();
+    this.pages.set(requestId, controller);
+    const signal = AbortSignal.any([preview.scope.controller.signal, controller.signal]);
+    try {
+      const result = await preview.scope.track(this.render({ kind: "page", path: preview.pdfPath, page }, signal));
+      signal.throwIfAborted();
+      if (result.kind === "raster") return result;
+      return { kind: "preview.error", code: result.kind === "error" ? result.code : "unavailable" };
+    } catch (error) {
+      if (signal.aborted) return { kind: "preview.error", code: "unavailable" };
+      throw error;
+    } finally { this.pages.delete(requestId); }
   }
   async execute(raw: unknown): Promise<ContentReply> {
     if (this.closed) throw new PluginApiError("unavailable", "Content transfer is closed.");
@@ -39,6 +125,18 @@ export class ContentTransferService {
       }
       case "input.release": {
         this.scope(command.scopeId).release(command.ref); return { kind: "done" };
+      }
+      case "input.retain": {
+        const sizes = store.retainRefs(this.scope(command.scopeId), command.refs, this.access(command.source));
+        return { kind: "retained", sizes };
+      }
+      case "preview.thumbnail": case "preview.open": return this.openPreview(command);
+      case "preview.page": return this.page(command);
+      case "preview.cancel":
+        this.pages.get(command.requestId)?.abort(); return { kind: "done" };
+      case "preview.close": {
+        const preview = this.previews.get(command.id); this.previews.delete(command.id);
+        await preview?.scope.close(); return { kind: "done" };
       }
       case "upload.begin": {
         const scope = this.scope(command.scopeId);
@@ -89,7 +187,11 @@ export class ContentTransferService {
   }
   private async reset(): Promise<void> {
     const inputs = [...this.inputs.values()]; this.inputs.clear();
-    await Promise.all([...this.readers.keys()].map(id => this.closeReader(id)));
+    const previews = [...this.previews.values()]; this.previews.clear();
+    await Promise.all([
+      ...previews.map(preview => preview.scope.close()),
+      ...[...this.readers.keys()].map(id => this.closeReader(id)),
+    ]);
     await Promise.all(inputs.map(scope => scope.close()));
   }
   async close(): Promise<void> { this.closed = true; await this.reset(); }

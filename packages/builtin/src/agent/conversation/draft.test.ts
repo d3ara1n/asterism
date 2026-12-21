@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMessageDraft, copyDraft } from "./draft.ts";
-import type { RendererContentInput } from "@asterism-app/sdk/renderer";
+import type { ContentReader, RendererContentInput } from "@asterism-app/sdk/renderer";
 import type { ContentRef } from "@asterism-app/sdk/contracts";
 
 const ref: ContentRef = { "$asterism.content": "00000000-0000-4000-8000-000000000001" };
-const reader = { release: async () => {}, read: async () => new Uint8Array(), async *open() {} };
+const forbidden = (): never => { throw new Error("Unexpected content access."); };
+const reader = { release: async () => {}, read: forbidden, open: forbidden, retain: forbidden };
 describe("Message file drafts", () => {
   it("keeps preview identities distinct across editors even for the same name and deduplicated content", async () => {
     const createContent = () => ({ ...reader, stage: async () => ref, close: async () => {} });
@@ -16,10 +17,8 @@ describe("Message file drafts", () => {
     await first.close();
     await second.close();
   });
-  it("retrieves and resends references without reading or staging their content", async () => {
-    const forbidden = async (): Promise<never> => { throw new Error("References must not access content storage."); };
-    const content: RendererContentInput = { read: forbidden, open: () => { throw new Error("Unexpected read."); },
-      stage: forbidden, release: forbidden, close: async () => {} };
+  it("retrieves and resends references without accessing content storage", async () => {
+    const content: RendererContentInput = { ...reader, stage: forbidden, release: forbidden, close: async () => {} };
     const parts = [{ kind: "file-reference" as const, filename: "report.pdf",
       ref: { source: { sessionId: "other", id: "directory", kind: "example/directory" }, locator: { path: "report.pdf" } } }];
     const draft = createMessageDraft(() => content);
@@ -29,21 +28,23 @@ describe("Message file drafts", () => {
     expect(draft.parts()).toEqual([]);
     await draft.close();
   });
-  // Complete the attachment hold handoff before retrieval, restoring all text and file information; saving does not normalize the original text.
-  it("Retrieved attachments enter an independent editor hold, and original text, names, and media types can be saved or sent again", async () => {
-    const bytes = new Uint8Array([1, 2, 3]);
+  it("retains stored files in order, including duplicates, without counting references or transferring bytes", async () => {
+    const video = { "$asterism.content": "00000000-0000-4000-8000-000000000002" };
+    const source: ContentReader = { read: forbidden, open: forbidden };
     let closed = false;
-    const content: RendererContentInput = { ...reader, stage: async value => {
-      expect(new Uint8Array(await (value as Blob).arrayBuffer())).toEqual(bytes);
-      return ref;
-    }, close: async () => { closed = true; } };
+    const retain = vi.fn(async (_refs: readonly ContentRef[], _source: ContentReader) => [3, 3, 8_000_000_000]);
+    const content: RendererContentInput = { ...reader, stage: forbidden, retain, close: async () => { closed = true; } };
     const parts = [{ kind: "text" as const, text: "  Keep spaces\n" },
-      { kind: "file" as const, file: ref, filename: "photo.png", mediaType: "image/png" }];
-    const copied = await copyDraft(parts, { ...reader, async *open() { yield bytes; } }, content);
+      { kind: "file" as const, file: ref, filename: "photo.png", mediaType: "image/png" },
+      { kind: "file-reference" as const, ref: { source: { sessionId: "other", id: "directory", kind: "example/directory" }, locator: "report.pdf" } },
+      { kind: "file" as const, file: ref, filename: "copy.png", mediaType: "image/png" },
+      { kind: "file" as const, file: video, filename: "clip.mp4", mediaType: "video/mp4" }];
+    const copied = await copyDraft(parts, source, content);
+    expect(retain).toHaveBeenCalledExactlyOnceWith([ref, ref, video], source);
     const draft = createMessageDraft(() => content);
     draft.restore(copied);
     expect(draft.parts(false)).toEqual(parts);
-    expect(draft.getSnapshot().files[0]).toMatchObject({ size: 3, part: parts[1] });
+    expect(draft.getSnapshot().files.map(file => file.size)).toEqual([3, 0, 3, 8_000_000_000]);
     expect(closed).toBe(false);
     draft.lock(true); draft.setText("Changed"); draft.remove(0);
     expect(draft.parts(false)).toEqual(parts);
@@ -53,10 +54,9 @@ describe("Message file drafts", () => {
   // If the handoff is incomplete, the new hold must be released; the caller has not committed the persistent exchange, so the original draft can be retained for retry.
   it("Attachment handoff failure closes the new hold without delivering a partial draft", async () => {
     let closed = false;
-    await expect(copyDraft([{ kind: "file", file: ref, mediaType: "image/png" }],
-      { ...reader, async *open() { yield new Uint8Array([1]); } },
-      { ...reader, stage: async () => { throw new Error("Upload failed"); }, close: async () => { closed = true; } }))
-      .rejects.toThrow("Upload failed");
+    await expect(copyDraft([{ kind: "file", file: ref, mediaType: "image/png" }], reader,
+      { ...reader, stage: forbidden, retain: async () => { throw new Error("Retention failed"); }, close: async () => { closed = true; } }))
+      .rejects.toThrow("Retention failed");
     expect(closed).toBe(true);
   });
   it("Repeated submission-input retrieval does not upload again; success clears the draft, and the next input uses a new content scope", async () => {

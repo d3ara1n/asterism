@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
-import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath } from "./web-access-server.ts";
+import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath, type WebClientHandle } from "./web-access-server.ts";
 import { LoginRateLimiter, webAuthCookieName, WebAccessAuthManager } from "./web-access-auth.ts";
+import { webMediaPrefix } from "@asterism-app/runtime/shared/media.ts";
 import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame.ts";
 import { rendererNoncePlaceholder } from "@asterism-app/runtime/shared/renderer-document.ts";
@@ -31,6 +34,30 @@ function createFixtures() {
   </head><body></body></html>`);
   writeFileSync(join(pluginRoot, "entry.js"), "export default { ok: true };");
   return { root, rendererRoot, pluginRoot };
+}
+
+function createClient(): WebClientHandle {
+  return {
+    connectionId: `web:${randomUUID()}`,
+    media: async () => new Response(null, { status: 404 }),
+    port: { post() {}, onMessage() {}, close() {} },
+    close() {},
+  };
+}
+
+async function connectMediaClient(media: WebClientHandle["media"], auth?: WebAccessAuthManager, cookie?: string) {
+  const { rendererRoot } = createFixtures();
+  const client = { ...createClient(), media };
+  const server = new WebAccessServer({
+    rendererRoot, pluginRoot: () => null, heartbeatMs: 0, auth, connectClient: () => client,
+  });
+  servers.push(server);
+  const [baseUrl] = await server.start("127.0.0.1", 0);
+  const ws = new WebSocket(`${baseUrl!.replace("http://", "ws://")}${webSocketPath}`, {
+    headers: cookie ? { Cookie: cookie } : {},
+  });
+  await once(ws, "open");
+  return { server, url: `${baseUrl}${webMediaPrefix}${client.connectionId}/${randomUUID()}` };
 }
 
 describe("WebAccessServer", () => {
@@ -112,6 +139,7 @@ describe("WebAccessServer", () => {
       heartbeatMs: 0,
       onClientsChanged: count => countChanges.push(count),
       connectClient: () => ({
+        ...createClient(),
         port: {
           post(frame) {
             receivedByRuntime.push(frame);
@@ -162,10 +190,7 @@ describe("WebAccessServer", () => {
       rendererRoot,
       pluginRoot: () => null,
       heartbeatMs: 0,
-      connectClient: () => ({
-        port: { post() {}, onMessage() {}, close() {} },
-        close() {},
-      }),
+      connectClient: createClient,
     });
     servers.push(server);
     const [baseUrl] = await server.start("127.0.0.1", 0);
@@ -187,6 +212,49 @@ describe("WebAccessServer", () => {
     expect(server.clientCount).toBe(0);
   });
 
+  it("restricts media to the live connection's login while password access is enabled", async () => {
+    const auth = new WebAccessAuthManager();
+    await auth.setPassword("media-access");
+    const owner = `${webAuthCookieName}=${auth.createSession("Owner").token}`;
+    const other = `${webAuthCookieName}=${auth.createSession("Other").token}`;
+    const { url } = await connectMediaClient(async (_id, { method }) => new Response(method === "HEAD" ? null : "media"), auth, owner);
+
+    expect((await fetch(url, { headers: { Accept: "text/html" }, redirect: "manual" })).status).toBe(401);
+    expect((await fetch(url, { headers: { Cookie: other } })).status).toBe(404);
+    expect(await (await fetch(url, { headers: { Cookie: owner } })).text()).toBe("media");
+
+    auth.clearPassword();
+    expect((await fetch(url, { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+    expect((await fetch(`${url}/extra`)).status).toBe(404);
+    expect((await fetch(url, { method: "POST" })).status).toBe(405);
+    expect((await fetch(url, { method: "HEAD" })).status).toBe(200);
+  });
+
+  it("streams before the source finishes and invalidates media on WebSocket disconnect", async () => {
+    const { server, url } = await connectMediaClient(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(Uint8Array.of(1)); },
+    })));
+    const reader = (await fetch(url)).body!.getReader();
+    expect((await reader.read()).value).toEqual(Uint8Array.of(1));
+    server.disconnectClients();
+    await expect(reader.read()).rejects.toThrow();
+    expect((await fetch(url)).status).toBe(404);
+  });
+
+  it("cancels a pending media open when the HTTP request disconnects before headers", async () => {
+    const request = new AbortController();
+    let onAbort!: () => void;
+    const aborted = new Promise<void>(resolve => { onAbort = resolve; });
+    const { url } = await connectMediaClient(async (_id, { signal }) => {
+      signal!.addEventListener("abort", onAbort, { once: true });
+      request.abort();
+      await aborted;
+      return new Response(null);
+    });
+    await expect(fetch(url, { signal: request.signal })).rejects.toMatchObject({ name: "AbortError" });
+    await aborted;
+  });
+
   it("enforces password login, HttpOnly session cookies, rate limiting, session revocation, and logout", async () => {
     const { rendererRoot, pluginRoot } = createFixtures();
     const auth = new WebAccessAuthManager({
@@ -199,10 +267,7 @@ describe("WebAccessServer", () => {
       pluginRoot: key => (key === "demo" ? pluginRoot : null),
       heartbeatMs: 0,
       auth,
-      connectClient: () => ({
-        port: { post() {}, onMessage() {}, close() {} },
-        close() {},
-      }),
+      connectClient: createClient,
     });
     servers.push(server);
     const [baseUrl] = await server.start("127.0.0.1", 0);
@@ -361,8 +426,8 @@ describe("WebAccessServer", () => {
       heartbeatMs: 0,
       auth,
       connectClient: () => ({
+        ...createClient(),
         port: { post() { onFrameReceived?.(); }, onMessage() {}, close() {} },
-        close() {},
       }),
     });
     servers.push(server);

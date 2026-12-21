@@ -4,9 +4,12 @@ import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { extname, resolve } from "node:path";
+import { Writable } from "node:stream";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
+import { z } from "zod";
 import type { ConnectionPort } from "@asterism-app/runtime/shared/connection.ts";
 import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
+import { webMediaPrefix, type MediaRequest } from "@asterism-app/runtime/shared/media.ts";
 import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
 import { rendererDocument, webDevDocument } from "@asterism-app/runtime/shared/renderer-document.ts";
 import {
@@ -24,6 +27,7 @@ import { renderWebAccessLoginPage } from "./web-access-login-page.ts";
 export const webPluginPrefix = "/_asterism/plugins/";
 export const webHostExportsPath = `${webPluginPrefix}host-exports`;
 export const webSocketPath = "/_asterism/ws";
+const mediaIdSchema = z.uuid();
 
 const mimeTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -84,7 +88,9 @@ export function resolveListeningUrls(host: string, port: number): string[] {
 }
 
 export interface WebClientHandle {
+  readonly connectionId: string;
   readonly port: ConnectionPort<unknown, unknown>;
+  media(id: string, request: MediaRequest): Promise<Response>;
   close(): void;
 }
 
@@ -101,6 +107,8 @@ export interface WebAccessServerOptions {
 
 interface ActiveClient {
   readonly socket: WebSocket;
+  readonly handle: WebClientHandle;
+  readonly signal: AbortSignal;
   readonly sessionId: string | null;
   alive: boolean;
   close(code?: number, reason?: string): void;
@@ -114,7 +122,7 @@ export class WebAccessServer {
   private server: Server | null = null;
   private wss: WebSocketServer | null = null;
   private heartbeat: NodeJS.Timeout | null = null;
-  private readonly clients = new Set<ActiveClient>();
+  private readonly clients = new Map<string, ActiveClient>();
   private readonly hostExports = new Map<string, readonly string[]>();
   private boundHost: string | null = null;
   private boundPort: number | null = null;
@@ -177,7 +185,7 @@ export class WebAccessServer {
     const interval = this.options.heartbeatMs ?? 30_000;
     if (interval > 0) {
       this.heartbeat = setInterval(() => {
-        for (const client of [...this.clients]) {
+        for (const client of [...this.clients.values()]) {
           if (!client.alive) { client.close(1001, "Connection timed out."); continue; }
           client.alive = false;
           try { client.socket.ping(); } catch { client.close(1001); }
@@ -190,7 +198,7 @@ export class WebAccessServer {
 
   activeConnectionsBySession(): Map<string, number> {
     const counts = new Map<string, number>();
-    for (const client of this.clients) {
+    for (const client of this.clients.values()) {
       if (!client.sessionId) continue;
       counts.set(client.sessionId, (counts.get(client.sessionId) ?? 0) + 1);
     }
@@ -214,7 +222,7 @@ export class WebAccessServer {
   }
 
   private disconnectMatching(predicate: (client: ActiveClient) => boolean, code: number, reason: string): void {
-    const targets = [...this.clients].filter(predicate);
+    const targets = [...this.clients.values()].filter(predicate);
     if (targets.length === 0) return;
     const before = this.clients.size;
     this.suppressClientNotifications = true;
@@ -253,15 +261,17 @@ export class WebAccessServer {
       ws.close(1013, "Workspace runtime is unavailable.");
       return;
     }
-    let closed = false;
+    const lifetime = new AbortController();
     const client: ActiveClient = {
       socket: ws,
+      handle,
+      signal: lifetime.signal,
       sessionId,
       alive: true,
       close: (code = 1000, reason = "") => {
-        if (closed) return;
-        closed = true;
-        const removed = this.clients.delete(client);
+        if (lifetime.signal.aborted) return;
+        const removed = this.clients.delete(handle.connectionId);
+        lifetime.abort();
         try { handle.close(); } catch { /* Connection already closed. */ }
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
           try { ws.close(code, reason); } catch { ws.terminate(); }
@@ -269,7 +279,7 @@ export class WebAccessServer {
         if (removed && !this.suppressClientNotifications) this.options.onClientsChanged?.(this.clients.size);
       },
     };
-    this.clients.add(client);
+    this.clients.set(handle.connectionId, client);
     if (!this.suppressClientNotifications) this.options.onClientsChanged?.(this.clients.size);
 
     ws.on("pong", () => { client.alive = true; });
@@ -277,13 +287,13 @@ export class WebAccessServer {
     ws.on("error", () => client.close(1011));
 
     handle.port.onMessage(frame => {
-      if (closed || ws.readyState !== WebSocket.OPEN) return;
+      if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return;
       try { ws.send(encodeWireFrame(frame)); }
       catch { client.close(1011, "Frame encoding failed."); }
     });
 
     ws.on("message", (raw, isBinary) => {
-      if (closed) return;
+      if (lifetime.signal.aborted) return;
       client.alive = true;
       if (!isBinary) { client.close(1003, "Binary wire frames are required."); return; }
       let frame: unknown;
@@ -338,7 +348,6 @@ export class WebAccessServer {
   }
 
   private shouldRedirectToLogin(req: IncomingMessage, url: URL): boolean {
-    if (url.pathname.startsWith(webPluginPrefix)) return false;
     if (url.pathname === "/" || url.pathname === "/index.html") return true;
     const fetchMode = req.headers["sec-fetch-mode"];
     if ((Array.isArray(fetchMode) ? fetchMode[0] : fetchMode) === "navigate") return true;
@@ -535,23 +544,31 @@ export class WebAccessServer {
         res.writeHead(405, { Allow: "GET, HEAD" }).end();
         return;
       }
-      if (url.pathname.startsWith(webPluginPrefix) && !isSameOriginRequest(req)) {
+      const media = url.pathname.startsWith(webMediaPrefix) || url.pathname === webMediaPrefix.slice(0, -1);
+      const plugin = url.pathname.startsWith(webPluginPrefix);
+      if ((media || plugin) && !isSameOriginRequest(req)) {
         res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
         return;
       }
+      let sessionId: string | null = null;
       if (auth?.isEnabled()) {
         const session = auth.authenticateCookie(req.headers.cookie);
         if (!session) {
-          if (this.shouldRedirectToLogin(req, url)) {
+          if (!media && !plugin && this.shouldRedirectToLogin(req, url)) {
             res.writeHead(302, { Location: webAuthPaths.page, "Cache-Control": "no-store" }).end();
           } else {
             res.writeHead(401, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
           }
           return;
         }
+        sessionId = session.id;
         auth.touchSession(session.id);
       }
-      if (url.pathname.startsWith(webPluginPrefix)) {
+      if (media) {
+        await this.serveMedia(url, sessionId, req, res);
+        return;
+      }
+      if (plugin) {
         await this.servePluginAsset(url, req.method === "HEAD", res);
         return;
       }
@@ -564,6 +581,30 @@ export class WebAccessServer {
       console.error("Web server request failed.", error);
       if (!res.headersSent) res.writeHead(500, { "X-Content-Type-Options": "nosniff" }).end("Internal Server Error");
       else if (!res.writableEnded) res.end();
+    }
+  }
+
+  private async serveMedia(url: URL, sessionId: string | null, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const [connectionId, id, extra] = url.pathname.slice(webMediaPrefix.length).split("/");
+    const client = this.clients.get(connectionId);
+    if (!client || (sessionId !== null && client.sessionId !== sessionId) || extra !== undefined || !mediaIdSchema.safeParse(id).success) {
+      res.writeHead(404, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
+      return;
+    }
+
+    const request = new AbortController();
+    const signal = AbortSignal.any([client.signal, request.signal]);
+    res.once("close", () => { if (!res.writableFinished) request.abort(); });
+    try {
+      const response = await client.handle.media(id, { method: req.method!, range: req.headers.range, signal });
+      if (signal.aborted) { res.destroy(); return; }
+      response.headers.forEach((value, name) => res.setHeader(name, value));
+      res.writeHead(response.status);
+      if (response.body) await response.body.pipeTo(Writable.toWeb(res), { signal });
+      else res.end();
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      res.destroy();
     }
   }
 

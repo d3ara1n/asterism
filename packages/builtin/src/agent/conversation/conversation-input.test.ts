@@ -6,23 +6,22 @@ import { ConversationInput } from "./conversation-input";
 
 const ref = { "$asterism.content": "00000000-0000-4000-8000-000000000001" };
 const reader: ContentReader = { read: async () => new Uint8Array([1, 2, 3]), async *open() { yield new Uint8Array([1, 2, 3]); } };
-function setup() {
+function setup(retain: RendererContentInput["retain"] = async refs => refs.map(() => 3)) {
   const holds: { closed: boolean }[] = [];
   const content = (): RendererContentInput => {
     const hold = { closed: false }; holds.push(hold);
-    return { ...reader, stage: async () => ref, release: async () => {}, close: async () => { hold.closed = true; } };
+    return { ...reader, retain, stage: async () => ref, release: async () => {}, close: async () => { hold.closed = true; } };
   };
   return { input: new ConversationInput(content), content, holds };
 }
 
 // These cases cover the input owner's admission/recovery boundary, rather than mounting conversation controls.
 describe("Conversation input operations", () => {
-  it("A failed attachment read leaves the session on the original branch", async () => {
-    const { input } = setup();
-    const unavailable = { ...reader, open() { throw new Error("Attachment unavailable"); } };
+  it("A failed attachment retention leaves the session on the original branch", async () => {
+    const { input } = setup(async () => { throw new Error("Attachment unavailable"); });
     let moved = false;
-    await expect(input.reedit([{ kind: "file", file: ref, mediaType: "image/png" }], unavailable,
-      async () => { moved = true; return true; }, async () => true)).rejects.toThrow();
+    await expect(input.reedit([{ kind: "file", file: ref, mediaType: "image/png" }], reader,
+      async () => { moved = true; return true; }, async () => true)).rejects.toThrow("Attachment unavailable");
     expect(moved).toBe(false);
     await input.close();
   });

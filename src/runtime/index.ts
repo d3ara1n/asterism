@@ -13,6 +13,9 @@ import type { RuntimeNotice } from "@asterism-app/runtime/shared/notifications.t
 import type { RendererFrame, RuntimeFrame } from "@asterism-app/runtime/shared/connection.ts";
 import { pluginStorageFailureSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { utilityCrashReports } from "./crash-reports.ts";
+import type { MediaOpen } from "../shared/media-port.ts";
+import { serveMedia } from "./media-port.ts";
+import { createRasterRenderer } from "./raster-process.ts";
 
 const reportCrash = utilityCrashReports("runtime");
 
@@ -43,6 +46,7 @@ try {
   port.postMessage({ kind: "startup", stage: "plugins" });
   const pluginBuild = process.argv[4];
   if (!pluginBuild) throw new Error("The task runtime requires a prepared plugin build.");
+  const raster = createRasterRenderer(process.argv[5]!);
 
   booted = await bootRuntime(
     {
@@ -118,7 +122,7 @@ try {
         post: message => endpoint.postMessage(message),
         onMessage: listener => endpoint.on("message", event => listener(event.data as RendererFrame)),
         close: () => endpoint.close(),
-      }, () => { if (connections.get(data.id) === connection) connections.delete(data.id); });
+      }, () => { if (connections.get(data.id) === connection) connections.delete(data.id); }, data.id, raster);
       // Destroying renderer pages closes their ports and ends connections.
       endpoint.on("close", () => connection.close());
       connections.set(data.id, connection);
@@ -126,6 +130,11 @@ try {
       return;
     }
     if (data?.kind === "connection.close" && typeof data.id === "string") { disconnect(data.id); return; }
+    if (data?.kind === "media.open" && ports[0]) {
+      const request: MediaOpen = data;
+      serveMedia(ports[0], connections.get(request.connectionId)?.mediaSource(request.id), request);
+      return;
+    }
     const response = dispatch(service, data);
     if (response) port.postMessage(response);
   });

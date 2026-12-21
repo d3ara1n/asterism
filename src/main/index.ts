@@ -8,6 +8,7 @@ import { externalWebUrl } from "@asterism-app/ui/links";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { z } from "zod";
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "@asterism-app/runtime/shared/contracts.ts";
 import { connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
@@ -22,6 +23,7 @@ import { servePreferences } from "./ui-state.ts";
 import { serveFileSaves } from "./file-save.ts";
 import { HtmlPreviewRegistry, serveHtmlPreviewProtocol, serveHtmlPreviewWindow } from "./html-preview.ts";
 import { htmlPreviewScheme } from "@asterism-app/runtime/shared/html-preview.ts";
+import { desktopMediaPrefix, mediaScheme } from "@asterism-app/runtime/shared/media.ts";
 import { serveLanguage, readLanguage } from "./language.ts";
 import { startupText } from "./startup-text.ts";
 import { startupMessages } from "../shared/error-display.ts";
@@ -344,6 +346,18 @@ function createWindow(): void {
     }
   };
   ipcMain.on(connectionRequestChannel, requestConnection);
+  const windowProtocol = current.webContents.session.protocol;
+  const mediaId = z.uuid();
+  windowProtocol.handle(mediaScheme, request => {
+    const id = request.url.slice(desktopMediaPrefix.length);
+    if (!connection || !request.url.startsWith(desktopMediaPrefix) || !mediaId.safeParse(id).success)
+      return new Response(null, { status: 404 });
+    return runtime.media(connection, id, {
+      method: request.method,
+      range: request.headers.get("Range") ?? undefined,
+      signal: request.signal,
+    });
+  });
   const stopAppearance = serveAppearance(current, trusted, () => refreshAppearance());
   const desktopWindow = serveDesktopWindow(current, titleBar, trusted, () => quitting || quitRequest !== null);
   publishDesktopWindow = desktopWindow.publish;
@@ -436,6 +450,7 @@ function createWindow(): void {
     publishDesktopWindow = null;
     ipcMain.removeListener(rendererFailureChannel, reportFailure);
     ipcMain.removeListener(connectionRequestChannel, requestConnection);
+    windowProtocol.unhandle(mediaScheme);
     for (const channel of [startupGetChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
     connectSettings = null;
     closeConnection();
@@ -447,11 +462,12 @@ function createWindow(): void {
   loading.catch(error => { console.error("Renderer initialization failed.", error); show(); dialog.showErrorBox(applicationBrand.en, startupText(startupMessages.windowLoadFailed, () => readLanguage().locale)); });
 }
 
-// Plugin output is served only through the roots captured by this startup's preparation.
 protocol.registerSchemesAsPrivileged([
   { scheme: "asterism-plugin", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   { scheme: htmlPreviewScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: mediaScheme, privileges: { standard: true, secure: true, stream: true } },
 ]);
+// Plugin output is served only through the roots captured by this startup's preparation.
 function servePluginArtifacts(_root: string): void {
   protocol.handle("asterism-plugin", async request => {
     const url = new URL(request.url);

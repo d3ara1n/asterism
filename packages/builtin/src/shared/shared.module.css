@@ -106,6 +106,12 @@
 .pdfDialog { height: 90dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
 .breakAll { overflow-wrap: anywhere; word-break: break-all; }
 .previewImage { width: 100%; max-height: 75vh; object-fit: contain; }
+.dialogPreviewBody { display: flex; min-height: 0; flex-direction: column; }
+.player { width: 100%; min-width: 0; margin-block: auto; }
+video.player { flex: 1 1 0%; min-height: 0; object-fit: contain; }
+.dialogPreviewBody video.player { flex: none; max-height: 70dvh; }
+.screenshot { position: relative; }
+.screenshot:focus-within { outline: 2px solid var(--ring); outline-offset: -2px; }
 .dialogFooterEnd { display: flex; justify-content: flex-end; }
 .centeredFill {
   display: flex;
@@ -187,11 +193,14 @@
 /* PDF preview */
 .pdfRoot {
   display: flex;
+  flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
   gap: 0.5rem;
+  padding: 0.5rem;
 }
+.pdfDialog .pdfRoot { padding: 0; }
 .pdfToolbar {
   display: flex;
   flex-wrap: wrap;
@@ -214,23 +223,16 @@
   line-height: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
-.pdfLoading {
-  display: flex;
-  min-height: 10rem;
-  align-items: center;
-  justify-content: center;
-}
-.pdfNotice { padding: 1rem; color: var(--muted-foreground); }
 .pdfViewport {
   flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
+  padding: 1rem;
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: var(--radius-md);
 }
-.pdfDocument { width: fit-content; min-width: 100%; padding: 1rem; }
-.pdfPage { width: fit-content; margin-inline: auto; }
+.pdfPage { display: block; max-width: none; margin-inline: auto; }
 
 /* Peek & text tool views */
 .peekSection {

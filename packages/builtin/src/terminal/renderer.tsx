@@ -1,8 +1,8 @@
 import { terminalCard as appearance } from "../shared/card-appearance.ts";
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { TerminalSquare, Eye, Keyboard, Clock, BookOpen } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, useRendererCatalogs, type CreationInputProps, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { Input, Button, Field, FieldLabel, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, CreationForm, Spinner, cn } from "@asterism-app/sdk/ui";
+import { Input, Button, Field, FieldLabel, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, CreationForm, cn } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../messages/common";
 import { filesystemMessages } from "../messages/filesystem";
 import { terminalMessages } from "../messages/terminal";
@@ -12,7 +12,7 @@ import { CreateTerminal, TerminalResource, TerminalView, TerminalInput, Terminal
 import { ShellProfilesCatalog, type TerminalStatus } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { useRendererObject, useRendererApplication } from "@asterism-app/sdk/renderer";
-import { mediaMessages } from "../messages/media";
+import { ScreenshotPreview } from "../shared/attachments";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";
 import shared from "../shared/shared.module.css";
 import styles from "./terminal.module.css";
@@ -55,30 +55,11 @@ function ImageBody({ result }: ToolRenderProps<z.infer<typeof TerminalSee.schema
   const i18n = useI18n();
   const object = useRendererObject();
   const data = result?.data;
-  const imageId = data?.image["$asterism.content"];
-  const [url, setUrl] = useState<string | undefined>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!imageId) return;
-    let active = true, blobUrl: string | undefined;
-    setUrl(undefined); setFailed(false);
-    void object.content.read({ "$asterism.content": imageId }).then(bytes => {
-      if (!active) return;
-      blobUrl = URL.createObjectURL(new Blob([Uint8Array.from(bytes).buffer], { type: "image/png" }));
-      setUrl(blobUrl);
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; if (blobUrl) URL.revokeObjectURL(blobUrl); };
-  }, [imageId, object.content]);
   if (!data) return null;
   return <div className={shared.toolStack}>
     <div className={styles.imageFrame}>
-      {url
-        ? <img src={url} alt={`Terminal ${data.cols}×${data.rows}`} className={styles.terminalImage} onError={() => setFailed(true)} />
-        : <div className={styles.imagePlaceholder}>
-            {failed
-              ? <p className={cn("type-caption", shared.destructive)}>{i18n.text(mediaMessages.unavailable)}</p>
-              : <Spinner className={shared.muted} />}
-          </div>}
+      <ScreenshotPreview content={object.content} image={data.image} name={`${i18n.text(terminalMessages.terminal)} ${data.cols}×${data.rows}`}
+        imageClassName={styles.terminalImage} placeholderClassName={styles.imagePlaceholder} />
     </div>
     <div className={cn("type-caption", styles.statusRow)}>
       <span className={shared.mono}>{data.cols} × {data.rows}</span>

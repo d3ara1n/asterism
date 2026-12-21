@@ -51,7 +51,7 @@ export class ConversationInput {
     this.draft.accepted(text);
   }
 
-  /** Stage history attachments while readable. Saving consumes the editor input even if navigation is then rejected. */
+  /** Retain history attachments while readable. Saving consumes the editor input even if navigation is then rejected. */
   async reedit(parts: readonly AgentInputPart[], source: ContentReader, rewind: () => Promise<boolean>, saveCurrent: () => Promise<boolean>): Promise<boolean> {
     return this.mutate(async () => {
       const incoming = await copyDraft(parts, source, this.createContent());

@@ -1,8 +1,9 @@
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import { afterEach, expect, it } from "vitest";
-import { readManualFile, readManualChildren } from "./browser.ts";
+import { openManualImage, readManualFile, readManualChildren } from "./browser.ts";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -49,6 +50,17 @@ it("opens complete current text from the selected source without model read exce
   writeFileSync(join(sources[1].directory, "usage.md"), text);
   expect(await readManualFile(sources, "plugins/example.second/docs/usage.md", signal))
     .toEqual({ kind: "text", text });
+});
+
+it("streams the selected manual image from byte zero and rejects a non-image replacement", async () => {
+  const { sources, signal } = fixture();
+  const file = join(sources[1].directory, "figure.png");
+  const path = `${sources[1].path}/figure.png`;
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZkAAAAASUVORK5CYII=", "base64");
+  writeFileSync(file, bytes);
+  expect(await buffer(openManualImage(sources, path, signal))).toEqual(bytes);
+  writeFileSync(file, "Not an image");
+  await expect(buffer(openManualImage(sources, path, signal))).rejects.toMatchObject({ outcome: { error: { code: "unsupported_image" } } });
 });
 
 it("reports an unavailable source instead of presenting an empty tree", async () => {

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon } from "lucide-react";
-import { previewsAsImage, type ModelFilePart } from "@asterism-app/sdk/contracts";
+import { previewsAsImage, type ModelFilePart, type UiText } from "@asterism-app/sdk/contracts";
 import { useRendererApplication, useRendererObject, type ContentReader } from "@asterism-app/sdk/renderer";
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
+import { commonMessages } from "@asterism-app/ui/messages/common";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
+import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useDelayedBusy } from "@asterism-app/ui/async-control";
@@ -15,30 +17,49 @@ import { scriptFileAnchor } from "@asterism-app/runtime/tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
 
-function useFileImage(part: ModelFilePart, content: ContentReader) {
-  const enabled = previewsAsImage(part.mediaType);
-  const key = enabled ? part.file["$asterism.content"] : null;
-  const [preview, setPreview] = useState<{ url?: string; failed?: boolean }>({});
-  const contentRef = useRef(content);
-  contentRef.current = content;
+function useFileThumbnail(content: ContentReader, key: string | null) {
+  const { files } = useRendererApplication();
+  const [thumbnail, setThumbnail] = useState<{ url?: string; failed?: boolean }>({});
   useEffect(() => {
-    setPreview({});
     if (key === null) return;
-    let active = true, url: string | undefined;
-    const iterator = contentRef.current.open({ "$asterism.content": key })[Symbol.asyncIterator]();
-    void (async () => {
-      const chunks: Uint8Array<ArrayBuffer>[] = [];
-      for (let next = await iterator.next(); !next.done; next = await iterator.next()) {
-        if (!active) return;
-        chunks.push(Uint8Array.from(next.value));
-      }
-      if (!active) return;
-      url = URL.createObjectURL(new Blob(chunks, { type: part.mediaType }));
-      setPreview({ url });
-    })().catch(() => { if (active) setPreview({ failed: true }); });
-    return () => { active = false; void iterator.return?.(); if (url) URL.revokeObjectURL(url); };
-  }, [key, part.mediaType]);
-  return enabled ? { ...preview, fail: () => setPreview({ failed: true }) } : undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let url: string | undefined;
+    setThumbnail({});
+    void files.thumbnail(content, { "$asterism.content": key }, signal).then(blob => {
+      if (signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setThumbnail({ url });
+    }).catch(() => { if (!signal.aborted) setThumbnail({ failed: true }); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [files, content, key]);
+  return key === null ? undefined : { ...thumbnail, fail: () => setThumbnail({ failed: true }) };
+}
+
+function ScriptImagePreview({ part, content, label }: { part: ModelFilePart; content: ContentReader; label: string }) {
+  const i18n = useI18n();
+  const { files } = useRendererApplication();
+  const key = part.file["$asterism.content"];
+  const [preview, setPreview] = useState<{ url: string; fail(): void } | { error: UiText } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPreview(null);
+    void files.preview({ content, ref: { "$asterism.content": key } }, part.mediaType, signal).then(({ url }) => {
+      if (!signal.aborted) setPreview({ url, fail() {
+        controller.abort();
+        setPreview({ error: messages.toolScriptFileUnavailable });
+      } });
+    }).catch(error => {
+      if (!signal.aborted) setPreview({ error: error?.code === "preview_too_large"
+        ? messages.toolScriptFileTooLarge : messages.toolScriptFileUnavailable });
+    });
+    return () => controller.abort();
+  }, [files, content, key, part.mediaType]);
+  if (!preview) return <Spinner className="justify-self-center" role="status" aria-label={i18n.text(commonMessages.loading)} />;
+  if ("error" in preview) return <Alert variant="destructive"><AlertDescription>{i18n.text(preview.error)}</AlertDescription></Alert>;
+  return <img src={preview.url} alt={label} className="max-h-[75vh] w-full object-contain"
+    onError={preview.fail} />;
 }
 
 function useSaveFile(name: string, open: () => AsyncIterable<Uint8Array>) {
@@ -75,16 +96,16 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
   const downloadName = part.filename ?? `file-${index + 1}`;
   const label = part.filename ? `${anchor} · ${part.filename}` : anchor;
   const details = [part.mediaType, part.size === undefined ? undefined : formatFileSize(i18n, part.size)].filter(Boolean).join(" · ");
-  const preview = useFileImage(part, content);
+  const canPreview = previewsAsImage(part.mediaType);
+  const thumbnail = useFileThumbnail(content, canPreview ? part.file["$asterism.content"] : null);
   const { saving, save } = useSaveFile(downloadName, () => content.open(part.file));
   const showSaving = useDelayedBusy(saving);
-  const failure = preview?.failed ? i18n.text(messages.toolScriptFileUnavailable) : null;
-  const canPreview = !!preview?.url;
+  const loading = thumbnail && !thumbnail.url && !thumbnail.failed;
   return <>
-    <Attachment state={failure ? "error" : preview && !preview.url ? "processing" : "done"} orientation={preview ? "vertical" : "horizontal"} className="max-w-64">
-      <AttachmentMedia variant={preview?.url ? "image" : "icon"}>
-        {preview?.url ? <img src={preview.url} alt={label} onError={preview.fail} />
-          : preview && !preview.failed ? <Spinner /> : <FileTypeIcon mediaType={part.mediaType} />}
+    <Attachment state={loading ? "processing" : "done"} orientation={canPreview ? "vertical" : "horizontal"} className="max-w-64">
+      <AttachmentMedia variant={thumbnail?.url ? "image" : "icon"}>
+        {thumbnail?.url ? <img src={thumbnail.url} alt={label} onError={thumbnail.fail} />
+          : loading ? <Spinner /> : <FileTypeIcon mediaType={part.mediaType} />}
       </AttachmentMedia>
       <AttachmentContent>
         <TooltipHint content={canPreview ? undefined : label}>
@@ -93,8 +114,8 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
             {part.filename && <> · {part.filename}</>}
           </AttachmentTitle>
         </TooltipHint>
-        <TooltipHint content={canPreview ? undefined : failure ?? details}>
-          <AttachmentDescription>{failure ?? details}</AttachmentDescription>
+        <TooltipHint content={canPreview ? undefined : details}>
+          <AttachmentDescription>{details}</AttachmentDescription>
         </TooltipHint>
       </AttachmentContent>
       {canPreview && <Tooltip>
@@ -113,13 +134,13 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
         </TooltipHint>
       </AttachmentActions>
     </Attachment>
-    {preview?.url && <Dialog open={open} onOpenChange={setOpen}>
+    {canPreview && <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent size="preview">
         <DialogHeader>
           <DialogTitle className="break-all">{label}</DialogTitle>
           <DialogDescription>{details}</DialogDescription>
         </DialogHeader>
-        <img src={preview.url} alt={label} className="max-h-[75vh] w-full object-contain" onError={preview.fail} />
+        <ScriptImagePreview part={part} content={content} label={label} />
         <div className="flex justify-end">
           <StatefulButton variant="outline" busy={saving} onClick={() => void save()}>
             <Download data-icon="inline-start" />

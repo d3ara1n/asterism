@@ -1,4 +1,4 @@
-import { utilityProcess, type MessagePortMain, type ProxyConfig, type UtilityProcess, type WebFrameMain } from "electron";
+import { MessageChannelMain, utilityProcess, type MessagePortMain, type ProxyConfig, type UtilityProcess, type WebFrameMain } from "electron";
 import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
 import { observeProcess } from "./logging.ts";
 import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "@asterism-app/runtime/shared/contracts.ts";
@@ -10,10 +10,13 @@ import { WebSurfaceHost } from "./web-surfaces.ts";
 import type { WebSurfaceRequestMessage } from "@asterism-app/runtime/shared/web-surfaces.ts";
 import type { StartupStage } from "@asterism-app/runtime/shared/startup.ts";
 import type { PluginStorageFailure } from "@asterism-app/runtime/shared/recovery.ts";
+import type { MediaRequest } from "@asterism-app/runtime/shared/media.ts";
+import type { MediaOpen } from "../shared/media-port.ts";
+import { mediaResponse } from "./media-response.ts";
 
 /**
  * Task process supervision and control: startup, exit reporting, and shutdown stay in the main process.
- * Renderer business traffic enters the task process over direct ports without forwarding here.
+ * Renderer commands use direct ports. Native media responses stream over independent per-request ports.
  * Requests have no deadline; the task process becomes unavailable only when it exits or fails as a process.
  */
 export class RuntimeHost {
@@ -44,7 +47,7 @@ export class RuntimeHost {
     if (this.status !== "starting") return Promise.reject(new Error("Task runtime startup was cancelled."));
     let child: UtilityProcess;
     try {
-      child = utilityProcess.fork(entry, [root, JSON.stringify(storageFailures), pluginBuild, ...extraArguments], {
+      child = utilityProcess.fork(entry, [root, JSON.stringify(storageFailures), pluginBuild, process.execPath, ...extraArguments], {
         serviceName: `${applicationBrand.en} task runtime`, stdio: "pipe",
         execArgv: [],
       });
@@ -134,6 +137,21 @@ export class RuntimeHost {
   disconnect(id: string): void {
     if (!this.ready) return;
     try { this.child!.postMessage({ kind: "connection.close", id }); } catch { /* The child has exited. */ }
+  }
+
+  async media(connectionId: string, id: string, request: MediaRequest): Promise<Response> {
+    if (!this.ready) return new Response(null, { status: 503 });
+    request.signal?.throwIfAborted();
+    const { port1, port2 } = new MessageChannelMain();
+    const { method, range, signal } = request;
+    try {
+      this.child!.postMessage({ kind: "media.open", connectionId, id, method, range } satisfies MediaOpen, [port2]);
+    } catch (error) {
+      port1.close();
+      port2.close();
+      throw error;
+    }
+    return mediaResponse(port1, signal);
   }
 
   stop(): Promise<void> {

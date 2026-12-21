@@ -28,13 +28,18 @@ export function releaseLayout() {
     { directory: builtinDirectory, imports: [...imports(join(builtinDirectory, artifactDirectory)), ...publicPackages] },
   ];
   const used = runtimeDependencyNames(roots);
+  // The decoder runs in Node mode. Resolve its ESM entry, PDF assets and native canvas from physical files.
+  const decoder = "dist/main/raster-worker.js";
+  const rasterPackages = [...used].filter(name => name.startsWith("@napi-rs/canvas") || name === "pdfjs-dist" || name === "image-size");
   const manualFiles = [...applicationManualLayout.map(({ from, to }) => ({ from, to })), ...publicManuals];
   return {
     exclusions: dependencyExclusions("package-lock.json", used),
     // electron-builder can match a FileSet by its source path rather than by its final archive path.
-    unpack: [...new Set([...manuals, ...manualFiles.flatMap(({ from, to }) => [from, to]), `node_modules/${binary.package}`])]
-      .map(path => `${path}/**`),
+    unpack: [decoder, ...new Set([...manuals, ...manualFiles.flatMap(({ from, to }) => [from, to]), `node_modules/${binary.package}`,
+      ...rasterPackages.map(name => `node_modules/${name}`)].map(path => `${path}/**`))],
     physicalInputs: [
+      decoder, "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "node_modules/image-size/package.json",
+      "node_modules/@napi-rs/canvas/index.js",
       ...manuals,
       ...manualFiles.map(file => file.to),
       `node_modules/${binary.package}/${binary.entry}`,

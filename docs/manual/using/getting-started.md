@@ -18,7 +18,11 @@ A mention of a path or a reference to an object tells the Agent what you mean. I
 
 Choose between supplying material in a message and linking a resource according to the work. A supplied excerpt can anchor a discussion in what you saw at that moment. A resource is useful when the Agent needs to consult or act on the underlying object as the task develops. If freshness matters, ask it to inspect the current material.
 
-On Home or in an Agent conversation, click an image attachment to inspect it in a separate island while you write. Once the image loads, removing the attachment leaves the preview open but excludes the image from the message.
+On Home or in the Agent composer, click an attached image, audio file, video or PDF after it finishes uploading to inspect it in a separate island while you write. Removing an attachment leaves an already loaded preview open but excludes the file from the message.
+
+Image previews support PNG, JPEG, GIF and WebP up to 32 MiB, 32 million pixels and 16,384 pixels on either side. PDFs up to 64 MiB display one page at a time. You can flip pages, zoom and fit the page to the width. Pages are images, so text selection is unavailable. Password-protected documents cannot be previewed.
+
+Audio and video playback requires an attached copy and a codec supported by your device. Opening an image or PDF supplied as a resource reference reads a temporary copy of the current file. Preview limits do not restrict what you can attach or determine what the selected model accepts.
 
 ## Choose when to send a message
 

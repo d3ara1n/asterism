@@ -47,8 +47,6 @@
     "modern-screenshot": "4.7.0",
     "nanoid": "6.0.2",
     "parallel-web": "1.8.0",
-    "pdfjs-dist": "6.5.438",
-    "react-pdf": "11.1.0",
     "virtua": "0.56.0"
   },
   "peerDependencies": {

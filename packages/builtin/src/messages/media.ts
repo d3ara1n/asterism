@@ -7,6 +7,8 @@ export const mediaMessages = builtin.messages("en", defineMessages({
   saveAs: { id: "media.file.saveAs", defaultMessage: "Save as…" },
   saved: { id: "media.file.saved", defaultMessage: "Saved {name}" },
   preview: { id: "media.image.preview", defaultMessage: "Preview image" },
+  audioPreview: { id: "media.audio.preview", defaultMessage: "Preview audio" },
+  videoPreview: { id: "media.video.preview", defaultMessage: "Preview video" },
   saveFailed: { id: "media.file.saveFailed", defaultMessage: "The file could not be saved." },
   attach: { id: "media.attachments.add", defaultMessage: "Attach files" },
   remove: { id: "media.attachments.remove", defaultMessage: "Remove file" },
@@ -21,5 +23,6 @@ export const mediaMessages = builtin.messages("en", defineMessages({
   pdfFitWidth: { id: "media.pdf.fitWidth", defaultMessage: "Fit to width" },
   pdfPasswordRequired: { id: "media.pdf.passwordRequired", defaultMessage: "Password-protected PDF" },
   unavailable: { id: "media.preview.unavailable", defaultMessage: "Preview unavailable" },
+  previewTooLarge: { id: "media.preview.tooLarge", defaultMessage: "This file is too large to preview." },
   failed: { id: "media.attachments.addFailed", defaultMessage: "The file could not be added. Try again." },
 }));

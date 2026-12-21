@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { BookOpen, Clock, Code, Compass, Eye, Globe, MousePointerClick, Network, Terminal } from "lucide-react";
 import {
   cardRenderer,
@@ -12,7 +12,6 @@ import {
 } from "@asterism-app/sdk/renderer";
 import {
   CreationForm,
-  EmptyState,
   Field,
   FieldLabel,
   HeaderExcerpt,
@@ -23,6 +22,7 @@ import {
   cn,
 } from "@asterism-app/sdk/ui";
 import type { z } from "zod";
+import { ScreenshotPreview } from "../shared/attachments";
 import { browserMessages } from "../messages/browser.ts";
 import {
   BrowserAct,
@@ -121,47 +121,12 @@ function SeeBody({ result }: ToolRenderProps<z.infer<typeof BrowserSee.schema>>)
   const i18n = useI18n();
   const object = useRendererObject();
   const data = result?.data;
-  const imageId = data?.image["$asterism.content"];
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!imageId) return;
-    let active = true;
-    let url: string | null = null;
-    setBlobUrl(null);
-    setFailed(false);
-    void object.content.read({ "$asterism.content": imageId }).then(bytes => {
-      if (!active) return;
-      url = URL.createObjectURL(new Blob([Uint8Array.from(bytes).buffer], { type: "image/png" }));
-      setBlobUrl(url);
-    }).catch(() => {
-      if (active) setFailed(true);
-    });
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [imageId, object.content]);
-
   if (!data) return null;
   return (
     <div className={styles.toolStack}>
       <div className={styles.screenshotFrame}>
-        {blobUrl ? (
-          <img
-            src={blobUrl}
-            alt={`Browser ${data.viewport.width}×${data.viewport.height}`}
-            className={styles.screenshotImage}
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <EmptyState
-            className={styles.screenshotEmpty}
-            icon={<Eye />}
-            label={failed ? i18n.formatMessage(browserMessages.toolImageUnavailable) : "…"}
-          />
-        )}
+        <ScreenshotPreview content={object.content} image={data.image} name={`${i18n.text(browserMessages.label)} ${data.viewport.width}×${data.viewport.height}`}
+          imageClassName={styles.screenshotImage} placeholderClassName={styles.screenshotEmpty} unavailable={browserMessages.toolImageUnavailable} />
       </div>
       <div className={cn("type-caption", styles.toolMeta)}>
         <span className="type-code">{data.url}</span>

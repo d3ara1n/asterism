@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { IslandPanel, useI18n, useRendererCalls, type RendererChannel } from "@asterism-app/sdk/renderer";
+import { IslandPanel, useI18n, useRendererApplication, useRendererCalls, type RendererChannel } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { File, Folder } from "lucide-react";
@@ -8,10 +8,13 @@ import type { TextEditorNavigation } from "../editor/navigation";
 import type { DirectoryWatchEvent } from "./contract";
 import type { ReadDirectoryFile } from "./editor-contract";
 import { editorMessages as messages } from "../messages/editor";
+import { mediaMessages } from "../messages/media";
 import styles from "./filesystem.module.css";
 
 import shared from "../shared/shared.module.css";
 const ImageViewer = lazy(() => import("../shared/ImageViewer"));
+type OpenFile = Exclude<z.infer<typeof ReadDirectoryFile.output>, { kind: "image" }>
+  | { kind: "image"; mediaType: string; url: string; release(): void };
 
 /** Resources supply their read contract, text surface, and location actions; preview availability does not determine external opening. */
 export function FileView({ resource, path, readFile, TextView, navigation, openWatchChannel }: {
@@ -32,18 +35,27 @@ export function FileView({ resource, path, readFile, TextView, navigation, openW
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
+  const { files } = useRendererApplication();
   const { sessionId, id, kind } = resource;
-  const [file, setFile] = useState<z.infer<typeof ReadDirectoryFile.output> | null>(null);
+  const [file, setFile] = useState<OpenFile | null>(null);
   const [error, setError] = useState<UiText | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    const { signal } = controller;
+    const object = { sessionId, id, kind };
     setError(null); setFile(null);
-    void calls.invoke(readFile, { path }, { object: { sessionId, id, kind }, signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setFile(value); })
-      .catch(failure => { if (!controller.signal.aborted) setError(failureDisplay(failure, messages.readFailed)); });
+    void calls.invoke(readFile, { path }, { object, signal }).then(async value => {
+      if (signal.aborted) return;
+      if (value.kind !== "image") { setFile(value); return; }
+      const { url } = await files.preview({ file: { source: object, locator: { path } } }, value.mediaType, signal);
+      if (!signal.aborted) setFile({ ...value, url, release: () => controller.abort() });
+    }).catch(failure => {
+      if (!signal.aborted) setError(failure?.code === "preview_too_large"
+        ? mediaMessages.previewTooLarge : failureDisplay(failure, messages.readFailed));
+    });
     return () => controller.abort();
-  }, [calls, readFile, sessionId, id, kind, path, attempt]);
+  }, [calls, files, readFile, sessionId, id, kind, path, attempt]);
   const source = <ResourceSource resource={resource} />;
   const actions = <ResourceLocationActions resource={resource} location={path} />;
   const loading = <IslandPanel title={path} source={source} action={actions}><p className={cn("type-caption", shared.row)} role="status">
@@ -59,7 +71,7 @@ export function FileView({ resource, path, readFile, TextView, navigation, openW
     </>} />
   </IslandPanel>;
   if (file) return <Suspense fallback={loading}>{file.kind === "image"
-    ? <ImageViewer title={path} mediaType={file.mediaType} src={`data:${file.mediaType};base64,${file.base64}`} source={source} actions={actions} />
+    ? <ImageViewer title={path} mediaType={file.mediaType} src={file.url} source={source} actions={actions} onError={file.release} />
     : <TextView resource={resource} path={path} text={file.text} source={source} actions={actions} navigation={navigation} openWatchChannel={openWatchChannel} />}</Suspense>;
   return error ? <IslandPanel title={path} source={source} action={actions}>
     <Alert variant="destructive"><AlertDescription>{i18n.text(error)}

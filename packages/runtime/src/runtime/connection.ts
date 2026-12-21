@@ -1,6 +1,8 @@
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { ChannelValue } from "@asterism-app/sdk/contracts";
 import { connectionServices, type ChannelControl, type ConnectionPort, type RendererFrame, type RuntimeFrame } from "../shared/connection.ts";
+import type { MediaSource } from "../shared/media.ts";
+import type { RasterRenderer } from "../shared/raster.ts";
 import { eventControlSchema } from "../shared/plugin-events.ts";
 import { callControlSchema } from "../shared/plugin-calls.ts";
 import type { SessionChanged } from "../shared/session.ts";
@@ -63,13 +65,14 @@ export class RendererConnection {
   private closed = false;
   private readonly watchOwner = { active: true };
   constructor(private readonly service: ApplicationService, private readonly port: ConnectionPort<RendererFrame, RuntimeFrame>,
-    private readonly onClosed: () => void = () => {}) {
+    private readonly onClosed: () => void = () => {}, connectionId?: string, render?: RasterRenderer) {
     this.events = new EventPeer(service.sessions.events, frame => this.send({ kind: "events", frame }));
     this.calls = new CallPeer(service.sessions.calls, frame => this.send({ kind: "calls", frame }), service.sessions.entries);
     this.channels = new ChannelPeer(service.sessions.channels, frame => this.send(frame));
-    this.content = new ContentTransferService(service.sessions);
+    this.content = new ContentTransferService(service.sessions, connectionId, render);
     port.onMessage(frame => this.receive(frame));
   }
+  mediaSource(id: string): MediaSource | undefined { return this.content.mediaSource(id); }
   send(frame: RuntimeFrame) {
     if (this.closed) return;
     try { this.port.post(frame); } catch { this.close(); }

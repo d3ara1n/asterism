@@ -51,6 +51,8 @@ Template instantiation establishes new record and current-data roots using the s
 
 Frontend uploads use bounded, ordered chunks and acknowledgments. Bytes enter temporary storage, then sealed storage, before persistent JSON can reference them. Public author interfaces hide the chunk transport.
 
+When an editor moves stored files between inputs or takes them from history, the renderer supplies its host reader and an ordered list of references. The connection resolves the reader's input or current object path. The store checks the complete batch before adding any holds to the destination input. It returns measured sizes in order, including duplicate positions, without sending file bodies back to the editor. Each input pins a given identity once. A provider file reference remains an address and does not participate in this transfer.
+
 Collection removes content only when persistent roots, draft/run leases, and active reads are all absent. Retention changes and collection serialize; elapsed time does not prove a reader has finished.
 
 Startup collection runs explicitly after successful data preparation. Store construction itself does not delete files.
@@ -58,3 +60,25 @@ Startup collection runs explicitly after successful data preparation. Store cons
 Sealed files are never modified in place. Recovery points may therefore hard-link their bytes. Complete reads verify integrity; ranged reads verify the stored length.
 
 Model input and tool-result files use the same ownership mechanism. Tool output retains returned references from the resource's existing content roots as well as newly staged bytes, transfers its execution lease to the request, and establishes persistent roots with the saved outcome atomically.
+
+## Media previews
+
+A renderer connection holds one immutable file for each viewer. Its temporary handle resolves only on that connection. An editor or history reader supplies eligibility, not a permanent URL. The hold is independent of the draft, including through submission or removal. Closing the viewer, resetting content or losing the connection revokes the handle and cancels its reads. Neither the URL nor its lifetime belongs to a historical record.
+
+Stored content uses the size in the store. Explicitly opening an image or PDF `FileRef` streams the provider's current bytes into a temporary scope. Count actual bytes and stop at the first over-limit chunk, even if the provider had no length or advertised a smaller one. Keep the resulting snapshot for the viewer's lifetime without changing the message or turning its reference into a persistent copy. A provider decides how it obtains its chunks; the host cannot bound buffering internal to the provider.
+
+### Image and document costs
+
+Inline images and hover cards request a PNG thumbnail of stored content, at most 512 pixels on the long edge. File references remain passive. A failed thumbnail does not cause a read of the original in the renderer. Only an explicit image request can receive an original URL, and only after the decoder has identified a supported raster type and checked its dimensions. Directory and manual views classify the file before requesting a preview by reference rather than returning an encoded image in the classification result.
+
+Images are limited to 32 MiB, 32 million pixels and 16,384 pixels per edge. The pixel limit corresponds to about 122 MiB for one four-byte surface, before intermediates; a byte limit alone would miss highly compressed images. Header inspection reads at most 512 KiB. Unidentified files do not enter the bitmap decoder. The supported formats are PNG, JPEG, GIF and WebP.
+
+PDF previews accept at most 64 MiB. PDF.js can allocate a file-length array even with range reads. Run it in the decoder, not in the UI, with local file ranges, automatic prefetch disabled and a 32-million-pixel embedded image limit. Each page request opens the held file and renders one JPEG, at most 2,048 pixels per edge and four million pixels in total. The view scales that page without requesting larger canvases. The renderer receives neither the document nor an original PDF URL. Cancelling a page leaves the document hold intact.
+
+The task runtime serializes raster jobs across connections. A burst shares a separate Node-mode child using the same Electron executable as the host. Its entry, PDF.js data and native Canvas dependencies are unpacked. Queued cancellation removes the job; active cancellation stops the child. New work waits for process exit before replacing a decoder. An idle decoder exits. These are admission and concurrency limits, not an operating-system memory ceiling. Preview failure does not change ingestion, persistence or model delivery.
+
+### Native URL delivery
+
+Images and stored audio and video use temporary URLs. The desktop media protocol selects the current workbench connection. Web Access routes a request to a live client by its existing connection ID and requires a matching login when password protection is enabled. Native media requests identify no browser tab. A live URL can work in another tab with the same login or in passwordless mode. It is not a permanent sharing link.
+
+Both adapters ask the utility process for one response over a dedicated port. The runtime translates a single HTTP byte range into a store offset and length; a metadata request needs no reader. Each downstream pull admits one chunk or the end of the stream. Cancelling a seek closes that response's iterator, not the capture. The native player can request another range without an application-level copy of the skipped bytes. A player may buffer media; the bounded transfer contract applies to the application, not to decoder memory.

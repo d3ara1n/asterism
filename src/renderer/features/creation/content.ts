@@ -1,20 +1,30 @@
 import { runtime } from "../../runtime";
 import type { ContentRange, ContentRef, FileRef } from "@asterism-app/sdk/contracts";
-import type { ContentReader, RendererContentInput, RendererReceipt } from "@asterism-app/sdk/renderer";
+import type { ContentReader, PreviewSource, RendererContentInput, RendererReceipt } from "@asterism-app/sdk/renderer";
+import { clientUuid } from "@asterism-app/runtime/shared/client-uuid";
 import { contentChunkSize, sameContentTarget, type ContentCommand, type ContentReply } from "@asterism-app/runtime/shared/content";
 
 type Target = Extract<ContentCommand, { type: "input.open" }>["target"];
 type Source = Extract<ContentCommand, { type: "read.open" }>["source"];
+type ResolveSource = () => Source | Promise<Source>;
+// Inputs compose a reader by spreading it. The open operation retains its identity.
+const sources = new WeakMap<ContentReader["open"], ResolveSource>();
 const inputs = new WeakMap<RendererContentInput, { target: Target; scope(): Promise<string | undefined> }>();
+function resolveSource(reader: ContentReader) {
+  const source = sources.get(reader.open);
+  if (!source) throw new Error("A host content reader is required.");
+  return source();
+}
 async function execute<K extends ContentReply["kind"]>(command: ContentCommand, kind: K): Promise<Extract<ContentReply, { kind: K }>> {
   const result = await runtime.content.execute(command);
   if (!result.ok) throw Object.assign(new Error(result.error.message), { code: result.error.code });
+  if (result.reply.kind === "preview.error") throw Object.assign(new Error("Preview unavailable."), { code: result.reply.code });
   if (result.reply.kind !== kind) throw new Error("Unexpected content response.");
   return result.reply as Extract<ContentReply, { kind: K }>;
 }
 
 /** Close the read when a consumer exits for-await early; the chunking protocol is not exposed to plugin components. */
-export function contentReader(source: () => Source | Promise<Source>, request = execute): ContentReader {
+export function contentReader(source: ResolveSource, request = execute): ContentReader {
   const open = async function* (ref: ContentRef, range?: ContentRange): AsyncIterable<Uint8Array> {
     const { readerId } = await request({ type: "read.open", source: await source(), ref, range }, "reader");
     try {
@@ -25,6 +35,7 @@ export function contentReader(source: () => Source | Promise<Source>, request = 
       }
     } finally { await request({ type: "read.close", readerId }, "done").catch(() => {}); }
   };
+  sources.set(open, source);
   return { open, async read(ref, range) {
     const parts: Uint8Array[] = []; let size = 0;
     for await (const part of open(ref, range)) {
@@ -36,6 +47,59 @@ export function contentReader(source: () => Source | Promise<Source>, request = 
     return bytes;
   } };
 }
+
+async function previewInput(source: PreviewSource) {
+  return "file" in source ? source : { source: await resolveSource(source.content), ref: source.ref };
+}
+
+/** A viewer keeps its hold until abort. A thumbnail or a page owns only a single request. */
+async function previewRequest<K extends "raster" | "preview">(command: ContentCommand, kind: K, signal: AbortSignal,
+  cancel: ContentCommand): Promise<Extract<ContentReply, { kind: K }>> {
+  signal.throwIfAborted();
+  const release = () => { void execute(cancel, "done").catch(() => {}); };
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    const result = await execute(command, kind);
+    signal.throwIfAborted();
+    if (kind === "raster") signal.removeEventListener("abort", release);
+    return result;
+  } catch (error) {
+    signal.removeEventListener("abort", release);
+    signal.throwIfAborted();
+    throw error;
+  }
+}
+
+export async function capturePreview(source: PreviewSource, mediaType: string, signal: AbortSignal) {
+  const id = clientUuid();
+  return previewRequest({ type: "preview.open", id, input: await previewInput(source), mediaType },
+    "preview", signal, { type: "preview.close", id });
+}
+
+function bitmap(reply: Extract<ContentReply, { kind: "raster" }>) {
+  return new Blob([reply.bytes], { type: reply.mediaType });
+}
+
+export async function thumbnail(content: ContentReader, ref: ContentRef, signal: AbortSignal) {
+  const id = clientUuid();
+  const input = { source: await resolveSource(content), ref };
+  return bitmap(await previewRequest({ type: "preview.thumbnail", id, input },
+    "raster", signal, { type: "preview.close", id }));
+}
+
+export async function openPdf(source: PreviewSource, signal: AbortSignal) {
+  const { id } = await capturePreview(source, "application/pdf", signal);
+  return {
+    async page(page: number, request: AbortSignal) {
+      signal.throwIfAborted();
+      const requestId = clientUuid();
+      const result = await previewRequest({ type: "preview.page", id, page, requestId }, "raster", request,
+        { type: "preview.cancel", requestId });
+      return { image: bitmap(result), pages: result.pages };
+    },
+  };
+}
+
 export async function* openReferencedFile(ref: FileRef): AsyncIterable<Uint8Array> {
   const { readerId } = await execute({ type: "file.open", ref }, "reader");
   try {
@@ -77,6 +141,14 @@ export function contentInput(target: Target): RendererContentInput {
       } catch (error) {
         await execute({ type: "upload.abort", scopeId, uploadId }, "done").catch(() => {}); throw error;
       }
+    },
+    async retain(refs, reader) {
+      if (!refs.length) return [];
+      const source = await resolveSource(reader);
+      const scopeId = await get();
+      checkOpen();
+      const result = await request({ type: "input.retain", scopeId, source, refs: [...refs] }, "retained");
+      return result.sizes;
     },
     async release(ref) {
       checkOpen();

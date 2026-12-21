@@ -1,4 +1,4 @@
-import { lstat, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, rename, stat, writeFile, type FileHandle } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { z } from "zod";
@@ -102,19 +102,23 @@ export async function createDirectoryEntry(
   return { path: relative(target.root, target.path).replaceAll("\\", "/"), kind };
 }
 
+/** A positional read leaves the handle ready to stream the complete image. */
+export async function viewerImageType(file: FileHandle): Promise<string | null> {
+  const header = Buffer.alloc(16);
+  const { bytesRead } = await file.read(header, 0, header.length, 0);
+  return imageMediaType(header.subarray(0, bytesRead));
+}
+
 /** Classify a resolved location for an internal preview. Unsupported formats remain usable through source-owned actions. */
 export async function readViewerFile(path: string, signal: AbortSignal): Promise<z.infer<typeof ReadDirectoryFile.output>> {
   signal.throwIfAborted();
   const info = await stat(path);
   if (info.isDirectory()) return { kind: "directory" };
   const file = await open(path, "r");
-  let mediaType: string | null;
   try {
-    const header = Buffer.alloc(16);
-    await file.read(header, 0, header.length, 0);
-    mediaType = imageMediaType(header);
+    const mediaType = await viewerImageType(file);
+    if (mediaType) return { kind: "image", mediaType, size: info.size };
   } finally { await file.close(); }
-  if (mediaType) return { kind: "image" as const, mediaType, base64: (await readFile(path, { signal })).toString("base64") };
   try { return { kind: "text" as const, text: (await readTextFile(path, signal)).text }; }
   catch (error) {
     if (error instanceof TextError && (error.code === "unsupported_text" || error.code === "file_too_large"))

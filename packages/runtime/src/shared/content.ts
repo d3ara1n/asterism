@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { contentRefSchema, fileRefSchema } from "@asterism-app/sdk/contracts";
+import { contentRefSchema, fileRefSchema, mediaTypeSchema } from "@asterism-app/sdk/contracts";
 
 /** Per-chunk transfer limit; chunk acknowledgments provide backpressure. */
 export const contentChunkSize = 1024 * 1024;
@@ -21,10 +21,19 @@ const source = z.union([
   z.strictObject({ scopeId: id }),
   z.strictObject({ sessionId: identity, objectId: identity }),
 ]);
+const stored = z.strictObject({ source, ref: contentRefSchema });
 export const contentCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("input.open"), target: contentTargetSchema }),
   z.strictObject({ type: z.literal("input.close"), scopeId: id }),
   z.strictObject({ type: z.literal("input.release"), scopeId: id, ref: contentRefSchema }),
+  z.strictObject({ type: z.literal("input.retain"), scopeId: id, source, refs: z.array(contentRefSchema) }),
+  z.strictObject({ type: z.literal("preview.thumbnail"), id, input: stored }),
+  z.strictObject({ type: z.literal("preview.open"), id,
+    input: z.union([stored, z.strictObject({ file: fileRefSchema })]),
+    mediaType: mediaTypeSchema.regex(/^(?:image\/|audio\/|video\/|application\/pdf$)/) }),
+  z.strictObject({ type: z.literal("preview.page"), id, page: z.number().int().positive(), requestId: id }),
+  z.strictObject({ type: z.literal("preview.cancel"), requestId: id }),
+  z.strictObject({ type: z.literal("preview.close"), id }),
   z.strictObject({ type: z.literal("upload.begin"), scopeId: id }),
   z.strictObject({ type: z.literal("upload.write"), scopeId: id, uploadId: id, offset: z.number().int().nonnegative(), data: z.instanceof(Uint8Array).refine(bytes => bytes.byteLength <= contentChunkSize) }),
   z.strictObject({ type: z.literal("upload.seal"), scopeId: id, uploadId: id }),
@@ -41,6 +50,10 @@ export const contentReplySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("input"), scopeId: id }),
   z.strictObject({ kind: z.literal("upload"), uploadId: id }),
   z.strictObject({ kind: z.literal("content"), ref: contentRefSchema }),
+  z.strictObject({ kind: z.literal("retained"), sizes: z.array(z.number().int().nonnegative()) }),
+  z.strictObject({ kind: z.literal("preview"), id, size: z.number().int().nonnegative(), connectionId: identity }),
+  z.strictObject({ kind: z.literal("preview.error"), code: z.enum(["preview_too_large", "preview_password", "unavailable"]) }),
+  z.strictObject({ kind: z.literal("raster"), bytes: z.instanceof(Uint8Array), mediaType: z.enum(["image/jpeg", "image/png"]), pages: z.number().int().positive() }),
   z.strictObject({ kind: z.literal("reader"), readerId: id }),
   z.strictObject({ kind: z.literal("bytes"), data: z.instanceof(Uint8Array).refine(bytes => bytes.byteLength <= contentChunkSize), done: z.boolean() }),
   z.strictObject({ kind: z.literal("done") }),

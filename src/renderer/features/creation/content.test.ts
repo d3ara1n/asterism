@@ -1,11 +1,35 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ContentCommand, ContentResult } from "@asterism-app/runtime/shared/content.ts";
-import { contentInput } from "./content.ts";
+import { capturePreview, contentInput } from "./content.ts";
 
 const backend = vi.hoisted(() => ({ execute: async (_command: unknown): Promise<unknown> => { throw new Error("Unset."); } }));
 vi.mock("../../runtime", () => ({ runtime: { content: { execute: (command: unknown) => backend.execute(command) } } }));
 
 afterEach(() => { backend.execute = async () => { throw new Error("Unset."); }; });
+
+// The viewer may close after capture is admitted but before the handle reaches the renderer.
+it("releases the incoming preview instead of publishing a URL to a departed viewer", async () => {
+  const controller = new AbortController();
+  const closed: string[] = [];
+  let capture: string | undefined;
+  backend.execute = async raw => {
+    const command = raw as ContentCommand;
+    if (command.type === "input.open") return { ok: true, reply: { kind: "input", scopeId: "scope" } };
+    if (command.type === "preview.open") {
+      capture = command.id;
+      controller.abort();
+      return { ok: true, reply: { kind: "preview", id: capture, size: 12, connectionId: "client" } };
+    }
+    if (command.type === "preview.close") closed.push(command.id);
+    return { ok: true, reply: { kind: "done" } };
+  };
+  const draft = contentInput({ kind: "entry", contractId: "example/create" });
+  try {
+    await expect(capturePreview({ content: draft, ref: { "$asterism.content": "video" } }, "video/webm", controller.signal))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(closed).toEqual([capture]);
+  } finally { await draft.close(); }
+});
 
 // Closing a content scope cancels its in-flight operations; uploads and reads both settle as cancelled.
 // Backend rejection may arrive after close returns; it must not appear as an ordinary creation failure.

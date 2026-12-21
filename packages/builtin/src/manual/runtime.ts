@@ -7,7 +7,7 @@ import { searchReferencePaths } from "../filesystem/reference-search.ts";
 import { findToModel, grepToModel } from "../filesystem/search-presentation.ts";
 import { listToModel } from "../filesystem/list-entries.ts";
 import { readToModel } from "../shared/text.ts";
-import { readManualChildren, readManualFile } from "./browser.ts";
+import { openManualImage, readManualChildren, readManualFile } from "./browser.ts";
 import { fileFailure } from "../filesystem/file-io.ts";
 
 function requireManual(object: ObjectReader) {
@@ -19,6 +19,12 @@ export function createManualModule(sources: () => readonly ManualSource[], appli
   return defineModule(() => ({
     resources: [implementResource(Manual, ManualView, {
       card: manualCard,
+      async *openFile(_data, locator, { signal }) {
+        const parsed = ReadManualFile.input.safeParse(locator);
+        if (!parsed.success) throw new PluginApiError("invalid_argument", "A manual image locator requires a source-qualified path.");
+        try { yield* openManualImage(sources(), parsed.data.path, signal); }
+        catch (error) { signal.throwIfAborted(); fileFailure(error); }
+      },
       template: { current: [] },
       creation: implementCreation(CreateManual, { create: () => ({ title: `${applicationName} manual`, data: {} }) }),
       project: () => ({}),

@@ -1,93 +1,54 @@
-import { IconButton, Spinner, cn } from "@asterism-app/sdk/ui";
-import { useEffect, useRef, useState } from "react";
+import { IconButton, cn } from "@asterism-app/sdk/ui";
+import { useCallback, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
-import { Document, Page, pdfjs } from "react-pdf";
-import { useI18n } from "@asterism-app/sdk/renderer";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import cMapUrl from "pdfjs-dist/cmaps/?url";
-import standardFontDataUrl from "pdfjs-dist/standard_fonts/?url";
-import wasmUrl from "pdfjs-dist/wasm/?url";
-import "react-pdf/dist/Page/TextLayer.css";
+import { useI18n, useRendererApplication, type PreviewSource } from "@asterism-app/sdk/renderer";
 import { mediaMessages as messages } from "../messages/media";
+import { previewBlobUrl, PreviewStatus, usePreview } from "./preview";
 import styles from "./shared.module.css";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-// The application's CSP keeps WebAssembly compilation disabled. PDF.js supplies local JavaScript image decoders.
-const options = { cMapUrl, standardFontDataUrl, wasmUrl, useWasm: false, useWorkerFetch: false };
-
-/** Mounted only for an open PDF: closing stops the file read and releases the document and its worker. */
-export default function PdfPreview({ openFile }: { openFile(): AsyncIterable<Uint8Array> }) {
+/** The document stays open across page changes. Each page has its own cancellation scope and image URL. */
+export default function PdfPreview({ source }: { source: PreviewSource }) {
   const i18n = useI18n();
-  const opener = useRef(openFile);
-  opener.current = openFile;
-  const [file, setFile] = useState<Blob>();
-  const [failed, setFailed] = useState(false), [locked, setLocked] = useState(false);
-  const [pageFailed, setPageFailed] = useState(false);
+  const { files } = useRendererApplication();
   const [page, setPage] = useState(1), [pages, setPages] = useState(0);
-  const [availableWidth, setAvailableWidth] = useState(0), [naturalWidth, setNaturalWidth] = useState(0);
-  const [zoom, setZoom] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
   const viewport = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    const iterator = opener.current()[Symbol.asyncIterator]();
-    void (async () => {
-      const chunks: Uint8Array<ArrayBuffer>[] = [];
-      for (let next = await iterator.next(); !next.done; next = await iterator.next()) {
-        if (!active) return;
-        chunks.push(Uint8Array.from(next.value));
-      }
-      if (active) setFile(new Blob(chunks, { type: "application/pdf" }));
-    })().catch(() => { if (active) setFailed(true); });
-    return () => { active = false; void iterator.return?.(); };
-  }, []);
-
-  useEffect(() => {
-    const node = viewport.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setAvailableWidth(Math.max(1, Math.floor(entry!.contentRect.width - 32))));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const scale = zoom ?? (naturalWidth ? availableWidth / naturalWidth : 1);
+  const { value: document, error } = usePreview(useCallback((signal: AbortSignal) => files.pdf(source, signal), [files, source]));
+  const loadPage = useCallback(async (signal: AbortSignal) => {
+    const result = await document!.page(page, signal);
+    const url = previewBlobUrl(result.image, signal);
+    setPages(result.pages);
+    return url;
+  }, [document, page]);
+  const image = usePreview(document ? loadPage : null);
   const changePage = (next: number) => {
     setPage(next);
-    setPageFailed(false);
     viewport.current?.scrollTo(0, 0);
   };
-  const loading = <div className={styles.pdfLoading} role="status"><Spinner /></div>;
-  const unavailable = <p className={styles.pdfNotice} role="alert">{i18n.text(messages.unavailable)}</p>;
+  const counter = pages ? i18n.formatMessage(messages.pdfPages, { page, pages }) : "—";
+  if (!document) return <PreviewStatus error={error} />;
   return <div className={styles.pdfRoot}>
     <div className={styles.pdfToolbar}>
       <div className={styles.pdfToolbarGroup}>
         <IconButton variant="ghost" size="icon-sm" label={i18n.text(messages.pdfPreviousPage)}
-          disabled={!pages || page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft /></IconButton>
-        <span className={styles.pdfPageCounter} aria-live="polite">
-          {pages ? i18n.formatMessage(messages.pdfPages, { page, pages }) : "—"}
-        </span>
+          disabled={page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft /></IconButton>
+        <span className={styles.pdfPageCounter} aria-live="polite">{counter}</span>
         <IconButton variant="ghost" size="icon-sm" label={i18n.text(messages.pdfNextPage)}
-          disabled={!pages || page >= pages} onClick={() => changePage(page + 1)}><ChevronRight /></IconButton>
+          disabled={page >= pages} onClick={() => changePage(page + 1)}><ChevronRight /></IconButton>
       </div>
       <div className={styles.pdfToolbarGroup}>
         <IconButton variant="ghost" size="icon-sm" label={i18n.text(messages.pdfZoomOut)}
-          disabled={!naturalWidth || scale <= 0.25} onClick={() => setZoom(Math.max(0.25, Math.min(4, scale - 0.25)))}><ZoomOut /></IconButton>
-        <span className={styles.pdfZoomCounter}>{naturalWidth ? i18n.formatNumber(scale, { style: "percent", maximumFractionDigits: 0 }) : "—"}</span>
+          disabled={!image.value || zoom <= 0.25} onClick={() => setZoom(zoom - 0.25)}><ZoomOut /></IconButton>
+        <span className={styles.pdfZoomCounter}>{i18n.formatNumber(zoom, { style: "percent" })}</span>
         <IconButton variant="ghost" size="icon-sm" label={i18n.text(messages.pdfZoomIn)}
-          disabled={!naturalWidth || scale >= 4} onClick={() => setZoom(Math.min(4, Math.max(0.25, scale + 0.25)))}><ZoomIn /></IconButton>
+          disabled={!image.value || zoom >= 4} onClick={() => setZoom(zoom + 0.25)}><ZoomIn /></IconButton>
         <IconButton variant="ghost" size="icon-sm" label={i18n.text(messages.pdfFitWidth)}
-          disabled={!naturalWidth} onClick={() => setZoom(null)}><MoveHorizontal /></IconButton>
+          disabled={!image.value} onClick={() => setZoom(1)}><MoveHorizontal /></IconButton>
       </div>
     </div>
-    <div ref={viewport} className={cn("surface-tint", styles.pdfViewport)}>
-      {failed ? unavailable : locked ? <p className={styles.pdfNotice} role="status">{i18n.text(messages.pdfPasswordRequired)}</p>
-        : !file ? loading : <Document file={file} options={options} suspense={false} loading={loading} error={unavailable}
-          onPassword={() => setLocked(true)} onSourceError={() => setFailed(true)} onLoadSuccess={({ numPages }) => setPages(numPages)}
-          className={styles.pdfDocument}>
-          {pageFailed ? unavailable : availableWidth > 0 && <Page pageNumber={page} width={zoom === null ? availableWidth : naturalWidth * zoom}
-            suspense={false} renderAnnotationLayer={false} loading={loading} error={unavailable} className={styles.pdfPage}
-            onRenderError={() => setPageFailed(true)} onLoadSuccess={loaded => setNaturalWidth(loaded.getViewport({ scale: 1 }).width)} />}
-        </Document>}
+    <div ref={viewport} className={cn("surface-tint", styles.pdfViewport)} tabIndex={0}>
+      {image.value ? <img className={styles.pdfPage} style={{ width: `${zoom * 100}%` }} src={image.value} alt={counter} onError={image.fail} />
+        : <PreviewStatus error={image.error} />}
     </div>
   </div>;
 }

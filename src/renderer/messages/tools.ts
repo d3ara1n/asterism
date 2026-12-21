@@ -78,6 +78,10 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.script.fileUnavailable",
     defaultMessage: "Preview unavailable",
   },
+  toolScriptFileTooLarge: {
+    id: "tools.script.fileTooLarge",
+    defaultMessage: "This image is too large to preview.",
+  },
   toolResourceList: {
     id: "tools.resources.list",
     defaultMessage: "List resources",

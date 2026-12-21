@@ -6,8 +6,8 @@ import { editorMessages as messages } from "../messages/editor";
 import styles from "./image-viewer.module.css";
 
 /** The caller supplies the image URL; the viewer manages sizing and zoom. */
-export default function ImageViewer({ title, mediaType, src, source, actions }: {
-  title: string; mediaType: string; src: string; source?: ReactNode; actions?: ReactNode;
+export default function ImageViewer({ title, mediaType, src, source, actions, onError }: {
+  title: string; mediaType: string; src: string; source?: ReactNode; actions?: ReactNode; onError?(): void;
 }) {
   const i18n = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
@@ -39,7 +39,7 @@ export default function ImageViewer({ title, mediaType, src, source, actions }: 
         <img src={src} alt={title} draggable={false}
           style={{ width: dimensions.width ? dimensions.width * scale : undefined, maxWidth: "none", visibility: dimensions.width ? "visible" : "hidden" }}
           onLoad={event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          onError={() => setFailed(true)} />
+          onError={() => { setFailed(true); onError?.(); }} />
       </div>
     </div>
     <footer className={cn("type-caption", styles.imageFooter)}>

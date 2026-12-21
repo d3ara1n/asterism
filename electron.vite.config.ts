@@ -29,7 +29,7 @@ export default defineConfig({
       // Workspace source packages are compiled statically with the app; release artifacts do not read repository .ts files at runtime.
       externalizeDeps: {
         exclude: ["@asterism-app/sdk", "@asterism-app/builtin-api", "@asterism-app/builtin", "@asterism-app/ui", "@asterism-app/plugin-build", "@asterism-app/runtime", "@asterism-app/headless"],
-        include: ["node-pty", "@xterm/headless", "@xterm/addon-serialize", "@vscode/ripgrep"],
+        include: ["node-pty", "@xterm/headless", "@xterm/addon-serialize", "@vscode/ripgrep", "@napi-rs/canvas", "pdfjs-dist", "image-size"],
       },
       outDir: resolve("dist/main"),
       sourcemap: "hidden",
@@ -37,6 +37,7 @@ export default defineConfig({
         input: {
           index: resolve("src/main/index.ts"),
           runtime: resolve("src/runtime/index.ts"),
+          "raster-worker": resolve("src/runtime/raster-worker.ts"),
           "prepare-data": resolve("src/runtime/prepare-data.ts"),
           "script-worker": resolve("packages/runtime/src/execution/script-worker.ts"),
         },

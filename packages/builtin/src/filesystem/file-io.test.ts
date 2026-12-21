@@ -38,11 +38,12 @@ it("still rejects missing files rather than reporting an unsupported format", as
   await expect(readViewerFile(f.file, f.signal)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-it("preserves text and image preview routing regardless of the filename extension", async () => {
+it("reads extensionless text but returns only metadata for an extensionless image", async () => {
   const text = fixture("你好\n");
   expect((await readViewerFile(text.file, text.signal)).kind).toBe("text");
-  const image = fixture(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZkAAAAASUVORK5CYII=", "base64"));
-  expect((await readViewerFile(image.file, image.signal)).kind).toBe("image");
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZkAAAAASUVORK5CYII=", "base64");
+  const image = fixture(bytes);
+  expect(await readViewerFile(image.file, image.signal)).toEqual({ kind: "image", mediaType: "image/png", size: bytes.length });
 });
 
 it("renames files, directories, and symlinks in place while refusing to overwrite an existing sibling or invalid names", async () => {

@@ -7,7 +7,7 @@ export const ReadDirectoryFile = defineCall(builtin.name("directory.file.read"),
   input: z.strictObject({ path: z.string().min(1) }),
   output: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("text"), text: z.string() }),
-    z.strictObject({ kind: z.literal("image"), mediaType: z.string(), base64: z.string() }),
+    z.strictObject({ kind: z.literal("image"), mediaType: z.string(), size: z.number().nonnegative() }),
     z.strictObject({ kind: z.literal("unsupported"), reason: z.enum(["format", "size"]), size: z.number().nonnegative() }),
     z.strictObject({ kind: z.literal("directory") }),
   ]),

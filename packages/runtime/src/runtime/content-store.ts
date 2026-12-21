@@ -196,14 +196,23 @@ export class ContentStore {
     this.db.prepare("DELETE FROM template_content_roots WHERE template_id = ?").run(templateId);
     this.scheduleCollection();
   }
+  /** Validate the entire batch before changing the destination. Duplicate refs share a pin but retain their positions. */
+  retainRefs(destination: ContentLease, refs: readonly ContentRef[], access: ContentAccess): number[] {
+    const rows = refs.map(ref => this.assert(ref, access));
+    for (const row of rows) destination.add(row.id);
+    return rows.map(row => row.size);
+  }
+  /** Only the runtime may use a sealed file path, and only while its lease holds the file. */
+  holdFile(scope: ContentLease, ref: ContentRef, access: ContentAccess): { path: string; size: number } {
+    const row = this.assert(ref, access);
+    scope.add(row.id);
+    return { path: this.path(row.id), size: row.size };
+  }
   /** Check and retain the complete batch before the first asynchronous wait; later reads do not borrow input draft lifetimes. */
   capture(refs: readonly ContentRef[], access: ContentAccess): CapturedContent {
     const scope = this.scope();
     try {
-      for (const ref of refs) {
-        const row = this.assert(ref, access);
-        scope.add(row.id);
-      }
+      this.retainRefs(scope, refs, access);
       return { reader: this.reader({ scope }), close: () => scope.close() };
     } catch (error) { void scope.close(); throw error; }
   }
@@ -220,8 +229,7 @@ export class ContentStore {
   retain(destination: ContentLease, value: Json, reader: ContentReader | undefined, owner: string): void {
     const refs = contentReferences(value).filter(ref => !destination.refs.has(ref["$asterism.content"]));
     if (!refs.length) return;
-    const access = this.readerAccess(reader, owner);
-    for (const row of refs.map(ref => this.assert(ref, access))) destination.add(row.id);
+    this.retainRefs(destination, refs, this.readerAccess(reader, owner));
   }
   /** Register roots within the owning transaction; access scopes supply session and object identities without passing them twice. */
   bind(access: ContentAccess & { sessionId: string }, root: { kind: "data" | "record"; id: string }, value: Json, reader?: ContentReader): void {

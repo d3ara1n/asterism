@@ -19,23 +19,17 @@ interface DraftState {
 /** The running addition: cancellation stops later files, and `staging` is the one file currently being handed to the hold. */
 interface Upload { cancelled: boolean; staging: { id: number; controller: AbortController } | null }
 
-/** Hands attachments to the editor's own upload hold before removing the persistent root; failure closes the new hold and preserves the original content. */
+/** Retain stored files in the editor's hold before removing the persistent root. References carry no stored bytes. */
 export async function copyDraft(parts: readonly AgentInputPart[], source: ContentReader, content: RendererContentInput) {
-  const copied: AgentInputPart[] = [], files: CopiedFile[] = [];
   try {
-    for (const part of parts) {
-      if (part.kind === "text") { copied.push({ ...part }); continue; }
-      if (part.kind === "file-reference") {
-        const reference = structuredClone(part);
-        copied.push(reference); files.push({ part: reference, size: 0 }); continue;
-      }
-      const chunks: Uint8Array<ArrayBuffer>[] = [];
-      for await (const chunk of source.open(part.file)) chunks.push(Uint8Array.from(chunk));
-      const blob = new Blob(chunks, { type: part.mediaType });
-      const file = { ...part, file: await content.stage(blob) };
-      copied.push(file); files.push({ part: file, size: blob.size });
-    }
-    return { parts: copied, text: parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n"), files, content };
+    const copied = structuredClone([...parts]);
+    const refs = copied.flatMap(part => part.kind === "file" ? [part.file] : []);
+    const sizes = refs.length ? await content.retain(refs, source) : [];
+    let index = 0;
+    const files = copied.filter(part => part.kind !== "text").map(part => ({
+      part, size: part.kind === "file" ? sizes[index++]! : 0,
+    }));
+    return { parts: copied, text: copied.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n"), files, content };
   } catch (error) { await content.close(); throw error; }
 }
 export type CopiedDraft = Awaited<ReturnType<typeof copyDraft>>;

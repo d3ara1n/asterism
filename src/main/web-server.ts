@@ -79,6 +79,8 @@ export class ApplicationWebServer {
         port2.start();
         let closed = false;
         return {
+          connectionId: id,
+          media: (mediaId, request) => options.runtime.media(id, mediaId, request),
           port: {
             post: frame => port2.postMessage(frame),
             onMessage: listener => { messageListener = listener; },
