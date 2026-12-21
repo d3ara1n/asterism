@@ -9,7 +9,7 @@ export const languageModelProtocolIds = ["openai-responses", "openai-chat", "ant
 export type LanguageModelProtocolId = typeof languageModelProtocolIds[number];
 export const languageModelCompactionSchema = z.enum(["summary", "native"]);
 export type LanguageModelCompaction = z.infer<typeof languageModelCompactionSchema>;
-export const languageModelProviderFixedFields = ["protocol", "baseUrl", "auth", "oauthProvider", "compatibility", "usage"] as const;
+export const languageModelProviderFixedFields = ["protocol", "baseUrl", "auth", "oauthProvider", "compatibility", "usage", "compaction"] as const;
 export const oauthProviderIdSchema = z.enum(["chatgpt", "huggingface"]);
 export type OAuthProviderId = z.infer<typeof oauthProviderIdSchema>;
 export type ModelCredential =
@@ -24,7 +24,7 @@ export interface LanguageModelProviderConnection {
   /** Selected OAuth adapter, or the bound adapter for an API key / OAuth connection with a fixed oauthProvider field. */
   oauthProvider?: OAuthProviderId;
   compatibility: { id: string; value?: Json }[];
-  /** Initial compaction mode. Presets that omit it start with a text summary. */
+  /** Defaults to a text summary. Fixing compaction also prevents per-model overrides. */
   compaction?: LanguageModelCompaction;
   usage?: string | null;
   fixedFields?: (typeof languageModelProviderFixedFields)[number][];
