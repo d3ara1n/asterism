@@ -32,14 +32,14 @@ describe("Agent typed record views", () => {
   it("retains live output through a pending history read and releases it when that read settles or resets", () => {
     const first: ModelLiveBlock = { id: "live", responseId: "r", ordinal: 0, kind: "text", text: "Partial", endedAt: null };
     const newest: ModelLiveBlock = { ...first, id: "another-display-id", text: "Complete", endedAt: 100 };
-    const initial = liveTimeline(null, [first], false);
-    const waiting = liveTimeline(initial, [newest], true);
+    const initial = liveTimeline(null, [first], false, true);
+    const waiting = liveTimeline(initial, [newest], true, true);
     expect(waiting.visible).toEqual([newest]);
     const removed: ModelLiveBlock[] = [];
-    const retained = liveTimeline(waiting, removed, true);
+    const retained = liveTimeline(waiting, removed, true, false);
     expect(retained.visible).toEqual([newest]);
-    expect(liveTimeline(retained, removed, true)).toBe(retained);
-    expect(liveTimeline(retained, removed, false).visible).toEqual([]);
+    expect(liveTimeline(retained, removed, true, false)).toBe(retained);
+    expect(liveTimeline(retained, removed, false, false).visible).toEqual([]);
     const saved = node("saved", null, text("a", "r", 0, "Complete"));
     const timeline = savedTimeline(sessionSnapshot(nodeView("s", "", [saved], saved.id)).records.all({ scope: "timeline" }), "a", false);
     expect(withLive(timeline, retained.visible).filter(isModelBlock)).toHaveLength(1);

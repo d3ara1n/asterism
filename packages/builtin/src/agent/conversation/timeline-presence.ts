@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import type { HistoryRange } from "./history-window";
 import { isModelBlock, timelineKey, type TimelineItem } from "./timeline";
 
@@ -42,7 +42,7 @@ export function enteringTimelineKeys(
     const item = target[index]!;
     const key = timelineKey(item);
     if (previousKeys.has(key)) continue;
-    if (owners.has(key) || item.kind === "conversation-process" || item.kind === "maintenance") {
+    if (item.kind === "conversation-process" || item.kind === "maintenance") {
       entrances.add(key);
     } else if (item.kind === "message" && monotonic && index > tailStart) {
       entrances.add(key);
@@ -51,65 +51,18 @@ export function enteringTimelineKeys(
   return entrances;
 }
 
-/** Keep exiting items in reading order until Motion finishes, except across disjoint windows. */
-export function retainExitingItems(
-  previous: readonly TimelineItem[], target: readonly TimelineItem[],
-  owners: ReadonlyMap<string, string>,
-): readonly TimelineItem[] {
-  const keys = new Set(target.map(timelineKey));
-  if (previous.every(item => keys.has(timelineKey(item)))) return target;
-  // Disjoint window changes (such as O(1) locate teleports or branch resets) replace the viewport outright with no lingering exits.
-  const hadSavedAnchors = previous.some(isSavedAnchor);
-  if (hadSavedAnchors && target.length > 0 && !previous.some(item => {
-    if (!isSavedAnchor(item)) return false;
-    const key = timelineKey(item);
-    if (keys.has(key)) return true;
-    const owner = owners.get(key);
-    return owner !== undefined && keys.has(owner);
-  })) {
-    return target;
-  }
-  const positions = new Map(target.map((item, index) => [timelineKey(item), index]));
-  const before = new Map<string | null, TimelineItem[]>();
-  let next: string | null = null;
-  for (let index = previous.length - 1; index >= 0; index--) {
-    const item = previous[index]!, key = timelineKey(item);
-    if (keys.has(key)) { next = key; continue; }
-    // Automatic folding adds a summary row; exiting process items stay above it.
-    const owner = owners.get(key);
-    const replacement = owner && keys.has(owner) ? owner : null;
-    // If a still-visible successor such as an intervening supplemental message comes earlier, process items stay before it, preserving reading order during exit.
-    const anchor = replacement && (next === null || positions.get(replacement)! < positions.get(next)!) ? replacement : next;
-    const entries = before.get(anchor) ?? [];
-    entries.unshift(item);
-    before.set(anchor, entries);
-  }
-  return [...target.flatMap(item => [...(before.get(timelineKey(item)) ?? []), item]), ...(before.get(null) ?? [])];
-}
-
-/** Only changes inside the same reading window animate. An open edge remains
- * the same boundary when the first input arrives or the live tail grows. */
-export function useTimelinePresence(
-  target: readonly TimelineItem[],
-  owners: ReadonlyMap<string, string>,
-  reducedMotion: boolean,
-  range: HistoryRange | null,
+/** History window changes mount static rows. Only new arrivals in the same
+ * window animate; the visible timeline itself owns all insertion and removal. */
+export function useTimelineEntrances(
+  items: readonly TimelineItem[], owners: ReadonlyMap<string, string>, range: HistoryRange | null,
 ) {
   const loaded = range !== null;
   const from = range?.earlier ? range.from : undefined;
   const before = range?.before;
-  const present = useMemo(() => new Set(target.map(timelineKey)), [target]);
-  const [state, setState] = useState(() => ({ target, items: target, loaded, from, before, entering: new Set<string>() }));
-  const sameWindow = state.from === from && state.before === before;
-  if (state.target !== target || state.loaded !== loaded || !sameWindow || (reducedMotion && state.items !== target)) {
-    const animate = loaded && state.loaded && sameWindow && !reducedMotion;
-    setState({ target, loaded, from, before,
-      entering: animate ? enteringTimelineKeys(state.target, target, owners) : new Set(),
-      items: animate ? retainExitingItems(state.items, target, owners) : target });
-  }
-  const onExitComplete = useCallback((key: string) => {
-    setState(current => current.target.some(item => timelineKey(item) === key) ? current
-      : { ...current, items: current.items.filter(item => timelineKey(item) !== key) });
-  }, []);
-  return { items: state.items, present, entering: state.entering, onExitComplete };
+  const [previous, setPrevious] = useState(() => ({ items, loaded, from, before, entering: new Set<string>() }));
+  const sameWindow = previous.from === from && previous.before === before;
+  if (previous.items === items && previous.loaded === loaded && sameWindow) return previous.entering;
+  const entering = loaded && previous.loaded && sameWindow ? enteringTimelineKeys(previous.items, items, owners) : new Set<string>();
+  setPrevious({ items, loaded, from, before, entering });
+  return entering;
 }

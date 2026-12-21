@@ -32,9 +32,10 @@ import { AgentStepsHud } from "../steps/StepsHud";
 import type { AgentExecutionState } from "../state";
 import type { AgentActivity, MaintenanceActivity, InlineFeedback } from "../feedback";
 import { useConversationProcesses } from "./use-conversation-processes";
-import { useTimelinePresence } from "./timeline-presence";
+import { useTimelineEntrances } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
 import { ExecutionEdge, ExecutionStatus } from "./ExecutionStatus";
+import { executionRow } from "./execution-phase";
 import styles from "./timeline.module.css";
 
 import sharedStyles from "../../shared/shared.module.css";
@@ -140,20 +141,18 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     viewState: new TimelineViewState(), historyWindow: new ConversationHistoryWindow(agentId),
   }));
   const running = executionState === "running";
-  const { read, items, steps, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
+  const { read, items, steps, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
     snapshot, historyWindow, models.blocks, running, feedback, maintenance,
   );
   const later = read.data?.later ?? false;
-  const tipRunning = running && !later;
-  const { timeline: target, processOwners, toggle } = useConversationProcesses(items, viewState, tipRunning);
+  const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);
   const reducedMotion = useReducedMotion() === true;
-  const presence = useTimelinePresence(target, processOwners, reducedMotion, read.data);
-  const timeline = presence.items;
+  const entering = useTimelineEntrances(timeline, processOwners, read.data);
   const hasSnapshot = snapshot !== null;
   const [presented, setPresented] = useState(false);
   const rows = useRef<HTMLDivElement>(null);
   const {
-    scroll, showLatest, isFollowing, latest, pause, jumpTo, position, onScroll, onResize, onScrollEnd,
+    scroll, showLatest, isFollowing, latest, pause, jumpTo, onScroll, onLayout, onScrollEnd,
   } = useOutputFollow(later);
   const toggleProcess = useCallback((id: string) => {
     pause();
@@ -166,13 +165,13 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     const content = rows.current?.parentElement;
     if (!viewport || !content) return;
     const observer = new ResizeObserver(() => {
-      onResize();
+      onLayout();
       navigation.current?.update();
     });
     observer.observe(viewport);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [hasSnapshot, presented, scroll, rows, onResize]);
+  }, [hasSnapshot, presented, scroll, rows, onLayout]);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
   const pendingJump = useRef<{ after: typeof read.data; turn: string | null } | null>(null);
@@ -248,14 +247,14 @@ export function Conversation({ feedback, maintenance, activity = null, execution
         else if (element && atBottom(element)) evictFromViewport();
       }
       if (!presented) {
-        onResize();
+        onLayout();
         navigation.current?.update();
         setPresented(true);
       }
     };
     if (!presented) return whenMarkdownReady(rows.current, layout);
     layout();
-  }, [read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onResize, i18n]);
+  }, [read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onLayout, i18n]);
 
   const handleScrollEnd = useCallback(() => {
     onScrollEnd();
@@ -286,7 +285,9 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     await interaction.resume(); returnToLatest();
   };
 
-  const edge = <ExecutionEdge running={running} visible={statusVisible} />;
+  const operation = maintenance.find(item => item.status === "running")?.operation;
+  const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
+  const edge = <ExecutionEdge running={execution === "status" || (running && later)} visible={statusVisible} />;
 
   const attachDirectories = async (paths: readonly string[]) => {
     try {
@@ -327,8 +328,8 @@ export function Conversation({ feedback, maintenance, activity = null, execution
           </ConversationSeam></div>}
         </div>
         <MessageEditing composerHidden={composerHidden} onEdited={() => { returnToLatest(); composer.current?.focus(); }}>
-          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} presence={presence} owners={processOwners}
-            reducedMotion={reducedMotion} isFollowing={isFollowing} restore={position} onToggleProcess={toggleProcess} />
+          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
+            reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
         </MessageEditing>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
@@ -337,8 +338,9 @@ export function Conversation({ feedback, maintenance, activity = null, execution
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {!later && running && <ExecutionStatus activity={activity} maintenance={maintenance.find(item => item.status === "running")?.operation}
+          {execution === "status" && <ExecutionStatus activity={activity} maintenance={operation}
             startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
+          {execution === "reserved" && <div aria-hidden className={styles.executionStatus} />}
         </div>
       </ScrollArea>
       {read.status === "ready" && !timeline.length && !running && <EmptyState className={styles.emptyState}

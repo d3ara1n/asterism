@@ -1,5 +1,17 @@
 import type { AgentActivity, MaintenanceOperation } from "../feedback";
 
+/** Working and measurements share one row. Maintenance and retries are
+ * independent work that can remain visible alongside a completed reply. */
+export function executionRow({ running, activeTail, hasFooter, activity, operation }: {
+  running: boolean; activeTail: boolean; hasFooter: boolean;
+  activity: AgentActivity | null; operation: MaintenanceOperation | undefined;
+}) {
+  if (!activeTail) return null;
+  if (running && (operation || activity)) return "status";
+  if (hasFooter) return null;
+  return running ? "status" : "reserved";
+}
+
 /** The execution phase shown at the end of the conversation. Maintenance takes precedence because a retry cannot run during it. */
 export type ExecutionPhase =
   | { kind: "working" }

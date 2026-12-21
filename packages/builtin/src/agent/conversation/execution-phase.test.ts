@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { executionPhase } from "./execution-phase";
+import { executionPhase, executionRow } from "./execution-phase";
+
+describe("Execution row handoff", () => {
+  const working = { running: true, activeTail: true, hasFooter: false, activity: null, operation: undefined };
+
+  it("reserves the working row when execution stops before the history read", () => {
+    expect(executionRow({ ...working, running: false })).toBe("reserved");
+    expect(executionRow({ ...working, running: false, activeTail: false })).toBeNull();
+  });
+
+  it("yields to an early footer unless separate work still needs a status", () => {
+    const answered = { ...working, hasFooter: true };
+    expect(executionRow(answered)).toBeNull();
+    expect(executionRow({ ...answered, operation: "compression" })).toBe("status");
+  });
+});
 
 describe("Execution phase", () => {
   it("Shows maintenance operation even while a retry is recorded", () => {

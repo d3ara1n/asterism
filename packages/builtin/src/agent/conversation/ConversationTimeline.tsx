@@ -1,7 +1,7 @@
 import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type ContentReader } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
 import { Component, memo, useState, type RefObject } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 
 import { FeedbackNotice } from "./Notice";
 import { cn, Markdown } from "@asterism-app/sdk/ui";
@@ -20,9 +20,8 @@ import { ConversationProcess } from "./ConversationProcess";
 import { MaintenanceMarker } from "./MaintenanceMarker";
 import { CheckpointBody, CompressionSummary } from "./CompressionSummary";
 import type { CheckpointDisplay } from "../checkpoint-display";
-import type { useTimelinePresence } from "./timeline-presence";
 import { rowIndexAt, timelineRow } from "./navigation";
-import { conversationTransition, immediateTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
+import { conversationTransition, timelinePresenceMotion, type TimelinePresenceVariant } from "./motion";
 import { blockLine } from "./block-shell";
 import { WidgetMarkdownProvider } from "../../widget/provider";
 import styles from "./timeline.module.css";
@@ -47,39 +46,46 @@ export function ConversationTimeline({ items, viewState }: { items: readonly Tim
 interface AgentTimelineProps {
   rows: RefObject<HTMLDivElement | null>;
   scroll: RefObject<HTMLDivElement | null>;
-  presence: ReturnType<typeof useTimelinePresence>;
+  items: readonly TimelineItem[];
+  entering: ReadonlySet<string>;
   owners: ReadonlyMap<string, string>;
   reducedMotion: boolean;
   viewState: TimelineViewState;
   isFollowing(): boolean;
-  restore(top: number): void;
+  onLayout(anchor?: number): void;
   onToggleProcess(id: string): void;
 }
 
-interface ReadingSnapshot {
+type ReadingSnapshot = "bottom" | {
   row: HTMLElement;
   offset: number;
   owner?: string;
-}
+};
 
 /** Capture the old document immediately before React mutates it, not on every
  * scroll or when an asynchronous history request starts. Ordinary reflow is native. */
 export class AgentTimeline extends Component<AgentTimelineProps, {}, ReadingSnapshot> {
   override getSnapshotBeforeUpdate(previous: AgentTimelineProps): ReadingSnapshot | null {
-    const { rows, scroll, presence, owners, isFollowing } = this.props;
+    const { rows, scroll, items, owners, isFollowing } = this.props;
     const viewport = scroll.current;
     const list = rows.current;
-    const before = previous.presence.items;
-    if (!viewport || !list || !before.length || isFollowing() || before === presence.items) return null;
-    if (before.length === presence.items.length && before.every((item, index) =>
-      item === presence.items[index] || timelineKey(item) === timelineKey(presence.items[index]!))) return null;
+    const before = previous.items;
+    if (!viewport || !list || !before.length || before === items) return null;
+    if (before.length === items.length && before.every((item, index) =>
+      item === items[index] || timelineKey(item) === timelineKey(items[index]!))) return null;
+    if (isFollowing()) return "bottom";
 
-    // Disclosure inserts its body above the focused summary. Keep the control
-    // under the reader's hand, including when Motion finishes removing the body.
-    const focused = list.querySelector<HTMLElement>(":scope > [data-process]:focus-within");
+    // Only a disclosure change anchors its own button. Lingering keyboard focus
+    // must not override the reader's position during unrelated structural edits.
     const top = viewport.scrollTop;
+    const focused = list.querySelector<HTMLElement>(":scope > [data-process]:focus-within");
     if (focused && focused.offsetTop >= top && focused.offsetTop < top + viewport.clientHeight) {
-      return { row: focused, offset: focused.offsetTop - top };
+      const id = focused.dataset.process;
+      const prior = before.find(item => item.kind === "conversation-process" && item.id === id);
+      if (prior?.kind === "conversation-process" && items.some(item =>
+        item.kind === "conversation-process" && item.id === id && item.open !== prior.open)) {
+        return { row: focused, offset: focused.offsetTop - top };
+      }
     }
     const index = rowIndexAt(list, top);
     const row = timelineRow(list, index)!;
@@ -87,26 +93,20 @@ export class AgentTimeline extends Component<AgentTimelineProps, {}, ReadingSnap
   }
 
   override componentDidUpdate(_previous: AgentTimelineProps, _state: {}, saved?: ReadingSnapshot) {
-    const { rows, scroll, presence, restore } = this.props;
-    if (!saved || !rows.current || !scroll.current) return;
-    let top: number;
-    if (rows.current.contains(saved.row)) top = saved.row.offsetTop - saved.offset;
-    else {
-      if (!saved.owner) return;
-      const index = presence.items.findIndex(item => item.kind === "conversation-process" && item.id === saved.owner);
-      if (index < 0) return;
-      top = timelineRow(rows.current, index)!.offsetTop;
-    }
-    if (Math.abs(scroll.current.scrollTop - top) > 1) restore(top);
+    const { rows, items, onLayout } = this.props;
+    if (!saved || !rows.current) return;
+    if (saved === "bottom") return onLayout();
+    if (rows.current.contains(saved.row)) return onLayout(saved.row.offsetTop - saved.offset);
+    const index = items.findIndex(item => item.kind === "conversation-process" && item.id === saved.owner);
+    onLayout(index < 0 ? undefined : timelineRow(rows.current, index)!.offsetTop);
   }
 
   override render() {
-    const { rows, presence, reducedMotion, viewState, onToggleProcess } = this.props;
-    return <div ref={rows}>{presence.items.map(node => {
+    const { rows, items, entering, reducedMotion, viewState, onToggleProcess } = this.props;
+    return <div ref={rows}>{items.map(node => {
       const key = timelineKey(node);
-      return <TimelinePresenceItem key={key} itemKey={key} node={node} viewState={viewState} present={presence.present.has(key)}
-        enter={presence.entering.has(key)} reducedMotion={reducedMotion} onExitComplete={presence.onExitComplete}
-        onToggleProcess={onToggleProcess} />;
+      return <TimelineRow key={key} node={node} viewState={viewState}
+        enter={!reducedMotion && entering.has(key)} onToggleProcess={onToggleProcess} />;
     })}</div>;
   }
 }
@@ -116,27 +116,22 @@ function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
   return node.sender.kind === "user" ? "userMessage" : "incomingMessage";
 }
 
-const TimelinePresenceItem = memo(function TimelinePresenceItem({ itemKey, node, viewState, present, enter, reducedMotion, onExitComplete, onToggleProcess }: {
-  itemKey: string; node: TimelineItem; viewState: TimelineViewState; present: boolean; enter: boolean; reducedMotion: boolean;
-  onExitComplete(key: string): void;
+const TimelineRow = memo(function TimelineRow({ node, viewState, enter, onToggleProcess }: {
+  node: TimelineItem; viewState: TimelineViewState; enter: boolean;
   onToggleProcess(id: string): void;
 }) {
+  const content = node.kind === "conversation-process"
+    ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} />
+    : <NodeView node={node} entry={viewState.entry(timelineKey(node))} />;
+  if (node.kind !== "message" && node.kind !== "conversation-process" && node.kind !== "maintenance") {
+    return <div className={styles.timelineItem}>{content}</div>;
+  }
   const preset = timelinePresenceMotion[presenceVariant(node)];
-  return <div className={styles.timelineSlot} data-process={node.kind === "conversation-process" ? "" : undefined}
-    inert={!present} aria-hidden={!present || undefined}>
-    <AnimatePresence initial={enter} mode="sync" onExitComplete={() => onExitComplete(itemKey)}>
-      {present && <motion.div key={itemKey} className={styles.timelineItem}
-        style={!reducedMotion && "origin" in preset ? { transformOrigin: preset.origin } : undefined}
-        initial={reducedMotion ? false : preset.initial}
-        animate={preset.animate}
-        exit={reducedMotion ? preset.animate : preset.exit}
-        transition={reducedMotion ? immediateTransition : conversationTransition}>
-        {node.kind === "conversation-process"
-          ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} />
-          : <NodeView node={node} entry={viewState.entry(itemKey)} />}
-      </motion.div>}
-    </AnimatePresence>
-  </div>;
+  return <motion.div className={styles.timelineItem} data-process={node.kind === "conversation-process" ? node.id : undefined}
+    style={"origin" in preset ? { transformOrigin: preset.origin } : undefined}
+    initial={enter ? preset.initial : false} animate={preset.animate} transition={conversationTransition}>
+    {content}
+  </motion.div>;
 });
 
 /** Timeline items are projected from snapshots with stable identities; outer rerenders such as canvas dragging do not recompute existing items. */

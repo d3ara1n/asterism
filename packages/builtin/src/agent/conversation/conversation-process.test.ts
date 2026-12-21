@@ -5,7 +5,7 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
 import type { MaintenanceActivity, InlineFeedback } from "../feedback";
-import { displayedTimeline, savedTimeline, withLive } from "./timeline";
+import { displayedTimeline, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
 import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
@@ -20,6 +20,30 @@ const ids = (grouped: ReturnType<typeof project>, open: readonly string[] = []) 
   visibleConversationProcesses(grouped, new Set(open)).map(item => item.id);
 
 describe("Conversation process folding by input groups", () => {
+  // Execution can stop before the final record read completes. The retained answer
+  // still owns its row; neither it nor an incomplete turn footer belongs in the fold.
+  it("keeps a live answer visible until history can fold just the preceding work", () => {
+    const path = [
+      node("u", null, message("a", "Work")),
+      node("tool", "u", call("a", "work", 0, "read")),
+    ];
+    const answer: ModelLiveBlock = { id: "live", responseId: "final", ordinal: 0, kind: "text", text: "Answer", endedAt: 100 };
+    const live = liveTimeline(null, [answer], false, true);
+    const waiting = liveTimeline(live, [], true, false);
+    const pending = project(path, waiting.active, waiting.visible);
+    expect(ids(pending)).toEqual(["u", "tool", "live"]);
+    path.push(node("record", "tool", text("a", "final", 0, "Answer", { completion })));
+    const saved = liveTimeline(waiting, [], false, false);
+    const final = project(path, saved.active, saved.visible);
+    expect(ids(final)).toEqual(["u", "conversation-process:final", "record", "turn-metrics:u"]);
+    expect(timelineKey(final.items.find(item => item.id === "record")!)).toBe(timelineKey(answer));
+  });
+
+  it("never folds a direct live reply into a temporary summary when execution stops", () => {
+    const answer: ModelLiveBlock = { id: "live", responseId: "r", ordinal: 0, kind: "text", text: "Answer", endedAt: 100 };
+    expect(ids(project([node("u", null, message("a", "Hello"))], false, [answer]))).toEqual(["u", "live"]);
+  });
+
   // A completed final response may contain multiple body blocks interleaved with thinking; retain all body blocks in ordinal order.
   it("Collapses all process items while preserving every body block of the final response, and restores original items above the summary when expanded", () => {
     const path = [
@@ -32,7 +56,7 @@ describe("Conversation process folding by input groups", () => {
     ];
     const grouped = project(path);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "part1", "part2", "turn-metrics:u"]);
-    expect(ids(grouped, [...grouped.processIds]))
+    expect(ids(grouped, [...grouped.owners.values()]))
       .toEqual(["u", "progress", "tool", "thinking", "conversation-process:final", "part1", "part2", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.kind === "conversation-process")).toMatchObject({ tools: [{ name: "read" }], content: ["text", "thinking"] });
     expect(grouped.owners.get(JSON.stringify(["work", 1]))).toBe("conversation-process:final");
@@ -64,7 +88,7 @@ describe("Conversation process folding by input groups", () => {
     ];
     const grouped = project(path, false, [], feedback);
     expect(ids(grouped)).toEqual(["u", "conversation-process:work", "error", "steer", "conversation-process:final", "reply", "turn-metrics:u"]);
-    expect(ids(grouped, [...grouped.processIds]))
+    expect(ids(grouped, [...grouped.owners.values()]))
       .toEqual(["u", "progress", "conversation-process:work", "error", "steer", "tool", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.id === "conversation-process:work"))
       .toMatchObject({ summary: { errors: 0, partial: 0, notices: 0, compressions: 0 } });
@@ -132,7 +156,6 @@ describe("Conversation process folding by input groups", () => {
     ];
     const settled = project(path);
     expect(ids(settled)).toEqual(["u", "reply", "steer", "turn-metrics:u"]);
-    expect(settled.processIds.size).toBe(0);
     expect(settled.items.at(-1)).toMatchObject({ incomplete: true, replyMarkdown: null });
   });
 
@@ -241,7 +264,6 @@ describe("Conversation process folding by input groups", () => {
     path.push(node("reply", "next", text("a", "final", 0, "Done", { completion })));
     const grouped = project(path, false, [], feedback);
     expect(ids(grouped)).toEqual(["u", "summary", "error", "next", "reply", "turn-metrics:next"]);
-    expect(grouped.processIds.size).toBe(0);
   });
 
   it("A request that fails before producing output keeps its error when a later input gets an answer", () => {
@@ -314,6 +336,6 @@ describe("Conversation process folding by input groups", () => {
     const reasoning = [direct[0]!, node("thinking", "u", thinking("a", "final", 0, "Reasoning", { completion }))];
     const grouped = project(reasoning);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "turn-metrics:u"]);
-    expect(ids(grouped, [...grouped.processIds])).toEqual(["u", "thinking", "conversation-process:final", "turn-metrics:u"]);
+    expect(ids(grouped, [...grouped.owners.values()])).toEqual(["u", "thinking", "conversation-process:final", "turn-metrics:u"]);
   });
 });

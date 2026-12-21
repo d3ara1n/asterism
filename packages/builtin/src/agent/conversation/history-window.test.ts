@@ -123,7 +123,6 @@ describe("Conversation reading range after compression", () => {
     const saved = savedTimeline(snapshot(path).records.all({ scope: "timeline" }), "a", false, [], { from: "part1" });
     const grouped = groupConversationProcesses(withLive(saved, []), false);
     expect(visibleConversationProcesses(grouped, new Set()).map(item => item.id)).toEqual(["part1", "part2", "turn-metrics:u"]);
-    expect(grouped.processIds.size).toBe(0);
   });
 
   // A new summary must not abruptly remove earlier content from an open view; reusing the same in-memory reading window preserves its boundary, and only a new window adopts the latest summary.

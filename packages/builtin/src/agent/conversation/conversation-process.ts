@@ -5,7 +5,6 @@ export interface ProcessTimeline {
   items: readonly TimelineItem[];
   /** Maps collapsed items to the trailing summary row, also supporting reading-position navigation after folding. */
   owners: ReadonlyMap<string, string>;
-  processIds: ReadonlySet<string>;
 }
 
 type ToolCallItem = Extract<TimelineItem, { kind: "toolcall" }>;
@@ -33,15 +32,14 @@ export function processSummary(tools: readonly ToolCallItem[], events: readonly 
 }
 
 /** An input after model content closes the current process group, independently of execution turns. */
-export function groupConversationProcesses(items: readonly TimelineItem[], running: boolean): ProcessTimeline {
+export function groupConversationProcesses(items: readonly TimelineItem[], activeTail: boolean): ProcessTimeline {
   const result: TimelineItem[] = [];
   const owners = new Map<string, string>();
-  const processIds = new Set<string>();
   let pending: TimelineItem[] = [];
   let lastBlock: Extract<TimelineItem, { ordinal: number }> | null = null;
   const finish = (settled: boolean) => {
     const finalReply = lastBlock && "finalReply" in lastBlock && lastBlock.finalReply;
-    if (!lastBlock || (!settled && !finalReply)) {
+    if (!lastBlock || !("createdAt" in lastBlock) || (!settled && !finalReply)) {
       result.push(...pending);
       pending = [];
       lastBlock = null;
@@ -80,7 +78,6 @@ export function groupConversationProcesses(items: readonly TimelineItem[], runni
     final.sort((a, b) => a.ordinal - b.ordinal);
     if (final.length) body.splice(Math.max(finalPosition, lastProcess + 1), 0, ...final);
     if (lastProcess >= 0) {
-      processIds.add(id);
       for (const event of foldableEvents) owners.set(timelineKey(event), id);
       body.splice(lastProcess + 1, 0, { kind: "conversation-process", id, tools, content: [...content],
         summary: processSummary(tools, foldableEvents), open: false });
@@ -94,8 +91,8 @@ export function groupConversationProcesses(items: readonly TimelineItem[], runni
     pending.push(item);
     if (isModelBlock(item)) lastBlock = item;
   }
-  finish(!running);
-  return { items: result, owners, processIds };
+  finish(!activeTail);
+  return { items: result, owners };
 }
 
 /** Removes hidden items only, without changing item identity, existing views, or internal expansion state. */

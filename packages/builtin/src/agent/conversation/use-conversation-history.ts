@@ -21,13 +21,13 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const { data, status, retry } = read;
   const later = data?.later ?? false;
   const tipRunning = running && !later;
-  const saved = useMemo(() => data ? conversationTimeline(data.projection, tipRunning, feedback, maintenance) : null,
-    [data, tipRunning, feedback, maintenance]);
   const retaining = status === "loading" && data !== null && !later;
-  const [observed, setObserved] = useState(() => liveTimeline(null, blocks, retaining));
-  const output = liveTimeline(observed, blocks, retaining);
+  const [observed, setObserved] = useState(() => liveTimeline(null, blocks, retaining, tipRunning));
+  const output = liveTimeline(observed, blocks, retaining, tipRunning);
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
+  const saved = useMemo(() => data ? conversationTimeline(data.projection, output.active, feedback, maintenance) : null,
+    [data, output.active, feedback, maintenance]);
   // Live blocks only attach when the reading window reaches the timeline tip; historical slices never append live output.
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, later ? [] : output.visible)) : [],
     [saved, later, output.visible]);
@@ -68,5 +68,5 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     return side;
   }, [data, status, retry, window]);
 
-  return { read, items, steps, loadEarlier, loadLater, locate, jumpToLatest, evict };
+  return { read, items, steps, activeTail: output.active, hasFooter: !!saved?.tail, loadEarlier, loadLater, locate, jumpToLatest, evict };
 }

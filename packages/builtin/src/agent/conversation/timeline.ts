@@ -195,14 +195,17 @@ export interface LiveTimelineState {
   blocks: readonly ModelLiveBlock[];
   retaining: boolean;
   visible: readonly ModelLiveBlock[];
+  active: boolean;
 }
-/** Keep removed live blocks only while saved history is catching up; a settled read or path reset releases them. */
-export function liveTimeline(previous: LiveTimelineState | null, blocks: readonly ModelLiveBlock[], retaining: boolean): LiveTimelineState {
-  if (previous?.blocks === blocks && previous.retaining === retaining) return previous;
+/** Keep the running tail open with its blocks until the replacement history can
+ * distinguish final text from process details, even if execution has stopped. */
+export function liveTimeline(previous: LiveTimelineState | null, blocks: readonly ModelLiveBlock[], retaining: boolean, running: boolean): LiveTimelineState {
+  const active = running || (retaining && previous?.active === true);
+  if (previous?.blocks === blocks && previous.retaining === retaining && previous.active === active) return previous;
   const visible = retaining && previous
     ? [...new Map([...previous.visible, ...blocks].map(block => [timelineKey(block), block])).values()]
     : blocks;
-  return { blocks, retaining, visible };
+  return { blocks, retaining, visible, active };
 }
 
 /** Empty thinking blocks must not leave a gap in the timeline. */
