@@ -1,11 +1,38 @@
 import type { DatabaseSync } from "node:sqlite";
-import { jsonSchema, type Json } from "@asterism-app/sdk/contracts";
+import { belongsTo, jsonSchema, type Json } from "@asterism-app/sdk/contracts";
 import type { PluginRecordMigration, PluginRecordStorageDeclaration, RecordMigrationEntry } from "@asterism-app/sdk/runtime";
 import { contentReferences } from "../content-references.ts";
 import { recordsStorage, recordMatches } from "../record-storage.ts";
-import { migrationError, workspacePluginMigration } from "./workspace-plugin.ts";
+import { migrationError, workspacePluginMigration, type ContractHistory } from "./workspace-plugin.ts";
 
 type RecordRow = { seq: number; id: string; session_id: string; contract: string; payload: string };
+type RecordGroup = PluginRecordStorageDeclaration & { contractHistory: ContractHistory | null };
+
+/** Trace each current name backwards. No historical name can be reused, including by another group. */
+export function recordMigrationGroups(pluginId: string, groups: readonly PluginRecordStorageDeclaration[]): RecordGroup[] {
+  const claimed = new Set(groups.flatMap(group => group.contracts));
+  return groups.map(group => {
+    const names = [...group.contracts];
+    const changes: { version: number; contracts: string[] }[] = [];
+    let contracts = group.contracts;
+    for (const [key, step] of Object.entries(group.migrations).sort(([a], [b]) => Number(b) - Number(a))) {
+      if (!step || typeof step !== "object" || !("rename" in step)) continue;
+      const version = Number(key), { from, to } = step.rename;
+      if (!Number.isSafeInteger(version) || version < 1 || version >= group.version || String(version) !== key
+        || !contracts.includes(to) || typeof from !== "string" || !belongsTo(pluginId, from) || claimed.has(from))
+        throw new Error(`Invalid record contract rename for ${pluginId}/${group.id} at version ${key}.`);
+      claimed.add(from);
+      names.push(from);
+      const previous = contracts.map(name => name === to ? from : name);
+      changes.push({ version, contracts: previous });
+      contracts = previous;
+    }
+    const contractHistory = changes.length ? {
+      names, at: (version: number) => changes.findLast(change => version <= change.version)?.contracts ?? group.contracts,
+    } : null;
+    return { ...group, contractHistory };
+  });
+}
 
 /** Keyset batches do not hold an open cursor over the table whose records may be rewritten. */
 function* ownedRows(db: DatabaseSync, pluginId: string, scope: string) {
@@ -23,6 +50,12 @@ function readRow(row: RecordRow) {
   return { row, payload, previous: JSON.stringify(payload.data), refs: referenceIds(payload.data) };
 }
 function migrateRecords(db: DatabaseSync, pluginId: string, scope: string, id: string, step: PluginRecordMigration): void {
+  if (typeof step === "object" && "rename" in step) {
+    const { from, to } = step.rename;
+    db.prepare(`UPDATE session_nodes SET payload = json_set(payload, '$.contract', ?) WHERE ${recordMatches}`)
+      .run(to, JSON.stringify([from]), pluginId);
+    return;
+  }
   const update = db.prepare("UPDATE session_nodes SET payload = ? WHERE seq = ?");
   function write({ row, payload, previous, refs }: ReturnType<typeof readRow>, converted: Json): void {
     try {
@@ -77,9 +110,10 @@ function migrateRecords(db: DatabaseSync, pluginId: string, scope: string, id: s
 }
 
 /** A logical storage unit in the workspace file, with its own version instead of SQLite's user_version. */
-export function pluginRecordStorage(root: string, pluginId: string, declaration: PluginRecordStorageDeclaration) {
+export function pluginRecordStorage(root: string, pluginId: string, declaration: RecordGroup) {
   return workspacePluginMigration(root, pluginId, recordsStorage, declaration,
-    step => typeof step === "function" || !!step && typeof step.groupBy === "function" && typeof step.migrate === "function",
+    step => typeof step === "function" || !!step && typeof step === "object"
+      && ("rename" in step || typeof step.groupBy === "function" && typeof step.migrate === "function"),
     (db, scope, id, step) => migrateRecords(db, pluginId, scope, id, step));
 }
 

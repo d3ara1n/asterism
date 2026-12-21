@@ -18,9 +18,16 @@ function inspectWorkspace<T>(file: string, read: (db: DatabaseSync) => T): T | u
   } finally { db.close(); }
 }
 
+/** Preparation alone needs historical names. Runtime declarations contain only the current membership. */
+export interface ContractHistory {
+  names: readonly string[];
+  at(version: number): readonly string[];
+}
+type MigrationGroup = CurrentWorkspaceStorage & { contractHistory?: ContractHistory | null };
+
 /** Validate that registered groups remain declared and their contract membership has not changed unexpectedly. */
 export function requireRegisteredWorkspaceGroups(root: string, pluginId: string, adapter: WorkspacePluginStorage,
-  declarations: readonly CurrentWorkspaceStorage[]): void {
+  declarations: readonly MigrationGroup[]): void {
   const { kind } = adapter, label = kind === "records" ? "record" : kind;
   inspectWorkspace(workspaceDatabasePath(root), db => {
     const registered = registeredGroups(db, kind, pluginId);
@@ -31,13 +38,19 @@ export function requireRegisteredWorkspaceGroups(root: string, pluginId: string,
     const owners = registeredContractOwners(registered);
     for (const declaration of declarations) {
       const id = `${kind}:${pluginId}/${declaration.id}`;
-      const membership = storageMembership(declaration);
-      for (const contract of membership) {
+      const existing = registeredById.get(declaration.id);
+      const history = declaration.contractHistory;
+      const membership = history?.at(existing?.version ?? 1) ?? storageMembership(declaration);
+      for (const contract of history?.names ?? membership) {
         const owner = owners.get(contract);
         if (owner !== undefined && owner !== declaration.id)
           throw new Error(`Storage ${id} cannot claim contract ${contract}, which is already registered to ${owner}.`);
       }
-      const existing = registeredById.get(declaration.id);
+      if (history && (!existing || existing.version < declaration.version)) {
+        const outside = history.names.filter(name => !membership.includes(name));
+        if (adapter.hasRows(db, pluginId, serializeContracts(outside)))
+          throw new Error(`Storage ${id} cannot rename contracts with conflicting existing data: ${outside.join(", ")}.`);
+      }
       if (!existing || existing.contracts === null) continue;
       const storedSet = new Set(existing.contracts), declaredSet = new Set(membership);
       const removed = existing.contracts.filter(contract => !declaredSet.has(contract));
@@ -54,15 +67,16 @@ export function requireRegisteredWorkspaceGroups(root: string, pluginId: string,
 }
 
 export function workspacePluginMigration<T>(root: string, pluginId: string, adapter: WorkspacePluginStorage,
-  declaration: CurrentWorkspaceStorage & { migrations: Readonly<Record<number, T>> },
+  declaration: MigrationGroup & { migrations: Readonly<Record<number, T>> },
   valid: (step: T) => boolean,
   migrate: (db: DatabaseSync, scope: string, id: string, step: T) => void): StorageDefinition {
   const file = workspaceDatabasePath(root);
   const { id: storageId, version } = declaration, { kind } = adapter;
   const membership = storageMembership(declaration);
-  const id = `${kind}:${pluginId}/${storageId}`, scope = serializeContracts(membership);
+  const id = `${kind}:${pluginId}/${storageId}`;
+  const scope = (at: number) => serializeContracts(declaration.contractHistory?.at(at) ?? membership);
   return { id, file, inspect() {
-    const from = inspectWorkspace(file, db => groupState(db, kind, pluginId, storageId)?.version ?? (adapter.hasRows(db, pluginId, scope) ? 1 : undefined));
+    const from = inspectWorkspace(file, db => groupState(db, kind, pluginId, storageId)?.version ?? (adapter.hasRows(db, pluginId, scope(1)) ? 1 : undefined));
     if (from === undefined || from === version) return null;
     const steps = migrationPath(id, from, version, declaration.migrations);
     if (!steps.every(valid)) throw new Error(`Invalid migration step for ${id}.`);
@@ -71,7 +85,7 @@ export function workspacePluginMigration<T>(root: string, pluginId: string, adap
       try {
         db.exec("PRAGMA foreign_keys = ON;");
         transaction(db, () => {
-          for (const step of steps) migrate(db, scope, id, step);
+          for (const [index, step] of steps.entries()) migrate(db, scope(from + index), id, step);
           writeGroupState(db, kind, pluginId, storageId, version, membership);
         });
       } finally { db.close(); }

@@ -15,7 +15,7 @@ import { assertDisjointDataContracts, workspacePluginDeclarations } from "./work
 import { recordsStorage } from "./record-storage.ts";
 import { currentDataStorage } from "./current-data-storage.ts";
 import { resourceStateStorage } from "./resource-state-storage.ts";
-import { pluginRecordStorage } from "./migrations/records.ts";
+import { pluginRecordStorage, recordMigrationGroups } from "./migrations/records.ts";
 import { pluginCurrentDataStorage } from "./migrations/current-data.ts";
 import { pluginResourceStateStorage } from "./migrations/resource-state.ts";
 import { requireRegisteredWorkspaceGroups } from "./migrations/workspace-plugin.ts";
@@ -59,7 +59,7 @@ export function hostStorages(root: string, decrypt?: (ciphertext: string) => Pro
 
 export function pluginStorages(root: string, id: string, declarations: readonly PluginStorageDeclaration[]): StorageDefinition[] {
   const directory = resolve(root, applicationStorage.pluginDataDirectory, id);
-  const records = workspacePluginDeclarations(id, declarations, "records");
+  const records = recordMigrationGroups(id, workspacePluginDeclarations(id, declarations, "records"));
   const currentData = workspacePluginDeclarations(id, declarations, "current-data");
   const resourceStates = workspacePluginDeclarations(id, declarations, "resource-state");
   assertDisjointDataContracts(id, currentData, resourceStates);

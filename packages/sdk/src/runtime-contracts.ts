@@ -244,6 +244,9 @@ export interface RecordMigrationEntry {
   readonly data: Json;
 }
 export type PluginRecordMigration = ((contract: string, data: Json) => Json) | {
+  /** Change one owned contract ID within this group. The destination must be unused. Record data stays intact. */
+  rename: { from: string; to: string };
+} | {
   /** Equal keys group records within one session. Null leaves this record unchanged. */
   groupBy(record: RecordMigrationEntry): string | null;
   /** Receive a group in processing order and return one new payload per entry, in the same order. */
@@ -255,10 +258,10 @@ export interface PluginRecordStorageDeclaration {
   kind: "records";
   /** Stable identifier within the plugin, independent of display names and file paths. */
   id: string;
-  /** Stable, disjoint set of qualified contracts owned by this plugin. Existing untracked history starts at version 1. */
+  /** Current qualified contracts. Historical names in rename steps remain reserved to this group. Untracked history starts at version 1. */
   contracts: readonly string[];
   version: number;
-  /** Synchronous transforms of encoded record data. Identity, provenance, and content reference membership stay fixed. */
+  /** Synchronous data transforms or contract renames. Record IDs, provenance, and content reference membership stay fixed. */
   migrations: Readonly<Record<number, PluginRecordMigration>>;
 }
 

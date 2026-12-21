@@ -80,6 +80,39 @@ it("migrates only owned, declared timeline records, keeps session positions, and
   expect(listRecoveryPoints(root)[0]?.changes).toEqual([{ id: `records:${owner}/history`, from: 2, to: 3 }]);
 });
 
+it("uses the intermediate contract for a payload step between renames and reserves that name to the group", async () => {
+  const root = setup(), intermediate = `${owner}/note`, current = `${owner}/message`;
+  const db = openDatabase(root), tree = new SessionTree(db), session = tree.create("Notes");
+  const entry = add(tree, session, "text");
+  db.close();
+  const history: PluginRecordStorageDeclaration = {
+    ...declaration, version: 4, contracts: [current], migrations: {
+      1: { rename: { from: contract, to: intermediate } },
+      2: (name, data) => name === intermediate ? { body: data } : data,
+      3: { rename: { from: intermediate, to: current } },
+    },
+  };
+  const other = { ...declaration, id: "other", contracts: [intermediate] };
+  expect(await prepare(root, [history, other])).toMatchObject({ plugins: [{ id: owner, error: expect.stringContaining("Invalid record contract rename") }] });
+  expect(await prepare(root, history)).toEqual({ ok: true, plugins: [] });
+  const after = openDatabase(root);
+  try { expect(new SessionTree(after).node(session, entry.id)).toEqual({ ...entry, contract: current, data: { body: "text" } }); }
+  finally { after.close(); }
+});
+
+it("rejects a rename into unrelated existing history before applying any earlier payload changes", async () => {
+  const root = setup(), destination = `${owner}/occupied`;
+  const db = openDatabase(root), tree = new SessionTree(db), session = tree.create("Conflict");
+  const source = add(tree, session, "old"), occupied = add(tree, session, "independent", destination);
+  db.close();
+  expect(await prepare(root, { ...declaration, version: 3, contracts: [destination],
+    migrations: { ...declaration.migrations, 2: { rename: { from: contract, to: destination } } } }))
+    .toMatchObject({ plugins: [{ id: owner, error: expect.stringContaining("conflicting existing data") }] });
+  const after = openDatabase(root);
+  try { expect(new SessionTree(after).nodes(session)).toEqual([source, occupied]); }
+  finally { after.close(); }
+});
+
 it("prepares text-only sent messages for the current contract without changing their history", async () => {
   const root = setup(), db = openDatabase(root);
   const author = "asterism.builtin";

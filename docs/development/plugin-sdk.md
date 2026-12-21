@@ -201,7 +201,7 @@ Plugin-private files live under the plugin data directory. Managed configuration
 
 Data write boundaries encode decoded domain values through the declared Zod schema and validate the resulting JSON before saving or publishing it. Readers decode stored or transported JSON. Ordinary schemas use the same representation in both directions; synchronous codecs explicitly convert between representations. Operation-input parsing remains a forward-only boundary.
 
-Storage declarations run before setup, separately from live services. A record migration operates on encoded data for the plugin’s own timeline contracts, not on runtime values or another owner’s data. Keep contract membership stable and preserve content references; read the prepared encoding through the ordinary contract. Unknown or unavailable records retain their stored payloads.
+Storage declarations run before setup, separately from live services. A record migration transforms encoded data or renames a contract within the plugin’s own record group. [Data preparation](architecture.md#data-preparation) preserves record IDs, provenance and content references. Read the prepared encoding through the current contract. Unknown or unavailable records retain their stored payloads.
 
 Configuration defaults and update callbacks use decoded values. File writes and configuration responses encode those values; frontend configuration readers decode the responses. Missing current-data rows remain distinct from a saved JSON null. Templates copy encoded state and data without applying another encoding pass.
 
