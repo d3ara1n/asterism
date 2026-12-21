@@ -14,7 +14,7 @@ import { conversationMessages } from "../../messages/conversation";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject, useRendererModels } from "@asterism-app/sdk/renderer";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
-import { usePendingResourceJump } from "../../shared/resource-jump";
+import { requestResourceJump, usePendingResourceJump } from "../../shared/resource-jump";
 import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
 import { atBottom, useOutputFollow } from "./output-follow";
@@ -160,6 +160,11 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     toggle(id);
   }, [pause, toggle]);
   const navigation = useRef<ConversationNavigationHandle>(null);
+  const pendingJump = useRef<{ after: typeof read.data; input: string | null } | null>(null);
+  // Measure in the parent, after AgentTimeline restores the reader's anchor for the new rows.
+  useLayoutEffect(() => {
+    if (presented && !pendingJump.current) navigation.current?.update();
+  }, [presented, timeline, read.data]);
   useLayoutEffect(() => {
     if (!presented) return;
     const viewport = scroll.current;
@@ -175,7 +180,6 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   }, [hasSnapshot, presented, scroll, rows, onLayout]);
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
-  const pendingJump = useRef<{ after: typeof read.data; turn: string | null } | null>(null);
   const [loadingDirection, setLoadingDirection] = useState<"earlier" | "later" | null>(null);
   const activeLoadingDirection = read.status === "loading" ? loadingDirection : null;
 
@@ -211,14 +215,14 @@ export function Conversation({ feedback, maintenance, activity = null, execution
     }
   }, [read.status, read.data, scroll, loadEarlier, loadLater]);
 
-  // A reference can open the card. Choose its window before the first layout,
-  // then position even an already resident target against the finished bodies.
+  // Outline choices and references resolve against the same ready window. A reference
+  // can open the card before the first layout, when even resident rows aren't measured yet.
   usePendingResourceJump(object.ref, read.status === "ready", id => {
-    if (presented && navigation.current?.jumpToTurn(id)) return;
+    if (presented && navigation.current?.jumpToInput(id)) return;
     const outcome = locate(id);
     if (outcome === "teleported" || (!presented && outcome === "inside")) {
       pause();
-      pendingJump.current = { turn: id, after: outcome === "teleported" ? read.data : null };
+      pendingJump.current = { input: id, after: outcome === "teleported" ? read.data : null };
     } else if (outcome === "before-boundary") {
       toast.info(i18n.text(conversationMessages.jumpCompacted));
     } else {
@@ -236,8 +240,9 @@ export function Conversation({ feedback, maintenance, activity = null, execution
       if (jump) {
         if (data === jump.after) return;
         pendingJump.current = null;
-        if (jump.turn === null) latest();
-        else if (!navigation.current?.jumpToTurn(jump.turn, false)) toast.info(i18n.text(conversationMessages.jumpNotFound));
+        if (jump.input === null) latest();
+        else if (!navigation.current?.jumpToInput(jump.input, false)) toast.info(i18n.text(conversationMessages.jumpNotFound));
+        if (presented) navigation.current?.update();
       } else if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + historyFillMarginPx
         && data.earlier && data.residentCount < historyWindow.highWatermark && loadEarlier()) {
         // Folded turns may leave the viewport too short to scroll to earlier history.
@@ -249,7 +254,6 @@ export function Conversation({ feedback, maintenance, activity = null, execution
       }
       if (!presented) {
         onLayout();
-        navigation.current?.update();
         setPresented(true);
       }
     };
@@ -264,7 +268,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
 
   const returnToLatest = useCallback((animate = false) => {
     if (later && jumpToLatest()) {
-      pendingJump.current = { turn: null, after: read.data };
+      pendingJump.current = { input: null, after: read.data };
     } else {
       latest(animate && !reducedMotion);
     }
@@ -304,7 +308,8 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
     <AgentUIRegion position="top" />
     <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>
-      <ConversationNavigation ref={navigation} timeline={timeline} scroll={scroll} rows={rows} onSelect={jumpTo} />
+      <ConversationNavigation ref={navigation} timeline={timeline} outline={read.data?.outline} scroll={scroll} rows={rows}
+        onSelect={id => requestResourceJump(object.ref, id)} onScrollTo={jumpTo} />
       <ScrollArea viewportRef={scroll} className={styles.scrollArea}
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
         viewportProps={{ onScrollEnd: presented ? handleScrollEnd : undefined, onScroll: () => {

@@ -1,6 +1,7 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, ContextPruning, ContextCheckpoint, executionRecordIds } from "@asterism-app/builtin-api/contracts";
 import type { StepsPrefixCache } from "../steps/projection.ts";
+import type { InputPreview } from "./navigation.ts";
 import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordEvictOptions, type RecordWindowConfig } from "../../shared/record-window.ts";
 
 export interface HistoryBoundary { checkpointId: string; keptFrom: string }
@@ -37,6 +38,8 @@ export class ConversationHistoryWindow {
   private boundary: HistoryBoundary | null = null;
   private readonly residency: RecordResidencyWindow;
   readonly stepsPrefix: StepsPrefixCache = { entry: null };
+  /** Immutable input display data only. The current path supplies membership and order on each read. */
+  readonly inputPreviews = new Map<string, InputPreview | null>();
 
   constructor(
     readonly agentId: string,
@@ -54,6 +57,7 @@ export class ConversationHistoryWindow {
     if (!this.initialized || (this.tip === null && path.length > 0) || (this.tip !== null && !path.some(record => record.id === this.tip))) {
       this.boundary = checkpoint;
       this.residency.reset();
+      this.inputPreviews.clear();
       this.initialized = true;
     }
     this.tip = path.at(-1)?.id ?? null;

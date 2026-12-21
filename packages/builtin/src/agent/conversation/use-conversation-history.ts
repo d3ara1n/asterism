@@ -3,7 +3,7 @@ import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import type { MaintenanceActivity, InlineFeedback } from "../feedback";
-import { readAgentSteps, readConversation } from "./read-history";
+import { readAgentSteps, readConversationView } from "./read-history";
 import type { ConversationHistoryWindow, ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
 import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from "./timeline";
@@ -13,7 +13,7 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   blocks: readonly ModelLiveBlock[], running: boolean, feedback: readonly InlineFeedback[],
   maintenance: readonly MaintenanceActivity[]) {
   const read = useSessionRead(snapshot,
-    useCallback((snapshot, signal) => readConversation(snapshot, window, signal), [window]),
+    useCallback((snapshot, signal) => readConversationView(snapshot, window, signal), [window]),
     { keepPrevious: true });
   const stepsRead = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readAgentSteps(snapshot, window.agentId, window.stepsPrefix, signal), [window]),

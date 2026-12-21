@@ -12,6 +12,12 @@ Being available as an Agent resource includes investigation of saved conversatio
 
 Input acceptance, execution ending, and acceptance of the deliverable are separate events. A supervisor relationship requires an agreement about reports, evidence, and follow-through; the link alone does not schedule work or make a final response a verified result.
 
+### Finding an earlier input
+
+The conversation outline counts each input separately, even when several arrive during one turn. Open the counter to jump to an input anywhere in the conversation back to its compaction boundary. In longer conversations, search matches senders and input previews, including those outside the loaded portion. Browser find only covers content currently on the page.
+
+Select the title above a long reply to return to its input. If only part of the chapter is loaded, the title still works but the reading progress fill is hidden until both ends can be measured.
+
 ### Attachments and local paths carry different information
 
 Drop a file from your device onto the composer to attach its contents. To point the Agent to a file in a project on the computer running Asterism, insert a reference to the linked Directory and its file instead.

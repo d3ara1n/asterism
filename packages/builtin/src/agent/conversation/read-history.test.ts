@@ -6,7 +6,7 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text } from "@asterism-app/runtime/session/test-nodes";
 import { ConversationHistoryWindow } from "./history-window";
-import { readAgentSteps, readConversation } from "./read-history";
+import { readAgentSteps, readConversation, readConversationView } from "./read-history";
 import { conversationTimeline, withLive } from "./timeline";
 import { UpdateStepsResult } from "../steps/contract";
 
@@ -58,6 +58,39 @@ describe("Conversation display reads", () => {
     }
     expect(messages(current)).toEqual(Array.from({ length: 150 }, (_, i) => `own-${i}`));
     expect(current.earlier).toBe(false);
+  });
+
+  it("Keeps all retained inputs searchable across jumps without loading distant replies or rereading cached previews", async () => {
+    const { remote, reads } = fixture([
+      node("old", null, message("a", "Compacted")),
+      node("first", "old", message("a", "Inspect")),
+      node("other", "first", message("b", "Other Agent")),
+      node("extra", "other", message("a", "Also\ncheck the docs", false)),
+      node("tool", "extra", call("a", "work", 0, "read")),
+      node("reply", "tool", text("a", "done", 0, "Inspected")),
+      node("middle", "reply", message("a", "Review")),
+      node("answer", "middle", text("a", "review", 0, "Reviewed")),
+      node("latest", "answer", message("a", "Finish")),
+      node("summary", "latest", event(ContextCheckpoint.id, {
+        content: { kind: "summary", text: "Handoff" }, keptFrom: "first", model: "p/m", tokensBefore: 1000, completion,
+      }, { source: agentSource("a") })),
+    ]);
+    const window = new ConversationHistoryWindow("a", { chunkSize: 2, maxChunkSize: 2, initialSize: 2 });
+    const tail = await readConversationView(remote, window);
+    expect(tail.outline.chapters.map(input => input.id)).toEqual(["first", "extra", "middle", "latest"]);
+    expect(tail.outline.preceding).toBe(3);
+    expect(tail.outline.chapters[1]).toMatchObject({ summary: "Also check the docs", preview: "Also\ncheck the docs" });
+    expect(reads).not.toContain("other");
+    expect(reads).not.toContain("old");
+    expect(reads).not.toContain("tool");
+    expect(reads).not.toContain("reply");
+
+    reads.length = 0;
+    expect(window.locate(tail.index, "extra")).toBe("teleported");
+    const head = await readConversationView(remote, window);
+    expect(head.outline).toEqual({ chapters: tail.outline.chapters, preceding: 0, later: true });
+    expect(head.projection.entries.some(entry => entry.value?.kind === "message" && entry.id === "extra")).toBe(true);
+    expect(reads).not.toContain("latest");
   });
 
   it("renders the boundary summary when teleported to keptFrom even after the later summary occurrence is outside the window", async () => {

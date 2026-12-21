@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readingPosition as locate } from "./navigation";
 
-function readingPosition(starts: number[], offset: number, end: number, inset: number) {
-  return locate(starts.length, index => starts[index]!, offset, end, inset);
+function readingPosition(starts: number[], offset: number, end: number, inset: number, window = { preceding: 0, later: false }) {
+  return locate(starts.length, index => starts[index]!, offset, end, inset, window);
 }
 
 const inset = 40;
@@ -40,5 +40,25 @@ describe("Conversation reading position", () => {
   it("Lets progress recede when the chapter grows without moving the reader", () => {
     expect(readingPosition([0], 460, 960, inset).progress).toBe(0.5);
     expect(readingPosition([0], 460, 1960, inset).progress).toBe(0.25);
+  });
+
+  it("Keeps the same global chapter and progress after earlier inputs leave the window", () => {
+    const window = { preceding: 2, later: true };
+    expect(readingPosition([0, 1000, 3000, 5000], 3460, 6000, inset)).toEqual({ chapter: 2, progress: 0.25, past: true });
+    expect(readingPosition([500, 2500], 960, 3000, inset, window)).toEqual({ chapter: 2, progress: 0.25, past: true });
+  });
+
+  it("Keeps a clipped reply attached to its unloaded input even when there are no resident inputs", () => {
+    const window = { preceding: 8, later: true };
+    const clipped = { chapter: 7, progress: null, past: true };
+    expect(readingPosition([], 300, 800, inset, window)).toEqual(clipped);
+    expect(readingPosition([500], 459, 800, inset, window)).toEqual(clipped);
+    expect(readingPosition([500], 460, 800, inset, window)).toEqual({ chapter: 8, progress: null, past: false });
+  });
+
+  it("Does not treat a loaded edge as the timeline tip or the end of a chapter", () => {
+    const window = { preceding: 3, later: true };
+    expect(readingPosition([0, 1200], 900, 900, inset, window)).toEqual({ chapter: 3, progress: 940 / 1200, past: true });
+    expect(readingPosition([0], 900, 900, inset, window)).toEqual({ chapter: 3, progress: null, past: true });
   });
 });

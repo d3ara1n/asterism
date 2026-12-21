@@ -6,6 +6,7 @@ import { turnStartRead } from "../input-message";
 import { agentStepsRead, type AgentStepsSnapshot, type StepsPrefixCache } from "../steps/projection";
 import { readRecordsAsync, type RecordRead } from "../../shared/record-reading";
 import { conversationRecordIds, type ConversationHistoryWindow } from "./history-window";
+import { inputPreview, type InputPreview } from "./navigation";
 import { projectConversation, type ConversationProjection } from "./timeline";
 
 const stepsWindowSize = 32;
@@ -55,6 +56,39 @@ export function readConversation(snapshot: RendererSessionSnapshot, window: Conv
     };
   }
   return readRecordsAsync(read(), query => snapshot.records.all(query, { signal }), signal);
+}
+
+/** The card's outline covers the same timeline as its rows, without the residency cut. */
+export async function readConversationView(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal) {
+  const reading = await readConversation(snapshot, window, signal);
+  const { boundary, projection, index, from, earlier, later } = reading;
+  const inputs = snapshot.records.index({ scope: "timeline", source: window.agentId, contracts: [AgentInputMessage.id],
+    ...(boundary && { from: boundary.keptFrom }) });
+  const cache = window.inputPreviews;
+  for (const { id, value } of projection.entries) {
+    if (value?.kind === "message" && !cache.has(id)) cache.set(id, inputPreview(id, value));
+  }
+  const missing = inputs.filter(input => !cache.has(input.id)).map(input => input.id);
+  if (missing.length) {
+    const records = await snapshot.records.all({ scope: "timeline", ids: missing }, { signal });
+    signal?.throwIfAborted();
+    for (const record of records) {
+      const input = AgentInputMessage.decode(record);
+      cache.set(record.id, input?.status === "known" ? inputPreview(record.id, input.data) : null);
+    }
+  }
+
+  // The window can start in a reply and contain no input rows at all.
+  const first = earlier ? index.find(record => record.id === from)!.sequence : 0;
+  const chapters: InputPreview[] = [];
+  let preceding = 0;
+  for (const input of inputs) {
+    const preview = cache.get(input.id);
+    if (!preview) continue;
+    if (input.sequence < first) preceding++;
+    chapters.push(preview);
+  }
+  return { ...reading, outline: { chapters, preceding, later } };
 }
 
 /**

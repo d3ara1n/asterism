@@ -2,38 +2,33 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, use
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from "motion/react";
 import { TableOfContents } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { displayInputParts, inputFileName } from "@asterism-app/builtin-api/contracts";
 import { commonMessages, Button, ScrollArea, Command, CommandEmpty, CommandInput, CommandItem, CommandList, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, cn } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
 import { messageSenderLabel } from "../message-presentation";
 import { conversationTransition, immediateTransition } from "./motion";
 import type { TimelineItem } from "./timeline";
-import { readingPosition, timelineRow } from "./navigation";
+import { readingPosition, timelineRow, type ConversationOutline, type InputPreview } from "./navigation";
 import shared from "../../shared/shared.module.css";
 import styles from "./timeline.module.css";
 
 export interface ConversationNavigationHandle {
   update(): void;
-  /** Scroll to a loaded turn by its input record ID and flash its landing ring. Returns false when not loaded. */
-  jumpToTurn(id: string, smooth?: boolean): boolean;
+  /** Scroll and flash only when the target input has a resident row. */
+  jumpToInput(id: string, smooth?: boolean): boolean;
 }
 
 /** Navigation lands inputs this far below the viewport top so the floating pill does not cover them. */
 const readingInset = 32;
 /** Longer outlines gain a search field. */
 const searchThreshold = 8;
-const previewLength = 600;
 
-interface Chapter {
-  id: string;
-  /** Timeline index of the input item. */
-  index: number;
-  number: number;
-  sender: string;
-  /** Single-line text for the pill and outline rows. */
-  summary: string;
-  /** Multi-line text for the hover preview. */
-  preview: string;
+function chapterLabel(input: InputPreview, index: number, i18n: ReturnType<typeof useI18n>) {
+  const number = index + 1;
+  return {
+    id: input.id, number, preview: input.preview,
+    sender: input.sender.kind === "user" ? "" : i18n.text(messageSenderLabel(input.sender)),
+    summary: input.summary || i18n.formatMessage(conversationMessages.inputNumber, { number }),
+  };
 }
 
 /** Content moving with the reading direction: later chapters enter from below, earlier ones from above. */
@@ -43,92 +38,74 @@ const swap: Variants = {
   exit: (direction: number) => ({ opacity: 0, y: -8 * direction }),
 };
 
-/**
- * Floating outline for input chapters. The pill's background fills with the reading position through the current input's replies,
- * shows the current input once it scrolls under the reading line, and its counter opens an outline of every loaded input.
- */
-export function ConversationNavigation({ timeline, scroll, rows, onSelect, ref }: {
+/** The outline owns numbering; only resident input rows participate in layout measurements. */
+export function ConversationNavigation({ timeline, outline, scroll, rows, onSelect, onScrollTo, ref }: {
   timeline: readonly TimelineItem[];
+  outline: ConversationOutline | undefined;
   scroll: RefObject<HTMLDivElement | null>;
   rows: RefObject<HTMLDivElement | null>;
-  onSelect(row: HTMLElement, inset: number, smooth: boolean): void;
+  onSelect(id: string): void;
+  onScrollTo(row: HTMLElement, inset: number, smooth: boolean): void;
   ref?: Ref<ConversationNavigationHandle>;
 }) {
   const i18n = useI18n();
   const reducedMotion = useReducedMotion() === true;
   const transition = reducedMotion ? immediateTransition : conversationTransition;
   const [open, setOpen] = useState(false);
-  const [activeId, setActiveId] = useState("");
+  const [active, setActive] = useState(0);
   const [past, setPast] = useState(false);
   const [direction, setDirection] = useState(1);
   const [highlighted, setHighlighted] = useState("");
   const [titleWidth, setTitleWidth] = useState<number>();
   const fill = useRef<HTMLSpanElement>(null);
-  const outline = useRef<HTMLDivElement>(null);
+  const outlineViewport = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const lastChapter = useRef(-1);
 
-  const chapters = useMemo(() => {
-    const result: Chapter[] = [];
-    timeline.forEach((item, index) => {
-      if (item.kind !== "message") return;
-      const parts = displayInputParts(item);
-      const text = parts.filter(part => part.kind === "text").map(part => part.text).join("\n").trim();
-      const content = text || parts.filter(part => part.kind !== "text").map(inputFileName).join("\n");
-      const number = result.length + 1;
-      result.push({
-        id: item.id, index, number,
-        sender: item.sender.kind === "user" ? "" : i18n.text(messageSenderLabel(item.sender)),
-        summary: content.slice(0, previewLength).replace(/\s+/gu, " ").trim() || i18n.formatMessage(conversationMessages.inputNumber, { number }),
-        preview: content.length > previewLength ? `${content.slice(0, previewLength)}…` : content,
-      });
-    });
-    return result;
-  }, [timeline, i18n]);
+  const inputRows = useMemo(() => timeline.flatMap((item, index) =>
+    item.kind === "message" ? [{ id: item.id, index }] : []), [timeline]);
 
   const update = useCallback(() => {
     const element = scroll.current;
     const slots = rows.current;
-    if (!element || !slots || !chapters.length) return;
+    if (!element || !slots || !outline?.chapters.length) return;
     const end = Math.max(0, element.scrollHeight - element.clientHeight);
-    const position = readingPosition(chapters.length, index => timelineRow(slots, chapters[index]!.index)!.offsetTop,
-      element.scrollTop, end, readingInset);
+    const position = readingPosition(inputRows.length, index => timelineRow(slots, inputRows[index]!.index)!.offsetTop,
+      element.scrollTop, end, readingInset, outline);
     // Scroll progress writes the fill directly; React rerenders only when the chapter or its visibility changes.
-    if (fill.current) fill.current.style.transform = `scaleX(${position.progress})`;
+    if (fill.current) {
+      fill.current.hidden = position.progress === null;
+      fill.current.style.transform = `scaleX(${position.progress ?? 0})`;
+    }
     if (position.chapter !== lastChapter.current) {
       if (lastChapter.current >= 0) setDirection(position.chapter > lastChapter.current ? 1 : -1);
       lastChapter.current = position.chapter;
     }
-    setActiveId(chapters[position.chapter]!.id);
+    setActive(position.chapter);
     setPast(position.past);
-  }, [chapters, scroll, rows]);
-  const select = useCallback((chapter: Chapter, smooth = true) => {
-    const row = rows.current && timelineRow(rows.current, chapter.index);
-    if (!row) return;
+  }, [outline, inputRows, scroll, rows]);
+  const jumpToInput = useCallback((id: string, smooth = true) => {
+    const input = inputRows.find(item => item.id === id);
+    const row = input && rows.current && timelineRow(rows.current, input.index);
+    if (!row) return false;
     setOpen(false);
-    onSelect(row, readingInset, smooth && !reducedMotion);
+    onScrollTo(row, readingInset, smooth && !reducedMotion);
     const surface = row.querySelector<HTMLElement>("[data-message-surface]");
-    if (!surface) return;
+    if (!surface) return true;
     const color = getComputedStyle(surface).getPropertyValue("--ring").trim() || "currentColor";
     surface.animate([
       { boxShadow: `0 0 0 2px ${color}` },
       { boxShadow: `0 0 0 ${reducedMotion ? 2 : 8}px transparent` },
     ], { duration: 900, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
-  }, [onSelect, rows, reducedMotion]);
-
-  const jumpToTurn = useCallback((id: string, smooth = true) => {
-    const chapter = chapters.find(item => item.id === id);
-    if (!chapter) return false;
-    select(chapter, smooth);
     return true;
-  }, [chapters, select]);
+  }, [inputRows, onScrollTo, rows, reducedMotion]);
 
-  // The owner of the scroll container forwards scroll and measurement events; this effect covers chapter changes.
-  useImperativeHandle(ref, () => ({ update, jumpToTurn }), [update, jumpToTurn]);
-  useLayoutEffect(update, [update]);
+  useImperativeHandle(ref, () => ({ update, jumpToInput }), [update, jumpToInput]);
 
-  const current = chapters.find(chapter => chapter.id === activeId) ?? chapters[0];
-  if (!current) return null;
+  if (!outline?.chapters.length) return null;
+  const { chapters } = outline;
+  const currentIndex = Math.min(active, chapters.length - 1);
+  const current = chapterLabel(chapters[currentIndex]!, currentIndex, i18n);
   const multiple = chapters.length > 1;
   const visible = multiple || past;
   const position = i18n.formatMessage(conversationMessages.outlinePosition, { current: current.number, total: chapters.length });
@@ -138,8 +115,8 @@ export function ConversationNavigation({ timeline, scroll, rows, onSelect, ref }
   // Opening focuses the outline and centers the current input inside the outline's own viewport, without scrolling the conversation.
   const reveal = (event: Event) => {
     event.preventDefault();
-    (search.current ?? outline.current)?.focus({ preventScroll: true });
-    const container = outline.current;
+    (search.current ?? outlineViewport.current)?.focus({ preventScroll: true });
+    const container = outlineViewport.current;
     const item = container?.querySelector<HTMLElement>("[data-current]");
     if (!container || !item) return;
     const offset = item.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
@@ -176,7 +153,7 @@ export function ConversationNavigation({ timeline, scroll, rows, onSelect, ref }
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button type="button" variant="ghost" size="sm" aria-label={`${backLabel}: ${current.summary.slice(0, 240)}`}
-                    className={styles.navTitleButton} onClick={() => select(current)}>
+                    className={styles.navTitleButton} onClick={() => onSelect(current.id)}>
                     {/* Titles swap with the reading direction while the slot eases to the new title's width. */}
                     <motion.span className={styles.navTitleSlot}
                       initial={false} animate={{ width: titleWidth ?? "auto" }} transition={transition}>
@@ -206,30 +183,39 @@ export function ConversationNavigation({ timeline, scroll, rows, onSelect, ref }
         <Command label={outlineLabel} value={highlighted} onValueChange={setHighlighted} loop
           filter={(_, query, keywords) => keywords?.join("\n").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) ? 1 : 0}>
           {chapters.length > searchThreshold && <CommandInput ref={search} placeholder={i18n.text(conversationMessages.outlineSearch)} />}
-          <ScrollArea className={styles.outlineScroll} viewportRef={outline} viewportProps={{ tabIndex: -1 }}
+          <ScrollArea className={styles.outlineScroll} viewportRef={outlineViewport} viewportProps={{ tabIndex: -1 }}
             viewportClassName={styles.outlineViewport}>
             <CommandList animateHeight={false} label={outlineLabel} className={styles.outlineList}>
               <CommandEmpty>{i18n.text(commonMessages.noMatches)}</CommandEmpty>
-              {chapters.map(chapter => {
-                const isCurrent = chapter.id === current.id;
-                return <CommandItem key={chapter.id} value={chapter.id} keywords={[chapter.sender, chapter.preview]}
-                  data-current={isCurrent ? "" : undefined} aria-current={isCurrent ? "location" : undefined}
-                  onSelect={() => select(chapter)}
-                  className={styles.outlineItem}>
-                  <span className={cn(styles.outlineNumber, isCurrent && styles.outlineNumberCurrent)}>{chapter.number}</span>
-                  <span className={shared.grow}>
-                    {chapter.sender && <span className={cn("type-label", styles.outlineSender)}>{chapter.sender}</span>}
-                    <span className={cn(styles.outlineSummary, isCurrent && styles.outlineSummaryCurrent)}>{chapter.summary}</span>
-                  </span>
-                  <span aria-hidden="true" className={cn(styles.outlineDot, !isCurrent && styles.outlineDotHidden)} />
-                </CommandItem>;
-              })}
+              <OutlineItems chapters={chapters} current={currentIndex} onSelect={id => { setOpen(false); onSelect(id); }} />
             </CommandList>
           </ScrollArea>
         </Command>
       </PopoverContent>
     </Popover>
   </div>;
+}
+
+/** Build the full set of command rows only while the popover is mounted. */
+function OutlineItems({ chapters, current, onSelect }: {
+  chapters: readonly InputPreview[]; current: number; onSelect(id: string): void;
+}) {
+  const i18n = useI18n();
+  return chapters.map((input, index) => {
+    const chapter = chapterLabel(input, index, i18n);
+    const isCurrent = index === current;
+    return <CommandItem key={chapter.id} value={chapter.id} keywords={[chapter.sender, chapter.preview]}
+      data-current={isCurrent ? "" : undefined} aria-current={isCurrent ? "location" : undefined}
+      onSelect={() => onSelect(chapter.id)}
+      className={styles.outlineItem}>
+      <span className={cn(styles.outlineNumber, isCurrent && styles.outlineNumberCurrent)}>{chapter.number}</span>
+      <span className={shared.grow}>
+        {chapter.sender && <span className={cn("type-label", styles.outlineSender)}>{chapter.sender}</span>}
+        <span className={cn(styles.outlineSummary, isCurrent && styles.outlineSummaryCurrent)}>{chapter.summary}</span>
+      </span>
+      <span aria-hidden="true" className={cn(styles.outlineDot, !isCurrent && styles.outlineDotHidden)} />
+    </CommandItem>;
+  });
 }
 
 /**
