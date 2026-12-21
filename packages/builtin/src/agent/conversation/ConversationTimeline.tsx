@@ -17,6 +17,7 @@ import { MessageSender } from "./MessageSender";
 import { MessageFooter } from "./MessageFooter";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
+import { settlingReplyIndex } from "./conversation-process";
 import { MaintenanceMarker } from "./MaintenanceMarker";
 import { CheckpointBody, CheckpointBoundary } from "./CheckpointBoundary";
 import type { CheckpointDisplay } from "../checkpoint-display";
@@ -87,7 +88,11 @@ export class AgentTimeline extends Component<AgentTimelineProps, {}, ReadingSnap
         return { row: focused, offset: focused.offsetTop - top };
       }
     }
-    const index = rowIndexAt(list, top);
+    // The reply starts at the lower edge of the process. Anchor that edge
+    // independently of new text or a wrapping measurements row below it.
+    const first = rowIndexAt(list, top);
+    const last = rowIndexAt(list, Math.ceil(top + viewport.clientHeight) - 1);
+    const index = settlingReplyIndex(before, items, first, last) ?? first;
     const row = timelineRow(list, index)!;
     return { row, offset: row.offsetTop - top, owner: owners.get(timelineKey(before[index]!)) };
   }

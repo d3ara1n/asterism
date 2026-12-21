@@ -103,3 +103,17 @@ export function visibleConversationProcesses(grouped: ProcessTimeline, open: Rea
     return [item.kind === "conversation-process" ? { ...item, open: open.has(item.id) } : item];
   });
 }
+
+/** At settlement the visible reply is the stable side of the fold. Already
+ * settled replies in earlier turns must not take over the reading position. */
+export function settlingReplyIndex(before: readonly TimelineItem[], after: readonly TimelineItem[], first: number, last: number) {
+  for (let index = first; index <= last; index++) {
+    const row = before[index]!;
+    if (row.kind !== "text" || ("finalReply" in row && row.finalReply)) continue;
+    const key = timelineKey(row);
+    if (after.some(item => item.kind === "text" && "finalReply" in item && item.finalReply && timelineKey(item) === key)) {
+      return index;
+    }
+  }
+  return null;
+}

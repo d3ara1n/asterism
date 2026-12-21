@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { animate } from "motion/react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { conversationTransition } from "./motion";
 
 interface Reading { top: number; end: number }
 type Viewport = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">;
@@ -28,7 +30,13 @@ export function useOutputFollow(hasLater: boolean) {
   const [away, setAway] = useState(false);
   const follow = useRef(true);
   const last = useRef({ top: 0, end: 0 });
-  const destination = useRef<number | null>(null);
+  const jump = useRef<ReturnType<typeof animate> | null>(null);
+  const isJumping = useCallback(() => jump.current !== null, []);
+  const stopJump = useCallback(() => {
+    jump.current?.stop();
+    jump.current = null;
+  }, []);
+  useLayoutEffect(() => stopJump, [stopJump]);
   const isFollowing = useCallback(() => follow.current && !hasLater, [hasLater]);
 
   const measure = useCallback((current: Reading) => {
@@ -36,30 +44,41 @@ export function useOutputFollow(hasLater: boolean) {
     last.current = current;
   }, []);
 
-  // A layout correction is not reader movement. Record its result before the scroll event.
-  const position = useCallback((top: number, smooth = false) => {
-    const viewport = scroll.current;
-    if (!viewport) return;
-    const end = viewport.scrollHeight - viewport.clientHeight;
-    const goal = Math.max(0, Math.min(top, end));
-    const animate = smooth && Math.abs(goal - viewport.scrollTop) > 1;
-    destination.current = animate ? goal : null;
-    viewport.scrollTo({ top: goal, behavior: animate ? "smooth" : "instant" });
+  // Record the applied (possibly rounded or clamped) position before its scroll
+  // event so neither an animation frame nor a layout correction counts as input.
+  const position = useCallback((viewport: HTMLElement, top: number) => {
+    viewport.scrollTop = top;
     measure(reading(viewport));
   }, [measure]);
 
+  const navigate = useCallback((target: (viewport: HTMLElement) => number, smooth: boolean) => {
+    stopJump();
+    const viewport = scroll.current;
+    if (!viewport) return;
+    const start = viewport.scrollTop;
+    const goal = () => Math.max(0, Math.min(target(viewport), viewport.scrollHeight - viewport.clientHeight));
+    const end = goal();
+    if (!smooth || Math.abs(end - start) <= 1) return position(viewport, end);
+    // Both a turn and the live tip can move during the jump.
+    jump.current = animate(0, 1, {
+      ...conversationTransition,
+      onUpdate: progress => position(viewport, start + (goal() - start) * progress),
+      onComplete: () => { jump.current = null; },
+    });
+  }, [position, stopJump]);
+
   const pause = useCallback(() => {
     follow.current = false;
-    destination.current = null;
-  }, []);
+    stopJump();
+  }, [stopJump]);
   const latest = useCallback((smooth = false) => {
     follow.current = true;
-    if (scroll.current) position(scroll.current.scrollHeight, smooth);
-  }, [position]);
+    navigate(viewport => viewport.scrollHeight, smooth);
+  }, [navigate]);
   const jumpTo = useCallback((row: HTMLElement, inset: number, smooth: boolean) => {
-    pause();
-    position(row.offsetTop - inset, smooth);
-  }, [pause, position]);
+    follow.current = false;
+    navigate(() => row.offsetTop - inset, smooth);
+  }, [navigate]);
 
   // Structural edits call this before paint; ResizeObserver covers ordinary reflow.
   const onLayout = useCallback((anchor?: number) => {
@@ -67,28 +86,21 @@ export function useOutputFollow(hasLater: boolean) {
     if (!viewport) return;
     const current = reading(viewport);
     const goal = isFollowing() ? current.end : anchor;
-    if (destination.current === null && goal !== undefined && Math.abs(current.top - goal) > 1) position(goal);
+    if (!jump.current && goal !== undefined && Math.abs(current.top - goal) > 1) position(viewport, goal);
     else measure(current);
   }, [isFollowing, position, measure]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport) return;
     const current = reading(viewport);
-    if (destination.current === null) follow.current = followsOutput(follow.current, last.current, current, hasLater);
+    if (jump.current && current.top !== last.current.top && current.end === last.current.end) {
+      stopJump();
+      follow.current = !hasLater && atEnd(current);
+    } else {
+      follow.current = followsOutput(follow.current, last.current, current, hasLater);
+    }
     measure(current);
-  }, [hasLater, measure]);
-  const onScrollEnd = useCallback(() => {
-    const goal = destination.current;
-    const viewport = scroll.current;
-    if (!viewport) return;
-    if (goal === null) return;
-    destination.current = null;
-    // Native smooth scrolling can be interrupted by the reader. Only a completed
-    // return should catch up to output that arrived during the animation.
-    if (Math.abs(viewport.scrollTop - goal) > 1) follow.current = !hasLater && atBottom(viewport);
-    if (isFollowing()) latest();
-    else measure(reading(viewport));
-  }, [hasLater, isFollowing, latest, measure]);
+  }, [hasLater, measure, stopJump]);
 
-  return { scroll, showLatest: hasLater || away, isFollowing, latest, pause, jumpTo, onLayout, onScroll, onScrollEnd };
+  return { scroll, showLatest: hasLater || away, isFollowing, latest, pause, jumpTo, onLayout, onScroll, isJumping };
 }

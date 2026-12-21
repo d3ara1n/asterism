@@ -36,6 +36,7 @@ import { useTimelineEntrances } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
 import { ExecutionEdge, ExecutionStatus } from "./ExecutionStatus";
 import { executionRow } from "./execution-phase";
+import blocks from "./blocks.module.css";
 import styles from "./timeline.module.css";
 
 import sharedStyles from "../../shared/shared.module.css";
@@ -152,7 +153,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   const [presented, setPresented] = useState(false);
   const rows = useRef<HTMLDivElement>(null);
   const {
-    scroll, showLatest, isFollowing, latest, pause, jumpTo, onScroll, onLayout, onScrollEnd,
+    scroll, showLatest, isFollowing, latest, pause, jumpTo, onScroll, onLayout, isJumping,
   } = useOutputFollow(later);
   const toggleProcess = useCallback((id: string) => {
     pause();
@@ -257,10 +258,9 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   }, [read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onLayout, i18n]);
 
   const handleScrollEnd = useCallback(() => {
-    onScrollEnd();
-    if (read.status !== "ready" || pendingJump.current) return;
+    if (isJumping() || read.status !== "ready" || pendingJump.current) return;
     if (!evictFromViewport()) checkEdgePrefetch();
-  }, [onScrollEnd, read.status, evictFromViewport, checkEdgePrefetch]);
+  }, [isJumping, read.status, evictFromViewport, checkEdgePrefetch]);
 
   const returnToLatest = useCallback((animate = false) => {
     if (later && jumpToLatest()) {
@@ -338,9 +338,11 @@ export function Conversation({ feedback, maintenance, activity = null, execution
               <span>{i18n.text(commonMessages.loading)}</span>
             </div>
           )}
-          {execution === "status" && <ExecutionStatus activity={activity} maintenance={operation}
-            startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />}
-          {execution === "reserved" && <div aria-hidden className={styles.executionStatus} />}
+          {execution && <div className={styles.timelineItem}>
+            {execution === "status" ? <ExecutionStatus activity={activity} maintenance={operation}
+              startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />
+              : <div aria-hidden className={blocks.executionStatus} />}
+          </div>}
         </div>
       </ScrollArea>
       {read.status === "ready" && !timeline.length && !running && <EmptyState className={styles.emptyState}

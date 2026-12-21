@@ -6,7 +6,7 @@ import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
 import type { MaintenanceActivity, InlineFeedback } from "../feedback";
 import { displayedTimeline, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
-import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
+import { groupConversationProcesses, settlingReplyIndex, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 100, output: 20, total: 120, cacheRead: null, cacheWrite: null, reasoning: null } } satisfies ModelCompletion;
@@ -37,6 +37,11 @@ describe("Conversation process folding by input groups", () => {
     const final = project(path, saved.active, saved.visible);
     expect(ids(final)).toEqual(["u", "conversation-process:final", "record", "turn-metrics:u"]);
     expect(timelineKey(final.items.find(item => item.id === "record")!)).toBe(timelineKey(answer));
+    // Anchor the visible reply rather than the disappearing tool, but never
+    // scroll an offscreen reply into view just because it finished.
+    const settled = visibleConversationProcesses(final, new Set());
+    expect(settlingReplyIndex(pending.items, settled, 1, 2)).toBe(2);
+    expect(settlingReplyIndex(pending.items, settled, 0, 1)).toBeNull();
   });
 
   it("never folds a direct live reply into a temporary summary when execution stops", () => {

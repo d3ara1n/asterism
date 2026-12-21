@@ -9,6 +9,7 @@ import { executionPhase, type ExecutionPhase } from "./execution-phase";
 import { conversationTransition, immediateTransition } from "./motion";
 import "./execution.css";
 import shared from "../../shared/shared.module.css";
+import blocks from "./blocks.module.css";
 import styles from "./timeline.module.css";
 
 const visibilitySteps = Array.from({ length: 21 }, (_, index) => index / 20);
@@ -48,7 +49,7 @@ export function ExecutionStatus({ activity, maintenance, startedAt, viewport, vi
     : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });
-  return <motion.div ref={row} style={{ opacity: visible }} className={cn("type-caption", styles.executionStatus)}>
+  return <motion.div ref={row} style={{ opacity: visible }} className={cn("type-caption", blocks.executionStatus)}>
     <PhaseOrb phase={phase.kind} />
     <span role="status" className={shared.truncate}>{label}</span>
     {duration && <span role="timer" aria-live="off" aria-label={i18n.formatMessage(conversationMessages.elapsed, { duration })}
