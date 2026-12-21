@@ -154,3 +154,14 @@ describe("Agent tool history migration from version 4 to 5", () => {
     expect(migrateV5(toolExecution, other)).toBe(other);
   });
 });
+
+it("preserves the recorded script and provider finish without inferring application termination or a checkpoint", () => {
+  const migrate = agentToolHistoryStorage.migrations[5];
+  const contract = { id: "asterism.builtin/agent.request-context" };
+  const input = { kind: "structured", value: { code: "return 1" } };
+  const completion = { finishReason: "stop", extensions: [{ contract, data: { tools: ["resource_script"] } }] };
+  const row = { input: { kind: "toolcall", name: "resource_script", input, completion }, output: null };
+  expect(migrate("asterism.builtin/agent.tool-execution", row)).toEqual({ ...row, input: { ...row.input,
+    completion: { finishReason: "stop", termination: { reason: "unknown" },
+      extensions: [{ contract, data: { tools: ["resource_script"], checkpointId: { unknown: true } } }] } } });
+});

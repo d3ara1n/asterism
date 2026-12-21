@@ -1,13 +1,12 @@
 import type { ModelItem, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import type { PluginContext } from "@asterism-app/sdk/runtime";
 import { captureAgentContextTransforms, type AgentContextUnit } from "@asterism-app/builtin-api/runtime";
-import { contextMessages, projectAgentContext, type AgentContext } from "./projection.ts";
+import { contextMessages, type AgentContext } from "./projection.ts";
 import { turnStartRead } from "./input-message.ts";
 import { reviewResult } from "./context-shake.ts";
 import { readRecords } from "../shared/record-reading.ts";
 
-export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, startsTurn?: boolean,
-  shakeTargets?: Map<string, string>, context?: AgentContext) => ModelItem[];
+export type WorkMessages = (snapshot: Pick<SessionSnapshot, "id" | "records">, agentId: string, context: AgentContext, startsTurn: boolean) => ModelItem[];
 
 function projectUnits(context: AgentContext, turn: number) {
   const turns = new Map<string, number>();
@@ -30,13 +29,13 @@ function projectUnits(context: AgentContext, turn: number) {
 }
 
 /** Work and summary requests share this projection. Retention boundaries use the untransformed timeline. */
-export function createWorkProjection(plugin?: Pick<PluginContext, "transformers">): WorkMessages {
-  return (snapshot, agentId, startsTurn, shakeTargets, context = projectAgentContext(snapshot, agentId)) => {
-    const run = plugin && captureAgentContextTransforms(plugin);
-    if (!run && !shakeTargets) return contextMessages(context);
+export function createWorkProjection(plugin: Pick<PluginContext, "transformers">): WorkMessages {
+  return (snapshot, agentId, context, startsTurn) => {
+    const run = captureAgentContextTransforms(plugin);
+    if (!run) return contextMessages(context);
     const first = context.path[0];
     const initialTurn = first ? readRecords(turnStartRead(agentId, first.id), snapshot.records.all)?.sequence ?? 0 : 0;
-    return projectWork(context, snapshot.id, agentId, initialTurn, run, shakeTargets, startsTurn);
+    return projectWork(context, snapshot.id, agentId, initialTurn, run, undefined, startsTurn);
   };
 }
 

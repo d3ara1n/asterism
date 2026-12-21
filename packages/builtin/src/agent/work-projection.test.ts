@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { implementTransformer, type TransformerContribution } from "@asterism-app/sdk/runtime";
 import { AgentContextProjection } from "@asterism-app/builtin-api/contracts";
 import { TransformerRegistry } from "@asterism-app/runtime/plugins/transformers.ts";
+import { projectAgentContext } from "./projection.ts";
 import { createWorkProjection } from "./work-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
@@ -15,7 +16,8 @@ const nodes = [
 ];
 const snapshot = (tip: string) => sessionView(nodeView("s", "", nodes.slice(0, nodes.findIndex(n => n.id === tip) + 1), tip));
 function projection(...contributions: TransformerContribution[]) {
-  return createWorkProjection({ transformers: new TransformerRegistry(contributions) });
+  const work = createWorkProjection({ transformers: new TransformerRegistry(contributions) });
+  return (view: ReturnType<typeof snapshot>, id: string, startsTurn = false) => work(view, id, projectAgentContext(view, id), startsTurn);
 }
 
 test("an independent transform omits old diagnostics and a later transform annotates that projection", () => {

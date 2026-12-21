@@ -18,15 +18,15 @@ The model service carries a native checkpoint separately from ordinary model mes
 
 ## Budget and boundaries
 
-Workbench Agents and pool-hosted subagents check their context budget before each work request. A continuing workbench Agent also checks after a final response. Automatic triggering reserves 15% of the model window, rounded up, with a minimum of 16,384 tokens. This leaves room for the temporary instruction and generation, but a large addition between checks can still exceed the window. The trigger and diagnostic displays share the reserve calculation. Manual compaction goes directly to the same retention policy and checkpoint operation, bypassing the threshold even when the window is unknown. Neither operation consumes a work-request count.
+Workbench Agents and pool-hosted subagents check their context budget before each work request. A continuing workbench Agent also checks after a final response. The reserve is the larger of 16,384 tokens and 15% of the window rounded up, capped at one quarter of the window rounded down. For a 32,768-token window the Agent checks for pressure above 24,576 tokens. This leaves room for the temporary instruction and generation, but a large addition between checks can still exceed the window. The trigger and diagnostic displays share the reserve calculation. Manual compaction goes directly to the same retention policy and checkpoint operation, bypassing the threshold even when the window is unknown. Neither operation consumes a work-request count.
 
-Budget estimation prefers the current model’s most recent eligible reported input usage, then estimates additions. The request must have used the selected checkpoint and started after the last effective shake. An unrelated checkpoint leaves the anchor valid. An empty review leaves the budget unchanged. Unknown windows do not trigger automatic maintenance.
+Budget estimation prefers the current model’s most recent eligible reported input usage, then estimates additions. The recorded provider and model ID must match, the checkpoint selection must be known and equal to the current one, and the request must have started after the last effective shake. An unknown selection is not a full-path measurement. An unrelated checkpoint leaves the anchor valid. An empty review leaves the budget unchanged. Unknown windows do not trigger automatic maintenance.
 
 Reported input already includes cached tokens. Character estimates are not persisted as reported usage and do not promise exact multimodal token counts.
 
-The retention boundary targets 20,000 recent tokens and falls between complete units of the untransformed timeline projection. Response blocks and their tool outcomes stay together, including interleaving created by projection. A long turn can retain from a complete response inside it.
+The Agent deducts the reserve, the prepared system prompt including resource instructions and skills, the effective tool declarations and the selected checkpoint from the window. A model without tool support incurs no tool declaration cost. The retention target is half the remaining capacity, capped at 20,000 recent tokens. An unknown window uses the 20,000-token target for manual compaction. Cuts fall between complete units of the untransformed timeline projection, so the actual overlap can exceed the target. Response blocks and their tool outcomes stay together, including interleaving created by projection. A long turn can retain from a complete response inside it.
 
-If the full maintenance input fits, apply the ordinary shake cycle. With no eligible prefix, ordinary compaction leaves recent messages intact. A known window that leaves no room after the reserve fails the automatic check before generation. Segmented compaction also requires positive capacity after fixed input.
+If the full maintenance input fits, apply the ordinary shake cycle. With no eligible prefix, ordinary compaction leaves recent messages intact. When maintenance is needed but fixed input and reserve leave no capacity for history, the Agent reports the limitation. Window size alone does not disqualify a model.
 
 ## Oversized context
 
@@ -58,7 +58,7 @@ The `ref` on a `removed-tool-call` annotation matches the reference used during 
 
 ## Execution ownership
 
-Both containers run maintenance inside the existing task and cancellation scope. The shared policy owns threshold checks, operation selection, generation, retries, result validation and the budget check after a shake. Both containers use the same usage estimate and checkpoint planner. Each supplies its history, request environment, activity feedback and append operation.
+Both containers run maintenance inside the existing task and cancellation scope. The shared policy owns threshold checks, operation selection, generation, retries, result validation and the budget check after a shake. Both containers use the same usage estimate and checkpoint planner. Each supplies its history, activity feedback and append operation. The host binds the environment before asynchronous prompt preparation. Each check uses the prepared prompt for generation when no further maintenance is needed. After a shake or a committed segment the next request captures a fresh environment. A measured finish contributes to usage even when subsequent stream validation prevents committing the checkpoint.
 
 The independent compaction entry requires a settled Agent, whether its last turn completed or remains incomplete. The controller checks that condition and registers its task synchronously, so the condition applies to backend callers as well as interface commands. An existing conversation or compaction task rejects another independent start. No eligible prefix is a normal no-op without a model request.
 

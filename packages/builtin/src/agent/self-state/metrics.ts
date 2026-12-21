@@ -1,13 +1,8 @@
 import { quotaRemaining, type ProviderUsageState, type UiText } from "@asterism-app/sdk/contracts";
-import type { ContextInsight } from "../context/insight.ts";
 
 /** Model-facing results carry plain text; message descriptors contribute their source-language text. */
 const plainText = (value: UiText) => typeof value === "string" ? value : value.defaultMessage;
 
-/** Older, different-model, and pre-maintenance measurements cannot describe current context use. */
-export function agentContextUsage(usage: ContextInsight["usage"], max: number | null, matchesModel: boolean | null) {
-  return { max, used: usage && matchesModel && !usage.staleAfterMaintenance ? usage.input : null };
-}
 
 /** Keep independent monetary balances; quotas, token counters, and stale results from failed queries are not spendable money. */
 export function accountBalances(state: Pick<ProviderUsageState, "state" | "items">) {

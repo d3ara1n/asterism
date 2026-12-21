@@ -23,6 +23,7 @@ const issueMessages: Record<CostIssue, UiMessage> = {
 };
 function requestState(request: PricedRequest): { label: UiMessage; tone: StatusTone } {
   const outcome = request.completion?.termination?.reason ?? requestTiming(request)?.outcome;
+  if (outcome === "unknown") return { label: messages.unknown, tone: "neutral" };
   if (outcome === "cancelled") return { label: messages.cancelled, tone: "neutral" };
   if (outcome === "failed") return { label: messages.failed, tone: "error" };
   if (!request.completion) return { label: messages.noCompletion, tone: "neutral" };
@@ -65,7 +66,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
   if (request.completion) metadata.push([messages.finishReason, [request.completion.finishReason, request.completion.rawFinishReason].filter(Boolean).join(" / ")]);
   if (request.responseId) metadata.push([messages.responseId, request.responseId]);
   if (request.requestParentId) metadata.push([messages.requestParent, request.requestParentId]);
-  if (request.sent?.checkpointId) metadata.push([messages.checkpoint, request.sent.checkpointId]);
+  if (request.sent?.checkpointId) metadata.push([messages.checkpoint, typeof request.sent.checkpointId === "string" ? request.sent.checkpointId : i18n.text(messages.unknown)]);
   if (request.completion?.providerResponseId) metadata.push([messages.providerResponseId, request.completion.providerResponseId]);
   const count = (value: number | null | undefined) => value == null ? "—" : formatCount(value);
   return <>

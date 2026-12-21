@@ -176,7 +176,25 @@ function migrateV4ToV5(contract: string, data: Json): Json {
     ...(output ? { output } : {}) };
 }
 
+/** Execution facts cannot be reconstructed from a provider stop reason, a later branch or the current catalog. */
+function migrateV5ToV6(contract: string, data: Json): Json {
+  const field = contract === execution ? "block" : contract === toolExecution ? "input" : null;
+  const payload = object(data);
+  const block = field && payload ? object(payload[field]) : undefined;
+  const completion = object(block?.completion);
+  if (!field || !payload || !block || !completion) return data;
+  const next: Record<string, Json> = { termination: { reason: "unknown" }, ...completion };
+  if (Array.isArray(completion.extensions)) next.extensions = completion.extensions.map(entry => {
+    const extension = object(entry);
+    if (!extension || object(extension.contract)?.id !== "asterism.builtin/agent.request-context") return entry;
+    const measurements = object(extension.data);
+    if (!measurements || Object.hasOwn(measurements, "checkpointId")) return entry;
+    return { ...extension, data: { ...measurements, checkpointId: { unknown: true } } };
+  });
+  return { ...payload, [field]: { ...block, completion: next } };
+}
+
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 5,
-  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5 },
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 6,
+  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6 },
 } satisfies PluginStorageDeclaration;

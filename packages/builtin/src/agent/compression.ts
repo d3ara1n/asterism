@@ -1,9 +1,10 @@
-import { completionData, thinkingLevels, type LanguageModelInfo } from "@asterism-app/sdk/contracts";
+import { completionData, formatModelExpression, type LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import { AgentRequestContext } from "@asterism-app/builtin-api/contracts";
 import { changedByShake, reviewedSinceCheckpoint } from "./context-projection.ts";
 import { estimateShakeMarkers } from "./context-shake.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
-import { compressionRange, estimateItems, estimateNativeTokens, type CompressionPlan } from "./context-budget.ts";
+import { recordedScope } from "./model-identity.ts";
+import { COMPRESSION_KEEP_RECENT, compressionReserve, compressionRange, estimateItems, estimateNativeTokens, type CompressionPlan } from "./context-budget.ts";
 
 export function checkpointTokens(context: AgentContext) {
   const data = context.checkpoint?.data;
@@ -22,9 +23,11 @@ export function estimateContext(context: AgentContext, model: string, systemToke
     const record = context.path[index]!;
     if (record.kind !== "execution") continue;
     const { block } = record, input = block.completion?.usage?.input;
-    if (input == null || !(block.source.model === model || thinkingLevels.some(level => block.source.model === `${model}:${level}`))) continue;
+    if (input == null) continue;
+    const scope = recordedScope(block.source.scope);
+    if (!scope || formatModelExpression({ provider: scope[0], model: scope[3] }) !== model) continue;
     const used = completionData(block.completion!, AgentRequestContext)?.checkpointId;
-    if ((used ?? null) !== (context.checkpoint?.record.id ?? null)) continue;
+    if (used !== (context.checkpoint?.record.id ?? null)) continue;
     const origin = block.requestParentId === null ? -1 : positions.get(block.requestParentId);
     if (origin === undefined || origin < maintenancePosition) continue;
     return input + estimateItems(context.groups.filter(group => group.last > origin).flatMap(group => group.items));
@@ -32,10 +35,10 @@ export function estimateContext(context: AgentContext, model: string, systemToke
   return systemTokens + checkpointTokens(context) + estimateItems(context.groups.flatMap(group => group.items));
 }
 /** Projection can move a response before intervening events; a cut is valid only when the two resulting parts also do not interleave on the timeline. */
-export function planCompression(context: AgentContext, capacity?: number): CompressionPlan | null {
+export function planCompression(context: AgentContext, capacity?: number, keep = COMPRESSION_KEEP_RECENT): CompressionPlan | null {
   const { groups, path } = context;
   if (groups.length < 2) return null;
-  const range = compressionRange(groups, capacity);
+  const range = compressionRange(groups, capacity, keep);
   if (!range) return null;
   // A standalone background can be replaced while keeping the complete task input.
   const desired = range.desired || (path[groups[0]!.first]?.kind === "background" ? 1 : 0);
@@ -59,13 +62,17 @@ export function planCompression(context: AgentContext, capacity?: number): Compr
 
 /** Both conversation stores budget the same projected groups and share legal checkpoint cuts. */
 export function maintenanceBudget(context: AgentContext, info: LanguageModelInfo | undefined, model: string, systemTokens: number) {
+  const fixedTokens = systemTokens + checkpointTokens(context);
+  const window = info?.contextWindow;
+  const capacity = window == null ? undefined : window - compressionReserve(window) - fixedTokens;
+  // Keep at most half the usable history budget, leaving room to make progress after the cut.
+  const keep = capacity === undefined ? COMPRESSION_KEEP_RECENT : Math.min(COMPRESSION_KEEP_RECENT, Math.max(1, Math.floor(capacity / 2)));
   return {
     tokensBefore: estimateContext(context, model, systemTokens),
-    fixedTokens: systemTokens + checkpointTokens(context),
-    window: info?.contextWindow,
+    capacity, window,
     native: info?.compaction === "native",
     reviewed: reviewedSinceCheckpoint(context),
     shakeMarkers: () => estimateShakeMarkers(context.groups.flatMap(group => group.resultRecords ? [...group.resultRecords.values()] : [])),
-    planCompression: (capacity?: number) => planCompression(context, capacity),
+    planCompression: (segmented: boolean) => planCompression(context, segmented ? capacity : undefined, keep),
   };
 }

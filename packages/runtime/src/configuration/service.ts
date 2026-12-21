@@ -161,10 +161,14 @@ export class ConfigurationService {
     return { snapshot: this.snapshot(), savedId: null, ...result };
   }
   executionCredential(providerId: string, signal?: AbortSignal): Promise<ModelCredential> {
+    return this.captureCredential(providerId)(signal);
+  }
+  /** Bind the stored entry now, resolving command and OAuth credentials only for actual generation. */
+  captureCredential(providerId: string) {
     this.assertOpen();
     const provider = this.store.get("languageModelProvider", providerId);
     if (!provider) throw new ConfigurationError("not_found", "The provider no longer exists.");
-    return this.providerCredential(provider, signal);
+    return (signal?: AbortSignal) => this.providerCredential(provider, signal);
   }
   private async providerCredential(provider: StoredModelProvider, signal?: AbortSignal): Promise<ModelCredential> {
     if (provider.auth === "none") return { kind: "none" };

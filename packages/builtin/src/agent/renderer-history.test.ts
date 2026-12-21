@@ -8,6 +8,7 @@ import { readAgentMeasurements } from "./renderer-history.ts";
 
 function fixture(onRead?: () => void, mode: "summary" | "shake" | "empty-shake" = "summary") {
   const completion = (input: number) => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
+    extensions: [{ contract: { id: "asterism.builtin/agent.request-context" }, data: { checkpointId: null } }],
     usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 } });
   const maintenance = mode === "summary"
     ? node("summary", "latest", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Earlier work" }, keptFrom: "kept", model: "p/m",

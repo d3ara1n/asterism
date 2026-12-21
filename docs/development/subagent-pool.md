@@ -38,7 +38,7 @@ A delegation itself is a persistent operation record. Acceptance publishes it at
 
 Every selected path containing the delegation can read its completed result. A path before the delegation does not contain it. History navigation does not replay or restart its execution. Pending records whose execution was interrupted must be resolved as ended rather than left waiting for a nonexistent runtime.
 
-An ordinary tool call and a delegation both represent one operation with an eventual outcome. Ordinary Agent tool calls can wait in memory until the outcome is known before being committed. A pool publishes its pending delegation earlier because other consumers can inspect or wait on the independent operation. Finalized Agent model blocks keep their existing immutable representation.
+An ordinary tool call and a delegation both represent one operation with an eventual outcome. An Agent records a submitted call as pending and fills the outcome in place. A delegation also has a separate lifetime in the pool: other consumers can inspect or wait on it independently of the submitting request. The process view projects responses, delivered steering and completed maintenance from the private timeline. Live output and maintenance without a committed record are transient overlays. A submitted call runs until its outcome arrives; if the task ends without that outcome its effects are unknown. Finalized Agent model blocks keep their existing immutable representation.
 
 Persistent result storage follows the Delegation record and its retained content. The pool does not require a separate result database or an indefinitely retained in-memory conversation. Runtime state can be released once the final output is saved.
 

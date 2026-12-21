@@ -1,14 +1,14 @@
 import { formatModelExpression, parseModelExpression, type ModelLiveBlock, type LanguageModelTarget,
-  type ResourceRef, type ResourceSnapshot, type Usage } from "@asterism-app/sdk/contracts";
+  type ResourceRef, type Usage } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ContentServices } from "@asterism-app/sdk/runtime";
 import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
 import { createAgent, type AgentRuntime } from "../agent/agent.ts";
 import type { AgentLoopStatus } from "../agent/loop.ts";
 import { contextMessages } from "../agent/context-projection.ts";
-import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot, type ProcessBlock } from "./contract.ts";
+import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
-import { activityOf, toolCall, type DeliveredSteer, type RecordedMaintenance } from "./activity.ts";
+import { activityOf, toolCall, type MaintenanceActivity } from "./activity.ts";
 import { MemoryTimeline } from "./timeline.ts";
 
 /** Session-level resource topology/identity tools and Agent-only state tools excluded from pool-hosted subagents. */
@@ -27,19 +27,15 @@ export const subagentExcludedTools = [
 export interface ActiveRun {
   snapshot: TaskSnapshot;
   queue: string[];
-  /** Delivered steering with its position among finalized blocks, for the activity log. */
-  steers: DeliveredSteer[];
-  /** Context maintenance with their position among finalized blocks, for the activity log. */
-  maintenance: RecordedMaintenance[];
+  timeline: MemoryTimeline | null;
+  maintenance: MaintenanceActivity[];
   accepting: boolean;
   startedAt: number | null;
-  blocks: ProcessBlock[];
   live: ModelLiveBlock[];
   audit: AuditLog;
 }
 export interface ExecutionDependencies {
   agents: AgentRuntime;
-  linked(): readonly ResourceSnapshot[];
   access: ResourceRef;
   configuration(): { agents: readonly AgentConfiguration[]; roles: readonly ModelRole[] };
   content: ContentServices;
@@ -109,12 +105,11 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
   return deps.content.withScope(async content => {
     run.audit.start(content);
     const timeline = new MemoryTimeline(snapshot.input.task, snapshot.input.context);
-    run.blocks = timeline.blocks;
+    run.timeline = timeline;
     run.audit.append({ type: "input", messages: contextMessages(timeline.snapshot().context) });
     const consume = () => {
       const inputs = run.queue.splice(0);
       for (const text of inputs) timeline.input(text);
-      for (const text of inputs) run.steers.push({ at: run.blocks.length, text });
       if (inputs.length) run.audit.append({ type: "steering-delivered", messages: inputs });
       return inputs.length > 0;
     };
@@ -136,27 +131,27 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
       let failure: { code: string; message: string } | null = null;
       let lastTextOrdinal = -1;
       const contained = createAgent(deps.agents, {
-        id: snapshot.input.runId, access: deps.access, purpose: "subagent", budgetPrompt: "prepared",
+        id: snapshot.input.runId, access: deps.access, purpose: "subagent",
         tools: { exclude: [...subagentExcludedTools] },
         select() {
           const role = resolveAgent(deps.configuration(), snapshot.input.role);
           const systemPrompt = [role.systemPrompt, role.subagent.instructions].filter(text => text.trim()).join("\n\n");
           return { agent: { ...role, systemPrompt }, target, interactive: false };
         },
-        capture() {
-          const linked = deps.linked();
+        observeLinks(linked) {
           const notices = timeline.syncLinks(linked);
           if (notices.length) run.audit.append({ type: "resource-links", notices });
-          return { timeline, linked, content, output: content };
         },
+        capture: () => ({ timeline, content, output: content }),
         beginMaintenance(kind, tokensBefore, model) {
-          const marker: RecordedMaintenance = { kind, at: run.blocks.length, state: "running" };
+          const marker: MaintenanceActivity = { kind, at: timeline.history.length, state: "running" };
           run.maintenance.push(marker);
           if (snapshot.status.phase === "running") snapshot.status.activity = kind === "shake" ? "shaking" : "compressing";
           snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
           deps.changed();
           return (status, error) => {
-            marker.state = status === "completed" ? "done" : status;
+            if (status === "completed") run.maintenance.pop();
+            else marker.state = status;
             if (error) run.audit.append({ type: kind, status: "failed", tokensBefore, model, error });
             if (snapshot.status.phase === "running") snapshot.status.activity = "starting";
             snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);
@@ -218,7 +213,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
     }
     const interruption: RunInterruption = exhausted ? { kind: "time" } : signal.aborted ? { kind: "cancelled", reason: signal.reason } : null;
     snapshot.output.undelivered = run.queue.splice(0);
-    snapshot.output.activity = activityOf(run.blocks, [], run.steers, run.maintenance);
+    snapshot.output.activity = activityOf(timeline.history, [], run.maintenance, false);
     const completion: TaskCompletion = { status: classify(ending, interruption), output: snapshot.output, finishedAt: new Date().toISOString() };
     run.audit.append({ type: "finished", completion });
     try { await run.audit.close(); }

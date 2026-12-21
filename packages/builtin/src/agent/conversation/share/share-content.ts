@@ -1,5 +1,4 @@
 import { displayInputParts, inputFileName, type AgentMessageSender, type CatalogLanguageModel } from "@asterism-app/builtin-api/contracts";
-import { parseModelExpression, thinkingLevels } from "@asterism-app/sdk/contracts";
 import { marked, type Token } from "marked";
 import type { TimelineItem } from "../timeline";
 import type { TurnMeasurement, TurnMetricsData } from "../turn-metrics";
@@ -100,19 +99,9 @@ export function shareTurnGroups(messages: readonly ShareMessage[]): ShareMessage
   return groups;
 }
 
-/**
- * The configured display name, otherwise the upstream model ID. Provider identity never appears:
- * scope carries the upstream ID directly, and older expression-only records drop the provider prefix and a thinking-level suffix.
- */
+/** Only a recorded model identity can supply a name without disclosing the provider. */
 export function shareModelName(recorded: RecordedModel, models: readonly CatalogLanguageModel[]): string | null {
-  const configured = diagnosticModel(recorded, models);
-  if (configured) return configured.name;
-  const scope = recordedScope(recorded.modelScope);
-  if (scope) return scope[3];
-  const expression = parseModelExpression(recorded.model);
-  if (!expression) return null;
-  const level = thinkingLevels.find(level => expression.model.endsWith(`:${level}`));
-  return level ? expression.model.slice(0, -level.length - 1) : expression.model;
+  return diagnosticModel(recorded, models)?.name ?? recordedScope(recorded.modelScope)?.[3] ?? null;
 }
 
 export const shareDetailKinds = ["time", "model", "cache", "speed", "duration"] as const;

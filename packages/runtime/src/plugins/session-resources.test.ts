@@ -81,6 +81,28 @@ function runner(f: ReturnType<typeof open>, actor: ResourceRef, target: Awaited<
 }
 
 describe("SDK session resource lifetimes", () => {
+  it("holds the same links and model capabilities from prompt assembly through dispatch", async () => {
+    const f = open({ adapter: adapter(() => [{ name: "resource_list", args: {} }]) });
+    const target = await model(f.app), actor = await f.session.create(Create, 0), resource = await f.session.create(Create, 1);
+    f.session.link(actor, resource);
+    const policy = { access: actor, target, interactive: false, signal: new AbortController().signal };
+    await f.plugin.execution.withRequest(policy, async scope => {
+      expect(scope.linked.map(item => item.ref.id)).toEqual([resource.id]);
+      f.session.unlink(actor, resource);
+      await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
+        providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: null, cost: null, compatibility: [],
+        capabilities: { tools: false, reasoning: false, thinkingLevels: [] },
+        generation: { temperature: null, topP: null, maxOutputTokens: null },
+      } });
+      const result = await scope.run({ requestParentId: null, messages: [], system: { blocks: [] }, observer: { event() {} } });
+      expect(result.tools[0]).toMatchObject({ data: { resources: [{ resource_id: resource.id }] } });
+    });
+    await f.plugin.execution.withRequest(policy, async scope => {
+      expect(scope.linked).toEqual([]);
+      expect(scope.declarations).toEqual([]);
+    });
+  });
+
   // Role changes and edited lists must affect the next request, while inspection remains informative and calls enforce the captured policy.
   it("keeps resource discovery intact and rejects calls with the captured role while passing role identity to tools", async () => {
     const extension = pluginNamespace("test.resource-policy");

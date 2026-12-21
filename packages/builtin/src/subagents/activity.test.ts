@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Json, ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import { activityOf, currentActivity } from "./activity.ts";
-import { emptyOutput, ended, type ProcessBlock } from "./contract.ts";
+import type { ModelBlock as ProcessBlock } from "@asterism-app/sdk/contracts";
+import { MemoryTimeline } from "./timeline.ts";
+import { emptyOutput, ended } from "./contract.ts";
 
 const source = { model: "test/model", adapter: "test", scope: "test" };
 type ToolBlock = Extract<ProcessBlock, { kind: "toolcall" }>;
@@ -40,7 +42,13 @@ describe("Subagent activity log", () => {
     const blocks = [thinking("r1", 0), tool("r1", 2, "grep", { pattern: "auth" }), tool("r1", 1, "read", { path: "src/a.ts" }, "failed"),
       text("r1", 3, "  Checking\n\n the   imports. "),
       tool("r2", 0, "resource_call", { resource_id: "note", tool: "read", target: null, args: { section: "intro" } })];
-    expect(activityOf(blocks, [], [{ at: 0, text: "First" }, { at: 4, text: "Second" }])).toEqual([
+    const timeline = new MemoryTimeline("Task", null);
+    timeline.input("First");
+    for (const block of blocks) {
+      if (block.responseId === "r2") timeline.input("Second");
+      timeline.append({ ...block, phantom: false });
+    }
+    expect(activityOf(timeline.history, [], [], false)).toEqual([
       { kind: "steer", text: "First" },
       { kind: "thinking", state: "done" },
       { kind: "tool", name: "read", implementation: null, subject: "src/a.ts", state: "failed" },
@@ -58,7 +66,7 @@ describe("Subagent activity log", () => {
       { id: "c", responseId: "r1", ordinal: 2, kind: "toolcall", name: "read", draft: { kind: "structured", text: "" }, input: null,
         state: "input", invocation: null, result: null },
     ];
-    expect(activityOf([], live, [])).toEqual([
+    expect(activityOf([], live, [], true)).toEqual([
       { kind: "thinking", state: "done" },
       { kind: "text", preview: "Reading the file." },
       { kind: "tool", name: "read", implementation: null, subject: null, state: "running" },
@@ -75,7 +83,10 @@ describe("Subagent activity log", () => {
       { id: "c", responseId: "r1", ordinal: 2, kind: "text", text: "Report", endedAt: null },
       { id: "d", responseId: "r1", ordinal: 3, kind: "text", text: "  ", endedAt: null },
     ];
-    expect(activityOf([{ ...tool("r1", 0, "resource_call_text", null, null), input }], live, [{ at: 1, text: "Late" }])).toEqual([
+    const timeline = new MemoryTimeline("Task", null);
+    timeline.append({ ...tool("r1", 0, "resource_call_text", null, null), input, phantom: false });
+    timeline.input("Late");
+    expect(activityOf(timeline.history, live, [], false)).toEqual([
       { kind: "tool", name: "exec", implementation: null, subject: "ls", state: "cancelled" },
       { kind: "steer", text: "Late" },
       { kind: "thinking", state: "running" },
@@ -84,12 +95,14 @@ describe("Subagent activity log", () => {
   });
 
   it("keeps consecutive maintenance steps in execution order after steering at the same block boundary", () => {
-    const blocks = [tool("r1", 0, "read", { path: "a.ts" }), text("r2", 0, "Done.")];
-    expect(activityOf(blocks, [], [{ at: 1, text: "Focus on errors" }], [
-      { at: 1, kind: "shake", state: "done" },
-      { at: 1, kind: "compression", state: "done" },
-      { at: 2, kind: "compression", state: "failed" },
-    ])).toEqual([
+    const timeline = new MemoryTimeline("Task", null);
+    timeline.append({ ...tool("r1", 0, "read", { path: "a.ts" }), phantom: false });
+    timeline.input("Focus on errors");
+    const meta = { tokensBefore: 40000, model: "p/m", completion: { finishReason: "stop", rawFinishReason: null, providerResponseId: null, usage: null } };
+    timeline.maintain({ ...meta, type: "shake", reasons: {} });
+    timeline.maintain({ ...meta, type: "compression", keptFrom: "3", content: { kind: "summary", text: "Earlier" } });
+    timeline.append({ ...text("r2", 0, "Done."), phantom: false });
+    expect(activityOf(timeline.history, [], [{ at: timeline.history.length, kind: "compression", state: "failed" }], false)).toEqual([
       { kind: "tool", name: "read", implementation: null, subject: "a.ts", state: "succeeded" },
       { kind: "steer", text: "Focus on errors" },
       { kind: "shake", state: "done" },
@@ -98,4 +111,11 @@ describe("Subagent activity log", () => {
       { kind: "compression", state: "failed" },
     ]);
   });
+});
+
+it("distinguishes a pending submission from an interrupted submission with unknown effects", () => {
+  const timeline = new MemoryTimeline("Task", null);
+  timeline.beginTool({ ...tool("r", 0, "read", {}, null), complete: false, phantom: false });
+  expect(activityOf(timeline.history, [], [], true)).toMatchObject([{ state: "running" }]);
+  expect(activityOf(timeline.history, [], [], false)).toMatchObject([{ state: "unknown" }]);
 });

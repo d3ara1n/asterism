@@ -1,5 +1,6 @@
+import { projectForAgent } from "./test-projection.ts";
 import { describe, expect, it } from "vitest";
-import { projectForAgent } from "./projection.ts";
+
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";

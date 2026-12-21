@@ -1,5 +1,6 @@
 import { parseResourceCallText, parseTimedSource, type Json, type ModelLiveBlock, type ToolCallInput, type ToolInputDraft } from "@asterism-app/sdk/contracts";
-import type { ActivityEntry, ProcessBlock, TaskSnapshot } from "./contract.ts";
+import type { TimelineEntry, ExecutionEntry } from "@asterism-app/builtin-api/contracts";
+import type { ActivityEntry, TaskSnapshot } from "./contract.ts";
 import { parseWriteInput } from "../shared/write-input.ts";
 
 /** A check describes the current activity, using a tool subject only when it matches that activity. */
@@ -11,10 +12,8 @@ export function currentActivity(task: Pick<TaskSnapshot, "status" | "output">): 
   return { activity, subject: entry?.kind === "tool" ? entry.subject : null };
 }
 
-/** Steering delivered when this many finalized blocks existed; it precedes the next request's output. */
-export interface DeliveredSteer { at: number; text: string }
-/** Context maintenance precedes the next request's output. */
-export type RecordedMaintenance = { at: number } & Extract<ActivityEntry, { kind: "compression" | "shake" }>;
+/** Only ongoing and unsuccessful maintenance lack a timeline record. */
+export type MaintenanceActivity = { at: number } & Extract<ActivityEntry, { kind: "compression" | "shake" }>;
 
 const previewLength = 120;
 function oneLine(text: string): string {
@@ -45,55 +44,49 @@ export function toolCall(name: string, input: ToolCallInput | null, draft: ToolI
   const selection = name === "resource_call_text" ? parseResourceCallText(text) : null;
   if (selection?.tool === "write") {
     const write = parseWriteInput(selection.body);
-    return { name: selection.tool, subject: preview(write?.path ?? write?.id ?? write?.content) };
+    return { name: selection.tool, subject: preview(write?.path ?? write?.id ?? write?.content ?? selection.body) };
   }
   if (name === "resource_script" || selection?.tool === "exec") {
     const source = parseTimedSource(selection?.body ?? text);
-    return { name: selection?.tool ?? name, subject: "body" in source ? preview(source.body) : null };
+    return { name: selection?.tool ?? name, subject: preview("body" in source ? source.body : selection?.body ?? text) };
   }
   return { name: selection?.tool ?? name, subject: preview(selection?.body ?? text) };
 }
 
-/**
- * Compact process log: thinking, text, and tool steps in response order, with delivered steering and context maintenance at their actual positions.
- * Text steps carry a one-line preview. Live blocks contribute steps that have not finalized.
- */
-export function activityOf(
-  blocks: readonly ProcessBlock[],
-  live: readonly ModelLiveBlock[],
-  steers: readonly DeliveredSteer[],
-  maintenance: readonly RecordedMaintenance[] = [],
-): ActivityEntry[] {
+/** Project recorded facts once; transient maintenance occupies the gap before the next entry. */
+export function activityOf(history: readonly TimelineEntry[], live: readonly ModelLiveBlock[],
+  maintenance: readonly MaintenanceActivity[], running: boolean): ActivityEntry[] {
   const entries: ActivityEntry[] = [];
-  let steer = 0, operation = 0;
-  const deliver = (count: number) => {
-    while (steer < steers.length && steers[steer]!.at <= count) entries.push({ kind: "steer", text: steers[steer++]!.text });
-    while (operation < maintenance.length && maintenance[operation]!.at <= count) {
+  const finalized = new Set<string>();
+  let operation = 0;
+  for (let i = 0; i <= history.length;) {
+    while (operation < maintenance.length && maintenance[operation]!.at <= i) {
       const { kind, state } = maintenance[operation++]!;
       entries.push({ kind, state });
     }
-  };
-  // Blocks of one response finalize contiguously, but parallel tool calls finish out of ordinal order.
-  const groups: ProcessBlock[][] = [];
-  for (const block of blocks) {
-    const group = groups.at(-1);
-    if (group?.[0]!.responseId === block.responseId) group.push(block);
-    else groups.push([block]);
-  }
-  let count = 0;
-  const finalized = new Set<string>();
-  for (const group of groups) {
-    deliver(count);
-    for (const block of [...group].sort((a, b) => a.ordinal - b.ordinal)) {
-      finalized.add(`${block.responseId}:${block.ordinal}`);
-      if (block.kind === "thinking") entries.push({ kind: "thinking", state: "done" });
-      else if (block.kind === "text") { const text = oneLine(block.text); if (text) entries.push({ kind: "text", preview: text }); }
-      else if (block.kind === "toolcall") entries.push({ kind: "tool", ...toolCall(block.name, block.input, block.draft),
-        implementation: block.outcome?.implementation?.id ?? null, state: block.outcome?.kind ?? "cancelled" });
+    const entry = history[i++];
+    if (!entry) break;
+    if (entry.kind === "input" && !entry.data.startsTurn) {
+      for (const part of entry.data.parts) if (part.kind === "text") entries.push({ kind: "steer", text: part.text });
+    } else if (entry.kind === "checkpoint" || entry.kind === "shake") {
+      entries.push({ kind: entry.kind === "checkpoint" ? "compression" : "shake", state: "done" });
+    } else if (entry.kind === "execution") {
+      const response: ExecutionEntry[] = [entry];
+      while (i < history.length) {
+        const next = history[i]!;
+        if (next.kind !== "execution" || next.block.responseId !== entry.block.responseId) break;
+        response.push(next); i++;
+      }
+      for (const { block, submitted } of response.sort((a, b) => a.block.ordinal - b.block.ordinal)) {
+        finalized.add(`${block.responseId}:${block.ordinal}`);
+        if (block.kind === "thinking") entries.push({ kind: "thinking", state: "done" });
+        else if (block.kind === "text") { const text = oneLine(block.text); if (text) entries.push({ kind: "text", preview: text }); }
+        else entries.push({ kind: "tool", ...toolCall(block.name, block.input, block.draft),
+          implementation: block.outcome?.implementation?.id ?? block.invocation?.implementation?.id ?? null,
+          state: block.outcome?.kind ?? (!submitted ? "cancelled" : running ? "running" : "unknown") });
+      }
     }
-    count += group.length;
   }
-  deliver(count);
   for (const block of live) {
     if (finalized.has(`${block.responseId}:${block.ordinal}`)) continue;
     if (block.kind === "thinking") entries.push({ kind: "thinking", state: block.endedAt === null ? "running" : "done" });
@@ -101,6 +94,5 @@ export function activityOf(
     else if (block.kind === "toolcall") entries.push({ kind: "tool", ...toolCall(block.name, block.input, block.draft),
       implementation: block.invocation?.implementation?.id ?? null, state: "running" });
   }
-  deliver(Infinity);
   return entries;
 }

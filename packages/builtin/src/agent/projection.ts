@@ -1,6 +1,5 @@
-import type { ModelItem } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type SessionSnapshot } from "@asterism-app/sdk/runtime";
-import { contextMessages, ContextProjectionError, projectAgentContext as project, type CheckpointSelection, type AgentContext } from "./context-projection.ts";
+import { ContextProjectionError, projectAgentContext as project, type CheckpointSelection, type AgentContext } from "./context-projection.ts";
 
 export { contextMessages, type AgentContext, type ContextGroup } from "./context-projection.ts";
 
@@ -11,7 +10,4 @@ export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, 
     if (error instanceof ContextProjectionError) throw new PluginApiError("invalid_argument", error.message);
     throw error;
   }
-}
-export function projectForAgent(snapshot: Pick<SessionSnapshot, "records">, agentId: string): ModelItem[] {
-  return contextMessages(projectAgentContext(snapshot, agentId));
 }

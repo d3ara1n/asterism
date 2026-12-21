@@ -3,7 +3,7 @@ import type { AgentRequestContextData } from "@asterism-app/builtin-api/contract
 import type { DiagnosticRequest } from "./history.ts";
 import { diagnosticOverview } from "./overview.ts";
 
-const sent: AgentRequestContextData = { system: [{ kind: "system", from: "builtin", characters: 10 }], tools: ["resource_list"] };
+const sent: AgentRequestContextData = { checkpointId: null, system: [{ kind: "system", from: "builtin", characters: 10 }], tools: ["resource_list"] };
 function request(sequence: number, input: number | null, extra: Partial<DiagnosticRequest> = {}): DiagnosticRequest {
   return {
     id: `r${sequence}`, kind: "response", responseId: `r${sequence}`, model: "p/m", modelScope: "scope", createdAt: "2026-10-15T10:00:00Z",

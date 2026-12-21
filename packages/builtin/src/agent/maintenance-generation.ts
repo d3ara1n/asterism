@@ -1,23 +1,14 @@
-import { formatModelExpression, type ModelEvent, type ModelResponse, type NativeCheckpoint,
-  type RequestTiming, type Usage } from "@asterism-app/sdk/contracts";
-import type { ContentReader, ExecutionServices, LanguageModelServices, ResourceModelRequest } from "@asterism-app/sdk/runtime";
+import { present, formatModelExpression, type ModelEvent, type ModelResponse, type NativeCheckpoint,
+  type ModelCompletion, type Usage } from "@asterism-app/sdk/contracts";
+import type { ContentReader, RequestExecution, ResourceModelRequest } from "@asterism-app/sdk/runtime";
 import { shakePrompt, summaryPrompt } from "./compression-prompt.ts";
+import { MaintenanceSource } from "./model-identity.ts";
 import { parseShake } from "./context-shake.ts";
 
-export type MaintenanceRequest = Pick<ResourceModelRequest, "access" | "agent" | "interactive" | "resources" | "tools" | "target" |
+export type MaintenanceRequest = Pick<ResourceModelRequest, "target" |
   "system" | "messages" | "checkpoint" | "userAgent" | "conversationId" | "usage"> & { content: ContentReader };
-export interface MaintenanceServices {
-  models: Pick<LanguageModelServices, "stream">;
-  execution: Pick<ExecutionServices, "toolDeclarations">;
-}
 
-export interface MaintenanceCompletion {
-  usage: Usage | null;
-  finishReason: string;
-  rawFinishReason: string | null;
-  providerResponseId: string | null;
-  timing?: RequestTiming;
-}
+export type MaintenanceCompletion = ModelCompletion & { finishReason: string };
 export type MaintenancePlan =
   | { kind: "shake"; targets: Map<string, string> }
   | { kind: "summary" | "native"; keptFrom: string; read: number };
@@ -30,11 +21,11 @@ export class InvalidMaintenanceOutput extends Error {
 }
 
 export async function generateMaintenance(
-  { models, execution }: MaintenanceServices,
+  stream: RequestExecution["stream"],
   signal: AbortSignal,
   request: MaintenanceRequest,
   plan: MaintenancePlan,
-  measured?: (completion: MaintenanceCompletion, response: ModelResponse | null) => void,
+  measured?: (usage: Usage | null, response: ModelResponse | null) => void,
 ) {
   const prompt = maintenancePrompts[plan.kind];
   let text = "";
@@ -42,14 +33,14 @@ export async function generateMaintenance(
   const parts = new Map<string, { kind: "text" | "thinking"; ended: boolean }>();
   let finish: Extract<ModelEvent, { type: "finish" }> | undefined;
   signal.throwIfAborted();
-  for await (const event of models.stream({
-    target: request.target, system: request.system, tools: execution.toolDeclarations(request),
+  for await (const event of stream({
+    system: request.system,
     checkpoint: request.checkpoint,
     ...(plan.kind === "native" ? { compact: true, messages: request.messages } : {
       messages: [...request.messages, { kind: "input" as const, parts: [{ kind: "text" as const, text: prompt }] }],
     }),
-    userAgent: request.userAgent, sessionId: request.access.sessionId, conversationId: request.conversationId,
-    purpose: "compression", usage: request.usage, signal,
+    userAgent: request.userAgent, conversationId: request.conversationId,
+    purpose: "compression", usage: request.usage,
   }, { content: request.content })) {
     signal.throwIfAborted();
     if (finish) throw new InvalidMaintenanceOutput("The context maintenance stream continued after completion.");
@@ -67,15 +58,18 @@ export async function generateMaintenance(
       const part = parts.get(event.partId);
       if (!part || part.ended) throw new InvalidMaintenanceOutput("The context maintenance stream ended an inactive part.");
       part.ended = true;
-    } else finish = event;
+    } else {
+      finish = event;
+      measured?.(event.usage, event.response ?? null);
+    }
   }
   signal.throwIfAborted();
   if (!finish) throw new InvalidMaintenanceOutput("The context maintenance stream ended without completion.");
   const completion: MaintenanceCompletion = {
+    ...(finish.source && { extensions: [present(MaintenanceSource, { scope: finish.source.scope })] }),
     usage: finish.usage, finishReason: finish.reason, rawFinishReason: finish.rawFinishReason ?? null,
     providerResponseId: finish.responseId ?? null, ...(finish.timing ? { timing: finish.timing } : {}),
   };
-  measured?.(completion, finish.response ?? null);
   const metadata = { model: finish.source?.model ?? formatModelExpression(request.target), completion };
   if (plan.kind === "native") {
     if (!native || parts.size) throw new InvalidMaintenanceOutput("Expected one native checkpoint.");

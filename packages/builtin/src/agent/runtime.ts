@@ -285,7 +285,7 @@ export function createAgentModule(runtime: AgentRuntime) {
       transformerContracts: [AgentContextProjection],
       events: [AgentInputAccepted, AgentTurnEnded],
       topLevelTools: [
-        createAgentStateTool({ agents, models: plugin.languageModels, usage: plugin.languageModelProviderUsage }),
+        createAgentStateTool({ agents, usage: plugin.languageModelProviderUsage }),
         createContextRecallTool(agents),
         createUpdateStepsTool(),
       ],

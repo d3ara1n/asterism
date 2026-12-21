@@ -1,5 +1,6 @@
 import { completionData, type ModelBlock, type ModelCompletion, type SessionRecord, type SessionView } from "@asterism-app/sdk/contracts";
 import { decodeExecution, ContextCheckpoint, ContextShake, AgentRequestContext, AgentInputMessage, type AgentRequestContextData, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { MaintenanceSource } from "../model-identity.ts";
 import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 
 export type DiagnosticScope = "timeline" | "session";
@@ -41,11 +42,11 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
   const stateAt = (id: string | null): HistoryState => id === null ? { lastFile: -1, lastCheckpoint: -1, input: null }
     : history.get(id) ?? { lastFile: null, lastCheckpoint: -1, input: null };
   // A later model can reuse an older checkpoint or the full path. Keep the file position until the request's selection is known.
-  function hasFiles({ lastFile, lastCheckpoint }: HistoryState, checkpointId?: string | null): boolean | null {
+  function hasFiles({ lastFile, lastCheckpoint }: HistoryState, checkpointId?: AgentRequestContextData["checkpointId"]): boolean | null {
     if (lastFile === null) return null;
     if (lastFile < 0) return false;
     if (checkpointId === null || lastFile > lastCheckpoint) return true;
-    const boundary = checkpointId === undefined ? undefined : keptFrom.get(checkpointId);
+    const boundary = typeof checkpointId === "string" ? keptFrom.get(checkpointId) : undefined;
     return boundary === undefined ? null : lastFile >= boundary;
   }
   const response = (record: SessionRecord, id: string, model: string, parentId: string | null, modelScope: string | null): DiagnosticRequest => {
@@ -81,7 +82,7 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
       const id = `${checkpoint ? "checkpoint" : "shake"}:${record.id}`;
       const { model, completion, tokensBefore } = maintenance.data;
       requests.set(id, {
-        id, kind: checkpoint ? "compression" : "shake", responseId: null, model, modelScope: null,
+        id, kind: checkpoint ? "compression" : "shake", responseId: null, model, modelScope: completionData(completion, MaintenanceSource)?.scope ?? null,
         requestParentId: null, createdAt: record.createdAt, sequence: record.sequence, completion, tokensBefore, sent: null,
         blocks: [],
         checkpoint: checkpoint?.status === "known" ? checkpointDisplay(checkpoint.data) : null,

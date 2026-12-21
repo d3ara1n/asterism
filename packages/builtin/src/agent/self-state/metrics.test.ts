@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { UsageItem } from "@asterism-app/sdk/contracts";
-import { accountBalances, accountQuotas, agentContextUsage } from "./metrics.ts";
+import { accountBalances, accountQuotas } from "./metrics.ts";
 
-describe("Agent context capacity and use", () => {
-  it("reports only the selected model's current input measurement and preserves the configured capacity", () => {
-    const usage = { model: "p/m", scope: "s", input: 1200, staleAfterMaintenance: false };
-    expect(agentContextUsage(usage, null, true)).toEqual({ max: null, used: 1200 });
-    expect(agentContextUsage(usage, 64000, false)).toEqual({ max: 64000, used: null });
-    expect(agentContextUsage({ ...usage, staleAfterMaintenance: true }, 64000, true)).toEqual({ max: 64000, used: null });
-    expect(agentContextUsage(null, 64000, null)).toEqual({ max: 64000, used: null });
-  });
-});
 
 const balances: UsageItem[] = [
   { id: "account", type: "balance", scope: "account", label: "Account balance", remaining: 12.5, unit: { type: "currency", code: "USD" } },

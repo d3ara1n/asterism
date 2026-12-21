@@ -120,19 +120,14 @@ describe("Shared model names", () => {
   it("falls back to the upstream model ID without provider identity", () => {
     expect(shareModelName({ model: "relay/claude-x:high", modelScope: JSON.stringify(["relay", "openai", "https://relay.example", "claude-x"]) }, []))
       .toBe("claude-x");
-    expect(shareModelName({ model: "relay/vendor/claude-x:high", modelScope: null }, [])).toBe("vendor/claude-x");
-  });
-
-  it("strips only a thinking-level suffix from expression-only records", () => {
-    expect(shareModelName({ model: "local/qwen3:32b", modelScope: null }, [])).toBe("qwen3:32b");
-    expect(shareModelName({ model: "local/qwen3:32b:max", modelScope: null }, [])).toBe("qwen3:32b");
+    expect(shareModelName({ model: "relay/vendor/claude-x:high", modelScope: null }, [])).toBeNull();
   });
 });
 
 const rate = (tokens: number, durationMs: number, count = 1) => ({ tokens, durationMs, count });
 const reply = (metrics: { cache?: { read: number; input: number; write: number | null; count: number } | null; durationMs?: number; timed?: number; output?: ReturnType<typeof rate> }): ShareMessage => ({
   ...item("r"), createdAt: "2026-10-10T10:00:00Z", reply: {
-    model: { model: "p/m", modelScope: null },
+    model: { model: "p/m", modelScope: JSON.stringify(["p", "anthropic", "https://example.test", "m"]) },
     metrics: {
       count: 1, cache: metrics.cache ?? null,
       usage: Object.fromEntries(["input", "output", "cacheRead", "cacheWrite", "reasoning"].map(field => [field, { value: null, count: 0 }])) as never,

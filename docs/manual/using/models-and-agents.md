@@ -28,6 +28,8 @@ Native checkpoints can include encrypted or signed content. Asterism attempts to
 
 When no suitable checkpoint exists, the next request can include much earlier messages and tool results. A long conversation may require several paid compaction requests to the selected service before work resumes. Each context shake and each compaction segment can make up to three additional paid attempts after a retryable failure. If the model cannot produce a valid shake selection, the Agent keeps the tool exchanges and can still compact the conversation.
 
+Small windows still use automatic maintenance. The Agent reserves at most a quarter of the window and adjusts how much recent history to keep after allowing for instructions, tools and the checkpoint. It keeps whole exchanges together. If a single exchange cannot fit, try a larger window; reducing linked instructions or tool declarations also leaves more space for conversation. Maintenance uses the selected model, not a separate service.
+
 ## Choose thinking behavior for the endpoint
 
 Anthropic Messages connections use adaptive thinking when you select an active thinking level. This choice is independent of the model name, so a relay alias does not silently select a different thinking mode. A familiar Claude name does not establish which modes a relay accepts.

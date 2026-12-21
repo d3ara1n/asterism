@@ -499,7 +499,7 @@ describe("Shared Subagent Pool", () => {
       }
       yield { type: "part.start", part: { id: "r", kind: "toolcall", name: "read_conversation", inputKind: "structured", callId: "r" } };
       yield { type: "part.end", partId: "r", input: { kind: "structured", value: {} } };
-      yield { type: "finish", reason: "tool-calls", usage: null };
+      yield { type: "finish", reason: "tool-calls", usage: { input: 321, output: 19, total: 340, reasoning: null, cacheRead: 60, cacheWrite: null } };
     }, [probe]);
     const pool = await f.createPool();
     const task = await f.delegate(pool, "Read this task");
@@ -507,6 +507,7 @@ describe("Shared Subagent Pool", () => {
     expect((await f.check(pool, task.input.id)).output.result).toBe("Read this task");
     expect(hasDelegation).toBe(true);
     expect(agent.id).toBe(task.input.runId);
+    expect(agent.contextUsage.used).toBe(321);
     expect(() => agent.timeline.snapshot()).toThrow(/request has ended/);
   });
 
@@ -526,7 +527,7 @@ describe("Shared Subagent Pool", () => {
         yield* report("Done");
       } else if (input.messages.length === 1) {
         for (const event of call(notes.get(task!)!, "read")) {
-          if (event.type === "finish") event.usage = { input: 26000, output: 20, total: 26020, reasoning: null, cacheRead: 0, cacheWrite: null };
+          if (event.type === "finish") event.usage = { input: 31000, output: 20, total: 31020, reasoning: null, cacheRead: 0, cacheWrite: null };
           yield event;
         }
       } else {
@@ -590,7 +591,12 @@ describe("Shared Subagent Pool", () => {
         ] } } };
         yield { type: "finish", reason: "tool-calls", usage: { input: 1000, output: 30, total: 1030, reasoning: null, cacheRead: 0, cacheWrite: null } };
       } else if (seenWork.length === 2 || seenWork.length === 3) {
-        yield* call(noteId, "read");
+        // Only the third request plus its note result crosses the 30k automatic threshold.
+        for (const event of call(noteId, "read")) {
+          if (event.type === "finish" && seenWork.length === 3)
+            event.usage = { input: 20000, output: 20, total: 20020, reasoning: null, cacheRead: 0, cacheWrite: null };
+          yield event;
+        }
       } else {
         yield* report("Compacted final report");
       }

@@ -10,7 +10,7 @@ const requestStateSchema = z.strictObject({
 export const GetAgentStateResult = builtin.data("agent.self-state", requestStateSchema.extend({
   context: z.strictObject({
     max: z.number().nullable().describe("Configured maximum context tokens for the effective model; null when unknown."),
-    used: z.number().nullable().describe("Latest reported input tokens for the effective model, including cached input. Null when unknown, from a different model, or superseded by compression."),
+    used: z.number().nullable().describe("Input tokens reported for this response, including cached input. Null when unreported."),
   }),
   balance: z.array(z.strictObject({
     name: z.string().describe("Provider balance label, such as account balance or key balance."),

@@ -10,7 +10,7 @@ import { allocateTiles, contextInsight } from "./insight.ts";
 const completion = (input: number, file?: string): ModelCompletion => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
   ...(file ? { extensions: [present(AgentRequestContext, {
-    system: [{ kind: "context", file, characters: 5 }], tools: ["resource_list"],
+    checkpointId: null, system: [{ kind: "context", file, characters: 5 }], tools: ["resource_list"],
   })] } : {}) });
 function pathOf(...values: NewNode[]): SessionNode[] {
   return values.map((value, index) => node(String(index), index ? String(index - 1) : null, value));
@@ -44,7 +44,7 @@ describe("Agent context insights", () => {
   it("Invalidates reported window usage only after nonempty shakes, leaving empty reviews valid", () => {
     const base = pathOf(
       message("a", "Inspect"),
-      call("a", "r", 0, "c1", { requestParentId: "0", completion: completion(500) }),
+      call("a", "r", 0, "c1", { requestParentId: "0", completion: completion(500, "/AGENTS.md") }),
     );
     const withEmptyShake = [...base, node("2", "1", event(ContextShake.id, { reasons: {}, model: "p/m", tokensBefore: 500, completion: completion(500) },
       { source: agentSource("a") }))];

@@ -1,6 +1,7 @@
+import { projectForAgent } from "./test-projection.ts";
 import { describe, expect, it, vi } from "vitest";
 import { ContextShake, ContextCheckpoint, Execution } from "@asterism-app/builtin-api/contracts";
-import { projectAgentContext, projectForAgent, contextMessages } from "./projection.ts";
+import { projectAgentContext, contextMessages } from "./projection.ts";
 import { estimateContext, planCompression } from "./compression.ts";
 import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
 import { captureRecall, parseShake } from "./context-shake.ts";
@@ -11,7 +12,8 @@ import { agentSource, attached, call, event, message, node, text, thinking } fro
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 
 const completion = { usage: { input: 190_000, output: 10, total: 190_010, cacheRead: 150_000, cacheWrite: 0, reasoning: 0 },
-  finishReason: "stop", rawFinishReason: null, providerResponseId: null };
+  finishReason: "stop", rawFinishReason: null, providerResponseId: null,
+  extensions: [{ contract: { id: "asterism.builtin/agent.request-context" }, data: { checkpointId: null } }] };
 const checkpoint = (keptFrom: string, summary = "Earlier goal", agent = "a"): NewNode =>
   event(ContextCheckpoint.id, { content: { kind: "summary", text: summary }, keptFrom, model: "p/m", tokensBefore: 190_010, completion }, { source: agentSource(agent) });
 const view = (path: SessionNode[]) => sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
@@ -62,7 +64,11 @@ describe("Context shake", () => {
     const path = pathOf(message("a", "Inspect"),
       call("a", "r", 0, "kept", { requestParentId: "0", completion }),
       event(ContextShake.id, { model: "p/m", tokensBefore: 190_010, completion, reasons: {} }, { source: agentSource("a") }));
-    expect(estimateContext(context(path), "p/m", 0)).toBeGreaterThanOrEqual(190_000);
+    const projection = context(path);
+    const entry = projection.path[1]!;
+    if (entry.kind !== "execution") throw new Error("Expected an execution");
+    entry.block.source = { ...entry.block.source, scope: JSON.stringify(["p", "anthropic", "https://example.test", "m"]) };
+    expect(estimateContext(projection, "p/m", 0)).toBeGreaterThanOrEqual(190_000);
   });
 
   it("replaces one parallel call only on the reviewing Agent's path and keeps it removed across a retained boundary", () => {
@@ -200,11 +206,12 @@ describe("Context compression boundaries", () => {
     const record = path[1]!;
     const data = Execution.schema.parse(record.data);
     if (data.type !== "block") throw new Error("Expected a block");
-    record.data = { ...data, block: { ...data.block, source: { ...data.block.source, model: "p/m:high" } } };
+    record.data = { ...data, block: { ...data.block, source: { ...data.block.source, model: "p/m:high", scope: JSON.stringify(["p", "anthropic", "https://example.test", "m"]) } } };
     const estimated = estimateContext(context(path), "p/m", 100);
     expect(estimated).toBeGreaterThan(196_000);
     expect(estimated).toBeLessThan(197_000); // Do not add the 150k cacheRead a second time.
     expect(estimateContext(context(path), "other/model", 100)).toBeLessThan(7000);
+    expect(estimateContext(context(path), "p/m:high", 100)).toBeLessThan(7000);
     append(path, checkpoint("1"));
     expect(estimateContext(context(path), "p/m", 100)).toBeLessThan(7000);
   });
@@ -222,6 +229,7 @@ describe("Automatic compression threshold", () => {
 
   it.each([
     { window: 1_000_000, threshold: 850_000 },
+    { window: 32_768, threshold: 24_576 },
     { window: 100_000, threshold: 83_616 },
     { window: 200_001, threshold: 170_000 },
   ])("triggers only above $threshold for a $window-token window", ({ window, threshold }) => {

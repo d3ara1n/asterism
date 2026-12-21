@@ -1,4 +1,3 @@
-import { nanoid } from "nanoid";
 import type { ModelItem } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { AgentToolContext } from "@asterism-app/builtin-api/runtime";
@@ -10,6 +9,8 @@ interface AgentRequest {
   agentId: string;
   state: AgentToolContext["state"];
   timeline: AgentContext;
+  contextUsage: AgentToolContext["contextUsage"];
+  recallIndex?: ReturnType<typeof captureRecall>;
   messages: readonly ModelItem[];
 }
 
@@ -24,9 +25,9 @@ export class AgentRequests {
 
   current({ executionId }: Pick<ToolCaller, "executionId">): AgentToolContext | undefined {
     if (!executionId || !this.active.has(executionId)) return undefined;
-    const { agentId, state } = this.read(executionId);
+    const { agentId, state, contextUsage } = this.read(executionId);
     return {
-      id: agentId, state: { ...state },
+      id: agentId, state: { ...state }, contextUsage: { ...contextUsage },
       timeline: {
         snapshot: () => {
           const { path, checkpoint } = this.read(executionId).timeline;
@@ -35,8 +36,9 @@ export class AgentRequests {
           return structuredClone({ path: path.slice(start), checkpoint });
         },
         recall: ref => {
-          const { timeline, messages } = this.read(executionId);
-          const block = captureRecall(timeline, messages).get(ref)?.block;
+          const request = this.read(executionId);
+          request.recallIndex ??= captureRecall(request.timeline, request.messages);
+          const block = request.recallIndex.get(ref)?.block;
           if (!block) return undefined;
           if (block.kind !== "toolcall" || !block.input || !block.outcome)
             throw new Error("The removed tool exchange is incomplete.");
@@ -46,10 +48,9 @@ export class AgentRequests {
     };
   }
 
-  async run<T>(request: AgentRequest, execute: (executionId: string) => Promise<T>): Promise<T> {
-    const id = nanoid();
+  async run<T>(id: string, request: AgentRequest, execute: () => Promise<T>): Promise<T> {
     this.active.set(id, request);
-    try { return await execute(id); }
+    try { return await execute(); }
     finally { this.active.delete(id); }
   }
 }

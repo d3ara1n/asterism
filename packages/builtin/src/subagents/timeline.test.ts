@@ -47,3 +47,10 @@ it("can replace an oversized standalone background without losing the task or st
     { kind: "input", parts: [{ text: "Task" }] }, { kind: "input", parts: [{ text: "Correction" }] },
   ]);
 });
+
+it("keeps the background outside the task turn in the transformer projection", () => {
+  const { context, initialTurn } = new MemoryTimeline("Task", "Background").snapshot();
+  const turns: number[] = [];
+  projectWork(context, "session", "run", initialTurn(), units => { turns.push(...units.map(unit => unit.turn)); return units; });
+  expect(turns).toEqual([0, 2]);
+});

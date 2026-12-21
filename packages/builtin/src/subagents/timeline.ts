@@ -9,8 +9,7 @@ type Link = { id: string; kind: string; title: string };
 /** A single linear conversation. The activity log and this history share finalized response blocks. */
 export class MemoryTimeline implements AgentTimeline {
   private readonly entries: TimelineEntry[] = [];
-  /** Ordered activity view, sharing each block with its timeline entry. */
-  readonly blocks: AgentResponseBlock[] = [];
+  get history(): readonly TimelineEntry[] { return this.entries; }
   private links?: Map<string, Link>;
   readonly turn: number;
 
@@ -52,16 +51,13 @@ export class MemoryTimeline implements AgentTimeline {
 
   append(block: AgentResponseBlock) {
     this.entries.push(this.execution(block, false));
-    this.blocks.push(block);
   }
 
   beginTool(block: AgentToolBlock) {
     const pending = this.execution(block, true);
     this.entries.push(pending);
-    const index = this.blocks.push(block) - 1;
     return (finished: AgentToolBlock) => {
       this.entries[pending.sequence - 1] = { ...pending, block: finished };
-      this.blocks[index] = finished;
     };
   }
 
@@ -81,6 +77,6 @@ export class MemoryTimeline implements AgentTimeline {
       ? { record: { id: record.id, sequence: record.sequence }, data: record.data } : null;
     const from = validateContextBoundary(this.entries, checkpoint);
     return { context: projectTimeline({ path: this.entries.slice(from), checkpoint }, this.entries),
-      parentId: this.tip, initialTurn: () => this.turn };
+      parentId: this.tip, initialTurn: () => from < this.turn ? 0 : this.turn };
   }
 }

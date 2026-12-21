@@ -104,7 +104,7 @@ describe("Agent diagnostic history", () => {
 
   // Diagnostics come from the same terminal state; rewinding to a block provides the complete data.
   it("Request diagnostics are saved with terminal state, and rewound paths and branches consume only their own extensions", () => {
-    const sent = { system: [{ kind: "agent" as const, role: "worker", characters: 4 }], tools: ["resource_list"] };
+    const sent = { checkpointId: "summary", system: [{ kind: "agent" as const, role: "worker", characters: 4 }], tools: ["resource_list"] };
     const nodes = [
       node("input", null, message("a", "Start")),
       node("first", "input", text("a", "first", 0, "One", { requestParentId: "input", completion })),

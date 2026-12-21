@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import {
   formatModelExpression, type LanguageModelTarget, type ModelResponse, type ModelRunEvent, type ModelRunResult,
   type ModelRunObserver, type ResourceRef, type ResourceSnapshot, type SystemPrompt, type Usage,
@@ -9,9 +10,9 @@ import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import type { captureAgentContextTransforms } from "@asterism-app/builtin-api/runtime";
 import { runAgentLoop, type AgentLoopPort } from "./loop.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { createContextMaintenance, planCompaction, type MaintenanceContext } from "./context-maintenance.ts";
+import { createContextMaintenance, type MaintenanceContext } from "./context-maintenance.ts";
 import { maintenanceBudget } from "./compression.ts";
-import { estimateSystemTokens } from "./context-budget.ts";
+import { estimateSystemTokens, underContextPressure } from "./context-budget.ts";
 import { nativeCheckpoint } from "./context-projection.ts";
 import { projectWork } from "./work-projection.ts";
 import { responseRecorder, type AgentTimeline } from "./timeline.ts";
@@ -26,7 +27,7 @@ import type { createAttachmentProjection } from "./attachments.ts";
 
 export interface AgentRuntime {
   requests: AgentRequests;
-  models: Pick<LanguageModelServices, "list" | "stream">;
+  models: Pick<LanguageModelServices, "list">;
   execution: ExecutionServices;
   prepareRequest: ReturnType<typeof createRequestAssembly>;
   transforms?(): ReturnType<typeof captureAgentContextTransforms>;
@@ -34,7 +35,6 @@ export interface AgentRuntime {
   usage: Pick<LanguageModelProviderUsage, "consume">;
 }
 
-type Prepared = Awaited<ReturnType<AgentRuntime["prepareRequest"]["forRequest"]>>;
 interface Selection { agent: AgentConfiguration; target: LanguageModelTarget; interactive: boolean }
 interface AgentEnvironment {
   id: string;
@@ -42,14 +42,12 @@ interface AgentEnvironment {
   purpose: string;
   tools?: ResourceModelRequest["tools"];
   select(): Selection;
+  observeLinks?(linked: readonly ResourceSnapshot[]): void;
   capture(): {
     timeline: AgentTimeline;
     content: ContentReader;
     output?: RetainedContentScope;
-    linked: readonly ResourceSnapshot[];
   };
-  /** A prepared prompt includes resource files; a synchronous estimate keeps manual admission free of I/O. */
-  budgetPrompt: "estimate" | "prepared";
   projectAttachments?: ReturnType<typeof createAttachmentProjection>;
   beginMaintenance(kind: Parameters<MaintenanceContext["begin"]>[0], tokensBefore: number, model: string): ReturnType<MaintenanceContext["begin"]>;
   maintained?: MaintenanceContext["apply"];
@@ -57,7 +55,6 @@ interface AgentEnvironment {
   requestStarted?(index: number, target: LanguageModelTarget, system: SystemPrompt): void;
   event(event: ModelRunEvent): void;
   failed?(result: Extract<ModelRunResult, { reason: "failed" }>): void;
-  error?(error: unknown, signal: AbortSignal): void;
   publishProgress?: boolean;
 }
 
@@ -75,98 +72,98 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
     env.measured?.(usage);
     if (response) runtime.usage.consume(response);
   };
-  function capture(turn: string | null, selection = env.select(), source = env.capture(), prompt?: Prepared) {
-    const { agent, target, interactive } = selection;
+  function next(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
+    mode: "auto" | "manual" | "segment" | "work", index?: number) {
+    const { agent, target, interactive } = env.select();
     const model = formatModelExpression(target);
-    const info = runtime.models.list().find(entry => entry.model === model);
-    const { timeline, content, output, linked } = source;
-    const { context, parentId, initialTurn } = timeline.snapshot(info);
-    const base = {
-      access, interactive, target, agent: agent.id, tools: env.tools,
-      resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
-      userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${id}`, checkpoint: nativeCheckpoint(context),
-    };
+    const executionId = nanoid();
     const workUnit = agentTurnUsage(agent.id, access.id, turn);
-    async function prepare(signal: AbortSignal, plan?: MaintenancePlan) {
-      const prepared = prompt ?? await runtime.prepareRequest.forRequest(agent, linked, signal);
-      const segment = plan && plan.kind !== "shake" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+    return runtime.execution.withRequest({ access, interactive, target, agent: agent.id, tools: env.tools, signal, executionId,
+      resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
+    }, async scope => {
+      const { model: info, linked, signal } = scope;
+      env.observeLinks?.(linked);
+      const { timeline, content, output } = env.capture();
+      const { context, parentId, initialTurn } = timeline.snapshot(info);
       const transforms = runtime.transforms?.();
-      const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
-        transforms, plan?.kind === "shake" ? plan.targets : undefined);
-      const messages = env.projectAttachments
-        ? await env.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal)
-        : projected;
-      return { prepared, request: { ...base, system: prepared.system, messages } };
-    }
-    function maintenance(): MaintenanceContext {
-      const system = prompt?.system ?? runtime.prepareRequest.estimate(agent).system;
-      const budget = maintenanceBudget(context, info, model, estimateSystemTokens(system, runtime.execution.toolDeclarations(base)));
-      return {
-        ...budget,
-        prepare: async (signal, plan) => ({
-          ...(await prepare(signal, plan)).request, content, usage: turn === null ? undefined : [workUnit],
-        }),
-        measured: (completion, response) => measured(completion.usage, response),
-        begin: kind => env.beginMaintenance(kind, budget.tokensBefore, model),
-        apply(result) {
-          timeline.maintain(result);
-          env.maintained?.(result);
-        },
+      const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
+      const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${id}`,
+        checkpoint: nativeCheckpoint(context) };
+      const messagesFor = async (plan?: MaintenancePlan) => {
+        const segment = plan && plan.kind !== "shake" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+        const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
+          transforms, plan?.kind === "shake" ? plan.targets : undefined);
+        return env.projectAttachments
+          ? env.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal)
+          : projected;
       };
-    }
-    async function execute(index: number, signal: AbortSignal) {
-      const { prepared, request } = await prepare(signal);
+      if (mode !== "work") {
+        const budget = maintenanceBudget(context, info, model, estimateSystemTokens(prepared.system, scope.declarations));
+        const step = await maintain({ ...budget, stream: scope.stream, measured,
+          prepare: async plan => ({ ...base, target, content, messages: await messagesFor(plan),
+            usage: turn === null ? undefined : [workUnit] }),
+          begin: kind => env.beginMaintenance(kind, budget.tokensBefore, model),
+          apply(result) { timeline.maintain(result); env.maintained?.(result); },
+        }, signal, mode);
+        if (step !== "ready") return step;
+      }
+      if (index === undefined) return "ready" as const;
+      const messages = await messagesFor();
       const record = responseRecorder(timeline);
       const state = { role: agent.id, model, thinking: target.thinking ?? null };
+      const contextUsage: { max: number | null; used: number | null } = { max: info?.contextWindow ?? null, used: null };
       env.requestStarted?.(index, target, prepared.system);
-      return runtime.requests.run({ agentId: id, state, timeline: context, messages: request.messages }, executionId => {
-        const submit = (progress?: ModelRunObserver) => runtime.execution.run({
-          ...request, executionId, requestParentId: parentId, purpose: env.purpose, contextPhantoms, signal,
+      return runtime.requests.run(executionId, { agentId: id, state, timeline: context, messages, contextUsage }, () => {
+        const submit = (progress?: ModelRunObserver) => scope.run({
+          ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
           completionExtensions: input => agentRequestExtensions(prepared.blocks, input, context.checkpoint?.record.id ?? null),
           usage: [workUnit, ...skillCatalogUsage(prepared.catalogBlock)],
           observer: { event(event) {
             progress?.event(event);
             record(event);
+            if ("block" in event && event.block.completion) contextUsage.used = event.block.completion.usage?.input ?? null;
             env.event(event);
           } },
         }, { content, output });
         return env.publishProgress ? runtime.execution.withProgress(access, submit) : submit();
       });
+    });
+  }
+
+  async function advance(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
+    mode: "manual" | "auto" | "segment" | "work", index?: number) {
+    for (;;) {
+      const result = await next(signal, turn, maintain, mode, index);
+      if (typeof result !== "string") return result;
+      if (result === "ready" || (result === "compacted" && index === undefined)) return;
+      mode = result === "compacted" ? "work" : result;
     }
-    return { maintenance, execute };
   }
 
   return {
-    planCompaction: () => planCompaction(runtime, () => capture(null).maintenance()),
+    planCompaction() {
+      // Synchronous admission only. Actual segment sizes use the complete prepared prompt.
+      const { target, agent } = env.select();
+      const model = formatModelExpression(target);
+      const info = runtime.models.list().find(entry => entry.model === model);
+      const { context } = env.capture().timeline.snapshot(info);
+      const budget = maintenanceBudget(context, info, model, estimateSystemTokens(runtime.prepareRequest.estimate(agent).system, []));
+      if (!underContextPressure(budget.tokensBefore, budget.window) && !budget.planCompression(false)) return null;
+      return async (signal: AbortSignal) => { await advance(signal, null, createContextMaintenance(), "manual"); };
+    },
     run(signal: AbortSignal, turns: AgentTurns) {
-      const maintain = createContextMaintenance(runtime, signal);
+      const maintain = createContextMaintenance();
       let turn: string | null = null;
       return runAgentLoop({
         retry: { maxRetries: agentRequestRetries, ...turns.retry },
         requestLimit: turns.requestLimit, consume: turns.consume, nextTurn: turns.nextTurn,
         async completed() {
           if (turns.finish) turns.finish();
-          else await maintain(() => capture(turn).maintenance());
+          else await advance(signal, turn, maintain, "auto");
         },
         async request(index) {
           if (!index) turn = turns.turnId();
-          const selection = env.select(), source = env.capture();
-          const prompt = env.budgetPrompt === "prepared"
-            ? await runtime.prepareRequest.forRequest(selection.agent, source.linked, signal) : undefined;
-          const recapture = () => prompt ? capture(turn, selection, env.capture(), prompt) : capture(turn);
-          let frame = capture(turn, selection, source, prompt);
-          const pending = maintain(() => recapture().maintenance(), frame.maintenance());
-          if (pending) {
-            await pending;
-            frame = recapture();
-          }
-          let result: ModelRunResult;
-          try { result = await frame.execute(index, signal); }
-          catch (error) {
-            if (!env.error) throw error;
-            env.error(error, signal);
-            return { reason: signal.aborted ? "cancelled" : "failed", hasTools: false };
-          }
+          const result = (await advance(signal, turn, maintain, "auto", index))!;
           measured(result.completion?.usage ?? null, result.response);
           if (result.reason === "failed") {
             env.failed?.(result);

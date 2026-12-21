@@ -87,7 +87,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     object.invalidate();
   };
   const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgent(deps, {
-    id: object.ref.id, access: object.ref, purpose: "conversation", budgetPrompt: "estimate", publishProgress: true,
+    id: object.ref.id, access: object.ref, purpose: "conversation", publishProgress: true,
     projectAttachments: deps.projectAttachments,
     select() {
       const selection = selectionOf(object).selection;
@@ -96,7 +96,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     capture() {
       // A turn can append inputs after the task's object handle captured its content path.
       const reader = deps.requestObject(object.ref), session = reader.session.snapshot();
-      return { timeline: sessionTimeline(object, session), content: reader.content, linked: session.resources.linkedTo(object.ref) };
+      return { timeline: sessionTimeline(object, session), content: reader.content };
     },
     beginMaintenance: kind => deps.feedback.beginMaintenance(object, kind),
     event(event) {
@@ -108,7 +108,6 @@ export function createAgentController(deps: AgentControllerDependencies) {
         : { form: "occurrence", code: event.code, message: event.message,
             ...(event.omittedFiles ? { omittedFiles: [...event.omittedFiles] } : {}) });
     },
-    error: (error, signal) => report(object, error, signal),
     failed(result) {
       if (result.code === "event_delivery") deps.feedback.report(object, {
         form: "incident", origin: "software", code: result.code,
@@ -146,8 +145,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
       const compress = conversation(object, () => true).planCompaction();
       if (!compress) return false;
       startTask(object, async signal => {
-        const completed = await compress(signal);
-        return completed ? "completed" : "failed";
+        await compress(signal);
+        return "completed";
       }, (reason, entered) => {
         if (!entered) deps.feedback.beginMaintenance(object, "compression")(reason === "cancelled" ? "cancelled" : "failed");
         return () => publishResult(object, reason);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   defineCall, defineChannel, defineCreation, defineImplementation, defineOperationRecord, defineTool,
-  modelExpressionSchema, modelUsageSchema, modelBlockSchema, thinkingSchema, type ToolInput, type Json,
+  modelExpressionSchema, modelUsageSchema, thinkingSchema, type ToolInput, type Json,
 } from "@asterism-app/sdk/contracts";
 import { builtin, configurationIdSchema, List } from "@asterism-app/builtin-api/contracts";
 import { definePrefixedLocation } from "../shared/reference-location.ts";
@@ -168,7 +168,6 @@ export type ActivityEntry = z.infer<typeof activityEntrySchema>;
 export type TaskOutput = z.infer<typeof outputSchema>;
 export type TaskCompletion = z.infer<typeof completionSchema>;
 export type FinishedStatus = z.infer<typeof finishedSchema>;
-export type ProcessBlock = z.infer<typeof modelBlockSchema>;
 /** One task as observed now: its snapshot with the live activity log, and steering still waiting in its input queue. */
 export type ProcessFrame = { task: TaskSnapshot | null; queued: string[]; error: string | null };
 export const PoolChannel = defineChannel<{ id: string | null }, ProcessFrame>(builtin.name("subagent-pool.process"));

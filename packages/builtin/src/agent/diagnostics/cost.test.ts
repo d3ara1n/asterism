@@ -43,7 +43,7 @@ describe("Adapting agent usage for cost calculation", () => {
     const model = { ...createModelInput("p", { modelId: "m", name: "Model" }), enabled: false, cost };
     const namedLikeThinking = { ...model, modelId: "m:high" };
     const request = { model: "p/m:high", modelScope: null };
-    expect(diagnosticModel(request, [model])).toBe(model);
+    expect(diagnosticModel(request, [model])).toBeNull();
     expect(diagnosticModel(request, [model, namedLikeThinking])).toBeNull();
     const withScope = { ...request, modelScope: JSON.stringify(["p", "anthropic", "https://provider.test", "m"]) };
     expect(diagnosticModel(withScope, [model, namedLikeThinking])).toBe(model);

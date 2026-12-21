@@ -44,7 +44,7 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Snapshot | Fixed observation boundary, not an implicit restoration capability |
 | Current data | Latest session/object values, independent of history reconstruction |
 | Record source | Host-stamped emitting plugin and optional resource |
-| Conversation | One workbench Agent's messages, response blocks, tool exchanges, and context maintenance records on a session timeline |
+| Conversation | One Agent's ordered messages, response blocks, tool exchanges, and context maintenance facts, on a session path or a contained Agent's private timeline |
 | Input message | Text, stored-file, and file-reference parts submitted to an Agent, with source attribution and independent delivery timing |
 | Message sender | User, communicating Agent, or emitting resource, distinct from the receiving record writer |
 | Resource event message | Plugin-formatted facts submitted as an Agent message with the emitting resource's identity and name |

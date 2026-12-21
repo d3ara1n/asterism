@@ -8,7 +8,7 @@ export const conversationCategories = ["user", "agentMessage", "eventMessage", "
 export type ConversationCategory = typeof conversationCategories[number];
 
 export interface ContextInsight {
-  /** Reported input from this agent's latest work request; null when no measurement is available. */
+  /** A report with an unknown checkpoint cannot describe the selected projection. */
   usage: { input: number; model: string; scope: string; staleAfterMaintenance: boolean } | null;
   conversation: { characters: Record<ConversationCategory, number>; total: number; files: number };
   /** Terminal extension from the same work request used for window usage. */
@@ -54,7 +54,7 @@ export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: st
 }
 function changedCheckpoint(measurement: ContextMeasurement, checkpoint: AgentContext["checkpoint"]) {
   const used = completionData(measurement.block.completion!, AgentRequestContext)?.checkpointId;
-  return used === undefined ? !!checkpoint && checkpoint.record.sequence > measurement.record.sequence : used !== (checkpoint?.record.id ?? null);
+  return used !== (checkpoint?.record.id ?? null);
 }
 function* hasEffectiveMaintenanceAfter(index: readonly RecordInfo[], agentId: string, afterSequence: number): RecordRead<boolean> {
   const shakeIds: string[] = [];
@@ -84,10 +84,6 @@ function latestTimelineMeasurement(timeline: AgentTimelineSnapshot): ContextMeas
 function staleMeasurement(timeline: AgentTimelineSnapshot, measurement: ContextMeasurement | null) {
   return measurement !== null && (changedCheckpoint(measurement, timeline.checkpoint) || timeline.path.some(record =>
     record.sequence > measurement.record.sequence && changedByShake(record)));
-}
-export function timelineUsage(timeline: AgentTimelineSnapshot) {
-  const measurement = latestTimelineMeasurement(timeline);
-  return contextMeasurements(staleMeasurement(timeline, measurement), measurement).usage;
 }
 function contextMeasurement(records: readonly SessionRecord[], agentId: string): ContextMeasurement | null {
   for (let index = records.length - 1; index >= 0; index--) {

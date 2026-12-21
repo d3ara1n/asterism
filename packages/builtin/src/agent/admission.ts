@@ -33,7 +33,7 @@ export function createAdmission(deps: { selection: AgentSelectionService; models
     const target = deps.selection.target(current.selection);
     const info = deps.models.list().find(entry => entry.model === formatModelExpression(target));
     const context = projectAgentContext(snapshot, object.ref.id, info);
-    const messages = deps.projectMessages(snapshot, object.ref.id, !!input, undefined, context);
+    const messages = deps.projectMessages(snapshot, object.ref.id, context, !!input);
     if (input) messages.push(projectInputMessage(input));
     await deps.models.validate({ target, checkpoint: nativeCheckpoint(context), system: deps.systemPrompt(agent), messages, signal }, { content });
   };

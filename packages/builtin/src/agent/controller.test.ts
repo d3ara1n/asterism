@@ -1,3 +1,4 @@
+import { projectForAgent } from "./test-projection.ts";
 import { AgentRequests } from "./request-scope.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
@@ -13,7 +14,7 @@ import { createContextRecallTool } from "./context-recall.ts";
 import { estimateItems } from "./context-budget.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
-import { projectForAgent } from "./projection.ts";
+
 import { createSelection } from "./selection.ts";
 import { projectAgentTurnState } from "./state-projection.ts";
 
@@ -59,7 +60,7 @@ function history(completed = true): NewNode[] {
     text("a", "recent", 0, "Recent answer", { requestParentId: "2", complete: completed, ...(completed ? { completion } : {}) })];
 }
 
-function fixture(options: { completed?: boolean; window?: number | null; native?: boolean; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
+function fixture(options: { completed?: boolean; prompt?: string; window?: number | null; native?: boolean; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
   const path: SessionNode[] = [];
   const append = (value: NewNode) => {
     const id = String(path.length);
@@ -108,7 +109,11 @@ function fixture(options: { completed?: boolean; window?: number | null; native?
   }] };
   let activities = 0;
   const execution: ExecutionServices = {
-    toolDeclarations: () => [],
+    withRequest(policy, work) {
+      return work({ signal: policy.signal, linked: [], model: models.list()[0], declarations: [],
+        stream: (input, options) => stream({ ...input, target: policy.target, signal: policy.signal }, options),
+        run: (input, options) => execution.run({ ...policy, ...input }, options) });
+    },
     openInstanceActivity: () => () => {},
     async withActivity(_ref, work, options) {
       activities++;
@@ -128,7 +133,8 @@ function fixture(options: { completed?: boolean; window?: number | null; native?
   const requests = new AgentRequests();
   const controller = createAgentController({ requests, selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
     usage: { consume: consumeUsage },
-    requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => prepare() },
+    requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => ({ ...prepare(),
+      system: { blocks: options.prompt ? [{ id: "resource", text: options.prompt }] : [] } }) },
   });
   return { activities: () => activities, requests, controller, object, path, snapshot, driver, feedback, stream, execution, publish, consumeUsage,
     turn: () => projectAgentTurnState(snapshot(), "a"),
@@ -136,6 +142,17 @@ function fixture(options: { completed?: boolean; window?: number | null; native?
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
   };
 }
+
+it("uses the prepared resource prompt and retains recent whole groups within a 32k budget", async () => {
+  // Six thousand fixed tokens leave 18k for history and a 9k retention target. Two 5k inputs cover it.
+  const values = Array.from({ length: 4 }, (_, i) => message("a", String(i) + "x".repeat(20_000)));
+  const f = fixture({ values, window: 32_000, prompt: "X".repeat(24_000) });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(vi.mocked(f.execution.run).mock.calls[0]![0].messages.map(m => m.kind)).toEqual(["context", "input", "input"]);
+  expect(f.stream).toHaveBeenCalledTimes(1);
+});
 
 it("retries only the failed native segment and resumes with the last committed checkpoint", async () => {
   // Each message uses about 10k. In a 70k window a segment fits five messages and retains two.
@@ -162,10 +179,12 @@ it("retries only the failed native segment and resumes with the last committed c
 });
 
 it("stops after native compaction failure without submitting a summary or a work request", async () => {
-  const f = fixture({ window: 32_000, native: true });
+  const f = fixture({ window: 26_000, native: true });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const original = f.path.length;
+  const response = { connection: { id: "p" }, endpoint: "https://example.test", model: "m", status: 200, receivedAt: 1, headers: {} };
   f.stream.mockImplementationOnce(async function* () {
+    yield { type: "finish", reason: "stop", usage: null, response };
     throw Object.assign(new Error("Native compaction rejected"), {
       code: "native_compaction_failed", details: { message: "Encrypted content rejected", httpStatus: 400 },
     });
@@ -174,6 +193,7 @@ it("stops after native compaction failure without submitting a summary or a work
   await f.driver.enter();
   expect(f.stream).toHaveBeenCalledTimes(1);
   expect(f.execution.run).not.toHaveBeenCalled();
+  expect(f.consumeUsage).toHaveBeenCalledExactlyOnceWith(response);
   expect(f.path).toHaveLength(original);
   expect(f.feedback.get(f.object).maintenance[0]?.details).toMatchObject({
     code: "native_compaction_failed", causes: [{ httpStatus: 400, message: "Encrypted content rejected" }],
@@ -201,13 +221,14 @@ it("keeps completed segments when a later summary fails and never submits the ov
   expect(f.execution.run).not.toHaveBeenCalled();
 });
 
-it("stops before any model call when the reserve consumes the whole window", async () => {
-  const f = fixture({ window: 16_384, values: [message("a", "Small request")] });
+it("allows short requests below the former minimum reserve", async () => {
+  const f = fixture({ window: 8_192, values: [message("a", "Small request")] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.stream).not.toHaveBeenCalled();
-  expect(f.execution.run).not.toHaveBeenCalled();
-  expect(f.turnEnds()[0]?.[1]).toMatchObject({ reason: "failed" });
+  expect(f.execution.run).toHaveBeenCalledTimes(1);
+  expect(f.turnEnds()[0]?.[1]).toMatchObject({ reason: "completed" });
 });
 
 it("stops before sending an indivisible tool group larger than the segment budget", async () => {
@@ -389,8 +410,10 @@ describe("Agent controller manual compaction", () => {
 });
 
 it.each([false, true])("bounds invalid shake output and continues with available context (can compact=%s)", async canCompact => {
-  const values = [message("a", "Inspect"), call("a", "r", 0, "keep", { requestParentId: "0" }),
-    message("a", "x".repeat(canCompact ? 80_000 : 70_000))];
+  // One indivisible response can be reviewed but has no retention boundary.
+  const values = canCompact ? [message("a", "Inspect"), call("a", "r", 0, "keep", { requestParentId: "0" }),
+    message("a", "x".repeat(100_000))] : [call("a", "r", 0, "keep", { requestParentId: null,
+      outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "x".repeat(100_000) }] } })];
   const f = fixture({ window: 32_000, values });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   // The fixture always emits plain prose. It can summarize but cannot produce a JSON selection.
@@ -404,9 +427,9 @@ it.each([false, true])("bounds invalid shake output and continues with available
 
 it.each([false, true])("reviews once before resuming or compacting under continued pressure (still due=%s)", async stillDue => {
   const values = [message("a", "Inspect"), call("a", "r", 0, "provider-id", { requestParentId: "0",
-    outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "discard".repeat(stillDue ? 4000 : 14000) }] } }),
+    outcome: { kind: "succeeded", data: null, model: [{ kind: "text", text: "discard".repeat(stillDue ? 2500 : 14000) }] } }),
     call("a", "r", 1, "retain", { requestParentId: "0" })];
-  if (stillDue) values.push(message("a", "x".repeat(80_000)));
+  if (stillDue) values.push(message("a", "x".repeat(100_000)));
   const f = fixture({ window: 32_000, values });
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const responseMeta = { connection: { id: "p" }, endpoint: "https://example.test", model: "m", status: 200, receivedAt: 1, headers: {} };
@@ -461,7 +484,7 @@ it("recalls a failed exchange as a successful read only during the request that 
 });
 
 it("automatic compaction resumes the original conversation with the summary and retained input", async () => {
-  const hold = gate(), f = fixture({ window: 32_000, summaryGate: hold });
+  const hold = gate(), f = fixture({ window: 26_000, summaryGate: hold });
   // No queued input: the execution below belongs to the original turn, not a draft-triggered second turn.
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const retained = projectForAgent(f.snapshot(), "a").slice(2);

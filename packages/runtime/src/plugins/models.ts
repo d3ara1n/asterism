@@ -49,15 +49,19 @@ function usageRecord(telemetry: ModelCallTelemetry, settings: ModelSettings, ses
     outcome: settled.outcome, errorOrigin: settled.errorOrigin, errorCode: settled.errorCode, tools: telemetry.tools ?? [], subjects: telemetry.subjects ?? [],
   };
 }
+type ResolveModel = (signal?: AbortSignal) => Promise<ResolvedTarget>;
 export interface RunRequest extends ModelRunRequest {
+  resolveModel?: ResolveModel;
   content?: HostInputOptions["content"];
   telemetry?: ModelCallTelemetry;
 }
 interface HostInputOptions {
+  resolveModel?: ResolveModel;
   content?: (messages: readonly ModelItem[]) => ModelContent | undefined;
   telemetry?: ModelCallTelemetry;
 }
 export interface HostLanguageModels {
+  capture(target: LanguageModelTarget): ResolveModel;
   stream(request: StreamRequest, options?: HostInputOptions): AsyncIterable<ModelEvent>;
   run(request: RunRequest): Promise<ModelRunResult>;
   validate(request: Parameters<LanguageModelServices["validate"]>[0], options?: HostInputOptions): Promise<void>;
@@ -82,21 +86,27 @@ export function createLanguageModelServices(configuration: ConfigurationService,
   recordUsage: RecordModelUsage = () => {}, transformers: () => readonly ModelExchangeTransformer[] = () => []): HostLanguageModels {
   // Capture current connection settings before requests; catalog reads remain synchronous.
   const current = () => configuration.languageModelCatalog();
-  const resolve = async (target: LanguageModelTarget, execute = true, signal?: AbortSignal): Promise<ResolvedTarget> => {
-    await configuration.execute({ type: "read" });
+  const captureTarget = (target: LanguageModelTarget, execute = true): ResolveModel => {
     const config = current();
     const result = resolveLanguageModelTarget(config, target);
-    if (!result.ok) throw new ModelTargetFailure(result.reason, `The model target ${target.provider}/${target.model} is unavailable (${result.reason}).`);
+    if (!result.ok) return async () => { throw new ModelTargetFailure(result.reason, `The model target ${target.provider}/${target.model} is unavailable (${result.reason}).`); };
     const { model, provider } = resolveLanguageModel(config, result.model)!;
     const { apiKey: _apiKey, ...connection } = provider;
     const settings: ModelSettings = { provider: connection, model, thinking: result.thinking };
-    const credential = adapterFactory || !execute ? null : await configuration.executionCredential(connection.id, signal).catch(error => {
-      signal?.throwIfAborted();
-      throw new ModelTargetFailure("credential_unavailable", (error as Error).message);
-    });
-    const adapter = adapterFactory?.(settings)
-      ?? new AiSdkAdapter(async () => credential);
-    return { settings, adapter: execute ? exchangeAdapter(adapter, transformers(), target) : adapter };
+    const credential = adapterFactory || !execute ? null : configuration.captureCredential(connection.id);
+    const stages = execute ? transformers() : [];
+    return async signal => {
+      const value = await credential?.(signal).catch(error => {
+        signal?.throwIfAborted();
+        throw new ModelTargetFailure("credential_unavailable", (error as Error).message);
+      });
+      const adapter = adapterFactory?.(settings) ?? new AiSdkAdapter(async () => value ?? null);
+      return { settings, adapter: execute ? exchangeAdapter(adapter, stages, target) : adapter };
+    };
+  };
+  const resolve = async (target: LanguageModelTarget, execute: boolean, signal?: AbortSignal) => {
+    await configuration.execute({ type: "read" });
+    return captureTarget(target, execute)(signal);
   };
   const catalog = {
     languageModels: () => {
@@ -115,7 +125,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
     }
   };
   return {
-    list: catalog.languageModels,
+    list: catalog.languageModels, capture: captureTarget,
     async validate(request, options) {
       request.signal.throwIfAborted();
       const { target, system, messages, checkpoint, compact, userAgent, sessionId, conversationId } = structuredClone({
@@ -149,7 +159,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       let finish: Extract<ModelEvent, { type: "finish" }> | null = null;
       let failure: unknown, failed = false, completed = false;
       try {
-        const resolved = await resolve(target, true, request.signal);
+        const resolved = await (options?.resolveModel?.(request.signal) ?? resolve(target, true, request.signal));
         settings = resolved.settings;
         const resolvedMessages = await resolveInput(messages, content, request.signal);
         const source = { model: modelExpression(resolved.settings), adapter: resolved.adapter.format(resolved.settings), scope: modelScope(resolved.settings) };
@@ -190,7 +200,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       let captured: Promise<void>;
       try { request.signal.throwIfAborted(); content = capture(messages, request.content); captured = Promise.resolve(); }
       catch (error) { captured = Promise.reject(error); }
-      const preparation = [resolve(target, true, request.signal).then(resolved => { settings = resolved.settings; return resolved; }), Promise.resolve(system), captured] as const;
+      const preparation = [(request.resolveModel?.(request.signal) ?? resolve(target, true, request.signal)).then(resolved => { settings = resolved.settings; return resolved; }), Promise.resolve(system), captured] as const;
       const environment = Promise.all(preparation).then(async ([resolved, preparedSystem]) => ({
         ...resolved, checkpoint, userAgent, sessionId, conversationId, tools: request.tools,
         messages: await resolveInput(messages, content, request.signal),
