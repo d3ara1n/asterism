@@ -1,6 +1,6 @@
 # Asterism: a desktop agent environment
 
-Updated 2026-12-13
+Updated 2026-12-21
 
 Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource visible to a particular agent, and what an agent sees it can use. Two agents can share a note while each keeps its own conversation and sees only the tools its own task needs. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
@@ -56,7 +56,7 @@ Asterism records every session in a local SQLite database, in its own format, in
 
 Branching changes the history path and the arrangement of the workbench. It does not roll back the outside world. Files on disk, the current text of notes, and external services keep their current state. This is deliberate: Asterism records what happened and lets work continue from any point, without claiming to undo effects it does not control.
 
-Long conversations are compacted automatically when they approach the model's context window, and compaction can also be triggered manually. Compaction replaces older material with a summary in what the model sees. The recorded history keeps every original message.
+Long conversations are maintained automatically when they approach the model's context window: context pruning trims redundant tool exchanges from what the model sees (which the agent can recall while the marker remains), and compaction replaces older material with a checkpoint summary or native provider checkpoint. Compaction can also be triggered manually. The recorded history keeps every original message.
 
 ### Paradigms are plugins
 
@@ -69,7 +69,8 @@ Asterism does not require multiple agents, and a single agent is a complete expe
 - **Direct links between agents.** Linking one agent to another lets the first send messages to the second and investigate its saved conversation. A reply route needs its own link. This suits a known pair, such as an implementer and a reviewer, or a supervisor that follows up with a worker on the user's behalf.
 - **Subagent Pools.** A pool runs bounded, delegated tasks in parallel and returns reports. The delegating agent writes a self-contained assignment; the task uses the resources linked to the pool, not the delegator's. Tasks can be steered with additional instructions, cancelled, and given execution budgets, and roles carry delegation policies that limit nesting.
 - **Mesh channels.** A Mesh connects Asterism agents through a named channel, including agents in different sessions. Members can discover each other, read task descriptions, and message each other. Agents running in other programs are not Mesh members by themselves; bridging them in is a job for a plugin.
-- **Shared material.** Notes, directories, and Todo Lists can serve as a shared surface where agents leave findings and claim tasks. A Todo List is shared across sessions, records who claimed and who completed a task, and notifies exposed agents when tasks are created, completed, or reopened.
+- **Rooms.** A Room gives several agents inside one session a shared discussion timeline stored on the session's history tree, waking only the exposed agents mentioned in a message.
+- **Shared material.** Notes, directories, Todo Lists, and Project Boards can serve as shared surfaces where agents leave findings and track work. A Todo List is shared across sessions, records who claimed and who completed a task, and notifies exposed agents when tasks are created, completed, or reopened. A Project Board tracks structured single-session work with a goal, parallel groups, dependency order, and review/refine loops along the session timeline.
 
 In every arrangement, agents keep separate contexts and see only what is linked to them. A report from another agent is that agent's account; checking the underlying files takes a link to them. Messages carry their source, so an agent can tell a user request from another agent's message or a resource event.
 
@@ -87,9 +88,13 @@ The bundled plugin provides a broad set of resources, and plugins can add more. 
 | Terminal | A live interactive shell (PTY) shared between the user and linked agents. |
 | Subagent Pool | Bounded parallel delegation with reports, steering, cancellation, and budgets. |
 | Mesh | Channels connecting agents within and across sessions. |
+| Room | Shared discussion timeline inside one session with selective mention wakeups. |
+| Project Board | Structured single-session task graph with goals, groups, dependencies, and review/refine cycles. |
 | Todo List | Task lists shared across sessions, with claims, completion notes, and notifications. |
+| Browser | Interactive browser surface backed by the desktop host for inspecting and working with web pages. |
 | Timer and Alarm | Countdown or repeating timers and weekday clock alarms that deliver a saved message to agents, so work can start on a schedule. |
 | Web | Web search and page retrieval through the search providers the user configures. |
+| Session Manager | Cross-session browsing, history inspection, and lifecycle management. |
 | MCP Host | Access to configured Model Context Protocol servers, including servers that require OAuth, with tool search over large catalogs. |
 | Conversations and Chat | Bridges to external chat platforms, so an agent can follow, read, and reply in outside conversations as a configured bot identity. |
 | Manual | The application's own documentation, searchable by agents inside Asterism. |
@@ -104,6 +109,7 @@ Other parts of the application include:
 - **Sharing.** Export a selected part of a conversation as a long image or as Markdown, with optional details such as model and timing.
 - **Usage statistics.** A local record of every model request with tokens, timings, outcomes, and estimated cost, broken down by folder, session, model, provider, and purpose. It never stores conversation content. Provider account balances and quotas are shown where the provider exposes them.
 - **Scripted tool calls.** Agents can compose many tool calls in one JavaScript script that runs in an isolated QuickJS runtime, with loops, conditions, and concurrency. The script reaches the same linked resources as ordinary calls.
+- **Headless CLI.** Run the same core runtime and plugin commands from the command line without opening a window, either attached to a running desktop instance or standalone on Node.
 - **Attachments.** Files dropped into the composer go to the model natively when the model supports that media type; otherwise the agent receives a local path it can open through a linked directory.
 - **Command palette.** `Command+K` on macOS or `Alt+K` on Windows and Linux opens application and plugin commands from anywhere.
 
@@ -138,7 +144,7 @@ These limits are worth knowing before choosing it. Some are design choices that 
 - **One working environment, not per-model workarounds.** Asterism does not split work into rigid modes to restrain models or maintain hidden fallback paths that adapt the runtime to weaker tool use. Protocol differences belong in explicit connection settings; capability differences are handled by choosing a model suited to the work.
 - **Bring your own models.** Using Asterism requires a configured model provider, and provider charges apply.
 - **Not an IDE.** Directories have file editing, search, diffs, and shell access, and Asterism works well for coding with agents, but it has no language server, debugger, or inline code completion.
-- **Desktop only.** There is no mobile version, and builds exist only for the platforms listed above.
+- **Desktop and CLI, no mobile app.** Installers exist for the platforms listed above, and a headless CLI runs against the same data directory and runtime; there is no mobile app.
 - **Unnotarized macOS builds.** macOS releases currently use a self-signed certificate instead of Apple notarization, so the first launch may require clearing the quarantine attribute.
 - **No plugin marketplace service.** Plugins currently install from npm or a local directory and activate after a restart.
 

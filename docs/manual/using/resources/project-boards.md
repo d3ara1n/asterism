@@ -16,7 +16,7 @@ Tasks can declare `blockedBy` prerequisites and an explicit external `blocker` n
 
 Moving a task to `done` clears its explicit blocker and unblocks downstream tasks whose remaining dependencies are `done`. By contrast, **cancelling** a task leaves downstream `blockedBy` references intact and does not auto-unblock dependents; deleting a blocking task removes it from downstream `blockedBy` lists instead.
 
-Moving a task from `review` back to `in_progress` or `todo` increments its refine revision counter (`R1`, `R2`, …) and preserves review feedback (`reviewNote`). Like a Todo List, a Board records assignments, deliverables (`outcome`), and acceptance criteria; it does not automatically schedule or guarantee that an owner is currently running.
+Moving a task from `review` back to `in_progress` or `todo` records another refine revision and preserves the review feedback. Like a Todo List, a Board records assignments, deliverables, and acceptance criteria; it does not automatically schedule or guarantee that an owner is currently running.
 
 ## Access and notification exposure are independent directions
 
@@ -24,12 +24,12 @@ Making a Board available to an Agent grants that Agent tool access to read, plan
 
 Board notifications never broadcast unassigned tasks or routine edits. They route only to exposed Agents for:
 
-- Explicit assignment (`board.assigned`) when a task is assigned while actionable (`in_progress` or ready `todo`), reopened into an actionable state, or started directly from blocked `todo`.
-- Unblocking (`board.unblocked`) when a ready `todo` task with an existing owner becomes unblocked.
-- Review requests (`board.review_requested`) when a task enters `review` or changes reviewer while in `review`.
-- Refine requests (`board.refine_requested`) when a task moves from `review` back to `in_progress` or `todo`.
-- Explicit `[Name](agent:<name>)` mentions (`board.mentioned`) in `blocker`, `outcome`, or `reviewNote` text (outside code blocks). Spaces in multi-word Agent titles must be percent-encoded (`%20`) in `agent:<name>` links.
+- Explicit assignment when a task is assigned while actionable, reopened into an actionable state, or started directly from blocked `todo`.
+- Unblocking when a ready `todo` task with an existing owner becomes unblocked.
+- Review requests when a task enters `review` or changes reviewer while in `review`.
+- Refine requests when a task moves from `review` back to `in_progress` or `todo`.
+- Explicit Agent mentions (`[Name](agent:<name>)`) in blocker, outcome, or review-note text outside code blocks.
 
 ## Inspect tasks from the canvas or via references
 
-On the workbench, the Board adapts between a weighted Kanban view (with collapsible `Todo` and `Done` rails and optional `Group` swimlanes) and a compact vertical pipeline when narrow. Clicking a task reference (`items/<id>`) opens that task directly in a live detail island; if you switch to a timeline branch where that task did not exist, the detail view reports that the task is no longer on the current timeline.
+On the workbench, the Board adapts between a Kanban layout (with optional Group swimlanes) and a compact vertical pipeline when narrow. Clicking a task reference opens that task in a live detail island; on a timeline branch where the task did not exist, the view reports that it is no longer on the current timeline.
