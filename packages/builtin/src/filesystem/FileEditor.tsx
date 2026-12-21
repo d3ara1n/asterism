@@ -5,7 +5,7 @@ import { useI18n, useRendererCalls, useRendererIsland, type RendererChannel } fr
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { toast } from "sonner";
 import { Alert, AlertDescription, Button, IconButton } from "@asterism-app/sdk/ui";
-import { EditorIsland, type EditorIslandHandle } from "../editor/EditorIsland";
+import { EditorIsland, type EditorActions, type EditorIslandHandle } from "../editor/EditorIsland";
 import type { TextEditorLineRange, TextEditorNavigation } from "../editor/navigation";
 import { editorDocument, parseEditorText, serializeEditorText } from "../editor/text-format";
 import { editorMessages as messages } from "../messages/editor";
@@ -30,7 +30,7 @@ export default function FileEditor({ resource, path, text, source, actions, navi
   path: string;
   text: string;
   source?: ReactNode;
-  actions?: ReactNode;
+  actions?: EditorActions;
   navigation?: TextEditorNavigation;
   openWatchChannel?: () => RendererChannel<{ type: "refresh" }, DirectoryWatchEvent>;
 }) {
@@ -187,7 +187,7 @@ export default function FileEditor({ resource, path, text, source, actions, navi
     ref={editorRef}
     title={path}
     source={source}
-    actions={<>{diffAction}{actions}</>}
+    actions={state => <>{diffAction}{typeof actions === "function" ? actions(state) : actions}</>}
     banner={banner}
     filename={path}
     text={initial.doc}

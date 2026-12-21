@@ -22,14 +22,16 @@ const source = z.union([
   z.strictObject({ sessionId: identity, objectId: identity }),
 ]);
 const stored = z.strictObject({ source, ref: contentRefSchema });
+const fileInput = z.union([stored, z.strictObject({ file: fileRefSchema })]);
 export const contentCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("input.open"), target: contentTargetSchema }),
   z.strictObject({ type: z.literal("input.close"), scopeId: id }),
   z.strictObject({ type: z.literal("input.release"), scopeId: id, ref: contentRefSchema }),
   z.strictObject({ type: z.literal("input.retain"), scopeId: id, source, refs: z.array(contentRefSchema) }),
+  z.strictObject({ type: z.literal("download.open"), input: fileInput, filename: z.string().min(1) }),
   z.strictObject({ type: z.literal("preview.thumbnail"), id, input: stored }),
   z.strictObject({ type: z.literal("preview.open"), id,
-    input: z.union([stored, z.strictObject({ file: fileRefSchema })]),
+    input: fileInput,
     mediaType: mediaTypeSchema.regex(/^(?:image\/|audio\/|video\/|application\/pdf$)/) }),
   z.strictObject({ type: z.literal("preview.page"), id, page: z.number().int().positive(), requestId: id }),
   z.strictObject({ type: z.literal("preview.cancel"), requestId: id }),
@@ -51,6 +53,7 @@ export const contentReplySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("upload"), uploadId: id }),
   z.strictObject({ kind: z.literal("content"), ref: contentRefSchema }),
   z.strictObject({ kind: z.literal("retained"), sizes: z.array(z.number().int().nonnegative()) }),
+  z.strictObject({ kind: z.literal("download"), id, connectionId: identity }),
   z.strictObject({ kind: z.literal("preview"), id, size: z.number().int().nonnegative(), connectionId: identity }),
   z.strictObject({ kind: z.literal("preview.error"), code: z.enum(["preview_too_large", "preview_password", "unavailable"]) }),
   z.strictObject({ kind: z.literal("raster"), bytes: z.instanceof(Uint8Array), mediaType: z.enum(["image/jpeg", "image/png"]), pages: z.number().int().positive() }),

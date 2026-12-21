@@ -123,6 +123,55 @@ describe("RendererConnection content transfer isolation", () => {
     } finally { await service.close(); }
   });
 
+  it("hands out a stored download once on its Web connection and holds the bytes independently of the input", async () => {
+    const service = fixture(), store = service.sessions.content;
+    const web = new ContentTransferService(service.sessions, "web:first");
+    const other = new ContentTransferService(service.sessions, "web:second");
+    try {
+      const scopeId = await openInput(web);
+      const ref = await store.writer({ scope: store.getScope(scopeId) }).stage(Uint8Array.of(4, 8));
+      const result = await web.execute({ type: "download.open", input: { source: { scopeId }, ref }, filename: "data.bin" });
+      if (result.kind !== "download") throw new Error("Expected a download.");
+      await web.execute({ type: "input.close", scopeId });
+      expect(other.takeDownload(result.id)).toBeUndefined();
+      const source = web.takeDownload(result.id)!;
+      expect(web.takeDownload(result.id)).toBeUndefined();
+      expect(source.size).toBe(2);
+      const reader = source.open()[Symbol.asyncIterator]();
+      expect((await reader.next()).value).toEqual(Uint8Array.of(4, 8));
+      await source.close();
+      expect((await reader.next()).done).toBe(true);
+      store.collect();
+      expect(() => store.assert(ref, {})).toThrow(expect.objectContaining({ code: "unavailable" }));
+    } finally { await web.close(); await other.close(); await service.close(); }
+  });
+
+  it("opens a resource download only on demand and disconnect closes both pending and claimed downloads", async () => {
+    const service = fixture(), web = new ContentTransferService(service.sessions, "web:first");
+    const file = { source: { sessionId: "s", id: "doc", kind: Item.kind }, locator: "document" };
+    const command = { type: "download.open", input: { file }, filename: "document" };
+    let closed = false;
+    const provider = vi.spyOn(service.sessions, "openFile").mockImplementation(async function* () {
+      try { yield Uint8Array.of(9); yield Uint8Array.of(10); }
+      finally { closed = true; }
+    });
+    try {
+      await expect(service.content.execute(command)).rejects.toMatchObject({ code: "unavailable" });
+      const first = await web.execute(command), pending = await web.execute(command);
+      if (first.kind !== "download" || pending.kind !== "download") throw new Error("Expected downloads.");
+      const source = web.takeDownload(first.id)!;
+      expect(source.size).toBeUndefined();
+      expect(provider).not.toHaveBeenCalled();
+      const reader = source.open()[Symbol.asyncIterator]();
+      expect((await reader.next()).value).toEqual(Uint8Array.of(9));
+      expect(closed).toBe(false);
+      await web.close();
+      expect(provider.mock.calls[0]![1].aborted).toBe(true);
+      expect(closed).toBe(true);
+      expect(web.takeDownload(pending.id)).toBeUndefined();
+    } finally { provider.mockRestore(); await web.close(); await service.close(); }
+  });
+
   it("keeps independent seekable previews within one connection and revokes them synchronously", async () => {
     const service = fixture(), store = service.sessions.content;
     const transfer = new ContentTransferService(service.sessions, "first");

@@ -1,6 +1,6 @@
 import { contentChunkSize } from "@asterism-app/runtime/shared/content";
-import { desktopMediaPrefix, webMediaPrefix } from "@asterism-app/runtime/shared/media";
-import { capturePreview, openPdf, openReferencedFile, thumbnail } from "./features/creation/content";
+import { desktopMediaPrefix, webDownloadPrefix, webMediaPrefix } from "@asterism-app/runtime/shared/media";
+import { capturePreview, openPdf, openReferencedFile, requestDownload, thumbnail } from "./features/creation/content";
 import type { RendererApplicationServices } from "@asterism-app/sdk/renderer";
 import { host, isDesktopHost } from "./host";
 
@@ -8,6 +8,25 @@ export const rendererFiles: RendererApplicationServices["files"] = {
   open: openReferencedFile,
   thumbnail,
   pdf: openPdf,
+  async deliver(filename, source, signal) {
+    signal?.throwIfAborted();
+    if (!isDesktopHost) {
+      const { connectionId, id } = await requestDownload(filename, source, signal);
+      signal?.throwIfAborted();
+      const link = document.createElement("a");
+      link.href = `${webDownloadPrefix}${connectionId}/${id}`;
+      link.download = filename;
+      link.click();
+      return "requested";
+    }
+    async function* bytes() {
+      signal?.throwIfAborted();
+      const stream = "file" in source ? openReferencedFile(source.file) : source.content.open(source.ref);
+      for await (const chunk of stream) { signal?.throwIfAborted(); yield chunk; }
+      signal?.throwIfAborted();
+    }
+    return await rendererFiles.save(filename, bytes()) ? "saved" : "cancelled";
+  },
   async preview(source, mediaType, signal) {
     if (mediaType === "application/pdf") throw new Error("PDF previews require the page reader.");
     const { id, size, connectionId } = await capturePreview(source, mediaType, signal);

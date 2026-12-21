@@ -1,5 +1,5 @@
-import { DialogSlot, formatFileSize, TooltipHint, useDelayedBusy, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, EmptyState, Spinner, StatusIcon, commonMessages, cn } from "@asterism-app/sdk/ui";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { DialogSlot, formatFileSize, TooltipHint, useDelayedBusy, useLifetimeSignal, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, EmptyState, Spinner, StatusIcon, commonMessages, cn } from "@asterism-app/sdk/ui";
+import { useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
 import type { ContentRef, ModelFilePart, UiText } from "@asterism-app/sdk/contracts";
@@ -26,22 +26,21 @@ function FileTypeIcon({ mediaType }: { mediaType?: string }) {
   return <Icon />;
 }
 
-/** Save through the native dialog; unmounting cancels an unfinished transfer, which keeps the previous destination. Outcomes are reported as toasts. */
+/** A browser download request does not confirm that the file was saved. */
 function useSave(name: string, part: InputFile, content: ContentReader) {
   const application = useRendererApplication(), i18n = useI18n();
   const [saving, setSaving] = useState(false);
-  const mounted = useRef<AbortController | null>(null);
-  useEffect(() => { const controller = new AbortController(); mounted.current = controller; return () => controller.abort(); }, []);
+  const lifetime = useLifetimeSignal();
   const save = async () => {
-    const signal = mounted.current?.signal;
-    if (saving || !signal) return;
+    const signal = lifetime();
+    if (saving || signal.aborted) return;
     setSaving(true);
-    async function* source() {
-      const bytes = part.kind === "file" ? content.open(part.file) : application.files.open(part.ref);
-      for await (const chunk of bytes) { signal!.throwIfAborted(); yield chunk; }
-    }
     try {
-      if (await application.files.save(name, source()) && !signal.aborted) toast.success(i18n.formatMessage(messages.saved, { name }));
+      const source = part.kind === "file" ? { content, ref: part.file } : { file: part.ref };
+      const result = await application.files.deliver(name, source, signal);
+      if (signal.aborted || result === "cancelled") return;
+      if (result === "requested") toast.info(i18n.formatMessage(messages.downloadRequested, { name }));
+      else toast.success(i18n.formatMessage(messages.saved, { name }));
     } catch (error) {
       if (!signal.aborted) toast.error(error instanceof Error ? error.message : i18n.text(messages.saveFailed));
     } finally { if (!signal.aborted) setSaving(false); }

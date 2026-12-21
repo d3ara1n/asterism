@@ -48,8 +48,14 @@ export function contentReader(source: ResolveSource, request = execute): Content
   } };
 }
 
-async function previewInput(source: PreviewSource) {
+async function fileInput(source: PreviewSource) {
   return "file" in source ? source : { source: await resolveSource(source.content), ref: source.ref };
+}
+
+export async function requestDownload(filename: string, source: PreviewSource, signal?: AbortSignal) {
+  const input = await fileInput(source);
+  signal?.throwIfAborted();
+  return execute({ type: "download.open", filename, input }, "download");
 }
 
 /** A viewer keeps its hold until abort. A thumbnail or a page owns only a single request. */
@@ -72,7 +78,7 @@ async function previewRequest<K extends "raster" | "preview">(command: ContentCo
 
 export async function capturePreview(source: PreviewSource, mediaType: string, signal: AbortSignal) {
   const id = clientUuid();
-  return previewRequest({ type: "preview.open", id, input: await previewInput(source), mediaType },
+  return previewRequest({ type: "preview.open", id, input: await fileInput(source), mediaType },
     "preview", signal, { type: "preview.close", id });
 }
 

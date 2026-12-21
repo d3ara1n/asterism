@@ -32,6 +32,16 @@ A Directory or Note reference can point to specific lines. A link ending in `#17
 
 System actions act on the current saved filesystem content. They neither export the editor's unsaved draft nor automatically save it. A virtual source, such as the Manual, can offer an internal view without offering system-file actions, even when its implementation stores material on disk.
 
+### Preview a saved HTML report
+
+In Web Access, an HTML file opens in **Source**. Save any changes and choose **Preview** to run the page's scripts and load its relative assets from the linked Directory. You cannot switch to Preview while changes are unsaved or a save is in progress. Returning to Source reads the current file from disk.
+
+Only preview reports you trust. Choose a Directory containing just the material you intend to serve: the report can read supported static files under that root, not just the entry file. The preview does not list folders or accept writes.
+
+**Open in new tab** uses the same temporary address. Keep the original preview open and the workbench connected. Switching back to **Source**, closing the preview or disconnecting ends access to new requests. Content already loaded in a separate tab may remain visible.
+
+This preview requires direct HTTP access by host name or IPv4 address and a reachable temporary port on the same host. The preview uses the Web Access listening interface and login policy. It is not a permanent sharing link. An HTTPS proxy, an IPv6 literal or a network that only forwards the workbench port can still support editing and downloads without interactive preview. Use relative asset paths; external scripts and network services are not part of this static preview.
+
 ### Git views and repository actions
 
 The Changes view inspects working-tree and index differences across three scopes: **All** (`HEAD → Working tree`), **Staged** (`HEAD → Staged`), and **Unstaged** (`Staged → Working tree`). From the changes list or an open diff, you can stage, unstage, or discard individual files and hunks, and commit staged changes, stage and commit all changes, or amend the latest commit directly. When a Directory points to a subdirectory inside a larger Git repository, commit and amend actions still act on the repository as a whole (all staged changes, or all repository changes when staging and committing). Directory cards also display a compact Git footer showing the active branch (or detached `HEAD` commit) and a **Worktree** badge when the folder is a linked Git worktree, helping you distinguish parallel worktrees at a glance; inspecting a Directory shares this lightweight Git identity with Agents as well. Clicking the Git footer opens branch and worktree controls to switch branches, create or open linked worktrees as session Directory resources, or remove unused worktrees—safely unmounting any active session Directory resource pointing into a removed worktree, while refusing to remove dirty worktrees or check out a branch already active in another worktree. File listings do not wait for Git, so the browser remains usable if Git is missing or its status cannot be read.

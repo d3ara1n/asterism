@@ -21,7 +21,7 @@ export function mediaResponse(port: MessagePortMain, signal?: AbortSignal): Prom
     port.once("close", () => fail(new Error("Media source disconnected.")));
     port.on("message", ({ data }: { data: MediaReply }) => {
       if (data.kind === "head") {
-        const body = data.plan.range ? new ReadableStream<Uint8Array>({
+        const body = data.body ? new ReadableStream<Uint8Array>({
           start(target) { controller = target; },
           pull() {
             return new Promise<void>(done => {
@@ -32,7 +32,7 @@ export function mediaResponse(port: MessagePortMain, signal?: AbortSignal): Prom
           // Electron destroys the response stream on disconnect even when request.signal stays live.
           cancel: close,
         }, { highWaterMark: 0 }) : null;
-        resolve(new Response(body, data.plan));
+        resolve(new Response(body, { status: data.status, headers: data.headers }));
         if (!body) close();
       } else if (data.kind === "chunk") {
         controller!.enqueue(data.bytes);

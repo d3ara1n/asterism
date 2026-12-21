@@ -70,3 +70,7 @@ When a password is set, signed-in browsers keep a persistent session across relo
 Web access serves plain HTTP without built-in TLS. Over an untrusted network, reach it through a private VPN or place an HTTPS reverse proxy in front of it, ensuring the proxy preserves `Host` and `X-Forwarded-Proto`.
 
 A connected browser shares the same live sessions, resources, and running work as the desktop window, but host-only capabilities remain on the desktop app: Web access settings, OS desktop notifications, native window controls, and actions that open files in local system applications or the system file manager are unavailable in browser tabs.
+
+For an attachment, script result or Directory file, **Save as** hands the file to the browser's download manager. Keep the workbench tab connected until the transfer finishes. A download request does not confirm that the file reached your device; check the browser for progress or failure. If a download is interrupted, request it again.
+
+To view a report with its local styles, images and scripts, use [HTML preview](resources/files-and-notes.md#preview-a-saved-html-report) instead of downloading just the HTML file.

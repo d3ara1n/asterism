@@ -14,7 +14,7 @@ import type { RendererFrame, RuntimeFrame } from "@asterism-app/runtime/shared/c
 import { pluginStorageFailureSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { utilityCrashReports } from "./crash-reports.ts";
 import type { MediaOpen } from "../shared/media-port.ts";
-import { serveMedia } from "./media-port.ts";
+import { serveDownload, serveMedia } from "./media-port.ts";
 import { createRasterRenderer } from "./raster-process.ts";
 
 const reportCrash = utilityCrashReports("runtime");
@@ -132,7 +132,9 @@ try {
     if (data?.kind === "connection.close" && typeof data.id === "string") { disconnect(data.id); return; }
     if (data?.kind === "media.open" && ports[0]) {
       const request: MediaOpen = data;
-      serveMedia(ports[0], connections.get(request.connectionId)?.mediaSource(request.id), request);
+      const owner = connections.get(request.connectionId);
+      if (request.download) serveDownload(ports[0], owner?.takeDownload(request.id));
+      else serveMedia(ports[0], owner?.mediaSource(request.id), request);
       return;
     }
     const response = dispatch(service, data);

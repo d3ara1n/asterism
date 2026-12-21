@@ -143,9 +143,9 @@ export class RuntimeHost {
     if (!this.ready) return new Response(null, { status: 503 });
     request.signal?.throwIfAborted();
     const { port1, port2 } = new MessageChannelMain();
-    const { method, range, signal } = request;
+    const { method, range, signal, download } = request;
     try {
-      this.child!.postMessage({ kind: "media.open", connectionId, id, method, range } satisfies MediaOpen, [port2]);
+      this.child!.postMessage({ kind: "media.open", connectionId, id, method, range, download } satisfies MediaOpen, [port2]);
     } catch (error) {
       port1.close();
       port2.close();

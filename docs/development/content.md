@@ -82,3 +82,11 @@ The task runtime serializes raster jobs across connections. A burst shares a sep
 Images and stored audio and video use temporary URLs. The desktop media protocol selects the current workbench connection. Web Access routes a request to a live client by its existing connection ID and requires a matching login when password protection is enabled. Native media requests identify no browser tab. A live URL can work in another tab with the same login or in passwordless mode. It is not a permanent sharing link.
 
 Both adapters ask the utility process for one response over a dedicated port. The runtime translates a single HTTP byte range into a store offset and length; a metadata request needs no reader. Each downstream pull admits one chunk or the end of the stream. Cancelling a seek closes that response's iterator, not the capture. The native player can request another range without an application-level copy of the skipped bytes. A player may buffer media; the bounded transfer contract applies to the application, not to decoder memory.
+
+## Browser downloads
+
+An explicit download is a different operation from a preview. A Web connection issues a single-use address for an existing file and its suggested name. The runtime pins stored content independently of the original reader, or defers opening a provider reference until consumption. Unclaimed addresses expire after one minute. The first eligible GET claims the transfer; a HEAD request does not consume it. The gateway applies the same live-client and login checks as for media. A claimed transfer is not timed out by the handoff deadline.
+
+The runtime reads the first chunk before sending attachment headers so that a missing provider file is not reported as an empty download. Stored files have a measured length; provider streams need not. Subsequent bytes use the same pull-driven port as media, with no seek or resume contract. The response is an attachment even when the file is HTML. End of stream, a cancelled HTTP request or loss of the owning connection releases the transfer. Handing a URL to a browser cannot confirm that its user saved the file.
+
+Generated exports do not have a backing reference. The stream-based save API still assembles them in the Web client. Desktop uses its native save dialog and temporary destination for both forms of save.

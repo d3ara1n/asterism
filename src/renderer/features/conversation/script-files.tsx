@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon } from "lucide-react";
 import { previewsAsImage, type ModelFilePart, type UiText } from "@asterism-app/sdk/contracts";
@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@asterism-app/ui/ui/attachment";
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { useDelayedBusy } from "@asterism-app/ui/async-control";
+import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@asterism-app/ui/ui/dialog";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
@@ -62,20 +63,19 @@ function ScriptImagePreview({ part, content, label }: { part: ModelFilePart; con
     onError={preview.fail} />;
 }
 
-function useSaveFile(name: string, open: () => AsyncIterable<Uint8Array>) {
+function useSaveFile(name: string, content: ContentReader, part: ModelFilePart) {
   const application = useRendererApplication(), i18n = useI18n();
   const [saving, setSaving] = useState(false);
-  const mounted = useRef<AbortController | null>(null);
-  useEffect(() => { const controller = new AbortController(); mounted.current = controller; return () => controller.abort(); }, []);
+  const lifetime = useLifetimeSignal();
   const save = async () => {
-    const signal = mounted.current?.signal;
-    if (saving || !signal) return;
+    const signal = lifetime();
+    if (saving || signal.aborted) return;
     setSaving(true);
-    async function* source() {
-      for await (const chunk of open()) { signal!.throwIfAborted(); yield chunk; }
-    }
     try {
-      if (await application.files.save(name, source()) && !signal.aborted) toast.success(i18n.formatMessage(messages.toolScriptFileSaved, { name }));
+      const result = await application.files.deliver(name, { content, ref: part.file }, signal);
+      if (signal.aborted || result === "cancelled") return;
+      if (result === "requested") toast.info(i18n.formatMessage(messages.toolScriptDownloadRequested, { name }));
+      else toast.success(i18n.formatMessage(messages.toolScriptFileSaved, { name }));
     } catch (error) {
       if (!signal.aborted) toast.error(error instanceof Error ? error.message : i18n.text(messages.toolScriptFileSaveFailed));
     } finally { if (!signal.aborted) setSaving(false); }
@@ -98,7 +98,7 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
   const details = [part.mediaType, part.size === undefined ? undefined : formatFileSize(i18n, part.size)].filter(Boolean).join(" · ");
   const canPreview = previewsAsImage(part.mediaType);
   const thumbnail = useFileThumbnail(content, canPreview ? part.file["$asterism.content"] : null);
-  const { saving, save } = useSaveFile(downloadName, () => content.open(part.file));
+  const { saving, save } = useSaveFile(downloadName, content, part);
   const showSaving = useDelayedBusy(saving);
   const loading = thumbnail && !thumbnail.url && !thumbnail.failed;
   return <>

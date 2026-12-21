@@ -9,7 +9,8 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { z } from "zod";
 import type { ConnectionPort } from "@asterism-app/runtime/shared/connection.ts";
 import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
-import { webMediaPrefix, type MediaRequest } from "@asterism-app/runtime/shared/media.ts";
+import { webPreviewCommandSchema, webPreviewHost, type WebPreviewCommand, type WebPreviewReply } from "@asterism-app/runtime/shared/html-preview.ts";
+import { webDownloadPrefix, webMediaPrefix, type MediaRequest } from "@asterism-app/runtime/shared/media.ts";
 import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
 import { rendererDocument, webDevDocument } from "@asterism-app/runtime/shared/renderer-document.ts";
 import {
@@ -23,6 +24,7 @@ import {
   type WebAccessAuthController,
 } from "./web-access-auth.ts";
 import { renderWebAccessLoginPage } from "./web-access-login-page.ts";
+import { mountWebPreview } from "./web-preview.ts";
 
 export const webPluginPrefix = "/_asterism/plugins/";
 export const webHostExportsPath = `${webPluginPrefix}host-exports`;
@@ -60,6 +62,14 @@ function toUint8Array(data: RawData): Uint8Array {
   if (data instanceof Uint8Array) return data;
   if (Array.isArray(data)) return Buffer.concat(data);
   return new Uint8Array(data);
+}
+
+/** The preview listener uses the browser-facing HTTP host, not the bind address or development upstream. */
+function workbenchOrigin(req: IncomingMessage): string | undefined {
+  if (!req.headers.host || isHttpsRequest(req)) return;
+  const url = URL.parse(`http://${req.headers.host}`);
+  if (!url || !webPreviewHost(url) || (req.headers.origin && req.headers.origin !== url.origin)) return;
+  return url.origin;
 }
 
 export function resolveListeningEndpoints(host: string, port: number): WebServerEndpoint[] {
@@ -123,6 +133,7 @@ export class WebAccessServer {
   private wss: WebSocketServer | null = null;
   private heartbeat: NodeJS.Timeout | null = null;
   private readonly clients = new Map<string, ActiveClient>();
+  private readonly closingPreviews = new Set<Promise<void>>();
   private readonly hostExports = new Map<string, readonly string[]>();
   private boundHost: string | null = null;
   private boundPort: number | null = null;
@@ -166,7 +177,8 @@ export class WebAccessServer {
         sessionId = session.id;
         auth.touchSession(session.id);
       }
-      wss.handleUpgrade(req, socket, head, ws => this.attachClient(ws, sessionId));
+      const origin = workbenchOrigin(req);
+      wss.handleUpgrade(req, socket, head, ws => this.attachClient(ws, sessionId, host, origin));
     });
 
     await new Promise<void>((resolveListen, rejectListen) => {
@@ -248,6 +260,7 @@ export class WebAccessServer {
       server.closeAllConnections();
       await new Promise<void>(done => server.close(() => done()));
     }
+    await Promise.all(this.closingPreviews);
   }
 
   private parseUrl(req: IncomingMessage): URL | null {
@@ -255,7 +268,7 @@ export class WebAccessServer {
     catch { return null; }
   }
 
-  private attachClient(ws: WebSocket, sessionId: string | null): void {
+  private attachClient(ws: WebSocket, sessionId: string | null, host: string, origin?: string): void {
     const handle = this.options.connectClient();
     if (!handle) {
       ws.close(1013, "Workspace runtime is unavailable.");
@@ -286,11 +299,13 @@ export class WebAccessServer {
     ws.on("close", () => client.close());
     ws.on("error", () => client.close(1011));
 
-    handle.port.onMessage(frame => {
+    const send = (frame: unknown) => {
       if (lifetime.signal.aborted || ws.readyState !== WebSocket.OPEN) return;
       try { ws.send(encodeWireFrame(frame)); }
       catch { client.close(1011, "Frame encoding failed."); }
-    });
+    };
+    handle.port.onMessage(send);
+    const preview = this.previewCommands(client, host, origin, send);
 
     ws.on("message", (raw, isBinary) => {
       if (lifetime.signal.aborted) return;
@@ -300,9 +315,63 @@ export class WebAccessServer {
       try { frame = decodeWireFrame(toUint8Array(raw)); }
       catch { client.close(1003, "Invalid wire frame."); return; }
       if (client.sessionId) this.options.auth?.touchSession(client.sessionId);
+      if (frame && typeof frame === "object" && "kind" in frame && (frame.kind === "html.mount" || frame.kind === "html.unmount")) {
+        const command = webPreviewCommandSchema.safeParse(frame);
+        if (!command.success) { client.close(1003, "Invalid HTML preview command."); return; }
+        preview(command.data);
+        return;
+      }
       try { handle.port.post(frame); }
       catch { client.close(1011); }
     });
+  }
+
+  private previewCommands(client: ActiveClient, host: string, origin: string | undefined, send: (reply: WebPreviewReply) => void) {
+    const mounts = new Map<string, () => void>();
+    client.signal.addEventListener("abort", () => {
+      for (const close of mounts.values()) close();
+      mounts.clear();
+    }, { once: true });
+
+    return (command: WebPreviewCommand) => {
+      const { id } = command;
+      mounts.get(id)?.();
+      mounts.delete(id);
+      if (command.kind === "html.unmount") return;
+      const reply = (url: string | null) => send({ kind: "html.mounted", id, url });
+      if (!origin) { reply(null); return; }
+
+      const controller = new AbortController();
+      const { signal } = controller;
+      const opening = mountWebPreview({
+        host, origin, root: command.root, entry: command.entry, signal,
+        authorize: req => {
+          if (signal.aborted) return false;
+          const auth = this.options.auth;
+          if (!auth?.isEnabled()) return true;
+          const session = auth.authenticateCookie(req.headers.cookie);
+          if (!session || session.id !== client.sessionId) return false;
+          auth.touchSession(session.id);
+          return true;
+        },
+      });
+      // An unmount can arrive before the listener finishes opening. Stop also waits for that listener to close.
+      mounts.set(id, () => {
+        controller.abort();
+        const closed = opening.then(preview => preview.close(), () => {}).catch(error => {
+          console.error("Closing HTML preview failed.", error);
+        });
+        this.closingPreviews.add(closed);
+        void closed.then(() => this.closingPreviews.delete(closed));
+      });
+      void opening.then(preview => {
+        if (!signal.aborted) reply(preview.url);
+      }, () => {
+        if (signal.aborted) return;
+        mounts.delete(id);
+        reply(null);
+      });
+    };
   }
 
   private buildImportMap(): Record<string, string> {
@@ -540,13 +609,15 @@ export class WebAccessServer {
         await this.handleHostExports(req, res);
         return;
       }
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        res.writeHead(405, { Allow: "GET, HEAD" }).end();
+      const mediaPrefix = [webMediaPrefix, webDownloadPrefix].find(prefix =>
+        url.pathname.startsWith(prefix) || url.pathname === prefix.slice(0, -1));
+      const download = mediaPrefix === webDownloadPrefix;
+      if (req.method !== "GET" && (download || req.method !== "HEAD")) {
+        res.writeHead(405, { Allow: download ? "GET" : "GET, HEAD" }).end();
         return;
       }
-      const media = url.pathname.startsWith(webMediaPrefix) || url.pathname === webMediaPrefix.slice(0, -1);
       const plugin = url.pathname.startsWith(webPluginPrefix);
-      if ((media || plugin) && !isSameOriginRequest(req)) {
+      if ((mediaPrefix || plugin) && !isSameOriginRequest(req)) {
         res.writeHead(403, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
         return;
       }
@@ -554,7 +625,7 @@ export class WebAccessServer {
       if (auth?.isEnabled()) {
         const session = auth.authenticateCookie(req.headers.cookie);
         if (!session) {
-          if (!media && !plugin && this.shouldRedirectToLogin(req, url)) {
+          if (!mediaPrefix && !plugin && this.shouldRedirectToLogin(req, url)) {
             res.writeHead(302, { Location: webAuthPaths.page, "Cache-Control": "no-store" }).end();
           } else {
             res.writeHead(401, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
@@ -564,19 +635,20 @@ export class WebAccessServer {
         sessionId = session.id;
         auth.touchSession(session.id);
       }
-      if (media) {
-        await this.serveMedia(url, sessionId, req, res);
+      if (mediaPrefix) {
+        await this.serveMedia(url.pathname.slice(mediaPrefix.length), download, sessionId, req, res);
         return;
       }
       if (plugin) {
         await this.servePluginAsset(url, req.method === "HEAD", res);
         return;
       }
+      const origin = workbenchOrigin(req);
       if (this.options.developmentUrl) {
-        await this.proxyDevelopmentAsset(url, req.method === "HEAD", res);
+        await this.proxyDevelopmentAsset(url, req.method === "HEAD", res, origin);
         return;
       }
-      await this.serveAppFile(url, req.method === "HEAD", res);
+      await this.serveAppFile(url, req.method === "HEAD", res, origin);
     } catch (error) {
       console.error("Web server request failed.", error);
       if (!res.headersSent) res.writeHead(500, { "X-Content-Type-Options": "nosniff" }).end("Internal Server Error");
@@ -584,8 +656,8 @@ export class WebAccessServer {
     }
   }
 
-  private async serveMedia(url: URL, sessionId: string | null, req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const [connectionId, id, extra] = url.pathname.slice(webMediaPrefix.length).split("/");
+  private async serveMedia(path: string, download: boolean, sessionId: string | null, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const [connectionId, id, extra] = path.split("/");
     const client = this.clients.get(connectionId);
     if (!client || (sessionId !== null && client.sessionId !== sessionId) || extra !== undefined || !mediaIdSchema.safeParse(id).success) {
       res.writeHead(404, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
@@ -596,7 +668,7 @@ export class WebAccessServer {
     const signal = AbortSignal.any([client.signal, request.signal]);
     res.once("close", () => { if (!res.writableFinished) request.abort(); });
     try {
-      const response = await client.handle.media(id, { method: req.method!, range: req.headers.range, signal });
+      const response = await client.handle.media(id, { method: req.method!, range: req.headers.range, signal, download: download || undefined });
       if (signal.aborted) { res.destroy(); return; }
       response.headers.forEach((value, name) => res.setHeader(name, value));
       res.writeHead(response.status);
@@ -649,7 +721,7 @@ export class WebAccessServer {
     await this.streamStaticFile(file, headOnly, res);
   }
 
-  private async serveAppFile(url: URL, headOnly: boolean, res: ServerResponse): Promise<void> {
+  private async serveAppFile(url: URL, headOnly: boolean, res: ServerResponse, origin?: string): Promise<void> {
     let decoded: string;
     try { decoded = decodeURIComponent(url.pathname); }
     catch { res.writeHead(400).end(); return; }
@@ -657,7 +729,7 @@ export class WebAccessServer {
     const file = resolve(this.options.rendererRoot, `.${target}`);
     if (!pathWithin(this.options.rendererRoot, file)) { res.writeHead(404).end(); return; }
     if (file === resolve(this.options.rendererRoot, "index.html")) {
-      const html = rendererDocument(await readFile(file, "utf8"), randomBytes(24).toString("base64"), "web", this.buildImportMap());
+      const html = rendererDocument(await readFile(file, "utf8"), randomBytes(24).toString("base64"), "web", this.buildImportMap(), origin);
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
@@ -671,7 +743,7 @@ export class WebAccessServer {
     await this.streamStaticFile(file, headOnly, res);
   }
 
-  private async proxyDevelopmentAsset(url: URL, headOnly: boolean, res: ServerResponse): Promise<void> {
+  private async proxyDevelopmentAsset(url: URL, headOnly: boolean, res: ServerResponse, origin?: string): Promise<void> {
     const upstream = new URL(`${url.pathname}${url.search}`, this.options.developmentUrl);
     const response = await fetch(upstream, { method: headOnly ? "HEAD" : "GET" });
     const contentType = response.headers.get("content-type") ?? "";
@@ -686,7 +758,7 @@ export class WebAccessServer {
       headers["X-Frame-Options"] = "DENY";
     }
     if (!headOnly && isHtml) {
-      const html = webDevDocument(await response.text(), this.buildImportMap());
+      const html = webDevDocument(await response.text(), this.buildImportMap(), origin);
       res.writeHead(response.status, headers).end(html);
       return;
     }

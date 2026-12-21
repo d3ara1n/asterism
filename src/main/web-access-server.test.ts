@@ -3,11 +3,12 @@ import { once } from "node:events";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath, type WebClientHandle } from "./web-access-server.ts";
 import { LoginRateLimiter, webAuthCookieName, WebAccessAuthManager } from "./web-access-auth.ts";
-import { webMediaPrefix } from "@asterism-app/runtime/shared/media.ts";
+import * as previews from "./web-preview.ts";
+import { webDownloadPrefix, webMediaPrefix } from "@asterism-app/runtime/shared/media.ts";
 import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame.ts";
 import { rendererNoncePlaceholder } from "@asterism-app/runtime/shared/renderer-document.ts";
@@ -17,6 +18,7 @@ const servers: WebAccessServer[] = [];
 
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.stop();
+  vi.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -57,7 +59,14 @@ async function connectMediaClient(media: WebClientHandle["media"], auth?: WebAcc
     headers: cookie ? { Cookie: cookie } : {},
   });
   await once(ws, "open");
-  return { server, url: `${baseUrl}${webMediaPrefix}${client.connectionId}/${randomUUID()}` };
+  const path = `${client.connectionId}/${randomUUID()}`;
+  return { server, url: `${baseUrl}${webMediaPrefix}${path}`, downloadUrl: `${baseUrl}${webDownloadPrefix}${path}` };
+}
+
+async function mountPreview(ws: WebSocket, id: string, root: string) {
+  const reply = once(ws, "message");
+  ws.send(encodeWireFrame({ kind: "html.mount", id, root, entry: "index.html" }));
+  return decodeWireFrame((await reply)[0]);
 }
 
 describe("WebAccessServer", () => {
@@ -228,6 +237,84 @@ describe("WebAccessServer", () => {
     expect((await fetch(`${url}/extra`)).status).toBe(404);
     expect((await fetch(url, { method: "POST" })).status).toBe(405);
     expect((await fetch(url, { method: "HEAD" })).status).toBe(200);
+  });
+
+  it("reserves a download for the owning login's GET, not a HEAD probe or the corresponding preview path", async () => {
+    const auth = new WebAccessAuthManager();
+    await auth.setPassword("download-access");
+    const owner = { Cookie: `${webAuthCookieName}=${auth.createSession("Owner").token}` };
+    const other = { Cookie: `${webAuthCookieName}=${auth.createSession("Other").token}` };
+    let consumed = false;
+    const { url, downloadUrl } = await connectMediaClient(async (_id, { download }) => {
+      if (!download || consumed) return new Response(null, { status: 404 });
+      consumed = true;
+      return new Response("attachment");
+    }, auth, owner.Cookie);
+    expect((await fetch(downloadUrl, { headers: { Accept: "text/html" }, redirect: "manual" })).status).toBe(401);
+    expect((await fetch(downloadUrl, { headers: other })).status).toBe(404);
+    expect((await fetch(downloadUrl, { headers: owner, method: "HEAD" })).status).toBe(405);
+    expect((await fetch(url, { headers: owner })).status).toBe(404);
+    expect(await (await fetch(downloadUrl, { headers: owner })).text()).toBe("attachment");
+  });
+
+  it("scopes HTML mounts to each WebSocket and checks the current login on every preview request", async () => {
+    const { rendererRoot } = createFixtures();
+    const auth = new WebAccessAuthManager();
+    await auth.setPassword("preview-access");
+    const owner = `${webAuthCookieName}=${auth.createSession("Owner").token}`;
+    const other = `${webAuthCookieName}=${auth.createSession("Other").token}`;
+    const post = vi.fn();
+    const server = new WebAccessServer({
+      rendererRoot, auth, heartbeatMs: 0, pluginRoot: () => null,
+      connectClient: () => ({ ...createClient(), port: { post, onMessage() {}, close() {} } }),
+    });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+    const wsUrl = `${baseUrl!.replace("http://", "ws://")}${webSocketPath}`;
+    const a = new WebSocket(wsUrl, { headers: { Cookie: owner, Origin: baseUrl! } });
+    const b = new WebSocket(wsUrl, { headers: { Cookie: other } });
+    await Promise.all([once(a, "open"), once(b, "open")]);
+    const id = randomUUID();
+    const mounts = vi.spyOn(previews, "mountWebPreview");
+    writeFileSync(join(rendererRoot, "index.html"), '<script type="module" src="./chart.mjs"></script>');
+    writeFileSync(join(rendererRoot, "chart.mjs"), "export const title = 'Report';");
+    const { url: first } = await mountPreview(a, id, rendererRoot) as { url: string };
+    const { url: second } = await mountPreview(b, id, rendererRoot) as { url: string };
+    expect(new URL(first).origin).not.toBe(baseUrl);
+    expect(new URL(first).origin).not.toBe(new URL(second).origin);
+    const read = (url: string | URL, cookie: string) => fetch(url, { headers: { Cookie: cookie } });
+    const entry = await read(first, owner);
+    expect(await entry.text()).toContain("./chart.mjs");
+    expect(entry.headers.get("content-security-policy")).toContain(`frame-ancestors ${baseUrl}`);
+    const script = new URL("./chart.mjs", first);
+    expect((await read(script, other)).status).toBe(403);
+    expect(await (await read(script, owner)).text()).toContain("Report");
+    expect(post).not.toHaveBeenCalled();
+    await fetch(`${baseUrl}${webAuthPaths.logout}`, { method: "POST", headers: { Cookie: owner } });
+    expect(mounts.mock.calls[0]![0].signal.aborted).toBe(true);
+    expect((await read(second, other)).status).toBe(200);
+    await server.stop();
+    expect(mounts.mock.calls[1]![0].signal.aborted).toBe(true);
+  });
+
+  it("closes a late HTML mount after unmount without replying for it, and reports a failed open", async () => {
+    const { rendererRoot } = createFixtures();
+    const server = new WebAccessServer({ rendererRoot, heartbeatMs: 0, pluginRoot: () => null, connectClient: createClient });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+    const ws = new WebSocket(`${baseUrl!.replace("http://", "ws://")}${webSocketPath}`);
+    await once(ws, "open");
+    const close = vi.fn(async () => {});
+    vi.spyOn(previews, "mountWebPreview").mockImplementationOnce(async ({ signal }) => {
+      await once(signal, "abort");
+      return { url: "http://127.0.0.1:1234/", close };
+    }).mockRejectedValueOnce(new Error("Failed to listen."));
+    const id = randomUUID();
+    ws.send(encodeWireFrame({ kind: "html.mount", id, root: rendererRoot, entry: "index.html" }));
+    ws.send(encodeWireFrame({ kind: "html.unmount", id }));
+    const next = randomUUID();
+    expect(await mountPreview(ws, next, rendererRoot)).toEqual({ kind: "html.mounted", id: next, url: null });
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it("streams before the source finishes and invalidates media on WebSocket disconnect", async () => {

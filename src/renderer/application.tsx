@@ -32,7 +32,7 @@ import { toast } from "./shared/toast";
 import { startupMessages } from "../shared/error-display";
 import { AfterCommit, type StartupSplash } from "./app/startup-splash";
 
-import { runtime } from "./runtime";
+import { runtime, webPreview } from "./runtime";
 import { host, hostCapabilities } from "./host";
 import { desktopLiveSurface } from "./live-surface";
 import { contentInput, contentScopeId } from "./features/creation/content";
@@ -104,6 +104,22 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     preloadFeatures(),
   ]);
   const moduleViews = new ViewRegistry(accepted);
+  const bridge = hostCapabilities.htmlPreview && host.htmlPreview;
+  const htmlPreview = bridge ? {
+    sandboxUrl: bridge.sandboxUrl,
+    async mountDirectory(root: string, entry: string) {
+      const { token, url } = await bridge.mountDirectory(root, entry);
+      let disposed = false;
+      return {
+        url,
+        async dispose() {
+          if (disposed) return;
+          disposed = true;
+          await bridge.unmountDirectory(token).catch(() => {});
+        },
+      };
+    },
+  } : undefined;
   const applicationServices = {
     platform: host.platform,
     capabilities: {
@@ -116,24 +132,8 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       oauth: hostCapabilities.oauth,
     },
     liveSurface: hostCapabilities.liveSurface ? desktopLiveSurface : undefined,
-    htmlPreview: hostCapabilities.htmlPreview && host.htmlPreview
-      ? {
-          sandboxUrl: host.htmlPreview.sandboxUrl,
-          async mountDirectory(root: string, entry: string) {
-            const bridge = host.htmlPreview!;
-            const { token, url } = await bridge.mountDirectory(root, entry);
-            let disposed = false;
-            return {
-              url,
-              async dispose() {
-                if (disposed) return;
-                disposed = true;
-                await bridge.unmountDirectory(token).catch(() => {});
-              },
-            };
-          },
-        }
-      : undefined,
+    htmlPreview,
+    directoryPreview: htmlPreview ?? webPreview,
     preferences: pluginPreferences,
     files: rendererFiles,
     pathForFile(file: File) {

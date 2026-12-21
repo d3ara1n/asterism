@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import { contentCommandSchema, contentChunkSize, type ContentCommand, type ContentReply } from "../shared/content.ts";
-import type { MediaSource } from "../shared/media.ts";
+import type { DownloadSource, MediaSource } from "../shared/media.ts";
 import type { RasterRenderer } from "../shared/raster.ts";
 import type { SessionService } from "./sessions.ts";
 import type { ContentLease, ContentAccess } from "./content-store.ts";
@@ -19,15 +19,24 @@ async function* boundedFile(source: AsyncIterable<Uint8Array>, limit: number) {
   }
 }
 
-/** Each renderer connection owns its drafts, readers and previews. Backend submissions hold content independently. */
+/** Each renderer connection owns its drafts, readers, previews and downloads. Backend submissions hold content independently. */
 export class ContentTransferService {
   private readonly inputs = new Map<string, ContentLease>();
   private readonly readers = new Map<string, Reader>();
   private readonly previews = new Map<string, Preview>();
   private readonly pages = new Map<string, AbortController>();
+  private readonly downloads = new Map<string, { source: DownloadSource; expiry?: NodeJS.Timeout }>();
   private closed = false;
   constructor(private readonly sessions: SessionService, private readonly connectionId?: string, private readonly render?: RasterRenderer) {}
   mediaSource(id: string): MediaSource | undefined { return this.previews.get(id)?.source; }
+  /** Only an unclaimed download expires. Keep it registered during the GET so disconnect still aborts the stream. */
+  takeDownload(id: string): DownloadSource | undefined {
+    const download = this.downloads.get(id);
+    if (!download?.expiry) return;
+    clearTimeout(download.expiry);
+    delete download.expiry;
+    return download.source;
+  }
   private scope(id: string): ContentLease {
     const scope = this.inputs.get(id);
     if (!scope) throw new PluginApiError("unavailable", "The content input is unavailable.");
@@ -39,6 +48,33 @@ export class ContentTransferService {
     if (!this.sessions.tree.workbench(source.sessionId).objects.some(object => object.id === source.objectId))
       throw new PluginApiError("foreign_resource", "The content object is not on the current session path.");
     return { sessionId: source.sessionId, objectId: source.objectId, recordIds: new Set(path) };
+  }
+  private openDownload({ input, filename }: Extract<ContentCommand, { type: "download.open" }>): ContentReply {
+    if (!this.connectionId?.startsWith("web:")) throw new PluginApiError("unavailable", "Downloads require a Web connection.");
+    const id = randomUUID(), sessions = this.sessions, store = sessions.content;
+    const scope = store.scope(), signal = scope.controller.signal;
+    try {
+      const size = "file" in input ? undefined : store.holdFile(scope, input.ref, this.access(input.source)).size;
+      async function* body() {
+        scope.check();
+        if ("file" in input) yield* sessions.openFile(input.file, signal);
+        else yield* store.reader({ scope }).open(input.ref);
+      }
+      const stream = body();
+      const source: DownloadSource = {
+        filename, size, signal, open: () => stream,
+        close: async () => {
+          if (!this.downloads.delete(id)) return;
+          clearTimeout(expiry);
+          await Promise.all([scope.close(), stream.return(undefined)]);
+        },
+      };
+      const expiry = setTimeout(() => {
+        void source.close().catch(error => console.error("Expired download cleanup failed.", error));
+      }, 60_000).unref();
+      this.downloads.set(id, { source, expiry });
+      return { kind: "download", id, connectionId: this.connectionId };
+    } catch (error) { void scope.close(); throw error; }
   }
   private async openPreview(command: Extract<ContentCommand, { type: "preview.open" | "preview.thumbnail" }>): Promise<ContentReply> {
     if (!this.connectionId) throw new PluginApiError("unavailable", "Preview requires a renderer connection.");
@@ -130,6 +166,7 @@ export class ContentTransferService {
         const sizes = store.retainRefs(this.scope(command.scopeId), command.refs, this.access(command.source));
         return { kind: "retained", sizes };
       }
+      case "download.open": return this.openDownload(command);
       case "preview.thumbnail": case "preview.open": return this.openPreview(command);
       case "preview.page": return this.page(command);
       case "preview.cancel":
@@ -188,11 +225,13 @@ export class ContentTransferService {
   private async reset(): Promise<void> {
     const inputs = [...this.inputs.values()]; this.inputs.clear();
     const previews = [...this.previews.values()]; this.previews.clear();
-    await Promise.all([
-      ...previews.map(preview => preview.scope.close()),
-      ...[...this.readers.keys()].map(id => this.closeReader(id)),
-    ]);
-    await Promise.all(inputs.map(scope => scope.close()));
+    try {
+      await Promise.all([
+        ...previews.map(preview => preview.scope.close()),
+        ...[...this.downloads.values()].map(download => download.source.close()),
+        ...[...this.readers.keys()].map(id => this.closeReader(id)),
+      ]);
+    } finally { await Promise.all(inputs.map(scope => scope.close())); }
   }
   async close(): Promise<void> { this.closed = true; await this.reset(); }
 }

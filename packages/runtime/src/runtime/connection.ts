@@ -1,7 +1,7 @@
 import { PluginApiError } from "@asterism-app/sdk/runtime";
 import type { ChannelValue } from "@asterism-app/sdk/contracts";
 import { connectionServices, type ChannelControl, type ConnectionPort, type RendererFrame, type RuntimeFrame } from "../shared/connection.ts";
-import type { MediaSource } from "../shared/media.ts";
+import type { DownloadSource, MediaSource } from "../shared/media.ts";
 import type { RasterRenderer } from "../shared/raster.ts";
 import { eventControlSchema } from "../shared/plugin-events.ts";
 import { callControlSchema } from "../shared/plugin-calls.ts";
@@ -73,6 +73,7 @@ export class RendererConnection {
     port.onMessage(frame => this.receive(frame));
   }
   mediaSource(id: string): MediaSource | undefined { return this.content.mediaSource(id); }
+  takeDownload(id: string): DownloadSource | undefined { return this.content.takeDownload(id); }
   send(frame: RuntimeFrame) {
     if (this.closed) return;
     try { this.port.post(frame); } catch { this.close(); }

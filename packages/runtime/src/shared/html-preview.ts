@@ -6,6 +6,12 @@ export const htmlPreviewSandboxHost = "sandbox";
 export const htmlPreviewSandboxPath = "/frame.html";
 export const htmlPreviewSandboxUrl = `${htmlPreviewScheme}://${htmlPreviewSandboxHost}${htmlPreviewSandboxPath}`;
 export const htmlPreviewDirectoryHostPrefix = "dir-";
+export const webPreviewPrefix = "/_asterism/preview/";
+
+/** Temporary listeners serve plain HTTP. The frame policy needs a DNS name or an IPv4 host. */
+export function webPreviewHost(url: Pick<URL, "protocol" | "hostname"> | null): string | undefined {
+  if (url?.protocol === "http:" && /^[a-z0-9.-]+$/i.test(url.hostname)) return url.hostname;
+}
 
 export const htmlPreviewMountChannel = coreChannel("html-preview-mount");
 export const htmlPreviewUnmountChannel = coreChannel("html-preview-unmount");
@@ -25,6 +31,14 @@ export const htmlPreviewMountOutputSchema = z.strictObject({
 export const htmlPreviewUnmountInputSchema = z.strictObject({
   token: z.string().min(1),
 });
+
+/** Web preview is owned by the gateway, not routed to a runtime or an Electron window. */
+export const webPreviewCommandSchema = z.discriminatedUnion("kind", [
+  htmlPreviewMountInputSchema.extend({ kind: z.literal("html.mount"), id: z.uuid() }),
+  z.strictObject({ kind: z.literal("html.unmount"), id: z.uuid() }),
+]);
+export type WebPreviewCommand = z.infer<typeof webPreviewCommandSchema>;
+export type WebPreviewReply = { kind: "html.mounted"; id: string; url: string | null };
 
 export interface HtmlPreviewBridge {
   readonly sandboxUrl: string;

@@ -70,6 +70,10 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.script.fileSaved",
     defaultMessage: "Saved {name}",
   },
+  toolScriptDownloadRequested: {
+    id: "tools.script.downloadRequested",
+    defaultMessage: "Download requested for {name}",
+  },
   toolScriptFileSaveFailed: {
     id: "tools.script.fileSaveFailed",
     defaultMessage: "The file could not be saved.",

@@ -1,7 +1,7 @@
 import { MessageChannel } from "node:worker_threads";
 import type { MessagePortMain } from "electron";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { serveMedia } from "../runtime/media-port.ts";
+import { serveDownload, serveMedia } from "../runtime/media-port.ts";
 import { mediaResponse } from "./media-response.ts";
 
 function channel() {
@@ -24,6 +24,61 @@ it("delivers just the selected bytes in order and distinguishes EOF from a disco
   }, { method: "GET", range: "bytes=1-2" });
   const response = await mediaResponse(main);
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(Uint8Array.of(1, 2));
+});
+
+it("downloads an unknown-length file with an encoded leaf name and bounded chunks", async () => {
+  const { main, utility } = channel();
+  const bytes = new Uint8Array(1024 * 1024 + 1);
+  bytes[bytes.length - 1] = 9;
+  serveDownload(utility, {
+    filename: 'folder/报告 "A".html', signal: new AbortController().signal,
+    async *open() { yield bytes; }, async close() {},
+  });
+  const response = await mediaResponse(main);
+  expect(response.headers.get("content-disposition")).toBe(
+    `attachment; filename="__ _A_.html"; filename*=UTF-8''%E6%8A%A5%E5%91%8A%20%22A%22.html`);
+  expect(response.headers.has("content-length")).toBe(false);
+  const reader = response.body!.getReader();
+  expect((await reader.read()).value!.buffer.byteLength).toBe(1024 * 1024);
+  expect((await reader.read()).value).toEqual(Uint8Array.of(9));
+  expect((await reader.read()).done).toBe(true);
+});
+
+it("distinguishes a missing provider file from an empty download before committing headers", async () => {
+  const file = async (missing: boolean) => {
+    const { main, utility } = channel();
+    serveDownload(utility, {
+      filename: "data", signal: new AbortController().signal,
+      async *open() { if (missing) throw new Error("Missing file"); }, async close() {},
+    });
+    return mediaResponse(main);
+  };
+  const missing = await file(true);
+  expect(missing.ok).toBe(false);
+  expect(missing.headers.has("content-disposition")).toBe(false);
+  const empty = await file(false);
+  expect(empty.ok).toBe(true);
+  expect(empty.headers.has("content-disposition")).toBe(true);
+  expect((await empty.arrayBuffer()).byteLength).toBe(0);
+});
+
+it("aborts the provider when a pending first download read loses its client", async () => {
+  const { main, utility } = channel();
+  const client = new AbortController(), source = new AbortController();
+  let stop!: () => void;
+  const stopped = new Promise<void>(resolve => { stop = resolve; });
+  const response = mediaResponse(main, client.signal);
+  serveDownload(utility, {
+    filename: "file", signal: source.signal,
+    async *open() {
+      client.abort();
+      await new Promise<void>(resolve => source.signal.addEventListener("abort", () => resolve(), { once: true }));
+      stop();
+    },
+    async close() { source.abort(); },
+  });
+  await expect(response).rejects.toMatchObject({ name: "AbortError" });
+  await stopped;
 });
 
 it("rejects the response when the runtime disconnects before sending headers", async () => {

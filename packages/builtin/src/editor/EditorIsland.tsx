@@ -13,12 +13,14 @@ export interface EditorIslandHandle {
   replaceText(text: string | Text, options?: { addToHistory?: boolean }): void;
 }
 
+export type EditorActions = ReactNode | ((state: { dirty: boolean; saving: boolean }) => ReactNode);
+
 /** The island owns the buffer; its caller supplies persistence and optional source metadata. */
 export function EditorIsland({ ref, title, source, actions, banner, filename, text, onSave, onChange, isDirty, saveDisabled = false, gitBase = null, status, format, navigation, onCopyReference }: {
   ref?: Ref<EditorIslandHandle>;
   title: string;
   source?: ReactNode;
-  actions?: ReactNode;
+  actions?: EditorActions;
   banner?: ReactNode;
   filename: string;
   text: string | Text;
@@ -78,7 +80,7 @@ export function EditorIsland({ ref, title, source, actions, banner, filename, te
       disabled={!dirty || saveDisabled} busyLabel={i18n.text(commonMessages.statusBusy)} onClick={() => void save()}>
       <Save data-icon="inline-start" />{i18n.text(messages.save)}
     </StatefulButton>
-    {actions}
+    {typeof actions === "function" ? actions({ dirty, saving }) : actions}
   </>}>
     {error && <Alert variant="destructive"><AlertDescription>{i18n.text(error)}</AlertDescription></Alert>}
     {banner}

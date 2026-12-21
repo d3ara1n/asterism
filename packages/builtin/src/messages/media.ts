@@ -6,6 +6,7 @@ export const mediaMessages = builtin.messages("en", defineMessages({
   folderDrop: { id: "media.file.folderDrop", defaultMessage: "Choose files inside the folder to attach them." },
   saveAs: { id: "media.file.saveAs", defaultMessage: "Save as…" },
   saved: { id: "media.file.saved", defaultMessage: "Saved {name}" },
+  downloadRequested: { id: "media.file.downloadRequested", defaultMessage: "Download requested for {name}" },
   preview: { id: "media.image.preview", defaultMessage: "Preview image" },
   audioPreview: { id: "media.audio.preview", defaultMessage: "Preview audio" },
   videoPreview: { id: "media.video.preview", defaultMessage: "Preview video" },

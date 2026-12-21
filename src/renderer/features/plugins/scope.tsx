@@ -253,7 +253,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
       if (descriptor.locationFiles) {
         const { file, hostPath } = await descriptor.locationFiles(location, { resource, calls });
         if (file) actions.push({ id: "save-file", label: commonMessages.saveFileAs, icon: <FileDown />,
-          run: () => application.files.save(file.filename, application.files.open(file.ref)) });
+          run: async () => (await application.files.deliver(file.filename, { file: file.ref })) !== "cancelled" });
         if (hostPath && !hostPath.directory && application.capabilities?.openLocalFile !== false)
           actions.push({ id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, run: () => application.openLocalFile(hostPath.path) });
         if (hostPath && application.capabilities?.showLocalFile !== false)

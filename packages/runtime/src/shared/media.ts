@@ -1,11 +1,22 @@
 export const mediaScheme = "asterism-media";
 export const desktopMediaPrefix = `${mediaScheme}://preview/`;
 export const webMediaPrefix = "/_asterism/media/";
+export const webDownloadPrefix = "/_asterism/download/";
 
 export interface MediaRequest {
   method: string;
   range?: string;
   signal?: AbortSignal;
+  download?: true;
+}
+
+/** A browser GET owns the entire transfer, including cancellation of the provider. */
+export interface DownloadSource {
+  readonly filename: string;
+  readonly size?: number;
+  readonly signal: AbortSignal;
+  open(): AsyncIterable<Uint8Array>;
+  close(): Promise<void>;
 }
 
 interface ByteSpan { offset: number; length: number }

@@ -9,11 +9,15 @@ import { webAccessMessages } from "./messages/web-access";
 import { getI18n } from "./shared/i18n";
 import { host, isDesktopHost, publishWebRuntimeStatus } from "./host";
 import { isBrowserSigningOut } from "./features/web-access/browser-auth";
+import { webPreviewHost, type WebPreviewReply } from "@asterism-app/runtime/shared/html-preview";
+import type { DirectoryPreviewServices } from "@asterism-app/sdk/renderer";
+import { webPreviewClient } from "./features/web-access/preview";
 
 /** The page's sole direct connection to the task process; established at module load, with requests queued in order until the port arrives. */
 export const runtime = new RuntimeClient();
 /** Object-level duplex channels; all end as disconnected when the connection becomes invalid. */
 export const channels = new ChannelClient(runtime.channels);
+export let webPreview: DirectoryPreviewServices | undefined;
 
 const fail = (message: string) => { runtime.fail(message); channels.disconnect(); };
 
@@ -38,10 +42,16 @@ if (isDesktopHost) {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(`${protocol}//${window.location.host}/_asterism/ws`);
   socket.binaryType = "arraybuffer";
+  const previews = webPreviewClient(command => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(encodeWireFrame(command));
+    else if (command.kind === "html.mount") throw new Error("Web Access is disconnected.");
+  });
+  if (webPreviewHost(window.location)) webPreview = { network: true, mountDirectory: previews.mountDirectory };
   let failed = false;
   const disconnect = (message: string) => {
     if (failed) return;
     failed = true;
+    previews.disconnect();
     publishWebRuntimeStatus("unavailable");
     fail(message);
   };
@@ -54,8 +64,11 @@ if (isDesktopHost) {
       onMessage: listener => {
         socket.addEventListener("message", event => {
           if (failed || !(event.data instanceof ArrayBuffer)) return;
-          try { listener(decodeWireFrame(event.data) as RuntimeFrame); }
-          catch (error) { console.error("Invalid runtime wire frame received.", error); }
+          try {
+            const frame = decodeWireFrame(event.data) as RuntimeFrame | WebPreviewReply;
+            if (frame.kind === "html.mounted") previews.receive(frame);
+            else listener(frame);
+          } catch (error) { console.error("Invalid runtime wire frame received.", error); }
         });
       },
       close: () => { if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close(); },
