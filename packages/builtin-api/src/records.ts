@@ -51,12 +51,12 @@ const checkpointContentSchema = z.discriminatedUnion("kind", [
 ]);
 export type CheckpointContent = z.infer<typeof checkpointContentSchema>;
 
-/** A checkpoint replaces the prefix before keptFrom. The persisted contract ID is stable across content formats. */
+/** A checkpoint replaces the prefix through compactedThrough, inclusive. Its own append position can be later. */
 export const ContextCheckpoint = defineRecord(builtin.name("agent.context-checkpoint"), {
   preview: "primary",
   schema: z.strictObject({
     content: checkpointContentSchema,
-    keptFrom: z.string().min(1),
+    compactedThrough: z.string().min(1),
     model: z.string().min(1),
     tokensBefore: z.number().nonnegative(),
     completion: modelCompletionSchema,
