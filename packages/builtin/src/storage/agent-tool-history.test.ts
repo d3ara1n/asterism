@@ -209,7 +209,9 @@ it("labels nested Peek and outer operation timings without rewriting an unrelate
   const untimed = { completion: { finishReason: "stop" } };
   const output = { implementation: { id: "asterism.builtin/mesh.peek" }, data: { requests: [measured, untimed] } };
   expect(migrate(toolExecution, { input: { ...call, ...measured }, output })).toEqual({
-    input: { ...call, ...http }, output: { ...output, data: { requests: [http, untimed] } },
+    input: { ...call, completion: { ...http.completion, extensions: [
+      { contract: { id: "asterism.builtin/agent.input-has-files" }, data: null },
+    ] } }, output: { ...output, data: { requests: [http, untimed] } },
   });
   const other = block({ ...call, outcome: { ...output, implementation: { id: "external/task" } } });
   expect(migrate(execution, other)).toEqual(other);

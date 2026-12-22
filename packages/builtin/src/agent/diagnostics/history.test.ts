@@ -4,6 +4,7 @@ import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import { ContextPruning, ContextCheckpoint, Execution, AgentRequestContext, AgentInputMessage } from "@asterism-app/builtin-api/contracts";
+import { inputMeasurement } from "../request-context.ts";
 import { diagnosticHistory } from "./history.ts";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: "upstream-id",
@@ -69,38 +70,27 @@ describe("Agent diagnostic history", () => {
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "invalid")), "a", "timeline");
     expect(result.requests).toHaveLength(2);
     expect(result.requests.map(request => request.completion?.usage)).toEqual([completion.usage, completion.usage]);
-    expect(result.requests[0]).toMatchObject({ kind: "compaction", model: "p/m:off", checkpoint: { kind: "summary", text: "Summary" }, inputHasFiles: false });
+    expect(result.requests[0]).toMatchObject({ kind: "compaction", model: "p/m:off", checkpoint: { kind: "summary", text: "Summary" } });
     expect(result.requests[1]).toMatchObject({ responseId: "r", blocks: [{ record: { id: "answer" } }] });
     expect(result.unreadable).toBe(1);
   });
 
-  it("checks files along the actual request path using the selected checkpoint even after another model compacted the path", () => {
-    const file = { kind: "file", file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png" };
-    const selected = (checkpointId: string | null) => ({ ...completion, extensions: [present(AgentRequestContext, { checkpointId })] });
+  it("prices text-only projections independently of files retained in the same history", () => {
+    const file = { kind: "file" as const, file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png" };
+    const measured = (part: typeof file | { kind: "text"; text: string }) => ({
+      ...completion, extensions: [inputMeasurement([{ kind: "input", parts: [part] }])],
+    });
     const nodes = [
-      node("original", null, message("a", "Original task")),
-      node("file", "original", event(AgentInputMessage.id, { sender: { kind: "user" }, startsTurn: true, parts: [file] }, { source: agentSource("a") })),
-      node("before", "file", text("a", "before", 0, "Read file", { requestParentId: "file", completion })),
+      node("file", null, event(AgentInputMessage.id, { sender: { kind: "user" }, startsTurn: true, parts: [file] }, { source: agentSource("a") })),
+      node("before", "file", text("a", "before", 0, "Read file", { requestParentId: "file", completion: measured(file) })),
       node("native", "before", event(ContextCheckpoint.id, {
         content: { kind: "native", protocol: "openai-responses", payload: { encrypted: "private" } },
-        compactedThrough: "original", model: "p/native", tokensBefore: 1000, completion,
+        compactedThrough: "before", model: "p/native", tokensBefore: 1000, completion: measured({ kind: "text", text: "Description" }),
       }, { source: agentSource("a") })),
-      node("recent", "native", message("a", "Continue in text")),
-      node("summary", "recent", event(ContextCheckpoint.id, { content: { kind: "summary", text: "File summarized" }, compactedThrough: "native", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
-      node("after", "summary", text("a", "after", 0, "Text", { requestParentId: "summary", completion: selected("summary") })),
-      node("older", "summary", text("a", "older", 0, "File", { requestParentId: "summary", completion: selected("native") })),
-      node("full", "summary", text("a", "full", 0, "File", { requestParentId: "summary", completion: selected(null) })),
-      node("unknown", "summary", text("a", "unknown", 0, "Unknown", { requestParentId: "summary", completion })),
-      node("branch", "file", text("a", "branch", 0, "Still file", { requestParentId: "file", completion })),
     ];
-    const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "after")), "a", "session");
-    expect(result.requests.find(request => request.responseId === "before")?.inputHasFiles).toBe(true);
-    expect(result.requests.find(request => request.responseId === "after")?.inputHasFiles).toBe(false);
-    expect(result.requests.find(request => request.responseId === "older")?.inputHasFiles).toBe(true);
-    expect(result.requests.find(request => request.responseId === "full")?.inputHasFiles).toBe(true);
-    expect(result.requests.find(request => request.responseId === "unknown")?.inputHasFiles).toBeNull();
+    const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "native")), "a", "timeline");
+    expect(result.requests.map(request => request.inputHasFiles)).toEqual([false, true]);
     expect(JSON.stringify(result.requests)).not.toContain("private");
-    expect(result.requests.find(request => request.responseId === "branch")?.inputHasFiles).toBe(true);
   });
 
   // Diagnostics come from the same terminal state; rewinding to a block provides the complete data.

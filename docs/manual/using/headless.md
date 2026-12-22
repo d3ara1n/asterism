@@ -20,7 +20,7 @@ Asterism separates assembling a session from running a CLI operation:
   - **Task commands** take structured JSON input, run until completion, and return structured JSON output. They may create a session through an entry or run without one.
   - **Stdio commands** are long-lived streaming protocol servers (such as ACP or MCP servers) that own raw `stdin` and `stdout` without JSON envelopes. Host diagnostics go to `stderr` so protocol output stays clean.
 
-For `asterism.builtin/conversation.run`, supplying a prompt or input parts starts the Agent, waits for execution to finish, and returns its reply; omitting both creates the workspace without running the Agent.
+For `asterism.builtin/conversation.run`, supplying a prompt or input parts starts a turn and returns that turn’s reply, without waiting for later follow-ups. The command reports a conflict rather than queueing behind an already busy Agent. Omitting both creates the workspace without running the Agent.
 
 ### Common CLI usage
 

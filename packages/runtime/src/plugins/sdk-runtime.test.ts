@@ -155,6 +155,7 @@ describe("Host implementation of the workbench SDK", () => {
           for await (const event of events) {
             if (event.type === "part.end" && event.input?.kind === "freeform")
               yield { ...event, input: { kind: "freeform" as const, text: reverse.get(event.input.text) ?? event.input.text } };
+            else if (event.type === "finish") yield { type: "finish" as const, reason: event.reason, usage: null };
             else yield event;
           }
         },
@@ -167,7 +168,7 @@ describe("Host implementation of the workbench SDK", () => {
       return { async *stream() {
         yield { type: "part.start", part: { id: "t", kind: "toolcall", callId: "t", name: "save", inputKind: "freeform" } };
         yield { type: "part.end", partId: "t", input: { kind: "freeform", text: "public" } };
-        yield { type: "finish", reason: "tool-calls", usage: null };
+        yield { type: "finish", reason: "tool-calls", usage: null, responseId: "provider-receipt" };
       } };
     } }));
     const models = c.context().languageModels, target = await configureModel(service);
@@ -176,6 +177,7 @@ describe("Host implementation of the workbench SDK", () => {
     const events = [];
     for await (const event of models.stream({ ...req, tools: [tool] })) events.push(event);
     expect(events).toContainEqual({ type: "part.end", partId: "t", input: { kind: "freeform", text: "private" } });
+    expect(events.at(-1)).toMatchObject({ responseId: "provider-receipt" });
     const result = await models.run({ ...req, requestParentId: null, observer: { event() {} }, tools: {
       declarations: [tool], async execute(calls, _signal, settle) {
         for (const call of calls) settle(call, { kind: "succeeded", data: call.input, model: [{ kind: "text", text: "ok" }] });
@@ -1305,9 +1307,10 @@ describe("Host implementation of the workbench SDK", () => {
     const sessionSummary = plugin.sessions.list()[0]!;
     const session = plugin.session(sessionSummary.id);
     const agent = session.snapshot().resources.all()[0]!.ref;
-    await session.invoke(SubmitAgentInput, agent, {
-      submissionId: nanoid(16), mode: "follow", parts: [{ kind: "text", text: "Later" }],
-    });
+    const later = { submissionId: nanoid(16), mode: "follow" as const, parts: [{ kind: "text" as const, text: "Later" }] };
+    await expect(session.invoke(SubmitAgentInput, agent, { ...later, requireIdle: true })).rejects.toMatchObject({ code: "conflict" });
+    // A refused attempt must not consume its submission identity or leave a follow-up in the queue.
+    await session.invoke(SubmitAgentInput, agent, later);
     release.resolve();
     await next.promise;
     expect(await command).toMatchObject({ status: "completed", text: "First response" });

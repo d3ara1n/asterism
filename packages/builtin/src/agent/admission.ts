@@ -19,8 +19,10 @@ function writeInput(input: SubmitAgentInputData, object: ObjectReader, writer: O
 
 /** Resource actions accept inputs independently and share model preflight checks; submission identity and persistence form one atomic acceptance. */
 export function createAdmission(deps: { selection: AgentSelectionService; models: LanguageModelServices; running(object: ObjectReader): boolean; projectMessages: WorkMessages; systemPrompt: (agent: Pick<AgentConfiguration, "id" | "systemPrompt">) => SystemPrompt }) {
-  const idle = (object: ObjectReader) => {
-    if (deps.running(object)) throw new PluginApiError("conflict", "This agent is running. Cancel or wait for it to finish.");
+  const checkBusy = (object: ObjectReader, requireIdle: boolean) => {
+    const running = deps.running(object);
+    if (running && requireIdle) throw new PluginApiError("conflict", "This agent is running. Cancel or wait for it to finish.");
+    return running;
   };
   const ready = (object: ObjectReader) => {
     if (!object.snapshot()) throw new PluginApiError("not_found", "The agent is not on the continuation path.");
@@ -44,12 +46,12 @@ export function createAdmission(deps: { selection: AgentSelectionService; models
     async prepareSubmit(input: SubmitAgentInputData, object: ObjectReader, signal: AbortSignal, content: ContentReader): Promise<void> {
       if (duplicateSubmission(object, input)) return;
       // Inputs received during execution are accepted into the draft box only; the model target and full context are revalidated at the actual request boundary.
-      if (deps.running(object)) return;
+      if (checkBusy(object, input.requireIdle === true)) return;
       await validate(object, signal, content, input);
     },
     submit(input: SubmitAgentInputData, object: ObjectExecutor): boolean {
       if (duplicateSubmission(object, input)) return false;
-      const queued = deps.running(object);
+      const queued = checkBusy(object, input.requireIdle === true);
       object.commit(writer => {
         ready(object);
         writeInput(input, object, writer, queued);
@@ -58,11 +60,11 @@ export function createAdmission(deps: { selection: AgentSelectionService; models
       return !queued;
     },
     async prepareResume(object: ObjectReader, signal: AbortSignal, content: ContentReader): Promise<void> {
-      idle(object);
+      checkBusy(object, true);
       await validate(object, signal, content);
     },
     resume(object: ObjectReader): void {
-      idle(object);
+      checkBusy(object, true);
       ready(object);
     },
   };

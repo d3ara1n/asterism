@@ -1,4 +1,4 @@
-import { migrateRequestTransport } from "./request-transport.ts";
+import { migrateAgentMeasurements } from "./request-measurements.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginStorageDeclaration } from "@asterism-app/sdk/runtime";
 
@@ -13,7 +13,7 @@ export const checkpointStorage = {
     },
     2: { rename: { from: "asterism.builtin/agent.context-summary", to: "asterism.builtin/agent.context-checkpoint" } },
     3(contract, data, context) {
-      const record = migrateRequestTransport(contract, data);
+      const record = migrateAgentMeasurements(contract, data);
       if (!record || typeof record !== "object" || Array.isArray(record) || typeof record.keptFrom !== "string")
         return record;
       const { keptFrom, ...rest } = record;
@@ -28,6 +28,6 @@ export const pruningStorage = {
   kind: "records", id: "agent-pruning", contracts: ["asterism.builtin/agent.context-pruning"], version: 3,
   migrations: {
     1: { rename: { from: "asterism.builtin/agent.context-shake", to: "asterism.builtin/agent.context-pruning" } },
-    2: migrateRequestTransport,
+    2: migrateAgentMeasurements,
   },
 } satisfies PluginStorageDeclaration;

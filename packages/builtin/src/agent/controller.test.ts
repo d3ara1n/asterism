@@ -1,3 +1,4 @@
+import { diagnosticHistory } from "./diagnostics/history.ts";
 import { projectForAgent } from "./test-projection.ts";
 import { AgentRequests } from "./request-scope.ts";
 import { describe, expect, it, vi } from "vitest";
@@ -359,6 +360,7 @@ describe("Agent controller manual compaction", () => {
     await f.driver.enter();
     expect(f.stream.mock.calls[0]![0].messages[0]).toMatchObject({ parts: [{ kind: "text", text: expect.stringContaining("only.png") }] });
     expect(projectForAgent(f.snapshot(), "a").map(item => item.kind)).toEqual(["context"]);
+    expect(diagnosticHistory(f.snapshot(), "a", "timeline").requests[0]?.inputHasFiles).toBe(false);
     expect(f.controller.compact(f.object)).toBe(false);
     expect(f.stream).toHaveBeenCalledTimes(1);
   });

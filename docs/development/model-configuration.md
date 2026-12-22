@@ -154,4 +154,6 @@ The usage ledger records the estimate using the configured pricing at request ti
 
 Reported input already includes cache reads and writes. Reported output includes reasoning. Split only where the required quantities and prices establish a valid partition. Missing subcounts do not become zero, and inconsistent totals invalidate the split.
 
+The Agent records whether the messages submitted to the model service contain file parts, including tool feedback, after projecting attachments. The usage ledger uses the same criterion. Attachments in earlier history do not imply files in a given request: compaction sends descriptions, for example. When the measurement is unavailable, diagnostics leave the text input cost unknown rather than reconstructing a projection from history.
+
 If input modality or its quantity is unknown, do not price it as text by assumption. Distinguish complete estimates, known partial amounts, and unknown costs. UI rounding does not change saved usage or price data.

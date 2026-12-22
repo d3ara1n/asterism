@@ -1,4 +1,4 @@
-import { migrateExecutionTransport } from "./request-transport.ts";
+import { migrateExecutionMeasurements } from "./request-measurements.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginRecordMigration, PluginStorageDeclaration, RecordMigrationEntry } from "@asterism-app/sdk/runtime";
 import { migrateSubagentOutcome } from "./subagent-activity.ts";
@@ -206,5 +206,5 @@ function migrateV5ToV6(contract: string, data: Json): Json {
 
 export const agentToolHistoryStorage = {
   kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 7,
-  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6, 6: migrateExecutionTransport },
+  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6, 6: migrateExecutionMeasurements },
 } satisfies PluginStorageDeclaration;

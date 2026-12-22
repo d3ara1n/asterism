@@ -232,15 +232,15 @@ export function createAgentModule(runtime: AgentRuntime) {
         const agentRef: ResourceRef = { sessionId, id: agentId, kind: Agent.kind };
         const source = { sessionId, resourceId: agentId };
         type Boundary = { reason: AgentTurnEndReason; position: string | null; inputId: string | null };
-        let accepted: { queued: boolean } | null = null;
+        let accepted = false;
         let resolveEnd!: (value: Boundary) => void;
         let rejectEnd!: (error: unknown) => void;
         const end = new Promise<Boundary>((resolve, reject) => { resolveEnd = resolve; rejectEnd = reject; });
         const acceptedSub = plugin.ipc.events.subscribe(AgentInputAccepted, { source }, ({ data }) => {
-          if (data.input.submissionId === submissionId) accepted = { queued: data.queued };
+          if (data.input.submissionId === submissionId) accepted = true;
         });
         const endedSub = plugin.ipc.events.subscribe(AgentTurnEnded, { source }, ({ data }) => {
-          if (accepted && (!accepted.queued || data.settled)) {
+          if (accepted) {
             resolveEnd({ reason: data.reason, position: data.position.nodeId, inputId: data.inputId });
           }
         });
@@ -251,7 +251,7 @@ export function createAgentModule(runtime: AgentRuntime) {
           await session.invoke(SubmitAgentInput, agentRef, {
             submissionId,
             parts,
-            mode: "follow",
+            mode: "follow", requireIdle: true,
             sender: { kind: "user" },
             interactive: input.interactive ?? false,
           }, { signal: context.signal, content: context.content });

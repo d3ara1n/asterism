@@ -16,7 +16,7 @@ import { estimateSystemTokens } from "./context-budget.ts";
 import { nativeCheckpoint } from "./context-projection.ts";
 import { projectWork } from "./work-projection.ts";
 import { responseRecorder, type AgentTimeline } from "./timeline.ts";
-import { agentRequestExtensions } from "./request-context.ts";
+import { agentRequestContext, inputMeasurement } from "./request-context.ts";
 import { contextPhantoms } from "./response-messages.ts";
 import { agentTurnUsage } from "./usage.ts";
 import { skillCatalogUsage } from "../skills/usage.ts";
@@ -120,7 +120,9 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       return runtime.requests.run(executionId, { agentId: id, state, timeline: context, messages, contextUsage }, () => {
         const submit = (progress?: ModelRunObserver) => scope.run({
           ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
-          completionExtensions: input => agentRequestExtensions(prepared.blocks, input, context.checkpoint?.record.id ?? null),
+          completionExtensions: input => [
+            agentRequestContext(prepared.blocks, input, context.checkpoint?.record.id ?? null), inputMeasurement(messages),
+          ],
           usage: [workUnit, ...skillCatalogUsage(prepared.catalogBlock)],
           observer: { event(event) {
             progress?.event(event);

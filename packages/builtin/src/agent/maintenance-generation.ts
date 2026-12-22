@@ -2,6 +2,7 @@ import { present, formatModelExpression, type ModelEvent, type ModelResponse, ty
   type ModelCompletion, type Usage } from "@asterism-app/sdk/contracts";
 import type { ContentReader, RequestExecution, ResourceModelRequest } from "@asterism-app/sdk/runtime";
 import { pruningPrompt, summaryPrompt } from "./maintenance-prompts.ts";
+import { inputMeasurement } from "./request-context.ts";
 import { MaintenanceSource } from "./model-identity.ts";
 import { parsePruning } from "./context-pruning.ts";
 import type { MaintenanceOperation } from "./feedback.ts";
@@ -64,7 +65,10 @@ export async function generateMaintenance(
   signal.throwIfAborted();
   if (!finish) throw new InvalidMaintenanceOutput("The context maintenance stream ended without completion.");
   const completion: MaintenanceCompletion = {
-    ...(finish.source && { extensions: [present(MaintenanceSource, { scope: finish.source.scope })] }),
+    extensions: [
+      inputMeasurement(request.messages),
+      ...(finish.source ? [present(MaintenanceSource, { scope: finish.source.scope })] : []),
+    ],
     usage: finish.usage, finishReason: finish.reason, rawFinishReason: finish.rawFinishReason ?? null,
     providerResponseId: finish.responseId ?? null, ...(finish.timing ? { timing: finish.timing } : {}),
   };

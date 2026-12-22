@@ -4,7 +4,7 @@ import { ResponsesSockets } from "../model/protocols/responses-websocket.ts";
 import { ProtocolAdapter } from "../model/adapter.ts";
 import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
 import { runModelRequest } from "../execution/request.ts";
-import { formatModelExpression, languageModelInfoSchema, type ModelRunRequest, type ModelRunResult, type LanguageModelTarget, type StreamRequest, type SystemPrompt } from "@asterism-app/sdk/contracts";
+import { modelInputHasFiles, formatModelExpression, languageModelInfoSchema, type ModelRunRequest, type ModelRunResult, type LanguageModelTarget, type StreamRequest, type SystemPrompt } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels, modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
 import type { ModelSettings } from "../shared/model.ts";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
@@ -24,14 +24,6 @@ export class ModelTargetFailure extends PluginApiError {
 /** Usage attribution of one model call; execution requests collect their settled tool calls into `tools`. */
 export interface ModelCallTelemetry { pluginId: string; purposeId: string | null; subjects?: readonly UsageSubjectRecord[]; tools?: readonly ToolUsageRecord[] }
 export type RecordModelUsage = (record: ModelUsageRecord) => void;
-/** Cost estimates price only text quantities, so requests carrying files keep an incomplete estimate. */
-function hasFileParts(messages: readonly ModelItem[]): boolean {
-  return messages.some(item => {
-    if (item.kind === "input" || item.kind === "context") return item.parts.some(part => part.kind === "file");
-    if (item.kind === "result") return item.outcome.model.some(part => part.kind === "file");
-    return false;
-  });
-}
 interface SettledCall {
   id: string | null; timing: RequestTiming | null; usage: Usage | null;
   outcome: ModelUsageRecord["outcome"]; errorOrigin: string | null; errorCode: string | null;
@@ -186,7 +178,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         await content?.close();
         // A consumer that stops iterating early ends the request without completion or failure.
         if (settings && options?.telemetry) {
-          recordUsage(usageRecord(options.telemetry, settings, sessionId, startedAt, hasFileParts(messages), {
+          recordUsage(usageRecord(options.telemetry, settings, sessionId, startedAt, modelInputHasFiles(messages), {
             id: null, timing: invocation?.received.timing ?? null, usage: invocation?.received.usage ?? null, outcome,
             errorOrigin: outcome === "failed" ? failure?.origin ?? "software" : null,
             errorCode: outcome === "failed" ? failure?.code ?? "stream_failed" : null,
@@ -221,7 +213,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         if (resolved && request.telemetry) {
           const termination = result.completion?.termination;
           const generationFailure = termination?.reason === "failed" ? termination : null;
-          recordUsage(usageRecord(request.telemetry, resolved, sessionId, startedAt, hasFileParts(messages), {
+          recordUsage(usageRecord(request.telemetry, resolved, sessionId, startedAt, modelInputHasFiles(messages), {
             id: result.responseId, timing: result.timing, usage: result.completion?.usage ?? null, outcome: result.reason,
             errorOrigin: result.reason === "failed" ? generationFailure?.origin ?? "software" : null,
             errorCode: result.reason === "failed" ? result.code : null,
