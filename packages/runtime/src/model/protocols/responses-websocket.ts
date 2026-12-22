@@ -4,7 +4,7 @@ import { getGlobalDispatcher, WebSocket } from "undici";
 import { ModelFailure, type ModelInput } from "../contract.ts";
 import type { RequestTimer } from "../request-timing.ts";
 import type { Body } from "../request-encoding.ts";
-import { record } from "./stream.ts";
+import { acceptEvent } from "../transport.ts";
 import { responsesCreate, type ResponsesPrefix } from "./responses-continuation.ts";
 
 const idleMs = 60_000;
@@ -69,7 +69,7 @@ export class ResponsesSockets {
 
   /** Use the same complete request as HTTP and expose native response events. */
   stream(input: Pick<ModelInput, "settings" | "conversationId">, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
-    timing: RequestTimer): ReadableStream<Body> | undefined {
+    timing: RequestTimer, accept: (event: Body) => void): Promise<void> | undefined {
     signal.throwIfAborted();
     const { provider, model } = input.settings;
     const url = new URL(target);
@@ -97,57 +97,51 @@ export class ResponsesSockets {
     const socket = idle?.socket ?? connect(url, headers, details => { handshake = details; });
     this.active.add(socket);
     let timeout: NodeJS.Timeout | undefined;
-    let cancel: () => void;
-    return new ReadableStream({
-      start: controller => {
-        const finish = (error?: unknown, completed?: unknown) => {
-          if (!this.active.delete(socket)) return;
-          clearTimeout(timeout);
-          signal.removeEventListener("abort", abort);
-          socket.onmessage = socket.onopen = socket.onerror = socket.onclose = null;
-          if (!error && completed && key && socket.readyState === WebSocket.OPEN)
-            this.release(key, socket, plan.prefix(completed));
-          else socket.close();
-          if (error) controller.error(error);
-          else controller.close();
-        };
-        const abort = () => finish(signal.reason);
-        cancel = () => finish(new Error("Responses stream cancelled."));
-        const failed = (message: string) => {
-          if (!this.active.has(socket)) return;
-          if (signal.aborted) return abort();
-          const status = handshake?.httpStatus;
-          const rejected = status === 401 || status === 403 || status === 429;
-          if (!rejected) this.cooldown.set(route, performance.now() + cooldownMs);
-          const reason = handshake?.message ?? message;
-          finish(new ModelFailure(rejected ? "provider_error" : "websocket_transport",
-            `Responses WebSocket: ${reason}${rejected ? "" : " Using HTTP for subsequent requests for five minutes."}`,
-            handshake, "model"));
-        };
-        const send = () => {
-          clearTimeout(timeout);
-          try { socket.send(payload); }
-          catch (error) { failed(String(error)); }
-        };
-        socket.onerror = event => failed(event.message || "Connection failed.");
-        socket.onclose = event => failed(`Connection closed before completion (${event.code}).`);
-        socket.onmessage = event => {
-          let value;
-          try { value = record(JSON.parse(String(event.data))); }
-          catch { finish(new ModelFailure("response_parsing", "Invalid Responses WebSocket event.", undefined, "model")); return; }
-          controller.enqueue(value);
-          if (value.type === "response.completed") finish(undefined, value.response);
-          else if (value.type === "error" || value.type === "response.failed" || value.type === "response.incomplete") finish();
-        };
+    return new Promise<void>((resolve, reject) => {
+      const finish = (error?: unknown, completed?: unknown) => {
+        if (!this.active.delete(socket)) return;
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", abort);
+        socket.onmessage = socket.onopen = socket.onerror = socket.onclose = null;
+        if (!error && completed && key && socket.readyState === WebSocket.OPEN)
+          this.release(key, socket, plan.prefix(completed));
+        else socket.close();
+        if (error !== undefined) reject(error);
+        else resolve();
+      };
+      const abort = () => finish(signal.reason);
+      const failed = (message: string) => {
+        if (!this.active.has(socket)) return;
         if (signal.aborted) return abort();
-        signal.addEventListener("abort", abort, { once: true });
-        if (idle) send();
-        else {
-          socket.onopen = send;
-          timeout = setTimeout(() => failed("Connection timed out."), connectMs).unref();
-        }
-      },
-      cancel: () => cancel(),
+        const status = handshake?.httpStatus;
+        const rejected = status === 401 || status === 403 || status === 429;
+        if (!rejected) this.cooldown.set(route, performance.now() + cooldownMs);
+        const reason = handshake?.message ?? message;
+        finish(new ModelFailure(rejected ? "provider_error" : "websocket_transport",
+          `Responses WebSocket: ${reason}${rejected ? "" : " Using HTTP for subsequent requests for five minutes."}`,
+          handshake, "model"));
+      };
+      const send = () => {
+        clearTimeout(timeout);
+        try { socket.send(payload); }
+        catch (error) { failed(String(error)); }
+      };
+      socket.onerror = event => failed(event.message || "Connection failed.");
+      socket.onclose = event => failed(`Connection closed before completion (${event.code}).`);
+      socket.onmessage = event => {
+        let value;
+        try { value = acceptEvent(String(event.data), accept); }
+        catch (error) { finish(error); return; }
+        if (value.type === "response.completed") finish(undefined, value.response);
+        else if (value.type === "response.incomplete") finish();
+      };
+      if (signal.aborted) return abort();
+      signal.addEventListener("abort", abort, { once: true });
+      if (idle) send();
+      else {
+        socket.onopen = send;
+        timeout = setTimeout(() => failed("Connection timed out."), connectMs).unref();
+      }
     });
   }
 }

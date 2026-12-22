@@ -3,6 +3,7 @@ import type { ModelProviderInput } from "../shared/configuration.ts";
 import { ModelFailure, type ModelInput, type ModelValidationInput } from "./contract.ts";
 import { compatibility } from "./compatibility.ts";
 import { compactionFailure } from "./compaction.ts";
+import { providerDiagnostics } from "./provider-failure.ts";
 import { projectHistory } from "./projection.ts";
 import { languageModelProtocol, type LanguageModelProtocol } from "./protocols/index.ts";
 import type { ProtocolRequest } from "./protocols/contract.ts";
@@ -38,7 +39,17 @@ export function validateRequest(input: ModelValidationInput) {
   return { protocol, options, identity, checkpoint };
 }
 
+/** Header implementations can include the rejected value in a TypeError, even before a request exists. */
+export function providerHeaders(protocol: LanguageModelProtocol, credential: ModelCredential) {
+  try { return protocol.headers(credential); }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new ModelFailure("configuration", "The credential (****) cannot be encoded in an authentication header.");
+  }
+}
+
 export interface EncodedRequest {
+  diagnostics: ReturnType<typeof providerDiagnostics>;
   protocol: LanguageModelProtocol;
   request: ProtocolRequest;
   url: string;
@@ -53,7 +64,7 @@ export function encodeRequest(input: ModelInput, credential: ModelCredential | n
   const { temperature, topP, maxOutputTokens } = model.generation;
   const auth = provider.auth === "none" ? { kind: "none" } as const : credential;
   if (!auth || auth.kind !== provider.auth) throw new ModelFailure("missing_credential", "Provider credentials are unavailable.");
-  const headers = protocol.headers(auth);
+  const headers = providerHeaders(protocol, auth);
   headers.set("content-type", "application/json");
   const stream = purpose === "execution" || protocol.streamProbe?.required(auth) === true;
   if (stream) headers.set("accept", "text/event-stream");
@@ -75,5 +86,5 @@ export function encodeRequest(input: ModelInput, credential: ModelCredential | n
     headers.set(name, value);
   }
   const base = provider.baseUrl.replace(/\/+$/, "");
-  return { protocol, request, url: protocol.endpoint(base), headers, body };
+  return { protocol, request, diagnostics: providerDiagnostics(auth), url: protocol.endpoint(base), headers, body };
 }

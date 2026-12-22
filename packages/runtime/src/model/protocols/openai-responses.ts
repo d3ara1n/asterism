@@ -153,7 +153,7 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
     return event.output_index as number;
   };
   const updateUsage = (response: Body) => {
-    if (typeof response.id === "string") sink.received.responseId = response.id;
+    if (typeof response.id === "string") sink.identify(response.id);
     if (!response.usage || typeof response.usage !== "object" || Array.isArray(response.usage)) return;
     const u = response.usage as Body;
     const incoming = u.input_tokens_details as Body | undefined;
@@ -248,6 +248,7 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
           || (item.name != null && item.name !== entry.name)))
           invalidResponse("Responses tool call changed identity.");
         if (entry.kind === "tool" && item.status != null && item.status !== "completed") {
+          active.delete(index);
           sink.invalidTool("The provider did not complete the tool input.");
           return;
         }
@@ -269,14 +270,18 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
         if (type === "response.failed" || response.error != null || response.status === "failed") {
           const error = response.error && typeof response.error === "object" ? response.error as Body : {};
           const message = typeof error.message === "string" ? error.message : "Responses request failed.";
-          throw new ModelFailure("provider_error", message, { message, rawEvent: JSON.stringify(event) }, "model");
+          throw new ModelFailure("provider_error", message, { message }, "model");
         }
         if (type === "response.incomplete" || response.status === "incomplete") {
           const detail = response.incomplete_details && typeof response.incomplete_details === "object" ? response.incomplete_details as Body : {};
           const raw = typeof detail.reason === "string" ? detail.reason : "incomplete";
           sink.finish(raw === "max_output_tokens" ? "length" : raw === "content_filter" ? "content-filter" : "other", raw);
         } else if (response.status != null && response.status !== "completed") sink.finish("interrupted");
-        else sink.finish(refused ? "content-filter" : hasCalls ? "tool-calls" : "stop");
+        else {
+          sink.finish(refused ? "content-filter" : hasCalls ? "tool-calls" : "stop");
+          // Preserve the provider stop even when an announced message has not yet produced a public part.
+          if (!refused && active.size) invalidResponse("Responses completed with unfinished output items.");
+        }
       }
     },
     checkpoint(finish: Finish) {

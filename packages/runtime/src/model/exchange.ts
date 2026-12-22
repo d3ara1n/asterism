@@ -2,7 +2,7 @@ import { openExchange } from "../plugins/transformers.ts";
 import type { LanguageModelTarget, ModelExchangeContent } from "@asterism-app/sdk/contracts";
 import type { ModelExchangeTransformer } from "@asterism-app/sdk/runtime";
 import { modelExpression, modelScope, type ModelSettings } from "../shared/model.ts";
-import { ModelFailure, type ModelAdapter, type ModelInput, type ModelEvent, type ModelReceipt } from "./contract.ts";
+import { ModelFailure, type ModelAdapter, type ModelInput, type Finish, type ModelEvent, type ModelReceipt } from "./contract.ts";
 import { checkedEvents, incompleteGeneration } from "./events.ts";
 
 export interface ResolvedTarget {
@@ -25,13 +25,13 @@ export async function prepareInvocation({ settings, adapter, exchange }: Resolve
   const { system, messages, tools } = stages?.outbound ?? input;
   const prepared = adapter.prepare({ ...input, system, messages, tools, settings });
   let received = prepared.received;
-  let reason: string | undefined;
+  let finish: Finish | undefined;
   let drained = false;
 
   async function* provider() {
     for await (const event of checkedEvents(prepared.stream(signal), compact, "model")) {
       if (event.type === "finish") {
-        reason = event.reason;
+        finish = event;
         // Event-only adapters report their receipt at finish. A synthetic EOF is not a provider stop reason.
         received ??= event;
         yield structuredClone(event);
@@ -44,9 +44,10 @@ export async function prepareInvocation({ settings, adapter, exchange }: Resolve
     let events: AsyncIterable<ModelEvent> = provider();
     for (const stage of returning) events = stage.inbound(events);
     for await (const event of checkedEvents(events, compact, "software")) {
-      if (event.type === "finish" && event.reason !== reason)
+      if (event.type !== "finish") { yield event; continue; }
+      if (!finish || event.reason !== finish.reason)
         throw new ModelFailure("protocol", "The transformed stream changed the model's terminal reason.");
-      yield event;
+      yield structuredClone(finish);
     }
     if (!drained) throw new ModelFailure("protocol", "The transformed stream ended before the provider stream settled.");
   }
@@ -54,7 +55,7 @@ export async function prepareInvocation({ settings, adapter, exchange }: Resolve
   return {
     events: stages ? transformed(stages) : provider(),
     get received(): ModelReceipt { return received ?? { usage: null }; },
-    get incomplete() { return compact || reason === undefined ? undefined : incompleteGeneration(reason, received?.rawFinishReason); },
+    get incomplete() { return compact || !finish ? undefined : incompleteGeneration(finish.reason, finish.rawFinishReason); },
   };
 }
 export type ModelInvocation = Awaited<ReturnType<typeof prepareInvocation>>;

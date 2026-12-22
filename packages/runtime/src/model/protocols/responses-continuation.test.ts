@@ -7,7 +7,7 @@ const reasoning = { type: "reasoning", id: "rs_1", encrypted_content: "ciphertex
 const call = { type: "custom_tool_call", call_id: "call_1", name: "read", input: "file.txt" };
 const result = { type: "custom_tool_call_output", call_id: "call_1", output: "Contents" };
 const previous = responsesCreate({ ...options, input: [user] }).prefix({
-  id: "resp_1", output: [reasoning, { type: "message", role: "assistant", content: [{ type: "output_text", text: "Reading" }] }, call],
+  id: "resp_1", output: [reasoning, { type: "message", id: "msg_1", role: "assistant", content: [{ type: "output_text", text: "Reading" }] }, call],
 });
 const message = { role: "assistant", content: "Reading" };
 const input = [user, reasoning, message, call, result];
@@ -21,6 +21,7 @@ it.each([
   { reason: "a changed input", input: [{ ...user, content: "Another file" }, ...input.slice(1)] },
   { reason: "omitted reasoning", input: [user, message, call, result] },
   { reason: "different private reasoning", input: [user, { ...reasoning, encrypted_content: "other" }, message, call, result] },
+  { reason: "a different explicit message ID", input: [user, reasoning, { ...message, id: "msg_2" }, call, result] },
   { reason: "a rewritten call", input: [user, reasoning, message, { ...call, input: "other.txt" }, result] },
   { reason: "a new system prompt", input, instructions: "Different instructions." },
 ])("sends full local input after $reason", ({ reason: _, ...request }) => {

@@ -7,6 +7,8 @@ describe("upstream error extraction", () => {
       .toEqual({ message: "Invalid key", code: "invalid_request_error" });
     expect(upstreamError({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }))
       .toEqual({ message: "Overloaded", code: "overloaded_error" });
+    expect(upstreamError({ type: "error", code: "server_error", message: "Overloaded" }))
+      .toEqual({ message: "Overloaded", code: "server_error" });
     expect(upstreamError({ error: "model not found", code: 404 })).toEqual({ message: "model not found", code: "404" });
     expect(upstreamError({ detail: "Not authenticated" })).toEqual({ message: "Not authenticated" });
     expect(upstreamError([{ error: { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED" } }]))

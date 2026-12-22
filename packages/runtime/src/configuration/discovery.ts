@@ -1,7 +1,8 @@
 import type { ModelCredential } from "@asterism-app/sdk/contracts";
 import { randomUUID } from "node:crypto";
 import type { DiscoveredModel, ModelDiscovery, ModelProvider } from "../shared/configuration.ts";
-import { validateProviderTransport, ProviderTransportError } from "../model/provider.ts";
+import { ModelFailure } from "../model/contract.ts";
+import { providerHeaders, validateProviderTransport } from "../model/provider.ts";
 import { languageModelProtocol } from "../model/protocols/index.ts";
 import { ConfigurationError } from "./errors.ts";
 import { parseModelListPage, type ModelListPage } from "./discovery-format.ts";
@@ -18,7 +19,7 @@ export async function discoverModels({ provider, credential, signal }: Discovery
   validateProviderTransport(provider);
   signal.throwIfAborted();
   const base = provider.baseUrl.replace(/\/+$/, "");
-  const headers = languageModelProtocol(provider.protocol).headers(credential);
+  const headers = providerHeaders(languageModelProtocol(provider.protocol), credential);
   const controller = new AbortController();
   const candidateSignal = AbortSignal.any([signal, controller.signal]);
   try {
@@ -96,7 +97,7 @@ export class ModelDiscoveries {
       this.finish(id, { state: "succeeded", error: null, models });
     } catch (error) {
       this.finish(id, { state: "failed", models: [], error: error instanceof ModelDiscoveryError ? error.code
-        : error instanceof ProviderTransportError ? "configuration" : "network" });
+        : error instanceof ModelFailure && error.code === "configuration" ? "configuration" : "network" });
     }
   }
   private finish(id: string, result: Pick<ModelDiscovery, "state" | "error" | "models">): void {

@@ -976,9 +976,28 @@ describe("Protocol-owned wire defaults", () => {
     expect(events.at(-1)).toMatchObject({ reason: "tool-calls", usage: { total: 15, cacheRead: 2, reasoning: 3 } });
   });
 
+  it("follows only Chat candidate zero across independently batched choices", async () => {
+    const current = input("openai-chat");
+    current.settings.model.compatibility = [{ id: "extraBody", value: { n: 2 } }];
+    const { events } = await wireRequest(current, [
+      { choices: [{ index: 1, delta: { content: "Other" } }, { index: 0, delta: { content: "First" } }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+      { choices: [{ index: 1, delta: {}, finish_reason: "length" }] },
+    ]);
+    expect(events.flatMap(event => event.type === "part.delta" ? [event.delta] : [])).toEqual(["First"]);
+    expect(events.at(-1)).toMatchObject({ reason: "stop" });
+  });
+
   const call = { id: "i", type: "function_call", call_id: "c", name: "read" };
   const added = { type: "response.output_item.added", output_index: 0, item: call };
   const completed = { type: "response.completed", response: { status: "completed" } };
+  it("rejects a completed tool batch with an announced but unfinished message before its first delta", async () => {
+    await expect(wireRequest(input(), [
+      added, { type: "response.output_item.done", output_index: 0, item: { ...call, arguments: "{}" } },
+      { type: "response.output_item.added", output_index: 1, item: { type: "message", id: "m" } }, completed,
+    ])).rejects.toMatchObject({ code: "response_parsing", origin: "model" });
+  });
+
   it("does not promote blank final Responses arguments to an empty object", async () => {
     await expect(wireRequest(input(), [
       added, { type: "response.output_item.done", output_index: 0, item: { ...call, arguments: " \n" } }, completed,

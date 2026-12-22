@@ -58,7 +58,7 @@ function formatText(kind: ErrorTextKind, raw: string): ErrorText {
 
 /** Keys that carry a human-readable explanation in common API error payloads, in order of preference. */
 const messageKeys = ["message", "error_message", "errorMessage", "msg", "detail", "error_description", "description"] as const;
-const codeKeys = ["type", "code", "status"] as const;
+const codeKeys = ["code", "type", "status"] as const;
 
 function nonBlank(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;

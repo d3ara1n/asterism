@@ -22,6 +22,7 @@ function matchesOutput(output: unknown, replay: unknown): boolean {
       if (output.role !== "assistant" || !Array.isArray(output.content) || !output.content.length
         || !output.content.every(part => object(part) && part.type === "output_text" && typeof part.text === "string")) return false;
       return (replay.type === undefined || replay.type === "message") && replay.role === "assistant"
+        && (replay.id === undefined || replay.id === output.id)
         && replay.content === output.content.map(part => part.text).join("") && (output.phase ?? null) === (replay.phase ?? null);
     }
     case "reasoning":

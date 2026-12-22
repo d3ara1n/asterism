@@ -34,6 +34,6 @@ History can explain how the session reached a state, but continuing from an earl
 
 ## Preserve useful evidence
 
-Before resetting data, removing a plugin, or replacing a configuration, retain the error, the operation you attempted, and enough context to identify the affected component. Use available diagnostics and logs to narrow the problem. Avoid including credentials or unrelated private session material in a report.
+Before resetting data, removing a plugin, or replacing a configuration, retain the error, the operation you attempted, and enough context to identify the affected component. Use available diagnostics and logs to narrow the problem. New model diagnostics mask the request’s exact API key or access token with `****`. Older errors, partial echoes from a service and other private information can still be visible. Review copied details and screenshots before sharing them.
 
 A useful problem report distinguishes the intended result, the observed result, and the evidence supporting each. Note relevant recent changes without assuming they caused the failure. This makes it possible to investigate the cause rather than merely reproduce a sequence of guesses.

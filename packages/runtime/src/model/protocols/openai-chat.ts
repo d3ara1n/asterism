@@ -114,7 +114,7 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
   };
   return {
     accept(event: Body) {
-      if (typeof event.id === "string" && event.id) sink.received.responseId = event.id;
+      if (typeof event.id === "string" && event.id) sink.identify(event.id);
       if (event.usage != null) {
         const u = record(event.usage);
         const input = tokenCount(u.prompt_tokens), output = tokenCount(u.completion_tokens);
@@ -124,8 +124,9 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
           cacheWrite: tokenCount(inDetails.cache_write_tokens), reasoning: tokenCount(outDetails.reasoning_tokens) });
       }
       if (!Array.isArray(event.choices)) invalidResponse("Expected Chat choices.");
-      if (event.choices.length === 0) return;
-      const choice = record(event.choices[0]);
+      // One response follows candidate zero, not the first entry of each independently batched chunk.
+      const choice = event.choices.map(record).find(item => (item.index ?? 0) === 0);
+      if (!choice) return;
       if (finished) invalidResponse("Chat output received after finish.");
       if (choice.delta != null) {
         const delta = record(choice.delta);

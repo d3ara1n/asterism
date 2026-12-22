@@ -154,7 +154,7 @@ export const anthropicMessages: LanguageModelProtocol = {
       accept(event) {
         if (event.type === "message_start") {
           const message = record(event.message);
-          if (typeof message.id === "string") sink.received.responseId = message.id;
+          if (typeof message.id === "string") sink.identify(message.id);
           sink.received.usage = meter.observe(sink.received.usage, message.usage, false);
         } else if (event.type === "message_delta") {
           sink.received.usage = meter.observe(sink.received.usage, event.usage, true);
@@ -228,7 +228,7 @@ export const anthropicMessages: LanguageModelProtocol = {
         }
       },
       checkpoint(finish) {
-        if (finish.rawFinishReason !== "compaction" || duplicateCompaction || !compaction?.closed
+        if (stopReason !== "compaction" || duplicateCompaction || !compaction?.closed
           || !compaction.text.trim() || !compaction.signature?.trim())
           throw invalidCompactionOutput("Messages did not return one complete signed compaction block.", finish);
         return { kind: "native", protocol: "anthropic", payload: { signature: compaction.signature }, text: compaction.text };

@@ -22,6 +22,50 @@ async function consume(events: AsyncIterable<ModelEvent>) { for await (const _ev
 const transportInput: ModelInput = { ...input, settings: { ...input.settings, thinking: "off" } };
 
 describe("Protocol adapter contract", () => {
+  it("never exposes an unencodable credential in a local preparation error", () => {
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "private-first\nprivate-second" });
+    expect(() => adapter.prepare(transportInput)).toThrow(expect.objectContaining({
+      message: expect.not.stringContaining("private-"), code: "configuration", retryable: false,
+    }));
+  });
+
+  it("removes the current credential from response diagnostics without losing upstream evidence", async () => {
+    const key = 'fixture"token';
+    const raw = JSON.stringify({ type: "error", error: { message: "Rejected " + key, code: "unauthorized" } });
+    const adapter = new ProtocolAdapter({ kind: "api_key", key }, async (_url, init) => {
+      expect(new Headers(init?.headers).get("x-api-key")).toBe(key);
+      return new Response("data: " + raw + "\n\n", { headers: { "x-trace": "id:" + key, "retry-after": "7" } });
+    });
+    const prepared = adapter.prepare(transportInput);
+    const error = await consume(prepared.stream(new AbortController().signal)).catch(error => error);
+    expect(error).toMatchObject({ message: "Rejected ****", retryable: true, details: {
+      message: "Rejected ****", code: "unauthorized", httpStatus: 200,
+      responseHeaders: { "x-trace": "id:****", "retry-after": "7" },
+      rawEvent: expect.stringContaining("Rejected ****"), rawResponse: expect.stringContaining("Rejected ****"),
+    } });
+    expect(JSON.stringify([prepared.received, error.details, error.stack])).not.toContain("fixture");
+  });
+
+  it("masks escaped JSON values without matching JSON punctuation as part of the key", async () => {
+    const key = 'abc"';
+    const body = '{"error":{"message":"abc\\u0022","trace":"abc"}}';
+    const adapter = new ProtocolAdapter({ kind: "api_key", key }, async () => new Response(body, { status: 401 }));
+    const error = await consume(adapter.prepare(transportInput).stream(new AbortController().signal)).catch(error => error);
+    expect(JSON.parse(error.details.responseBody)).toEqual({ error: { message: "****", trace: "abc" } });
+  });
+
+  it("masks a resolved OAuth token in nested transport causes and stacks", async () => {
+    const current = structuredClone(transportInput);
+    current.settings.provider.auth = "oauth";
+    const accessToken = "synthetic-access-value";
+    const adapter = new ProtocolAdapter({ kind: "oauth", provider: "chatgpt", accessToken }, async () => {
+      throw new Error("Transport failed", { cause: new Error("Bearer " + accessToken) });
+    });
+    const failure = await consume(adapter.prepare(current).stream(new AbortController().signal)).catch(error => error);
+    expect(failure.details.causes[0].message).toBe("Bearer ****");
+    expect(JSON.stringify(failure.details)).not.toContain(accessToken);
+  });
+
   // Upstream HTTP rejections remain retryable regardless of status because intermediaries can rewrite upstream errors.
   it.each([401, 402, 408, 409, 429, 500, 501])("HTTP %i preserves the upstream error and marks it retryable", async status => {
     const body = '{"type":"error","error":{"type":"upstream_error","message":"Original provider message","request_id":"req-1","extra":{"limit":12}}}';

@@ -21,6 +21,7 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
   let invalidTool: string | undefined;
   const sink: StreamSink = {
     received,
+    identify(id) { received.responseId = encoded.diagnostics.text(id); },
     invalidTool(message) { invalidTool ??= message; },
     sample: (kind, text) => timing.output(kind, text),
     emit(event) {
@@ -31,7 +32,7 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
     finish(reason, rawFinishReason) {
       if (received.reason !== undefined) invalidResponse("Received multiple terminal events.");
       received.reason = reason;
-      received.rawFinishReason = rawFinishReason;
+      received.rawFinishReason = rawFinishReason === undefined ? undefined : encoded.diagnostics.text(rawFinishReason);
       received.timing = timing.end(reason === "error" || reason === "interrupted" ? "failed" : "completed");
     },
   };
@@ -40,13 +41,13 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
     const decoder = protocol.decoder(request, sink);
     const accept = (event: Body, eventName?: string) => {
       if (eventName === "error" || event.type === "error" || event.error != null)
-        throw rejectedRequest(encoded, event, { rawEvent: JSON.stringify(event) });
+        throw rejectedRequest(encoded, event);
       decoder.accept(event);
     };
     const websocket = protocol.id === "openai-responses" && request.settings.provider.transport === "websocket-preferred"
-      ? sockets.stream(request, url, headers, body, signal, timing) : undefined;
+      ? sockets.stream(request, url, headers, body, signal, timing, accept) : undefined;
     if (websocket) {
-      for await (const event of websocket) accept(event);
+      await websocket;
     } else {
       const response = await post(encoded, transport, signal, received);
       await readEvents(response, diagnostics, accept);
@@ -67,13 +68,13 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
     if (received.reason !== undefined && !invalidTool) publish(finishEvent());
     const failure = error instanceof ModelFailure ? error : new ModelFailure("processing_error",
       errorMessage(error, "Model processing failed."), describeError(error));
-    failure.details ??= describeError(error);
-    if (diagnostics.prefix) failure.details.rawResponse = diagnostics.prefix;
+    const details = failure.details ?? describeError(error);
+    if (diagnostics.prefix) details.rawResponse = diagnostics.prefix;
     if (received.response) {
-      failure.details.httpStatus = received.response.status;
-      failure.details.responseHeaders = received.response.headers;
+      details.httpStatus = received.response.status;
+      details.responseHeaders = received.response.headers;
     }
-    throw failure;
+    throw encoded.diagnostics.failure(failure, details);
   }
 }
 

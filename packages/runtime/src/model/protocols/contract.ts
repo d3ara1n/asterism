@@ -15,7 +15,8 @@ export interface ProtocolRequest extends Omit<ModelInput, "checkpoint"> {
 
 export type { Finish } from "../contract.ts";
 export interface StreamSink {
-  readonly received: Pick<ModelReceipt, "usage" | "responseId">;
+  readonly received: Pick<ModelReceipt, "usage">;
+  identify(id: string): void;
   /** Measure actual wire fragments, not synthetic separators or unwrapped tool content. */
   sample(kind: "toolcall" | "text" | "thinking", text: string): void;
   /** A truncated draft can precede the provider's final reason and usage. */

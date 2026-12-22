@@ -25,7 +25,8 @@ export async function post(request: EncodedRequest, transport: typeof fetch, sig
   let response: Response;
   try { response = await transport(url, options); }
   catch (error) { throw transportFailure(error); }
-  const responseHeaders = describeError({ message: "", responseHeaders: Object.fromEntries(response.headers) }).responseHeaders!;
+  const responseHeaders = request.diagnostics.headers(
+    describeError({ message: "", responseHeaders: Object.fromEntries(response.headers) }).responseHeaders!);
   receipt.response = {
     connection: { id: provider.id }, endpoint: provider.baseUrl, model: model.modelId,
     status: response.status, receivedAt: Date.now(), headers: responseHeaders,
@@ -39,6 +40,21 @@ export async function post(request: EncodedRequest, transport: typeof fetch, sig
   return response;
 }
 
+/** Both transports deliver complete JSON events directly to the invocation's decoder. */
+export function acceptEvent(data: string, accept: (value: Body) => void): Body {
+  try {
+    const event = parseObject(data);
+    accept(event);
+    return event;
+  } catch (error) {
+    if (error instanceof ModelFailure) {
+      error.details ??= { message: error.message };
+      error.details.rawEvent = data;
+    }
+    throw error;
+  }
+}
+
 /** Frame SSE without requiring event names. The protocol, not [DONE] or EOF, determines success. */
 export async function readEvents(response: Response, receipt: StreamDiagnostics, accept: (value: Body, eventName?: string) => void) {
   if (!response.body) invalidResponse("The provider returned no event stream.");
@@ -48,15 +64,7 @@ export async function readEvents(response: Response, receipt: StreamDiagnostics,
       if (done || event === "ping" || !data) return;
       if (data === "[DONE]") { done = true; return; }
       received = true;
-      try {
-        accept(parseObject(data), event);
-      } catch (error) {
-        if (error instanceof ModelFailure) {
-          error.details ??= { message: error.message };
-          error.details.rawEvent = data;
-        }
-        throw error;
-      }
+      acceptEvent(data, value => accept(value, event));
     },
   });
   const decoder = new TextDecoder();
