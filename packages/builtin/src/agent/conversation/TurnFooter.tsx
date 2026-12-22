@@ -1,12 +1,13 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { IconButton, Separator } from "@asterism-app/sdk/ui";
+import { cn, IconButton, Separator } from "@asterism-app/sdk/ui";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import type { TurnMetricsData } from "./turn-metrics";
 import { TurnMetrics } from "./TurnMetrics";
 import { MessageTimestamp } from "./MessageTimestamp";
+import { replyCharacters } from "./reply-characters";
 import { TurnChangesButton } from "./TurnChanges";
 import { TurnScheduledButton, TurnSentButton } from "./TurnReports";
 import type { TurnReports } from "./turn-reports";
@@ -21,6 +22,7 @@ export function TurnFooter({ inputId, metrics, changes, sent, scheduled, incompl
 }) {
   const share = useContext(ConversationShareContext);
   const i18n = useI18n();
+  const characters = useMemo(() => replyMarkdown === null ? null : replyCharacters(replyMarkdown), [replyMarkdown]);
   return <div className={styles.turnFooter}>
     {/* Measurements describe how the turn ran; reports describe what it did. */}
     <div className={styles.turnFooterSummary}>
@@ -32,6 +34,9 @@ export function TurnFooter({ inputId, metrics, changes, sent, scheduled, incompl
     </div>
     {replyMarkdown !== null && <div className={shared.row}>
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}
+      {characters !== null && <span className={cn("type-caption", shared.tabular, shared.shrink)}>
+        {i18n.formatMessage(messages.replyCharacters, { count: characters })}
+      </span>}
       <div className={styles.turnFooterActions}>
         <CopyReply markdown={replyMarkdown} />
         {share && <IconButton size="icon-xs" label={i18n.text(shareMessages.share)} onClick={event => share(`turn-metrics:${inputId}`, event.currentTarget)}><Share2 /></IconButton>}

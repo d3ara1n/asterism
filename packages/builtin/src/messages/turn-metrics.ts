@@ -4,6 +4,7 @@ export const turnMetricMessages = pluginNamespace("asterism.builtin").messages("
   cache: { id: "turnMetrics.cache", defaultMessage: "Cache hit rate" },
   throughput: { id: "turnMetrics.throughput", defaultMessage: "Output throughput · E2E" },
   turn: { id: "turnMetrics.turn", defaultMessage: "This turn" },
+  replyCharacters: { id: "turnMetrics.replyCharacters", defaultMessage: "{count, plural, one {# char} other {# chars}}" },
   copyReply: { id: "turnMetrics.copyReply", defaultMessage: "Copy reply as Markdown" },
   copied: { id: "turnMetrics.copied", defaultMessage: "Copied" },
   copyFailed: { id: "turnMetrics.copyFailed", defaultMessage: "Could not copy the reply. Please try again." },

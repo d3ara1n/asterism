@@ -17,7 +17,10 @@ function summarizeRequests(requests: readonly DiagnosticRequest[]) {
     });
     return [field, { value: reported.length ? reported.reduce((sum, value) => sum + value, 0) : null, count: reported.length }];
   })) as Record<typeof usageFields[number], { value: number | null; count: number }>;
-  return { count: requests.length, cache: cacheUsage(requests), usage, performance: performanceOverview(requests) };
+  // Count each settled call, including failures, but not unfinished tool input.
+  const toolCalls = requests.reduce((total, request) =>
+    total + request.blocks.filter(({ block }) => block.kind === "toolcall" && block.outcome !== null).length, 0);
+  return { count: requests.length, toolCalls, cache: cacheUsage(requests), usage, performance: performanceOverview(requests) };
 }
 export type TurnMetricsData = ReturnType<typeof summarizeRequests>;
 export interface TurnMeasurement extends TurnReports {

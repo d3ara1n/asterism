@@ -31,14 +31,15 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
     ? <Swatch className={cacheFills[field]} /> : null;
   const output = metrics.performance.rates.output;
   const speed = throughput(i18n, tokensPerSecond(output));
-  const header = <div className={shared.between}>
-    <h4 className="type-label">{title}</h4>
-    <span className="type-caption">{incomplete && <>{i18n.text(conversationMessages.incomplete)} · </>}
-      {i18n.formatMessage(messages.requests, { count: metrics.count })}</span>
+  const header = (detail?: string) => <div className={shared.between}>
+    <h4 className={cn("type-label", shared.shrink)}>{title}</h4>
+    <span className={cn("type-caption", styles.turnMetricCounts)}>{incomplete && <>{i18n.text(conversationMessages.incomplete)} · </>}
+      {i18n.formatMessage(messages.requests, { count: metrics.count })}
+      {detail && <> · {detail}</>}</span>
   </div>;
   return <div className={styles.turnMetrics} aria-label={title}>
     <MetricCard label={`${title} · ${i18n.text(messages.cache)}`} icon={<DatabaseZap />} value={hit}>
-      {header}
+      {header(i18n.formatMessage(conversationMessages.processToolCount, { count: metrics.toolCalls }))}
       <Stats>
         <Stat label={i18n.text(diagnosticMessages.cacheHit)} value={hit} caption={coverage(cache?.count ?? 0)} />
         <Stat label={i18n.text(diagnosticMessages.requests)} value={i18n.formatNumber(metrics.count)} />
@@ -50,7 +51,7 @@ export function TurnMetrics({ metrics, incomplete }: { metrics: TurnMetricsData;
         value={count(metrics.usage[field].value)} caption={coverage(metrics.usage[field].count)} />)}</Stats>
     </MetricCard>
     <MetricCard label={`${title} · ${i18n.text(messages.throughput)}`} icon={<Gauge />} value={speed}>
-      {header}
+      {header()}
       <Stats>
         <Stat label={i18n.text(performanceMessages.output)} value={speed} caption={coverage(output.count)} />
         <Stat label={i18n.text(performanceMessages.totalDuration)} value={formatDuration(i18n, metrics.performance.timed ? metrics.performance.durationMs : null)}

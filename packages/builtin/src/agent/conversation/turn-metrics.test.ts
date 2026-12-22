@@ -21,7 +21,10 @@ describe("Per-turn conversation measurements", () => {
     const path = [
       node("u1", null, message("a", "First")),
       node("u2", "u1", message("a", "Second", false)),
-      node("r1", "u2", call("a", "r1", 0, "c", { completion: { ...completion(100, 20, 50, 2000), finishReason: "tool-calls" } })),
+      node("failed", "u2", call("a", "r1", 0, "c1", { outcome: {
+        kind: "failed", data: null, model: [{ kind: "text", text: "Missing file" }], error: { code: "missing", message: "Missing file" },
+      } })),
+      node("r1", "failed", call("a", "r1", 1, "c2", { completion: { ...completion(100, 20, 50, 2000), finishReason: "tool-calls" } })),
       node("steer", "r1", message("a", "Correction", false)),
       node("r2", "steer", text("a", "r2", 0, "Done", { completion: completion(200, 30, 100, 1000) })),
       node("follow1", "r2", message("a", "Next")),
@@ -29,8 +32,8 @@ describe("Per-turn conversation measurements", () => {
       node("r3", "follow2", text("a", "r3", 0, "Next answer", { completion: completion(300, 40, 200, 1000) })),
     ];
     expect(turnMetrics(records(path), "a")).toMatchObject([
-      { inputId: "u1", nextInputId: "follow1", incomplete: false, metrics: { count: 2, usage: { input: { value: 300 } } } },
-      { inputId: "follow1", nextInputId: null, incomplete: false, metrics: { count: 1 } },
+      { inputId: "u1", nextInputId: "follow1", incomplete: false, metrics: { count: 2, toolCalls: 2, usage: { input: { value: 300 } } } },
+      { inputId: "follow1", nextInputId: null, incomplete: false, metrics: { count: 1, toolCalls: 0 } },
     ]);
   });
 

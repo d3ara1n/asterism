@@ -12,7 +12,7 @@ const metrics = (inputId: string): TimelineItem => ({
   kind: "turn-metrics", id: `turn-metrics:${inputId}`, inputId, incomplete: false,
   changes: null, sent: [], scheduled: [], replyMarkdown: null, replyCreatedAt: null, replyModel: null,
   metrics: {
-    count: 1, cache: null,
+    count: 1, toolCalls: 0, cache: null,
     usage: { input: emptyUsage, output: emptyUsage, cacheRead: emptyUsage, cacheWrite: emptyUsage, reasoning: emptyUsage },
     performance: performanceOverview([]),
   },

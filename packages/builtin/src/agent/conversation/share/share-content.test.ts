@@ -129,7 +129,7 @@ const reply = (metrics: { cache?: { read: number; input: number; write: number |
   ...item("r"), createdAt: "2026-10-10T10:00:00Z", reply: {
     model: { model: "p/m", modelScope: JSON.stringify(["p", "anthropic", "https://example.test", "m"]) },
     metrics: {
-      count: 1, cache: metrics.cache ?? null,
+      count: 1, toolCalls: 0, cache: metrics.cache ?? null,
       usage: Object.fromEntries(["input", "output", "cacheRead", "cacheWrite", "reasoning"].map(field => [field, { value: null, count: 0 }])) as never,
       performance: { durationMs: metrics.durationMs ?? 0, timed: metrics.timed ?? 0, rates: {
         output: metrics.output ?? rate(0, 0, 0), nonReasoning: rate(0, 0, 0), reasoning: rate(0, 0, 0), total: rate(0, 0, 0), streaming: rate(0, 0, 0) } },
