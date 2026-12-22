@@ -18,7 +18,6 @@ import {
 } from "@asterism-app/builtin-api/contracts";
 import { createSelection, selectionOf } from "./selection.ts";
 import { generateAgentName } from "./name.ts";
-import { agentAttachmentProjection } from "./attachments.ts";
 import type { AgentRuntime } from "./agent.ts";
 import { createAgentController } from "./controller.ts";
 import { createAgentStateTool } from "./self-state/runtime.ts";
@@ -56,8 +55,7 @@ export function createAgentModule(runtime: AgentRuntime) {
       if (!object.snapshot()) throw new PluginApiError("not_found", "The Agent is unavailable on its current session path.");
       return object;
     };
-    const controller = createAgentController({ ...runtime, selection, tasks: plugin.tasks, requestObject: agentObject,
-      projectAttachments: agentAttachmentProjection(plugin), feedback });
+    const controller = createAgentController({ ...runtime, selection, tasks: plugin.tasks, requestObject: agentObject, feedback });
     const admission = createAdmission({ selection, models: plugin.languageModels, running: controller.running, systemPrompt, projectMessages });
     const peekAgent = (ref: ResourceRef) => createPeekClient(peek, () => agentObject(ref), plugin.lifetime.signal);
     const agents: AgentServices = {
@@ -286,7 +284,7 @@ export function createAgentModule(runtime: AgentRuntime) {
       events: [AgentInputAccepted, AgentTurnEnded],
       topLevelTools: [
         createAgentStateTool({ agents, usage: plugin.languageModelProviderUsage }),
-        createContextRecallTool(agents),
+        createContextRecallTool(requests),
         createUpdateStepsTool(),
       ],
       tools: [createPeekTool(peekAgent), createSendTool(), createWaitTool(controller)],

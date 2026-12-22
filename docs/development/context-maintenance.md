@@ -10,6 +10,12 @@ Work, pruning and compaction use the same context transforms. The transform's Ag
 
 The Agent reads a snapshot and writes through a timeline adapter. A response recorder pairs each tool submission with the completion sink returned by that adapter. The session adapter fills a pending operation at its original position. The memory adapter replaces the pending entry at the same sequence and updates the activity view. Neither completion changes a previously captured request. Checkpoints and pruning decisions append at the tip in both stores.
 
+## Attachment budget
+
+Workbench and contained Agents share the same file projection for work and pruning. After context transforms, model modality and the individual 8 MiB limit determine eligibility. The request keeps the newest contiguous suffix of eligible parts whose combined size fits 8 MiB. Both limits count stored bytes before transport encoding. Count each occurrence even when the store deduplicates identical bytes. This is independent of the token budget and does not bound the entire wire request.
+
+An omitted historical part becomes a `removed-attachment` marker in place, with a deterministic capacity reason. Its reference combines the record sequence and the one-based part position in the original model projection, before transforms and review annotations. Synthetic parts without provenance receive descriptions without recall references. The request indexes only the markers it generates. A lookup through `context_recall` returns the recorded file as a new tool result under the same budget. No omission decision is persisted, and neither the historical content roots nor the Agent's pruning state change.
+
 ## Selecting a checkpoint
 
 For each Agent request, search its checkpoints on the current timeline from newest to oldest and use the first applicable one. A text summary is always applicable. A native checkpoint requires [Native mode](model-configuration.md#context-compaction) and the same protocol, even when it contains readable text. A newer summary therefore supersedes an older compatible native checkpoint. With no match, project the conversation from the beginning. Pruning decisions and text summaries are local to the conversation and work across models, connections, and protocols.

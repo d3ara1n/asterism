@@ -22,7 +22,7 @@ Select the title above a long reply to return to its input. If only part of the 
 
 Drop a file from your device onto the composer to attach its contents. To point the Agent to a file in a project on the computer running Asterism, insert a reference to the linked Directory and its file instead.
 
-Moving a conversation to a different model can change how earlier attachments are used. Supported media within the inline limit goes directly to the model; other message attachments appear as local file paths the Agent can open through a Directory resource. A path by itself does not mean the model has read the file. Changing models does not change the original attachments in history.
+Moving a conversation to a different model can change how earlier attachments are used. The Agent can send supported media directly. For unsupported or individually oversized message attachments it prepares local paths the Agent can open through a Directory resource. A path by itself does not mean the model has read the file. Changing models does not change the original attachments in history.
 
 ### Running work is broader than a model response
 
@@ -30,7 +30,9 @@ An Agent remains active through its task, including waiting for tools or answers
 
 When context space runs low, **Context pruning** helps the Agent focus on relevant evidence. The model reviews completed tool calls and removes exchanges it judges redundant or irrelevant to the task. If every call still matters, the review succeeds with zero removals. The timeline shows how many calls were removed, and the model sees a brief reason in place of each removed call and result. The original tool cards remain intact. Returning to a point before pruning restores the earlier view for the model. Files and services keep their current state.
 
-While a removal marker remains in its working context, the Agent can use `context_recall` to read the original tool input and recorded result. This does not repeat the action or undo pruning. A successful lookup can show an earlier failure, and a recalled observation describes the past rather than the current state. Once compaction replaces the marker, the original tool card remains in history but is no longer available through that reference.
+When the combined size of eligible attachments is too large, the Agent sends the most recent ones and replaces older files with descriptions. This applies to uploads and tool results together. It leaves the surrounding text and saved history intact. The Agent can use `context_recall` on a marked attachment to bring it back as a new result. That result competes for space with other recent files.
+
+While a tool removal marker remains in its working context, the Agent can use `context_recall` to read the original tool input and recorded result. This does not repeat the action or undo pruning. A successful lookup can show an earlier failure, and a recalled observation describes the past rather than the current state. Once compaction replaces the marker, the original tool card remains in history but is no longer available through that reference.
 
 If space is still tight or runs low again, the Agent compacts the conversation (**Context compaction**). Each selected checkpoint starts a new pruning cycle. When the full conversation is too large to review, the Agent skips pruning and compacts consecutive segments until the working context fits. Stopping preserves each completed checkpoint.
 

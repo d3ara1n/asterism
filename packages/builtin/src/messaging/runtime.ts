@@ -9,7 +9,7 @@ import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema,
   ConversationsList, ConversationsSubscribe, ConfigureSubscription, SubscriptionChanged, ChatRead, ChatSend,
   BrowseConversations, listResultSchema, ReadChat, SendChat, ChatMessageSent, chatReadDefaultLimit, normalizeChatMessageId,
   ChatSee, type ChatMessage, type SubscriptionTarget, type ViewConnection } from "./contract.ts";
-import { captureImage, chatFileRef, chatMessage, chatMessageParts, chatMessagesToModel, chatSendToModel, messageInputParts, openChatFile } from "./content.ts";
+import { seeImage, chatFileRef, chatMessage, chatMessageParts, chatMessagesToModel, chatSendToModel, messageInputParts, openChatFile } from "./content.ts";
 import { inputPartsToModel } from "../shared/file-parts.ts";
 import { coversAddress, foldSubscriptions, matchesSubscription } from "./subscriptions.ts";
 import { telegramProvider } from "./telegram.ts";
@@ -241,11 +241,14 @@ export default defineModule(plugin => {
           return messagingOutcome("read", signal, async () => {
             const messageId = normalizeChatMessageId(target.messageId);
             const source = openChatFile(await captured().get(data.connectionId), data, { ...target, messageId }, signal);
-            const image = await captureImage(object.content, source, signal);
+            const image = await seeImage(object.content, source, signal);
             return { ...target, messageId, ...image, ref: chatFileRef(object.ref, messageId, target.fileId) };
           });
         },
-        toModel: image => inputPartsToModel([{ kind: "file", file: image.file, ref: image.ref, mediaType: image.mediaType, size: image.size }]),
+        toModel: image => inputPartsToModel([
+          { kind: "file-reference", ref: image.ref },
+          { kind: "file", file: image.file, mediaType: image.mediaType, size: image.size },
+        ]),
       })),
       capturedTool(captured => implementTool(ChatSend, {
         async call(data, target, { parts }, { signal, object }): Promise<CallResult<ChatMessage>> {

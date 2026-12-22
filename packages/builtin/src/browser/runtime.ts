@@ -1,3 +1,4 @@
+import { encodeImage } from "../shared/image-encoding.ts";
 import {
   defineModule,
   implementCall,
@@ -289,7 +290,8 @@ export default defineModule(plugin => {
         call: (_state, target, _args, { object, signal }) =>
           outcome(signal, async () => {
             const shot = await requirePage(object).see(target, signal);
-            const image = await object.content.stage(shot.png);
+            const { bytes } = await encodeImage({ bytes: shot.png, mediaType: "image/png" }, signal, "browser");
+            const image = await object.content.stage(bytes);
             return {
               image,
               url: shot.url,
@@ -305,7 +307,7 @@ export default defineModule(plugin => {
             kind: "text",
             text: `Browser screenshot (${data.viewport.width}×${data.viewport.height}, ${data.viewportMode}${data.target ? `, element ${data.target}` : data.fullPage ? ", full page" : ""}): ${data.url}${data.title ? ` — ${data.title}` : ""}`,
           },
-          { kind: "file", file: data.image, mediaType: "image/png", filename: "browser.png" },
+          { kind: "file", file: data.image, mediaType: "image/webp", filename: "browser.webp" },
         ],
       }),
       implementTool(BrowserWait, {

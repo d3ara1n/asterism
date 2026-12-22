@@ -5,6 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { ModelFilePart, ModelItem } from "@asterism-app/sdk/contracts";
 import { createAttachmentProjection } from "./attachments.ts";
 
+function projectMessages(...args: Parameters<typeof createAttachmentProjection>) {
+  const project = createAttachmentProjection(...args);
+  return async (messages: readonly ModelItem[], sessionId: string, content: Parameters<typeof project>[2],
+    modalities: Parameters<typeof project>[3], signal: AbortSignal) =>
+    (await project(messages.map(item => ({ item })), sessionId, content, modalities, signal)).messages;
+}
+
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
 async function temporaryDirectory() {
@@ -17,7 +24,7 @@ const file = (number: number, mediaType: string, filename: string): ModelFilePar
 });
 
 it("streams unsupported and oversized uploads to stable local paths while keeping enabled PDF media inline", async () => {
-  const project = createAttachmentProjection(await temporaryDirectory()), signal = new AbortController().signal;
+  const project = projectMessages(await temporaryDirectory()), signal = new AbortController().signal;
   const pdf = file(1, "application/pdf", "small.pdf");
   const xlsx = file(2, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "sheet.xlsx");
   const large = file(3, "application/pdf", "large.pdf");
@@ -46,7 +53,7 @@ it("streams unsupported and oversized uploads to stable local paths while keepin
 });
 
 it("keeps a saved see result available to a vision model but does not export or send it after switching to text-only", async () => {
-  const project = createAttachmentProjection(await temporaryDirectory()), signal = new AbortController().signal;
+  const project = projectMessages(await temporaryDirectory()), signal = new AbortController().signal;
   const image = file(1, "image/gif", "diagram.gif");
   const result = { kind: "result", callId: "see-1", name: "see",
     outcome: { kind: "succeeded", data: null, model: [image] } } satisfies ModelItem;
@@ -63,7 +70,7 @@ it("keeps a saved see result available to a vision model but does not export or 
 });
 
 it("replaces a PNG in place when image input is disabled and reuses the same original when it is enabled", async () => {
-  const project = createAttachmentProjection(await temporaryDirectory()), signal = new AbortController().signal;
+  const project = projectMessages(await temporaryDirectory()), signal = new AbortController().signal;
   const image = file(1, "image/png", "screenshot.png"), bytes = Buffer.from([10, 20, 30]);
   const before = { kind: "text", text: "Figure A:" } as const, after = { kind: "text", text: "End of figure." } as const;
   const original = [{ kind: "input", parts: [before, image, after] }] satisfies ModelItem[];
@@ -82,7 +89,7 @@ it("keeps the message and reports an unavailable local copy without advertising 
   const blockedRoot = join(await temporaryDirectory(), "not-a-directory");
   await writeFile(blockedRoot, "blocks the attachment cache");
   const log = { error: vi.fn() };
-  const project = createAttachmentProjection(blockedRoot, log), signal = new AbortController().signal;
+  const project = projectMessages(blockedRoot, log), signal = new AbortController().signal;
   const image = file(1, "image/png", "screenshot.png");
   const message = { kind: "text", text: "Is the screenshot visible?" } as const;
   const bytes = Buffer.from([10, 20, 30]);
@@ -96,4 +103,27 @@ it("keeps the message and reports an unavailable local copy without advertising 
   expect(envelope).not.toHaveProperty("path");
   expect(item.parts[1].text).not.toContain(blockedRoot);
   expect(log.error).toHaveBeenCalledWith(expect.stringMatching(/local copy/), expect.any(Error));
+});
+
+it("counts repeated files at each position and evicts a prefix across input and tool boundaries without reading bytes", async () => {
+  const project = createAttachmentProjection(await temporaryDirectory());
+  const text = { kind: "text", text: "Compare" } as const;
+  const small = file(1, "audio/wav", "short.wav");
+  const pdf = file(2, "application/pdf", 'a&"b.pdf');
+  const image = file(3, "image/webp", "page.webp");
+  const sizes = [1, 3, 4];
+  const content = {
+    size: (ref: ModelFilePart["file"]) => sizes[Number(ref["$asterism.content"].at(-1)) - 1]! * 1024 * 1024,
+    read: async () => { throw Error("Unexpected read"); }, async *open() { throw Error("Unexpected stream"); },
+  };
+  const { messages, removed } = await project([
+    { item: { kind: "input", parts: [small, text, pdf, image] }, attachmentRefs: ["A5.1", undefined, "A5.3", "A5.4"] },
+    { item: { kind: "result", name: "see", callId: "repeat", outcome: { kind: "succeeded", data: null,
+      model: [image, file(4, "video/mp4", "unsupported.mp4")] } }, attachmentRefs: ["A8.1", "A8.2"] },
+  ], "s1", content, ["document", "audio", "image"], new AbortController().signal);
+  expect(messages).toMatchObject([
+    { parts: [{ text: expect.stringContaining('ref="A5.1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') }, image] },
+    { outcome: { model: [image, { text: expect.stringContaining("not configured") }] } },
+  ]);
+  expect(removed).toEqual(new Map([["A5.1", small], ["A5.3", pdf]]));
 });

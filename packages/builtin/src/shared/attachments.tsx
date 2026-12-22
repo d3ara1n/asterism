@@ -1,5 +1,6 @@
+import { imageMediaType } from "./image";
 import { DialogSlot, formatFileSize, TooltipHint, useDelayedBusy, useLifetimeSignal, Tooltip, TooltipContent, TooltipTrigger, StatefulButton, StatefulIconButton, Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, EmptyState, Spinner, StatusIcon, commonMessages, cn } from "@asterism-app/sdk/ui";
-import { useState, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useI18n, useRendererApplication, type ContentReader, type I18n } from "@asterism-app/sdk/renderer";
 import type { ContentRef, ModelFilePart, UiText } from "@asterism-app/sdk/contracts";
@@ -7,7 +8,7 @@ import { inputFileName } from "@asterism-app/builtin-api/contracts";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon, ImageOff } from "lucide-react";
 import { AttachmentPreview } from "./attachment-preview";
 import { inlineImage, previewKind, type InputFile } from "./preview-kind";
-import { previewLabels, useThumbnail } from "./preview";
+import { previewLabels, useThumbnail, usePreview } from "./preview";
 import { mediaMessages as messages } from "../messages/media";
 import styles from "./shared.module.css";
 
@@ -150,12 +151,23 @@ export function ScreenshotPreview({ content, image, name, imageClassName, placeh
 }) {
   const i18n = useI18n();
   const preview = useThumbnail(content, image);
-  const { label, openPreview, dialog } = useAttachment({ kind: "file", file: image, mediaType: "image/png", filename: `${name}.png` }, content);
+  // Screenshot records identify immutable bytes; only the file signature determines the download format.
+  const id = image["$asterism.content"];
+  const format = usePreview(useCallback(async () =>
+    imageMediaType(await content.read({ "$asterism.content": id }, { length: 12 })), [content, id]));
   return <div className={styles.screenshot}>
     {preview.value ? <img src={preview.value} alt={name} className={imageClassName} onError={preview.fail} />
       : <EmptyState className={placeholderClassName} icon={preview.error ? <ImageOff /> : <StatusIcon tone="progress" />}
           label={i18n.text(preview.error === messages.unavailable ? unavailable : preview.error ?? commonMessages.loading)} />}
-    <AttachmentTrigger aria-label={label} onClick={openPreview} />
-    {dialog}
+    {format.value && <ScreenshotTrigger content={content} image={image} mediaType={format.value} name={name} />}
   </div>;
+}
+
+function ScreenshotTrigger({ content, image, mediaType, name }: {
+  content: ContentReader; image: ContentRef; mediaType: string; name: string;
+}) {
+  const { label, openPreview, dialog } = useAttachment({
+    kind: "file", file: image, mediaType, filename: `${name}.${mediaType.slice(6)}`,
+  }, content);
+  return <><AttachmentTrigger aria-label={label} onClick={openPreview} />{dialog}</>;
 }

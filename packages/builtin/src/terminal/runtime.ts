@@ -1,3 +1,4 @@
+import { encodeImage } from "../shared/image-encoding.ts";
 import { terminalCard } from "../shared/card-appearance.ts";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -169,10 +170,11 @@ export function createTerminalModule() { return defineModule(plugin => {
         call: (_data, _target, _args, { object, signal }) => outcome(signal, async () => {
           const shared = get(object), screen = await shared.image();
           const png = await renderImage(screen, signal);
-          return { image: await object.content.stage(png), cols: screen.cols, rows: screen.rows, state: shared.status.state };
+          const { bytes } = await encodeImage({ bytes: png, mediaType: "image/png" }, signal, "terminal");
+          return { image: await object.content.stage(bytes), cols: screen.cols, rows: screen.rows, state: shared.status.state };
         }),
         toModel: data => [{ kind: "text", text: `Terminal screen: ${data.cols}×${data.rows}, ${data.state}.` },
-          { kind: "file", file: data.image, mediaType: "image/png", filename: "terminal.png" }],
+          { kind: "file", file: data.image, mediaType: "image/webp", filename: "terminal.webp" }],
       }),
     ],
   };

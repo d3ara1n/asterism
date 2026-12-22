@@ -35,21 +35,35 @@ export function createWorkProjection(plugin: Pick<PluginContext, "transformers">
     if (!run) return contextMessages(context);
     const first = context.path[0];
     const initialTurn = first ? readRecords(turnStartRead(agentId, first.id), snapshot.records.all)?.sequence ?? 0 : 0;
-    return projectWork(context, snapshot.id, agentId, initialTurn, run, undefined, startsTurn);
+    return projectWork(context, snapshot.id, agentId, initialTurn, run, undefined, startsTurn).map(({ item }) => item);
   };
 }
 
+export interface WorkItem {
+  item: ModelItem;
+  /** Parallel to the projected parts, before any attachment is replaced with a budget marker. */
+  attachmentRefs?: readonly (string | undefined)[];
+}
+
 export function projectWork(context: AgentContext, sessionId: string, agentId: string, initialTurn: number,
-  run: ReturnType<typeof captureAgentContextTransforms> | undefined, pruningTargets?: Map<string, string>, startsTurn = false): ModelItem[] {
-  if (!run && !pruningTargets) return contextMessages(context);
+  run: ReturnType<typeof captureAgentContextTransforms> | undefined, pruningTargets?: Map<string, string>, startsTurn = false): WorkItem[] {
   const base = projectUnits(context, initialTurn);
   const turn = startsTurn ? (context.path.at(-1)?.sequence ?? 0) + 1 : base.turn;
   const units = run ? run(base.units, { sessionId, agentId, turn }) : base.units;
   const results = pruningTargets && new Map(context.groups.flatMap(group =>
     Array.from(group.resultRecords?.values() ?? [], record => [record.id, record] as const)));
-  return units.flatMap(unit => unit.items.map(({ item, origin }): ModelItem => {
-    if (!pruningTargets || item.kind !== "result" || !origin) return item;
+  const sequences = new Map(context.path.map(record => [record.id, record.sequence]));
+  return units.flatMap(unit => unit.items.map(({ item, origin }): WorkItem => {
+    if (!origin || item.kind === "output") return { item };
+    const sequence = sequences.get(origin.recordId);
+    const parts = item.kind === "result" ? item.outcome.model : item.parts;
+    const attachmentRefs = parts.map((part, index) => {
+      const original = origin.parts[index];
+      return part.kind === "file" && sequence !== undefined && original != null ? `A${sequence}.${original + 1}` : undefined;
+    });
     const record = results?.get(origin.recordId);
-    return record ? reviewResult(item, record, pruningTargets) : item;
+    if (item.kind === "result" && record && pruningTargets)
+      return { item: reviewResult(item, record, pruningTargets), attachmentRefs: [undefined, ...attachmentRefs] };
+    return { item, attachmentRefs };
   }));
 }

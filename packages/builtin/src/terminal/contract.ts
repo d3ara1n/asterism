@@ -62,7 +62,7 @@ export const TerminalWait = defineImplementation({ ...builtin.data("terminal.wai
   tool: Wait, targetSchema: z.null().describe("Null waits until the shell returns to its command prompt (idle). Background jobs may still exist; shell integration supplies the state, and timeout or cancellation leaves the terminal running."),
   effect: "read", execution: "sequential" });
 export const TerminalSee = defineImplementation({ ...builtin.data("terminal.image-result", z.strictObject({ image: contentRefSchema, cols: z.number(), rows: z.number(), state: terminalStateSchema }).describe("Captured terminal image and screen dimensions.")), resource: TerminalResource,
-  tool: See, targetSchema: z.null().describe("Null captures the parsed terminal screen at this moment as a PNG, including colors, cursor and full-screen applications."), effect: "read", execution: "parallel" });
+  tool: See, targetSchema: z.null().describe("Null captures the parsed terminal screen at this moment as a WebP, including colors, cursor and full-screen applications."), effect: "read", execution: "parallel" });
 
 export const TerminalImageRequested = builtin.event("terminal.image-requested", { source: "plugin", semantics: { kind: "occurrence" },
   schema: z.strictObject({ id: z.string(), screen: terminalImageSchema }) });

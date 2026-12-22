@@ -1,8 +1,9 @@
+import { encodeImage, readImageBytes } from "../shared/image-encoding.ts";
 import type { z } from "zod";
 import type { FileRef, MessagingMessage, ModelInputPart, ResourceRef } from "@asterism-app/sdk/contracts";
 import { MessagingError, type ContentScope, type MessagingHandle } from "@asterism-app/sdk/runtime";
 import type { AgentInputPart } from "@asterism-app/builtin-api/contracts";
-import { imageMediaType } from "../filesystem/image-io.ts";
+import { imageMediaType } from "../shared/image.ts";
 import { inputPartsToModel } from "../shared/file-parts.ts";
 import { chatFileLocatorSchema, type ChatFilePart, type ChatMessage, type chatBindingSchema } from "./contract.ts";
 import { markdownCode, markdownLabel, markdownQuote } from "./markdown.ts";
@@ -50,8 +51,17 @@ export async function* openChatFile(handle: MessagingHandle, binding: Binding, l
   yield* handle.openFile({ ...address, messageId, fileId }, { signal });
 }
 
+/** A visual observation is independent of the provider file used for saving or forwarding. */
+export async function seeImage(content: ContentScope, source: AsyncIterable<Uint8Array>, signal: AbortSignal) {
+  const bytes = await readImageBytes(source, signal, () => new MessagingError("unsupported", "The image exceeds the 32 MiB source limit for see."));
+  const mediaType = imageMediaType(bytes);
+  if (!mediaType) throw new MessagingError("unsupported", "The attachment is not a supported image format (PNG, JPEG, GIF, or WebP).");
+  const image = await encodeImage({ bytes, mediaType }, signal);
+  return { file: await content.stage(image.bytes), mediaType: image.mediaType, size: image.bytes.length };
+}
+
 /** Stage an image and identify its format from the captured bytes. */
-export async function captureImage(content: ContentScope, source: AsyncIterable<Uint8Array>, signal: AbortSignal) {
+async function captureImage(content: ContentScope, source: AsyncIterable<Uint8Array>, signal: AbortSignal) {
   let size = 0, headerSize = 0;
   const header = new Uint8Array(16);
   async function* capture() {

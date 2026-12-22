@@ -61,6 +61,12 @@ Sealed files are never modified in place. Recovery points may therefore hard-lin
 
 Model input and tool-result files use the same ownership mechanism. Tool output retains returned references from the resource's existing content roots as well as newly staged bytes, transfers its execution lease to the request, and establishes persistent roots with the saved outcome atomically.
 
+## Image material for Agents
+
+The composer prepares still images while an upload is pending. Browser and Terminal produce WebP screenshots, and Directory and Chat optimize still images for `see` independently of the source file. The producer stages only the selected representation, with its actual media type and size. The store does not interpret the image or replace its bytes. History, downloads and model requests share the same representation; rebuilding a request never runs an encoder.
+
+For file inputs, retain a smaller original and avoid flattening animations. The image preparation path bounds source files at 32 MiB and decoding at 32 million pixels. Screenshots use the pixel bound. WebP limits each dimension to 16,383 pixels. Prefer original dimensions; if the encoding exceeds the individual [attachment limit](context-maintenance.md#attachment-budget), lower quality before reducing resolution. Terminal captures favor lossless encoding for glyphs and flat colors.
+
 ## Media previews
 
 A renderer connection holds one immutable file for each viewer. Its temporary handle resolves only on that connection. An editor or history reader supplies eligibility, not a permanent URL. The hold is independent of the draft, including through submission or removal. Closing the viewer, resetting content or losing the connection revokes the handle and cancels its reads. Neither the URL nor its lifetime belongs to a historical record.

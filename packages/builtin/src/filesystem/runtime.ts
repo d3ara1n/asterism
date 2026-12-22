@@ -1,3 +1,5 @@
+import { encodeImage } from "../shared/image-encoding.ts";
+import { imageFilename } from "../shared/image.ts";
 import { textChangeResult } from "../shared/text-report.ts";
 import { parseWriteInput } from "../shared/write-input.ts";
 import { directoryCard } from "../shared/card-appearance.ts";
@@ -208,7 +210,7 @@ export function createFilesystemModule(shell: ShellServices) {
         try {
           if (caller.modelInputModalities && !caller.modelInputModalities.includes("image"))
             throw new TextError("unsupported_image_input", "The current model is not configured for image input.");
-          const image = await readImageFile(directory.path, target.path, signal);
+          const image = await encodeImage(await readImageFile(directory.path, target.path, signal), signal);
           if (caller.modelInputModalities && !acceptsModelMedia(caller.modelInputModalities, image.mediaType, true))
             throw new TextError("unsupported_image_input", "The current model is not configured for this image format.");
           const ref = await object.content.stage(image.bytes);
@@ -216,7 +218,7 @@ export function createFilesystemModule(shell: ShellServices) {
         } catch (error) { return textFailure(error, signal, "View target image"); }
       },
       toModel: data => [{ kind: "text", text: `${data.path} (${data.mediaType}, ${data.size} bytes)` },
-        { kind: "file", file: data.image, mediaType: data.mediaType, filename: basename(data.path) }],
+        { kind: "file", file: data.image, mediaType: data.mediaType, filename: imageFilename(basename(data.path), data.mediaType) }],
     }),
   ],
   channels: [implementChannel(DirectoryWatch, channel => {

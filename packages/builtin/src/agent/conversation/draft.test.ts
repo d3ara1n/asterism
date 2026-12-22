@@ -92,10 +92,13 @@ describe("Message file drafts", () => {
     let finish!: (ref: ContentRef) => void;
     const pending = new Promise<ContentRef>(resolve => { finish = resolve; });
     const release = vi.fn(async (_ref: ContentRef) => {});
-    const draft = createMessageDraft(() => ({ ...reader, stage: async () => pending, release, close: async () => {} }));
+    let started!: () => void;
+    const staging = new Promise<void>(resolve => { started = resolve; });
+    const draft = createMessageDraft(() => ({ ...reader, stage: async () => { started(); return pending; }, release, close: async () => {} }));
     draft.setText("Keep this text");
     const uploading = draft.add([new File(["image"], "shot.png", { type: "image/png" })]);
     expect(draft.getSnapshot().uploading).toBe(true);
+    await staging;
     draft.cancelUpload(); finish(ref); await uploading;
     expect(release).toHaveBeenCalledWith(ref);
     expect(draft.parts()).toEqual([{ kind: "text", text: "Keep this text" }]);

@@ -22,6 +22,7 @@ export const environment = (applicationName: string): AgentPromptBlock => ({
     "Footnotes use standard Markdown syntax.",
     inputMessageDescription,
     "A removed-tool-call envelope stands in place of a historical tool call and its result. Its body is a retrospective removal reason and can refer to later events. Its ref identifies the original exchange. Where available, context_recall reads the recorded input and result by ref without executing the original tool again.",
+    "A removed-attachment envelope identifies one file omitted from this request by the cumulative attachment budget. Its ref is available to context_recall while the envelope is present.",
     "Each model request and its tool batch use the resource scope captured at request start. Link changes take effect on the next request.",
   ].join("\n"),
 });

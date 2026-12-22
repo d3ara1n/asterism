@@ -1,4 +1,4 @@
-import type { ModelItem } from "@asterism-app/sdk/contracts";
+import type { ModelFilePart, ModelItem } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { captureRecall } from "./context-pruning.ts";
@@ -12,6 +12,7 @@ interface AgentRequest {
   contextUsage: AgentToolContext["contextUsage"];
   recallIndex?: ReturnType<typeof captureRecall>;
   messages: readonly ModelItem[];
+  removed: ReadonlyMap<string, ModelFilePart>;
 }
 
 export class AgentRequests {
@@ -21,6 +22,12 @@ export class AgentRequests {
     const request = this.active.get(id);
     if (!request) throw new PluginApiError("unavailable", "The Agent request has ended.");
     return request;
+  }
+
+  recallAttachment({ executionId }: Pick<ToolCaller, "executionId">, ref: string) {
+    if (!executionId) return undefined;
+    const part = this.active.get(executionId)?.removed.get(ref);
+    return part ? { ref, attachment: structuredClone(part) } : undefined;
   }
 
   current({ executionId }: Pick<ToolCaller, "executionId">): AgentToolContext | undefined {

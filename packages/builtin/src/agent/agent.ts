@@ -27,6 +27,7 @@ import { describeAttachments, type createAttachmentProjection } from "./attachme
 
 export interface AgentRuntime {
   requests: AgentRequests;
+  projectAttachments: ReturnType<typeof createAttachmentProjection>;
   models: Pick<LanguageModelServices, "list">;
   execution: ExecutionServices;
   prepareRequest: ReturnType<typeof createRequestAssembly>;
@@ -48,7 +49,6 @@ interface AgentEnvironment {
     content: ContentReader;
     output?: RetainedContentScope;
   };
-  projectAttachments?: ReturnType<typeof createAttachmentProjection>;
   beginMaintenance(kind: Parameters<MaintenanceContext["begin"]>[0], tokensBefore: number, model: string): ReturnType<MaintenanceContext["begin"]>;
   maintained?: MaintenanceContext["apply"];
   measured?(usage: Usage | null): void;
@@ -95,16 +95,14 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
         const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
         const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
           transforms, plan?.kind === "pruning" ? plan.targets : undefined);
-        if (compacting) return describeAttachments(projected);
-        return env.projectAttachments
-          ? env.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal)
-          : projected;
+        if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
+        return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal);
       };
       if (mode !== "work") {
         const budget = maintenanceBudget(context, info, model, estimateSystemTokens(prepared.system, scope.declarations),
           typeof mode === "object" ? 0 : undefined);
         const step = await maintain({ ...budget, stream: scope.stream, measured,
-          prepare: async plan => ({ ...base, target, content, messages: await messagesFor(plan),
+          prepare: async plan => ({ ...base, target, content, messages: (await messagesFor(plan)).messages,
             usage: turn === null ? undefined : [workUnit] }),
           begin: kind => env.beginMaintenance(kind, budget.tokensBefore, model),
           apply(result) { timeline.maintain(result); env.maintained?.(result); },
@@ -112,12 +110,12 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
         if (step !== "ready") return step;
       }
       if (index === undefined) return "ready" as const;
-      const messages = await messagesFor();
+      const { messages, removed } = await messagesFor();
       const record = responseRecorder(timeline);
       const state = { role: agent.id, model, thinking: target.thinking ?? null };
       const contextUsage: { max: number | null; used: number | null } = { max: info?.contextWindow ?? null, used: null };
       env.requestStarted?.(index, target, prepared.system);
-      return runtime.requests.run(executionId, { agentId: id, state, timeline: context, messages, contextUsage }, () => {
+      return runtime.requests.run(executionId, { agentId: id, state, timeline: context, messages, removed, contextUsage }, () => {
         const submit = (progress?: ModelRunObserver) => scope.run({
           ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
           completionExtensions: input => [

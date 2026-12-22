@@ -20,6 +20,8 @@ Choose between supplying material in a message and linking a resource according 
 
 On Home or in the Agent composer, click an attached image, audio file, video or PDF after it finishes uploading to inspect it in a separate island while you write. Removing an attachment leaves an already loaded preview open but excludes the file from the message.
 
+Images added from Home or the composer are visual material, not a backup of the source file. Upload can convert a still image to a smaller WebP before storing it. The preview, history, and later downloads use that stored image. Keep the source separately when exact pixels or metadata matter. Browser and Terminal screenshots are stored as WebP. Viewing an image with a Directory or Chat can also produce an optimized copy without changing the source.
+
 Image previews support PNG, JPEG, GIF and WebP up to 32 MiB, 32 million pixels and 16,384 pixels on either side. PDFs up to 64 MiB display one page at a time. You can flip pages, zoom and fit the page to the width. Pages are images, so text selection is unavailable. Password-protected documents cannot be previewed.
 
 Audio and video playback requires an attached copy and a codec supported by your device. Opening an image or PDF supplied as a resource reference reads a temporary copy of the current file. Preview limits do not restrict what you can attach or determine what the selected model accepts.

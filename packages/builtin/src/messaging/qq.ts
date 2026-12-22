@@ -4,7 +4,7 @@ import { GatewayConnection, GatewayCloseCode, RATE_LIMIT_DELAY, messagePath, med
   type UploadMediaResponse } from "@tencent-connect/qqbot-nodejs/protocol";
 import { MessagingError, type MessagingProviderDefinition, type PluginContext } from "@asterism-app/sdk/runtime";
 import { fileMediaType, type FileReferencePart, type MessagingPart, type MessagingFilePart, type MessagingMessage, type SendMessage } from "@asterism-app/sdk/contracts";
-import { imageMediaType } from "../filesystem/image-io.ts";
+import { imageMediaType } from "../shared/image.ts";
 import { messagingMessages as messages } from "../messages/messaging.ts";
 import { ObservedMessages, forgetObservedConnection } from "./observed-store.ts";
 import { messageObserver, receiveConnection, observedFile, downloadFile, type ObservedMessage } from "./provider-shared.ts";

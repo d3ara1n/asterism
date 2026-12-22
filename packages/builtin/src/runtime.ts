@@ -1,3 +1,4 @@
+import { agentAttachmentProjection } from "./agent/attachments.ts";
 import { AgentRequests } from "./agent/request-scope.ts";
 import { createRequestAssembly } from "./agent/preparation.ts";
 import { z } from "zod";
@@ -51,7 +52,7 @@ export default definePlugin({ namespace: builtin,
       const settings = plugin.config(BuiltinSettings);
       const skills = new SkillCatalog(plugin.agentCatalog);
       const agents = {
-        requests: new AgentRequests(), prepareRequest: createRequestAssembly(plugin, skills),
+        requests: new AgentRequests(), projectAttachments: agentAttachmentProjection(plugin), prepareRequest: createRequestAssembly(plugin, skills),
         transforms: () => captureAgentContextTransforms(plugin), userAgent: application.userAgent,
         usage: plugin.languageModelProviderUsage, execution: plugin.execution, models: plugin.languageModels,
       };

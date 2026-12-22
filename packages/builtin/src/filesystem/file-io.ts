@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { ReadDirectoryFile } from "./editor-contract.ts";
 import { directoryEntryTarget, insideDirectory, writableTarget } from "./paths.ts";
 import { readTextFile } from "./text-io.ts";
-import { imageMediaType } from "./image-io.ts";
+import { imageMediaType } from "../shared/image.ts";
 import { filesystemFailure } from "./errors.ts";
 import { TextError } from "../shared/text.ts";
 import { editorMessages } from "../messages/editor.ts";

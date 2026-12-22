@@ -1,3 +1,4 @@
+import { createAttachmentProjection } from "./attachments.ts";
 import { diagnosticHistory } from "./diagnostics/history.ts";
 import { projectForAgent } from "./test-projection.ts";
 import { AgentRequests } from "./request-scope.ts";
@@ -86,7 +87,7 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
   // Only the storage/event boundary is substituted; record decoding and all Agent projections are real.
   const object = {
     ref: agentSource("a").resource,
-    session: { snapshot }, snapshot: () => ({ title: "Agent" }),
+    content: { size: () => 5 * 1024 * 1024 }, session: { snapshot }, snapshot: () => ({ title: "Agent" }),
     get: <T extends Json>(contract: DataContract<T>) => (data.get(contract.id) ?? null) as T | null,
     commit: (work: (writer: ObjectWriter) => undefined) => work(writer as ObjectWriter),
     invalidate: vi.fn(), events: { publish },
@@ -107,7 +108,7 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
   const models: LanguageModelServices = { stream, validate: vi.fn(), run: vi.fn(), list: () => options.window === undefined ? [] : [{
     model: "p/m", provider: "p", name: "Model", contextWindow: options.window, cost: null, generation: { maxOutputTokens: null },
     protocol: "openai-responses", compaction: options.native ? "native" : "summary",
-    capabilities: { reasoning: false, tools: true, thinkingLevels: [] },
+    capabilities: { reasoning: false, tools: true, thinkingLevels: [], inputModalities: ["image"] },
   }] };
   let activities = 0;
   const execution: ExecutionServices = {
@@ -133,7 +134,7 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
   const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, system: { blocks: [] } });
   const consumeUsage = vi.fn();
   const requests = new AgentRequests();
-  const controller = createAgentController({ requests, selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
+  const controller = createAgentController({ requests, projectAttachments: createAttachmentProjection(""), selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",
     usage: { consume: consumeUsage },
     requestObject: () => object, prepareRequest: { estimate: prepare, forRequest: async () => ({ ...prepare(),
       system: { blocks: options.prompt ? [{ id: "resource", text: options.prompt }] : [] } }) },
@@ -572,6 +573,35 @@ it("recalls a failed exchange as a successful read only during the request that 
   expect(JSON.stringify(reads[0])).not.toContain("private detail");
   expect(reads[1]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
   expect(await recall("T2")).toMatchObject({ kind: "rejected" });
+});
+
+it("recalls only the omitted part at its recorded position and only for the active request", async () => {
+  const image = { kind: "file" as const, filename: "first.webp", mediaType: "image/webp",
+    file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" } };
+  const f = fixture({ window: 32_000, values: [
+    event(AgentInputMessage.id, { startsTurn: true, sender: { kind: "user" },
+      parts: [{ kind: "text", text: "Inspect" }, image] }, { source: agentSource("a") }),
+    call("a", "r", 0, "shot", { requestParentId: "0", outcome: { kind: "succeeded", data: null,
+      model: [{ ...image, filename: "latest.webp" }] } }),
+  ] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const tool = createContextRecallTool(f.requests);
+  let caller!: TopLevelToolContext;
+  const recall = (ref: string) => tool.execute({ ref }, caller);
+  const reads: Awaited<ReturnType<typeof recall>>[] = [];
+  vi.mocked(f.execution.run).mockImplementationOnce(async ({ executionId }) => {
+    caller = { caller: { ref: f.object.ref, title: "Agent", executionId }, signal: new AbortController().signal } as TopLevelToolContext;
+    reads.push(await recall("A1.2"), await recall("A2.1"));
+    return completedRun;
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(vi.mocked(f.execution.run).mock.calls[0]![0].messages[0]).toMatchObject({
+    parts: [{ text: "Inspect" }, { text: expect.stringContaining('ref="A1.2"') }],
+  });
+  expect(tool.toModel!(reads[0]!.data!)).toMatchObject([{ kind: "text" }, image]);
+  expect(reads[1]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
+  expect(await recall("A1.2")).toMatchObject({ kind: "rejected" });
 });
 
 it("automatic compaction resumes the original conversation with the summary and retained input", async () => {

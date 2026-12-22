@@ -132,7 +132,7 @@ Share browser actions and the loopback listener across OAuth consumers, not the 
 
 SQLite has one runtime writer, WAL, and foreign keys. Session deletion cascades its history, cursor selections, current data, views, and content roots. Templates own separate content roots. Folder deletion clears the membership of its sessions and templates.
 
-Message attachments and tool-produced media are backed by the same immutable content store. A message record retains the original independently of any model request. A local copy of a non-native attachment gives filesystem tools an ordinary path without exposing the store’s internal layout. Such copies are reconstructible plugin cache data, not owners of original content; they do not belong in the original message or in backups.
+Message attachments and tool-produced media are backed by the same immutable content store. A message record retains the staged bytes independently of any model request. Image optimization belongs to the [producer](content.md#image-material-for-agents), before staging. A local copy of a non-native attachment gives filesystem tools an ordinary path without exposing the store’s internal layout. Such copies are reconstructible plugin cache data, not owners of original content; they do not belong in the original message or in backups.
 
 Application metadata and historical records share synchronous transactions. Filesystem effects do not participate in a cross-medium transaction. Current local writes use processing order and last-write-wins semantics, without revision-based conflict protocols.
 

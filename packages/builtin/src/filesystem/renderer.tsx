@@ -1,3 +1,4 @@
+import { imageFilename } from "../shared/image";
 import { ResourceLocationActions, TooltipHint, ToolHeader, useToolResourceSubject, prepareCodeView } from "@asterism-app/sdk/ui";
 import { fileReferenceProvider } from "./reference-provider";
 import { SearchDirectoryReferences } from "./search-contract";
@@ -41,7 +42,7 @@ function SeeHeader({ target, invocation }: SeeProps) {
 function SeeBody({ result }: SeeProps) {
   const object = useRendererObject();
   const data = result?.data;
-  return data ? <FilePreview part={{ kind: "file", file: data.image, mediaType: data.mediaType, filename: data.path }} content={object.content} /> : null;
+  return data ? <FilePreview part={{ kind: "file", file: data.image, mediaType: data.mediaType, filename: imageFilename(data.path, data.mediaType) }} content={object.content} /> : null;
 }
 const seeView = { headerRenderer: SeeHeader, bodyRenderer: SeeBody };
 

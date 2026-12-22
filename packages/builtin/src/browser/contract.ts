@@ -290,13 +290,13 @@ export const BrowserRead = defineImplementation({
 });
 
 export const browserSeeTargetSchema = z.union([
-  z.null().describe("Capture the current viewport as a PNG image."),
+  z.null().describe("Capture the current viewport as a WebP image."),
   z.strictObject({
     fullPage: z.boolean().optional().describe("Capture the full scrollable page instead of only the current viewport (ignored when ref or selector is set)."),
-    ref: z.string().trim().min(1).optional().describe("Element ref from the latest snapshot to scroll into view and capture as a cropped PNG."),
-    selector: z.string().trim().min(1).optional().describe("CSS selector to scroll into view and capture as a cropped PNG when ref is not set."),
+    ref: z.string().trim().min(1).optional().describe("Element ref from the latest snapshot to scroll into view and capture as a cropped WebP."),
+    selector: z.string().trim().min(1).optional().describe("CSS selector to scroll into view and capture as a cropped WebP when ref is not set."),
   }),
-]).describe("Selects viewport, full-page, or element-level PNG capture of the browser page.");
+]).describe("Selects viewport, full-page, or element-level WebP capture of the browser page. The source screenshot can contain up to 32 million pixels.");
 
 export const browserSeeResultSchema = z.strictObject({
   image: contentRefSchema,
@@ -306,7 +306,7 @@ export const browserSeeResultSchema = z.strictObject({
   viewportMode: viewportModeSchema,
   fullPage: z.boolean(),
   target: z.string().optional(),
-}).describe("Captured PNG screenshot, page dimensions, and optional element target.");
+}).describe("Captured WebP screenshot, page dimensions, and optional element target.");
 
 export const BrowserSee = defineImplementation({
   ...builtin.data("browser.see-result", browserSeeResultSchema),

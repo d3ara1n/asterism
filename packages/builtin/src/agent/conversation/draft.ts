@@ -1,3 +1,4 @@
+import { prepareUpload } from "./upload-image.ts";
 import { type ContentRef, type UiText, fileMediaType } from "@asterism-app/sdk/contracts";
 import type { AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import type { RendererContentInput, ContentReader } from "@asterism-app/sdk/renderer";
@@ -75,14 +76,18 @@ export function createMessageDraft(createContent: () => RendererContentInput) {
           if (!state.uploads.some(item => item.id === entry.id)) continue;
           const controller = new AbortController(); current.staging = { id: entry.id, controller };
           const hold = input();
-          let ref: ContentRef;
-          try { ref = await hold.stage(file, { signal: controller.signal }); }
-          catch (error) { if (controller.signal.aborted) continue; throw error; }
+          let ref: ContentRef, prepared: File;
+          try {
+            prepared = await prepareUpload(file, entry.mediaType, controller.signal);
+            controller.signal.throwIfAborted();
+            ref = await hold.stage(prepared, { signal: controller.signal });
+          } catch (error) { if (controller.signal.aborted) continue; throw error; }
           finally { current.staging = null; }
           // A file removed or cancelled while staging does not enter the editor, even if staging finished anyway.
           if (controller.signal.aborted) { releaseUnused(hold, ref); continue; }
           change({
-            files: [...state.files, { id: entry.id, part: { kind: "file", file: ref, mediaType: entry.mediaType, size: file.size, ...(entry.name ? { filename: entry.name } : {}) } }],
+            files: [...state.files, { id: entry.id, part: { kind: "file", file: ref, mediaType: fileMediaType(prepared),
+              size: prepared.size, ...(prepared.name ? { filename: prepared.name } : {}) } }],
             uploads: state.uploads.filter(item => item.id !== entry.id),
           });
         }

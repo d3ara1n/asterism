@@ -3,12 +3,16 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelFilePart, ModelInputPart, ModelItem, ModelMediaModality } from "@asterism-app/sdk/contracts";
 import type { ContentReader, PluginContext } from "@asterism-app/sdk/runtime";
+import type { WorkItem } from "./work-projection.ts";
+import { escapeAttribute, escapeText } from "./input-message.ts";
 import { saveFileContent } from "../filesystem/save.ts";
 import { modelMediaModality, MAX_INLINE_FILE_BYTES } from "../shared/model-media.ts";
 
+const ATTACHMENT_BUDGET = 8 * 1024 * 1024;
+const budgetReason = "The cumulative attachment size exceeded the 8 MiB model input budget.";
+
 const key = (value: string) => createHash("sha256").update(value).digest("hex");
 const safeName = (name: string) => name.split(/[\\/]/u).at(-1)?.replace(/[<>:"|?*\x00-\x1f]/gu, "_").replace(/^[. ]+|[. ]+$/gu, "").slice(-60) || "attachment";
-const escapeText = (text: string) => text.replace(/[&<>]/gu, value => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[value]!);
 const attachmentText = (metadata: object) => ({ kind: "text" as const, text: `<attachment>${escapeText(JSON.stringify(metadata))}</attachment>` });
 
 /** Compaction has no tools to consume a local copy. Keep the attachment's position without opening its contents. */
@@ -26,8 +30,8 @@ export function describeAttachments(messages: readonly ModelItem[]): ModelItem[]
 
 /** Derived working files carry a stable path while the original remains in the authorized content store. */
 export function createAttachmentProjection(root: string, log?: Pick<PluginContext["log"], "error">) {
-  return async (messages: readonly ModelItem[], sessionId: string, content: ContentReader,
-    modalities: readonly ModelMediaModality[], signal: AbortSignal): Promise<ModelItem[]> => {
+  return async (items: readonly WorkItem[], sessionId: string, content: ContentReader,
+    modalities: readonly ModelMediaModality[], signal: AbortSignal) => {
     const sessionRoot = join(root, key(sessionId));
     const sizes = new Map<string, number>();
     const sizeOf = async (part: ModelFilePart): Promise<number> => {
@@ -46,7 +50,9 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
       sizes.set(id, size);
       return size;
     };
-    const projectFile = async (part: ModelFilePart, toolResult: boolean): Promise<ModelInputPart> => {
+    const removed = new Map<string, ModelFilePart>();
+    let remaining = ATTACHMENT_BUDGET;
+    const projectFile = async (part: ModelFilePart, toolResult: boolean, ref?: string): Promise<ModelInputPart> => {
       signal.throwIfAborted();
       const filename = part.filename ?? "attachment";
       const mediaType = part.mediaType;
@@ -58,7 +64,14 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
       if (toolResult && reason) return attachmentText({ filename, mediaType, size, reason });
       try {
         const measured = await sizeOf(part);
-        if (!reason && measured <= MAX_INLINE_FILE_BYTES) return part;
+        if (!reason && measured <= MAX_INLINE_FILE_BYTES) {
+          // Count each occurrence, even when identical bytes share a content ID. Keep a contiguous newest suffix.
+          remaining -= measured;
+          if (remaining >= 0) return part;
+          if (!ref) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason });
+          removed.set(ref, part);
+          return { kind: "text", text: `<removed-attachment ref="${ref}" filename="${escapeAttribute(filename)}" media-type="${escapeAttribute(mediaType)}" size="${measured}">${budgetReason}</removed-attachment>` };
+        }
         reason ??= "The file exceeds the 8 MiB native input limit.";
         // A streaming size probe can stop at the limit rather than report the full length.
         if (content.size || measured <= MAX_INLINE_FILE_BYTES) size = measured;
@@ -86,16 +99,19 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
         return attachmentText({ filename, mediaType, size, reason, error: message });
       }
     };
-    const output: ModelItem[] = [];
-    for (const item of messages) {
-      if (item.kind === "output") { output.push(item); continue; }
+    const messages = new Array<ModelItem>(items.length);
+    for (let i = items.length - 1; i >= 0; i--) {
+      const { item, attachmentRefs } = items[i]!;
+      if (item.kind === "output") { messages[i] = item; continue; }
       const toolResult = item.kind === "result";
-      const parts: ModelInputPart[] = [];
-      for (const part of toolResult ? item.outcome.model : item.parts)
-        parts.push(part.kind === "file" ? await projectFile(part, toolResult) : part);
-      output.push(toolResult ? { ...item, outcome: { ...item.outcome, model: parts } } : { ...item, parts });
+      const parts = [...(toolResult ? item.outcome.model : item.parts)];
+      for (let j = parts.length - 1; j >= 0; j--) {
+        const part = parts[j]!;
+        if (part.kind === "file") parts[j] = await projectFile(part, toolResult, attachmentRefs?.[j]);
+      }
+      messages[i] = toolResult ? { ...item, outcome: { ...item.outcome, model: parts } } : { ...item, parts };
     }
-    return output;
+    return { messages, removed };
   };
 }
 

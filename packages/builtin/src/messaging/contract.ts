@@ -82,8 +82,8 @@ export const ChatSend = defineImplementation({
   effect: "write", execution: "sequential",
 });
 export const ChatSee = defineImplementation({
-  ...builtin.data("chat.see", chatImageSchema.describe("The attachment's image content and its reusable file reference.")),
-  resource: Chat, tool: See, targetSchema: chatFileLocatorSchema.describe("Select an attachment by messageId and fileId. For a quoted attachment, messageId is the enclosing reply's ID."),
+  ...builtin.data("chat.see", chatImageSchema.describe("The optimized image and a reusable file reference to the original attachment.")),
+  resource: Chat, tool: See, targetSchema: chatFileLocatorSchema.describe("Select an image up to 32 MiB by messageId and fileId. For a quoted attachment, messageId is the enclosing reply's ID."),
   effect: "read", execution: "parallel",
 });
 /** latest identifies the most recent observed event while the application runs; views reload their queries when it changes. */

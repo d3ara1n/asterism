@@ -7,7 +7,6 @@ import { agentRequestRetries } from "./retry.ts";
 import { feedbackOrigin } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
-import type { createAttachmentProjection } from "./attachments.ts";
 import { MaintenanceFailure } from "./context-maintenance.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
@@ -17,7 +16,6 @@ interface AgentControllerDependencies extends AgentRuntime {
   selection: AgentSelectionService;
   tasks: PluginTasks;
   requestObject(ref: ResourceRef): ObjectReader;
-  projectAttachments?: ReturnType<typeof createAttachmentProjection>;
   feedback: ReturnType<typeof createAgentFeedback>;
 }
 
@@ -88,7 +86,6 @@ export function createAgentController(deps: AgentControllerDependencies) {
   };
   const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgent(deps, {
     id: object.ref.id, access: object.ref, purpose: "conversation", publishProgress: true,
-    projectAttachments: deps.projectAttachments,
     select() {
       const selection = selectionOf(object).selection;
       return { agent: deps.selection.agent(selection), target: deps.selection.target(selection), interactive: interactive() };

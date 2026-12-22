@@ -136,12 +136,12 @@ export const DirectoryCopy = defineImplementation({
 
 export const DirectorySee = defineImplementation({
   ...builtin.data("directory.see", z.strictObject({
-    path: filePath, mediaType: z.string().describe("The image MIME type detected from the file signature."),
+    path: filePath, mediaType: z.string().describe("The returned image's MIME type."),
     size: z.number().int().nonnegative().describe("Image size in bytes."),
     image: contentRefSchema.describe("Immutable content captured when the image was viewed."),
   }).describe("The viewed image, attached to the result for the model.")),
   resource: Directory, tool: See,
-  targetSchema: z.strictObject({ path: filePath }).describe("Select one image by path. Supported formats are PNG, JPEG, GIF and WebP, up to 8 MiB."),
+  targetSchema: z.strictObject({ path: filePath }).describe("Select one image by path. Supported formats are PNG, JPEG, GIF and WebP, up to 32 MiB before image optimization."),
   effect: "read", execution: "parallel",
 });
 
