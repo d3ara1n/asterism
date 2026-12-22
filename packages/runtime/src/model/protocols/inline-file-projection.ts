@@ -15,7 +15,7 @@ export function inlineBase64(data: Uint8Array | string) {
 }
 
 /** Route inline files past SDK encoders that would reject or drop them. Replace temporary tags before transport. */
-export function projectInlineFiles(prompt: RequestPrompt, user: Encoder, tool?: Encoder) {
+export function projectInlineFiles(prompt: RequestPrompt, user: Encoder, tool?: Encoder, format: "messages" | "responses" = "messages") {
   const replacements = new Map<string, Body>();
   const project = <Part extends UserPart | ToolContent>(part: Part, index: number, encode: Encoder) => {
     if (part.type !== "file" || part.data.type !== "data") return part;
@@ -35,10 +35,11 @@ export function projectInlineFiles(prompt: RequestPrompt, user: Encoder, tool?: 
   if (!replacements.size) return null;
   return { prompt: sdkPrompt, encode(body: Body) {
     const matched = new Set<string>();
+    const textType = format === "responses" ? "input_text" : "text";
     const replace = (value: unknown): unknown => {
       const part = requestObject(value);
       if (part.type === "tool_result" && Array.isArray(part.content)) part.content = part.content.map(replace);
-      if (part.type !== "text" || typeof part.text !== "string") return part;
+      if (part.type !== textType || typeof part.text !== "string") return part;
       const inserted = replacements.get(part.text);
       if (!inserted) return part;
       matched.add(part.text);
@@ -46,11 +47,14 @@ export function projectInlineFiles(prompt: RequestPrompt, user: Encoder, tool?: 
       const { type: _type, text: _text, ...metadata } = part;
       return { ...metadata, ...inserted };
     };
-    if (Array.isArray(body.messages)) for (const value of body.messages) {
-      const message = requestObject(value);
-      if (message.role !== "user") continue;
-      if (Array.isArray(message.content)) message.content = message.content.map(replace);
-      else if (typeof message.content === "string" && replacements.has(message.content)) message.content = [replace({ type: "text", text: message.content })];
+    const items = format === "responses" ? body.input : body.messages;
+    if (Array.isArray(items)) for (const value of items) {
+      const item = requestObject(value);
+      if (item.role === "user") {
+        if (Array.isArray(item.content)) item.content = item.content.map(replace);
+        else if (typeof item.content === "string" && replacements.has(item.content)) item.content = [replace({ type: textType, text: item.content })];
+      } else if (format === "responses" && (item.type === "function_call_output" || item.type === "custom_tool_call_output")
+        && Array.isArray(item.output)) item.output = item.output.map(replace);
     }
     if (matched.size !== replacements.size) throw new ModelFailure("protocol_encoding", "The request encoder did not preserve inline attachment positions.");
   } };

@@ -12,9 +12,9 @@ A report from another Agent is evidence of what it observed, not direct access t
 
 For a model failure, identify the connection and request that failed before changing the model choice. Authentication, account availability, unsupported input, and transport failures call for different remedies. An account balance display or a successful earlier test cannot explain every failed request.
 
-OpenAI Responses cannot send video attachments inline from Asterism. Selecting video as a model input does not change this limit. If a request includes inline video, it fails locally before the service receives it. Retrying the same request will not help.
+Enabling a model input tells Asterism to send eligible attachments. It does not guarantee the service accepts them. For example, Responses connections send inline video as `input_video`. A service that requires a video reference and the `video_read` tool may reject that format.
 
-Whether an attachment fails locally or the provider rejects it, Asterism does not remove it and continue. An attachment in the current history path can still affect later requests, including after a model switch. Choose a connection that can send the file to a model that accepts it, or continue from before the message that added it and send the material in a supported form.
+If a service rejects an attachment, Asterism does not remove it and continue. The same attachment can affect later requests on that history path. To keep the conversation and send an attachment description instead, disable that input type in the model settings and save. You can also switch to a connection that accepts the file or rewind to before the message that added it and revise the input.
 
 Network behavior can differ between Asterism and an external process. Do not assume that a successful terminal command establishes that an application connection works, or that changing application networking changes every external program's environment.
 

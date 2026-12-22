@@ -798,6 +798,25 @@ describe("Explicit compatibility and target projection", () => {
     expect((await request(current)).input).toEqual(body.input);
   });
 
+  it("Responses keeps inline video in its tool output when replaying adjacent calls and results", async () => {
+    const current = input();
+    current.settings.provider.compatibility = [{ id: "responsesAdjacentToolResults" }];
+    current.messages.push(
+      { kind: "output", adapter: languageModelProtocol("openai-responses").continuationFormat, scope: modelScope(current.settings),
+        parts: ["first", "second"].map(callId => ({ kind: "toolcall", callId, name: "lookup", input: { kind: "structured", value: {} }, continuation: null })) },
+      { kind: "result", callId: "first", name: "lookup", error: false, parts: [
+        { kind: "text", text: "Clip" },
+        { kind: "file", mediaType: "video/mp4", data: Uint8Array.of(1, 2, 3) },
+      ] },
+      { kind: "result", callId: "second", name: "lookup", error: false, parts: [{ kind: "text", text: "Unrelated" }] },
+    );
+    const items = (await request(current)).input as Record<string, unknown>[];
+    expect(items[2]).toMatchObject({ type: "function_call_output", call_id: "first", output: [
+      { type: "input_text", text: "Clip" },
+      { type: "input_video", video_url: "data:video/mp4;base64,AQID" },
+    ] });
+  });
+
   function chatToolFiles(): ModelInput {
     const current = input("openai-chat");
     // No generation override: the tool attachment must trigger wire encoding on its own.

@@ -6,11 +6,19 @@ import { ModelFailure, type ModelEvent } from "../contract.ts";
 import { compatibility, thinkingMappings, type CompatibilityTarget } from "../compatibility.ts";
 import { mappedEffort, setEffort, withRequestEncoding } from "../request-encoding.ts";
 import { bearerHeaders, namespaced, pickNative, type LanguageModelProtocol, type ProviderOptions } from "./contract.ts";
+import { inlineBase64, projectInlineFiles } from "./inline-file-projection.ts";
 import { withResponsesInput } from "./responses-input.ts";
 
 const compactionPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
 const nativeFreeform = (target: CompatibilityTarget) => !compatibility(target).has("responsesWrapFreeformTools");
+
+// Inline video is a content part, distinct from the SDK's reference-only video_read protocol.
+// Remove this projection when the SDK emits input_video for user and tool attachments regardless of model ID.
+const inlineVideo: Parameters<typeof projectInlineFiles>[1] = part => {
+  if (!part.mediaType.startsWith("video/")) return;
+  return { type: "input_video", video_url: `data:${part.mediaType};base64,${inlineBase64(part.data.data)}` };
+};
 
 /** Endpoint field conventions declared by compatibility packs; defaults follow the OpenAI Responses API. */
 function responsesFields(target: CompatibilityTarget) {
@@ -89,6 +97,7 @@ export const openaiResponses: LanguageModelProtocol = {
       transport => withResponsesInput(responses, transport, fields),
       connection.fetch,
       (body, level) => { if (level !== null) setEffort(body, "reasoning", mappedEffort(level, mappings)); },
+      { projectPrompt: prompt => projectInlineFiles(prompt, inlineVideo, inlineVideo, "responses") },
     );
   },
   callOptions(target, request) {

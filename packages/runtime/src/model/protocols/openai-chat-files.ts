@@ -22,7 +22,7 @@ function filePart(part: Extract<Part, { type: "file" }>, index: number) {
   return genericFilePart(base64, part.mediaType, part.filename ?? `part-${index}`);
 }
 
-/** Keep structured attachment parts in the tool message on the wire instead of letting the SDK stringify them as text. */
+// Remove this projection when the SDK preserves ordered content parts on the tool message instead of stringifying them.
 function projectChatToolFiles(prompt: RequestPrompt) {
   const results: { id: string; parts?: Part[] }[] = [];
   let hasFiles = false;
@@ -56,6 +56,7 @@ function projectChatToolFiles(prompt: RequestPrompt) {
 }
 
 export function projectChatFiles(prompt: RequestPrompt) {
+  // Remove the user projection when the SDK encodes otherwise unsupported media as file parts with the original MIME type.
   const user = projectInlineFiles(prompt, (part, index) => {
     if (part.mediaType.startsWith("image/") || part.mediaType === "application/pdf" || audioTypes.includes(part.mediaType)) return;
     return genericFilePart(inlineBase64(part.data.data), part.mediaType, part.filename ?? `part-${index}`);

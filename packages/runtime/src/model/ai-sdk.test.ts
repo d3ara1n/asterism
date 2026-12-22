@@ -214,16 +214,17 @@ describe("AI SDK adaptation contract", () => {
     });
   });
 
-  it("surfaces a Responses rejection of a historical attachment without dropping it or resending", async () => {
+  it("surfaces a Responses rejection of inline video in history without dropping it or resending", async () => {
     const current = structuredClone(transportInput);
     current.settings.provider.protocol = "openai-responses";
     current.messages = [
-      { kind: "input", parts: [{ kind: "file", filename: "old.mp3", mediaType: "audio/mpeg", data: Uint8Array.of(80) }] },
+      { kind: "input", parts: [{ kind: "file", filename: "old.mp4", mediaType: "video/mp4", data: Uint8Array.of(80) }] },
       { kind: "input", parts: [{ kind: "text", text: "Continue the conversation" },
+        { kind: "file", filename: "clip.mp3", mediaType: "audio/mpeg", data: Uint8Array.of(81) },
         { kind: "file", filename: "report.pdf", mediaType: "application/pdf", data: Uint8Array.of(42) }] },
     ];
     const original = structuredClone(current);
-    const rejection = { error: { message: "This endpoint does not support MP3 files", param: "input[0].content[0].file_data" } };
+    const rejection = { error: { message: "This endpoint does not support inline video", param: "input[0].content[0].video_url" } };
     const transport = vi.fn<typeof fetch>(async () => Response.json(rejection, { status: 400 }));
     const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
     await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
@@ -232,26 +233,11 @@ describe("AI SDK adaptation contract", () => {
     expect(transport).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(transport.mock.calls[0]![1]!.body));
     expect(body.input.map((message: { content: unknown }) => message.content)).toEqual([
-      [{ type: "input_file", filename: "old.mp3", file_data: "data:audio/mpeg;base64,UA==" }],
+      [{ type: "input_video", video_url: "data:video/mp4;base64,UA==" }],
       [{ type: "input_text", text: "Continue the conversation" },
+        { type: "input_file", filename: "clip.mp3", file_data: "data:audio/mpeg;base64,UQ==" },
         { type: "input_file", filename: "report.pdf", file_data: "data:application/pdf;base64,Kg==" }],
     ]);
-    expect(current).toEqual(original);
-  });
-
-  it("reports an unencodable Responses video locally without sending a partial conversation", async () => {
-    const current = structuredClone(transportInput);
-    current.settings.provider.protocol = "openai-responses";
-    current.messages.unshift({ kind: "input", parts: [
-      { kind: "file", filename: "old.mp4", mediaType: "video/mp4", data: Uint8Array.of(80) },
-    ] });
-    const original = structuredClone(current);
-    const transport = vi.fn<typeof fetch>();
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
-    await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
-      .rejects.toMatchObject({ origin: "software", code: "processing_error", retryable: false,
-        details: { name: "AI_UnsupportedFunctionalityError" } });
-    expect(transport).not.toHaveBeenCalled();
     expect(current).toEqual(original);
   });
 

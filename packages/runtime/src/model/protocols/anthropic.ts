@@ -10,6 +10,8 @@ import { withAnthropicThinking } from "./anthropic-thinking.ts";
 import { anthropicUsage } from "./anthropic-usage.ts";
 import { inlineBase64, projectInlineFiles } from "./inline-file-projection.ts";
 
+// The SDK rejects unrecognized user files and drops them from tool results.
+// Remove each projection when the SDK preserves the bytes and MIME type in document blocks for that role.
 const projectFiles = (prompt: Parameters<typeof projectInlineFiles>[0]) => {
   const document: Parameters<typeof projectInlineFiles>[1] = part => {
     if (part.mediaType.startsWith("image/") || part.mediaType === "application/pdf") return;

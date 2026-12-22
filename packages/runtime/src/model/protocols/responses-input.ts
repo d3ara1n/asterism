@@ -20,7 +20,7 @@ function encodingFailure(): never {
   throw new ModelFailure("protocol_encoding", "The Responses encoder cannot preserve the requested history.");
 }
 
-/** The SDK still encodes native files, tools and ordinary messages. Record the intended history before it does so. */
+/** Record the intended history before SDK serialization and final inline file encoding. */
 function prepare(options: CallOptions, fields: ResponsesInputFields): { prompt: CallOptions["prompt"]; steps: InputStep[] } | null {
   const custom = new Set(options.tools?.flatMap(tool => tool.type === "provider" && tool.id === "openai.custom" ? [tool.name] : []));
   if (!options.prompt.some(message => message.role === "assistant" && message.content.some(part => part.type === "reasoning"
