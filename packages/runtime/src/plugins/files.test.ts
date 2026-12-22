@@ -65,6 +65,8 @@ describe("Resource file references", () => {
     try {
       const opened = await transfer.execute({ type: "file.open", ref: { source, locator: "x".repeat(contentChunkSize + 17) } });
       if (opened.kind !== "reader") throw new Error("Expected a file reader");
+      // The caller needs the reader ID before the provider can block on its first pull.
+      expect(f.counts().opened).toBe(0);
       expect(await transfer.execute({ type: "read.next", readerId: opened.readerId })).toMatchObject({ kind: "bytes", done: false, data: new TextEncoder().encode("source:") });
       const chunk = await transfer.execute({ type: "read.next", readerId: opened.readerId });
       if (chunk.kind !== "bytes") throw new Error("Expected bytes");

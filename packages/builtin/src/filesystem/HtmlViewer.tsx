@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useIsPresent } from "motion/react";
 import { IslandPanel, useI18n, useRendererApplication, useRendererCalls, type RendererChannel } from "@asterism-app/sdk/renderer";
-import type { HtmlPreviewMount } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { Code2, ExternalLink, Eye, Globe, RotateCw } from "lucide-react";
 import { Alert, AlertDescription, Button, EmptyState, IconButton, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, commonMessages, failureDisplay, cn } from "@asterism-app/sdk/ui";
@@ -57,7 +56,6 @@ export default function HtmlViewer({ resource, path, text, source, actions, navi
       return;
     }
     const controller = new AbortController();
-    let activeMount: HtmlPreviewMount | null = null;
     setMountUrl(null);
     setMountError(null);
 
@@ -69,22 +67,14 @@ export default function HtmlViewer({ resource, path, text, source, actions, navi
       );
       if (controller.signal.aborted) return;
       const mount = await previewService.mountDirectory(resolved.path, path, controller.signal);
-      if (controller.signal.aborted) {
-        await mount.dispose();
-        return;
-      }
-      activeMount = mount;
-      setMountUrl(mount.url);
+      if (!controller.signal.aborted) setMountUrl(mount.url);
     })().catch(failure => {
       if (!controller.signal.aborted) {
         setMountError(failureDisplay(failure, messages.htmlPreviewFailed));
       }
     });
 
-    return () => {
-      controller.abort();
-      if (activeMount) void activeMount.dispose();
-    };
+    return () => controller.abort();
   }, [mode, previewService, calls, sessionId, id, kind, path, mountAttempt]);
 
   // Reload the preview when files in the mounted directory change on disk (HTML, CSS, JS, assets).

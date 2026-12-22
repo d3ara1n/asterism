@@ -1,11 +1,37 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ContentCommand, ContentResult } from "@asterism-app/runtime/shared/content.ts";
-import { capturePreview, contentInput } from "./content.ts";
+import { capturePreview, contentInput, openReferencedFile } from "./content.ts";
 
 const backend = vi.hoisted(() => ({ execute: async (_command: unknown): Promise<unknown> => { throw new Error("Unset."); } }));
 vi.mock("../../runtime", () => ({ runtime: { content: { execute: (command: unknown) => backend.execute(command) } } }));
 
 afterEach(() => { backend.execute = async () => { throw new Error("Unset."); }; });
+
+it("closes a file reader while its first pull is pending and preserves the cancellation reason", async () => {
+  const controller = new AbortController();
+  const reason = new DOMException("Delivery cancelled.", "AbortError");
+  let finish!: () => void;
+  let closes = 0;
+  backend.execute = async raw => {
+    const command = raw as ContentCommand;
+    if (command.type === "file.open") return { ok: true, reply: { kind: "reader", readerId: "reader" } };
+    if (command.type === "read.next") {
+      return new Promise<ContentResult>(resolve => {
+        finish = () => resolve({ ok: false, error: { code: "unavailable", message: "Reader closed." } });
+        controller.abort(reason);
+      });
+    }
+    if (command.type === "read.close" && command.readerId === "reader") {
+      closes++;
+      finish();
+      return { ok: true, reply: { kind: "done" } };
+    }
+    throw new Error("Unexpected content command.");
+  };
+  const stream = openReferencedFile({ source: { sessionId: "session", id: "object", kind: "source" }, locator: "file" }, controller.signal);
+  await expect(stream[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+  expect(closes).toBe(1);
+});
 
 // The viewer may close after capture is admitted but before the handle reaches the renderer.
 it("releases the incoming preview instead of publishing a URL to a departed viewer", async () => {

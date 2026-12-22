@@ -196,11 +196,10 @@ export class ContentStore {
     this.db.prepare("DELETE FROM template_content_roots WHERE template_id = ?").run(templateId);
     this.scheduleCollection();
   }
-  /** Validate the entire batch before changing the destination. Duplicate refs share a pin but retain their positions. */
-  retainRefs(destination: ContentLease, refs: readonly ContentRef[], access: ContentAccess): number[] {
+  /** Validate the entire batch before changing the destination. Duplicate refs share a pin. */
+  retainRefs(destination: ContentLease, refs: readonly ContentRef[], access: ContentAccess): void {
     const rows = refs.map(ref => this.assert(ref, access));
     for (const row of rows) destination.add(row.id);
-    return rows.map(row => row.size);
   }
   /** Only the runtime may use a sealed file path, and only while its lease holds the file. */
   holdFile(scope: ContentLease, ref: ContentRef, access: ContentAccess): { path: string; size: number } {
@@ -359,13 +358,18 @@ export class ContentStore {
     access.scope?.readers.add(release);
     const hash = part.offset === 0 && part.length === row.size ? createHash("sha256") : null;
     try {
+      // A consumer with a known length can finish without asking the iterator for EOF.
+      let last: Uint8Array | undefined;
       for (let position = 0; position < part.length; position += contentChunkSize) {
         access.check?.(); access.scope?.check();
         const work = this.readBytes(row, part.offset + position, Math.min(contentChunkSize, part.length - position));
         const bytes = await (access.scope ? access.scope.track(work) : work);
-        hash?.update(bytes); yield bytes;
+        hash?.update(bytes);
+        if (position + bytes.length === part.length) last = bytes;
+        else yield bytes;
       }
       if (hash && hash.digest("hex") !== row.digest) unavailable("The content file is damaged.");
+      if (last) yield last;
     } finally { release(); }
   }
   writer(access: ContentAccess): ContentScope {

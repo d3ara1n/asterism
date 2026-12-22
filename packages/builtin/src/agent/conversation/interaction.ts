@@ -17,7 +17,7 @@ export function useConversationInteraction() {
   return interaction;
 }
 
-/** Drafts, handoff holds, and submission identities survive card remounts; success completes the handoff together, while failure preserves retryability. */
+/** The editor, submission identity and any unconfirmed exchange survive card remounts. */
 const interactionKey = "asterism.builtin/agent.interaction";
 
 /** Keep only the identity-bound input capability, not the view context and its captured session observation. */
@@ -62,18 +62,12 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
     });
   };
   /** Preserve the complete current input in the draft box with mode none before replacing it. */
-  const saveCurrent = async (): Promise<boolean> => {
-    const latest = draft.getSnapshot();
-    if (latest.text.trim() || latest.files.length) {
-      const copied = await current.transfer("save", draft.parts(false), draft.content(), () => object.input(SaveAgentDraft));
-      const input = { parts: copied.parts };
-      const result = await object.invoke(SaveAgentDraft, {
-        ...input, submissionId: submission.forInput({ contract: SaveAgentDraft.id, input }),
-      }, { content: copied.content });
-      if (!accepted(result)) return false;
-    }
-    return true;
-  };
+  const saveCurrent = () => current.saveCurrent(() => object.input(SaveAgentDraft), async ({ parts, content }) => {
+    const input = { parts };
+    return accepted(await object.invoke(SaveAgentDraft, {
+      ...input, submissionId: submission.forInput({ contract: SaveAgentDraft.id, input }),
+    }, { content }));
+  });
   const replaceInput = (text: string): Promise<boolean> => mutate(async () => {
     if (text.length > composerTextLimit) {
       toast.error(i18n.formatMessage(conversationMessages.inputTooLong, { limit: composerTextLimit }));
@@ -119,17 +113,9 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
       catch { toast.error(i18n.text(conversationMessages.draftTransferFailed)); return false; }
     },
     async take(item: AgentDraft): Promise<boolean> {
-      return mutate(async () => {
-        // First establish an editor hold for the retrieved content, then atomically exchange the persistent item, and finally replace the visible editor.
-        const incoming = await current.transfer("take", item.parts, object.content, () => object.input(SubmitAgentInput));
-        const parts = draft.parts(false), state = draft.getSnapshot();
-        const replacement = state.text.trim() || state.files.length
-          ? await current.transfer("exchange", parts, draft.content(), () => object.input(ExchangeAgentDraft)) : null;
-        const input = { id: item.id, replacement: replacement?.parts ?? null };
-        return accepted(await current.exchange({ input: {
-          ...input, submissionId: submission.forInput({ contract: ExchangeAgentDraft.id, input }),
-        }, incoming, replacement }, (input, content) => object.invoke(ExchangeAgentDraft, input, { content })));
-      });
+      return mutate(async () => accepted(await current.exchange(item, object.content,
+        () => object.input(ExchangeAgentDraft),
+        (input, content) => object.invoke(ExchangeAgentDraft, input, { content }))));
     },
     async resume() { if (writable && executionState === "incomplete") accepted(await object.invoke(ContinueAgent, {})); },
     cancel: async () => accepted(await object.invoke(CancelAgent, {})),

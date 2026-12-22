@@ -1,15 +1,14 @@
 import type { z } from "zod";
 import type { AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import type { ContentReader, RendererContentInput, RendererReceipt } from "@asterism-app/sdk/renderer";
-import type { ExchangeAgentDraft } from "../drafts-contract.ts";
+import { ExchangeAgentDraft, type AgentDraft } from "../drafts-contract.ts";
 import { copyDraft, createMessageDraft, type CopiedDraft, type MessageDraft } from "./draft.ts";
 import { SubmissionIdentity } from "./submission.ts";
 
 type ExchangeInput = z.infer<typeof ExchangeAgentDraft.schema>;
 type InvokeExchange = (input: ExchangeInput, content?: RendererContentInput) => Promise<RendererReceipt>;
-interface Exchange { input: ExchangeInput; incoming: CopiedDraft; replacement: CopiedDraft | null }
+interface Exchange { input: ExchangeInput; incoming: CopiedDraft; replacement?: RendererContentInput }
 type InputPhase = "idle" | "working" | "unconfirmed" | "retrying";
-type TransferKey = "save" | "take" | "exchange";
 
 /** Retained input lifetime: one owner for operation admission, editor locking, exchange recovery, and their notifications. */
 export class ConversationInput {
@@ -18,7 +17,6 @@ export class ConversationInput {
   private phase: InputPhase = "idle";
   private pending: Exchange | null = null;
   private closed = false;
-  private readonly transfers = new Map<TransferKey, { signature: string; value: CopiedDraft }>();
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly createContent: () => RendererContentInput) {
@@ -47,7 +45,6 @@ export class ConversationInput {
 
   accepted(text = ""): void {
     this.submission.accepted();
-    this.clearTransfers();
     this.draft.accepted(text);
   }
 
@@ -69,25 +66,38 @@ export class ConversationInput {
     });
   }
 
-  async transfer(key: TransferKey, parts: readonly AgentInputPart[], source: ContentReader, input: () => RendererContentInput): Promise<CopiedDraft> {
-    const signature = JSON.stringify(parts), existing = this.transfers.get(key);
-    if (existing?.signature === signature) return existing.value;
-    if (existing) { this.transfers.delete(key); await existing.value.content.close(); }
-    const value = await copyDraft(parts, source, input());
-    if (this.closed) { await value.content.close(); throw new Error("The message editor is closed."); }
-    this.transfers.set(key, { signature, value });
-    return value;
+  private async copyCurrent(createContent: () => RendererContentInput): Promise<CopiedDraft | null> {
+    const { text, files } = this.draft.getSnapshot();
+    if (!text.trim() && !files.length) return null;
+    return copyDraft(this.draft.parts(false), this.draft.content(), createContent());
   }
 
-  clearTransfers(keep?: RendererContentInput): void {
-    for (const item of this.transfers.values()) if (item.value.content !== keep) void item.value.content.close();
-    this.transfers.clear();
+  /** The editor remains the source for a retry; the save command only borrows a separate hold. */
+  async saveCurrent(createContent: () => RendererContentInput, save: (copy: CopiedDraft) => Promise<boolean>): Promise<boolean> {
+    const copy = await this.copyCurrent(createContent);
+    if (!copy) return true;
+    try { return !this.closed && await save(copy); }
+    finally { await copy.content.close(); }
   }
 
-  /** Called inside the admitted mutation, after both content holds are established. */
-  async exchange(value: Exchange, invoke: InvokeExchange): Promise<RendererReceipt> {
+  /** Establish both holds before submitting. Only a submitted exchange needs confirmation on failure. */
+  async exchange(item: Pick<AgentDraft, "id" | "parts">, source: ContentReader,
+    createReplacement: () => RendererContentInput, invoke: InvokeExchange): Promise<RendererReceipt> {
     if (this.pending) throw new Error("A draft exchange is awaiting confirmation.");
-    this.pending = value;
+    const incoming = await copyDraft(item.parts, source, this.createContent());
+    let replacement: CopiedDraft | null = null;
+    try {
+      if (!this.closed) replacement = await this.copyCurrent(createReplacement);
+      if (this.closed) throw new Error("The message editor is closed.");
+      const input = { id: item.id, replacement: replacement?.parts ?? null };
+      this.pending = {
+        input: { ...input, submissionId: this.submission.forInput({ contract: ExchangeAgentDraft.id, input }) },
+        incoming, replacement: replacement?.content,
+      };
+    } catch (error) {
+      await Promise.all([incoming.content.close(), replacement?.content.close()]);
+      throw error;
+    }
     return this.confirmExchange(invoke);
   }
 
@@ -96,18 +106,24 @@ export class ConversationInput {
     return this.operate("retrying", () => this.confirmExchange(invoke));
   }
 
+  private async releasePending(): Promise<void> {
+    const exchange = this.pending;
+    this.pending = null;
+    if (exchange) await Promise.all([exchange.incoming.content.close(), exchange.replacement?.close()]);
+  }
+
   private async confirmExchange(invoke: InvokeExchange): Promise<RendererReceipt> {
     const exchange = this.pending!;
-    const result = await invoke(exchange.input, exchange.replacement?.content);
+    const result = await invoke(exchange.input, exchange.replacement);
+    if (this.closed) return result;
     if (result.ok) {
       this.pending = null;
       this.submission.accepted();
-      this.clearTransfers(exchange.incoming.content);
       this.draft.restore(exchange.incoming);
+      await exchange.replacement?.close();
     } else if (["invalid_request", "not_found"].includes(result.error.code)) {
       // Business rejection occurs in the resource action queue; an earlier submission that took effect first matches idempotent acceptance.
-      this.pending = null;
-      this.clearTransfers();
+      await this.releasePending();
     }
     // Other receipts and transport exceptions retain the original operation and both holds for explicit retry.
     return result;
@@ -115,8 +131,6 @@ export class ConversationInput {
 
   async close(): Promise<void> {
     this.closed = true;
-    await this.draft.close();
-    await Promise.all([...this.transfers.values()].map(item => item.value.content.close()));
-    this.transfers.clear();
+    await Promise.all([this.draft.close(), this.releasePending()]);
   }
 }

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { ApplicationFilesProvider } from "./features/files/ApplicationFilesProvider";
 import { rendererFiles } from "./files";
-import { RendererEventsProvider, RendererCallsProvider, RendererEntriesProvider, RendererCardHeaderProvider } from "@asterism-app/sdk/renderer";
+import { RendererEventsProvider, RendererCallsProvider, RendererEntriesProvider, RendererCardHeaderProvider, type HtmlPreviewMount } from "@asterism-app/sdk/renderer";
 import { CardHeaderContribution } from "./features/workbench/card-header";
 import { EventClient } from "@asterism-app/runtime/shared/event-client";
 import { CallClient, EntryClient } from "@asterism-app/runtime/shared/call-client";
@@ -107,17 +107,28 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
   const bridge = hostCapabilities.htmlPreview && host.htmlPreview;
   const htmlPreview = bridge ? {
     sandboxUrl: bridge.sandboxUrl,
-    async mountDirectory(root: string, entry: string) {
-      const { token, url } = await bridge.mountDirectory(root, entry);
-      let disposed = false;
-      return {
-        url,
-        async dispose() {
-          if (disposed) return;
-          disposed = true;
-          await bridge.unmountDirectory(token).catch(() => {});
-        },
-      };
+    mountDirectory(root: string, entry: string, signal?: AbortSignal): Promise<HtmlPreviewMount> {
+      return new Promise((resolve, reject) => {
+        signal?.throwIfAborted();
+        const opening = bridge.mountDirectory(root, entry);
+        let closing: Promise<void> | undefined;
+        const dispose = () => {
+          signal?.removeEventListener("abort", cancel);
+          // IPC cannot cancel an opening. Release its token even if it arrives after cancellation.
+          return closing ??= opening.then(({ token }) => bridge.unmountDirectory(token), () => {}).catch(error => {
+            console.error("Closing HTML preview failed.", error);
+          });
+        };
+        const cancel = () => {
+          void dispose();
+          reject(signal?.reason);
+        };
+        signal?.addEventListener("abort", cancel, { once: true });
+        void opening.then(({ url }) => resolve({ url, dispose }), error => {
+          signal?.removeEventListener("abort", cancel);
+          reject(error);
+        });
+      });
     },
   } : undefined;
   const applicationServices = {

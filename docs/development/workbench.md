@@ -186,9 +186,9 @@ Composer controls follow the Agent’s execution state: stop while running, cont
 
 Agent drafts preserve complete text, stored files, file references, sender, and delivery mode. Their preview never replaces the stored input. File references display descriptive metadata without fetching content. Mode changes and reorder operations act by identity and follow backend order.
 
-Taking a draft into an empty composer removes it from drafts. Swapping with composer content places that content in the old slot as a retained user draft. Taking an incoming Agent or event message into the composer makes subsequent submission user input. Stored-file content leases transfer before replacing the visible composer value; file references copy as data.
+Taking a draft into an empty composer removes it from drafts. Swapping with composer content places that content in the old slot as a retained user draft. Taking an incoming Agent or event message into the composer makes subsequent submission user input. The handoff preserves the part sequence and acquires stored-file leases before replacing the visible value. File references copy as data. The composer combines text into one body and keeps attachments in their relative order.
 
-Lost receipts retain the submission identity and content needed for retry. Explicit failure preserves the original content. Restoration does not send drafts automatically.
+A save borrows a content hold for one attempt; the editor retains the source for retry. An exchange with an uncertain outcome keeps both holds and the original submission identity until resolved or closed. Explicit failure preserves the original content. Restoration does not send drafts automatically.
 
 One object-retained input owner admits operations that submit or replace composer content, derives the editor lock, and publishes operation and exchange-recovery state explicitly. Draft content and upload state have their own notifications; an unchanged editor lock is not a signal for unrelated operation-state changes. View remounts preserve both input content and a pending exchange.
 

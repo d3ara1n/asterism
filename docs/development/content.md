@@ -51,7 +51,7 @@ Template instantiation establishes new record and current-data roots using the s
 
 Frontend uploads use bounded, ordered chunks and acknowledgments. Bytes enter temporary storage, then sealed storage, before persistent JSON can reference them. Public author interfaces hide the chunk transport.
 
-When an editor moves stored files between inputs or takes them from history, the renderer supplies its host reader and an ordered list of references. The connection resolves the reader's input or current object path. The store checks the complete batch before adding any holds to the destination input. It returns measured sizes in order, including duplicate positions, without sending file bodies back to the editor. Each input pins a given identity once. A provider file reference remains an address and does not participate in this transfer.
+When an editor moves stored files between inputs or takes them from history, the renderer supplies its host reader and an ordered list of references. The connection resolves the reader's input or current object path. The store checks the complete batch before adding any holds to the destination input. The editor keeps the original parts, including metadata and duplicate positions, without receiving file bodies. Each input pins a given identity once. A provider file reference remains an address and does not participate in this transfer.
 
 Collection removes content only when persistent roots, draft/run leases, and active reads are all absent. Retention changes and collection serialize; elapsed time does not prove a reader has finished.
 

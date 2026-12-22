@@ -6,7 +6,7 @@ import type { RasterRenderer } from "../shared/raster.ts";
 import type { SessionService } from "./sessions.ts";
 import type { ContentLease, ContentAccess } from "./content-store.ts";
 
-interface Reader { iterator: AsyncIterator<Uint8Array>; first?: IteratorResult<Uint8Array>; tail: Promise<unknown>; controller?: AbortController }
+interface Reader { iterator: AsyncIterator<Uint8Array>; first?: IteratorResult<Uint8Array>; tail: Promise<unknown>; controller: AbortController }
 interface Preview { scope: ContentLease; source?: MediaSource; pdfPath?: string }
 const imageLimit = 32 * 1024 * 1024, pdfLimit = 64 * 1024 * 1024;
 class PreviewTooLarge extends Error {}
@@ -163,8 +163,8 @@ export class ContentTransferService {
         this.scope(command.scopeId).release(command.ref); return { kind: "done" };
       }
       case "input.retain": {
-        const sizes = store.retainRefs(this.scope(command.scopeId), command.refs, this.access(command.source));
-        return { kind: "retained", sizes };
+        store.retainRefs(this.scope(command.scopeId), command.refs, this.access(command.source));
+        return { kind: "done" };
       }
       case "download.open": return this.openDownload(command);
       case "preview.thumbnail": case "preview.open": return this.openPreview(command);
@@ -197,6 +197,9 @@ export class ContentTransferService {
         const iterator = chunks()[Symbol.asyncIterator]();
         const reader: Reader = { iterator, tail: Promise.resolve(), controller }, readerId = randomUUID();
         this.readers.set(readerId, reader);
+        // Publish the handle before a provider can block so read.close can abort its first pull.
+        // Stored reads still establish access and pin the content during read.open.
+        if (command.type === "file.open") return { kind: "reader", readerId };
         const first = iterator.next(); reader.tail = first;
         try { reader.first = await first; return { kind: "reader", readerId }; }
         catch (error) { this.readers.delete(readerId); await iterator.return?.(); throw error; }
@@ -211,7 +214,12 @@ export class ContentTransferService {
         });
         reader.tail = work;
         try { return await work; }
-        catch (error) { this.readers.delete(command.readerId); await reader.iterator.return?.(); throw error; }
+        catch (error) {
+          if (reader.controller.signal.aborted) throw new PluginApiError("unavailable", "The content reader is closed.");
+          this.readers.delete(command.readerId);
+          await reader.iterator.return?.();
+          throw error;
+        }
       }
       case "read.close": await this.closeReader(command.readerId); return { kind: "done" };
       case "reset": await this.reset(); return { kind: "done" };
@@ -219,7 +227,7 @@ export class ContentTransferService {
   }
   private async closeReader(id: string): Promise<void> {
     const reader = this.readers.get(id); this.readers.delete(id);
-    reader?.controller?.abort();
+    reader?.controller.abort();
     if (reader) { await reader.tail.catch(() => {}); await reader.iterator.return?.(); }
   }
   private async reset(): Promise<void> {

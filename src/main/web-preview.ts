@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { extname, isAbsolute, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { planMediaResponse } from "@asterism-app/runtime/shared/media.ts";
 import { webPreviewPrefix } from "@asterism-app/runtime/shared/html-preview.ts";
-import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
+import { resolvePreviewFile } from "./preview-file.ts";
 
 const previewTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
@@ -21,26 +21,20 @@ const previewTypes: Record<string, string> = {
   ".mp4": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg", ".vtt": "text/vtt",
 };
 
-/** Resolve each request against the live tree, including the final index.html symlink. */
+/** The requested and actual file types must agree before serving a Web preview. */
 export async function resolveWebPreviewFile(root: string, prefix: string, requestPath: string) {
   const pathname = requestPath.split("?", 1)[0]!;
   if (!pathname.startsWith(prefix)) return null;
   const relative = decodeURIComponent(pathname.slice(prefix.length));
   if (relative.startsWith("/") || /[\\:\0]/u.test(relative) || relative.split("/").includes("..")) return null;
-  let path = await realpath(join(root, relative));
-  if (pathWithin(root, path) === null) return null;
-  let info = await stat(path);
-  const directory = info.isDirectory();
-  if (directory) {
-    path = await realpath(join(path, "index.html"));
-    if (pathWithin(root, path) === null) return null;
-    info = await stat(path);
-  }
+  const file = await resolvePreviewFile(root, join(root, relative));
+  if (!file) return null;
+  const { path, directory, size } = file;
   const type = previewTypes[directory ? ".html" : extname(relative).toLowerCase()];
-  if (!info.isFile() || !type || type !== previewTypes[extname(path).toLowerCase()]) return null;
+  if (!type || type !== previewTypes[extname(path).toLowerCase()]) return null;
   // A trailing slash makes the browser resolve relative resources inside the directory.
   const redirect = directory && !pathname.endsWith("/") ? `${pathname}/${requestPath.slice(pathname.length)}` : undefined;
-  return { path, type, size: info.size, redirect };
+  return { path, type, size, redirect };
 }
 
 export async function mountWebPreview(options: {

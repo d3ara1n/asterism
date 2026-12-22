@@ -32,24 +32,34 @@ describe("Message file drafts", () => {
     const video = { "$asterism.content": "00000000-0000-4000-8000-000000000002" };
     const source: ContentReader = { read: forbidden, open: forbidden };
     let closed = false;
-    const retain = vi.fn(async (_refs: readonly ContentRef[], _source: ContentReader) => [3, 3, 8_000_000_000]);
+    const retain = vi.fn(async (_refs: readonly ContentRef[], _source: ContentReader) => {});
     const content: RendererContentInput = { ...reader, stage: forbidden, retain, close: async () => { closed = true; } };
     const parts = [{ kind: "text" as const, text: "  Keep spaces\n" },
       { kind: "file" as const, file: ref, filename: "photo.png", mediaType: "image/png" },
       { kind: "file-reference" as const, ref: { source: { sessionId: "other", id: "directory", kind: "example/directory" }, locator: "report.pdf" } },
       { kind: "file" as const, file: ref, filename: "copy.png", mediaType: "image/png" },
-      { kind: "file" as const, file: video, filename: "clip.mp4", mediaType: "video/mp4" }];
+      { kind: "file" as const, file: video, filename: "clip.mp4", mediaType: "video/mp4", size: 8_000_000_000 }];
     const copied = await copyDraft(parts, source, content);
     expect(retain).toHaveBeenCalledExactlyOnceWith([ref, ref, video], source);
     const draft = createMessageDraft(() => content);
     draft.restore(copied);
     expect(draft.parts(false)).toEqual(parts);
-    expect(draft.getSnapshot().files.map(file => file.size)).toEqual([3, 0, 3, 8_000_000_000]);
     expect(closed).toBe(false);
     draft.lock(true); draft.setText("Changed"); draft.remove(0);
     expect(draft.parts(false)).toEqual(parts);
     draft.lock(false); await draft.close();
     expect(closed).toBe(true);
+  });
+  it("preserves interleaved parts during handoff and combines text only when restoring the composer", async () => {
+    const content = { ...reader, stage: forbidden, retain: async () => {}, close: async () => {} };
+    const file = { kind: "file" as const, file: ref, mediaType: "image/png" };
+    const parts = [{ kind: "text" as const, text: "Before" }, file, { kind: "text" as const, text: "After" }];
+    const copied = await copyDraft(parts, reader, content);
+    expect(copied.parts).toEqual(parts);
+    const draft = createMessageDraft(() => content);
+    draft.restore(copied);
+    expect(draft.parts(false)).toEqual([{ kind: "text", text: "Before\nAfter" }, file]);
+    await draft.close();
   });
   // If the handoff is incomplete, the new hold must be released; the caller has not committed the persistent exchange, so the original draft can be retained for retry.
   it("Attachment handoff failure closes the new hold without delivering a partial draft", async () => {

@@ -121,8 +121,9 @@ export function useSessionIslands({ session, run, store, onHome }: {
   useEffect(() => {
     const live = new Set(session.objects.filter(object => !object.retiring).map(object => object.id));
     for (const island of strip.getSnapshot().islands) {
-      const view = island.spec.restore;
-      if (view && !live.has(view.kind === "object" ? view.objectId : view.resourceId)) void strip.close(island.id, { force: true });
+      const { restore, ownerObjectId } = island.spec;
+      const objectId = restore ? (restore.kind === "object" ? restore.objectId : restore.resourceId) : ownerObjectId;
+      if (objectId !== undefined && !live.has(objectId)) void strip.close(island.id, { force: true });
     }
   }, [session.objects, strip]);
 }

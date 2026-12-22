@@ -35,6 +35,8 @@ export interface IslandSpec {
   origin?: HTMLElement | null;
   /** Ordinary islands only: serializable content from which the owner can rebuild this island; absent for islands that exist only while open. */
   restore?: IslandView;
+  /** A temporary view opened by an object lives with that object, independently of its mounted card. */
+  ownerObjectId?: string;
 }
 
 /** Presentation and renderer remain unchanged when the containing instance binds a different lookup key. */

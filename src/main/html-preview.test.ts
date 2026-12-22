@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,22 +22,22 @@ describe("HtmlPreviewRegistry", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("resolves sandbox frame URLs only for the exact shell path", () => {
-    expect(registry.resolveUrl(`${htmlPreviewSandboxUrl}?id=abc`)).toEqual({ kind: "sandbox" });
-    expect(registry.resolveUrl("asterism-preview://sandbox/other.html")).toEqual({ kind: "not-found" });
+  it("resolves sandbox frame URLs only for the exact shell path", async () => {
+    expect(await registry.resolveUrl(`${htmlPreviewSandboxUrl}?id=abc`)).toEqual({ kind: "sandbox" });
+    expect(await registry.resolveUrl("asterism-preview://sandbox/other.html")).toEqual({ kind: "not-found" });
   });
 
   it("mounts a directory with an isolated token origin and resolves nested encoded paths", async () => {
     const mount = await registry.mount(root, "sub dir/demo page.html");
     expect(mount.url).toBe(`asterism-preview://dir-${mount.token}/sub%20dir/demo%20page.html`);
 
-    const resolved = registry.resolveUrl(mount.url);
+    const resolved = await registry.resolveUrl(mount.url);
     expect(resolved.kind).toBe("file");
     if (resolved.kind === "file") {
       expect(resolved.path.endsWith(join("sub dir", "demo page.html"))).toBe(true);
     }
 
-    const sibling = registry.resolveUrl(`asterism-preview://dir-${mount.token}/index.html`);
+    const sibling = await registry.resolveUrl(`asterism-preview://dir-${mount.token}/index.html`);
     expect(sibling.kind).toBe("file");
     if (sibling.kind === "file") {
       expect(sibling.path.endsWith("index.html")).toBe(true);
@@ -49,8 +49,17 @@ describe("HtmlPreviewRegistry", () => {
     await expect(registry.mount("relative/path", "index.html")).rejects.toThrow();
 
     const mount = await registry.mount(root, "index.html");
-    expect(registry.resolveUrl(`asterism-preview://dir-${mount.token}/..%2f..%2fetc/passwd`)).toEqual({ kind: "not-found" });
-    expect(registry.resolveUrl(`asterism-preview://dir-${mount.token}/%00index.html`)).toEqual({ kind: "not-found" });
+    expect(await registry.resolveUrl(`asterism-preview://dir-${mount.token}/..%2f..%2fetc/passwd`)).toEqual({ kind: "not-found" });
+    expect(await registry.resolveUrl(`asterism-preview://dir-${mount.token}/%00index.html`)).toEqual({ kind: "not-found" });
+  });
+
+  it.skipIf(process.platform === "win32")("rechecks the actual file when a mounted entry becomes an outside link", async () => {
+    const directory = join(root, "sub dir");
+    const entry = "demo page.html";
+    const mount = await registry.mount(directory, entry);
+    await rm(join(directory, entry));
+    await symlink(join(root, "index.html"), join(directory, entry));
+    expect(await registry.resolveUrl(mount.url)).toEqual({ kind: "not-found" });
   });
 
   it("revokes mounted origins on unmount and clear", async () => {
@@ -59,11 +68,11 @@ describe("HtmlPreviewRegistry", () => {
     expect(registry.size).toBe(2);
 
     registry.unmount(first.token);
-    expect(registry.resolveUrl(first.url)).toEqual({ kind: "not-found" });
-    expect(registry.resolveUrl(second.url).kind).toBe("file");
+    expect(await registry.resolveUrl(first.url)).toEqual({ kind: "not-found" });
+    expect((await registry.resolveUrl(second.url)).kind).toBe("file");
 
     registry.clear();
-    expect(registry.resolveUrl(second.url)).toEqual({ kind: "not-found" });
+    expect(await registry.resolveUrl(second.url)).toEqual({ kind: "not-found" });
     expect(registry.size).toBe(0);
   });
 });

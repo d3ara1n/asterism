@@ -26,7 +26,7 @@ export function useObjectView(object: WorkbenchObject) {
     panels: undefined,
   };
   const bind = (node: ReactNode) => <ObjectServices object={object}>
-    <PluginIslandProvider pluginId={pluginOf(object.presentation.contract.id) ?? "unknown"}>
+    <PluginIslandProvider pluginId={pluginOf(object.presentation.contract.id) ?? "unknown"} ownerObjectId={object.id}>
       {node}
     </PluginIslandProvider>
   </ObjectServices>;

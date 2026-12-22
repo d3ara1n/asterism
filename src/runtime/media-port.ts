@@ -101,8 +101,9 @@ function stream(port: MessagePortMain, signal: AbortSignal, bytes: AsyncIterable
     }
     first = chunk;
     begin();
-  }, () => {
+  }, error => {
     if (closed) return;
+    console.error("Reading the first download chunk failed.", error instanceof Error ? error.message : "Unknown provider error.");
     send({ kind: "head", status: 404, headers: { "Cache-Control": "no-store" }, body: false });
     close();
   });

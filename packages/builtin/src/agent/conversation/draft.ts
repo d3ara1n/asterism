@@ -5,12 +5,11 @@ import { mediaMessages } from "../../messages/media.ts";
 
 export const composerTextLimit = 100_000;
 
-interface CopiedFile { part: Exclude<AgentInputPart, { kind: "text" }>; size: number }
 /** Preview islands share a key space across editors and can outlive the attachment. */
 let nextFileId = 0;
-interface DraftFile extends CopiedFile { id: number }
+interface DraftFile { id: number; part: Exclude<AgentInputPart, { kind: "text" }> }
 /** A file accepted into the current addition but not yet in the editor's hold; it keeps its `id` when it becomes a `DraftFile`. */
-export interface PendingFile { id: number; name: string; mediaType: string; size: number }
+export interface PendingFile { id: number; name: string; mediaType: string }
 /** `batch` changes whenever the file list is replaced as a whole (restore, send, close), as opposed to single additions and removals. */
 interface DraftState {
   text: string; files: readonly DraftFile[]; uploads: readonly PendingFile[]; batch: number;
@@ -19,17 +18,13 @@ interface DraftState {
 /** The running addition: cancellation stops later files, and `staging` is the one file currently being handed to the hold. */
 interface Upload { cancelled: boolean; staging: { id: number; controller: AbortController } | null }
 
-/** Retain stored files in the editor's hold before removing the persistent root. References carry no stored bytes. */
+/** Hand off the original part sequence and retain stored files before the source can disappear. */
 export async function copyDraft(parts: readonly AgentInputPart[], source: ContentReader, content: RendererContentInput) {
   try {
     const copied = structuredClone([...parts]);
     const refs = copied.flatMap(part => part.kind === "file" ? [part.file] : []);
-    const sizes = refs.length ? await content.retain(refs, source) : [];
-    let index = 0;
-    const files = copied.filter(part => part.kind !== "text").map(part => ({
-      part, size: part.kind === "file" ? sizes[index++]! : 0,
-    }));
-    return { parts: copied, text: copied.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n"), files, content };
+    if (refs.length) await content.retain(refs, source);
+    return { parts: copied, content };
   } catch (error) { await content.close(); throw error; }
 }
 export type CopiedDraft = Awaited<ReturnType<typeof copyDraft>>;
@@ -37,7 +32,6 @@ export type CopiedDraft = Awaited<ReturnType<typeof copyDraft>>;
 /** Drafts belong to the interaction module, independently of Composer mounting; content access eligibility travels only with the submission envelope. */
 export function createMessageDraft(createContent: () => RendererContentInput) {
   let state: DraftState = { text: "", files: [], uploads: [], batch: 0, uploading: false, locked: false, error: null };
-  const attach = (file: CopiedFile): DraftFile => ({ ...file, id: nextFileId++ });
   let content: RendererContentInput | undefined;
   let upload: Upload | undefined;
   const listeners = new Set<() => void>();
@@ -62,13 +56,16 @@ export function createMessageDraft(createContent: () => RendererContentInput) {
       return [...(text ? [{ kind: "text" as const, text }] : []), ...state.files.map(file => file.part)];
     },
     restore(value: CopiedDraft) {
+      // The composer edits one text body and an ordered list of attachments.
+      const text = value.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
+      const files = value.parts.filter(part => part.kind !== "text").map(part => ({ id: nextFileId++, part }));
       void content?.close(); content = value.content;
-      change({ text: value.text, files: value.files.map(attach), batch: state.batch + 1, error: null });
+      change({ text, files, batch: state.batch + 1, error: null });
     },
     async add(files: readonly File[], reportError: (error: UiText) => void = error => change({ error })) {
       if (state.locked || state.uploading || !files.length) return;
       const pending = files.map(file => ({
-        file, entry: { id: nextFileId++, name: file.name, mediaType: fileMediaType(file), size: file.size },
+        file, entry: { id: nextFileId++, name: file.name, mediaType: fileMediaType(file) },
       }));
       const current: Upload = { cancelled: false, staging: null }; upload = current;
       change({ uploading: true, uploads: pending.map(item => item.entry), error: null });
@@ -85,7 +82,7 @@ export function createMessageDraft(createContent: () => RendererContentInput) {
           // A file removed or cancelled while staging does not enter the editor, even if staging finished anyway.
           if (controller.signal.aborted) { releaseUnused(hold, ref); continue; }
           change({
-            files: [...state.files, { id: entry.id, size: entry.size, part: { kind: "file", file: ref, mediaType: entry.mediaType, size: entry.size, ...(entry.name ? { filename: entry.name } : {}) } }],
+            files: [...state.files, { id: entry.id, part: { kind: "file", file: ref, mediaType: entry.mediaType, size: file.size, ...(entry.name ? { filename: entry.name } : {}) } }],
             uploads: state.uploads.filter(item => item.id !== entry.id),
           });
         }

@@ -30,7 +30,9 @@ function pluginIslandSpec(pluginId: string, spec: RendererIslandSpec, restore?: 
 }
 
 /** restore tags the first island opened through this adapter: a resource opener shows its location there. */
-function pluginIsland(island: IslandApi, pluginId: string, restore?: IslandView, owned?: Set<string>): RendererIsland {
+function pluginIsland(island: IslandApi, pluginId: string, { restore, owned, ownerObjectId }: {
+  restore?: IslandView; owned?: Set<string>; ownerObjectId?: string;
+}): RendererIsland {
   const prefix = `plugin-island:${pluginId}:`;
   let tag = restore;
   return {
@@ -38,6 +40,7 @@ function pluginIsland(island: IslandApi, pluginId: string, restore?: IslandView,
     bindKey: key => island.key?.startsWith(prefix) ? island.bindKey(prefix + key) : false,
     open: async (spec, options) => {
       const next = pluginIslandSpec(pluginId, spec, tag); tag = undefined;
+      if (ownerObjectId !== undefined) next.ownerObjectId = ownerObjectId;
       const opened = await island.open(next, options);
       if (opened?.opened) owned?.add(opened.id);
       return opened !== null;
@@ -206,8 +209,8 @@ async function readResource(target: { sessionId: string; id: string }): Promise<
  * Adapt the containing host island into a plugin island: identities are isolated by plugin, and the host standardizes width and shell.
  * Islands opened here belong to the containing island. page closes only the islands newly opened by this region when it unmounts, skipping guards because its content is invalid.
  */
-export function PluginIslandProvider({ pluginId, page = false, children }: {
-  pluginId: string; page?: boolean; children: ReactNode;
+export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, children }: {
+  pluginId: string; page?: boolean; ownerObjectId?: string; children: ReactNode;
 }) {
   const island = useIsland();
   const registry = useModuleViews();
@@ -217,7 +220,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
   const workbenches = useContext(WorkbenchStoreContext);
   const opened = useRef(new Set<string>());
   const owned = page ? opened.current : undefined;
-  const adapter = useMemo(() => pluginIsland(island, pluginId, undefined, owned), [island, pluginId, owned]);
+  const adapter = useMemo(() => pluginIsland(island, pluginId, { owned, ownerObjectId }), [island, pluginId, owned, ownerObjectId]);
   const navigation = useMemo<RendererResourceNavigation>(() => {
     const locateResource = async (target: { sessionId: string; id: string }, options?: { focus?: boolean; expand?: boolean }): Promise<boolean> => {
       try {
@@ -295,7 +298,7 @@ export function PluginIslandProvider({ pluginId, page = false, children }: {
           openChannel: contract => channels.open(contract, resource),
           locate: locateOptions => locateResource(target, { focus: locateOptions?.focus ?? options?.focus, expand: true }),
           subscribe: listener => subscribeWorkbenchResource(workbenches, target, listener),
-          island: pluginIsland(island, pluginOf(resource.kind)!, { kind: "resource", resourceId: resource.id, location }, owned) });
+          island: pluginIsland(island, pluginOf(resource.kind)!, { restore: { kind: "resource", resourceId: resource.id, location }, owned }) });
         if (!opened) {
           if (location === "") return locateResource(target, { focus: options?.focus });
           toast.error(i18n.text(objectsMessages.resourceOpenFailed));

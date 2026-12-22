@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { ipcMain, net, protocol, shell, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
 import { externalWebUrl } from "@asterism-app/ui/links";
+import { resolvePreviewFile } from "./preview-file.ts";
 import {
   htmlPreviewDirectoryHostPrefix,
   htmlPreviewMountChannel,
@@ -47,7 +48,7 @@ function encodeUrlPath(relativePath: string): string {
 }
 
 /**
- * Pure registry mapping short-lived random directory tokens to real local directory roots.
+ * Maps short-lived random directory tokens to real local directory roots.
  * Each mounted directory receives a unique `asterism-preview://dir-<token>` origin, isolating
  * disk HTML previews from both the host application origin and sibling mounted directories.
  */
@@ -86,7 +87,7 @@ export class HtmlPreviewRegistry {
     return this.mounts.size;
   }
 
-  resolveUrl(rawUrl: string): HtmlPreviewResolution {
+  async resolveUrl(rawUrl: string): Promise<HtmlPreviewResolution> {
     let url: URL;
     try {
       url = new URL(rawUrl);
@@ -114,7 +115,8 @@ export class HtmlPreviewRegistry {
     const target = resolve(root, `.${decodedPath.startsWith("/") ? decodedPath : `/${decodedPath}`}`);
     const inside = pathWithin(root, target);
     if (!inside || inside.includes(":")) return { kind: "not-found" };
-    return { kind: "file", path: target };
+    const file = await resolvePreviewFile(root, target).catch(() => null);
+    return file ? { kind: "file", path: file.path } : { kind: "not-found" };
   }
 }
 
@@ -479,7 +481,7 @@ export function sandboxFrameHtml(): string {
 /** Register the Electron `asterism-preview://` protocol handler backed by the given mount registry. */
 export function serveHtmlPreviewProtocol(registry: HtmlPreviewRegistry): void {
   protocol.handle(htmlPreviewScheme, async request => {
-    const resolved = registry.resolveUrl(request.url);
+    const resolved = await registry.resolveUrl(request.url);
     if (resolved.kind === "sandbox") {
       return new Response(sandboxFrameHtml(), { status: 200, headers: sandboxFrameHeaders });
     }
@@ -487,22 +489,8 @@ export function serveHtmlPreviewProtocol(registry: HtmlPreviewRegistry): void {
       return new Response("Not found", { status: 404 });
     }
 
-    let filePath = resolved.path;
     try {
-      const info = await stat(filePath);
-      if (info.isDirectory()) {
-        filePath = resolve(filePath, "index.html");
-        const indexInfo = await stat(filePath);
-        if (!indexInfo.isFile()) return new Response("Not found", { status: 404 });
-      } else if (!info.isFile()) {
-        return new Response("Not found", { status: 404 });
-      }
-    } catch {
-      return new Response("Not found", { status: 404 });
-    }
-
-    try {
-      const response = await net.fetch(pathToFileURL(filePath).href);
+      const response = await net.fetch(pathToFileURL(resolved.path).href);
       const headers = new Headers(response.headers);
       headers.set("Cache-Control", "no-store");
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });

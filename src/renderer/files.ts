@@ -21,7 +21,7 @@ export const rendererFiles: RendererApplicationServices["files"] = {
     }
     async function* bytes() {
       signal?.throwIfAborted();
-      const stream = "file" in source ? openReferencedFile(source.file) : source.content.open(source.ref);
+      const stream = "file" in source ? openReferencedFile(source.file, signal) : source.content.open(source.ref);
       for await (const chunk of stream) { signal?.throwIfAborted(); yield chunk; }
       signal?.throwIfAborted();
     }

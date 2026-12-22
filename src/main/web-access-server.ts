@@ -339,7 +339,11 @@ export class WebAccessServer {
       mounts.delete(id);
       if (command.kind === "html.unmount") return;
       const reply = (url: string | null) => send({ kind: "html.mounted", id, url });
-      if (!origin) { reply(null); return; }
+      if (!origin) {
+        console.error("Opening a Web HTML preview requires a supported HTTP origin.");
+        reply(null);
+        return;
+      }
 
       const controller = new AbortController();
       const { signal } = controller;
@@ -366,9 +370,10 @@ export class WebAccessServer {
       });
       void opening.then(preview => {
         if (!signal.aborted) reply(preview.url);
-      }, () => {
+      }, error => {
         if (signal.aborted) return;
         mounts.delete(id);
+        console.error("Opening Web HTML preview failed.", error instanceof Error ? error.message : "Unknown mount error.");
         reply(null);
       });
     };

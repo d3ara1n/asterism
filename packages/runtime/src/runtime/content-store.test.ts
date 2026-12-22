@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
+import { contentChunkSize } from "../shared/content.ts";
 import { ContentStore, contentSchemaSql } from "./content-store.ts";
 
 const fixtures: { db: DatabaseSync; root: string; store: ContentStore }[] = [];
@@ -26,6 +27,23 @@ it("retains a returned file from an earlier request in the same conversation but
   const source = store.reader({ scope: batch, owner: "test" });
   store.retain(conversation, { file: ref }, source, "test");
   expect(() => store.retain(other, { file: ref }, source, "test")).toThrow("does not belong");
+});
+
+it("rejects damaged multi-chunk content before a consumer reaches the declared length", async () => {
+  const { store, sealed } = fixture();
+  const content = store.writer({ scope: store.scope() });
+  const bytes = new Uint8Array(contentChunkSize + 1);
+  const ref = await content.stage(bytes);
+  bytes[0] = 1;
+  writeFileSync(join(sealed, ref["$asterism.content"]), bytes);
+  const consume = async () => {
+    let received = 0;
+    for await (const chunk of content.open(ref)) {
+      received += chunk.length;
+      if (received === bytes.length) break;
+    }
+  };
+  await expect(consume()).rejects.toMatchObject({ code: "unavailable" });
 });
 
 it("reclaims a file renamed for an upload whose index insert fails, without waiting for startup", async () => {

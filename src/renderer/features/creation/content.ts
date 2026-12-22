@@ -23,17 +23,32 @@ async function execute<K extends ContentReply["kind"]>(command: ContentCommand, 
   return result.reply as Extract<ContentReply, { kind: K }>;
 }
 
-/** Close the read when a consumer exits for-await early; the chunking protocol is not exposed to plugin components. */
+/** One transport reader per operation. Abort interrupts a pending pull; early iterator return closes it too. */
+async function* readChunks(readerId: string, request: typeof execute, signal?: AbortSignal): AsyncIterable<Uint8Array> {
+  let closing: Promise<unknown> | undefined;
+  const close = () => closing ??= request({ type: "read.close", readerId }, "done").catch(() => {});
+  signal?.addEventListener("abort", close, { once: true });
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const part = await request({ type: "read.next", readerId }, "bytes");
+      signal?.throwIfAborted();
+      if (part.done) return;
+      yield part.data;
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", close);
+    await close();
+  }
+}
+
 export function contentReader(source: ResolveSource, request = execute): ContentReader {
   const open = async function* (ref: ContentRef, range?: ContentRange): AsyncIterable<Uint8Array> {
     const { readerId } = await request({ type: "read.open", source: await source(), ref, range }, "reader");
-    try {
-      while (true) {
-        const part = await request({ type: "read.next", readerId }, "bytes");
-        if (part.done) return;
-        yield part.data;
-      }
-    } finally { await request({ type: "read.close", readerId }, "done").catch(() => {}); }
+    yield* readChunks(readerId, request);
   };
   sources.set(open, source);
   return { open, async read(ref, range) {
@@ -106,11 +121,10 @@ export async function openPdf(source: PreviewSource, signal: AbortSignal) {
   };
 }
 
-export async function* openReferencedFile(ref: FileRef): AsyncIterable<Uint8Array> {
+export async function* openReferencedFile(ref: FileRef, signal?: AbortSignal): AsyncIterable<Uint8Array> {
+  signal?.throwIfAborted();
   const { readerId } = await execute({ type: "file.open", ref }, "reader");
-  try {
-    for (;;) { const part = await execute({ type: "read.next", readerId }, "bytes"); if (part.done) return; yield part.data; }
-  } finally { await execute({ type: "read.close", readerId }, "done").catch(() => {}); }
+  yield* readChunks(readerId, execute, signal);
 }
 
 /** Open drafts lazily; plain text creation performs no content IPC. */
@@ -149,12 +163,11 @@ export function contentInput(target: Target): RendererContentInput {
       }
     },
     async retain(refs, reader) {
-      if (!refs.length) return [];
+      if (!refs.length) return;
       const source = await resolveSource(reader);
       const scopeId = await get();
       checkOpen();
-      const result = await request({ type: "input.retain", scopeId, source, refs: [...refs] }, "retained");
-      return result.sizes;
+      await request({ type: "input.retain", scopeId, source, refs: [...refs] }, "done");
     },
     async release(ref) {
       checkOpen();

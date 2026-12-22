@@ -106,7 +106,7 @@ describe("RendererConnection content transfer isolation", () => {
     }
   });
 
-  it("retains a whole eligible batch or nothing, preserving duplicate positions after the source closes", async () => {
+  it("retains a whole eligible batch or nothing, keeping all referenced files after the source closes", async () => {
     const service = fixture(), store = service.sessions.content, transfer = service.content;
     try {
       const source = { scopeId: await openInput(transfer) }, scopeId = await openInput(transfer);
@@ -117,8 +117,9 @@ describe("RendererConnection content transfer isolation", () => {
       const command = { type: "input.retain", scopeId, source };
       await expect(transfer.execute({ ...command, refs: [one, other] })).rejects.toMatchObject({ code: "foreign_resource" });
       await expect(async () => destination.read(one)).rejects.toMatchObject({ code: "foreign_resource" });
-      expect(await transfer.execute({ ...command, refs: [two, one, two] })).toMatchObject({ sizes: [2, 1, 2] });
+      await transfer.execute({ ...command, refs: [two, one, two] });
       await transfer.execute({ type: "input.close", scopeId: source.scopeId });
+      expect(await destination.read(one)).toEqual(Uint8Array.of(7));
       expect(await destination.read(two)).toEqual(Uint8Array.of(8, 9));
     } finally { await service.close(); }
   });

@@ -52,7 +52,6 @@ export const contentReplySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("input"), scopeId: id }),
   z.strictObject({ kind: z.literal("upload"), uploadId: id }),
   z.strictObject({ kind: z.literal("content"), ref: contentRefSchema }),
-  z.strictObject({ kind: z.literal("retained"), sizes: z.array(z.number().int().nonnegative()) }),
   z.strictObject({ kind: z.literal("download"), id, connectionId: identity }),
   z.strictObject({ kind: z.literal("preview"), id, size: z.number().int().nonnegative(), connectionId: identity }),
   z.strictObject({ kind: z.literal("preview.error"), code: z.enum(["preview_too_large", "preview_password", "unavailable"]) }),
