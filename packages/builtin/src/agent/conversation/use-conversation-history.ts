@@ -11,9 +11,9 @@ import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from 
 /** Owns the reading window, independent logical steps read, and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
   blocks: readonly ModelLiveBlock[], running: boolean, feedback: readonly InlineFeedback[],
-  maintenance: readonly MaintenanceActivity[]) {
+  maintenance: readonly MaintenanceActivity[], manualThrough: string | null) {
   const read = useSessionRead(snapshot,
-    useCallback((snapshot, signal) => readConversationView(snapshot, window, signal), [window]),
+    useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
     { keepPrevious: true });
   const stepsRead = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readAgentSteps(snapshot, window.agentId, window.stepsPrefix, signal), [window]),

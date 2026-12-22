@@ -11,7 +11,7 @@ function fixture(onRead?: () => void, mode: "summary" | "pruning" | "empty-pruni
     extensions: [{ contract: { id: "asterism.builtin/agent.request-context" }, data: { checkpointId: null } }],
     usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 } });
   const maintenance = mode === "summary"
-    ? node("summary", "latest", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Earlier work" }, keptFrom: "kept", model: "p/m",
+    ? node("summary", "latest", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Earlier work" }, compactedThrough: "old-output", model: "p/m",
         tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }))
     : node("pruning", "latest", event(ContextPruning.id, { reasons: mode === "pruning" ? { "old-output": "superseded" } : {},
         model: "p/m", tokensBefore: 1000, completion: completion(10) }, { source: agentSource("a") }));

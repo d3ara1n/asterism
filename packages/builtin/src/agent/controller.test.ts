@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks, TopLevelToolContext } from "@asterism-app/sdk/runtime";
-import { AgentTurnEnded, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, AgentTurnEnded, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -281,7 +281,7 @@ it("stops before sending an indivisible tool group larger than the segment budge
 });
 
 describe("Agent controller manual compaction", () => {
-  it("keeps a fitting native prefix in one request even when a pruning instruction would overflow", async () => {
+  it("compacts the entire native input in one request even when a pruning instruction would overflow", async () => {
     const values = Array.from({ length: 6 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
     values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
     const options = { values, window: 0, native: true };
@@ -294,11 +294,10 @@ describe("Agent controller manual compaction", () => {
     });
     f.controller.compact(f.object);
     await f.driver.enter();
-    // Only the last two 10k inputs need to stay verbatim.
-    expect(f.stream.mock.calls[0]![0].messages).toEqual(messages.slice(0, -2));
+    expect(f.stream.mock.calls[0]![0].messages).toEqual(messages);
   });
 
-  it("uses the whole continuation, including native reasoning, long tool results and the retained tail, for the checkpoint only", async () => {
+  it("uses the whole continuation including native reasoning, long tool results and recent corrections for the checkpoint only", async () => {
     const continuation = { reasoningEncryptedContent: "encrypted" };
     const result = "log ".repeat(1500) + "fatal error";
     const f = fixture({ values: [
@@ -315,7 +314,7 @@ describe("Agent controller manual compaction", () => {
     expect(messages[1]).toMatchObject({ parts: [{ kind: "thinking", continuation }, { kind: "toolcall", callId: "c" }] });
     expect(messages[2]).toMatchObject({ callId: "c", outcome: { model: [{ text: result }] } });
     expect(messages[3]).toMatchObject({ parts: [{ text: expect.stringContaining("Recent correction") }] });
-    expect(projectForAgent(f.snapshot(), "a").slice(1)).toEqual([messages[3]]);
+    expect(projectForAgent(f.snapshot(), "a").slice(1)).toEqual([]);
   });
 
   it("rejects a tool call during a summary without dispatching it or replacing history", async () => {
@@ -336,13 +335,13 @@ describe("Agent controller manual compaction", () => {
     { window: undefined, completed: true }, { window: 200_000, completed: false },
   ])("compacts with window=$window and completed=$completed without entering the conversation loop", async ({ window, completed }) => {
     const f = fixture({ window, completed });
-    const before = projectForAgent(f.snapshot(), "a"), drafts = structuredClone(f.object.get(AgentDrafts));
+    const drafts = structuredClone(f.object.get(AgentDrafts));
     expect(f.controller.compact(f.object)).toBe(true);
     await f.driver.enter();
 
     const projected = projectForAgent(f.snapshot(), "a");
     expect(projected[0]).toMatchObject({ kind: "context", parts: [{ kind: "text", text: expect.stringContaining("Earlier goal and answer") }] });
-    expect(projected.slice(1)).toEqual(before.slice(2));
+    expect(projected.slice(1)).toEqual([]);
     expect(f.object.get(AgentDrafts)).toEqual(drafts);
     expect(f.execution.run).not.toHaveBeenCalled();
     expect(f.turnEnds()).toEqual([]);
@@ -352,8 +351,37 @@ describe("Agent controller manual compaction", () => {
     expect(f.controller.running(f.object)).toBe(false);
   });
 
-  it("does not schedule work when the only turn must be retained", () => {
-    const f = fixture({ values: [message("a", "Only request"), text("a", "only", 0, "Only answer", { completion })] });
+  it("can compact a lone attachment and does not resummarize an unchanged checkpoint", async () => {
+    const f = fixture({ values: [event(AgentInputMessage.id, { startsTurn: true, sender: { kind: "user" },
+      parts: [{ kind: "file", filename: "only.png", mediaType: "image/png",
+        file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" } }] }, { source: agentSource("a") })] });
+    expect(f.controller.compact(f.object)).toBe(true);
+    await f.driver.enter();
+    expect(f.stream.mock.calls[0]![0].messages[0]).toMatchObject({ parts: [{ kind: "text", text: expect.stringContaining("only.png") }] });
+    expect(projectForAgent(f.snapshot(), "a").map(item => item.kind)).toEqual(["context"]);
+    expect(f.controller.compact(f.object)).toBe(false);
+    expect(f.stream).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes the captured range even below the pressure threshold and leaves later input out of all segments", async () => {
+    const values = Array.from({ length: 4 }, (_, i) => message("a", `${i} ` + "x".repeat(20_000)));
+    const f = fixture({ window: 16_000, values });
+    f.controller.compact(f.object);
+    f.path.push(node("later", "3", message("a", "New input")));
+    await f.driver.enter();
+    expect(f.stream.mock.calls).toHaveLength(2);
+    expect(f.stream.mock.calls[1]![0].messages).toMatchObject([
+      { kind: "context" }, { parts: [{ text: expect.stringContaining("2 xxx") }] },
+      { parts: [{ text: expect.stringContaining("3 xxx") }] }, { kind: "input" },
+    ]);
+    expect(projectForAgent(f.snapshot(), "a")).toMatchObject([
+      { kind: "context" }, { parts: [{ text: expect.stringContaining("New input") }] },
+    ]);
+    expect(f.feedback.get(f.object).manualThrough).toBe("3");
+  });
+
+  it("does not schedule work for an empty conversation", () => {
+    const f = fixture({ values: [] });
     const before = structuredClone(f.path);
     expect(f.controller.compact(f.object)).toBe(false);
     expect(f.controller.running(f.object)).toBe(false);
@@ -456,10 +484,33 @@ it.each([false, true])("bounds invalid pruning output and continues with availab
   // The fixture always emits plain prose. It can summarize but cannot produce a JSON selection.
   f.controller.start(f.object);
   await f.driver.enter();
-  expect(f.stream).toHaveBeenCalledTimes(canCompact ? 5 : 4);
+  expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(canCompact ? ["pruning", "compaction"] : ["pruning"]);
   expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "failed" }]);
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(canCompact ? [ContextCheckpoint.id] : []);
   expect(f.execution.run).toHaveBeenCalledTimes(1);
+});
+
+it.each(["model", "software"])("only skips a failed pruning request for provider failures (origin=%s)", async origin => {
+  const file = { kind: "file" as const, filename: "result.png", mediaType: "image/png",
+    file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" } };
+  const f = fixture({ window: 32_000, values: [message("a", "Inspect"), call("a", "r", 0, "image", {
+    requestParentId: "0", outcome: { kind: "succeeded", data: null, model: [file] },
+  }), message("a", "x".repeat(100_000))] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.stream.mockImplementationOnce(() => { throw Object.assign(new Error("Unavailable"), { origin, retryable: true }); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(f.stream.mock.calls[0]![0].messages[2]).toMatchObject({ outcome: { model: [{ kind: "text" }, file] } });
+  if (origin === "model") {
+    expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(["pruning", "compaction"]);
+    expect(f.stream.mock.calls[1]![0].messages[2]).toMatchObject({
+      outcome: { model: [{ kind: "text", text: expect.stringContaining("result.png") }] },
+    });
+    expect(f.execution.run).toHaveBeenCalledTimes(1);
+  } else {
+    expect(f.stream).toHaveBeenCalledTimes(1);
+    expect(f.execution.run).not.toHaveBeenCalled();
+  }
 });
 
 it.each([false, true])("reviews once before resuming or compacting under continued pressure (still due=%s)", async stillDue => {

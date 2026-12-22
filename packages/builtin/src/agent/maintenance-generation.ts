@@ -12,7 +12,7 @@ export type MaintenanceRequest = Pick<ResourceModelRequest, "target" |
 export type MaintenanceCompletion = ModelCompletion & { finishReason: string };
 export type MaintenancePlan =
   | { kind: "pruning"; targets: Map<string, string> }
-  | { kind: "summary" | "native"; keptFrom: string; read: number };
+  | { kind: "summary" | "native"; compactedThrough: string; read: number };
 
 /** Activity and usage identify the operation, independently of the checkpoint method. */
 export function maintenanceOperation(plan: MaintenancePlan): MaintenanceOperation {
@@ -71,7 +71,7 @@ export async function generateMaintenance(
   const metadata = { model: finish.source?.model ?? formatModelExpression(request.target), completion };
   if (plan.kind === "native") {
     if (!native) throw new InvalidMaintenanceOutput("Expected one native checkpoint.");
-    return { ...metadata, type: "compaction" as const, keptFrom: plan.keptFrom, content: native };
+    return { ...metadata, type: "compaction" as const, compactedThrough: plan.compactedThrough, content: native };
   }
   if (finish.reason !== "stop" || !text.trim())
     throw new InvalidMaintenanceOutput(`Incomplete context maintenance output (${finish.reason}).`,
@@ -80,5 +80,5 @@ export async function generateMaintenance(
     try { return { ...metadata, type: "pruning" as const, reasons: parsePruning(text, plan.targets) }; }
     catch (error) { throw new InvalidMaintenanceOutput((error as Error).message); }
   }
-  return { ...metadata, type: "compaction" as const, keptFrom: plan.keptFrom, content: { kind: "summary" as const, text: text.trim() } };
+  return { ...metadata, type: "compaction" as const, compactedThrough: plan.compactedThrough, content: { kind: "summary" as const, text: text.trim() } };
 }

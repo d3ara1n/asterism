@@ -16,7 +16,7 @@ describe("Agent diagnostic history", () => {
       firstOutputMs: null, firstTextMs: null, firstReasoningMs: null, lastOutputMs: null, transport: "http", outputChunks: 0, outcome: "failed" };
     const nodes = [
       node("input", null, message("a", "Start")),
-      node("summary", "input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "input", model: "p/m", tokensBefore: 777,
+      node("summary", "input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, compactedThrough: "input", model: "p/m", tokensBefore: 777,
         completion: { ...completion, timing: { ...timing, outcome: "completed" } } }, { source: agentSource("a") })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "summary")), "a", "timeline");
@@ -63,7 +63,7 @@ describe("Agent diagnostic history", () => {
     const nodes = [
       node("input", null, message("a", "Start")),
       node("answer", "input", text("a", "r", 0, "Done", { requestParentId: "input", completion })),
-      node("summary", "answer", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Summary" }, keptFrom: "input", model: "p/m:off", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("summary", "answer", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Summary" }, compactedThrough: "input", model: "p/m:off", tokensBefore: 1000, completion }, { source: agentSource("a") })),
       node("invalid", "summary", event(Execution.id, {}, { source: agentSource("a") })),
     ];
     const result = diagnosticHistory(sessionView(nodeView("s", "", nodes, "invalid")), "a", "timeline");
@@ -78,14 +78,15 @@ describe("Agent diagnostic history", () => {
     const file = { kind: "file", file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" }, mediaType: "image/png" };
     const selected = (checkpointId: string | null) => ({ ...completion, extensions: [present(AgentRequestContext, { checkpointId })] });
     const nodes = [
-      node("file", null, event(AgentInputMessage.id, { sender: { kind: "user" }, startsTurn: true, parts: [file] }, { source: agentSource("a") })),
+      node("original", null, message("a", "Original task")),
+      node("file", "original", event(AgentInputMessage.id, { sender: { kind: "user" }, startsTurn: true, parts: [file] }, { source: agentSource("a") })),
       node("before", "file", text("a", "before", 0, "Read file", { requestParentId: "file", completion })),
       node("native", "before", event(ContextCheckpoint.id, {
         content: { kind: "native", protocol: "openai-responses", payload: { encrypted: "private" } },
-        keptFrom: "file", model: "p/native", tokensBefore: 1000, completion,
+        compactedThrough: "original", model: "p/native", tokensBefore: 1000, completion,
       }, { source: agentSource("a") })),
       node("recent", "native", message("a", "Continue in text")),
-      node("summary", "recent", event(ContextCheckpoint.id, { content: { kind: "summary", text: "File summarized" }, keptFrom: "recent", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("summary", "recent", event(ContextCheckpoint.id, { content: { kind: "summary", text: "File summarized" }, compactedThrough: "native", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
       node("after", "summary", text("a", "after", 0, "Text", { requestParentId: "summary", completion: selected("summary") })),
       node("older", "summary", text("a", "older", 0, "File", { requestParentId: "summary", completion: selected("native") })),
       node("full", "summary", text("a", "full", 0, "File", { requestParentId: "summary", completion: selected(null) })),
@@ -108,7 +109,7 @@ describe("Agent diagnostic history", () => {
     const nodes = [
       node("input", null, message("a", "Start")),
       node("first", "input", text("a", "first", 0, "One", { requestParentId: "input", completion })),
-      node("summary", "first", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "input", model: "p/m", tokensBefore: 777, completion }, { source: agentSource("a") })),
+      node("summary", "first", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, compactedThrough: "input", model: "p/m", tokensBefore: 777, completion }, { source: agentSource("a") })),
       node("second", "summary", text("a", "second", 0, "Two", { requestParentId: "summary",
         completion: { ...completion, extensions: [present(AgentRequestContext, sent)] } })),
       node("branch", "summary", text("a", "branch", 0, "Branch", { requestParentId: "summary", completion })),

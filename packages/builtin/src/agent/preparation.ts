@@ -41,7 +41,7 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
     return { ...prepared, catalogBlock, system: projectAgentPrompt(prepared.blocks) };
   }
   return {
-    // Admission and compaction estimates do not load file or resource context.
+    // Admission estimates do not load file or resource context.
     estimate: (agent: Agent) => build(agent, catalog.skills()),
     async forRequest(agent: Agent, linked: readonly ResourceSnapshot[], signal?: AbortSignal) {
       const [global, resourceFiles, skills] = await Promise.all([

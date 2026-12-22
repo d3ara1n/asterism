@@ -2,8 +2,8 @@ import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor, ObjectReader } from "@asterism-app/sdk/runtime";
 import type { AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, AgentActivity } from "./feedback.ts";
 
-type FeedbackState = { inline: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[]; activity: AgentActivity | null };
-const empty: FeedbackState = { inline: [], maintenance: [], activity: null };
+type FeedbackState = { manualThrough: string | null; inline: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[]; activity: AgentActivity | null };
+const empty: FeedbackState = { manualThrough: null, inline: [], maintenance: [], activity: null };
 
 /** Feedback within the resource lifecycle; positions reference only existing nodes, and neither saving nor rewinding creates history records. */
 export function createAgentFeedback() {
@@ -11,6 +11,12 @@ export function createAgentFeedback() {
   let nextId = 0;
   return {
     get: (object: ObjectReader): FeedbackState => states.get(object.ref.id) ?? empty,
+    /** Only a completed command moves an open reader. Automatic and intermediate checkpoints do not. */
+    compacted(object: ObjectExecutor, through: string) {
+      const previous = states.get(object.ref.id) ?? empty;
+      states.set(object.ref.id, { ...previous, manualThrough: through });
+      object.invalidate();
+    },
     activity(object: ObjectExecutor, activity: AgentActivity | null): void {
       const previous = states.get(object.ref.id) ?? empty;
       const before = previous.activity;

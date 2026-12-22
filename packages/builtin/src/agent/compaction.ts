@@ -37,17 +37,18 @@ export function estimateContext(context: AgentContext, model: string, systemToke
 /** Projection can move a response before intervening events; a cut is valid only when the two resulting parts also do not interleave on the timeline. */
 export function planCompaction(context: AgentContext, capacity?: number, keep = COMPACTION_KEEP_RECENT): CompactionPlan | null {
   const { groups, path } = context;
-  if (groups.length < 2) return null;
   const range = compactionRange(groups, capacity, keep);
   if (!range) return null;
   // A standalone background can be replaced while keeping the complete task input.
   const desired = range.desired || (path[groups[0]!.first]?.kind === "background" ? 1 : 0);
   if (!desired) return null;
   const prefixLast: number[] = [], suffixFirst: number[] = [];
+  suffixFirst[groups.length] = path.length;
   for (let i = 0; i < groups.length; i++) prefixLast[i] = Math.max(prefixLast[i - 1] ?? -1, groups[i]!.last);
-  for (let i = groups.length - 1; i >= 0; i--) suffixFirst[i] = Math.min(suffixFirst[i + 1] ?? Infinity, groups[i]!.first);
+  for (let i = groups.length - 1; i >= 0; i--) suffixFirst[i] = Math.min(suffixFirst[i + 1]!, groups[i]!.first);
+  // Only a retained overlap needs to start with a conversational input or response.
   const legal = (cut: number) => prefixLast[cut - 1]! < suffixFirst[cut]!
-    && groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output");
+    && (keep === 0 || groups[cut]!.items.some(item => item.kind === "input" || item.kind === "output"));
   let cut = desired;
   while (cut > 0 && !legal(cut)) cut--;
   // Only segmented compaction may shorten the overlap to reach the first legal boundary.
@@ -57,16 +58,23 @@ export function planCompaction(context: AgentContext, capacity?: number, keep = 
     while (cut <= last && !legal(cut)) cut++;
     if (cut > last) return null;
   }
-  return cut ? { keptFrom: path[suffixFirst[cut]!]!.id, replace: cut, read: range.read } : null;
+  return cut ? { compactedThrough: path[suffixFirst[cut]! - 1]!.id, replace: cut, read: range.read } : null;
+}
+
+/** Segments use fresh checkpoints but stop at the history captured when the command started. */
+export function contextThrough(context: AgentContext, through: string): AgentContext {
+  const end = context.path.findIndex(record => record.id === through);
+  if (end < 0) throw new Error("The compaction target is outside the active context.");
+  return { ...context, path: context.path.slice(0, end + 1), groups: context.groups.filter(group => group.last <= end) };
 }
 
 /** Both conversation stores budget the same projected groups and share legal checkpoint cuts. */
-export function maintenanceBudget(context: AgentContext, info: LanguageModelInfo | undefined, model: string, systemTokens: number) {
+export function maintenanceBudget(context: AgentContext, info: LanguageModelInfo | undefined, model: string, systemTokens: number, keepRecent = COMPACTION_KEEP_RECENT) {
   const fixedTokens = systemTokens + checkpointTokens(context);
   const window = info?.contextWindow;
   const capacity = window == null ? undefined : window - maintenanceReserve(window) - fixedTokens;
   // Keep at most half the usable history budget, leaving room to make progress after the cut.
-  const keep = capacity === undefined ? COMPACTION_KEEP_RECENT : Math.min(COMPACTION_KEEP_RECENT, Math.max(1, Math.floor(capacity / 2)));
+  const keep = capacity === undefined ? keepRecent : Math.min(keepRecent, Math.max(1, Math.floor(capacity / 2)));
   return {
     tokensBefore: estimateContext(context, model, systemTokens),
     capacity, window,

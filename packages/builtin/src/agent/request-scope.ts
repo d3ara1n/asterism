@@ -31,9 +31,7 @@ export class AgentRequests {
       timeline: {
         snapshot: () => {
           const { path, checkpoint } = this.read(executionId).timeline;
-          // The history reader can include positions preceding the cut for boundary validation.
-          const start = checkpoint ? path.findIndex(entry => entry.id === checkpoint.data.keptFrom) : 0;
-          return structuredClone({ path: path.slice(start), checkpoint });
+          return structuredClone({ path, checkpoint });
         },
         recall: ref => {
           const request = this.read(executionId);

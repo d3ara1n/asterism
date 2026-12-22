@@ -24,6 +24,25 @@ function fixture(nodes: ReturnType<typeof node>[]) {
 }
 
 describe("Conversation display reads", () => {
+  it("moves an open reader only on manual completion, without reloading the old turn or duplicating segment markers", async () => {
+    const path = [node("old", null, message("a", "First")), node("recent", "old", message("a", "Last"))];
+    const window = new ConversationHistoryWindow("a");
+    await readConversationView(fixture(path).remote, window);
+    const summary = (compactedThrough: string) => event(ContextCheckpoint.id, {
+      content: { kind: "summary", text: "Handoff" }, compactedThrough, model: "p/m", tokensBefore: 1000, completion,
+    }, { source: agentSource("a") });
+    path.push(node("segment", "recent", summary("old")));
+    const partial = await readConversationView(fixture(path).remote, window);
+    expect(partial.outline.chapters.map(item => item.id)).toEqual(["old", "recent"]);
+    path.push(node("final", "segment", summary("recent")));
+    const { remote, reads } = fixture(path);
+    const result = await readConversationView(remote, window, undefined, "recent");
+    expect(reads).not.toContain("recent");
+    expect(result.outline.chapters).toEqual([]);
+    expect(window.locate(result.index, "old")).toBe("before-boundary");
+    expect(withLive(conversationTimeline(result.projection, false), []).map(row => row.id)).toEqual(["checkpoint-boundary:final"]);
+  });
+
   it("has no earlier page for a new Agent even when the session already spans multiple pages", async () => {
     const path = Array.from({ length: 150 }, (_, i) => node(`other-${i}`, i ? `other-${i - 1}` : null, message("b", "Other Agent")));
     const { remote, reads } = fixture(path);
@@ -72,7 +91,7 @@ describe("Conversation display reads", () => {
       node("answer", "middle", text("a", "review", 0, "Reviewed")),
       node("latest", "answer", message("a", "Finish")),
       node("summary", "latest", event(ContextCheckpoint.id, {
-        content: { kind: "summary", text: "Handoff" }, keptFrom: "first", model: "p/m", tokensBefore: 1000, completion,
+        content: { kind: "summary", text: "Handoff" }, compactedThrough: "old", model: "p/m", tokensBefore: 1000, completion,
       }, { source: agentSource("a") })),
     ]);
     const window = new ConversationHistoryWindow("a", { chunkSize: 2, maxChunkSize: 2, initialSize: 2 });
@@ -93,10 +112,10 @@ describe("Conversation display reads", () => {
     expect(reads).not.toContain("latest");
   });
 
-  it("renders the boundary summary when teleported to keptFrom even after the later summary occurrence is outside the window", async () => {
+  it("renders the boundary summary when teleported to the boundary even after the later summary occurrence is outside the window", async () => {
     const path = Array.from({ length: 300 }, (_, i) => node(`m-${i}`, i ? `m-${i - 1}` : null, message("a", `Input ${i}`)));
     path.push(node("summary", "m-299", event(ContextCheckpoint.id, {
-      content: { kind: "summary", text: "Compacted handoff" }, keptFrom: "m-50", model: "p/m", tokensBefore: 1000, completion,
+      content: { kind: "summary", text: "Compacted handoff" }, compactedThrough: "m-49", model: "p/m", tokensBefore: 1000, completion,
     }, { source: agentSource("a") })));
     const { remote } = fixture(path);
     const window = new ConversationHistoryWindow("a");
@@ -206,7 +225,7 @@ describe("Conversation display reads", () => {
       node("old", "input", text("a", "old", 0, "Earlier progress")),
       node("kept", "old", event("example/checkpoint", { large: "Unused checkpoint data" })),
       node("reply", "kept", text("a", "final", 0, "Retained answer", { completion })),
-      node("summary", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Compacted" }, keptFrom: "kept", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
+      node("summary", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Compacted" }, compactedThrough: "old", model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") })),
     ]);
     const result = await readConversation(remote, new ConversationHistoryWindow("a"));
     expect(reads).not.toContain("kept");
@@ -217,19 +236,19 @@ describe("Conversation display reads", () => {
   });
 
   it("pins the open reader and opens new readers at the latest checkpoint across models without retaining provider payloads", async () => {
-    const summary = (body: string, keptFrom: string) => event(ContextCheckpoint.id,
-      { content: { kind: "summary", text: body }, keptFrom, model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
+    const summary = (body: string, compactedThrough: string) => event(ContextCheckpoint.id,
+      { content: { kind: "summary", text: body }, compactedThrough, model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
     const path = [
       node("old", null, message("a", "Earlier")),
       node("kept", "old", message("a", "Retained")),
-      node("first-summary", "kept", summary("First handoff", "kept")),
+      node("first-summary", "kept", summary("First handoff", "old")),
     ];
     const window = new ConversationHistoryWindow("a");
     await readConversation(fixture(path).remote, window);
     path.push(node("newer", "first-summary", message("a", "Newer")),
       node("native", "newer", event(ContextCheckpoint.id, {
         content: { kind: "native", protocol: "openai-responses", payload: { encrypted: "private" } },
-        keptFrom: "newer", model: "p/other", tokensBefore: 1000, completion,
+        compactedThrough: "first-summary", model: "p/other", tokensBefore: 1000, completion,
       }, { source: agentSource("a") })));
     const { remote } = fixture(path);
     const existing = await readConversation(remote, window);

@@ -5,11 +5,11 @@ import { underContextPressure, type CompactionPlan } from "./context-budget.ts";
 import { agentRequestRetries, nextRetry, waitForRetry } from "./retry.ts";
 import { generateMaintenance, InvalidMaintenanceOutput, maintenanceOperation, maintenancePrompts,
   type MaintenancePlan, type MaintenanceCompletion, type MaintenanceRequest } from "./maintenance-generation.ts";
-import type { MaintenanceOperation } from "./feedback.ts";
+import { feedbackOrigin, type MaintenanceOperation } from "./feedback.ts";
 
 export type MaintenanceResult = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
   | { type: "pruning"; reasons: Record<string, string> }
-  | { type: "compaction"; keptFrom: string; content: CheckpointContent }
+  | { type: "compaction"; compactedThrough: string; content: CheckpointContent }
 );
 
 /** A successful operation appends a fact at the tip; the checkpoint boundary refers to an earlier position. */
@@ -35,17 +35,19 @@ function oversized(context: MaintenanceContext, kind: keyof typeof maintenancePr
   return context.window != null && context.tokensBefore + Math.ceil(maintenancePrompts[kind].length / 4) + markers >= context.window;
 }
 
+export type MaintenanceMode = "auto" | "compact" | "segment" | { through: string };
+
 /** A failed review has no timeline record. Remember exhaustion for this run until a checkpoint starts a new cycle. */
 export function createContextMaintenance() {
   let pruningExhausted = false;
   // One step per captured environment. Each subsequent segment or work request captures afresh.
-  return async (context: MaintenanceContext, signal: AbortSignal, mode: "auto" | "manual" | "segment") => {
+  return async (context: MaintenanceContext, signal: AbortSignal, mode: MaintenanceMode) => {
     signal.throwIfAborted();
-    if (mode !== "manual" && !underContextPressure(context.tokensBefore, context.window)) return "ready";
+    if ((mode === "auto" || mode === "segment") && !underContextPressure(context.tokensBefore, context.window)) return "ready";
     const markers = mode === "auto" && !pruningExhausted && !context.reviewed ? context.pruningMarkers() : 0;
     if (markers && !oversized(context, "pruning", markers)) {
       pruningExhausted = !await perform(signal, context, { kind: "pruning", targets: new Map() });
-      return "auto";
+      return pruningExhausted ? "compact" : "auto";
     }
     const kind = context.native ? "native" : "summary";
     const segmented = mode === "segment" || markers > 0 || oversized(context, kind);
@@ -53,11 +55,12 @@ export function createContextMaintenance() {
       throw new Error("The model window has no space for conversation groups after fixed input and the context reserve.");
     const plan = context.planCompaction(segmented);
     if (!plan) {
-      if (segmented) throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
+      if (segmented || typeof mode === "object") throw new Error("Context maintenance cannot fit a complete conversation group and advance the checkpoint within the model window.");
       return "ready";
     }
-    await perform(signal, context, { kind, keptFrom: plan.keptFrom, read: context.native ? plan.replace : plan.read });
+    await perform(signal, context, { kind, compactedThrough: plan.compactedThrough, read: context.native ? plan.replace : plan.read });
     pruningExhausted = false;
+    if (typeof mode === "object") return plan.compactedThrough === mode.through ? "compacted" : "segment";
     return segmented ? "segment" : "compacted";
   };
 }
@@ -69,7 +72,6 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
     let result;
     for (let retries = 0; ; retries++) {
       signal.throwIfAborted();
-      if (plan.kind === "pruning") plan.targets.clear();
       const request = await context.prepare(plan);
       try {
         result = await generateMaintenance(context.stream, signal, request, plan, context.measured);
@@ -77,6 +79,11 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
       } catch (error) {
         signal.throwIfAborted();
         const details = describeError(error);
+        if (plan.kind === "pruning") {
+          failure = details;
+          if (error instanceof InvalidMaintenanceOutput || feedbackOrigin(error) === "model") return false;
+          throw new MaintenanceFailure(details.message);
+        }
         const retryable = error instanceof Error && "retryable" in error && error.retryable === true;
         const retry = nextRetry({ reason: "failed", retryable }, retries, agentRequestRetries, Infinity);
         if (retry !== null) {
@@ -87,7 +94,6 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
         // Attached diagnostics can describe the upstream cause rather than the adapter's diagnosis.
         failure = error instanceof Error && "code" in error && error.code === "native_compaction_failed" && details.code !== error.code
           ? { code: error.code, message: error.message, causes: [details] } : details;
-        if (plan.kind === "pruning" && error instanceof InvalidMaintenanceOutput) return false;
         throw new MaintenanceFailure(failure.message);
       }
     }

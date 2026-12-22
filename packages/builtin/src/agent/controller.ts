@@ -145,7 +145,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
       const runCompaction = conversation(object, () => true).planCompaction();
       if (!runCompaction) return false;
       startTask(object, async signal => {
-        await runCompaction(signal);
+        const through = await runCompaction(signal);
+        deps.feedback.compacted(object, through);
         return "completed";
       }, (reason, entered) => {
         if (!entered) deps.feedback.beginMaintenance(object, "compaction")(reason === "cancelled" ? "cancelled" : "failed");

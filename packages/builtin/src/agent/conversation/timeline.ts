@@ -73,7 +73,7 @@ export interface SavedTimeline { items: readonly TimelineItem[]; keys: ReadonlyS
 type ProjectionOptions = {
   boundary?: HistoryBoundary | null;
   from?: string;
-  /** Checkpoint record when the reading window reached keptFrom while the later occurrence lies outside the active window. */
+  /** Checkpoint record when the reading window reached startId while the later occurrence lies outside the active window. */
   boundaryRecord?: SessionRecord;
   /** True when the active window ends mid-turn before an unloaded later chunk. */
   tailCutMidTurn?: boolean;
@@ -83,7 +83,7 @@ type ProjectionOptions = {
 export function projectConversation(path: readonly RecordInfo[], agentId: string, options: ProjectionOptions = {},
   bodies: readonly SessionRecord[] = path.filter((record): record is SessionRecord => "data" in record)): ConversationProjection {
   const byId = new Map(bodies.map(record => [record.id, record]));
-  const startId = options.from ?? options.boundary?.keptFrom;
+  const startId = options.from ?? options.boundary?.startId;
   const start = startId ? path.findIndex(record => record.id === startId) : 0;
   if (start < 0) throw new Error("The conversation checkpoint boundary is not on the current timeline.");
   const values = path.map(info => { const record = byId.get(info.id); return record ? item(record, agentId) : null; });
@@ -116,8 +116,8 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
   const keys = new Set<string>();
   const visibleTurns = new Set<string>();
   const entries: { id: string; value: TimelineItem | null }[] = [];
-  // The checkpoint belongs immediately before keptFrom.
-  if (options.boundary && startId === options.boundary.keptFrom) {
+  // The checkpoint belongs immediately before startId.
+  if (options.boundary && startId === options.boundary.startId) {
     const record = byId.get(options.boundary.checkpointId) ?? options.boundaryRecord;
     const checkpoint = record ? ContextCheckpoint.decode(record) : null;
     if (checkpoint?.status !== "known") throw new Error("The conversation boundary checkpoint could not be decoded.");
@@ -133,7 +133,8 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
     if (value?.kind === "message" && value.startsTurn) inputId = value.id;
     if (index < start) continue;
     if (value && value.kind !== "maintenance" && inputId) visibleTurns.add(inputId);
-    entries.push({ id: record.id, value });
+    // A checkpoint at the very start is already represented by its expandable separator.
+    entries.push({ id: record.id, value: record.id === options.boundary?.checkpointId && record.id === startId ? null : value });
   }
   return { entries, keys, notices, failedResponses, boundary: options.boundary ?? null,
     turns: turnMetrics(bodies, agentId).filter(turn => visibleTurns.has(turn.inputId)),

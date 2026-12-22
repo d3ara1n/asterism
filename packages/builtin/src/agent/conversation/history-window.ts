@@ -4,7 +4,7 @@ import type { StepsPrefixCache } from "../steps/projection.ts";
 import type { InputPreview } from "./navigation.ts";
 import { RecordResidencyWindow, type EvictionSide, type LocateWindowResult, type RecordEvictOptions, type RecordWindowConfig } from "../../shared/record-window.ts";
 
-export interface HistoryBoundary { checkpointId: string; keptFrom: string }
+export interface HistoryBoundary { checkpointId: string; startId: string }
 export interface HistoryRange {
   boundary: HistoryBoundary | null;
   from?: string;
@@ -53,8 +53,9 @@ export class ConversationHistoryWindow {
     return this.residency.highWatermark;
   }
 
-  observe(path: readonly RecordInfo[], checkpoint: HistoryBoundary | null): HistoryRange {
-    if (!this.initialized || (this.tip === null && path.length > 0) || (this.tip !== null && !path.some(record => record.id === this.tip))) {
+  observe(path: readonly RecordInfo[], checkpoint: HistoryBoundary | null, follow = false): HistoryRange {
+    if (!this.initialized || (follow && checkpoint?.checkpointId !== this.boundary?.checkpointId)
+      || (this.tip === null && path.length > 0) || (this.tip !== null && !path.some(record => record.id === this.tip))) {
       this.boundary = checkpoint;
       this.residency.reset();
       this.inputPreviews.clear();
@@ -138,7 +139,7 @@ export class ConversationHistoryWindow {
   }
 
   private lowerBound(path: readonly RecordInfo[]): number {
-    const boundary = this.boundary ? path.findIndex(record => record.id === this.boundary!.keptFrom) : 0;
+    const boundary = this.boundary ? path.findIndex(record => record.id === this.boundary!.startId) : 0;
     if (boundary < 0) throw new Error("The conversation reading boundary is outside the current path.");
     return boundary;
   }

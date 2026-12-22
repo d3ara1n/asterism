@@ -10,9 +10,9 @@ import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import type { captureAgentContextTransforms } from "@asterism-app/builtin-api/runtime";
 import { runAgentLoop, type AgentLoopPort } from "./loop.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { createContextMaintenance, type MaintenanceContext } from "./context-maintenance.ts";
-import { maintenanceBudget } from "./compaction.ts";
-import { estimateSystemTokens, underContextPressure } from "./context-budget.ts";
+import { createContextMaintenance, type MaintenanceContext, type MaintenanceMode } from "./context-maintenance.ts";
+import { contextThrough, maintenanceBudget } from "./compaction.ts";
+import { estimateSystemTokens } from "./context-budget.ts";
 import { nativeCheckpoint } from "./context-projection.ts";
 import { projectWork } from "./work-projection.ts";
 import { responseRecorder, type AgentTimeline } from "./timeline.ts";
@@ -23,7 +23,7 @@ import { skillCatalogUsage } from "../skills/usage.ts";
 import type { AgentRequests } from "./request-scope.ts";
 import type { MaintenancePlan } from "./maintenance-generation.ts";
 import type { createRequestAssembly } from "./preparation.ts";
-import type { createAttachmentProjection } from "./attachments.ts";
+import { describeAttachments, type createAttachmentProjection } from "./attachments.ts";
 
 export interface AgentRuntime {
   requests: AgentRequests;
@@ -73,7 +73,7 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
     if (response) runtime.usage.consume(response);
   };
   function next(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
-    mode: "auto" | "manual" | "segment" | "work", index?: number) {
+    mode: MaintenanceMode | "work", index?: number) {
     const { agent, target, interactive } = env.select();
     const model = formatModelExpression(target);
     const executionId = nanoid();
@@ -84,21 +84,25 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       const { model: info, linked, signal } = scope;
       env.observeLinks?.(linked);
       const { timeline, content, output } = env.capture();
-      const { context, parentId, initialTurn } = timeline.snapshot(info);
+      const { context: current, parentId, initialTurn } = timeline.snapshot(info);
+      const context = typeof mode === "object" ? contextThrough(current, mode.through) : current;
       const transforms = runtime.transforms?.();
       const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
       const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${id}`,
         checkpoint: nativeCheckpoint(context) };
       const messagesFor = async (plan?: MaintenancePlan) => {
-        const segment = plan && plan.kind !== "pruning" ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+        const compacting = plan && plan.kind !== "pruning";
+        const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
         const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
           transforms, plan?.kind === "pruning" ? plan.targets : undefined);
+        if (compacting) return describeAttachments(projected);
         return env.projectAttachments
           ? env.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal)
           : projected;
       };
       if (mode !== "work") {
-        const budget = maintenanceBudget(context, info, model, estimateSystemTokens(prepared.system, scope.declarations));
+        const budget = maintenanceBudget(context, info, model, estimateSystemTokens(prepared.system, scope.declarations),
+          typeof mode === "object" ? 0 : undefined);
         const step = await maintain({ ...budget, stream: scope.stream, measured,
           prepare: async plan => ({ ...base, target, content, messages: await messagesFor(plan),
             usage: turn === null ? undefined : [workUnit] }),
@@ -130,8 +134,8 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
     });
   }
 
-  async function advance(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
-    mode: "manual" | "auto" | "segment" | "work", index?: number) {
+  async function advance(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>, index?: number) {
+    let mode: MaintenanceMode | "work" = "auto";
     for (;;) {
       const result = await next(signal, turn, maintain, mode, index);
       if (typeof result !== "string") return result;
@@ -143,13 +147,18 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
   return {
     planCompaction() {
       // Synchronous admission only. Actual segment sizes use the complete prepared prompt.
-      const { target, agent } = env.select();
+      const { target } = env.select();
       const model = formatModelExpression(target);
       const info = runtime.models.list().find(entry => entry.model === model);
       const { context } = env.capture().timeline.snapshot(info);
-      const budget = maintenanceBudget(context, info, model, estimateSystemTokens(runtime.prepareRequest.estimate(agent).system, []));
-      if (!underContextPressure(budget.tokensBefore, budget.window) && !budget.planCompaction(false)) return null;
-      return async (signal: AbortSignal) => { await advance(signal, null, createContextMaintenance(), "manual"); };
+      if (!context.groups.length) return null;
+      const command = { through: context.path.at(-1)!.id };
+      return async (signal: AbortSignal) => {
+        const maintain = createContextMaintenance();
+        let step;
+        do { step = await next(signal, null, maintain, command); } while (step === "segment");
+        return command.through;
+      };
     },
     run(signal: AbortSignal, turns: AgentTurns) {
       const maintain = createContextMaintenance();
@@ -159,11 +168,11 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
         requestLimit: turns.requestLimit, consume: turns.consume, nextTurn: turns.nextTurn,
         async completed() {
           if (turns.finish) turns.finish();
-          else await advance(signal, turn, maintain, "auto");
+          else await advance(signal, turn, maintain);
         },
         async request(index) {
           if (!index) turn = turns.turnId();
-          const result = (await advance(signal, turn, maintain, "auto", index))!;
+          const result = (await advance(signal, turn, maintain, index))!;
           measured(result.completion?.usage ?? null, result.response);
           if (result.reason === "failed") {
             env.failed?.(result);

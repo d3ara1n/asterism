@@ -12,7 +12,7 @@ function snapshot(...values: NewNode[]) {
   return sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
 }
 const summary = event(ContextCheckpoint.id, {
-  content: { kind: "summary", text: "Compacted history" }, keptFrom: "1", model: "p/m", tokensBefore: 100,
+  content: { kind: "summary", text: "Compacted history" }, compactedThrough: "0", model: "p/m", tokensBefore: 100,
   completion: { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null },
 }, { source: agentSource("a") });
 
@@ -21,7 +21,7 @@ describe("peek record projection and retrieval", () => {
   it("includes native checkpoint text or identity in the outline without admitting provider data into retrieval", () => {
     const native = (content: { text?: string }) => event(ContextCheckpoint.id, {
       content: { kind: "native", protocol: "anthropic", payload: { encrypted: "private" }, ...content },
-      keptFrom: "0", model: "p/native", tokensBefore: 100,
+      compactedThrough: "0", model: "p/native", tokensBefore: 100,
       completion: { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null },
     }, { source: agentSource("a") });
     const records = projectPeekRecords(snapshot(message("a", "Start"), native({ text: "Earlier work" }), native({})), "a", true);

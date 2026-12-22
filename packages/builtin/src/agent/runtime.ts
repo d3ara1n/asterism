@@ -317,7 +317,7 @@ export function createAgentModule(runtime: AgentRuntime) {
           if (controller.running(object))
             return { agentId: object.ref.id, selection: value?.selection ?? null,
               executionState: "running" as const, executionStartedAt: controller.startedAt(object), drafts,
-              feedback: [...transient.inline], maintenance: [...transient.maintenance], activity: transient.activity };
+              feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: transient.activity };
           const history = object.session.snapshot();
           let turn = turns.get(object.ref.id);
           if (!turn || turn.nodeId !== history.position.nodeId) {
@@ -326,7 +326,7 @@ export function createAgentModule(runtime: AgentRuntime) {
           }
           return { agentId: object.ref.id, selection: value?.selection ?? null,
             executionState: turn.state, executionStartedAt: null, drafts,
-            feedback: [...transient.inline], maintenance: [...transient.maintenance], activity: null };
+            feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: null };
         },
         async inspect(_data, object) {
           const profile = profileOf(object);

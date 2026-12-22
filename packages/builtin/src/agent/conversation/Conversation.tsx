@@ -124,9 +124,9 @@ function nearestRecordId(items: readonly TimelineItem[], startIndex: number, pre
 }
 
 /** Agent card content on the active session path. */
-export function Conversation({ feedback, maintenance, activity = null, executionStartedAt }: {
+export function Conversation({ feedback, maintenance, manualThrough, activity = null, executionStartedAt }: {
   feedback: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[];
-  activity?: AgentActivity | null; executionStartedAt: number | null;
+  manualThrough: string | null; activity?: AgentActivity | null; executionStartedAt: number | null;
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
@@ -143,7 +143,7 @@ export function Conversation({ feedback, maintenance, activity = null, execution
   }));
   const running = executionState === "running";
   const { read, items, steps, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
-    snapshot, historyWindow, models.blocks, running, feedback, maintenance,
+    snapshot, historyWindow, models.blocks, running, feedback, maintenance, manualThrough,
   );
   const later = read.data?.later ?? false;
   const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);

@@ -29,7 +29,7 @@ it("keeps an exchange's identity after steering, pruning and a prefix cut, even 
   projectWork(before, "session", "run", timeline.turn, null, targets);
   timeline.maintain({ ...meta, type: "pruning", reasons: parsePruning('{"T4":"Incorrect file"}', targets) });
   expect(reviewedSinceCheckpoint(timeline.snapshot().context)).toBe(true);
-  timeline.maintain({ ...meta, type: "compaction", keptFrom: before.path[2]!.id, content: { kind: "summary", text: "Task" } });
+  timeline.maintain({ ...meta, type: "compaction", compactedThrough: before.path[1]!.id, content: { kind: "summary", text: "Task" } });
   const after = timeline.snapshot().context;
   const messages = contextMessages(after);
   expect(reviewedSinceCheckpoint(after)).toBe(false);
@@ -42,7 +42,7 @@ it("can replace an oversized standalone background without losing the task or st
   const timeline = new MemoryTimeline("Task", "B".repeat(100_000));
   timeline.input("Correction");
   const plan = planCompaction(timeline.snapshot().context)!;
-  timeline.maintain({ ...meta, type: "compaction", keptFrom: plan.keptFrom, content: { kind: "summary", text: "Background" } });
+  timeline.maintain({ ...meta, type: "compaction", compactedThrough: plan.compactedThrough, content: { kind: "summary", text: "Background" } });
   expect(contextMessages(timeline.snapshot().context).slice(1)).toMatchObject([
     { kind: "input", parts: [{ text: "Task" }] }, { kind: "input", parts: [{ text: "Correction" }] },
   ]);

@@ -48,7 +48,7 @@ export function* agentInsightRead(index: readonly RecordInfo[], agentId: string,
 export function* agentMeasurementsRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<Pick<ContextInsight, "usage" | "system">> {
   const measurement = yield* latestMeasurementRead(agentId);
   if (!measurement) return { usage: null, system: null };
-  const checkpoint = yield* agentCheckpointRead(index, agentId, selection);
+  const { checkpoint } = yield* agentCheckpointRead(index, agentId, selection);
   const staleAfterMaintenance = changedCheckpoint(measurement, checkpoint) || (yield* hasEffectiveMaintenanceAfter(index, agentId, measurement.record.sequence));
   return contextMeasurements(staleAfterMaintenance, measurement);
 }

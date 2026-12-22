@@ -41,6 +41,7 @@ export const AgentView = builtin.data("agent.card", z.strictObject({
   executionStartedAt: z.number().nullable(),
   drafts: z.array(agentDraftSchema),
   feedback: z.array(inlineFeedbackSchema),
+  manualThrough: z.string().nullable(),
   maintenance: z.array(maintenanceActivitySchema),
   activity: agentActivitySchema.nullable().default(null),
 }));

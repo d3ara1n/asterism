@@ -12,7 +12,15 @@ export const checkpointStorage = {
       return { ...rest, content: { kind: "summary", text: summary } };
     },
     2: { rename: { from: "asterism.builtin/agent.context-summary", to: "asterism.builtin/agent.context-checkpoint" } },
-    3: migrateRequestTransport,
+    3(contract, data, context) {
+      const record = migrateRequestTransport(contract, data);
+      if (!record || typeof record !== "object" || Array.isArray(record) || typeof record.keptFrom !== "string")
+        return record;
+      const { keptFrom, ...rest } = record;
+      const compactedThrough = context.parentId(keptFrom);
+      if (compactedThrough === null) throw new Error("A checkpoint must replace a nonempty history prefix.");
+      return { ...rest, compactedThrough };
+    },
   },
 } satisfies PluginStorageDeclaration;
 

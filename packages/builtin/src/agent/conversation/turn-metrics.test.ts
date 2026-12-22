@@ -42,7 +42,7 @@ describe("Per-turn conversation measurements", () => {
       node("u", "old-response", message("a", "Current")),
       node("r1", "u", text("a", "r1", 0, "First response", { completion: completion(100, 20, 50, 2000) })),
       node("other-input", "r1", message("b", "Another agent")),
-      node("compaction", "other-input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, keptFrom: "u", model: "p/m", tokensBefore: 1000,
+      node("compaction", "other-input", event(ContextCheckpoint.id, { content: { kind: "summary", text: "S" }, compactedThrough: "u", model: "p/m", tokensBefore: 1000,
         completion: completion(999, 999, 0, 1000) }, { source: agentSource("a") })),
       node("r2", "compaction", text("a", "r2", 0, "Continued", { completion: completion(300, 80, 270, 1000) })),
     ];

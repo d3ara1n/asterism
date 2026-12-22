@@ -1,6 +1,6 @@
 import { ResourceAttached, ResourceDetached, resourceLinkNotice, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import type { AgentResponseBlock, ExecutionEntry, TimelineEntry } from "@asterism-app/builtin-api/contracts";
-import { acceptsCheckpoint, projectTimeline, validateContextBoundary, type CheckpointSelection } from "../agent/context-projection.ts";
+import { acceptsCheckpoint, projectTimeline, retainedStart, type CheckpointSelection } from "../agent/context-projection.ts";
 import type { AgentTimeline, AgentToolBlock } from "../agent/timeline.ts";
 import type { MaintenanceResult } from "../agent/context-maintenance.ts";
 
@@ -75,7 +75,7 @@ export class MemoryTimeline implements AgentTimeline {
     const record = this.entries.findLast(entry => entry.kind === "checkpoint" && acceptsCheckpoint(entry.data.content, selection));
     const checkpoint = record?.kind === "checkpoint"
       ? { record: { id: record.id, sequence: record.sequence }, data: record.data } : null;
-    const from = validateContextBoundary(this.entries, checkpoint);
+    const from = retainedStart(this.entries, checkpoint);
     return { context: projectTimeline({ path: this.entries.slice(from), checkpoint }, this.entries),
       parentId: this.tip, initialTurn: () => from < this.turn ? 0 : this.turn };
   }

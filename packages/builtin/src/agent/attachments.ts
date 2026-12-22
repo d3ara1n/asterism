@@ -11,6 +11,19 @@ const safeName = (name: string) => name.split(/[\\/]/u).at(-1)?.replace(/[<>:"|?
 const escapeText = (text: string) => text.replace(/[&<>]/gu, value => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[value]!);
 const attachmentText = (metadata: object) => ({ kind: "text" as const, text: `<attachment>${escapeText(JSON.stringify(metadata))}</attachment>` });
 
+/** Compaction has no tools to consume a local copy. Keep the attachment's position without opening its contents. */
+export function describeAttachments(messages: readonly ModelItem[]): ModelItem[] {
+  const describe = (part: ModelInputPart) => part.kind === "file"
+    ? attachmentText({ filename: part.filename ?? "attachment", mediaType: part.mediaType, size: part.size,
+      reason: "Context compaction uses attachment descriptions." })
+    : part;
+  return messages.map(item => {
+    if (item.kind === "output") return item;
+    if (item.kind === "result") return { ...item, outcome: { ...item.outcome, model: item.outcome.model.map(describe) } };
+    return { ...item, parts: item.parts.map(describe) };
+  });
+}
+
 /** Derived working files carry a stable path while the original remains in the authorized content store. */
 export function createAttachmentProjection(root: string, log?: Pick<PluginContext["log"], "error">) {
   return async (messages: readonly ModelItem[], sessionId: string, content: ContentReader,

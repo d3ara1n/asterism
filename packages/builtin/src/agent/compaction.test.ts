@@ -14,8 +14,8 @@ import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.
 const completion = { usage: { input: 190_000, output: 10, total: 190_010, cacheRead: 150_000, cacheWrite: 0, reasoning: 0 },
   finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   extensions: [{ contract: { id: "asterism.builtin/agent.request-context" }, data: { checkpointId: null } }] };
-const checkpoint = (keptFrom: string, summary = "Earlier goal", agent = "a"): NewNode =>
-  event(ContextCheckpoint.id, { content: { kind: "summary", text: summary }, keptFrom, model: "p/m", tokensBefore: 190_010, completion }, { source: agentSource(agent) });
+const checkpoint = (compactedThrough: string, summary = "Earlier goal", agent = "a"): NewNode =>
+  event(ContextCheckpoint.id, { content: { kind: "summary", text: summary }, compactedThrough, model: "p/m", tokensBefore: 190_010, completion }, { source: agentSource(agent) });
 const view = (path: SessionNode[]) => sessionView(nodeView("s", "", path, path.at(-1)?.id ?? null));
 const context = (path: SessionNode[]) => projectAgentContext(view(path), "a");
 function pathOf(...values: NewNode[]): SessionNode[] {
@@ -27,18 +27,18 @@ function append(path: SessionNode[], value: NewNode) {
 
 it("uses the newest applicable checkpoint, including a newer portable summary in native mode", () => {
   const path = pathOf(message("a", "old"), message("a", "middle"), message("a", "latest"));
-  const native = (protocol: string, keptFrom: string) => event(ContextCheckpoint.id, {
-    keptFrom, model: "source/model", completion, tokensBefore: 190_000, content: { kind: "native", protocol, payload: { opaque: true } },
+  const native = (protocol: string, compactedThrough: string) => event(ContextCheckpoint.id, {
+    compactedThrough, model: "source/model", completion, tokensBefore: 190_000, content: { kind: "native", protocol, payload: { opaque: true } },
   }, { source: agentSource("a") });
-  append(path, native("openai-responses", "1"));
+  append(path, native("openai-responses", "0"));
   append(path, event(ContextPruning.id, { reasons: {}, model: "p/m", completion, tokensBefore: 180_000 }, { source: agentSource("a") }));
   const responses = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "openai-responses" });
   const messages = () => projectAgentContext(view(path), "a", { compaction: "native", protocol: "anthropic" });
   expect(reviewedSinceCheckpoint(responses())).toBe(true);
   expect(contextMessages(messages())).toHaveLength(3);
 
-  append(path, checkpoint("2", "Decision from the middle turn"));
-  append(path, native("anthropic", "2"));
+  append(path, checkpoint("1", "Decision from the middle turn"));
+  append(path, native("anthropic", "1"));
   const selected = responses();
   expect(contextMessages(selected)).toMatchObject([
     { kind: "context", parts: [{ text: expect.stringContaining("Decision from the middle turn") }] },
@@ -89,7 +89,7 @@ describe("Context pruning", () => {
     expect(JSON.stringify(current)).not.toContain("old argument");
     expect(estimateContext(context(path), "p/m", 0)).toBeLessThan(1000);
     expect(projectForAgent(view(path.slice(0, -1)), "a")).toEqual(original);
-    append(path, checkpoint("1"));
+    append(path, checkpoint("0"));
     expect(projectForAgent(view(path), "a").slice(1)).toEqual(current.slice(1));
     const retained = context(path);
     const messages = contextMessages(retained);
@@ -97,7 +97,7 @@ describe("Context pruning", () => {
     // A transform can omit the entire response even though the underlying path still contains the pruning.
     expect(captureRecall(retained, messages.filter(item => item.kind === "input")).size).toBe(0);
     append(path, message("a", "Later"));
-    append(path, checkpoint("7"));
+    append(path, checkpoint("6"));
     const compacted = context(path);
     expect(captureRecall(compacted, contextMessages(compacted)).size).toBe(0);
   });
@@ -109,25 +109,25 @@ describe("Context compaction boundaries", () => {
     const path = pathOf(message("a", "Earlier"), attached("a", "files", "x".repeat(4_000)),
       message("a", "Keep this"), message("a", "y".repeat(120_000)));
     // The preferred cut would retain an event first. Both the event and the next input fit in 2k.
-    expect(planCompaction(context(path), 2_000)).toEqual({ keptFrom: "2", replace: 2, read: 3 });
+    expect(planCompaction(context(path), 2_000)).toEqual({ compactedThrough: "1", replace: 2, read: 3 });
     // A smaller segment cannot cross the event to reach that input.
     expect(planCompaction(context(path), 500)).toBeNull();
   });
 
   // Tool results commit in completion order; continuing from the first result does not imply that earlier ordinals were compacted.
   it("allows a branch ending at a higher-ordinal tool result when the retention boundary precedes its request", () => {
-    const path = pathOf(message("a", "Old request"), message("a", "Kept request"), checkpoint("1"),
+    const path = pathOf(message("a", "Old request"), message("a", "Kept request"), checkpoint("0"),
       message("a", "New request"), call("a", "parallel", 1, "second", { requestParentId: "3" }),
       call("a", "parallel", 0, "first", { requestParentId: "3" }));
     expect(projectForAgent(view(path.slice(0, -1)), "a").filter(item => item.kind === "result")).toHaveLength(1);
     expect(projectForAgent(view(path), "a").filter(item => item.kind === "result")).toHaveLength(2);
-    append(path, checkpoint("5"));
+    append(path, checkpoint("4"));
     expect(() => context(path)).toThrow("splits a response");
   });
   // Metadata may span the entire tree; model projection must not materialize the superseded prefix.
   it("reads only the latest summary and retained bodies and never falls back from an unreadable latest summary", () => {
     const path = pathOf(message("a", "Old input"), text("a", "old", 0, "Old output", { requestParentId: "0" }),
-      message("a", "Retained input"), text("a", "new", 0, "Retained output", { requestParentId: "2" }), checkpoint("2"));
+      message("a", "Retained input"), text("a", "new", 0, "Retained output", { requestParentId: "2" }), checkpoint("1"));
     const source = nodeView("s", "", path, "4");
     const original = source.read;
     const observed: string[] = [];
@@ -150,15 +150,15 @@ describe("Context compaction boundaries", () => {
       attached("a", "between"), call("a", "r", 2, "c2", { requestParentId: "2" }));
     const original = structuredClone(path), full = projectForAgent(view(path), "a");
     const plan = planCompaction(context(path))!;
-    expect(plan.keptFrom).toBe("2");
-    append(path, checkpoint(plan.keptFrom));
+    expect(plan.compactedThrough).toBe("1");
+    append(path, checkpoint(plan.compactedThrough));
     const projected = projectForAgent(view(path), "a");
     expect(projected.slice(1)).toEqual(full.slice(2));
     expect(projected.slice(1).map(item => item.kind)).toEqual(["input", "output", "result", "result", "context", "context"]);
     expect(path.slice(0, original.length)).toEqual(original);
     // Continuing from any node before a summary does not consume that later summary prematurely; another agent's summary does not replace this agent's context.
     expect(projectForAgent(view(path.slice(0, -1)), "a")).toEqual(full);
-    append(path, checkpoint("2", "Other agent summary", "b"));
+    append(path, checkpoint("1", "Other agent summary", "b"));
     expect(projectForAgent(view(path), "a")).toEqual(projected);
   });
 
@@ -170,22 +170,22 @@ describe("Context compaction boundaries", () => {
         model: [{ kind: "text", text: "R".repeat(90_000) }] } }));
     const before = projectForAgent(view(path), "a");
     const plan = planCompaction(context(path))!;
-    expect(plan.keptFrom).toBe("2"); // Intervening events occur earlier on the physical path and must also be retained.
-    append(path, checkpoint(plan.keptFrom));
+    expect(plan.compactedThrough).toBe("1"); // Intervening events occur earlier on the physical path and must also be retained.
+    append(path, checkpoint(plan.compactedThrough));
     expect(projectForAgent(view(path), "a").slice(1)).toEqual(before.slice(3));
   });
 
   it("Repeated compaction carries forward the previous summary and surviving original text without resummarizing the replaced prefix or stacking summaries", () => {
     const path = pathOf(message("a", "Ancient detail"), text("a", "r0", 0, "Ancient answer", { requestParentId: "0" }),
       message("a", "Previously retained" + "r".repeat(80_000)), text("a", "r1", 0, "Recent answer", { requestParentId: "2" }));
-    append(path, checkpoint("2", "Persistent decision"));
+    append(path, checkpoint("1", "Persistent decision"));
     append(path, message("a", "Newest request" + "n".repeat(80_000)));
     append(path, text("a", "r2", 0, "Newest answer", { requestParentId: "5" }));
     const before = contextMessages(context(path));
     const plan = planCompaction(context(path))!;
-    expect(plan.keptFrom).toBe("5");
+    expect(plan.compactedThrough).toBe("4");
     expect(before[0]).toMatchObject({ kind: "context", parts: [{ text: expect.stringContaining("Persistent decision") }] });
-    append(path, checkpoint(plan.keptFrom, "Merged decision"));
+    append(path, checkpoint(plan.compactedThrough, "Merged decision"));
     const after = projectForAgent(view(path), "a");
     expect(after[0]).toMatchObject({ kind: "context", parts: [{ text: expect.stringContaining("Merged decision") }] });
     expect(after.slice(1)).toEqual(before.slice(3));
@@ -193,7 +193,7 @@ describe("Context compaction boundaries", () => {
 
   it("Explicitly rejects corrupt boundaries instead of silently losing content when a boundary falls within a tool response", () => {
     const path = pathOf(message("a", "go"), call("a", "r", 0, "c1", { requestParentId: "0" }),
-      call("a", "r", 1, "c2", { requestParentId: "0" }), checkpoint("2"));
+      call("a", "r", 1, "c2", { requestParentId: "0" }), checkpoint("1"));
     expect(() => context(path)).toThrow("splits a response");
     path[path.length - 1] = node("3", "2", checkpoint("missing"));
     expect(() => context(path)).toThrow("not a preceding record");
@@ -212,7 +212,7 @@ describe("Context compaction boundaries", () => {
     expect(estimated).toBeLessThan(197_000); // Do not add the 150k cacheRead a second time.
     expect(estimateContext(context(path), "other/model", 100)).toBeLessThan(7000);
     expect(estimateContext(context(path), "p/m:high", 100)).toBeLessThan(7000);
-    append(path, checkpoint("1"));
+    append(path, checkpoint("0"));
     expect(estimateContext(context(path), "p/m", 100)).toBeLessThan(7000);
   });
 

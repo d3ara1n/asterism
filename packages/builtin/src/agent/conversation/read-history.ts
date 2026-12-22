@@ -13,24 +13,35 @@ const stepsWindowSize = 32;
 const stepsRefreshLimit = 64;
 
 /** Reading windows belong to the conversation view; history and diagnostics choose their own generic record ranges. */
-export function readConversation(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal) {
+export function readConversation(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal, manualThrough?: string | null) {
   const { agentId } = window;
   const index = snapshot.records.index({ scope: "timeline" });
   function* read(): RecordRead<ConversationReading> {
-    const checkpoint = yield* agentCheckpointRead(index, agentId);
-    const range = window.observe(index, checkpoint ? { checkpointId: checkpoint.record.id, keptFrom: checkpoint.data.keptFrom } : null);
-    // A partially visible turn still owns its full footer, including records preceding the visible window.
-    const start = yield* turnStartRead(agentId, range.from);
-    const from = start?.id ?? range.from;
+    const { checkpoint, start } = yield* agentCheckpointRead(index, agentId);
+    // If only maintenance events separate the cut and its checkpoint, the separator is the first row.
+    let first = start;
+    if (checkpoint) {
+      while (index[first]!.id !== checkpoint.record.id) {
+        const row = index[first]!;
+        if (row.source?.resource?.id === agentId && (row.contract.id === AgentInputMessage.id || executionRecordIds.includes(row.contract.id))) break;
+        first++;
+      }
+    }
+    const range = window.observe(index, checkpoint ? { checkpointId: checkpoint.record.id, startId: index[first]!.id } : null,
+      checkpoint !== null && checkpoint.data.compactedThrough === manualThrough);
+    // Only a partial turn needs bodies from before the reading window.
+    const atSeparator = range.boundary && range.from === range.boundary.checkpointId;
+    const turn = atSeparator ? null : yield* turnStartRead(agentId, range.from);
+    const from = turn?.id ?? range.from;
     const before = range.before;
     const query = { scope: "timeline" as const, ...(from ? { from } : {}), ...(before ? { before } : {}) };
     const path = snapshot.records.index(query);
     // Metadata keeps every positional anchor; unrelated resource bodies never enter the conversation read.
     const bodies = yield { ...query, source: agentId, contracts: conversationRecordIds };
 
-    // When the reading window reaches keptFrom while later chunks are evicted, fetch the boundary checkpoint body directly.
+    // When the reading window reaches startId while later chunks are evicted, fetch the boundary checkpoint body directly.
     let boundaryRecord: SessionRecord | undefined;
-    if (range.boundary && range.from === range.boundary.keptFrom
+    if (range.boundary && range.from === range.boundary.startId
       && !bodies.some(record => record.id === range.boundary!.checkpointId)) {
       const fetched = yield { scope: "timeline", ids: [range.boundary.checkpointId] };
       boundaryRecord = fetched[0];
@@ -59,11 +70,11 @@ export function readConversation(snapshot: RendererSessionSnapshot, window: Conv
 }
 
 /** The card's outline covers the same timeline as its rows, without the residency cut. */
-export async function readConversationView(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal) {
-  const reading = await readConversation(snapshot, window, signal);
+export async function readConversationView(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal, manualThrough?: string | null) {
+  const reading = await readConversation(snapshot, window, signal, manualThrough);
   const { boundary, projection, index, from, earlier, later } = reading;
   const inputs = snapshot.records.index({ scope: "timeline", source: window.agentId, contracts: [AgentInputMessage.id],
-    ...(boundary && { from: boundary.keptFrom }) });
+    ...(boundary && { from: boundary.startId }) });
   const cache = window.inputPreviews;
   for (const { id, value } of projection.entries) {
     if (value?.kind === "message" && !cache.has(id)) cache.set(id, inputPreview(id, value));

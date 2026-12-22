@@ -31,7 +31,7 @@ export function underContextPressure(tokens: number, window: number | null | und
 }
 
 export interface CompactionPlan {
-  keptFrom: string;
+  compactedThrough: string;
   /** Group counts before request transforms. Native compaction replaces exactly what it reads. */
   replace: number;
   read: number;
@@ -46,12 +46,11 @@ export function compactionRange(groups: readonly { items: ModelItem[] }[], capac
     if (remaining < 0) break;
     read++;
   }
-  if (!read || groups.length < 2) return null;
-  let tokens = 0;
-  for (let i = read - 1; i >= 0; i--) {
-    tokens += estimateItems(groups[i]!.items);
-    if (tokens >= keep && i > 0) return { read, desired: i };
-  }
+  if (!read) return null;
+  let desired = read, tokens = 0;
+  while (desired > 0 && tokens < keep) tokens += estimateItems(groups[--desired]!.items);
+  if (desired > 0) return { read, desired };
+  if (groups.length < 2) return null;
   // Aim for the smallest advance when the overlap would consume the entire segment.
   if (capacity !== undefined) return { read, desired: 1 };
   return tokens >= keep ? { read, desired: 0 } : null;

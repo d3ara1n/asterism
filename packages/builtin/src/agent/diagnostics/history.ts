@@ -38,7 +38,7 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
   const history = new Map<string, HistoryState>();
   const requests = new Map<string, DiagnosticRequest>();
   let unreadable = 0;
-  const keptFrom = new Map<string, number>();
+  const compactedThrough = new Map<string, number>();
   const stateAt = (id: string | null): HistoryState => id === null ? { lastFile: -1, lastCheckpoint: -1, input: null }
     : history.get(id) ?? { lastFile: null, lastCheckpoint: -1, input: null };
   // A later model can reuse an older checkpoint or the full path. Keep the file position until the request's selection is known.
@@ -46,8 +46,8 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
     if (lastFile === null) return null;
     if (lastFile < 0) return false;
     if (checkpointId === null || lastFile > lastCheckpoint) return true;
-    const boundary = typeof checkpointId === "string" ? keptFrom.get(checkpointId) : undefined;
-    return boundary === undefined ? null : lastFile >= boundary;
+    const boundary = typeof checkpointId === "string" ? compactedThrough.get(checkpointId) : undefined;
+    return boundary === undefined ? null : lastFile > boundary;
   }
   const response = (record: SessionRecord, id: string, model: string, parentId: string | null, modelScope: string | null): DiagnosticRequest => {
     const key = `response:${id}`;
@@ -92,8 +92,8 @@ export function diagnosticRecords(records: readonly SessionRecord[], timelineIds
       });
     }
     if (checkpoint?.status === "known") {
-      const kept = byId.get(checkpoint.data.keptFrom);
-      if (kept) keptFrom.set(record.id, kept.sequence);
+      const end = byId.get(checkpoint.data.compactedThrough);
+      if (end) compactedThrough.set(record.id, end.sequence);
       state = { ...state, lastCheckpoint: record.sequence };
     }
     if (execution?.status === "known") {

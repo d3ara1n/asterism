@@ -52,6 +52,6 @@ function AgentBody({ data }: { data: z.infer<typeof AgentView.schema> }) {
   const interaction = useAgentConversation(object, data.selection !== null, data.executionState, data.drafts);
   return <SkillReferences><AgentConversationProvider value={interaction}>
     <AgentUI selection={data.selection}><Conversation feedback={data.feedback} maintenance={data.maintenance}
-      activity={data.activity} executionStartedAt={data.executionStartedAt} /></AgentUI>
+      manualThrough={data.manualThrough} activity={data.activity} executionStartedAt={data.executionStartedAt} /></AgentUI>
   </AgentConversationProvider></SkillReferences>;
 }

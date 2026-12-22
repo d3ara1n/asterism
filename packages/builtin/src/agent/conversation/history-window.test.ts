@@ -4,28 +4,30 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
 import type { MaintenanceActivity } from "../feedback";
+import { retainedStart } from "../context-projection";
 import { ConversationHistoryWindow } from "./history-window";
 import { savedTimeline, withLive } from "./timeline";
 import { groupConversationProcesses, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null, usage: null } as const;
-const summary = (keptFrom: string) => event(ContextCheckpoint.id, { content: { kind: "summary", text: "Internal handoff" }, keptFrom,
+const summary = (compactedThrough: string) => event(ContextCheckpoint.id, { content: { kind: "summary", text: "Internal handoff" }, compactedThrough,
   model: "p/m", tokensBefore: 1000, completion }, { source: agentSource("a") });
 const snapshot = (path: ReturnType<typeof node>[]) => sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
 function project(path: ReturnType<typeof node>[], window: ConversationHistoryWindow, maintenance: readonly MaintenanceActivity[] = []) {
   const view = snapshot(path);
   const latest = view.records.last(ContextCheckpoint, { scope: "timeline", source: "a" });
-  const range = window.observe(view.records.index({ scope: "timeline" }), latest?.status === "known"
-    ? { checkpointId: latest.record.id, keptFrom: latest.data.keptFrom } : null);
+  const index = view.records.index({ scope: "timeline" });
+  const range = window.observe(index, latest?.status === "known"
+    ? { checkpointId: latest.record.id, startId: index[retainedStart(index, latest)]!.id } : null);
   return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, [], { ...range, maintenance });
 }
 const ids = (saved: ReturnType<typeof project>) => withLive(saved, []).map(item => item.id);
 
 describe("Conversation reading range after compaction", () => {
   // The summary's logical position predates its saved event, and neither belongs at an arbitrary chunk start.
-  it("loads the summary only on reaching keptFrom while keeping its distant occurrence in chronological order", () => {
+  it("loads the summary only on reaching the retained start while keeping its distant occurrence in chronological order", () => {
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
-    path.push(node("summary", "349", summary("100")));
+    path.push(node("summary", "349", summary("99")));
     const window = new ConversationHistoryWindow("a");
     const index = snapshot(path).records.index({ scope: "timeline" });
     const first = project(path, window);
@@ -46,7 +48,7 @@ describe("Conversation reading range after compaction", () => {
 
   it("expands a fork without moving the original reader or losing its checkpoint boundary", () => {
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
-    path.push(node("summary", "349", summary("100")));
+    path.push(node("summary", "349", summary("99")));
     const window = new ConversationHistoryWindow("a");
     project(path, window);
     const index = snapshot(path).records.index({ scope: "timeline" });
@@ -58,9 +60,9 @@ describe("Conversation reading range after compaction", () => {
     expect(window.observe(index, null)).toEqual(range);
   });
 
-  it("locates targets before keptFrom immediately as before-boundary and teleports to retained history in O(1)", () => {
+  it("locates targets before the retained start immediately as before-boundary and teleports to retained history in O(1)", () => {
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
-    path.push(node("summary", "349", summary("100")));
+    path.push(node("summary", "349", summary("99")));
     const window = new ConversationHistoryWindow("a");
     project(path, window);
     const index = snapshot(path).records.index({ scope: "timeline" });
@@ -78,7 +80,7 @@ describe("Conversation reading range after compaction", () => {
   // Loading older pages must stop at the retained boundary, and incoming records must not slide an existing reading window.
   it("keeps an open reading window fixed while fresh windows page back only as far as the checkpoint boundary", () => {
     const path = Array.from({ length: 250 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
-    path.push(node("summary", "249", summary("200")));
+    path.push(node("summary", "249", summary("199")));
     const window = new ConversationHistoryWindow("a");
     project(path, window);
     expect(window.observe(snapshot(path).records.index({ scope: "timeline" }), null)).toMatchObject({ from: "200", earlier: false });
@@ -93,7 +95,7 @@ describe("Conversation reading range after compaction", () => {
     expect(reopened.observe(index, null).from).toBe("200");
   });
   // Compaction events usually follow recent replies; trimming at the event would remove replies, while trimming at user input would miss valid retention points within a turn.
-  it("Reloading trims at keptFrom, preserves mid-turn content and the final reply, and removes earlier turns' measurements and navigation messages together", () => {
+  it("Reloading trims at the retained start, preserves mid-turn content and the final reply, and removes earlier turns' measurements and navigation messages together", () => {
     const path = [
       node("old", null, message("a", "Earlier")),
       node("old-reply", "old", text("a", "old", 0, "Old reply", { completion })),
@@ -101,7 +103,7 @@ describe("Conversation reading range after compaction", () => {
       node("earlier", "u", call("a", "first", 0, "read")),
       node("kept", "earlier", call("a", "second", 0, "read")),
       node("reply", "kept", text("a", "final", 0, "Final reply", { completion })),
-      node("summary", "reply", summary("kept")),
+      node("summary", "reply", summary("earlier")),
     ];
     const saved = project(path, new ConversationHistoryWindow("a"));
     expect(ids(saved)).toEqual(["checkpoint-boundary:summary", "kept", "reply", "summary", "turn-metrics:u"]);
@@ -130,14 +132,14 @@ describe("Conversation reading range after compaction", () => {
     const path = [node("u", null, message("a", "Work")), node("reply", "u", text("a", "final", 0, "Done", { completion }))];
     const window = new ConversationHistoryWindow("a");
     project(path, window);
-    path.push(node("summary", "reply", summary("reply")));
+    path.push(node("summary", "reply", summary("u")));
     expect(ids(project(path, window))).toEqual(["u", "reply", "summary", "turn-metrics:u"]);
     expect(project(path, window).items.find(item => item.id === "summary")).toMatchObject({ kind: "maintenance", operation: "compaction", status: "completed" });
     const reloaded = new ConversationHistoryWindow("a");
     expect(ids(project(path, reloaded))).toEqual(["checkpoint-boundary:summary", "reply", "summary", "turn-metrics:u"]);
     path.push(node("next", "summary", message("a", "Next")));
     path.push(node("next-reply", "next", text("a", "next", 0, "Next reply", { completion })));
-    path.push(node("summary2", "next-reply", summary("next")));
+    path.push(node("summary2", "next-reply", summary("summary")));
     expect(ids(project(path, reloaded))).toEqual(["checkpoint-boundary:summary", "reply", "summary", "turn-metrics:u", "next", "next-reply", "summary2", "turn-metrics:next"]);
     expect(ids(project(path, new ConversationHistoryWindow("a")))).toEqual(["checkpoint-boundary:summary2", "next", "next-reply", "summary2", "turn-metrics:next"]);
   });
@@ -145,11 +147,11 @@ describe("Conversation reading range after compaction", () => {
   // History navigation switches the actual path; the previous branch's checkpoint boundary must not keep trimming content after rewinding.
   it("Rewinding and switching branches select the boundary from the target path; other agents' summaries do not change this agent's reading range", () => {
     const shared = [node("u", null, message("a", "Work")), node("reply", "u", text("a", "r", 0, "Done", { completion }))];
-    const branch = [...shared, node("summary", "reply", summary("reply"))];
+    const branch = [...shared, node("summary", "reply", summary("u"))];
     const window = new ConversationHistoryWindow("a");
     expect(ids(project(branch, window))[0]).toBe("checkpoint-boundary:summary");
     expect(ids(project(shared, window))).toEqual(["u", "reply", "turn-metrics:u"]);
-    const other = [...shared, node("other", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Other" }, keptFrom: "reply", model: "p/m",
+    const other = [...shared, node("other", "reply", event(ContextCheckpoint.id, { content: { kind: "summary", text: "Other" }, compactedThrough: "u", model: "p/m",
       tokensBefore: 1000, completion }, { source: agentSource("b") }))];
     expect(ids(project(other, window))).toEqual(["u", "reply", "turn-metrics:u"]);
     expect(ids(project(branch, window))[0]).toBe("checkpoint-boundary:summary");
@@ -160,10 +162,10 @@ describe("Conversation reading range after compaction", () => {
     expect(window.observe([], null)).toMatchObject({ boundary: null, from: undefined, earlier: false, later: false, residentCount: 0 });
 
     const path = Array.from({ length: 350 }, (_, index) => node(String(index), index ? String(index - 1) : null, message("a", "Input")));
-    path.push(node("summary", "349", summary("100")));
+    path.push(node("summary", "349", summary("99")));
     const index = snapshot(path).records.index({ scope: "timeline" });
-    const range = window.observe(index, { checkpointId: "summary", keptFrom: "100" });
-    expect(range.boundary).toEqual({ checkpointId: "summary", keptFrom: "100" });
+    const range = window.observe(index, { checkpointId: "summary", startId: "100" });
+    expect(range.boundary).toEqual({ checkpointId: "summary", startId: "100" });
     expect(range.earlier).toBe(true);
     expect(range.later).toBe(false);
     expect(range.residentCount).toBeLessThan(250);

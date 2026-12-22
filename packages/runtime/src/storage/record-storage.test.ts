@@ -86,6 +86,9 @@ it("finds unregistered maintenance records under their original names and upgrad
   const root = setup(), builtin = "asterism.builtin";
   const db = openDatabase(root), tree = new SessionTree(db), session = tree.create("Agent");
   const oldName = `${builtin}/agent.context-shake`;
+  const prefix = add(tree, session, "Original");
+  const sibling = add(tree, session, "Other branch");
+  tree.select(session, prefix.id);
   const review = add(tree, session, { reasons: { tool: "Superseded" } }, oldName, builtin);
   const checkpoint = add(tree, session, { summary: "Earlier work", keptFrom: review.id }, `${builtin}/agent.context-summary`, builtin);
   const unrelated = add(tree, session, {}, oldName, "test.other");
@@ -96,8 +99,8 @@ it("finds unregistered maintenance records under their original names and upgrad
   const after = openDatabase(root, { declarations: new Map([[builtin, storage]]), failures: new Map() });
   try {
     expect(new SessionTree(after).nodes(session)).toEqual([
-      { ...review, contract: ContextPruning.id },
-      { ...checkpoint, contract: ContextCheckpoint.id, data: { content: { kind: "summary", text: "Earlier work" }, keptFrom: review.id } },
+      prefix, sibling, { ...review, contract: ContextPruning.id },
+      { ...checkpoint, contract: ContextCheckpoint.id, data: { content: { kind: "summary", text: "Earlier work" }, compactedThrough: prefix.id } },
       unrelated,
     ]);
   } finally { after.close(); }
@@ -109,14 +112,19 @@ it("renames a registered checkpoint without changing its native payload or reapp
     kind: "records", id: "agent-checkpoints", version: 2, contracts: [oldName],
   }]]]), failures: new Map() });
   const tree = new SessionTree(db), session = tree.create("Native");
-  const checkpoint = add(tree, session, { content: { kind: "native", payload: [oldName] } }, oldName, builtin);
+  const prefix = add(tree, session, "Original");
+  const retained = add(tree, session, "Retained");
+  const content = { kind: "native", payload: [oldName] };
+  const checkpoint = add(tree, session, { content, keptFrom: retained.id }, oldName, builtin);
   db.close();
 
   expect(await prepare(root, checkpointStorage, builtin)).toEqual({ ok: true, plugins: [] });
   expect(await prepare(root, checkpointStorage, builtin)).toEqual({ ok: true, plugins: [] });
   const after = openDatabase(root, { declarations: new Map([[builtin, [checkpointStorage]]]), failures: new Map() });
   try {
-    expect(new SessionTree(after).node(session, checkpoint.id)).toEqual({ ...checkpoint, contract: ContextCheckpoint.id });
+    expect(new SessionTree(after).node(session, checkpoint.id)).toEqual({
+      ...checkpoint, contract: ContextCheckpoint.id, data: { content, compactedThrough: prefix.id },
+    });
   } finally { after.close(); }
 });
 

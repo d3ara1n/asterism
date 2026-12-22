@@ -28,7 +28,7 @@ describe("Agent context insights", () => {
       text("a", "r", 2, "partial", { requestParentId: "3", complete: false }),
       message("b", "other agent"),
     );
-    path.push(node("s", "7", event(ContextCheckpoint.id, { content: { kind: "summary", text: "摘要" }, keptFrom: "2", model: "p/m", tokensBefore: 1000, completion: completion(10) },
+    path.push(node("s", "7", event(ContextCheckpoint.id, { content: { kind: "summary", text: "摘要" }, compactedThrough: "1", model: "p/m", tokensBefore: 1000, completion: completion(10) },
       { source: agentSource("a") })));
     const result = insight(path);
     expect(result.conversation.characters).toEqual({

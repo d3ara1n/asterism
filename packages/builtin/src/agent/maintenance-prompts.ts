@@ -1,5 +1,5 @@
 export const summaryPrompt = `Context compaction: pause the current task and return only a Markdown checkpoint for the assistant continuing this conversation. This request is for text only.
-Use the full conversation to consolidate any earlier summary with subsequent work. Newer explicit corrections take precedence. Recent messages will also follow the checkpoint verbatim.
+Use the supplied conversation to consolidate any earlier summary with subsequent work. Newer explicit corrections take precedence. Attachments are described by metadata; their contents are not included.
 Omit removed-tool-call annotations and context maintenance activity from the checkpoint.
 The checkpoint preserves the source kind, address, and name of consequential Agent messages and resource events.
 The continuing assistant receives current system instructions, agent configuration, instruction files, the skill catalog, and tool definitions from the runtime.
