@@ -1,5 +1,5 @@
 // Writes src/data/activity.json from the repository history: lines added and removed per day, and stable releases.
-// Run from website/: node scripts/activity.mjs. The site build reads only the committed JSON.
+// npm run dev and npm run build run it first, so the chart reflects the checkout's full history and tags.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

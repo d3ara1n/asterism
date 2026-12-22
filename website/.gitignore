@@ -1,3 +1,5 @@
 .astro/
 dist/
 node_modules/
+# Generated from the repository history by scripts/activity.mjs on every dev and build run.
+src/data/activity.json

@@ -19,3 +19,11 @@ jobs:
     with:
       source_tag: ${{ inputs.source_tag }}
     secrets: inherit
+
+  website:
+    needs: promote
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

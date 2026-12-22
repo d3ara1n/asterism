@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro check && astro build",
+    "activity": "node scripts/activity.mjs",
+    "dev": "npm run activity && astro dev",
+    "build": "npm run activity && astro check && astro build",
     "preview": "astro preview"
   },
   "dependencies": {

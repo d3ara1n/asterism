@@ -22,7 +22,7 @@ Motion uses GSAP (ScrollTrigger and SplitText) with Lenis smooth scrolling, set 
 
 ## Repository activity
 
-The "Built in the open" chart reads `src/data/activity.json`: daily lines added and removed on `main` and the stable release tags. Regenerate it from `website/` with `node scripts/activity.mjs` and commit the result. Merge commits, lockfiles, binaries, build output and snapshots are excluded. The site build never runs Git.
+The "Built in the open" chart shows daily lines added and removed on `main` and the stable release tags. `npm run dev` and `npm run build` first run `scripts/activity.mjs`, which reads the checkout's Git history and writes `src/data/activity.json`; the file is generated and not committed. Merge commits, lockfiles, binaries, build output and snapshots are excluded. A shallow clone yields a partial chart, so the website workflow checks out the full history and tags.
 
 ## Agent role downloads
 
@@ -41,4 +41,4 @@ Keep the source versions, modification notices and accompanying licenses in `pub
 
 Platform download links use GitHub's `/releases/latest/download/` URLs with fixed asset names: `Asterism-mac-arm64.dmg`, `Asterism-win-x64.exe`, and `Asterism-linux-x86_64.AppImage`. GitHub resolves these links to the latest stable release; prereleases are not recommended downloads. Before the first stable release with those names is published, these links do not resolve. The site does not display a version number or query release metadata during builds or in visitors' browsers. The releases index remains available for release notes and other builds.
 
-The website workflow builds from `main` when the website, shared brand geometry, or website workflow changes, and supports manual runs. Publishing or promoting an application release does not rebuild the website; existing download links resolve to the latest stable release without redeployment.
+The website workflow builds from `main` when the website, shared brand geometry, or website workflow changes, and supports manual runs. Promoting a prerelease to a stable release then rebuilds the website, so the activity chart and release count include the new tag. Download links resolve to the latest stable release on their own and do not depend on this rebuild.

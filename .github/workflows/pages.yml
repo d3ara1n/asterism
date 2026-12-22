@@ -9,6 +9,8 @@ on:
       - packages/ui/src/brand/geometry.ts
       - .github/workflows/pages.yml
   workflow_dispatch:
+  # Promote Release calls this after publishing a stable release, so the activity chart gains the new tag.
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,13 +23,11 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
+      # The activity chart reads the full history and release tags.
       - uses: actions/checkout@v7
         with:
           ref: main
-          sparse-checkout: |
-            .github/actions/setup-node
-            website
-            packages/ui/src/brand
+          fetch-depth: 0
       - uses: ./.github/actions/setup-node
       - run: npm ci
         working-directory: website
