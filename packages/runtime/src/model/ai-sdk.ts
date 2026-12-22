@@ -43,7 +43,7 @@ export function sdkMessages(input: ModelInput): ModelMessage[] {
     if (item.kind !== "result") flushAttachments();
     if (item.kind === "input" || item.kind === "context") messages.push({ role: "user", content: item.parts.map(part =>
       part.kind === "text" ? { type: "text" as const, text: part.text }
-        // All modalities use AI SDK file parts with mediaType as the encoding tag; server feedback determines endpoint acceptance.
+        // The protocol encoder determines the wire representation from the file part's media type.
         : { type: "file" as const, data: part.data, mediaType: part.mediaType, ...(part.filename ? { filename: part.filename } : {}) }) });
     if (item.kind === "output") {
       const parts = item.parts;

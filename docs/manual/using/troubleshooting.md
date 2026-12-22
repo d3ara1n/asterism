@@ -8,11 +8,13 @@ When an Agent cannot use something, distinguish whether it has the intended reso
 
 A report from another Agent is evidence of what it observed, not direct access to the underlying material. If verification matters, inspect the current file or service through an appropriate resource. Likewise, historical data can remain readable when the plugin that made it is unavailable; saved records do not prove that its live capabilities are running.
 
-## Use the service's response to understand connection failures
+## Distinguish request preparation from service failures
 
 For a model failure, identify the connection and request that failed before changing the model choice. Authentication, account availability, unsupported input, and transport failures call for different remedies. An account balance display or a successful earlier test cannot explain every failed request.
 
-If the provider rejects an attachment, Asterism does not remove it and continue. An attachment in the current history path can still affect later requests, including after a model switch. Use a model that accepts it, or continue from before the message that added it and send the material in a supported form.
+OpenAI Responses cannot send video attachments inline from Asterism. Selecting video as a model input does not change this limit. If a request includes inline video, it fails locally before the service receives it. Retrying the same request will not help.
+
+Whether an attachment fails locally or the provider rejects it, Asterism does not remove it and continue. An attachment in the current history path can still affect later requests, including after a model switch. Choose a connection that can send the file to a model that accepts it, or continue from before the message that added it and send the material in a supported form.
 
 Network behavior can differ between Asterism and an external process. Do not assume that a successful terminal command establishes that an application connection works, or that changing application networking changes every external program's environment.
 

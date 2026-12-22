@@ -66,11 +66,11 @@
     "comark-charts": "0.18.1",
     "comark-code": "0.18.1",
     "comark-ui": "0.18.1",
-    "lucide-react": "1.91.0",
-    "radix-ui": "1.8.4",
+    "lucide-react": "1.94.0",
+    "radix-ui": "1.9.1",
     "sonner": "2.0.8",
     "tailwind-merge": "3.7.3",
-    "virtua": "0.56.0"
+    "virtua": "0.56.1"
   },
   "peerDependencies": {
     "react": "19.3.1",
