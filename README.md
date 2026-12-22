@@ -118,6 +118,17 @@ Development and installed runs use separate application data directories. Real s
 - [`docs/development/`](docs/development/README.md) — Internal architecture, runtime, storage, and release documentation
 - [`website/`](website/README.md) — Static Astro landing page deployed to [asterism.dearain.dev](https://asterism.dearain.dev)
 
+## How Asterism is made
+
+**Direction:** [Dearain](https://github.com/d3ara1n)<br>
+**Design & engineering:** AI agents
+
+Asterism is built through human-directed agentic programming. Dearain sets the vision, decides what to work on next, and evaluates the results. AI agents explore alternatives, design the interface and architecture, write code, and test and refine the software.
+
+Dearain's Git identity and GitHub account represent the project's director. In the [commit history](https://github.com/d3ara1n/asterism/commits/main/), `Co-Authored-By` identifies the model and `Agent-Harness` names the software that ran the agent.
+
+Today, Dearain and the agents use Asterism itself to develop Asterism.
+
 ## License
 
 [MIT](LICENSE)

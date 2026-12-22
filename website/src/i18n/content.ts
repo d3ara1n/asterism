@@ -6,7 +6,7 @@ export type Locale = (typeof locales)[number];
 export const repoUrl = "https://github.com/d3ara1n/asterism";
 export const releasesUrl = `${repoUrl}/releases`;
 export const sdkUrl = `${repoUrl}/tree/main/packages/sdk`;
-export const authorUrl = "https://dearain.dev";
+export const directorUrl = "https://dearain.dev";
 
 export interface PlatformAsset {
   id: "mac" | "win" | "linux";
@@ -372,7 +372,10 @@ interface Content {
     sdk: string;
   };
   footer: {
-    author: string;
+    tagline: string;
+    direction: string;
+    engineering: string;
+    agents: string;
     releases: string;
     license: string;
   };
@@ -900,7 +903,10 @@ export const content: Record<Locale, Content> = {
       sdk: "Read the SDK",
     },
     footer: {
-      author: "dearain.dev",
+      tagline: "Human-directed agentic programming.",
+      direction: "Direction",
+      engineering: "Design & Engineering",
+      agents: "AI Agents",
       releases: "Releases",
       license: "MIT License",
     },
@@ -1403,7 +1409,10 @@ export const content: Record<Locale, Content> = {
       sdk: "阅读 SDK",
     },
     footer: {
-      author: "dearain.dev",
+      tagline: "人类主导的智能体编程。",
+      direction: "监督",
+      engineering: "设计与工程",
+      agents: "AI 智能体",
       releases: "版本发布",
       license: "MIT 许可",
     },

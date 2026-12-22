@@ -1,7 +1,5 @@
 ---
-// Footer: links, then an oversized constellation whose three stars join as it comes into view.
-import { brandStarPath, brandStars } from "../../../packages/ui/src/brand/geometry";
-import { authorUrl, content, releasesUrl, repoUrl, type Locale } from "../i18n/content";
+import { content, directorUrl, releasesUrl, repoUrl, type Locale } from "../i18n/content";
 
 interface Props {
   locale: Locale;
@@ -9,77 +7,77 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = content[locale].footer;
-const [a, b, c] = brandStars;
 ---
 
-<footer class="footer band tone-dark" data-tone="dark" data-footer>
-  <div class="frame row">
-    <span class="brand">Asterism</span>
-    <span class="links mono">
-      <a href={authorUrl}>{t.author}</a>
+<footer class="band tone-dark" data-tone="dark">
+  <div class="grid layout">
+    <div class="intro cell">
+      <p class="brand">Asterism</p>
+      <p class="tagline serif">{t.tagline}</p>
+    </div>
+    <dl class="credits">
+      <div class="cell">
+        <dt class="label">{t.direction}</dt>
+        <dd><a class="link" href={directorUrl}>Dearain</a></dd>
+      </div>
+      <div class="cell">
+        <dt class="label">{t.engineering}</dt>
+        <dd>{t.agents}</dd>
+      </div>
+    </dl>
+    <div class="links cell mono">
       <a href={releasesUrl}>{t.releases}</a>
       <a href={`${repoUrl}/blob/main/LICENSE`}>{t.license}</a>
       <a href={repoUrl}>GitHub</a>
-    </span>
-  </div>
-  <div class="frame sky" aria-hidden="true">
-    <svg class="mark" viewBox="0 0 24 24" data-mark>
-      <defs>
-        <linearGradient id="ft-fade" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-          <stop offset="0" stop-color="#f2f3ef" />
-          <stop offset="1" stop-color="#f2f3ef" stop-opacity="0.25" />
-        </linearGradient>
-      </defs>
-      <path class="edge" d={`M${a.x} ${a.y} L${b.x} ${b.y} L${c.x} ${c.y} Z`} pathLength="1" />
-      {brandStars.map((star, i) => (
-        <g class="star" style={`--i:${i}`} transform={`translate(${star.x} ${star.y})`}>
-          <circle r="1.8" class="glow" />
-          <path d={brandStarPath} transform="scale(0.62)" />
-        </g>
-      ))}
-    </svg>
+    </div>
   </div>
 </footer>
 
-<script>
-  import { reduced } from "../scripts/motion";
-
-  const footer = document.querySelector<HTMLElement>("[data-footer]");
-  if (footer) {
-    if (reduced) footer.classList.add("is-lit");
-    else
-      new IntersectionObserver(
-        (entries, io) => {
-          if (!entries[0].isIntersecting) return;
-          io.disconnect();
-          footer.classList.add("is-lit");
-        },
-        { threshold: 0.35 },
-      ).observe(footer.querySelector("[data-mark]")!);
-  }
-</script>
-
 <style>
-  .footer {
-    padding-block: 1.75rem 0;
-    overflow: hidden;
+  .layout {
+    padding-block: clamp(3rem, 6vw, 5rem) 2rem;
+    row-gap: clamp(2rem, 4vw, 3.5rem);
   }
 
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem 1.5rem;
-    padding-inline: var(--pad);
-    font-size: var(--t-sm);
+  .intro,
+  .credits {
+    grid-column: span 6;
   }
 
   .brand {
-    font-weight: 500;
+    font-size: var(--t-2xl);
+    font-weight: 450;
+    line-height: 1;
+    letter-spacing: -0.035em;
+  }
+
+  .tagline {
+    margin-top: 0.5rem;
+    color: var(--ink-2);
+    font-size: var(--t-xl);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .tagline:lang(en) {
+    font-style: italic;
+  }
+
+  .credits {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    align-self: center;
+    row-gap: 1.5rem;
+  }
+
+  dd {
+    margin-top: 0.4rem;
+    font-size: var(--t-lg);
+    font-weight: 450;
   }
 
   .links {
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem 1.5rem;
@@ -91,58 +89,20 @@ const [a, b, c] = brandStars;
     color: var(--ink);
   }
 
-  .sky {
-    display: grid;
-    justify-items: center;
-    padding-top: clamp(2rem, 5vw, 4rem);
+  @media (max-width: 60rem) {
+    .intro,
+    .credits {
+      grid-column: 1 / -1;
+    }
+
+    .credits {
+      grid-template-columns: 1fr 1fr;
+    }
   }
 
-  .mark {
-    width: min(70vw, 40rem);
-    height: auto;
-    margin-bottom: max(-14vw, -9rem);
-    overflow: visible;
-  }
-
-  .edge {
-    fill: none;
-    stroke: var(--star);
-    stroke-width: 0.05;
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    opacity: 0.7;
-    transition: stroke-dashoffset 2.2s var(--ease-out) 0.6s;
-  }
-
-  .star path {
-    fill: rgb(242 243 239 / 0.14);
-    transition: fill 0.8s calc(var(--i) * 0.25s);
-  }
-
-  .glow {
-    fill: var(--star);
-    opacity: 0;
-    filter: blur(1.4px);
-    transition: opacity 1.2s calc(var(--i) * 0.25s);
-  }
-
-  .is-lit .edge {
-    stroke-dashoffset: 0;
-  }
-
-  .is-lit .star path {
-    fill: url(#ft-fade);
-  }
-
-  .is-lit .glow {
-    opacity: 0.12;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .edge,
-    .star path,
-    .glow {
-      transition: none;
+  @media (max-width: 26rem) {
+    .credits {
+      grid-template-columns: 1fr;
     }
   }
 </style>
