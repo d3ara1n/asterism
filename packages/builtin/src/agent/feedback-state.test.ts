@@ -11,6 +11,7 @@ it("Keeps model and software feedback at their occurrence positions and releases
     invalidate: vi.fn(), events: { publish }, commit,
   } as unknown as ObjectExecutor;
   const state = createAgentFeedback();
+  const initial = state.get(object);
   const model = { form: "incident" as const, origin: "model" as const, code: "provider_error", message: "HTTP 429" };
   state.report(object, { ...model, origin: "software", code: "execution_failed", message: "fetch failed" });
   state.report(object, model);
@@ -25,8 +26,10 @@ it("Keeps model and software feedback at their occurrence positions and releases
   expect(state.get(object).inline.at(-1)).toMatchObject(software);
   expect(publish).not.toHaveBeenCalled();
   expect(commit).not.toHaveBeenCalled();
+  state.compacted(object, nodeId);
+  expect(state.get(object).manualThrough).toBe("answer");
   state.delete(object.ref.id);
-  expect(state.get(object)).toEqual({ inline: [], maintenance: [], activity: null });
+  expect(state.get(object)).toEqual(initial);
 });
 
 // Error feedback may be appended during compaction; finalizing the activity must preserve it, hand successful activity over to persistent records, and keep failures/cancellations at their original positions.

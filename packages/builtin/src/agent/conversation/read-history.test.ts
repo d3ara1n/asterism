@@ -25,22 +25,34 @@ function fixture(nodes: ReturnType<typeof node>[]) {
 
 describe("Conversation display reads", () => {
   it("moves an open reader only on manual completion, without reloading the old turn or duplicating segment markers", async () => {
-    const path = [node("old", null, message("a", "First")), node("recent", "old", message("a", "Last"))];
+    const path = [
+      node("old", null, message("a", "First")),
+      node("recent", "old", message("a", "Last")),
+      node("interrupted", "recent", text("a", "partial", 0, "Earlier progress", { complete: false })),
+    ];
     const window = new ConversationHistoryWindow("a");
     await readConversationView(fixture(path).remote, window);
     const summary = (compactedThrough: string) => event(ContextCheckpoint.id, {
       content: { kind: "summary", text: "Handoff" }, compactedThrough, model: "p/m", tokensBefore: 1000, completion,
     }, { source: agentSource("a") });
-    path.push(node("segment", "recent", summary("old")));
+    path.push(node("segment", "interrupted", summary("old")));
     const partial = await readConversationView(fixture(path).remote, window);
     expect(partial.outline.chapters.map(item => item.id)).toEqual(["old", "recent"]);
-    path.push(node("final", "segment", summary("recent")));
+    path.push(node("final", "segment", summary("interrupted")));
     const { remote, reads } = fixture(path);
-    const result = await readConversationView(remote, window, undefined, "recent");
+    const result = await readConversationView(remote, window, undefined, "interrupted");
     expect(reads).not.toContain("recent");
+    expect(reads).not.toContain("interrupted");
     expect(result.outline.chapters).toEqual([]);
     expect(window.locate(result.index, "old")).toBe("before-boundary");
     expect(withLive(conversationTimeline(result.projection, false), []).map(row => row.id)).toEqual(["checkpoint-boundary:final"]);
+
+    path.push(node("reply", "final", text("a", "resumed", 0, "Finished", { completion })));
+    const resumed = await readConversationView(fixture(path).remote, window, undefined, "interrupted");
+    const timeline = withLive(conversationTimeline(resumed.projection, false), []);
+    expect(resumed.outline.chapters).toEqual([]);
+    expect(timeline.map(row => row.id)).toEqual(["checkpoint-boundary:final", "reply", "turn-metrics:recent"]);
+    expect(timeline.at(-1)).toMatchObject({ incomplete: false, replyMarkdown: "Finished", metrics: { count: 2 } });
   });
 
   it("has no earlier page for a new Agent even when the session already spans multiple pages", async () => {

@@ -9,6 +9,7 @@ import { conversationRecordIds, type ConversationHistoryWindow } from "./history
 import { inputPreview, type InputPreview } from "./navigation";
 import { projectConversation, type ConversationProjection } from "./timeline";
 
+const previewBatchSize = 128;
 const stepsWindowSize = 32;
 const stepsRefreshLimit = 64;
 
@@ -18,26 +19,26 @@ export function readConversation(snapshot: RendererSessionSnapshot, window: Conv
   const index = snapshot.records.index({ scope: "timeline" });
   function* read(): RecordRead<ConversationReading> {
     const { checkpoint, start } = yield* agentCheckpointRead(index, agentId);
+    const isTurnRecord = (record: RecordInfo) => record.source?.resource?.id === agentId
+      && (record.contract.id === AgentInputMessage.id || executionRecordIds.includes(record.contract.id));
     // If only maintenance events separate the cut and its checkpoint, the separator is the first row.
     let first = start;
     if (checkpoint) {
-      while (index[first]!.id !== checkpoint.record.id) {
-        const row = index[first]!;
-        if (row.source?.resource?.id === agentId && (row.contract.id === AgentInputMessage.id || executionRecordIds.includes(row.contract.id))) break;
-        first++;
-      }
+      while (index[first]!.id !== checkpoint.record.id && !isTurnRecord(index[first]!)) first++;
     }
     const range = window.observe(index, checkpoint ? { checkpointId: checkpoint.record.id, startId: index[first]!.id } : null,
       checkpoint !== null && checkpoint.data.compactedThrough === manualThrough);
-    // Only a partial turn needs bodies from before the reading window.
-    const atSeparator = range.boundary && range.from === range.boundary.checkpointId;
-    const turn = atSeparator ? null : yield* turnStartRead(agentId, range.from);
-    const from = turn?.id ?? range.from;
+    // A separator alone needs no turn history. A reply after it can still belong to a compacted input.
     const before = range.before;
-    const query = { scope: "timeline" as const, ...(from ? { from } : {}), ...(before ? { before } : {}) };
-    const path = snapshot.records.index(query);
+    const query = { scope: "timeline" as const, from: range.from, before };
+    const visible = snapshot.records.index(query);
+    const firstContent = visible.find(isTurnRecord);
+    const turn = firstContent ? yield* turnStartRead(agentId, firstContent.id) : null;
+    // Extend the measurement range only for a partial turn; the display range stays pinned.
+    const from = turn && turn.id !== firstContent?.id ? turn.id : range.from;
+    const path = from === range.from ? visible : snapshot.records.index({ ...query, from });
     // Metadata keeps every positional anchor; unrelated resource bodies never enter the conversation read.
-    const bodies = yield { ...query, source: agentId, contracts: conversationRecordIds };
+    const bodies = yield { ...query, from, source: agentId, contracts: conversationRecordIds };
 
     // When the reading window reaches startId while later chunks are evicted, fetch the boundary checkpoint body directly.
     let boundaryRecord: SessionRecord | undefined;
@@ -80,8 +81,10 @@ export async function readConversationView(snapshot: RendererSessionSnapshot, wi
     if (value?.kind === "message" && !cache.has(id)) cache.set(id, inputPreview(id, value));
   }
   const missing = inputs.filter(input => !cache.has(input.id)).map(input => input.id);
-  if (missing.length) {
-    const records = await snapshot.records.all({ scope: "timeline", ids: missing }, { signal });
+  // Project each batch before requesting the next so the outline never holds all input bodies at once.
+  for (let offset = 0; offset < missing.length; offset += previewBatchSize) {
+    const ids = missing.slice(offset, offset + previewBatchSize);
+    const records = await snapshot.records.all({ scope: "timeline", ids }, { signal });
     signal?.throwIfAborted();
     for (const record of records) {
       const input = AgentInputMessage.decode(record);

@@ -267,8 +267,12 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
   }, [isJumping, read.status, evictFromViewport, checkEdgePrefetch]);
 
   const returnToLatest = useCallback((animate = false) => {
-    if (later && jumpToLatest()) {
+    // A chapter jump moves the window before its read replaces the displayed rows.
+    const pending = pendingJump.current;
+    if ((later || pending) && jumpToLatest()) {
       pendingJump.current = { input: null, after: read.data };
+    } else if (pending) {
+      pending.input = null;
     } else {
       latest(animate && !reducedMotion);
     }
@@ -277,6 +281,8 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
   // The share of the execution status row inside the viewport; the composer edge light takes over as it scrolls out.
   // It starts visible so a run starting at the end shows no edge light before the row is first measured.
   const statusVisible = useMotionValue(1);
+  // Historical windows have no status row to measure.
+  const statusAbsent = useMotionValue(0);
 
   if (!snapshot) return null;
   const send = async () => {
@@ -291,7 +297,8 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
 
   const operation = maintenance.find(item => item.status === "running")?.operation;
   const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
-  const edge = <ExecutionEdge running={execution === "status" || (running && later)} visible={statusVisible} />;
+  const edge = <ExecutionEdge running={execution === "status" || (running && later)}
+    visible={later ? statusAbsent : statusVisible} />;
 
   const attachDirectories = async (paths: readonly string[]) => {
     try {
