@@ -3,13 +3,12 @@ import { createHash } from "node:crypto";
 import { getGlobalDispatcher, WebSocket } from "undici";
 import { ModelFailure, type ModelInput } from "../contract.ts";
 import type { RequestTimer } from "../request-timing.ts";
-import { requestObject } from "../request-encoding.ts";
+import { requestObject, type Body } from "../request-encoding.ts";
 import { responsesCreate, type ResponsesPrefix } from "./responses-continuation.ts";
 
 const idleMs = 60_000;
 const cooldownMs = 5 * 60_000;
 const connectMs = 10_000;
-const encoder = new TextEncoder();
 
 interface Idle {
   socket: WebSocket;
@@ -67,15 +66,14 @@ export class ResponsesSockets {
     this.idle.set(key, { socket, prefix, timer });
   }
 
-  /** The SDK fetch hook sees the final request, including all compatibility and identity fields.
-   * Reframe JSON messages as SSE for its existing decoder; this is not an HTTP response from the provider. */
-  stream(input: ModelInput, target: Parameters<typeof fetch>[0], init: RequestInit | undefined, signal: AbortSignal,
-    timing: RequestTimer): ReadableStream<Uint8Array> | undefined {
+  /** Use the same complete request as HTTP and expose native response events. */
+  stream(input: ModelInput, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
+    timing: RequestTimer): ReadableStream<Body> | undefined {
     signal.throwIfAborted();
     const { provider, model } = input.settings;
-    const url = new URL(target instanceof Request ? target.url : target);
+    const url = new URL(target);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const headers = new Headers(init?.headers);
+    const headers = new Headers(requestHeaders);
     headers.delete("content-type");
     headers.delete("content-length");
     const route = JSON.stringify([provider.id, url.href, provider.auth, provider.oauthProvider,
@@ -86,8 +84,6 @@ export class ResponsesSockets {
       return;
     }
     this.cooldown.delete(route);
-    if (typeof init?.body !== "string") throw new ModelFailure("protocol_encoding", "Responses requires a JSON request body.");
-    const body = requestObject(JSON.parse(init.body));
     const key = input.conversationId && JSON.stringify([route, model.modelId, input.conversationId,
       createHash("sha256").update(JSON.stringify([...headers])).digest("hex")]);
     const idle = key ? this.take(key) : undefined;
@@ -138,8 +134,7 @@ export class ResponsesSockets {
           let value;
           try { value = requestObject(JSON.parse(String(event.data))); }
           catch { finish(new ModelFailure("response_parsing", "Invalid Responses WebSocket event.", undefined, "model")); return; }
-          // A WS message can be pretty-printed. SSE requires each JSON event on one data line.
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
+          controller.enqueue(value);
           if (value.type === "response.completed") finish(undefined, value.response);
           else if (value.type === "error" || value.type === "response.failed" || value.type === "response.incomplete") finish();
         };

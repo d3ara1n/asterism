@@ -10,6 +10,8 @@ A preset is a one-time template for connection values and editing rules. Saving 
 
 Plugins supply presets. Payment products and regions can require separate entries even for one brand. A subscription description does not establish client admission or authorize impersonating another client.
 
+Inference and connection tests append the protocol route to the configured API prefix, preserving custom paths. Messages appends `/messages`; only the bare official `https://api.anthropic.com` base implies a `/v1` prefix. Messages uses `anthropic-version: 2023-06-01`, with `x-api-key` for key authentication and a bearer header for OAuth.
+
 For OpenAI Responses, the prompt placement pack sends reusable instructions as the first input message rather than turn-scoped top-level `instructions`. The OpenAI and ChatGPT presets select the `developer` role for this cacheable prefix; endpoints requiring a `system` message can select that role instead. Without the pack, placement stays in `instructions`.
 
 Transport is a connection preference, not a compatibility pack or a model override. Builtin presets fix both protocol and transport. They prefer WebSocket only for documented Responses WebSocket endpoints that support connection-local continuation without persistent storage and preserve HTTP inference and model discovery at the same base URL. The OpenCode Console and Go presets also supply the required session header through the affinity pack. Other builtin presets use HTTP.
@@ -50,9 +52,9 @@ The builtin Agent uses the active model's configured input modalities, the Agent
 
 Input modalities select files for native delivery; they do not guarantee endpoint support. Reasoning and tool declarations also depend on the current model configuration.
 
-The Responses adapter encodes inline video in user messages and tool outputs as `input_video` with a base64 data URL in `video_url`. This is distinct from `input_video_reference` and the `video_read` tool, which require a separate video source. The adapter sends the same inline representation regardless of the model ID and exposes the service's response without substituting a different attachment format.
+Responses sends MP3 and WAV in user messages as `input_audio` data URLs. Audio in tool outputs remains an `input_file` with its MIME type and file data. The Responses adapter encodes inline video in user messages and tool outputs as `input_video` with a base64 data URL in `video_url`. This is distinct from `input_video_reference` and the `video_read` tool, which require a separate video source. The adapter sends the same inline representation regardless of the model ID and exposes the service's response without substituting a different attachment format.
 
-Client validation protects request structure, resource visibility, and application-owned identity and history invariants. Configured generation values reach the service unchanged by provider-range assumptions or SDK model-name heuristics. A caller’s explicit output cap still combines with the configured cap under the public request contract; service acceptance and errors remain upstream responsibilities.
+Client validation protects request structure, resource visibility, and application-owned identity and history invariants. Configured generation values reach the service without model-name inference or local checks against assumed provider ranges. A caller’s explicit output cap still combines with the configured cap under the public request contract; service acceptance and errors remain upstream responsibilities.
 
 ## Model targets and inheritance
 
@@ -86,7 +88,7 @@ Disabling reasoning omits request reasoning options and historical reasoning par
 
 Protocol defaults map levels to effort or manual budgets. Messages uses adaptive thinking for explicit active levels regardless of the service model ID. The custom thinking budgets pack selects manual thinking instead; an empty pack uses built-in budgets. Effort mappings remain independent of that mode choice. Unset levels, disabled reasoning, and connectivity probes do not activate either mode. Explicit off sends disabled thinking even when a service rejects it.
 
-Asterism owns Messages thinking mode and effort encoding at the final transport boundary. The SDK receives no explicit reasoning option for this protocol, so its model-name heuristics cannot replace the chosen mode. Compatibility settings do not trigger fallback requests.
+Messages requires `max_tokens`. The encoder uses the smaller of any supplied model and caller caps, or 4,096 if neither is set. Compatibility settings do not trigger fallback requests.
 
 Default manual thinking budgets are calculated from the effective total output cap. The cap includes thinking rather than receiving an additional hidden allowance. Explicit budgets are sent unchanged; the service determines whether a budget is accepted with that output cap.
 
@@ -107,6 +109,8 @@ Provider and model lists merge by pack ID. A model entry replaces the whole prov
 Packs can adapt protocol placement, supported file transport, reasoning encoding, or request identity.
 
 `extraBody` adds fixed top-level JSON fields to generation requests on all three protocols, including connection probes. It accepts nested values, not paths, deletions or replacement operations. Protocol-managed fields are reserved even when absent, and a collision with a serialized field fails the request. Use model-level settings for requirements specific to one model, such as `tool_stream` on some Chat endpoints.
+
+`chatRequest` selects the instruction role (default `system`, alternative `developer`) and the optional output limit field (default `max_tokens`, alternative `max_completion_tokens`). Chat requests use only the selected field and omit it when no limit applies. Streaming requests include `stream_options.include_usage` so the receiver can collect a final usage-only chunk.
 
 `chatReasoning` independently selects a thinking control, a streamed reasoning text field and whether to replay public reasoning text. Effort controls use the level mappings. A Boolean control encodes off as false and any explicit active level as true; no level leaves the switch unset. A fixed `chat_template_kwargs` object can supply other keys alongside a dynamic switch, but assigning the same switch twice fails. Fixed fields are independent of the selected thinking level. For a model that always requires thinking off, set only the fixed switch and leave the level unset.
 

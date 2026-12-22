@@ -10,7 +10,7 @@ import { resolveInput } from "../model/input.ts";
 import { runModelRequest } from "./request.ts";
 import { bindModelTools } from "./core.ts";
 import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
-import { AiSdkAdapter } from "../model/ai-sdk.ts";
+import { ProtocolAdapter } from "../model/adapter.ts";
 import type { ModelSettings } from "../shared/model.ts";
 
 const settings: ModelSettings = {
@@ -86,7 +86,7 @@ describe("Stateless single model execution", () => {
       { headers: { "content-type": "text/event-stream" } });
     const events: ModelRunEvent[] = [], request = input(events);
     const result = await runModelRequest(request, Promise.resolve({
-      adapter: new AiSdkAdapter(async () => ({ kind: "api_key", key: "test-key" }), undefined, transport),
+      adapter: new ProtocolAdapter({ kind: "api_key", key: "test-key" }, transport),
       settings: { ...settings, provider: { ...settings.provider, protocol: "anthropic" as const } },
       system: request.system, messages: await resolveInput(request.messages, undefined, request.signal),
     }));

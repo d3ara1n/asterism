@@ -18,9 +18,7 @@ export async function discoverModels({ provider, credential, signal }: Discovery
   validateProviderTransport(provider);
   signal.throwIfAborted();
   const base = provider.baseUrl.replace(/\/+$/, "");
-  const headers = languageModelProtocol(provider.protocol).discoveryHeaders(credential.kind === "api_key" ? "api_key" : "none",
-    credential.kind === "api_key" ? credential.key : "");
-  if (credential.kind === "oauth") headers.set("authorization", `Bearer ${credential.accessToken}`);
+  const headers = languageModelProtocol(provider.protocol).headers(credential);
   const controller = new AbortController();
   const candidateSignal = AbortSignal.any([signal, controller.signal]);
   try {

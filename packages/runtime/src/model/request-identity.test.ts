@@ -1,13 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
-import { AiSdkAdapter } from "./ai-sdk.ts";
+import { compatibility } from "./compatibility.ts";
+import { describe, expect, it } from "vitest";
+import { ProtocolAdapter } from "./adapter.ts";
 import { modelRequestHeaders } from "./request-identity.ts";
 import { modelCompatibilitySchema } from "../shared/model-compatibility.ts";
 import type { ModelInput } from "./contract.ts";
 
 describe("Model request identity", () => {
-  // The SDK public interface imposes no Asterism identity and does not automatically send session headers based on domain.
+  // The host imposes no Asterism identity and does not automatically send session headers based on domain.
   it("generates no identity headers without declared identity or compatibility packages", () => {
-    expect([...modelRequestHeaders({ provider: { compatibility: [] }, model: { compatibility: [] } })]).toEqual([]);
+    expect([...modelRequestHeaders(compatibility({ provider: { compatibility: [] }, model: { compatibility: [] } }))]).toEqual([]);
   });
 
   // HTTP headers forbid control characters; configuration saves and runtime reject before reading credentials or sending requests.
@@ -19,8 +20,7 @@ describe("Model request identity", () => {
       expect(modelCompatibilitySchema.safeParse([{ id: "affinityHeader", value: { header } }]).success).toBe(false);
     }
     expect(modelCompatibilitySchema.safeParse([{ id: "affinityHeader", value: { header: "x-opencode-session" } }]).success).toBe(true);
-    const credential = vi.fn(async () => ({ kind: "api_key" as const, key: "unused" }));
-    const adapter = new AiSdkAdapter(credential);
+    const adapter = new ProtocolAdapter(null);
     const input: ModelInput = {
       settings: {
         provider: { id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid/v1",
@@ -37,17 +37,16 @@ describe("Model request identity", () => {
     input.conversationId = "conv-1";
     input.userAgent = "";
     expect(() => adapter.prepare(input)).toThrow("User-Agent");
-    expect(credential).not.toHaveBeenCalled();
 
     // sessionId alone does not populate affinityHeader; omitting conversationId produces an ephemeral ID per call.
-    const first = modelRequestHeaders({
+    const first = modelRequestHeaders(compatibility({
       provider: { compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] },
       model: { compatibility: [] },
-    }, { sessionId: "workspace-session" });
-    const second = modelRequestHeaders({
+    }), { sessionId: "workspace-session" });
+    const second = modelRequestHeaders(compatibility({
       provider: { compatibility: [{ id: "affinityHeader", value: { header: "x-opencode-session" } }] },
       model: { compatibility: [] },
-    }, { sessionId: "workspace-session" });
+    }), { sessionId: "workspace-session" });
     expect(first.get("x-opencode-session")).toBeTruthy();
     expect(first.get("x-opencode-session")).not.toBe("workspace-session");
     expect(first.get("x-opencode-session")).not.toBe(second.get("x-opencode-session"));

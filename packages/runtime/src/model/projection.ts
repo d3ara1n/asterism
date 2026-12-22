@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ModelPart } from "@asterism-app/sdk/contracts";
 import { modelScope, type Json, type ModelSettings } from "../shared/model.ts";
+import { compatibility } from "./compatibility.ts";
 import type { ModelInput, ResolvedModelItem } from "./contract.ts";
 import { languageModelProtocol } from "./protocols/index.ts";
 
@@ -16,7 +17,7 @@ const portableId = /^[A-Za-z0-9_-]{1,64}$/u;
 
 /** Project immutable history each time; omit inapplicable native data without blocking public context.
  * Projected parts carry the target protocol's restored continuation record; foreign origins carry an empty record. */
-export function projectHistory(input: ModelInput): ResolvedModelItem[] {
+export function projectHistory(input: ModelInput, options = compatibility(input.settings)): ResolvedModelItem[] {
   const { settings } = input;
   const protocol = languageModelProtocol(settings.provider.protocol);
   const nativeIds = new Set(input.messages.flatMap(item => item.kind === "output" && canReuseContinuation(item, settings)
@@ -43,7 +44,7 @@ export function projectHistory(input: ModelInput): ResolvedModelItem[] {
         parts.push({ ...part, callId, continuation });
       } else if (part.kind === "text") {
         parts.push({ ...part, continuation });
-      } else if (settings.model.capabilities.reasoning && protocol.replaysThinking(part, continuation, settings)) {
+      } else if (settings.model.capabilities.reasoning && protocol.replaysThinking(part, continuation, options)) {
         parts.push({ ...part, continuation });
       }
     }

@@ -1,36 +1,23 @@
-import { APICallError, StreamProviderError, JSONParseError, TypeValidationError, InvalidResponseDataError } from "ai";
-import { describeError, errorMessage } from "@asterism-app/sdk/contracts";
-import { ZodError } from "zod";
+import { describeError, errorMessage, type ErrorDetails } from "@asterism-app/sdk/contracts";
 import { ModelFailure } from "./contract.ts";
+import { compactionFailure } from "./compaction.ts";
+import type { EncodedRequest } from "./provider.ts";
 
-interface FailureEvidence {
-  upstream?: boolean;
-  httpStatus?: number;
-  readFailure?: { error: unknown };
-}
-
-function* causes(error: unknown): Iterable<unknown> {
-  const seen = new Set<unknown>();
-  while (!seen.has(error)) {
-    seen.add(error);
-    yield error;
-    if (!error || typeof error !== "object" || !("cause" in error)) return;
-    error = error.cause;
+export function rejectedRequest({ protocol, request }: EncodedRequest, payload: unknown, details: Omit<ErrorDetails, "message">) {
+  const error = payload && typeof payload === "object" && "error" in payload ? payload.error : payload;
+  const message = errorMessage(error, errorMessage(payload, "Provider request failed."));
+  const evidence: ErrorDetails = { ...details, message };
+  if (error && typeof error === "object") {
+    if ("code" in error && (typeof error.code === "string" || typeof error.code === "number")) evidence.code = error.code;
+    if (details.rawEvent && "type" in error && typeof error.type === "string")
+      evidence.statusCode = protocol.streamErrorStatus?.(error.type);
   }
+  if (request.checkpoint && protocol.compaction?.rejectsCheckpoint?.(payload))
+    return compactionFailure("The provider rejected the native checkpoint.", evidence);
+  return new ModelFailure("provider_error", message, evidence, "model");
 }
 
-/** Upstream transport, provider, and response parsing failures are retryable; local processing failures are not. */
-export function providerFailure(error: unknown, { upstream, httpStatus, readFailure }: FailureEvidence = {}): ModelFailure {
+export function transportFailure(error: unknown) {
   if (error instanceof ModelFailure) return error;
-  const parsing = error instanceof SyntaxError || error instanceof ZodError
-    || JSONParseError.isInstance(error) || TypeValidationError.isInstance(error) || InvalidResponseDataError.isInstance(error);
-  const providerError = APICallError.isInstance(error) || StreamProviderError.isInstance(error);
-  const httpRejected = httpStatus !== undefined && httpStatus >= 400;
-  const fromRead = readFailure !== undefined && Array.from(causes(error)).includes(readFailure.error);
-  const remote = upstream || providerError || httpRejected || fromRead || (httpStatus !== undefined && parsing);
-  // SDK parsing/validation messages embed received values and issue trees; retain them only in details.
-  const message = parsing ? "Model response parsing failed."
-    : errorMessage(error, remote ? "Provider request failed." : "Model processing failed.");
-  return new ModelFailure(parsing ? "response_parsing" : remote ? "provider_error" : "processing_error",
-    message, describeError(error), remote ? "model" : "software", remote);
+  return new ModelFailure("provider_error", errorMessage(error, "Provider request failed."), describeError(error), "model");
 }

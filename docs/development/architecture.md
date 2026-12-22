@@ -4,7 +4,7 @@ Asterism separates application composition, generic host mechanisms, and plugin 
 
 ## Technology and processes
 
-Electron hosts a React and TypeScript interface. SQLite stores structured application data, and local files store immutable content. Zod validates boundary data. Vercel AI SDK adapts the language model protocols without owning conversation history.
+Electron hosts a React and TypeScript interface. SQLite stores structured application data, and local files store immutable content. Zod validates boundary data. The runtime translates its model contracts directly to each language protocol. Plugins and stored conversations use Asterism types, not provider messages.
 
 The project uses npm, electron-vite for compilation, electron-builder for packages, and electron-updater for installed updates.
 

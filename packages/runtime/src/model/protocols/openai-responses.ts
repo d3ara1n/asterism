@@ -1,177 +1,301 @@
-import { z } from "zod";
-import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
 import { randomUUID } from "node:crypto";
-import { createOpenAI, openai } from "@ai-sdk/openai";
-import { ModelFailure, type ModelEvent } from "../contract.ts";
-import { compatibility, thinkingMappings, type CompatibilityTarget } from "../compatibility.ts";
-import { mappedEffort, setEffort, withRequestEncoding } from "../request-encoding.ts";
-import { bearerHeaders, namespaced, pickNative, type LanguageModelProtocol, type ProviderOptions } from "./contract.ts";
-import { inlineBase64, projectInlineFiles } from "./inline-file-projection.ts";
-import { withResponsesInput } from "./responses-input.ts";
+import { z } from "zod";
+import type { NativeCheckpoint } from "@asterism-app/sdk/contracts";
+import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
+import { ModelFailure, type ResolvedInputPart } from "../contract.ts";
+import { mappedEffort, type Body } from "../request-encoding.ts";
+import { bearerHeaders, pickNative, type Finish, type LanguageModelProtocol, type ProtocolRequest, type StreamSink } from "./contract.ts";
+import { freeformSchema, functionEncoding, functionInput, invalidResponse, record, tokenCount, ToolStream, usage } from "./stream.ts";
 
-const compactionPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
-const nativeFreeform = (target: CompatibilityTarget) => !compatibility(target).has("responsesWrapFreeformTools");
+const checkpointPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
 
-// Inline video is a content part, distinct from the SDK's reference-only video_read protocol.
-// Remove this projection when the SDK emits input_video for user and tool attachments regardless of model ID.
-const inlineVideo: Parameters<typeof projectInlineFiles>[1] = part => {
-  if (!part.mediaType.startsWith("video/")) return;
-  return { type: "input_video", video_url: `data:${part.mediaType};base64,${inlineBase64(part.data.data)}` };
-};
+function checkpoint(checkpoint: NativeCheckpoint) {
+  const parsed = checkpointPayload.safeParse(checkpoint.payload);
+  if (!parsed.success) throw compactionFailure("The Responses checkpoint is invalid.");
+  return parsed.data;
+}
 
-/** Endpoint field conventions declared by compatibility packs; defaults follow the OpenAI Responses API. */
-function responsesFields(target: CompatibilityTarget) {
-  const entries = compatibility(target);
+function fields(request: ProtocolRequest) {
+  const entries = request.compatibility;
   const reasoning = entries.value<{ content?: "array" | "object"; encryptedContent?: boolean; summary?: boolean;
     requireInputSummary?: boolean; preserveInputId?: boolean; requireInputStatus?: boolean }>("responsesReasoning") ?? {};
   return {
     systemRole: entries.value<{ role: "developer" | "system" }>("systemMessageInMessages")?.role,
-    reasoningContent: reasoning.content ?? "array",
-    encryptedContent: reasoning.encryptedContent ?? true,
-    reasoningSummary: reasoning.summary ?? true,
-    requireInputSummary: reasoning.requireInputSummary ?? false,
-    preserveInputId: reasoning.preserveInputId ?? false,
-    requireInputStatus: reasoning.requireInputStatus ?? false,
-    adjacentToolResults: entries.has("responsesAdjacentToolResults"),
-    omitStoredItems: entries.has("responsesOmitStoredItems"),
-    omitPromptCacheKey: entries.has("responsesOmitPromptCacheKey"),
+    reasoningContent: reasoning.content ?? "array", encryptedContent: reasoning.encryptedContent ?? true,
+    reasoningSummary: reasoning.summary ?? true, requireInputSummary: reasoning.requireInputSummary ?? false,
+    preserveInputId: reasoning.preserveInputId ?? false, requireInputStatus: reasoning.requireInputStatus ?? false,
+    adjacentToolResults: entries.has("responsesAdjacentToolResults"), omitStoredItems: entries.has("responsesOmitStoredItems"),
+    omitPromptCacheKey: entries.has("responsesOmitPromptCacheKey"), wrapFreeform: entries.has("responsesWrapFreeformTools"),
   };
 }
 
-/** Responses delivers full reasoning text and summaries as separate raw events per reasoning item; SDK reasoning parts merge them. */
-function decoder() {
-  const items = new Map<number, { partId: string; itemId: string; summaryIndex: number | null; hasSummary: boolean }>();
-  return function* decode(raw: Record<string, unknown>): Iterable<ModelEvent> {
-    if (raw.type === "response.output_item.added" || raw.type === "response.output_item.done") {
-      const item = raw.item as Record<string, unknown> | undefined;
-      if (item?.type !== "reasoning") return;
-      if (typeof item.id !== "string" || !Number.isInteger(raw.output_index) || (raw.output_index as number) < 0)
-        throw new ModelFailure("protocol", "The provider returned an invalid reasoning item.");
-      const index = raw.output_index as number;
-      if (raw.type === "response.output_item.added") {
-        if (items.has(index)) throw new ModelFailure("protocol", "The provider started a duplicate reasoning item.");
-        const partId = `thinking:${item.id}`;
-        items.set(index, { partId, itemId: item.id, summaryIndex: null, hasSummary: false });
-        yield { type: "part.start", part: { id: partId, kind: "thinking" } };
-      } else {
-        const thinking = items.get(index);
-        if (!thinking) throw new ModelFailure("protocol", "The provider ended an inactive reasoning item.");
-        const continuation = pickNative({
-          itemId: thinking.itemId,
-          ...(typeof item.encrypted_content === "string" ? { reasoningEncryptedContent: item.encrypted_content } : {}),
-        }, nativeKeys);
-        yield { type: "part.end", partId: thinking.partId, continuation };
-        items.delete(index);
+function media(part: ResolvedInputPart, index: number, tool: boolean): Body {
+  if (part.kind === "text") return { type: "input_text", text: part.text };
+  const data = Buffer.from(part.data.buffer, part.data.byteOffset, part.data.byteLength).toString("base64");
+  const url = `data:${part.mediaType};base64,${data}`;
+  if (part.mediaType.startsWith("image/")) return { type: "input_image", image_url: url };
+  if (part.mediaType.startsWith("video/")) return { type: "input_video", video_url: url };
+  if (!tool && ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"].includes(part.mediaType))
+    return { type: "input_audio", audio_url: url };
+  const fallback = tool ? "data" : part.mediaType === "application/pdf" ? `part-${index}.pdf` : `part-${index}`;
+  return { type: "input_file", filename: part.filename ?? fallback, file_data: url };
+}
+
+function encodeInput(request: ProtocolRequest, f: ReturnType<typeof fields>): Body[] {
+  const input: (Body | Body[])[] = [];
+  const customCalls = new Set<string>();
+  const calls = new Map<string, Body[]>();
+  const insert = (item: Body, callId?: string) => {
+    if (callId && f.adjacentToolResults) {
+      const pair = [item];
+      calls.set(callId, pair);
+      input.push(pair);
+    } else input.push(item);
+  };
+  if (request.checkpoint) {
+    const { itemId, encryptedContent } = checkpoint(request.checkpoint);
+    insert({ type: "compaction", id: itemId, encrypted_content: encryptedContent });
+  }
+  if (f.systemRole && request.instructions !== undefined) insert({ role: f.systemRole, content: request.instructions });
+  for (const item of request.messages) {
+    if (item.kind === "input" || item.kind === "context") {
+      insert({ role: "user", content: item.parts.map((part, index) => media(part, index, false)) });
+    } else if (item.kind === "output") {
+      for (const part of item.parts) {
+        const native = record(part.continuation);
+        if (part.kind === "text") {
+          insert({ role: "assistant", content: part.text,
+            ...(!f.omitStoredItems && typeof native.itemId === "string" ? { id: native.itemId } : {}),
+            ...(typeof native.phase === "string" ? { phase: native.phase } : {}) });
+        } else if (part.kind === "thinking") {
+          const encrypted = native.reasoningEncryptedContent;
+          const reason: Body = { type: "reasoning" };
+          if (typeof encrypted === "string") {
+            reason.encrypted_content = encrypted;
+            reason.summary = part.summary ? [{ type: "summary_text", text: part.summary }] : [];
+          } else {
+            if (part.text) {
+              const content = { type: "reasoning_text", text: part.text };
+              reason.content = f.reasoningContent === "object" ? content : [content];
+            }
+            if (part.summary) reason.summary = [{ type: "summary_text", text: part.summary }];
+          }
+          if (Object.keys(reason).length === 1) continue;
+          if (!f.omitStoredItems && (f.preserveInputId || typeof encrypted === "string") && typeof native.itemId === "string") reason.id = native.itemId;
+          if (f.requireInputStatus) reason.status = "completed";
+          if (f.requireInputSummary && reason.summary === undefined) reason.summary = [];
+          insert(reason);
+        } else {
+          const common = { call_id: part.callId, name: part.name,
+            ...(!f.omitStoredItems && typeof native.itemId === "string" ? { id: native.itemId } : {}) };
+          if (part.input.kind === "freeform" && !f.wrapFreeform) {
+            customCalls.add(part.callId);
+            insert({ type: "custom_tool_call", ...common, input: part.input.text }, part.callId);
+          } else insert({ type: "function_call", ...common, arguments: JSON.stringify(functionInput(part.input)) }, part.callId);
+        }
       }
-      return;
+    } else if (item.kind === "result") {
+      const content = item.parts.map((part, index) => media(part, index, true));
+      const output = content.every(part => part.type === "input_text")
+        ? content.map(part => part.text).join("\n") : content;
+      const custom = customCalls.delete(item.callId);
+      const result = { type: custom ? "custom_tool_call_output" : "function_call_output", call_id: item.callId,
+        output: item.error && typeof output === "string" ? JSON.stringify({ error: output }) : output };
+      if (f.adjacentToolResults) {
+        const pair = calls.get(item.callId);
+        if (!pair) throw new ModelFailure("protocol_encoding", "Cannot pair a Responses tool result without its call.");
+        pair.push(result);
+        calls.delete(item.callId);
+      } else insert(result);
     }
-    const summary = raw.type === "response.reasoning_summary_text.delta";
-    if (!summary && raw.type !== "response.reasoning_text.delta") return;
-    if (typeof raw.item_id !== "string" || typeof raw.delta !== "string" || !Number.isInteger(raw.output_index))
-      throw new ModelFailure("protocol", "The provider returned an invalid reasoning delta.");
-    const thinking = items.get(raw.output_index as number);
-    if (!thinking) throw new ModelFailure("protocol", "The provider updated an inactive reasoning item.");
-    if (summary) {
-      const index = typeof raw.summary_index === "number" ? raw.summary_index : 0;
-      if (thinking.hasSummary && thinking.summaryIndex !== index)
-        yield { type: "part.delta", partId: thinking.partId, delta: "\n\n", channel: "summary" };
-      thinking.summaryIndex = index;
-      thinking.hasSummary ||= raw.delta.length > 0;
+  }
+  if (request.compact) insert({ type: "compaction_trigger" });
+  return input.flat();
+}
+
+function encode(request: ProtocolRequest, body: Body) {
+  const f = fields(request);
+  body.store = false;
+  body.input = encodeInput(request, f);
+  if (request.maxOutputTokens !== undefined) body.max_output_tokens = request.maxOutputTokens;
+  if (!f.systemRole && request.instructions !== undefined) body.instructions = request.instructions;
+  if (!f.omitPromptCacheKey && (request.purpose === "probe" || request.conversationId))
+    body.prompt_cache_key = request.purpose === "probe" ? randomUUID() : request.conversationId;
+  if (request.purpose !== "probe" && request.settings.model.capabilities.reasoning) {
+    if (f.encryptedContent) body.include = ["reasoning.encrypted_content"];
+    const reasoning: Body = {};
+    if (f.reasoningSummary) reasoning.summary = "auto";
+    if (request.settings.thinking !== null) {
+      const effort = mappedEffort(request.settings.thinking, request.compatibility);
+      if (effort !== null) reasoning.effort = effort;
     }
-    yield { type: "part.delta", partId: thinking.partId, delta: raw.delta, ...(summary ? { channel: "summary" as const } : {}) };
+    if (Object.keys(reasoning).length) body.reasoning = reasoning;
+  }
+  if (request.tools.length) body.tools = request.tools.map(tool =>
+    tool.kind === "freeform" && !f.wrapFreeform
+      ? { type: "custom", name: tool.name, description: tool.description }
+      : { type: "function", name: tool.name, description: tool.description,
+          parameters: tool.kind === "structured" ? tool.parameters : freeformSchema, strict: false });
+}
+
+type Active =
+  | { kind: "thinking"; id: string; itemId: string; summaryIndex: number | null; hasSummary: boolean }
+  | { kind: "message"; id: string; itemId: string; phase?: string; started: boolean }
+  | { kind: "tool"; stream: ToolStream; itemId: string; callId: string; wireType: string; input?: string };
+
+function decoder(request: ProtocolRequest, sink: StreamSink) {
+  const active = new Map<number, Active>();
+  const wrapped = request.compatibility.has("responsesWrapFreeformTools");
+  let hasCalls = false;
+  let refused = false;
+  let compactItem: Body | undefined;
+  let compactCount = 0;
+  const indexOf = (event: Body) => {
+    if (!Number.isInteger(event.output_index) || (event.output_index as number) < 0) invalidResponse("Invalid Responses output index.");
+    return event.output_index as number;
+  };
+  const updateUsage = (response: Body) => {
+    if (typeof response.id === "string") sink.responseId = response.id;
+    if (!response.usage || typeof response.usage !== "object" || Array.isArray(response.usage)) return;
+    const u = response.usage as Body;
+    const incoming = u.input_tokens_details as Body | undefined;
+    const outgoing = u.output_tokens_details as Body | undefined;
+    sink.usage = usage(tokenCount(u.input_tokens), tokenCount(u.output_tokens),
+      { cacheRead: tokenCount(incoming?.cached_tokens), reasoning: tokenCount(outgoing?.reasoning_tokens) });
+  };
+  const textStart = (entry: Extract<Active, { kind: "message" }>) => {
+    if (!entry.started) {
+      entry.started = true;
+      sink.emit({ type: "part.start", part: { id: entry.id, kind: "text" } });
+    }
+  };
+  return {
+    accept(event: Body) {
+      const type = event.type;
+      // A compaction operation produces one checkpoint, never executable sibling calls.
+      if (request.compact && typeof type === "string" && type.startsWith("response.") &&
+        !["response.created", "response.completed", "response.incomplete", "response.failed"].includes(type)) {
+        if (type === "response.output_item.done") {
+          const item = record(event.item);
+          if (item.type === "compaction" && (item.status == null || item.status === "completed")) { compactItem = item; compactCount++; }
+          if (item.type === "function_call" || item.type === "custom_tool_call") hasCalls = true;
+        }
+        return;
+      }
+      if (type === "response.created" || type === "response.in_progress") {
+        if (event.response) updateUsage(record(event.response));
+      } else if (type === "response.output_item.added") {
+        const item = record(event.item), index = indexOf(event);
+
+        if (active.has(index)) invalidResponse("Duplicate Responses output item.");
+        if (typeof item.id !== "string") invalidResponse("Responses output item has no ID.");
+        if (item.type === "reasoning") {
+          const id = `thinking:${item.id}`;
+          active.set(index, { kind: "thinking", id, itemId: item.id, summaryIndex: null, hasSummary: false });
+          sink.emit({ type: "part.start", part: { id, kind: "thinking" } });
+        } else if (item.type === "message") {
+          active.set(index, { kind: "message", id: `text:${item.id}`, itemId: item.id,
+            ...(typeof item.phase === "string" ? { phase: item.phase } : {}), started: false });
+        } else if (item.type === "function_call" || item.type === "custom_tool_call") {
+          if (typeof item.call_id !== "string" || !item.call_id || typeof item.name !== "string" || !item.name) invalidResponse("Invalid Responses tool call.");
+          hasCalls = true;
+          const encoding = item.type === "custom_tool_call" ? "native-text" : wrapped ? functionEncoding(request.tools, item.name) : "structured";
+          active.set(index, { kind: "tool", itemId: item.id, callId: item.call_id, wireType: item.type, stream: new ToolStream(sink, item.call_id, item.name, encoding) });
+        } else throw new ModelFailure("unsupported_content", "The provider returned unsupported response content.", undefined, "model");
+      } else if (type === "response.content_part.added") {
+        const entry = active.get(indexOf(event));
+        const part = record(event.part);
+        if (entry?.kind === "thinking" && part.type === "reasoning_text") return;
+        if (entry?.kind === "message" && (part.type === "output_text" || part.type === "refusal")) textStart(entry);
+        else throw new ModelFailure("unsupported_content", "The provider returned unsupported response content.", undefined, "model");
+      } else if (type === "response.output_text.delta" || type === "response.refusal.delta") {
+        if (type === "response.refusal.delta") refused = true;
+        const entry = active.get(indexOf(event));
+        if (entry?.kind !== "message" || typeof event.delta !== "string") invalidResponse("Invalid Responses text delta.");
+        textStart(entry);
+        sink.emit({ type: "part.delta", partId: entry.id, delta: event.delta });
+      } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_text.delta") {
+        const entry = active.get(indexOf(event));
+        if (entry?.kind !== "thinking" || typeof event.delta !== "string" || typeof event.item_id !== "string")
+          invalidResponse("Invalid Responses reasoning delta.");
+        const summary = type === "response.reasoning_summary_text.delta";
+        if (summary) {
+          const index = typeof event.summary_index === "number" ? event.summary_index : 0;
+          if (entry.hasSummary && entry.summaryIndex !== index) sink.emit({ type: "part.delta", partId: entry.id, delta: "\n\n", channel: "summary" });
+          entry.summaryIndex = index;
+          entry.hasSummary ||= event.delta.length > 0;
+        }
+        sink.emit({ type: "part.delta", partId: entry.id, delta: event.delta, ...(summary ? { channel: "summary" as const } : {}) });
+      } else if (type === "response.function_call_arguments.delta" || type === "response.custom_tool_call_input.delta") {
+        const entry = active.get(indexOf(event));
+        if (entry?.kind !== "tool" || typeof event.delta !== "string") invalidResponse("Invalid Responses tool delta.");
+        entry.stream.delta(event.delta);
+      } else if (type === "response.function_call_arguments.done" || type === "response.custom_tool_call_input.done") {
+        const entry = active.get(indexOf(event));
+        const input = type === "response.function_call_arguments.done" ? event.arguments : event.input;
+        if (entry?.kind !== "tool" || typeof input !== "string") invalidResponse("Invalid Responses tool input.");
+        entry.input = input;
+      } else if (type === "response.output_item.done") {
+        const item = record(event.item), index = indexOf(event);
+        const entry = active.get(index);
+        // Some endpoints alias item IDs across deltas and completion. The output index binds the original item.
+        if (!entry) invalidResponse("Responses ended an inactive item.");
+        if (entry.kind !== "tool" && item.type !== (entry.kind === "thinking" ? "reasoning" : "message"))
+          invalidResponse("Responses output changed kind.");
+        if (entry.kind === "tool" && (entry.wireType !== item.type || (item.call_id != null && item.call_id !== entry.callId)))
+          invalidResponse("Responses tool call changed identity.");
+        if (entry.kind === "tool" && item.status != null && item.status !== "completed") {
+          sink.invalidTool("The provider did not complete the tool input.");
+          return;
+        }
+        if (entry.kind === "thinking") {
+          sink.emit({ type: "part.end", partId: entry.id, continuation: pickNative({
+            itemId: entry.itemId, reasoningEncryptedContent: item.encrypted_content ?? undefined }, nativeKeys) });
+        } else if (entry.kind === "message") {
+          if (entry.started) sink.emit({ type: "part.end", partId: entry.id, continuation: pickNative({
+            itemId: entry.itemId, phase: item.phase ?? entry.phase }, nativeKeys) });
+        } else {
+          const value = item.type === "custom_tool_call" ? item.input : item.arguments;
+          if (value != null && typeof value !== "string") invalidResponse("Invalid final Responses tool arguments.");
+          entry.stream.end(value ?? entry.input, { itemId: entry.itemId });
+        }
+        active.delete(index);
+      } else if (type === "response.completed" || type === "response.incomplete" || type === "response.failed") {
+        const response = record(event.response);
+        updateUsage(response);
+        if (type === "response.failed" || response.error != null || response.status === "failed") {
+          const error = response.error && typeof response.error === "object" ? response.error as Body : {};
+          const message = typeof error.message === "string" ? error.message : "Responses request failed.";
+          throw new ModelFailure("provider_error", message, { message, rawEvent: JSON.stringify(event) }, "model");
+        }
+        if (type === "response.incomplete" || response.status === "incomplete") {
+          const detail = response.incomplete_details && typeof response.incomplete_details === "object" ? response.incomplete_details as Body : {};
+          const raw = typeof detail.reason === "string" ? detail.reason : "incomplete";
+          sink.finish(raw === "max_output_tokens" ? "length" : raw === "content_filter" ? "content-filter" : "other", raw);
+        } else if (response.status != null && response.status !== "completed") sink.finish("interrupted");
+        else sink.finish(refused ? "content-filter" : hasCalls ? "tool-calls" : "stop");
+      }
+    },
+    checkpoint(finish: Finish) {
+      const payload = checkpointPayload.safeParse({ itemId: compactItem?.id, encryptedContent: compactItem?.encrypted_content });
+      const completed = finish.reason === "stop" || finish.reason === "tool-calls";
+      if (!completed || compactCount !== 1 || !payload.success)
+        throw invalidCompactionOutput("Responses did not return one complete encrypted compaction item.", finish);
+      return { kind: "native" as const, protocol: "openai-responses" as const, payload: payload.data };
+    },
   };
 }
 
 export const openaiResponses: LanguageModelProtocol = {
   id: "openai-responses",
   continuationFormat: "openai-responses/1",
-  sdkReasoning: false,
-  toolResultFiles: () => "content",
-  nativeFreeformTool: target => nativeFreeform(target) ? declaration => openai.tools.customTool({ description: declaration.description }) : undefined,
-  createModel(target, connection) {
-    const fields = responsesFields(target);
-    const mappings = thinkingMappings(target);
-    const responses = (fetch: typeof connection.fetch) => createOpenAI({ ...connection, fetch }).responses(target.model.modelId);
-    return withRequestEncoding(target,
-      transport => withResponsesInput(responses, transport, fields),
-      connection.fetch,
-      (body, level) => { if (level !== null) setEffort(body, "reasoning", mappedEffort(level, mappings)); },
-      { projectPrompt: prompt => projectInlineFiles(prompt, inlineVideo, inlineVideo, "responses") },
-    );
-  },
-  callOptions(target, request) {
-    const fields = responsesFields(target);
-    if (request.purpose === "probe") {
-      return { providerOptions: { openai: {
-        store: false,
-        ...(!fields.omitPromptCacheKey ? { promptCacheKey: randomUUID() } : {}),
-      } } };
-    }
-    const reasoning = target.model.capabilities.reasoning;
-    return {
-      ...(fields.systemRole ? { system: request.system } : {}),
-      providerOptions: { openai: {
-        // Explicit false matters too: otherwise the SDK automatically requests encrypted reasoning by model name.
-        ...(request.compact ? { compactionTrigger: true } : {}),
-        store: false, forceReasoning: reasoning, passThroughUnsupportedFiles: true,
-        ...(!fields.omitPromptCacheKey && request.conversationId !== undefined ? { promptCacheKey: request.conversationId } : {}),
-        ...(reasoning && fields.encryptedContent ? { include: ["reasoning.encrypted_content"] } : {}),
-        ...(reasoning && fields.reasoningSummary ? { reasoningSummary: "auto" } : {}),
-        ...(fields.systemRole ? { systemMessageMode: fields.systemRole }
-          : request.system !== undefined ? { instructions: request.system } : {}),
-        ...(request.reasoning ? { reasoningEffort: request.reasoning } : {}),
-      } },
-    };
-  },
-  capture: metadata => pickNative(namespaced(metadata, "openai"), nativeKeys),
-  restore: value => pickNative(value, nativeKeys),
-  replay(part, native, target) {
-    const options: ProviderOptions = Object.keys(native).length ? { openai: native } : {};
-    // The reasoning encoder pairs summaries with encrypted items; summaries are never sent as reasoning text.
-    if (part.kind === "thinking") options.asterism = { summary: part.summary };
-    if (part.kind === "toolcall" && part.input.kind === "freeform" && nativeFreeform(target)) options.asterism = { freeform: true };
-    return options;
-  },
-  replaysThinking: (part, native) => Boolean(part.text || part.summary || typeof native.reasoningEncryptedContent === "string"),
-  compaction: {
-    replay(checkpoint) {
-      const payload = compactionPayload.safeParse(checkpoint.payload);
-      if (!payload.success) throw compactionFailure("The Responses checkpoint is invalid.");
-      return { role: "assistant", content: [{ type: "custom", kind: "openai.compaction", providerOptions: { openai: payload.data } }] };
-    },
-    decoder() {
-      let item: unknown;
-      let count = 0;
-      return {
-        observe(part) {
-          if (part.type === "custom" && part.kind === "openai.compaction") {
-            item = part.providerMetadata?.openai;
-            count++;
-          }
-        },
-        finish(event) {
-          const payload = compactionPayload.safeParse(item);
-          // The SDK reports a completed response with a function call as tool-calls. Raw reasons describe incomplete responses.
-          const completed = event.reason === "stop" || (event.reason === "tool-calls" && event.rawFinishReason == null);
-          if (!completed || count !== 1 || !payload.success)
-            throw invalidCompactionOutput("Responses did not return one complete encrypted compaction item.", event);
-          return { kind: "native", protocol: "openai-responses", payload: payload.data };
-        },
-      };
-    },
-  },
+  endpoint: base => base + "/responses",
+  encode,
   decoder,
-  failureEvent: raw => raw.type === "response.failed",
-  meter: () => ({
-    observe(part, usage, thinking) {
-      if (part.type === "raw" && part.rawValue && typeof part.rawValue === "object") {
-        const raw = part.rawValue as Record<string, unknown>;
-        if ((raw.type === "response.reasoning_text.delta" || raw.type === "response.reasoning_summary_text.delta") && typeof raw.delta === "string")
-          thinking(raw.delta);
-      }
-      return usage;
-    },
-  }),
-  discoveryHeaders: bearerHeaders,
+  probeSucceeded: body => body.error == null && (body.status == null || body.status === "completed") && Array.isArray(body.output),
+  restore: value => pickNative(value, nativeKeys),
+  replaysThinking: (part, native) => Boolean(part.text || part.summary || typeof native.reasoningEncryptedContent === "string"),
+  compaction: { validate: value => { checkpoint(value); } },
+  headers: bearerHeaders,
 };

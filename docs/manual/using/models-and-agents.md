@@ -16,6 +16,12 @@ Treat discovery and parameter lookup as starting information. The service you ac
 
 Check a connection before relying on it for substantial work. The test checks basic HTTP connectivity, not WebSocket support or every input a later task may need.
 
+### Match the endpoint's request format
+
+For Chat Completions, Asterism sends instructions as `system` and uses `max_tokens` when an output limit is set. If your endpoint expects `developer` or `max_completion_tokens`, select them in **Chat request fields** under compatibility settings. A familiar model name does not switch either field automatically.
+
+Messages requests use a 4,096-token output limit when neither the model nor the caller specifies one. Set the model's output limit explicitly if you need longer answers. A smaller limit requested for a particular operation still applies.
+
 ### Responses transport
 
 **HTTP / SSE** sends the full context on each request. **Prefer WebSocket** can send only new input during consecutive requests, which helps when uploading a long conversation takes time. Both keep the conversation locally and request no persistent response storage. A long tool wait can let the connection expire. The next request then sends the full context without interrupting the tool.

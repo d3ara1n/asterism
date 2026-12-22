@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ConfigurationService } from "../configuration/service.ts";
 import { ResponsesSockets } from "../model/protocols/responses-websocket.ts";
-import { AiSdkAdapter } from "../model/ai-sdk.ts";
-import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
+import { ProtocolAdapter } from "../model/adapter.ts";
+import { ModelFailure, type ModelAdapter, type ModelMeasurement, type ModelEvent } from "../model/contract.ts";
 import { runModelRequest } from "../execution/request.ts";
 import { formatModelExpression, languageModelInfoSchema, type ModelRunRequest, type ModelRunResult, type LanguageModelTarget, type StreamRequest, type SystemPrompt } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels, modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
@@ -102,7 +102,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         signal?.throwIfAborted();
         throw new ModelTargetFailure("credential_unavailable", (error as Error).message);
       });
-      const adapter = adapterFactory?.(settings) ?? new AiSdkAdapter(async () => value ?? null, undefined, fetch, sockets);
+      const adapter = adapterFactory?.(settings) ?? new ProtocolAdapter(value ?? null, fetch, sockets);
       return { settings, adapter: execute ? exchangeAdapter(adapter, stages, target) : adapter };
     };
   };
@@ -159,6 +159,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       const startedAt = Date.now();
       const content = capture(messages, options?.content);
       let settings: ModelSettings | null = null;
+      const measurement: ModelMeasurement = {};
       let finish: Extract<ModelEvent, { type: "finish" }> | null = null;
       let failure: unknown, failed = false, completed = false;
       try {
@@ -169,7 +170,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         for await (const event of resolved.adapter.prepare({
           settings: resolved.settings, system, messages: resolvedMessages, checkpoint, compact, maxOutputTokens, userAgent, sessionId, conversationId,
           tools: resolved.settings.model.capabilities.tools ? tools ?? [] : [],
-        }).stream(request.signal)) {
+        }).stream(request.signal, measurement)) {
           request.signal.throwIfAborted();
           if (event.type === "finish") finish = event;
           yield event.type === "finish" ? { ...event, source } : event;
@@ -185,7 +186,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
           const model = failure instanceof ModelFailure ? failure : null;
           const outcome = completed ? "completed" : failed && !request.signal.aborted ? "failed" : "cancelled";
           recordUsage(usageRecord(options.telemetry, settings, sessionId, startedAt, hasFileParts(messages), {
-            id: null, timing: finish?.timing ?? model?.timing ?? null, usage: finish?.usage ?? model?.usage ?? null, outcome,
+            id: null, timing: finish?.timing ?? model?.timing ?? measurement.timing ?? null, usage: finish?.usage ?? model?.usage ?? measurement.usage ?? null, outcome,
             errorOrigin: outcome === "failed" ? model?.origin ?? "software" : null, errorCode: outcome === "failed" ? model?.code ?? "stream_failed" : null,
           }));
         }

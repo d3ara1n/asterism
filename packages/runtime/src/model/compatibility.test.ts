@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { generateText } from "ai";
 import { thinkingLevels } from "@asterism-app/sdk/contracts";
-import { AiSdkAdapter } from "./ai-sdk.ts";
-import { createProviderModel } from "./provider.ts";
+import { ProtocolAdapter } from "./adapter.ts";
+import { runConnectionProbe } from "../configuration/probe.ts";
 import { languageModelProtocol } from "./protocols/index.ts";
 import { modelScope, type Json } from "../shared/model.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 import type { ModelEvent, ModelInput } from "./contract.ts";
 import { mergeModelCompatibility, modelCompatibilitySchema, type ModelCompatibility } from "../shared/model-compatibility.ts";
-import { requestOptions } from "./request-options.ts";
 import { modelInputSchema } from "../shared/configuration.ts";
 
 function input(protocol: ModelInput["settings"]["provider"]["protocol"] = "openai-responses"): ModelInput {
@@ -25,7 +23,7 @@ function input(protocol: ModelInput["settings"]["provider"]["protocol"] = "opena
   };
 }
 
-// Use the real SDK streaming interface and replace only transport; capture final HTTP bodies instead of checking intermediate options alone.
+// Replace only transport; capture final HTTP bodies instead of checking intermediate options alone.
 async function request(value: ModelInput, inspectHeaders?: (headers: Headers) => void): Promise<Record<string, unknown>> {
   const frames = value.settings.provider.protocol === "anthropic" ? [
     { type: "message_start", message: { id: "response", type: "message", role: "assistant", model: "test", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 } } },
@@ -56,7 +54,7 @@ async function wireRequest(value: ModelInput, frames: readonly unknown[], inspec
     inspectHeaders?.(new Headers(init?.headers));
     return new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
   };
-  const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "unused" }), undefined, transport);
+  const adapter = new ProtocolAdapter({ kind: "api_key", key: "unused" }, transport);
   const events: ModelEvent[] = [];
   for await (const event of adapter.prepare(value).stream(new AbortController().signal)) events.push(event);
   return { body: body!, events };
@@ -227,7 +225,7 @@ describe("Freeform tools on the provider wire", () => {
 });
 
 describe("Reasoning level and budget mappings", () => {
-  // Transmitted values follow explicit mappings rather than SDK enums or model-name defaults; history retains standard levels.
+  // Transmitted values follow explicit mappings rather than model-name defaults; history retains standard levels.
   it.each(["openai-responses", "openai-chat", "anthropic"] as const)("%s sends custom effort unchanged and supports explicit omission and protocol defaults", async protocol => {
     const current = input(protocol);
     current.settings.model.modelId = protocol === "anthropic" ? "claude-opus-4-7" : "gpt-5.1";
@@ -273,7 +271,7 @@ describe("Reasoning level and budget mappings", () => {
 
   // Unknown relay IDs, old manual models, adaptive models, and always-thinking models must obey the same explicit mode choice.
   it.each(["relay-claude", "claude-sonnet-4-5", "claude-opus-4-7", "claude-sonnet-5-5"])(
-    "Messages thinking mode follows the budget pack rather than SDK heuristics for %s", async modelId => {
+    "Messages thinking mode follows the budget pack rather than model-name heuristics for %s", async modelId => {
       const current = input("anthropic");
       current.settings.model.modelId = modelId;
       current.settings.model.generation.maxOutputTokens = 20000;
@@ -309,8 +307,7 @@ describe("Reasoning level and budget mappings", () => {
     expect(body).not.toHaveProperty("output_config");
   });
 
-  // SDK output defaults differ for unknown and known models; manual budgets use the host total cap instead.
-  it("manual budgets without output limits use a fixed total cap of 4096 without SDK or level expansion", async () => {
+  it("manual budgets without output limits use a fixed total cap of 4096 without level expansion", async () => {
     const current = input("anthropic");
     current.settings.model.generation.maxOutputTokens = null;
     current.settings.model.compatibility = [{ id: "customThinkingBudgets", value: {} }];
@@ -333,7 +330,7 @@ describe("Reasoning level and budget mappings", () => {
       expect(await request(current)).toMatchObject({ max_tokens: limit, thinking: { type: "enabled", budget_tokens: expected } });
     });
 
-  // Exercise configuration validation and SDK serialization: neither may substitute common provider limits for explicit values.
+  // Exercise configuration validation and serialization: neither may substitute common provider limits for explicit values.
   it.each((["openai-responses", "openai-chat", "anthropic"] as const).flatMap(protocol =>
     ([null, "off", "low"] as const).map(thinking => ({ protocol, thinking }))))(
     "$protocol transmits configured sampling and million-token output limits with thinking=$thinking", async ({ protocol, thinking }) => {
@@ -347,8 +344,7 @@ describe("Reasoning level and budget mappings", () => {
       expect(body.max_output_tokens ?? body.max_completion_tokens ?? body.max_tokens).toBe(1_000_000);
     });
 
-  // Streaming and non-streaming SDK calls share the budget contract; minimal connection probes do not enable reasoning.
-  it.each([false, true])("non-streaming execution shares thinking mode with streaming while probes omit it (manual=%s)", async manual => {
+  it.each([false, true])("Messages probes share the generation cap but omit thinking (manual=%s)", async manual => {
     const current = input("anthropic");
     current.settings.model.generation.maxOutputTokens = 10000;
     current.settings.model.modelId = "claude-sonnet-5-5";
@@ -360,13 +356,11 @@ describe("Reasoning level and budget mappings", () => {
         content: [{ type: "text", text: "OK" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
     };
     const { provider, model } = current.settings;
-    const languageModel = createProviderModel(provider, model, { kind: "none" }, transport);
-    await generateText({ model: languageModel, prompt: "Question", ...requestOptions(provider, model, { purpose: "execution", thinking: "low" }) });
-    await generateText({ model: languageModel, prompt: "Question", ...requestOptions(provider, model, { purpose: "probe" }) });
-    expect(bodies[0]).toMatchObject({ thinking: manual ? { type: "enabled", budget_tokens: 2048 } : { type: "adaptive" }, max_tokens: 10000 });
-    expect(bodies[1]).not.toHaveProperty("thinking");
-    expect(bodies[1]).not.toHaveProperty("output_config");
-    expect(bodies[1]).toMatchObject({ max_tokens: 10000 });
+    await runConnectionProbe({ provider: { ...provider, apiKey: "" }, model, credential: { kind: "none" }, signal: new AbortController().signal }, transport);
+    expect(await request(current)).toMatchObject({ thinking: manual ? { type: "enabled", budget_tokens: 2048 } : { type: "adaptive" }, max_tokens: 10000 });
+    expect(bodies[0]).not.toHaveProperty("thinking");
+    expect(bodies[0]).not.toHaveProperty("output_config");
+    expect(bodies[0]).toMatchObject({ max_tokens: 10000 });
   });
 });
 
@@ -463,7 +457,7 @@ describe("Explicit compatibility and target projection", () => {
     expect(current.messages).toEqual(original);
   });
 
-  // Request identity contract: final HTTP headers follow model > provider > caller precedence, and the SDK must not append UA;
+  // Request identity contract: final HTTP headers follow model > provider > caller precedence, without appending a second UA;
   // explicit affinity headers and Responses prompt_cache_key use conversationId (never sessionId), while identity stays outside model text.
   it.each(["openai-responses", "openai-chat", "anthropic"] as const)("%s request identity takes effect at the final transport boundary", async protocol => {
     const current = input(protocol);
@@ -619,8 +613,7 @@ describe("Explicit compatibility and target projection", () => {
     ]);
   });
 
-  // The SDK trims the last assistant's final text segment; valid leading whitespace must not invalidate reasoning insertion plans or affect original signed text.
-  it("Messages accounts for SDK trimming of final text while signed reasoning retains original whitespace", async () => {
+  it("Messages preserves whitespace in both signed reasoning and final text", async () => {
     const current = input("anthropic");
     current.messages = [{ kind: "output", adapter: languageModelProtocol(current.settings.provider.protocol).continuationFormat, scope: modelScope(current.settings), parts: [
       { kind: "thinking", text: "  Thought\n", summary: "", continuation: { signature: "signed" } },
@@ -628,7 +621,7 @@ describe("Explicit compatibility and target projection", () => {
     ] }];
     expect((await request(current)).messages).toEqual([{ role: "assistant", content: [
       { type: "thinking", thinking: "  Thought\n", signature: "signed" },
-      { type: "text", text: "Indented answer" },
+      { type: "text", text: "  Indented answer\n" },
     ] }]);
   });
 
@@ -707,7 +700,7 @@ describe("Explicit compatibility and target projection", () => {
     expect(await request(current)).not.toHaveProperty("cache_control");
   });
 
-  // Plaintext reasoning must retain its position without being dropped by the SDK or disrupting adjacent images, tool pairing, or assistant text.
+  // Plaintext reasoning must retain its position without disrupting adjacent images, tool pairing, or assistant text.
   it("plaintext reasoning requires no compatibility package, inserts in original order, and uses only public text across origins", async () => {
     const current = input();
     current.settings.model.compatibility = [{ id: "systemMessageInMessages", value: { role: "developer" } }];
@@ -868,7 +861,7 @@ describe("Explicit compatibility and target projection", () => {
     ]);
   });
 
-  it("Chat sends a standalone generic user file rather than an SDK placeholder or an error", async () => {
+  it("Chat sends a standalone generic user file rather than a placeholder or an error", async () => {
     const current = input("openai-chat");
     current.messages.push({ kind: "input", parts: [{ kind: "file", filename: "report.csv", mediaType: "text/csv", data: Uint8Array.of(42) }] });
     const { messages } = await request(current);
@@ -899,11 +892,96 @@ describe("Explicit compatibility and target projection", () => {
   });
 
   it("Chat surfaces the endpoint's rejection of tool attachment parts", async () => {
-    const adapter = new AiSdkAdapter(async () => null, undefined, async () => Response.json({
+    const adapter = new ProtocolAdapter(null, async () => Response.json({
       error: { message: "Only text is accepted in tool messages" },
     }, { status: 400 }));
     const stream = adapter.prepare(chatToolFiles()).stream(new AbortController().signal);
     await expect((async () => { for await (const _event of stream) { /* Consume the provider error. */ } })())
       .rejects.toMatchObject({ origin: "model", code: "provider_error", message: "Only text is accepted in tool messages", details: { httpStatus: 400 } });
+  });
+});
+
+describe("Protocol-owned wire defaults", () => {
+  it("changes the Chat role and limit field by explicit compatibility choice, not model alias", async () => {
+    const current = input("openai-chat");
+    current.settings.model.modelId = "gpt-5";
+    const standard = await request(current);
+    expect(standard).toMatchObject({ max_tokens: 4096, stream_options: { include_usage: true },
+      messages: [{ role: "system" }, { role: "user" }] });
+    expect(standard).not.toHaveProperty("max_completion_tokens");
+    current.settings.model.modelId = "relay-model";
+    current.settings.model.compatibility = modelCompatibilitySchema.parse([
+      { id: "chatRequest", value: { systemRole: "developer", maxTokensField: "max_completion_tokens" } },
+    ]);
+    const explicit = await request(current);
+    expect(explicit).toMatchObject({ max_completion_tokens: 4096, messages: [{ role: "developer" }, { role: "user" }] });
+    expect(explicit).not.toHaveProperty("max_tokens");
+  });
+
+  it("uses the Messages fallback only in the absence of both caller and model limits", async () => {
+    const current = input("anthropic");
+    current.settings.model.modelId = "claude-sonnet-4-5";
+    current.settings.model.generation.maxOutputTokens = null;
+    expect((await request(current)).max_tokens).toBe(4096);
+    expect((await request({ ...current, maxOutputTokens: 16384 })).max_tokens).toBe(16384);
+  });
+
+  it("keeps Responses audio in a tool output as a file rather than a user audio part", async () => {
+    const current = input();
+    current.messages.push(
+      { kind: "output", scope: modelScope(current.settings), adapter: "openai-responses/1", parts: [
+        { kind: "toolcall", callId: "c", name: "read", input: { kind: "freeform", text: "a.mp3" }, continuation: null },
+      ] },
+      { kind: "result", callId: "c", name: "read", error: false,
+        parts: [{ kind: "file", mediaType: "audio/mpeg", filename: "a.mp3", data: Uint8Array.of(2) }] },
+    );
+    expect(((await request(current)).input as unknown[]).at(-1)).toEqual({
+      type: "custom_tool_call_output", call_id: "c", output: [{ type: "input_file", filename: "a.mp3", file_data: "data:audio/mpeg;base64,Ag==" }],
+    });
+  });
+
+  it("associates interleaved Chat argument fragments by index and includes usage after the stop choice", async () => {
+    const current = input("openai-chat");
+    current.tools = [freeformTool];
+    const { events } = await wireRequest(current, [
+      { choices: [], prompt_filter_results: [] },
+      { choices: [{ delta: { tool_calls: [
+        { index: 0, id: "a", function: { name: freeformTool.name, arguments: '{"in' } },
+        { index: 1, id: "b", function: { name: "read", arguments: '{"x":' } },
+      ] } }] },
+      { choices: [{ delta: { tool_calls: [
+        { index: 1, function: { arguments: "1}" } }, { index: 0, function: { arguments: 'put":"hello"}' } },
+      ] }, finish_reason: "tool_calls" }] },
+      { choices: [], usage: { prompt_tokens: 10, completion_tokens: 5,
+        prompt_tokens_details: { cached_tokens: 2 }, completion_tokens_details: { reasoning_tokens: 3 } } },
+    ]);
+    expect(events.filter(event => event.type === "part.end")).toMatchObject([
+      { partId: "tool:a", input: { kind: "freeform", text: "hello" } },
+      { partId: "tool:b", input: { kind: "structured", value: { x: 1 } } },
+    ]);
+    expect(events.at(-1)).toMatchObject({ reason: "tool-calls", usage: { total: 15, cacheRead: 2, reasoning: 3 } });
+  });
+
+  it("does not turn malformed Messages tool deltas into a valid empty argument object", async () => {
+    await expect(wireRequest(input("anthropic"), [
+      { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "call", name: "lookup", input: {} } },
+      { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: 1 } },
+      { type: "content_block_stop", index: 0 },
+    ])).rejects.toMatchObject({ code: "response_parsing" });
+  });
+
+  it.each(["openai-chat", "openai-responses"] as const)("%s retains the length limit and usage instead of parsing a truncated tool call", async protocol => {
+    const call = { id: "i", type: "function_call", call_id: "c", name: "read", arguments: '{"x":' };
+    const { events } = await wireRequest(input(protocol), protocol === "openai-chat" ? [
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: call.arguments } }] }, finish_reason: "length" }] },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2 } },
+    ] : [
+      { type: "response.output_item.added", output_index: 0, item: { ...call, arguments: "" } },
+      { type: "response.function_call_arguments.delta", item_id: "i", output_index: 0, delta: call.arguments },
+      { type: "response.output_item.done", output_index: 0, item: { ...call, status: "incomplete" } },
+      { type: "response.incomplete", response: { incomplete_details: { reason: "max_output_tokens" }, usage: { input_tokens: 1, output_tokens: 2 } } },
+    ]);
+    expect(events.some(event => event.type === "part.end")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "finish", reason: "length", usage: { total: 3 } });
   });
 });

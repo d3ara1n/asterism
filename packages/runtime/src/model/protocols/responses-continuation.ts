@@ -13,7 +13,7 @@ function object(value: unknown): value is Body {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Compare a response item with its stateless replay, not with a record ID or an SDK message.
+/** Compare a response item with its stateless replay, not with a record ID or a domain message.
  * Unknown output shapes and omitted items cannot stand in for the local history. */
 function matchesOutput(output: unknown, replay: unknown): boolean {
   if (!object(output) || !object(replay)) return false;

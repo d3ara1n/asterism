@@ -20,8 +20,13 @@ export interface ModelInput extends ModelRequestIdentity {
   checkpoint?: NativeCheckpoint; compact?: boolean;
 }
 export type ModelValidationInput = Omit<ModelInput, "messages"> & { messages: readonly (ModelItem | ResolvedModelItem)[] };
+/** Receiver measurements survive a stream consumer returning before the finish event. */
+export interface ModelMeasurement {
+  timing?: RequestTiming;
+  usage?: Usage | null;
+}
 export interface PreparedModel {
-  stream(signal: AbortSignal): AsyncIterable<ModelEvent>;
+  stream(signal: AbortSignal, measurement?: ModelMeasurement): AsyncIterable<ModelEvent>;
 }
 export interface ModelAdapter {
   /** Native continuation format this adapter produces for the target; recorded as the output's `adapter` origin. */

@@ -3,9 +3,6 @@ import { modelExpressionSchema, modelSchema, modelProviderInputSchema, thinkingS
 export { jsonSchema, type Json } from "@asterism-app/sdk/contracts";
 export { toolOutcomeSchema, type ToolOutcome } from "@asterism-app/sdk/contracts";
 
-/** The SDK requires a nonempty credential placeholder; transport removes auth headers from unauthenticated requests. */
-export const unauthenticatedApiKey = "no-auth";
-
 const id = z.string().min(1).max(160);
 export { modelUsageSchema as usageSchema, type Usage } from "@asterism-app/sdk/contracts";
 export const modelSettingsSchema = z.strictObject({

@@ -66,6 +66,16 @@ const customThinkingBudgetsSchema = z.strictObject(Object.fromEntries(activeThin
 export type CustomThinkingLevels = z.infer<typeof customThinkingLevelsSchema>;
 export type CustomThinkingBudgets = z.infer<typeof customThinkingBudgetsSchema>;
 
+const chatRequestSchema = z.strictObject({
+  systemRole: z.enum(["system", "developer"]).optional().register(fieldCopy, {
+    title: messages.chatRole, description: messages.chatRoleDescription,
+  }),
+  maxTokensField: z.enum(["max_tokens", "max_completion_tokens"]).optional().register(fieldCopy, {
+    title: messages.chatLimit, description: messages.chatLimitDescription,
+  }),
+});
+export type ChatRequest = z.infer<typeof chatRequestSchema>;
+
 const chatReasoningSchema = z.strictObject({
   control: z.enum(["reasoning_effort", "enable_thinking", "chat_template_kwargs.enable_thinking"]).optional().register(fieldCopy, {
     title: messages.chatControl, description: messages.chatControlDescription,
@@ -163,6 +173,14 @@ export const modelCompatibilityDefinitions: readonly ModelCompatibilityDefinitio
         title: messages.promptRole, description: messages.promptRoleDescription,
       }),
     }),
+  },
+  {
+    id: "chatRequest",
+    kind: "options",
+    copy: { title: messages.chatRequest, description: messages.chatRequestDescription },
+    initialValue: {},
+    appliesTo: { protocols: ["openai-chat"] },
+    schema: chatRequestSchema,
   },
   {
     id: "chatReasoning",

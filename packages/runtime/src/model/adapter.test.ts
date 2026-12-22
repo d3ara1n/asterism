@@ -4,11 +4,11 @@ import { WebSocketServer } from "ws";
 import { ResponsesSockets } from "./protocols/responses-websocket.ts";
 import { thinkingLevels } from "@asterism-app/sdk/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
-import { AiSdkAdapter, sdkMessages } from "./ai-sdk.ts";
+import { ProtocolAdapter } from "./adapter.ts";
 import { modelScope } from "../shared/model.ts";
 import { ModelFailure, type ModelInput, type ModelEvent } from "./contract.ts";
-import { createProviderModel } from "./provider.ts";
+import { encodeRequest } from "./provider.ts";
+import { projectHistory } from "./projection.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 const input: ModelInput = {
@@ -21,7 +21,7 @@ const input: ModelInput = {
 async function consume(events: AsyncIterable<ModelEvent>) { for await (const _event of events) { /* Consume through terminal state or error. */ } }
 const transportInput: ModelInput = { ...input, settings: { ...input.settings, thinking: "off" } };
 
-describe("AI SDK adaptation contract", () => {
+describe("Protocol adapter contract", () => {
   // Upstream HTTP rejections remain retryable regardless of status because intermediaries can rewrite upstream errors.
   it.each([401, 402, 408, 409, 429, 500, 501])("HTTP %i preserves the upstream error and marks it retryable", async status => {
     const body = '{"type":"error","error":{"type":"upstream_error","message":"Original provider message","request_id":"req-1","extra":{"limit":12}}}';
@@ -29,7 +29,7 @@ describe("AI SDK adaptation contract", () => {
       status, headers: { "content-type": "application/json", "X-Request-Id": "req-1" },
     });
     const transport = vi.fn<typeof fetch>(async () => response);
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const failure = await consume(adapter.prepare(transportInput).stream(new AbortController().signal)).catch(error => error);
     expect(failure).toBeInstanceOf(ModelFailure);
     expect(failure.response).toMatchObject({ connection: { id: "p" }, endpoint: input.settings.provider.baseUrl,
@@ -46,7 +46,7 @@ describe("AI SDK adaptation contract", () => {
   // Proxy gateways may return HTML directly; preserve the complete body even when it is not JSON.
   it("preserves response bodies for non-JSON HTTP errors", async () => {
     const body = "<html><body>upstream unavailable</body></html>";
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () => new Response(body, { status: 502 }));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, async () => new Response(body, { status: 502 }));
     await expect(consume(adapter.prepare(transportInput).stream(new AbortController().signal)))
       .rejects.toMatchObject({ retryable: true, details: { statusCode: 502, httpStatus: 502, responseBody: body } });
   });
@@ -54,7 +54,7 @@ describe("AI SDK adaptation contract", () => {
   it.each(["not JSON", '{"choices":"invalid"}'])("invalid upstream response data is classified at the provider boundary: %s", async chunk => {
     const current = structuredClone(transportInput);
     current.settings.provider.protocol = "openai-chat";
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () => new Response(
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, async () => new Response(
       `data: ${chunk}\n\n`, { headers: { "content-type": "text/event-stream" } }));
     const failure = await consume(adapter.prepare(current).stream(new AbortController().signal)).catch(error => error);
     expect(failure).toMatchObject({ origin: "model", retryable: true, code: "response_parsing",
@@ -63,22 +63,14 @@ describe("AI SDK adaptation contract", () => {
     expect(failure.details.message).not.toBe(failure.message);
     expect(failure.details.rawResponse).toContain(chunk);
   });
-  it("message-less SDK errors get a processing summary without serializing their data into it", async () => {
-    const raw = { code: "adapter_failure", diagnostic: { value: [1, 2, 3] } };
-    const model = new MockLanguageModelV4({ doStream: async () => { throw raw; } });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), () => model);
-    await expect(consume(adapter.prepare(input).stream(new AbortController().signal)))
-      .rejects.toMatchObject({ message: "Model processing failed.", details: { data: JSON.stringify(raw) } });
-  });
-  // The Anthropic SDK consumes the first error in doStream and trims fields; the transport prefix retains data actually received.
-  it("preserves the original response when the first SSE event fails and distinguishes actual HTTP from SDK-inferred status", async () => {
+  it("preserves the original response when the first SSE event fails and distinguishes actual HTTP from in-band status", async () => {
     const raw = 'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Server busy","extra":{"retry_after":5}}}\n\n';
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () =>
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, async () =>
       new Response(raw, { headers: { "content-type": "text/event-stream" } }));
     await expect(consume(adapter.prepare(transportInput).stream(new AbortController().signal)))
       .rejects.toMatchObject({ retryable: true, details: { message: "Server busy", statusCode: 529, httpStatus: 200, rawResponse: raw } });
   });
-  // SSE may report errors after HTTP 200; SDK decoding trims unknown fields, so raw error remains authoritative.
+  // SSE may report errors after HTTP 200; retain the whole event including extension fields.
   it.each([
     { type: "overloaded_error", statusCode: 529 },
     { type: "authentication_error", statusCode: 401 },
@@ -87,7 +79,7 @@ describe("AI SDK adaptation contract", () => {
     const raw = { type: "error", error: { type, message: "Upstream error", extra: { request_id: "provider-1" } } };
     const start = { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "test",
       content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 2, output_tokens: 0 } } };
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () => new Response(
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, async () => new Response(
       `event: message_start\ndata: ${JSON.stringify(start)}\n\nevent: error\ndata: ${JSON.stringify(raw)}\n\n`,
       { headers: { "content-type": "text/event-stream", "x-request-id": "stream-1" } }));
     const failure = await consume(adapter.prepare(transportInput).stream(new AbortController().signal)).catch(error => error);
@@ -112,7 +104,7 @@ describe("AI SDK adaptation contract", () => {
         } });
         return new Response(body, { headers: { "content-type": "text/event-stream" } });
       });
-      const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
+      const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
       await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
         .rejects.toMatchObject({ origin: "model", code: "provider_error", retryable: true, details: {
           httpStatus: 200, rawResponse: raw,
@@ -135,7 +127,7 @@ describe("AI SDK adaptation contract", () => {
         controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`));
       },
     });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, async () =>
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, async () =>
       new Response(body, { headers: { "content-type": "text/event-stream" } }));
     const stream = adapter.prepare(current).stream(new AbortController().signal);
     const run = async () => {
@@ -148,21 +140,11 @@ describe("AI SDK adaptation contract", () => {
     } });
   });
 
-  // SDK streams must deliver the caller's limit to the provider without expanding the configured output limit.
   it.each([{ requested: 400, expected: 400 }, { requested: 2000, expected: 1000 }])(
-    "uses the smaller of the single-completion limit $requested and model configuration", async ({ requested, expected }) => {
-      const model = new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({
-        initialDelayInMs: null, chunkDelayInMs: null, chunks: [
-          { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: {
-            inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
-            outputTokens: { total: 1, text: 1, reasoning: undefined },
-          } },
-        ],
-      }) }) });
-      const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), () => model);
-      for await (const _event of adapter.prepare({ ...input, maxOutputTokens: requested }).stream(new AbortController().signal)) { /* Consume terminal state. */ }
-      expect(model.doStreamCalls[0]!.maxOutputTokens).toBe(expected);
-      expect(() => adapter.prepare({ ...input, maxOutputTokens: 0 })).toThrow("positive safe integer");
+    "uses the smaller of the single-completion limit $requested and model configuration", ({ requested, expected }) => {
+      const encode = (maxOutputTokens: number) => encodeRequest({ ...input, maxOutputTokens }, { kind: "api_key", key: "test" }, "execution");
+      expect(encode(requested).body.max_tokens).toBe(expected);
+      expect(() => encode(0)).toThrow("positive safe integer");
     });
   it.each([
     { modelId: "o3", thinking: "low", reasoning: true },
@@ -196,8 +178,7 @@ describe("AI SDK adaptation contract", () => {
       return new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
         { headers: { "content-type": "text/event-stream" } });
     };
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }),
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     // off encodes only a level; false omits reasoning options. Both still accept reasoning actually returned by the server.
@@ -226,7 +207,7 @@ describe("AI SDK adaptation contract", () => {
     const original = structuredClone(current);
     const rejection = { error: { message: "This endpoint does not support inline video", param: "input[0].content[0].video_url" } };
     const transport = vi.fn<typeof fetch>(async () => Response.json(rejection, { status: 400 }));
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, transport);
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
       .rejects.toMatchObject({ origin: "model", code: "provider_error", message: rejection.error.message,
         retryable: true, details: { httpStatus: 400, responseBody: JSON.stringify(rejection) } });
@@ -235,7 +216,7 @@ describe("AI SDK adaptation contract", () => {
     expect(body.input.map((message: { content: unknown }) => message.content)).toEqual([
       [{ type: "input_video", video_url: "data:video/mp4;base64,UA==" }],
       [{ type: "input_text", text: "Continue the conversation" },
-        { type: "input_file", filename: "clip.mp3", file_data: "data:audio/mpeg;base64,UQ==" },
+        { type: "input_audio", audio_url: "data:audio/mpeg;base64,UQ==" },
         { type: "input_file", filename: "report.pdf", file_data: "data:application/pdf;base64,Kg==" }],
     ]);
     expect(current).toEqual(original);
@@ -244,7 +225,7 @@ describe("AI SDK adaptation contract", () => {
   // Request projection contract: toggles do not alter history; off does not delete reasoning; filtering must not send empty assistants or lose tool calls.
   it("only the current request reasoning toggle controls historical reasoning and reenabling sends it back completely", () => {
     const current = structuredClone(input);
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "unused" }));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "unused" });
     current.settings.thinking = "off";
     current.messages = [
       { kind: "output", adapter: adapter.format(current.settings), scope: modelScope(current.settings),
@@ -257,16 +238,16 @@ describe("AI SDK adaptation contract", () => {
       { kind: "result", callId: "call", name: "read", error: false, parts: [{ kind: "text", text: "Tool answer" }] },
     ];
     const original = structuredClone(current.messages);
-    const enabled = sdkMessages(current);
+    const enabled = projectHistory(current);
     expect(JSON.stringify(enabled)).toContain("saved-signature");
     current.settings.model.capabilities.reasoning = false;
-    const disabled = sdkMessages(current);
-    expect(disabled.map(message => message.role)).toEqual(["assistant", "tool"]);
-    expect(disabled[0]).toMatchObject({ content: [{ type: "text", text: "Saved answer" }, { type: "tool-call", toolCallId: "call" }] });
+    const disabled = projectHistory(current);
+    expect(disabled.map(message => message.kind)).toEqual(["output", "result"]);
+    expect(disabled[0]).toMatchObject({ parts: [{ kind: "text", text: "Saved answer" }, { kind: "toolcall", callId: "call" }] });
     expect(JSON.stringify(disabled)).not.toMatch(/thought|signature/);
     expect(current.messages).toEqual(original);
     current.settings.model.capabilities.reasoning = true;
-    expect(sdkMessages(current)).toEqual(enabled);
+    expect(projectHistory(current)).toEqual(enabled);
   });
 
   // Plaintext reasoning is a protocol baseline; unknown domains and empty compatibility lists still preserve and resend it unchanged.
@@ -296,8 +277,7 @@ describe("AI SDK adaptation contract", () => {
       return new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
         { headers: { "content-type": "text/event-stream" } });
     };
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }),
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     expect(events.filter(event => event.type === "part.delta").map(event => event.delta)).toEqual(["Assess ", "the plan."]);
@@ -319,7 +299,7 @@ describe("AI SDK adaptation contract", () => {
     expect(reasoning).toEqual({ type: "reasoning", content: [{ type: "reasoning_text", text: "Assess the plan." }] });
   });
 
-  // Responses summary segments and full text can coexist; SDK summary events must neither duplicate delivery nor end the entire item early.
+  // Summary segments must neither duplicate delivery nor end the entire reasoning item early.
   it("real Responses decoding preserves full text, multiple summary paragraphs, and ciphertext in one reasoning block", async () => {
     const response = { id: "response", model: "test", created_at: 0 };
     const frames = [
@@ -340,8 +320,7 @@ describe("AI SDK adaptation contract", () => {
       { headers: { "content-type": "text/event-stream" } });
     const current = structuredClone(input);
     current.settings.provider.protocol = "openai-responses";
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }),
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     expect(events.filter(event => event.type === "part.start")).toHaveLength(1);
@@ -369,8 +348,7 @@ describe("AI SDK adaptation contract", () => {
       { headers: { "content-type": "text/event-stream" } });
     const current = structuredClone(input);
     current.settings.provider.protocol = "openai-responses";
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }),
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     expect(events.filter(event => event.type === "part.end")).toEqual([]);
@@ -392,8 +370,7 @@ describe("AI SDK adaptation contract", () => {
     ];
     const transport: typeof fetch = async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
       { headers: { "content-type": "text/event-stream" } });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }),
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
     const events: ModelEvent[] = [];
     const current = structuredClone(input);
     current.settings.model.generation.maxOutputTokens = 4096;
@@ -459,8 +436,7 @@ describe("AI SDK adaptation contract", () => {
       { kind: "text", text: "Read" },
       { kind: "file", mediaType: "image/png", data: png },
     ] }];
-    const adapter = new AiSdkAdapter(async () => { throw new Error("Anonymous execution must not read credentials"); },
-      (value, key) => createProviderModel(value.settings.provider, value.settings.model, key, transport));
+    const adapter = new ProtocolAdapter(null, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     expect(sent).toBe(1);
@@ -470,91 +446,44 @@ describe("AI SDK adaptation contract", () => {
 
   it("rejects remote plaintext authentication during preparation without reading credentials", () => {
     const current = structuredClone(input); current.settings.provider.baseUrl = "http://example.invalid/v1";
-    const adapter = new AiSdkAdapter(async () => { throw new Error("Must not read credentials"); });
+    const adapter = new ProtocolAdapter(null);
     expect(() => adapter.prepare(current)).toThrow();
   });
 
-  it("complete unknown-tool calls reach execution without SDK execution or conversion into stream failures", async () => {
-    const model = new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ initialDelayInMs: null, chunkDelayInMs: null, chunks: [
-      { type: "stream-start", warnings: [] },
-      { type: "tool-call", toolCallId: "unknown-1", toolName: "unavailable", input: '{"resource_id":"note"}' },
-      { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage: {
-        inputTokens: { total: 3, noCache: 3, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } } },
-    ] }) }) });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), () => model);
+  it("preserves complete unknown calls for host rejection and does not leak the credential to events", async () => {
+    const frames = [
+      { type: "message_start", message: { id: "m", usage: { input_tokens: 8, cache_read_input_tokens: 2 } } },
+      { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "unknown-1", name: "unavailable", input: {} } },
+      { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"resource_id":"note"}' } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 5, output_tokens_details: { thinking_tokens: 2 } } },
+      { type: "message_stop" },
+    ];
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential-not-for-history" }, async () => new Response(
+      frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } }));
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(input).stream(new AbortController().signal)) events.push(event);
     expect(events.find(e => e.type === "part.end")).toMatchObject({ input: { kind: "structured", value: { resource_id: "note" } } });
-    expect(events.at(-1)).toMatchObject({ type: "finish", reason: "tool-calls" });
-    expect(JSON.stringify(events)).not.toContain("NoSuchToolError");
-  });
-
-  it("one stream retains reasoning signatures and tool arguments, finalizes metering per response, and projects subsequent assistant/tool messages", async () => {
-    const model = new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ initialDelayInMs: null, chunkDelayInMs: null, chunks: [
-      { type: "stream-start", warnings: [] },
-      { type: "response-metadata", id: "response-1", modelId: "test", timestamp: new Date(0) },
-      { type: "reasoning-start", id: "r" },
-      { type: "reasoning-delta", id: "r", delta: "Think", providerMetadata: { anthropic: { signature: "signature-value", ignored: "secret-metadata" } } },
-      { type: "reasoning-end", id: "r", providerMetadata: { anthropic: { signature: "signature-value" } } },
-      { type: "tool-input-start", id: "call-1", toolName: "read" },
-      { type: "tool-input-delta", id: "call-1", delta: '{"resource_id":"note"}' },
-      { type: "tool-input-end", id: "call-1" },
-      { type: "tool-call", toolCallId: "call-1", toolName: "read", input: '{"resource_id":"note"}' },
-      { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage: {
-        inputTokens: { total: 10, noCache: 8, cacheRead: 2, cacheWrite: undefined }, outputTokens: { total: 5, text: 3, reasoning: 2 } } },
-    ] }) }) });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential-not-for-history" }), () => model);
-    const prepared = adapter.prepare(input);
-    const events: ModelEvent[] = [];
-    for await (const event of prepared.stream(new AbortController().signal)) events.push(event);
-    expect(model.doStreamCalls).toHaveLength(1);
-    expect(model.doStreamCalls[0]).toMatchObject({ reasoning: "low", temperature: 0.2, maxOutputTokens: 1000 });
-    expect(model.doStreamCalls[0]?.prompt[0]).toEqual({ role: "system", content: projectSystemPrompt(input.system) });
-    expect(events.find(e => e.type === "part.end" && e.partId === "tool:call-1")).toMatchObject({ input: { kind: "structured", value: { resource_id: "note" } } });
-    const end = events.at(-1)!;
-    expect(end).toMatchObject({ type: "finish", reason: "tool-calls", responseId: "response-1", rawFinishReason: "tool_use", usage: { input: 10, output: 5, total: 15, reasoning: 2, cacheRead: 2 } });
-    if (end.type !== "finish") throw new Error();
-    const serialized = JSON.stringify(events);
-    expect(serialized).toContain("signature-value"); expect(serialized).not.toContain("credential-not-for-history"); expect(serialized).not.toContain("secret-metadata");
-    const thinking = events.find(e => e.type === "part.end" && e.partId === "thinking:r");
-    if (thinking?.type !== "part.end") throw new Error("Missing thinking completion.");
-    const next = sdkMessages({ ...input, messages: [...input.messages, { kind: "output", parts: [{ kind: "thinking", summary: "", text: "Think", continuation: thinking.continuation ?? null }, { kind: "toolcall", callId: "call-1", name: "read", input: { kind: "structured", value: { resource_id: "note" } }, continuation: null }], scope: modelScope(input.settings), adapter: adapter.format(input.settings) },
-      { kind: "result", callId: "call-1", name: "read", error: false, parts: [{ kind: "text", text: "Note text" }] }] });
-    expect(next.map(m => m.role)).toEqual(["user", "assistant", "tool"]);
-    expect(JSON.stringify(next)).toContain("signature-value");
+    expect(events.at(-1)).toMatchObject({ type: "finish", reason: "tool-calls", responseId: "m", rawFinishReason: "tool_use",
+      usage: { input: 10, output: 5, total: 15, reasoning: 2, cacheRead: 2 } });
+    expect(JSON.stringify(events)).not.toContain("credential-not-for-history");
   });
 
   it("failed tools send only text projections without serializing text twice", () => {
     const text = 'cancelled: Stopped.\n{"partial":"Captured output"}';
-    const messages = sdkMessages({ ...input, messages: [{ kind: "result", callId: "cancelled", name: "resource_call", error: true, parts: [{ kind: "text", text }] }] });
-    expect(messages).toEqual([{ role: "tool", content: [{ type: "tool-result", toolCallId: "cancelled", toolName: "resource_call",
-      output: { type: "error-text", value: text } }] }]);
-  });
-
-  it.each(["anthropic", "openai-responses", "openai-chat"] as const)("%s tool result files are delivered faithfully; Chat moves them to user messages only with an explicit compatibility package", protocol => {
-    const png = new Uint8Array([1, 2, 3]);
-    const current = structuredClone(input); current.settings.provider.protocol = protocol;
-    current.settings.model.compatibility = [{ id: "toolFilesAsUserMessage" }];
-    const messages = sdkMessages({ ...current, messages: [{ kind: "result", callId: "see", name: "resource_call", error: false,
-      parts: [{ kind: "text", text: "a.png (image/png, 3 bytes)" }, { kind: "file", data: png, mediaType: "image/png", filename: "a.png" }] }] });
-    if (protocol !== "openai-chat") {
-      expect(messages).toEqual([{ role: "tool", content: [{ type: "tool-result", toolCallId: "see", toolName: "resource_call", output: { type: "content", value: [
-        { type: "text", text: "a.png (image/png, 3 bytes)" }, { type: "file", data: { type: "data", data: png }, mediaType: "image/png", filename: "a.png" }] } }] }]);
-      return;
-    }
-    expect(messages).toHaveLength(2);
-    expect(messages[0]).toMatchObject({ role: "tool", content: [{ output: { type: "text", value: expect.stringContaining("attached in the following user message: a.png") } }] });
-    expect(messages[1]).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "file", data: png, mediaType: "image/png", filename: "a.png" }] });
+    const { body } = encodeRequest({ ...input, messages: [{ kind: "result", callId: "cancelled", name: "resource_call",
+      error: true, parts: [{ kind: "text", text }] }] }, { kind: "api_key", key: "fixture" }, "execution");
+    expect(body.messages).toMatchObject([{ role: "user", content: [{ type: "tool_result", tool_use_id: "cancelled", is_error: true, content: text }] }]);
   });
 
   // Network errors have no HTTP response; the original cause distinguishes DNS, connect timeout, and other transport failures.
   it.each([
     { code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND example.invalid" },
     { code: "UND_ERR_CONNECT_TIMEOUT", message: "Connect Timeout Error (attempted address: example.invalid:443, timeout: 10000ms)" },
-  ])("transport failures ($code) preserve original cause and are retryable without SDK-internal retries", async ({ code, message }) => {
+  ])("transport failures ($code) preserve original cause and are retryable without implicit retries", async ({ code, message }) => {
     const cause = Object.assign(new Error(message), { code });
     const transport = vi.fn<typeof fetch>(async () => { throw new TypeError("fetch failed", { cause }); });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined, transport);
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" }, transport);
     let failure: unknown;
     try { for await (const _event of adapter.prepare(transportInput).stream(new AbortController().signal)) { /* Consume the stream. */ } }
     catch (error) { failure = error; }
@@ -565,15 +494,8 @@ describe("AI SDK adaptation contract", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  it("SDK-local encoding exceptions are not classified as retryable upstream errors", async () => {
-    const model = new MockLanguageModelV4({ doStream: async () => { throw new Error("Unsupported local input"); } });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), () => model);
-    await expect(consume(adapter.prepare(input).stream(new AbortController().signal)))
-      .rejects.toMatchObject({ origin: "software", retryable: false, message: "Unsupported local input" });
-  });
-
   it("model or adapter version changes do not block public text, and native data never crosses origins", () => {
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" });
     const current: ModelInput = { ...input, messages: [{
       kind: "output", adapter: "older-adapter", scope: "different-provider",
       parts: [
@@ -582,9 +504,9 @@ describe("AI SDK adaptation contract", () => {
       ],
     }] };
     expect(() => adapter.prepare(current)).not.toThrow();
-    expect(sdkMessages(current)).toEqual([{ role: "assistant", content: [
-      { type: "reasoning", text: "Foreign thought", providerOptions: {} },
-      { type: "text", text: "Portable answer", providerOptions: {} },
+    expect(projectHistory(current)).toMatchObject([{ kind: "output", parts: [
+      { kind: "thinking", text: "Foreign thought", continuation: {} },
+      { kind: "text", text: "Portable answer", continuation: {} },
     ] }]);
   });
 });
@@ -620,7 +542,7 @@ describe("Explicit native compaction", () => {
   async function send(current: ModelInput, frames: unknown[]) {
     const transport = vi.fn<typeof fetch>(async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
       { headers: { "content-type": "text/event-stream" } }));
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined, transport);
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" }, transport);
     const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     const init = transport.mock.calls[0][1];
@@ -693,7 +615,7 @@ describe("Explicit native compaction", () => {
   });
 
   it("rejects a foreign checkpoint before the target protocol can encode it", () => {
-    const adapter = new AiSdkAdapter(async () => null);
+    const adapter = new ProtocolAdapter(null);
     // A payload the target can parse must still fail when its recorded protocol differs.
     expect(() => adapter.validate({ ...request("anthropic"), compact: false,
       checkpoint: { kind: "native", protocol: "openai-responses", payload: { signature: "signed" }, text: "Prefix" } }))
@@ -707,7 +629,7 @@ describe("Explicit native compaction", () => {
   ])("uses Messages checkpoint error codes independently of error text ($errorCode)", async ({ errorCode, status, code, retryable }) => {
     const body = JSON.stringify({ type: "error", error: { type: status === 529 ? "overloaded_error" : "invalid_request_error",
       message: "Compaction failed", details: { error_code: errorCode } } });
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "credential" }), undefined,
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" },
       async () => new Response(body, { status, headers: { "content-type": "application/json" } }));
     const current = request("anthropic");
     current.compact = false;
@@ -752,7 +674,7 @@ it("continues a Responses tool call on the same socket and exposes a disconnect 
     const http = vi.fn<typeof fetch>(async () => new Response(frames.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""),
       { headers: { "content-type": "text/event-stream" } }));
     async function run() {
-      const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, http, sockets);
+      const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, http, sockets);
       const events: ModelEvent[] = [];
       for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
       return events.at(-1);
@@ -793,7 +715,7 @@ it("preserves a throttled upgrade's retry delay and does not classify it as a br
     current.settings.provider.transport = "websocket-preferred";
     current.settings.provider.baseUrl = `http://127.0.0.1:${address.port}/v1`;
     const http = vi.fn<typeof fetch>();
-    const adapter = new AiSdkAdapter(async () => ({ kind: "api_key", key: "synthetic-key" }), undefined, http, sockets);
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, http, sockets);
     const run = () => consume(adapter.prepare(current).stream(new AbortController().signal));
     const failure = await run().catch(error => error);
     expect(failure).toMatchObject({ code: "provider_error", details: { httpStatus: 429, responseHeaders: { "retry-after": "20" } } });
@@ -805,4 +727,27 @@ it("preserves a throttled upgrade's retry delay and does not classify it as a br
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
+});
+
+it("retains usage received in the same frame batch even when the consumer stops after the first part", async () => {
+  const current = structuredClone(transportInput);
+  current.settings.provider.protocol = "openai-chat";
+  const frames = [
+    { choices: [{ delta: { content: "Answer" }, finish_reason: "stop" }] },
+    { choices: [], usage: { prompt_tokens: 8, completion_tokens: 5 } },
+  ];
+  const adapter = new ProtocolAdapter({ kind: "api_key", key: "fixture" }, async () => new Response(
+    frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } }));
+  const measurement = {};
+  for await (const _ of adapter.prepare(current).stream(new AbortController().signal, measurement)) break;
+  expect(measurement).toMatchObject({ usage: { input: 8, output: 5, total: 13 } });
+});
+
+it("keeps the malformed SSE payload after the first valid text delta", async () => {
+  const current = structuredClone(transportInput);
+  current.settings.provider.protocol = "openai-chat";
+  const adapter = new ProtocolAdapter({ kind: "api_key", key: "fixture" }, async () =>
+    new Response('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"choices":broken}\n\n'));
+  await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
+    .rejects.toMatchObject({ code: "response_parsing", details: { rawEvent: '{"choices":broken}' } });
 });

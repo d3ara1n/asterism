@@ -7,10 +7,10 @@ export type ErrorDetails = {
   message: string;
   code?: string | number;
   statusCode?: number;
-  /** The actual HTTP status received; statusCode preserves the error object's original value, which may be inferred by the SDK. */
+  /** The actual HTTP status received; statusCode can also describe an in-band error, independently of HTTP. */
   httpStatus?: number;
   responseBody?: string;
-  /** The streaming response fragment actually received by the transport when the SDK fails before delivering the first model block. */
+  /** The streaming response fragment actually received by the transport when a request fails before delivering the first model block. */
   rawResponse?: string;
   rawEvent?: string;
   responseHeaders?: Record<string, string>;

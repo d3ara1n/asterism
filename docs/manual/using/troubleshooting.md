@@ -12,7 +12,7 @@ A report from another Agent is evidence of what it observed, not direct access t
 
 For a model failure, identify the connection and request that failed before changing the model choice. Authentication, account availability, unsupported input, and transport failures call for different remedies. An account balance display or a successful earlier test cannot explain every failed request.
 
-Enabling a model input tells Asterism to send eligible attachments. It does not guarantee the service accepts them. For example, Responses connections send inline video as `input_video`. A service that requires a video reference and the `video_read` tool may reject that format.
+Enabling a model input tells Asterism to send eligible attachments. It does not guarantee the service accepts them. For example, Responses connections send eligible MP3 and WAV recordings in user messages as `input_audio` and inline video as `input_video`. A service that accepts only generic files or requires video references may reject these formats.
 
 If a service rejects an attachment, Asterism does not remove it and continue. The same attachment can affect later requests on that history path. To keep the conversation and send an attachment description instead, disable that input type in the model settings and save. You can also switch to a connection that accepts the file or rewind to before the message that added it and revise the input.
 

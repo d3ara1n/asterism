@@ -10,11 +10,11 @@ export function exchangeAdapter(adapter: ModelAdapter, chain: readonly ModelExch
     format: settings => adapter.format(settings),
     validate: input => adapter.validate(input),
     prepare(input) {
-      return { async *stream(signal) {
+      return { async *stream(signal, measurement) {
         const context = { target: Object.freeze({ ...target }), sessionId: input.sessionId, signal };
         const content: ModelExchangeContent = structuredClone({ system: input.system, messages: input.messages, tools: input.tools });
         const { outbound: { system, messages, tools }, returning } = await openExchange(chain, context, content);
-        let events = adapter.prepare({ ...input, system, messages, tools }).stream(signal);
+        let events = adapter.prepare({ ...input, system, messages, tools }).stream(signal, measurement);
         for (const stage of returning) events = stage.inbound(events);
         yield* events;
       } };

@@ -1,15 +1,5 @@
-import type { ErrorDetails, NativeCheckpoint } from "@asterism-app/sdk/contracts";
-import type { AssistantModelMessage, TextStreamPart, ToolSet } from "ai";
+import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import { ModelFailure, nonRetryableFinishReasons, type ModelEvent } from "./contract.ts";
-
-export interface NativeCompaction {
-  replay(checkpoint: NativeCheckpoint): AssistantModelMessage;
-  rejectsCheckpoint?(error: unknown): boolean;
-  decoder(): {
-    observe(part: TextStreamPart<ToolSet>): void;
-    finish(event: Extract<ModelEvent, { type: "finish" }>): NativeCheckpoint;
-  };
-}
 
 export function compactionFailure(reason: string, details?: ErrorDetails): ModelFailure {
   return new ModelFailure("native_compaction_failed", `${reason} Switch context compaction to Summary and try again.`, details, "model", false);

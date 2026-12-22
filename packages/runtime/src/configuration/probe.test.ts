@@ -102,3 +102,26 @@ describe("Protocol connection tests", () => {
     expect(JSON.stringify(classifyProbeError(failure))).not.toMatch(/echoed-secret|test-key/);
   });
 });
+
+it("does not treat an HTTP 200 Responses failure envelope as a successful probe", async () => {
+  const transport: typeof fetch = async () => Response.json({ status: "failed", error: { message: "failed" }, output: [] });
+  await expect(runConnectionProbe({ provider: provider("openai-responses"), model,
+    credential: { kind: "none" }, signal: new AbortController().signal }, transport))
+    .rejects.toMatchObject({ code: "response_parsing" });
+});
+
+it.each([
+  ["https://api.anthropic.com", "https://api.anthropic.com/v1/messages"],
+  ["https://relay.invalid/provider/v1/", "https://relay.invalid/provider/v1/messages"],
+  ["https://relay.invalid", "https://relay.invalid/messages"],
+])("preserves the Messages API prefix and credential scheme for %s", async (baseUrl, expected) => {
+  const transport = vi.fn<typeof fetch>(async () => Response.json(responses.anthropic));
+  await runConnectionProbe({ provider: { ...provider("anthropic"), auth: "api_key", baseUrl }, model,
+    credential: { kind: "api_key", key: "synthetic" }, signal: new AbortController().signal }, transport);
+  const [url, init] = transport.mock.calls[0]!;
+  expect(String(url)).toBe(expected);
+  const headers = new Headers(init?.headers);
+  expect(headers.get("x-api-key")).toBe("synthetic");
+  expect(headers.has("authorization")).toBe(false);
+  expect(headers.get("anthropic-version")).toBe("2023-06-01");
+});
