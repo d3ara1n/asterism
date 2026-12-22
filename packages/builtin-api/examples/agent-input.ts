@@ -16,7 +16,7 @@ export function agentMessage(sender: Extract<AgentMessageSender, { kind: "agent"
 
 /**
  * Resource callbacks format facts as readable Markdown, add identifiers as frontmatter metadata, and capture the source name.
- * For example: resourceEvent(source, { event: "pull_request.opened", number: 128 }, "Ada opened **Fix login** in web", "follow").
+ * For example: resourceEvent(source, { event: "pull_request.opened", number: 128 }, "Ada opened **Fix login** in web", "steer").
  */
 export function resourceEvent(source: ObjectReader, metadata: JsonObject, body: string, mode: SubmitAgentInputData["mode"]): SubmitAgentInputData {
   const resource = source.snapshot();

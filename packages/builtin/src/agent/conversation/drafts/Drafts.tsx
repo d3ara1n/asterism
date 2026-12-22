@@ -12,7 +12,7 @@ import { conversationMessages as messages } from "../../../messages/conversation
 import { useConversationInteraction } from "../interaction";
 import { ComposerSection } from "../../ui/ComposerSection";
 import { conversationEase, conversationTransition, immediateTransition } from "../motion";
-import type { AgentDraft, DraftMode } from "../../drafts-contract";
+import { canQueueFollowUp, type AgentDraft, type DraftMode } from "../../drafts-contract";
 import { messageAppearance, messageSenderLabel } from "../../message-presentation";
 import shared from "../../../shared/shared.module.css";
 import styles from "./drafts.module.css";
@@ -360,7 +360,9 @@ function DraftRow({
                   }}>
                   <ModeItem value="none" label={i18n.text(messages.draftNone)} hint={i18n.text(messages.draftNoneHint)} />
                   <ModeItem value="steer" label={i18n.text(messages.draftSteer)} hint={i18n.text(messages.draftSteerHint)} />
-                  <ModeItem value="follow" label={i18n.text(messages.draftFollow)} hint={i18n.text(messages.draftFollowHint)} />
+                  {canQueueFollowUp(item) && (
+                    <ModeItem value="follow" label={i18n.text(messages.draftFollow)} hint={i18n.text(messages.draftFollowHint)} />
+                  )}
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>

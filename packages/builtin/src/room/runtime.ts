@@ -91,7 +91,7 @@ export default defineModule(plugin => {
         plugin.tasks.start(`room-mention:${nanoid()}`, signal =>
           plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
             submissionId: nanoid(16),
-            mode: "follow",
+            mode: "steer",
             parts: inputParts,
             sender: { kind: "event", resource: { ...object.ref }, name: roomTitle },
           }, { signal }), { object: object.ref, affectsHistory: false });

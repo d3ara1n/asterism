@@ -123,7 +123,7 @@ export default defineModule(plugin => {
             async function* (part) { yield* openChatFile(await plugin.messaging.resolve(binding.connectionId, { signal }), binding, part.ref.locator, signal); },
             content, signal));
           await plugin.session(source.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-            submissionId: nanoid(16), mode: "follow", parts,
+            submissionId: nanoid(16), mode: "steer", parts,
             sender: { kind: "event", resource: source, name: title },
           }, { signal, content });
         }), { object: source, affectsHistory: false });

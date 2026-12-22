@@ -40,10 +40,12 @@ Agent creation establishes an empty resource and configuration independently of 
 
 Idle input commits before execution. While running, accepted inputs enter the persistent Agent drafts collection. Drafts retain full parts, sender, and mode, but are not model context until delivered.
 
+Built-in Agent sends (direct and Mesh) and resource notifications use steering. Only user messages offer follow-up delivery in the composer and draft box. Plugin submissions specify delivery mode independently of sender attribution.
+
 Boundary consumption follows these rules:
 
 - After a response and its tool batch, consume steering inputs in draft order before capturing the next request.
-- At a normal or error turn boundary, consume steering and follow-up inputs in their shared order as the next turn.
+- At a normal or error turn boundary, take all pending steering inputs and only the first follow-up in draft order. Preserve their relative order in the new turn. Each remaining follow-up waits for a separate turn.
 - Cancellation leaves drafts and modes intact.
 - Deliver messages and remove their drafts in one transaction, including content ownership transfer.
 - A history commit failure stops execution rather than starting a request with unrecorded input.

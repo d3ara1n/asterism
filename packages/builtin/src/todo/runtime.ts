@@ -61,7 +61,7 @@ export default defineModule(plugin => {
     for (const { source, recipient } of notificationRoutes(entrances, notification.actor)) {
       plugin.tasks.start(`todo-notification:${nanoid()}`, signal =>
         plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-          submissionId: nanoid(16), mode: "follow", parts: [{ kind: "text", text: message }],
+          submissionId: nanoid(16), mode: "steer", parts: [{ kind: "text", text: message }],
           sender: { kind: "event", resource: { ...source.ref }, name: source.title },
         }, { signal }), { object: source.ref, affectsHistory: false });
     }

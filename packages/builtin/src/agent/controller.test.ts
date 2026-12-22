@@ -13,6 +13,7 @@ import { createAgentController } from "./controller.ts";
 import { createContextRecallTool } from "./context-recall.ts";
 import { estimateItems } from "./context-budget.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
+import { deliverDrafts, setDraftMode } from "./drafts.ts";
 import { createAgentFeedback } from "./feedback-state.ts";
 
 import { createSelection } from "./selection.ts";
@@ -142,6 +143,41 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
   };
 }
+
+it("delivers one follow-up per turn without blocking steering behind later follow-ups", () => {
+  const { object, path } = fixture({ values: [] });
+  const draft = (id: string, mode: "follow" | "steer" | "none") => ({
+    id, mode, parts: [{ kind: "text" as const, text: id }], sender: { kind: "user" as const },
+  });
+  const held = draft("held", "none"), second = draft("second", "follow");
+  object.commit(writer => { writer.set(AgentDrafts, [
+    held, draft("first", "follow"), draft("note", "steer"), second, draft("update", "steer"),
+  ]); });
+
+  deliverDrafts(object, "turn");
+  expect(path.map(node => node.data)).toMatchObject([
+    { startsTurn: true, parts: [{ text: "first" }] },
+    { startsTurn: false, parts: [{ text: "note" }] },
+    { startsTurn: false, parts: [{ text: "update" }] },
+  ]);
+  expect(object.get(AgentDrafts)).toEqual([held, second]);
+  expect(deliverDrafts(object, "request")).toBe(false);
+  deliverDrafts(object, "turn");
+  expect(path.at(-1)?.data).toMatchObject({ startsTurn: true, parts: [{ text: "second" }] });
+  expect(object.get(AgentDrafts)).toEqual([held]);
+});
+
+it("allows holding an incoming event but not converting it into a follow-up task", () => {
+  const { object } = fixture({ values: [] });
+  const id = "notification";
+  object.commit(writer => { writer.set(AgentDrafts, [{
+    id, mode: "steer", parts: [{ kind: "text", text: "Mention" }],
+    sender: { kind: "event", resource: { sessionId: "s", id: "room", kind: "asterism.builtin/room" }, name: "Room" },
+  }]); });
+  setDraftMode(object, { id, mode: "none" });
+  expect(() => setDraftMode(object, { id, mode: "follow" })).toThrow();
+  expect(object.get(AgentDrafts)).toMatchObject([{ mode: "none" }]);
+});
 
 it("uses the prepared resource prompt and retains recent whole groups within a 32k budget", async () => {
   // Six thousand fixed tokens leave 18k for history and a 9k retention target. Two 5k inputs cover it.

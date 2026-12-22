@@ -28,10 +28,12 @@ Audio and video playback requires an attached copy and a codec supported by your
 
 In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new line. An idle Agent starts work immediately. For a running Agent, choose a default in **Settings → Conversation → Send while the agent is running**.
 
-- **Next turn** (default) queues a separate task until the current turn ends.
+- **Next turn** (default) queues a separate task. Each queued message starts a new turn, in the order shown in the drafts box.
 - **This turn** adds a correction or extra context to the next model request. The current response and any tool calls finish first. If the turn ends before the message joins it, the message goes into the next turn.
 
 Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
+
+Messages from other Agents and built-in resource notifications use **This turn** so they can reach the Agent while it works. Only your own messages offer **Next turn** in the drafts box.
 
 To revise a message you already sent, choose **Edit message** on it. Asterism first saves any unsent input as a **Keep** draft. If saving fails, the session stays where it is. If the [session rewind](sessions-and-history.md#explore-alternatives-without-assuming-rollback) fails, the saved draft remains available.
 

@@ -188,7 +188,7 @@ export default defineModule(plugin => {
       plugin.tasks.start(`board-notice:${nanoid()}`, signal =>
         plugin.session(recipientRef.sessionId).invoke(SubmitAgentInput, recipientRef, {
           submissionId: nanoid(16),
-          mode: "follow",
+          mode: "steer",
           parts: [{ kind: "text", text }],
           sender: { kind: "event", resource: { ...object.ref }, name: boardTitle },
         }, { signal }), { object: object.ref, affectsHistory: false });

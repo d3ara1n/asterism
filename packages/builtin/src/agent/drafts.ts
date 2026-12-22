@@ -1,7 +1,7 @@
 import { PluginApiError, type ObjectExecutor, type ObjectReader } from "@asterism-app/sdk/runtime";
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import { AgentDrafts } from "./data.ts";
-import type { AgentDraft, DraftMode } from "./drafts-contract.ts";
+import { canQueueFollowUp, type AgentDraft, type DraftMode } from "./drafts-contract.ts";
 import { duplicateSubmission, rememberSubmission } from "./submissions.ts";
 
 export function saveDraft(object: ObjectExecutor, input: { submissionId: string; parts: AgentDraft["parts"] }): void {
@@ -20,7 +20,9 @@ function currentDraft(object: ObjectReader, id: string) {
 }
 export function setDraftMode(object: ObjectExecutor, input: { id: string; mode: DraftMode }): void {
   object.commit(writer => {
-    const { drafts } = currentDraft(object, input.id);
+    const { drafts, draft } = currentDraft(object, input.id);
+    if (input.mode === "follow" && !canQueueFollowUp(draft))
+      throw new PluginApiError("invalid_argument", "Only user drafts can be queued for a separate turn.");
     writer.set(AgentDrafts, drafts.map(item => item.id === input.id ? { ...item, mode: input.mode } : item));
   });
 }
@@ -57,7 +59,8 @@ export function moveDraft(object: ObjectExecutor, input: { id: string; before: s
 /** Forms a complete batch before allowing the loop to read context; message and persistent-attachment ownership transfer in the same transaction. */
 export function deliverDrafts(object: ObjectExecutor, boundary: "request" | "turn"): boolean {
   const drafts = object.get(AgentDrafts) ?? [];
-  const batch = drafts.filter(item => item.mode === "steer" || boundary === "turn" && item.mode === "follow");
+  const follow = boundary === "turn" ? drafts.find(item => item.mode === "follow") : undefined;
+  const batch = drafts.filter(item => item.mode === "steer" || item === follow);
   if (!batch.length) return false;
   const ids = new Set(batch.map(item => item.id));
   object.commit(writer => {

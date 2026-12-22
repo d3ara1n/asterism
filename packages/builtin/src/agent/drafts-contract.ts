@@ -12,6 +12,9 @@ export const agentDraftSchema = z.object({
 });
 export type AgentDraft = z.infer<typeof agentDraftSchema>;
 export type DraftMode = AgentDraft["mode"];
+export function canQueueFollowUp(draft: AgentDraft): boolean {
+  return draft.sender.kind === "user";
+}
 export const SaveAgentDraft = defineAction(Agent, {
   id: builtin.name("agent.draft.save"),
   schema: z.strictObject({ submissionId: submissionIdSchema, parts: agentInputPartsSchema }),
