@@ -22,6 +22,8 @@ Use retained attachments when the message must preserve submitted bytes. Use fil
 
 Successful submission means that input was accepted, not that the Agent completed the requested work. Design acknowledgements and external status updates around that distinction.
 
+Set `requireIdle` on `SubmitAgentInput` when the submission must start its own turn immediately. A busy Agent rejects that submission without adding a draft or consuming its identity. Otherwise, the delivery mode governs how a busy Agent queues the input.
+
 Choose steering for information intended to affect current work and follow-up delivery for a subsequent task. An updated fact and a new independent review may deserve different scheduling even when they came from the same sender. Do not assume one submitted message corresponds to one model request or one turn.
 
 Retain the complete submission for a retry, including its identity and attribution. A retry asks about the same work; changing the body or sender while keeping its identity obscures that meaning. New work needs a new submission identity.

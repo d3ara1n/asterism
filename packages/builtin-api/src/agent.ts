@@ -71,6 +71,8 @@ export const SubmitAgentInput = defineAction(Agent, {
   schema: z.strictObject({
     submissionId: submissionIdSchema, parts: agentInputPartsSchema, mode: agentInputModeSchema,
     sender: agentMessageSenderSchema.default({ kind: "user" }),
+    /** Reject a busy Agent rather than accepting this input into its draft queue. */
+    requireIdle: z.boolean().optional(),
     /** Interaction intent when this submission opens a turn; defaults to true (follow host capability). */
     interactive: z.boolean().optional(),
   }),
