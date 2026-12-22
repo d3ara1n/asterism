@@ -84,20 +84,14 @@ interface DemoUi {
   branchesHere: string;
 }
 
-export type ParadigmId = "fanout" | "supervisor" | "router" | "peer" | "scheduled";
+export type ParadigmId = keyof Content["paradigms"]["items"];
 
 export interface ParadigmLinkRow {
   who: string;
   what: string[];
-  /** Indicates reverse exposure where a resource wakes or publishes an agent. */
-  trigger?: boolean;
-  /** Canvas node and link IDs highlighted when hovering or focusing this row. */
-  focusNodes: string[];
-  focusLinks: string[];
 }
 
-export interface Paradigm {
-  id: ParadigmId;
+interface Paradigm<Row extends string> {
   /** Short paradigm name for the navigation row. */
   nav: string;
   /** Eyebrow label naming the paradigm pattern. */
@@ -106,8 +100,8 @@ export interface Paradigm {
   headline: string;
   /** Real user need grounded in everyday work. */
   need: string;
-  /** Visibility and exposure topology on the canvas. */
-  topology: ParadigmLinkRow[];
+  /** Localized descriptions of the scene's topology rows. */
+  topology: Record<Row, ParadigmLinkRow>;
   /** Concise explanation of why this composition works. */
   body: string;
   /** Caption shown on the canvas. */
@@ -115,7 +109,7 @@ export interface Paradigm {
   /** Accessible description of the canvas. */
   canvasLabel: string;
   /** Industry pattern or product paradigm reference. */
-  origin?: { prefix: string; label: string; url?: string };
+  origin: { prefix: string; label: string };
 }
 
 export interface HistoryNoteVersion {
@@ -256,7 +250,13 @@ interface Content {
     otherSessions: string;
     logLabel: string;
     legend: { link: string; wake: string };
-    items: Paradigm[];
+    items: {
+      fanout: Paradigm<"lead" | "pool">;
+      supervisor: Paradigm<"worker" | "supervisor" | "timer">;
+      router: Paradigm<"router" | "todo" | "mesh">;
+      peer: Paradigm<"architect" | "implementer">;
+      scheduled: Paradigm<"agent" | "alarm">;
+    };
     scenes: ParadigmScenes;
   };
   history: {
@@ -317,7 +317,7 @@ interface Content {
     /** HTML: <em> marks the accented word. */
     title: string;
     body: string;
-    steps: string[];
+    steps: { empty: string; directory: string; note: string; terminal: string };
     hint: string;
     agentKind: string;
     agentTitle: string;
@@ -328,11 +328,8 @@ interface Content {
     empty: string;
     you: string;
     question: string;
-    /** Answer keyed by the linked resource ids joined with "+" in canvas order, plus fallbacks. */
-    answers: Record<string, string>;
-    /** Linked resource ids for each guided step. */
-    sequence: string[][];
-    resources: { id: string; kind: string; title: string; state: string; tools: string[]; initial?: boolean }[];
+    answers: Record<"none" | "dir" | "note" | "dir+note" | "other", string>;
+    resources: Record<"dir" | "note" | "web" | "chat" | "term", { kind: string; title: string; state: string }>;
   };
   objects: {
     title: string;
@@ -431,7 +428,7 @@ export const content: Record<Locale, Content> = {
       dispatch: "v2.2 adds a built-in browser, Project Boards and headless sessions",
       lede: "A desktop for you and your <em>agents</em>.",
       sublede:
-        "Put agents, files, terminals and tools on one canvas. <strong>Link each agent to what its task needs</strong>, and nothing else enters its context. Hand off work along links, branch from any turn.",
+        "Put agents, files, terminals and tools on one canvas. <strong>Link each agent to the resources its task needs</strong>. Hand off work along links, branch from any turn.",
       download: "Download",
       source: "View source",
       meta: "macOS · Windows · Linux — MIT, local-first, bring your own models",
@@ -440,7 +437,7 @@ export const content: Record<Locale, Content> = {
       label: "Animated preview of an Asterism session",
       chapters: [
         { title: "Workbench", body: "Agents, files, and tools share one canvas." },
-        { title: "Links", body: "Linked means visible and usable. Nothing else enters the context." },
+        { title: "Links", body: "Links determine which resources an agent can see and use." },
         { title: "Handoffs", body: "Separate contexts. Work moves along links." },
         { title: "History", body: "Branch from any turn. The old path stays." },
       ],
@@ -550,129 +547,69 @@ export const content: Record<Locale, Content> = {
       otherSessions: "Other sessions",
       logLabel: "What happens",
       legend: { link: "Arrow points to who can use it", wake: "Wakes on a schedule or event" },
-      items: [
-        {
-          id: "fanout",
+      items: {
+        fanout: {
           nav: "Fan-out",
           eyebrow: "FAN-OUT & SYNTHESIS",
           headline: "Split noisy research across isolated contexts.",
           need: "“Compare three storage engines across papers and web docs without filling my main thread with raw search pages.”",
-          topology: [
-            {
-              who: "Lead",
-              what: ["Subagent Pool · Research"],
-              focusNodes: ["lead", "pool"],
-              focusLinks: ["pool-lead"],
-            },
-            {
-              who: "Subagent Pool",
-              what: ["Web", "Directory · ~/papers"],
-              focusNodes: ["pool", "web", "dir"],
-              focusLinks: ["web-pool", "dir-pool"],
-            },
-          ],
+          topology: {
+            lead: { who: "Lead", what: ["Subagent Pool · Research"] },
+            pool: { who: "Subagent Pool", what: ["Web", "Directory · ~/papers"] },
+          },
           body: "The lead sees only the pool, so it breaks the question apart and synthesizes reports. Each delegated task uses the pool's linked Web and Directory in its own context. Because links are not inherited, raw search pages stay out of the main conversation.",
           canvasCaption: "Sources link to the pool; the pool links to the lead.",
           canvasLabel: "Canvas diagram: Web and ~/papers Directory linked into a Research Subagent Pool, which is linked to the Lead Agent.",
           origin: {
             prefix: "Pattern reference:",
             label: "Anthropic's multi-agent research system",
-            url: "https://www.anthropic.com/engineering/multi-agent-research-system",
           },
         },
-        {
-          id: "supervisor",
+        supervisor: {
           nav: "Supervisor loop",
           eyebrow: "SUPERVISOR LOOP",
           headline: "Separate doing the work from verifying it is done.",
           need: "“Keep a long migration moving, and only accept it as done when the test suite actually passes.”",
-          topology: [
-            {
-              who: "Worker",
-              what: ["Directory · ~/app", "Supervisor"],
-              focusNodes: ["worker", "dir", "supervisor"],
-              focusLinks: ["dir-worker", "worker-sup"],
-            },
-            {
-              who: "Supervisor",
-              what: ["Worker", "Note · Goal", "Directory · ~/app"],
-              focusNodes: ["supervisor", "worker", "goal", "dir"],
-              focusLinks: ["worker-sup", "goal-sup", "dir-sup"],
-            },
-            {
-              who: "Timer · every 30m",
-              what: ["wakes Supervisor"],
-              trigger: true,
-              focusNodes: ["timer", "supervisor"],
-              focusLinks: ["sup-timer"],
-            },
-          ],
+          topology: {
+            worker: { who: "Worker", what: ["Directory · ~/app", "Supervisor"] },
+            supervisor: { who: "Supervisor", what: ["Worker", "Note · Goal", "Directory · ~/app"] },
+            timer: { who: "Timer · every 30m", what: ["wakes Supervisor"] },
+          },
           body: "Instead of trusting a self-reported finish in one thread, the supervisor gets the goal note and the same repository so it runs tests itself. Exposing it to a timer wakes it on schedule to check progress, return failures, or bring a blocker to you.",
           canvasCaption: "Two agents on one directory, plus a goal note and periodic timer.",
           canvasLabel: "Canvas diagram: Directory linked to Worker and Supervisor; Goal Note linked to Supervisor; Worker and Supervisor linked both ways; Supervisor exposed to a 30-minute Timer.",
           origin: {
             prefix: "Stop condition reference:",
             label: "Codex /goal",
-            url: "https://developers.openai.com/codex/use-cases/follow-goals",
           },
         },
-        {
-          id: "router",
+        router: {
           nav: "Router–Worker",
           eyebrow: "ROUTER–WORKER",
           headline: "One intake for every project, zero mixed context.",
           need: "“Drop incoming tasks into one list and have each picked up by the agent working on the right project.”",
-          topology: [
-            {
-              who: "Router",
-              what: ["Todo List · Inbox", "Mesh · team"],
-              focusNodes: ["router", "todo", "mesh"],
-              focusLinks: ["todo-router", "mesh-router"],
-            },
-            {
-              who: "Todo List · Inbox",
-              what: ["notifies Router"],
-              trigger: true,
-              focusNodes: ["todo", "router"],
-              focusLinks: ["todo-router"],
-            },
-            {
-              who: "Mesh · team",
-              what: ["connects Router & project Workers"],
-              trigger: true,
-              focusNodes: ["mesh", "router"],
-              focusLinks: ["mesh-router"],
-            },
-          ],
+          topology: {
+            router: { who: "Router", what: ["Todo List · Inbox", "Mesh · team"] },
+            todo: { who: "Todo List · Inbox", what: ["notifies Router"] },
+            mesh: { who: "Mesh · team", what: ["connects Router & project Workers"] },
+          },
           body: "The router sees only the shared inbox and Mesh channel—never any project's source files. Each worker lives in its own session with its own directory. New tasks wake the router, which dispatches over Mesh to the right awake worker and collects results back.",
           canvasCaption: "Router session: only the inbox and Mesh channel are linked.",
           canvasLabel: "Canvas diagram: Inbox Todo List and #team Mesh channel linked both ways to the Router Agent.",
           origin: {
             prefix: "Router/Worker split reference:",
             label: "DeepSeek Harness, Exploring Super-agent Design",
-            url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
           },
         },
-        {
-          id: "peer",
+        peer: {
           nav: "Peer & Blackboard",
           eyebrow: "PEER & BLACKBOARD",
           headline: "Peers align on shared material without a central boss.",
           need: "“Let an architect and an implementer refine the same spec note and codebase directly, trading feedback as they go.”",
-          topology: [
-            {
-              who: "Architect",
-              what: ["Note · API Spec", "Directory · ~/core", "Implementer"],
-              focusNodes: ["arch", "note", "dir", "impl"],
-              focusLinks: ["note-arch", "dir-arch", "peer-link"],
-            },
-            {
-              who: "Implementer",
-              what: ["Note · API Spec", "Directory · ~/core", "Architect"],
-              focusNodes: ["impl", "note", "dir", "arch"],
-              focusLinks: ["note-impl", "dir-impl", "peer-link"],
-            },
-          ],
+          topology: {
+            architect: { who: "Architect", what: ["Note · API Spec", "Directory · ~/core", "Implementer"] },
+            implementer: { who: "Implementer", what: ["Note · API Spec", "Directory · ~/core", "Architect"] },
+          },
           body: "No hierarchy or workflow engine is required. Both agents treat the shared spec note as a blackboard, inspect the same repository, and talk directly over a mutual link while keeping their own conversations clean.",
           canvasCaption: "Shared spec note and directory in the center; peers linked both ways.",
           canvasLabel: "Canvas diagram: API Spec Note and ~/core Directory linked to both Architect and Implementer Agents, with a mutual link between the two peers.",
@@ -681,27 +618,15 @@ export const content: Record<Locale, Content> = {
             label: "Peer & blackboard collaboration",
           },
         },
-        {
-          id: "scheduled",
+        scheduled: {
           nav: "Event-driven",
           eyebrow: "EVENT-DRIVEN",
           headline: "Let a schedule wake an agent and send straight to your chat.",
           need: "“Every weekday at nine, summarize what changed in the projects I follow and send it to my Telegram.”",
-          topology: [
-            {
-              who: "Agent",
-              what: ["Web", "Chat · Telegram"],
-              focusNodes: ["agent", "web", "chat"],
-              focusLinks: ["web-agent", "chat-agent"],
-            },
-            {
-              who: "Alarm · Weekdays 9:00",
-              what: ["wakes Agent"],
-              trigger: true,
-              focusNodes: ["alarm", "agent"],
-              focusLinks: ["agent-alarm"],
-            },
-          ],
+          topology: {
+            agent: { who: "Agent", what: ["Web", "Chat · Telegram"] },
+            alarm: { who: "Alarm · Weekdays 9:00", what: ["wakes Agent"] },
+          },
           body: "Link direction carries meaning: exposing an agent to an alarm lets the schedule deliver its saved prompt as input. Linking a Chat lets the agent send the finished brief directly to Telegram—or Slack, Discord, or QQ—while the session stays awake.",
           canvasCaption: "Web and Chat feed the agent; exposing the agent to Alarm triggers it.",
           canvasLabel: "Canvas diagram: Web and Telegram Chat linked to an Agent, with the Agent exposed to a weekday 9:00 Alarm.",
@@ -710,7 +635,7 @@ export const content: Record<Locale, Content> = {
             label: "Reverse-exposure delivery links",
           },
         },
-      ],
+      },
       scenes: {
         kinds: {
           agent: "Agent",
@@ -832,9 +757,14 @@ export const content: Record<Locale, Content> = {
     },
     links: {
       label: "Linked means visible",
-      title: "Nothing enters the context <em>unless you link it.</em>",
-      body: "An agent sees the resources linked to it and can use exactly their tools. No hidden indexing, no ambient access. Change a link and the next request sees the change.",
-      steps: ["An agent with nothing linked knows only the conversation.", "Link a Directory: its files and tools appear.", "Link a Note: shared material joins the context.", "The terminal stays unlinked, so the agent cannot type into it."],
+      title: "Choose which resources <em>an agent sees.</em>",
+      body: "Links determine which resources appear in a request and which tools are available for them. Changes take effect on the next request. Links shape context, not permissions: commands still run as your OS user.",
+      steps: {
+        empty: "No resources are linked to this agent yet.",
+        directory: "Link a Directory to make its files and tools available.",
+        note: "Link a Note to share the release brief.",
+        terminal: "The unlinked Terminal is absent from this request.",
+      },
       hint: "Toggle the cards to try it yourself.",
       agentKind: "Agent",
       agentTitle: "Writer",
@@ -852,14 +782,13 @@ export const content: Record<Locale, Content> = {
         "dir+note": "Read CHANGELOG.md and the Release brief. Drafted three sections, one line per change, breaking changes flagged.",
         other: "I can reach what you linked, but nothing with the project's changes yet. Link the repository?",
       },
-      sequence: [[], ["dir"], ["dir", "note"], ["dir", "note"]],
-      resources: [
-        { id: "dir", kind: "Directory", title: "~/asterism", state: "path: ~/asterism · git: main", tools: ["read", "grep", "glob", "edit", "write", "exec"] },
-        { id: "note", kind: "Note", title: "Release brief", state: "412 chars · updated 2m ago", tools: ["read", "grep", "edit", "write", "replace"] },
-        { id: "web", kind: "Web", title: "Search", state: "provider: configured", tools: ["web_search", "web_fetch"] },
-        { id: "chat", kind: "Chat", title: "#release", state: "Slack · thread followed", tools: ["read", "send", "see"] },
-        { id: "term", kind: "Terminal", title: "zsh", state: "running · 80×24", tools: ["terminal_input", "read", "wait", "see"] },
-      ],
+      resources: {
+        dir: { kind: "Directory", title: "~/asterism", state: "path: ~/asterism · git: main" },
+        note: { kind: "Note", title: "Release brief", state: "412 chars · updated 2m ago" },
+        web: { kind: "Web", title: "Search", state: "provider: configured" },
+        chat: { kind: "Chat", title: "#release", state: "Slack · thread followed" },
+        term: { kind: "Terminal", title: "zsh", state: "running · 80×24" },
+      },
     },
     objects: {
       title: "Everything is an object.",
@@ -898,7 +827,7 @@ export const content: Record<Locale, Content> = {
       lines: [
         { no: "No rigid modes.", because: "Guardrails for yesterday's models become friction for tomorrow's." },
         { no: "No per-model forks.", because: "A working environment should outlast any one model." },
-        { no: "No hidden context.", because: "What an agent can use is what you linked, and nothing else." },
+        { no: "No hidden links.", because: "You choose which resources an agent sees. Links are not a sandbox." },
         { no: "No account.", because: "Your sessions, history and settings stay on your machine." },
         { no: "No private privileges.", because: "The built-in paradigm is a plugin, on the same SDK as yours." },
       ],
@@ -1002,7 +931,7 @@ export const content: Record<Locale, Content> = {
       dispatch: "v2.2 新增内置浏览器、项目看板和无界面会话",
       lede: "你和<em>智能体</em>的桌面。",
       sublede:
-        "把智能体、文件、终端和工具放在一张画布上。<strong>任务需要什么，就把什么连给智能体</strong>，其余的不会进入它的上下文。工作沿链接交接，任意一轮都能分支。",
+        "把智能体、文件、终端和工具放在一张画布上。<strong>把任务需要的资源连给智能体</strong>。工作沿链接交接，任意一轮都能分支。",
       download: "下载应用",
       source: "查看源码",
       meta: "macOS · Windows · Linux — MIT 开源，数据在本地，自带模型",
@@ -1011,7 +940,7 @@ export const content: Record<Locale, Content> = {
       label: "Asterism 会话的动画演示",
       chapters: [
         { title: "工作台", body: "智能体、文件与工具同在一张画布。" },
-        { title: "链接", body: "连上的看得见、用得上，其余不进上下文。" },
+        { title: "链接", body: "链接决定智能体能看见和使用哪些资源。" },
         { title: "交接", body: "上下文各自独立，工作沿链接传递。" },
         { title: "历史", body: "从任意一轮分支，原路径完整保留。" },
       ],
@@ -1121,129 +1050,69 @@ export const content: Record<Locale, Content> = {
       otherSessions: "其他会话",
       logLabel: "过程",
       legend: { link: "箭头指向能使用它的一方", wake: "按定时或事件唤醒" },
-      items: [
-        {
-          id: "fanout",
+      items: {
+        fanout: {
           nav: "委派与扇出",
           eyebrow: "FAN-OUT · 委派与扇出",
           headline: "把检索噪音隔离在子上下文，主对话只留结论。",
           need: "“跨多份论文和网页对比三种存储引擎，但别让几十页检索原文塞满主对话。”",
-          topology: [
-            {
-              who: "主助手",
-              what: ["子代理池 · 调研"],
-              focusNodes: ["lead", "pool"],
-              focusLinks: ["pool-lead"],
-            },
-            {
-              who: "子代理池",
-              what: ["网络检索", "目录 · ~/papers"],
-              focusNodes: ["pool", "web", "dir"],
-              focusLinks: ["web-pool", "dir-pool"],
-            },
-          ],
+          topology: {
+            lead: { who: "主助手", what: ["子代理池 · 调研"] },
+            pool: { who: "子代理池", what: ["网络检索", "目录 · ~/papers"] },
+          },
           body: "主助手只看得见子代理池，专心拆解问题和汇总报告。每个子任务在各自独立的上下文里使用连给池子的网络检索和目录；链接不自动继承，原始检索页不会涌入主对话。",
           canvasCaption: "资料连给子代理池，子代理池再连给主助手。",
           canvasLabel: "画布拓扑：网络检索与 ~/papers 目录连向调研子代理池，子代理池连向主助手。",
           origin: {
             prefix: "范式参考：",
             label: "Anthropic 多智能体研究系统",
-            url: "https://www.anthropic.com/engineering/multi-agent-research-system",
           },
         },
-        {
-          id: "supervisor",
+        supervisor: {
           nav: "监督闭环",
           eyebrow: "SUPERVISOR LOOP · 监督闭环",
           headline: "把执行与验收拆开，靠证据而不是汇报判完成。",
           need: "“让一次耗时很长的迁移持续推进，不能听一句‘做完了’，必须测试全过才算完。”",
-          topology: [
-            {
-              who: "执行者",
-              what: ["目录 · ~/app", "监督者"],
-              focusNodes: ["worker", "dir", "supervisor"],
-              focusLinks: ["dir-worker", "worker-sup"],
-            },
-            {
-              who: "监督者",
-              what: ["执行者", "笔记 · 目标", "目录 · ~/app"],
-              focusNodes: ["supervisor", "worker", "goal", "dir"],
-              focusLinks: ["worker-sup", "goal-sup", "dir-sup"],
-            },
-            {
-              who: "定时器 · 每 30 分钟",
-              what: ["唤醒 监督者"],
-              trigger: true,
-              focusNodes: ["timer", "supervisor"],
-              focusLinks: ["sup-timer"],
-            },
-          ],
+          topology: {
+            worker: { who: "执行者", what: ["目录 · ~/app", "监督者"] },
+            supervisor: { who: "监督者", what: ["执行者", "笔记 · 目标", "目录 · ~/app"] },
+            timer: { who: "定时器 · 每 30 分钟", what: ["唤醒 监督者"] },
+          },
           body: "不再在同一条对话里让模型自己给自己打勾。监督者连着目标笔记和同一代码目录，亲自跑测试核实；把它暴露给定时器后，它会按周期醒来跟进、退回失败项，或在卡住时交给你决定。",
           canvasCaption: "两个助手共享同一目录，另配目标笔记与定时唤醒。",
           canvasLabel: "画布拓扑：~/app 目录连向执行者与监督者，目标笔记连向监督者，执行者与监督者双向相连，监督者暴露给 30 分钟定时器。",
           origin: {
             prefix: "停止条件参考：",
             label: "Codex /goal",
-            url: "https://developers.openai.com/codex/use-cases/follow-goals",
           },
         },
-        {
-          id: "router",
+        router: {
           nav: "路由分发",
           eyebrow: "ROUTER–WORKER · 路由分发",
           headline: "一个统一入口接任务，多个项目各守各的上下文。",
           need: "“把零散任务都丢进同一个清单，自动分发给对应项目的专属助手去处理。”",
-          topology: [
-            {
-              who: "路由",
-              what: ["待办清单 · 收件箱", "助手网络 · team"],
-              focusNodes: ["router", "todo", "mesh"],
-              focusLinks: ["todo-router", "mesh-router"],
-            },
-            {
-              who: "待办清单 · 收件箱",
-              what: ["通知 路由"],
-              trigger: true,
-              focusNodes: ["todo", "router"],
-              focusLinks: ["todo-router"],
-            },
-            {
-              who: "助手网络 · team",
-              what: ["连接 路由 与各项目执行者"],
-              trigger: true,
-              focusNodes: ["mesh", "router"],
-              focusLinks: ["mesh-router"],
-            },
-          ],
+          topology: {
+            router: { who: "路由", what: ["待办清单 · 收件箱", "助手网络 · team"] },
+            todo: { who: "待办清单 · 收件箱", what: ["通知 路由"] },
+            mesh: { who: "助手网络 · team", what: ["连接 路由 与各项目执行者"] },
+          },
           body: "路由只看得见共享清单和助手网络频道，不接触任何项目源码；各执行者在各自会话里只连自己的目录。新任务通知路由后，它通过频道转给唤醒中的对应执行者，结果也沿原路返回。",
           canvasCaption: "路由会话：只链接收件箱与助手网络频道。",
           canvasLabel: "画布拓扑：收件箱待办清单与 team 助手网络分别与路由助手双向相连。",
           origin: {
             prefix: "路由与执行者分工参考：",
             label: "DeepSeek Harness《Exploring Super-agent Design》",
-            url: "https://x.com/DeepSeekHarness/article/2116857257245987236",
           },
         },
-        {
-          id: "peer",
+        peer: {
           nav: "对等与黑板",
           eyebrow: "PEER & BLACKBOARD · 对等与黑板",
           headline: "无需中心调度者，对等助手围绕共享黑板直接协作。",
           need: "“让架构师与实现者围绕同一份设计笔记和代码库直接切磋、各自修改，不必层层转述。”",
-          topology: [
-            {
-              who: "架构师",
-              what: ["笔记 · 接口规格", "目录 · ~/core", "实现者"],
-              focusNodes: ["arch", "note", "dir", "impl"],
-              focusLinks: ["note-arch", "dir-arch", "peer-link"],
-            },
-            {
-              who: "实现者",
-              what: ["笔记 · 接口规格", "目录 · ~/core", "架构师"],
-              focusNodes: ["impl", "note", "dir", "arch"],
-              focusLinks: ["note-impl", "dir-impl", "peer-link"],
-            },
-          ],
+          topology: {
+            architect: { who: "架构师", what: ["笔记 · 接口规格", "目录 · ~/core", "实现者"] },
+            implementer: { who: "实现者", what: ["笔记 · 接口规格", "目录 · ~/core", "架构师"] },
+          },
           body: "不需要预设层级或编排引擎。两位助手把共享笔记当作黑板共同查阅和修订，同时查看同一代码目录，并通过双向链接直接沟通，各自保留独立清晰的对话上下文。",
           canvasCaption: "中间是共享规格笔记与代码目录，两位助手双向直连。",
           canvasLabel: "画布拓扑：接口规格笔记与 ~/core 目录分别连向架构师与实现者，两位助手之间双向直连。",
@@ -1252,27 +1121,15 @@ export const content: Record<Locale, Content> = {
             label: "对等协作与黑板模式",
           },
         },
-        {
-          id: "scheduled",
+        scheduled: {
           nav: "事件与定时驱动",
           eyebrow: "EVENT-DRIVEN · 事件与定时驱动",
           headline: "由定时主动唤醒智能体，把简报直接发到你的聊天软件。",
           need: "“每个工作日早上九点，把我关注的项目动态整理好，直接发到我的 Telegram。”",
-          topology: [
-            {
-              who: "助手",
-              what: ["网络检索", "对话 · Telegram"],
-              focusNodes: ["agent", "web", "chat"],
-              focusLinks: ["web-agent", "chat-agent"],
-            },
-            {
-              who: "闹钟 · 工作日 9:00",
-              what: ["唤醒 助手"],
-              trigger: true,
-              focusNodes: ["alarm", "agent"],
-              focusLinks: ["agent-alarm"],
-            },
-          ],
+          topology: {
+            agent: { who: "助手", what: ["网络检索", "对话 · Telegram"] },
+            alarm: { who: "闹钟 · 工作日 9:00", what: ["唤醒 助手"] },
+          },
           body: "有向链接的反向同样有语义：把助手暴露给闹钟，就能让定时消息作为输入主动唤醒它；再连上外部对话资源，助手就能把整理好的简报直接发往 Telegram（或 Slack、Discord、QQ）。需为会话开启“保持唤醒”。",
           canvasCaption: "网络检索与外部对话连给助手；助手暴露给闹钟以接收定时触发。",
           canvasLabel: "画布拓扑：网络检索与 Telegram 对话连向助手，助手暴露给工作日 9:00 闹钟。",
@@ -1281,7 +1138,7 @@ export const content: Record<Locale, Content> = {
             label: "反向暴露与事件投递链接",
           },
         },
-      ],
+      },
       scenes: {
         kinds: {
           agent: "助手",
@@ -1403,9 +1260,14 @@ export const content: Record<Locale, Content> = {
     },
     links: {
       label: "连上才看得见",
-      title: "没有连上的，<em>就不会进入上下文。</em>",
-      body: "智能体只看得到连给它的资源，也只能用这些资源的工具。没有暗中索引，没有默认权限。改一条链接，下一次请求就会看到变化。",
-      steps: ["什么都没连时，智能体只知道对话本身。", "连上目录：文件和工具出现了。", "连上笔记：共用材料进入上下文。", "终端没有连上，智能体就没法在里面打字。"],
+      title: "由你选择智能体<em>看得见哪些资源。</em>",
+      body: "链接决定一次请求中可见的资源和可用于这些资源的工具。改动从下一次请求生效。链接组织的是上下文，不是权限：命令仍以当前系统用户的身份运行。",
+      steps: {
+        empty: "这个智能体还没有连接任何资源。",
+        directory: "连上目录，就可以查看文件、使用目录工具。",
+        note: "连上笔记，把发布要点分享给智能体。",
+        terminal: "终端没有连上，不会出现在这次请求里。",
+      },
       hint: "点击卡片，自己试试。",
       agentKind: "智能体",
       agentTitle: "Writer",
@@ -1423,14 +1285,13 @@ export const content: Record<Locale, Content> = {
         "dir+note": "读了 CHANGELOG.md 和发布要点。已起草三节，每项改动一行，不兼容改动已标出。",
         other: "你连上的我都能用，但里面没有项目的改动。要不要把仓库连上？",
       },
-      sequence: [[], ["dir"], ["dir", "note"], ["dir", "note"]],
-      resources: [
-        { id: "dir", kind: "目录", title: "~/asterism", state: "path: ~/asterism · git: main", tools: ["read", "grep", "glob", "edit", "write", "exec"] },
-        { id: "note", kind: "笔记", title: "发布要点", state: "412 字 · 2 分钟前更新", tools: ["read", "grep", "edit", "write", "replace"] },
-        { id: "web", kind: "网络", title: "搜索", state: "provider: 已配置", tools: ["web_search", "web_fetch"] },
-        { id: "chat", kind: "聊天", title: "#release", state: "Slack · 已关注该话题", tools: ["read", "send", "see"] },
-        { id: "term", kind: "终端", title: "zsh", state: "运行中 · 80×24", tools: ["terminal_input", "read", "wait", "see"] },
-      ],
+      resources: {
+        dir: { kind: "目录", title: "~/asterism", state: "path: ~/asterism · git: main" },
+        note: { kind: "笔记", title: "发布要点", state: "412 字 · 2 分钟前更新" },
+        web: { kind: "网络", title: "搜索", state: "provider: 已配置" },
+        chat: { kind: "聊天", title: "#release", state: "Slack · 已关注该话题" },
+        term: { kind: "终端", title: "zsh", state: "运行中 · 80×24" },
+      },
     },
     objects: {
       title: "一切皆对象。",
@@ -1469,7 +1330,7 @@ export const content: Record<Locale, Content> = {
       lines: [
         { no: "不设死模式。", because: "为过去的模型设的护栏，会变成未来模型的绊脚石。" },
         { no: "不为模型分叉。", because: "工作环境应该比任何一个模型活得更久。" },
-        { no: "不藏上下文。", because: "智能体能用的，就是你连给它的，没有别的。" },
+        { no: "不隐藏链接。", because: "由你决定智能体看得见哪些资源。链接不是沙箱。" },
         { no: "不要账号。", because: "会话、历史和设置都留在你自己的电脑上。" },
         { no: "不留特权。", because: "内置范式也是插件，和你用同一套 SDK。" },
       ],

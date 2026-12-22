@@ -99,6 +99,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   background: var(--night);
+  scroll-padding-top: 3.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 html.lenis,

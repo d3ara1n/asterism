@@ -1,6 +1,6 @@
 # Asterism website
 
-The public landing page, built with Astro as a static site for GitHub Pages. English is served at `/` and Chinese at `/zh/`; all copy lives in `src/i18n/content.ts`.
+The public landing page, built with Astro as a static site for GitHub Pages. English is served at `/` and Chinese at `/zh/`; localized page copy lives in `src/i18n/content.ts`. Interactive sections own their scene data.
 
 `public/about.md` is an English article that describes Asterism for AI agents. The page's prompt section links to it, and `public/llms.txt` indexes it with the manual and source links. Both locales point to the same English article. Keep its facts consistent with the application and the manual, and update its date line when the content changes.
 
@@ -18,7 +18,7 @@ The constellation mark is rendered from `packages/ui/src/brand/geometry.ts`, so 
 
 The page follows one set of rules: a 12-column grid with dotted column rails, dark and light bands in a fixed order regardless of the system color scheme, ember and star-gold accents, Geist and Geist Mono with Instrument Serif for italic accents (all self-hosted through Fontsource), and mono uppercase labels. Each section then takes the form that fits its content.
 
-Motion uses GSAP (ScrollTrigger, Flip, SplitText, DrawSVG) with Lenis smooth scrolling, set up once in `src/scripts/motion.ts`. Sections import `gsap`, `ScrollTrigger` and `reduced` from there so they share one ticker and one scroll source. `[data-reveal]` fades an element in when it enters the viewport; items inside `[data-reveal-group]` reveal together. Every effect has a complete static state under `prefers-reduced-motion`, and pinned or scroll-stepped scenes fall back to their final state on narrow screens.
+Motion uses GSAP (ScrollTrigger and SplitText) with Lenis smooth scrolling, set up once in `src/scripts/motion.ts`. In-page links use native fragment navigation. Sections import `gsap`, `ScrollTrigger` and `reduced` from there so they share one ticker and one scroll source. `[data-reveal]` fades an element in when it enters the viewport; items inside `[data-reveal-group]` reveal together. Every effect has a complete static state under `prefers-reduced-motion`, and pinned or scroll-stepped scenes fall back to their final state on narrow screens.
 
 ## Repository activity
 
@@ -35,7 +35,7 @@ The homepage and static `/roles/{id}.json` endpoints share the English prompt fi
 | Hermes Agent | [Prompt sections](https://github.com/NousResearch/hermes-agent/blob/5562a1fda114d316c6583f0de0c1fb17a3dcf2f8/agent/prompt_builder.py), [assembly](https://github.com/NousResearch/hermes-agent/blob/5562a1fda114d316c6583f0de0c1fb17a3dcf2f8/agent/system_prompt.py), [todo tool](https://github.com/NousResearch/hermes-agent/blob/5562a1fda114d316c6583f0de0c1fb17a3dcf2f8/tools/todo_tool.py) | Apply skill discovery, tool use and verification across models. Express the checklist rules through Steps. Offer reusable methods without assuming writable skills, automatic memory or runtime stop checks. |
 | OpenClaw | [Tool workflows](https://github.com/openclaw/openclaw/blob/38c777c6562fa131626fbe0a70eaf51aad97c653/src/agents/system-prompt.ts), [execution policy](https://github.com/openclaw/openclaw/blob/38c777c6562fa131626fbe0a70eaf51aad97c653/src/agents/system-prompt-policy-sections.ts), [bootstrap](https://github.com/openclaw/openclaw/blob/38c777c6562fa131626fbe0a70eaf51aad97c653/docs/reference/templates/BOOTSTRAP.md), [automations](https://github.com/openclaw/openclaw/blob/38c777c6562fa131626fbe0a70eaf51aad97c653/docs/automation/cron-jobs.md) | Put immediate work first, then offer recurring help. Guide connection setup and assemble [messaging routes](../docs/manual/using/resources/messaging.md) and [schedules](../docs/manual/using/resources/schedules.md) in the active session. Importing a role starts no service or external delivery. |
 
-Keep the source versions, modification notices and accompanying licenses in `public/roles/` in sync with the prompts. Check both built downloads against the application's import path and compare their instructions with the previews. File compatibility alone does not establish how a particular model will behave.
+Keep the source versions, modification notices and accompanying licenses in `public/roles/` in sync with the prompts. Check each built download against the application's import path and compare its instructions with the preview. File compatibility alone does not establish how a particular model will behave.
 
 ## Application downloads
 

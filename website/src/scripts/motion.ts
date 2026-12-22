@@ -4,36 +4,27 @@
  */
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Flip } from "gsap/Flip";
 import { SplitText } from "gsap/SplitText";
-import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
 import Lenis from "lenis";
 
-gsap.registerPlugin(ScrollTrigger, Flip, SplitText, DrawSVGPlugin);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-let lenis: Lenis | null = null;
 
 export function startMotion() {
   if (document.documentElement.dataset.motion) return;
   document.documentElement.dataset.motion = "on";
 
   if (!reduced) {
-    lenis = new Lenis({ lerp: 0.11, wheelMultiplier: 0.95 });
+    const lenis = new Lenis({ lerp: 0.11, wheelMultiplier: 0.95 });
     lenis.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add(time => lenis?.raf(time * 1000));
+    gsap.ticker.add(time => lenis.raf(time * 1000));
     gsap.ticker.lagSmoothing(0);
 
-    // In-page anchors scroll through Lenis so pinned scenes stay in sync.
+    // Stop wheel inertia before the browser scrolls to and focuses the fragment target.
     document.addEventListener("click", event => {
-      const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
-      const id = link?.getAttribute("href");
-      if (!link || !id || id === "#") return;
-      const target = document.querySelector<HTMLElement>(id);
-      if (!target) return;
-      event.preventDefault();
-      lenis?.scrollTo(target, { offset: -16, duration: 1.4 });
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('a[href^="#"]')) lenis.reset();
     });
   }
 
@@ -82,4 +73,4 @@ export function riseLines(el: HTMLElement, options: { delay?: number; start?: st
   return split;
 }
 
-export { gsap, ScrollTrigger, Flip, SplitText };
+export { gsap, ScrollTrigger };

@@ -4,7 +4,7 @@
 import Icon from "./Icon.astro";
 import type { IconName } from "./icons";
 import Starfield from "./Starfield.astro";
-import { content, type Locale, type ParadigmId } from "../i18n/content";
+import { content, type Locale, type ParadigmId, type ParadigmLinkRow } from "../i18n/content";
 
 interface Props {
   locale: Locale;
@@ -17,12 +17,14 @@ const s = t.scenes;
 const k = s.kinds;
 
 type Slot = "a1" | "a2" | "a3" | "pool" | "web" | "dir" | "note" | "timer" | "alarm" | "todo" | "mesh" | "chat";
-/** Center of a node in percent of the stage, its title, and the topology role it plays in the story rows. */
-type Place = { x: number; y: number; title: string; role: string };
+/** Center of a node in percent of the stage and its title. */
+type Place = { x: number; y: number; title: string };
 /** A directed link: the arrow points to whoever can use the source. Wake links deliver input to an agent. */
 type Wire = { id: string; from: Slot; to: Slot; both?: boolean; wake?: boolean };
 type Arrangement = {
   id: ParadigmId;
+  originUrl?: string;
+  rows: (ParadigmLinkRow & { links: string[]; trigger?: boolean })[];
   nodes: Partial<Record<Slot, Place>>;
   wires: Wire[];
   zone?: { x: number; y: number; w: number; h: number };
@@ -53,11 +55,16 @@ const sc = s.scheduled;
 const arrangements: Arrangement[] = [
   {
     id: "fanout",
+    originUrl: "https://www.anthropic.com/engineering/multi-agent-research-system",
+    rows: [
+      { ...t.items.fanout.topology.lead, links: ["pool-lead"] },
+      { ...t.items.fanout.topology.pool, links: ["web-pool", "dir-pool"] },
+    ],
     nodes: {
-      web: { x: 15, y: 28, title: k.web, role: "web" },
-      dir: { x: 15, y: 72, title: "~/papers", role: "dir" },
-      pool: { x: 50, y: 50, title: f.poolTitle, role: "pool" },
-      a1: { x: 85, y: 50, title: f.leadTitle, role: "lead" },
+      web: { x: 15, y: 28, title: k.web },
+      dir: { x: 15, y: 72, title: "~/papers" },
+      pool: { x: 50, y: 50, title: f.poolTitle },
+      a1: { x: 85, y: 50, title: f.leadTitle },
     },
     wires: [
       { id: "web-pool", from: "web", to: "pool" },
@@ -73,12 +80,18 @@ const arrangements: Arrangement[] = [
   },
   {
     id: "supervisor",
+    originUrl: "https://developers.openai.com/codex/use-cases/follow-goals",
+    rows: [
+      { ...t.items.supervisor.topology.worker, links: ["dir-worker", "worker-sup"] },
+      { ...t.items.supervisor.topology.supervisor, links: ["worker-sup", "goal-sup", "dir-sup"] },
+      { ...t.items.supervisor.topology.timer, links: ["sup-timer"], trigger: true },
+    ],
     nodes: {
-      dir: { x: 15, y: 28, title: "~/app", role: "dir" },
-      note: { x: 15, y: 74, title: sv.goalTitle, role: "goal" },
-      a1: { x: 50, y: 28, title: sv.workerTitle, role: "worker" },
-      a2: { x: 50, y: 74, title: sv.supervisorTitle, role: "supervisor" },
-      timer: { x: 85, y: 74, title: `${sv.timerTitle} · ${sv.timerTime}`, role: "timer" },
+      dir: { x: 15, y: 28, title: "~/app" },
+      note: { x: 15, y: 74, title: sv.goalTitle },
+      a1: { x: 50, y: 28, title: sv.workerTitle },
+      a2: { x: 50, y: 74, title: sv.supervisorTitle },
+      timer: { x: 85, y: 74, title: `${sv.timerTitle} · ${sv.timerTime}` },
     },
     wires: [
       { id: "dir-worker", from: "dir", to: "a1" },
@@ -99,12 +112,18 @@ const arrangements: Arrangement[] = [
   },
   {
     id: "router",
+    originUrl: "https://x.com/DeepSeekHarness/article/2116857257245987236",
+    rows: [
+      { ...t.items.router.topology.router, links: ["todo-router", "mesh-router"] },
+      { ...t.items.router.topology.todo, links: ["todo-router"], trigger: true },
+      { ...t.items.router.topology.mesh, links: ["mesh-router"], trigger: true },
+    ],
     nodes: {
-      todo: { x: 15, y: 32, title: r.todoTitle, role: "todo" },
-      a1: { x: 43, y: 32, title: r.routerTitle, role: "router" },
-      mesh: { x: 43, y: 76, title: r.meshTitle, role: "mesh" },
-      a2: { x: 83, y: 46, title: r.members[1].name, role: "w1" },
-      a3: { x: 83, y: 78, title: r.members[2].name, role: "w2" },
+      todo: { x: 15, y: 32, title: r.todoTitle },
+      a1: { x: 43, y: 32, title: r.routerTitle },
+      mesh: { x: 43, y: 76, title: r.meshTitle },
+      a2: { x: 83, y: 46, title: r.members[1].name },
+      a3: { x: 83, y: 78, title: r.members[2].name },
     },
     zone: { x: 66, y: 22, w: 33, h: 72 },
     wires: [
@@ -123,11 +142,15 @@ const arrangements: Arrangement[] = [
   },
   {
     id: "peer",
+    rows: [
+      { ...t.items.peer.topology.architect, links: ["note-arch", "dir-arch", "peer-link"] },
+      { ...t.items.peer.topology.implementer, links: ["note-impl", "dir-impl", "peer-link"] },
+    ],
     nodes: {
-      a1: { x: 15, y: 50, title: p.archTitle, role: "arch" },
-      a2: { x: 85, y: 50, title: p.implTitle, role: "impl" },
-      note: { x: 50, y: 24, title: p.noteTitle, role: "note" },
-      dir: { x: 50, y: 76, title: "~/core", role: "dir" },
+      a1: { x: 15, y: 50, title: p.archTitle },
+      a2: { x: 85, y: 50, title: p.implTitle },
+      note: { x: 50, y: 24, title: p.noteTitle },
+      dir: { x: 50, y: 76, title: "~/core" },
     },
     wires: [
       { id: "note-arch", from: "note", to: "a1" },
@@ -146,11 +169,15 @@ const arrangements: Arrangement[] = [
   },
   {
     id: "scheduled",
+    rows: [
+      { ...t.items.scheduled.topology.agent, links: ["web-agent", "chat-agent"] },
+      { ...t.items.scheduled.topology.alarm, links: ["agent-alarm"], trigger: true },
+    ],
     nodes: {
-      web: { x: 15, y: 28, title: k.web, role: "web" },
-      chat: { x: 15, y: 72, title: sc.chatTitle, role: "chat" },
-      a1: { x: 50, y: 50, title: sc.agentTitle, role: "agent" },
-      alarm: { x: 85, y: 50, title: `${sc.alarmTitle} · ${sc.alarmTime}`, role: "alarm" },
+      web: { x: 15, y: 28, title: k.web },
+      chat: { x: 15, y: 72, title: sc.chatTitle },
+      a1: { x: 50, y: 50, title: sc.agentTitle },
+      alarm: { x: 85, y: 50, title: `${sc.alarmTitle} · ${sc.alarmTime}` },
     },
     wires: [
       { id: "web-agent", from: "web", to: "a1" },
@@ -176,16 +203,17 @@ for (const a of arrangements) {
 // Nodes absent from the first arrangement wait, hidden, where they will first appear.
 const first = arrangements[0];
 const start = (slot: Slot) => first.nodes[slot] ?? arrangements.find(a => a.nodes[slot])!.nodes[slot]!;
-const items = t.items;
+const items = arrangements.map(({ id, rows, originUrl }) => ({ ...t.items[id], id, rows, originUrl }));
 ---
 
 <section
   id="paradigms"
+  tabindex="-1"
   class="paradigms band tone-dark"
   data-tone="dark"
   aria-label={t.label}
   data-paradigms
-  data-arrangements={JSON.stringify(arrangements.map(({ nodes, wires, zone, log }) => ({ nodes, wires, zone, log })))}
+  data-arrangements={JSON.stringify(arrangements.map(({ nodes, zone, log }) => ({ nodes, zone, log })))}
 >
   <div class="grid layout">
     <header class="head">
@@ -278,19 +306,18 @@ const items = t.items;
 
       <div class="stories">
         {items.map((item, i) => (
-          <article class:list={["story", { "is-on": i === 0 }]} id={`p-${item.id}`} data-story={i} aria-labelledby={`p-${item.id}-title`}>
+          <article class:list={["story", { "is-on": i === 0 }]} id={`p-${item.id}`} tabindex="-1" data-story={i} aria-labelledby={`p-${item.id}-title`}>
             <p class="num mono"><span class="n">0{i + 1}</span><span class="of">/ 0{items.length}</span><span class="eyebrow">{item.eyebrow}</span></p>
             <h3 class="story-title" id={`p-${item.id}-title`}>{item.headline}</h3>
             <blockquote class="need">{item.need}</blockquote>
             <div class="sees">
               <p class="sees-head mono"><span>{t.topologyTitle}</span><span class="hint">{t.topologyHint}</span></p>
               <dl>
-                {item.topology.map(row => (
+                {item.rows.map(row => (
                   <div
                     class:list={["row", { "is-trigger": row.trigger }]}
                     tabindex="0"
-                    data-focus-nodes={row.focusNodes.join(",")}
-                    data-focus-links={row.focusLinks.join(",")}
+                    data-focus-links={row.links.join(",")}
                   >
                     <dt>{row.who}</dt>
                     <dd>{row.what.map(what => <span>{what}</span>)}</dd>
@@ -299,12 +326,10 @@ const items = t.items;
               </dl>
             </div>
             <p class="body">{item.body}</p>
-            {item.origin && (
-              <p class="origin mono">
-                {item.origin.prefix}{" "}
-                {item.origin.url ? <a class="link" href={item.origin.url}>{item.origin.label}</a> : <span>{item.origin.label}</span>}
-              </p>
-            )}
+            <p class="origin mono">
+              {item.origin.prefix}{" "}
+              {item.originUrl ? <a class="link" href={item.originUrl}>{item.origin.label}</a> : <span>{item.origin.label}</span>}
+            </p>
           </article>
         ))}
       </div>
@@ -315,10 +340,9 @@ const items = t.items;
 <script>
   import { gsap, ScrollTrigger, reduced, riseLines } from "../scripts/motion";
 
-  type Place = { x: number; y: number; title: string; role: string };
+  type Place = { x: number; y: number; title: string };
   type Arrangement = {
     nodes: Record<string, Place>;
-    wires: { id: string; from: string; to: string }[];
     zone?: { x: number; y: number; w: number; h: number };
     log: { actor: string; text: string }[];
   };
@@ -468,6 +492,7 @@ const items = t.items;
       morph = gsap.timeline({ onUpdate: layout, onComplete: settle });
       for (const [id, n] of nodes) {
         const place = a.nodes[id];
+        n.classList.remove("is-retitle");
         n.classList.toggle("is-on", !!place);
         if (!place) continue;
         morph.to(n, { left: place.x + "%", top: place.y + "%", duration, ease: "power3.inOut" }, 0);
@@ -502,10 +527,13 @@ const items = t.items;
         const focus = () => {
           if (i !== active) return;
           clearFocus();
-          const roles = new Set((row.dataset.focusNodes ?? "").split(","));
-          const links = new Set((row.dataset.focusLinks ?? "").split(",").map(l => `${id}:${l}`));
-          for (const [slot, place] of Object.entries(arrangements[i].nodes)) if (roles.has(place.role)) nodes.get(slot)?.classList.add("is-lit");
-          wires.forEach(g => links.has(g.dataset.wire!) && g.classList.add("is-lit"));
+          const links = new Set(row.dataset.focusLinks!.split(",").map(link => `${id}:${link}`));
+          for (const g of wires) {
+            if (!links.has(g.dataset.wire!)) continue;
+            g.classList.add("is-lit");
+            nodes.get(g.dataset.from!)!.classList.add("is-lit");
+            nodes.get(g.dataset.to!)!.classList.add("is-lit");
+          }
           stage.classList.add("has-focus");
           row.classList.add("is-active");
         };
@@ -1153,6 +1181,8 @@ const items = t.items;
       min-height: 0;
       padding-block: 3rem;
       align-content: start;
+      /* Keep fragment targets below the sticky stage and above the 72vh reading line. */
+      scroll-margin-top: min(calc(clamp(16rem, 42vh, 24rem) + 4rem), calc(70vh - 3.75rem));
     }
   }
 

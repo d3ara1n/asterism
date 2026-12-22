@@ -96,7 +96,7 @@ Built-in configurations remain part of the application. Your changes override th
 
 To try someone else's way of working, import a role under a separate ID and select it for a new conversation. Check the instructions and policies before using it. You can adapt the role without changing `general`. Importing a role does not install skills or plugins, create resources, or link them to the Agent.
 
-The [Asterism website](https://asterism.dearain.dev/#agent-roles) offers editable adaptations of public coding assistant instructions. You can read the full role text before downloading. A familiar workflow still runs with your configured model, project instructions and workbench tools. It does not bring another application's execution modes or permissions with it.
+The [Asterism website](https://asterism.dearain.dev/#roles) offers editable adaptations of public coding assistant instructions. You can read the full role text before downloading. A familiar workflow still runs with your configured model, project instructions and workbench tools. It does not bring another application's execution modes or permissions with it.
 
 In **Agents** settings, **Export** saves the selected roles together in one JSON file. The file includes their effective settings, including instructions and examples. Review that text before sharing. Model roles are referenced by ID; their definitions, provider settings, and credentials are not included.
 

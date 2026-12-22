@@ -14,23 +14,31 @@ const t = content[locale].links;
 
 // Resources stack in a column on the left and the agent sits on the right. Wires are measured from the rendered
 // cards at runtime, so the canvas lays out with normal CSS at any width.
-const nodes: { id: string; icon: IconName }[] = [
-  { id: "dir", icon: "folder" },
-  { id: "note", icon: "file-text" },
-  { id: "web", icon: "globe" },
-  { id: "chat", icon: "message-square" },
-  { id: "term", icon: "square-terminal" },
+type ResourceId = keyof typeof t.resources;
+const nodes: { id: ResourceId; icon: IconName; tools: string[] }[] = [
+  { id: "dir", icon: "folder", tools: ["read", "grep", "glob", "edit", "write", "exec"] },
+  { id: "note", icon: "file-text", tools: ["read", "grep", "edit", "write", "replace"] },
+  { id: "web", icon: "globe", tools: ["web_search", "web_fetch"] },
+  { id: "chat", icon: "message-square", tools: ["read", "send", "see"] },
+  { id: "term", icon: "square-terminal", tools: ["terminal_input", "read", "wait", "see"] },
 ];
-const initial = new Set(t.resources.filter(r => r.initial).map(r => r.id));
+const steps: { text: string; linked: ResourceId[] }[] = [
+  { text: t.steps.empty, linked: [] },
+  { text: t.steps.directory, linked: ["dir"] },
+  { text: t.steps.note, linked: ["dir", "note"] },
+  { text: t.steps.terminal, linked: ["dir", "note"] },
+];
+const initial = new Set(steps[0].linked);
 ---
 
 <section
   id="links"
+  tabindex="-1"
   class="links band tone-paper"
   data-tone="paper"
   data-links
   data-answers={JSON.stringify(t.answers)}
-  data-sequence={JSON.stringify(t.sequence)}
+  data-sequence={JSON.stringify(steps.map(step => step.linked))}
 >
   <div class="pin" data-pin>
     <div class="grid layout">
@@ -39,10 +47,10 @@ const initial = new Set(t.resources.filter(r => r.initial).map(r => r.id));
         <h2 class="heading is-xl" data-rise set:html={t.title} />
         <p class="lede" data-reveal style="--i:1">{t.body}</p>
         <ol class="steps" data-steps>
-          {t.steps.map((step, i) => (
+          {steps.map((step, i) => (
             <li data-step={i} class:list={{ "is-on": i === 0 }}>
               <span class="mono n">0{i + 1}</span>
-              <span>{step}</span>
+              <span>{step.text}</span>
             </li>
           ))}
         </ol>
@@ -69,7 +77,7 @@ const initial = new Set(t.resources.filter(r => r.initial).map(r => r.id));
 
           <div class="column">
             {nodes.map(n => {
-              const r = t.resources.find(item => item.id === n.id)!;
+              const r = t.resources[n.id];
               return (
                 <button
                   type="button"
@@ -101,13 +109,16 @@ const initial = new Set(t.resources.filter(r => r.initial).map(r => r.id));
           </div>
           <div class="ctx-body mono">
             <p class="sys">{t.system}</p>
-            {t.resources.map(r => (
-              <div class:list={["entry", { "is-on": initial.has(r.id) }]} data-entry={r.id}>
-                <p class="res-line"><span class="tag">resource</span> {r.kind} · {r.title}</p>
-                <p class="state">{r.state}</p>
-                <p class="tools">{r.tools.map(tool => <span>{tool}</span>)}</p>
-              </div>
-            ))}
+            {nodes.map(({ id, tools }) => {
+              const r = t.resources[id];
+              return (
+                <div class:list={["entry", { "is-on": initial.has(id) }]} data-entry={id}>
+                  <p class="res-line"><span class="tag">resource</span> {r.kind} · {r.title}</p>
+                  <p class="state">{r.state}</p>
+                  <p class="tools">{tools.map(tool => <span>{tool}</span>)}</p>
+                </div>
+              );
+            })}
             <p class="empty" data-empty>{t.empty}</p>
           </div>
           <div class="ask">
@@ -142,8 +153,6 @@ const initial = new Set(t.resources.filter(r => r.initial).map(r => r.id));
 
     // The answer depends on which material the agent can see: the most specific combination wins.
     const pickAnswer = () => {
-      const key = ["dir", "note", "web", "chat", "term"].filter(id => state.has(id)).join("+");
-      if (answers[key]) return answers[key];
       if (state.has("dir") && state.has("note")) return answers["dir+note"];
       if (state.has("dir")) return answers.dir;
       if (state.has("note")) return answers.note;

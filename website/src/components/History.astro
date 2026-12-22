@@ -15,7 +15,7 @@ const lane = (id: string) => (id.endsWith("b") ? "b" : "a");
 const row = { t1: 1, t2: 2, t3a: 4, t4a: 5, t3b: 4, t4b: 5 } as const;
 ---
 
-<section id="history" class="history band tone-paper" data-tone="paper" data-history data-versions={JSON.stringify(t.note.versions)}>
+<section id="history" tabindex="-1" class="history band tone-paper" data-tone="paper" data-history data-versions={JSON.stringify(t.note.versions)}>
   <div class="grid layout">
     <header class="head">
       <span class="label" data-reveal>{t.label}</span>

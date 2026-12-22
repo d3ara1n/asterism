@@ -15,7 +15,7 @@ const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/roles`;
 const version = (v: string) => (/^[a-f0-9]{40}$/.test(v) ? v.slice(0, 8) : v);
 ---
 
-<section id="roles" class="roles band tone-paper" data-tone="paper" data-roles>
+<section id="roles" tabindex="-1" class="roles band tone-paper" data-tone="paper" data-roles>
   <div class="grid layout">
     <header class="head">
       <span class="label" data-reveal>{t.label}</span>
@@ -109,7 +109,7 @@ const version = (v: string) => (/^[a-f0-9]{40}$/.test(v) ? v.slice(0, 8) : v);
               </div>
             </article>
 
-            <dialog class="prompt" data-prompt={role.id} aria-labelledby={`prompt-${role.id}`}>
+            <dialog class="prompt" data-lenis-prevent data-prompt={role.id} aria-labelledby={`prompt-${role.id}`}>
               <header>
                 <h4 id={`prompt-${role.id}`}>{role.name} <span class="mono">{t.preview}</span></h4>
                 <form method="dialog"><button class="close" aria-label={t.close}><Icon name="x" /></button></form>
@@ -804,6 +804,7 @@ const version = (v: string) => (/^[a-f0-9]{40}$/.test(v) ? v.slice(0, 8) : v);
     margin: 0;
     padding: 1.25rem;
     overflow: auto;
+    overscroll-behavior: contain;
     font-family: var(--mono);
     font-size: 12.5px;
     line-height: 1.6;
