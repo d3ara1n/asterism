@@ -243,7 +243,11 @@ export interface RecordMigrationEntry {
   readonly contract: string;
   readonly data: Json;
 }
-export type PluginRecordMigration = ((contract: string, data: Json) => Json) | {
+export interface RecordMigrationContext {
+  /** Parent on the record's branch in this session. A root has no parent; an unknown ID raises an error. */
+  parentId(recordId: string): string | null;
+}
+export type PluginRecordMigration = ((contract: string, data: Json, context: RecordMigrationContext) => Json) | {
   /** Change one owned contract ID within this group. The destination must be unused. Record data stays intact. */
   rename: { from: string; to: string };
 } | {

@@ -120,6 +120,22 @@ it("renames a registered checkpoint without changing its native payload or reapp
   } finally { after.close(); }
 });
 
+it("does not resolve migration references in another session even when the target ID exists", async () => {
+  const root = setup(), db = openDatabase(root), tree = new SessionTree(db);
+  const other = tree.create("Other");
+  add(tree, other, "Other prefix", `${owner}/other`);
+  const foreign = add(tree, other, "Other target", `${owner}/other`);
+  const local = tree.create("Local");
+  const record = add(tree, local, { reference: foreign.id });
+  db.close();
+  const result = await prepare(root, { ...declaration, migrations: {
+    1: (_contract, _data, context) => context.parentId(foreign.id),
+  } });
+  expect(result).toMatchObject({ plugins: [{ id: owner, error: expect.stringContaining("not in this session") }] });
+  const after = openDatabase(root);
+  try { expect(new SessionTree(after).node(local, record.id)).toEqual(record); } finally { after.close(); }
+});
+
 it("uses the intermediate contract for a payload step between renames and reserves that name to the group", async () => {
   const root = setup(), intermediate = `${owner}/note`, current = `${owner}/message`;
   const db = openDatabase(root), tree = new SessionTree(db), session = tree.create("Notes");
