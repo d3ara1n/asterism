@@ -20,12 +20,12 @@ const ratios: Record<Exclude<ThinkingLevel, "off">, number> = {
   minimal: 0.02, low: 0.1, medium: 0.3, high: 0.6, xhigh: 0.9, max: 0.95,
 };
 
-function checkpoint(checkpoint: NativeCheckpoint): { signature: string; text: string } {
+function encodeCheckpoint(checkpoint: NativeCheckpoint) {
   const payload = checkpoint.payload;
-  if (checkpoint.protocol !== "anthropic" || !payload || typeof payload !== "object" || Array.isArray(payload)
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)
     || typeof payload.signature !== "string" || !payload.signature.trim() || !checkpoint.text?.trim())
     throw compactionFailure("The Messages checkpoint is invalid.");
-  return { signature: payload.signature, text: checkpoint.text };
+  return { type: "compaction", signature: payload.signature, content: checkpoint.text };
 }
 
 function file(part: ResolvedInputPart, toolResult = false): Body {
@@ -47,10 +47,7 @@ function messages(request: ProtocolRequest): Body[] {
     if (previous?.role === role) previous.content.push(...content);
     else result.push({ role, content });
   };
-  if (request.checkpoint) {
-    const saved = checkpoint(request.checkpoint);
-    add("assistant", [{ type: "compaction", signature: saved.signature, content: saved.text }]);
-  }
+  if (request.checkpoint) add("assistant", [request.checkpoint]);
   for (const item of request.messages) {
     if (item.kind === "input" || item.kind === "context") add("user", item.parts.map(part => file(part)));
     else if (item.kind === "result") add("user", [{
@@ -66,7 +63,7 @@ function messages(request: ProtocolRequest): Body[] {
           type: "tool_use", id: part.callId, name: part.name, input: functionInput(part.input),
         });
         else {
-          const native = record(part.continuation);
+          const native = pickNative(part.continuation, nativeKeys);
           if (typeof native.redactedData === "string") parts.push({ type: "redacted_thinking", data: native.redactedData });
           else if (part.text || typeof native.signature === "string") parts.push({
             type: "thinking", thinking: part.text, ...(typeof native.signature === "string" ? { signature: native.signature } : {}),
@@ -119,7 +116,7 @@ type CompactionBlock = { kind: "compaction"; text: string; signature?: string; c
 type Block = CompactionBlock
   | { kind: "text" | "thinking"; id: string; signature?: string }
   | { kind: "redacted"; id: string; redactedData: string }
-  | { kind: "tool"; tool: ToolStream; initial?: string };
+  | { kind: "tool"; tool: ToolStream; initial?: Body };
 
 const checkpointRejection = z.object({
   error: z.object({ details: z.object({ error_code: z.enum(["compaction_signature_invalid", "compaction_content_mismatch"]) }) }),
@@ -132,11 +129,9 @@ export const anthropicMessages: LanguageModelProtocol = {
   endpoint: base => base === "https://api.anthropic.com" ? base + "/v1/messages" : base + "/messages",
   streamErrorStatus: type => messageStatus.get(type),
   encode,
-  restore: value => pickNative(value, nativeKeys),
-  replaysThinking: (part, native) => Boolean(part.text || typeof native.signature === "string" || typeof native.redactedData === "string"),
   probeSucceeded: body => body.error == null && body.type === "message" && body.role === "assistant" && Array.isArray(body.content),
   compaction: {
-    validate: value => { checkpoint(value); },
+    encode: encodeCheckpoint,
     rejectsCheckpoint: value => checkpointRejection.safeParse(value).success,
   },
   decoder(request, sink) {
@@ -151,17 +146,18 @@ export const anthropicMessages: LanguageModelProtocol = {
       if (!block) invalidResponse("Messages updated an inactive content block.");
       return block;
     };
-    const emitText = (block: { id: string }, text: string) => {
+    const emitText = (block: { id: string; kind: "text" | "thinking" }, text: string) => {
+      sink.sample(block.kind, text);
       if (text) sink.emit({ type: "part.delta", partId: block.id, delta: text });
     };
     return {
       accept(event) {
         if (event.type === "message_start") {
           const message = record(event.message);
-          if (typeof message.id === "string") sink.responseId = message.id;
-          sink.usage = meter.observe(sink.usage, message.usage, false);
+          if (typeof message.id === "string") sink.received.responseId = message.id;
+          sink.received.usage = meter.observe(sink.received.usage, message.usage, false);
         } else if (event.type === "message_delta") {
-          sink.usage = meter.observe(sink.usage, event.usage, true);
+          sink.received.usage = meter.observe(sink.received.usage, event.usage, true);
           const delta = record(event.delta);
           if (typeof delta.stop_reason === "string") stopReason = delta.stop_reason;
         } else if (event.type === "message_stop") {
@@ -191,8 +187,7 @@ export const anthropicMessages: LanguageModelProtocol = {
             if (typeof content.id !== "string" || !content.id || typeof content.name !== "string" || !content.name)
               invalidResponse("Messages tool call is missing its id or name.");
             const tool = new ToolStream(sink, content.id, content.name, functionEncoding(request.tools, content.name));
-            block = { kind: "tool", tool };
-            if (content.input != null && Object.keys(record(content.input)).length) block.initial = JSON.stringify(content.input);
+            block = { kind: "tool", tool, initial: content.input == null ? undefined : record(content.input) };
           } else if (content.type === "compaction") {
             block = { kind: "compaction", text: typeof content.content === "string" ? content.content : "",
               signature: typeof content.signature === "string" ? content.signature : undefined };
@@ -208,7 +203,9 @@ export const anthropicMessages: LanguageModelProtocol = {
           const delta = record(event.delta);
           if (delta.type === "input_json_delta") {
             if (block.kind !== "tool" || typeof delta.partial_json !== "string") invalidResponse("Invalid Messages tool argument delta.");
-            if (block.initial) invalidResponse("Messages supplied both complete and incremental tool input.");
+            // An initial {} is the complete input only if no JSON deltas follow.
+            if (block.initial && Object.keys(block.initial).length) invalidResponse("Messages supplied both complete and incremental tool input.");
+            block.initial = undefined;
             block.tool.delta(delta.partial_json);
           } else if (delta.type === "text_delta" && block.kind === "text" && typeof delta.text === "string") emitText(block, delta.text);
           else if (delta.type === "thinking_delta" && block.kind === "thinking" && typeof delta.thinking === "string") emitText(block, delta.thinking);
@@ -221,7 +218,7 @@ export const anthropicMessages: LanguageModelProtocol = {
         } else if (event.type === "content_block_stop") {
           const block = get(event.index);
           blocks.delete(event.index as number);
-          if (block.kind === "tool") block.tool.end(block.initial);
+          if (block.kind === "tool") block.tool.end(block.initial && JSON.stringify(block.initial));
           else if (block.kind === "compaction") block.closed = true;
           else {
             const continuation: Json = block.kind === "thinking" && block.signature !== undefined ? { signature: block.signature }

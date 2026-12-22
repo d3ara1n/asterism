@@ -10,6 +10,8 @@ Usage history is permanent analytical record rather than workspace state. Record
 
 ## Recording
 
+Streaming and execution use the same received measurements. An interrupted or otherwise incomplete ordinary generation counts as failed even when the stream consumer receives the terminal event normally. A consumer that closes the iterator early cancels the request. The execution outcome also reflects cancellation or failure of the subsequent tool batch, independently of the recorded generation.
+
 The host records each model request when it settles, including failures and cancellations; a request whose target never resolved reached no provider and is not usage. Execution requests also record every settled tool call, including calls inside scripts, keyed to the request that made them. A failed ledger write is logged and dropped; recording never changes the outcome of the work it observes.
 
 Cost is estimated at recording time from the configured model prices, with per-category amounts and long-context tier selection, so later price edits do not rewrite history. Requests with unknown or partial pricing keep a status that the interface reports instead of counting unknown parts as zero.

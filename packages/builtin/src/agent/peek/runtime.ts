@@ -114,7 +114,7 @@ ${peekOutline(records)}
         return data.report ? { kind: "partial", data, message: "The report reached the model output limit." }
           : { kind: "failed", data, error: { code: "peek_output_limit", message: "The investigation reached the model output limit before producing a report." } };
       }
-      if (!response.complete || !["stop", "tool-calls"].includes(response.finish.reason))
+      if (!["stop", "tool-calls"].includes(response.finish.reason))
         throw new Error(`The investigation response did not complete normally (${response.finish.reason}).`);
       if (response.calls.length === 0) {
         if (response.finish.reason !== "stop" || !response.report) throw new Error("The investigation returned an empty report.");

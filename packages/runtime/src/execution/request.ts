@@ -1,19 +1,18 @@
 import { randomUUID } from "node:crypto";
 import {
   presentationSchema, type ModelRunRequest, type ModelRunResult, type ModelRunEvent, type ModelSource,
-  type ModelCompletion, type ModelResponse, type SystemPrompt, type ModelRequestIdentity, type RequestTiming, type ModelTermination,
-  describeError, errorMessage, type ErrorDetails, type ModelTools, type Usage,
+  type ModelCompletion, type SystemPrompt, type ModelRequestIdentity, type Presentation, type ModelTermination,
+  describeError, errorMessage, type ErrorDetails, type ModelTools,
 } from "@asterism-app/sdk/contracts";
-import { modelExpression, modelScope, type ModelSettings, type ToolOutcome } from "../shared/model.ts";
-import { ModelFailure, nonRetryableFinishReasons, type ModelAdapter, type ResolvedModelItem } from "../model/contract.ts";
+import type { ToolOutcome } from "../shared/model.ts";
+import { ModelFailure, modelCompletion, type ResolvedModelItem } from "../model/contract.ts";
+import { modelSource, prepareInvocation, type ResolvedTarget, type ModelInvocation } from "../model/exchange.ts";
 import { finishToolResult } from "../tools/result.ts";
 import { ResponseBuffer } from "./response.ts";
 import { synchronous } from "../plugins/synchronous.ts";
 
-export interface ModelExecutionEnvironment extends ModelRequestIdentity {
+export interface ModelExecutionEnvironment extends ModelRequestIdentity, ResolvedTarget {
   checkpoint?: ModelRunRequest["checkpoint"];
-  adapter: ModelAdapter;
-  settings: ModelSettings;
   tools?: ModelTools;
   system: SystemPrompt;
   messages: ResolvedModelItem[];
@@ -48,34 +47,33 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
   let source: ModelSource | null = null;
   let responseId: string | null = null;
   let completion: ModelCompletion | null = null;
-  let timing: RequestTiming | null = null;
-  let usage: Usage | null = null;
-  let providerResponseId: string | undefined;
+  let invocation: ModelInvocation | undefined;
+  let extensions: Presentation[] = [];
   let response: ResponseBuffer | undefined;
   let generationCompleted = false;
   let generation: ModelTermination = { reason: "completed" };
   let failureDiagnostic: Extract<ModelRunEvent, { type: "diagnostic" }> | undefined;
-  let responseMetadata: ModelResponse | null = null;
   const outcomes = new Map<string, ToolOutcome>();
   let callIds: string[] = [];
   let termination: { reason: "completed" } | { reason: "cancelled" } | { reason: "failed"; code: string; details?: ErrorDetails; retryable?: boolean } = { reason: "completed" };
   try {
     // Consume preparation Promise rejections even after cancellation to avoid unhandled exceptions.
-    const { adapter, settings, system, messages, checkpoint, userAgent, sessionId, conversationId, tools: suppliedTools } = await environment;
+    const resolved = await environment;
+    const { settings, system, messages, checkpoint, userAgent, sessionId, conversationId, tools: suppliedTools } = resolved;
     const execution = settings.model.capabilities.tools ? suppliedTools ?? unavailableTools : unavailableTools;
     signal.throwIfAborted();
-    source = { model: modelExpression(settings), adapter: adapter.format(settings), scope: modelScope(settings) };
+    source = modelSource(resolved);
     responseId = randomUUID();
     const tools = [...execution.declarations];
-    const prepared = adapter.prepare({ settings, system, messages, checkpoint, userAgent, sessionId, conversationId, tools });
+    invocation = await prepareInvocation(resolved, { system, messages, checkpoint, userAgent, sessionId, conversationId, tools }, signal);
     const extendCompletion = request.completionExtensions;
-    const extensions = presentationSchema.array().parse(extendCompletion
+    extensions = presentationSchema.array().parse(extendCompletion
       ? synchronous(() => extendCompletion(structuredClone({ system, tools }))) : []);
     // The platform delivers only fully prepared blocks, saving terminal state with the highest-index block; the executor owns grouping and projection.
     const buffer = response = new ResponseBuffer({ responseId, requestParentId: request.requestParentId, source }, (block, type) => {
       if (type !== "block" && block.kind === "toolcall") emit({ type, block });
       else emit({ type: "block", block });
-    }, extensions, request.contextPhantoms);
+    }, request.contextPhantoms);
     const progress = () => emit({ type: "progress", blocks: buffer.live() });
     // Materialize progress once per display batch; terminal events flush before finalization.
     let progressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,9 +88,8 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
       return pendingProgress;
     };
     try {
-      for await (const event of prepared.stream(signal)) {
-        if (event.type === "finish") responseMetadata = event.response ?? null;
-        // The adapter handles aborts and delivers previously acquired terminal state; check cancellation again before the tool batch starts.
+      for await (const event of invocation.events) {
+        if (event.type === "finish" || event.type === "compaction") continue;
         buffer.accept(event);
         if (event.type === "part.delta") {
           progressTimer ??= setTimeout(() => {
@@ -101,17 +98,14 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
         } else await flushProgress();
       }
       signal.throwIfAborted();
-      const finish = buffer.finish;
-      if (!finish) throw new ModelFailure("interrupted", "The model stream ended without a terminal response.", undefined, "model");
+      const incomplete = invocation.incomplete;
+      if (incomplete) throw incomplete;
       if (buffer.empty) throw new ModelFailure("empty_response", "The model response ended without any content blocks.", undefined, "model");
-      if (!["stop", "tool-calls"].includes(finish.reason)) throw new ModelFailure("incomplete",
-        `The model response ended with finish reason "${finish.reason}"${finish.rawFinishReason ? ` (${finish.rawFinishReason})` : ""}. No tools were executed.`,
-        undefined, "model", !nonRetryableFinishReasons.has(finish.reason));
       await flushProgress();
       // Cancellation before publication leaves no tool input that looks submitted for execution.
       signal.throwIfAborted();
       generationCompleted = true;
-      completion = buffer.terminate(generation);
+      completion = modelCompletion(invocation.received, generation, extensions);
       buffer.seal(completion);
       // A failed tool.begin write aborts through the delivery controller; never execute an input that was not saved.
       signal.throwIfAborted();
@@ -137,11 +131,10 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
       await flushProgress();
     }
   } catch (error) {
-    if (error instanceof ModelFailure && error.response) responseMetadata = error.response;
-    if (error instanceof ModelFailure && error.timing) timing = error.timing;
-    if (error instanceof ModelFailure) { usage = error.usage ?? null; providerResponseId = error.providerResponseId; }
-    if (deliveryFailed) termination = { reason: "failed", code: "event_delivery" };
-    else if (request.signal.aborted) {
+    if (deliveryFailed) {
+      termination = { reason: "failed", code: "event_delivery" };
+      if (!generationCompleted) generation = { ...termination, origin: "software", message: "Model event delivery failed.", retryable: false, details: deliveryError };
+    } else if (request.signal.aborted) {
       // Cancellation does not report an incident or change an already sealed generation.
       termination = { reason: "cancelled" };
       if (!generationCompleted) generation = { reason: "cancelled" };
@@ -156,14 +149,14 @@ export async function runModelRequest(request: Pick<ModelRunRequest, "signal" | 
       if (!generationCompleted) generation = { reason: "failed", origin, code, message, details, retryable };
     }
   } finally {
-    if (response) {
-      completion ??= response.terminate(generation, { timing, usage, providerResponseId });
+    if (response && invocation) {
+      completion ??= modelCompletion(invocation.received, generation, extensions);
       response.close(completion);
     }
     if (failureDiagnostic) emit({ ...failureDiagnostic, ...(responseId ? { responseId } : {}) });
     emit({ type: "progress", blocks: [] });
   }
   if (deliveryFailed) termination = { reason: "failed", code: "event_delivery", details: deliveryError };
-  return { ...termination, responseId, source, completion, timing: completion?.timing ?? timing, response: responseMetadata,
+  return { ...termination, responseId, source, completion, timing: invocation?.received.timing ?? null, response: invocation?.received.response ?? null,
     tools: callIds.flatMap(id => outcomes.has(id) ? [structuredClone(outcomes.get(id)!)] : []) };
 }

@@ -36,7 +36,7 @@ export function functionEncoding(tools: readonly ToolDeclaration[], name: string
 /** A partial JSON envelope is not a user-visible freeform draft. Only completed inputs reach execution. */
 export class ToolStream {
   private readonly partId: string;
-  private draft = "";
+  private draft?: string;
   constructor(private readonly sink: StreamSink, callId: string, name: string, private readonly encoding: ToolEncoding) {
     this.partId = `tool:${callId}`;
     sink.emit({ type: "part.start", part: { id: this.partId, kind: "toolcall", callId, name,
@@ -44,17 +44,18 @@ export class ToolStream {
   }
   delta(text: string) {
     this.sink.sample("toolcall", text);
-    this.draft += text;
+    this.draft = (this.draft ?? "") + text;
     if (text && this.encoding !== "text-envelope") this.sink.emit({ type: "part.delta", partId: this.partId, delta: text });
   }
   /** Pass a complete wire argument string when supplied separately by the protocol. */
-  end(raw: string = this.draft, continuation: Json = {}) {
+  end(raw = this.draft, continuation: Json = {}) {
+    if (raw === undefined) return this.sink.invalidTool("The provider omitted the tool input.");
     if (!this.draft) this.sink.sample("toolcall", raw);
     let input: ToolCallInput;
     if (this.encoding === "native-text") input = { kind: "freeform", text: raw };
     else {
       let value: Json;
-      try { value = raw.trim() ? JSON.parse(raw) : {}; }
+      try { value = JSON.parse(raw); }
       catch { return this.sink.invalidTool("The provider returned invalid tool JSON."); }
       if (this.encoding === "text-envelope") {
         const result = envelope.safeParse(value);

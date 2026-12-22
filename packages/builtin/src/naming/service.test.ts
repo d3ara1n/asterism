@@ -29,6 +29,7 @@ function response(value: string, reason: "stop" | "length" = "stop"): ModelEvent
   return [
     { type: "part.start", part: { kind: "text", id: "title" } },
     { type: "part.delta", partId: "title", delta: value },
+    { type: "part.end", partId: "title" },
     { type: "finish", reason, usage: null },
   ];
 }
@@ -52,12 +53,12 @@ describe("shared session naming", () => {
     });
   });
 
-  it("ignores reasoning and unannounced deltas instead of treating them as title text", async () => {
+  it("ignores reasoning instead of treating them as title text", async () => {
     const f = fixture();
     f.stream.mockImplementation(emit([
       { type: "part.start", part: { kind: "thinking", id: "reasoning" } },
       { type: "part.delta", partId: "reasoning", delta: "Private reasoning" },
-      { type: "part.delta", partId: "unknown", delta: "Unannounced" },
+      { type: "part.end", partId: "reasoning" },
       ...response("Login repair"),
     ]));
     await f.generate(f.session, f.snapshot, null, signal());

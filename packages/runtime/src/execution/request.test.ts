@@ -99,6 +99,21 @@ describe("Stateless single model execution", () => {
     } });
   });
 
+  it("rejects a missing argument document without losing trailing Chat metering or submitting a tool", async () => {
+    const frames = [
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "read" } }] }, finish_reason: "tool_calls" }] },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2 } },
+    ];
+    const adapter = new ProtocolAdapter(null, async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join("")));
+    const events: ModelRunEvent[] = [], request = input(events);
+    const result = await runModelRequest(request, Promise.resolve({ adapter, settings: { ...settings,
+      provider: { ...settings.provider, protocol: "openai-chat" as const } }, system: request.system, messages: [] }));
+    expect(result).toMatchObject({ reason: "failed", code: "invalid_tool_input", completion: {
+      finishReason: "tool-calls", usage: { total: 3 },
+    } });
+    expect(events.some(event => event.type === "tool.begin")).toBe(false);
+  });
+
   it("publishes every tool input before execution and matches reverse-order outcomes to the original calls", async () => {
     const events: ModelRunEvent[] = [];
     const request = input(events);
@@ -122,6 +137,8 @@ describe("Stateless single model execution", () => {
     { label: "content-filter with unclosed text", events: [...text.slice(0, -2), { type: "finish" as const, reason: "content-filter", usage: null }], code: "incomplete", retryable: false },
     { label: "other finish reason", events: [...text.slice(0, -1), { type: "finish" as const, reason: "other", usage: null }], code: "incomplete", retryable: true },
     { label: "unclosed block on stop", events: [...text.slice(0, -2), { type: "finish" as const, reason: "stop", usage: null }], code: "incomplete", retryable: true },
+    { label: "length without blocks", events: [{ type: "finish" as const, reason: "length", usage: null }], code: "incomplete", retryable: false },
+    { label: "filter without blocks", events: [{ type: "finish" as const, reason: "content-filter", usage: null }], code: "incomplete", retryable: false },
     { label: "empty response", events: [{ type: "finish" as const, reason: "stop", usage: null }], code: "empty_response", retryable: true },
     { label: "stream without finish", events: text.slice(0, -1), code: "interrupted", retryable: true },
   ])("classifies model terminal failure ($label) as retryable=$retryable", async ({ events: streamEvents, code, retryable }) => {
@@ -187,11 +204,11 @@ describe("Stateless single model execution", () => {
   it.each(["completed", "failed"] as const)("%s results preserve HTTP metadata while observation events exclude headers", async outcome => {
     const response = { connection: { id: "p" }, endpoint: settings.provider.baseUrl, model: "test",
       status: outcome === "completed" ? 200 : 429, receivedAt: 1, headers: { "x-test-metadata": "private-response" } };
-    const failure = new ModelFailure("provider_error", "Failed.");
-    failure.response = response;
-    const adapter = outcome === "completed"
+    const adapter: ModelAdapter = outcome === "completed"
       ? model([...text.slice(0, -1), { type: "finish", reason: "stop", usage: null, response }])
-      : { validate() {}, format: () => "test", prepare() { return { async *stream(): AsyncIterable<ModelEvent> { throw failure; } }; } };
+      : { validate() {}, format: () => "test", prepare() { return { received: { response, usage: null }, async *stream() {
+        throw new ModelFailure("provider_error", "Failed.");
+      } }; } };
     const events: ModelRunEvent[] = [];
     const result = await execute(input(events), adapter);
     expect(result).toMatchObject({ reason: outcome, response });

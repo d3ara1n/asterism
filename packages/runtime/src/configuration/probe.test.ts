@@ -125,3 +125,10 @@ it.each([
   expect(headers.has("authorization")).toBe(false);
   expect(headers.get("anthropic-version")).toBe("2023-06-01");
 });
+
+it.each(["response.completed", "response.output_text.delta"])("requires a completed Responses result with output in an OAuth probe (%s)", async type => {
+  const transport: typeof fetch = async () => new Response(`data: ${JSON.stringify({ type, response: {}, delta: "OK" })}\n\n`);
+  await expect(runConnectionProbe({ provider: { ...provider("openai-responses"), auth: "oauth", oauthProvider: "chatgpt" }, model,
+    credential: { kind: "oauth", provider: "chatgpt", accessToken: "synthetic" }, signal: new AbortController().signal }, transport))
+    .rejects.toMatchObject({ code: "response_parsing" });
+});

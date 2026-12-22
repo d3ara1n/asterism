@@ -16,7 +16,7 @@ For OpenAI Responses, the prompt placement pack sends reusable instructions as t
 
 Transport is a connection preference, not a compatibility pack or a model override. Builtin presets fix both protocol and transport. They prefer WebSocket only for documented Responses WebSocket endpoints that support connection-local continuation without persistent storage and preserve HTTP inference and model discovery at the same base URL. The OpenCode Console and Go presets also supply the required session header through the affinity pack. Other builtin presets use HTTP.
 
-Custom connections start with HTTP. Only Responses consumes the transport preference. Switching to another protocol hides the choice without clearing it. Discovery and connection probes use HTTP independently of the inference transport.
+Custom connections start with HTTP. Only Responses consumes the transport preference. Switching to another protocol hides the choice without clearing it. Discovery and connection probes use HTTP independently of the inference transport. The protocol selects the probe response format. Responses over OAuth requires a completed stream event; its enclosed response must satisfy the same minimum success conditions as a JSON probe.
 
 Fixed fields constrain connection editing without changing credential replacement or request semantics. Custom connections accept explicitly supplied endpoint and compatibility choices.
 
@@ -122,7 +122,7 @@ Messages prompt caching is an explicit pack, not a default of the protocol. The 
 
 Responses normally declares freeform tools as native custom tools. Endpoints that accept only functions can select the freeform tool wrapping pack. It uses the same single-text-argument envelope for declarations and historical calls, keeps the paired results on the same wire format, and leaves recorded tool inputs as raw text.
 
-Responses sends a prompt cache key from the caller's conversation identifier by default, and compatibility settings can omit it for endpoints that reject the field. For providers or gateways that route or cache by a custom HTTP header, the affinity-header pack maps that conversation identifier (generating a call-scoped UUID when omitted, never falling back to workspace session identity) onto the configured header name while rejecting reserved authentication and transport headers.
+Responses sends a prompt cache key from the caller's conversation identifier by default, and compatibility settings can omit it for endpoints that reject the field. For providers or gateways that route or cache by a custom HTTP header, the affinity-header pack maps that conversation identifier (generating a call-scoped UUID when omitted, never falling back to workspace session identity) onto the configured header name while rejecting reserved authentication and transport headers. An identity header that would replace a header set by the protocol fails request preparation before any network operation.
 
 ## Account usage
 

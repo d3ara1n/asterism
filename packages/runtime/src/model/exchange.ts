@@ -1,23 +1,60 @@
 import { openExchange } from "../plugins/transformers.ts";
 import type { LanguageModelTarget, ModelExchangeContent } from "@asterism-app/sdk/contracts";
 import type { ModelExchangeTransformer } from "@asterism-app/sdk/runtime";
-import type { ModelAdapter } from "./contract.ts";
+import { modelExpression, modelScope, type ModelSettings } from "../shared/model.ts";
+import { ModelFailure, type ModelAdapter, type ModelInput, type ModelEvent, type ModelReceipt } from "./contract.ts";
+import { checkedEvents, incompleteGeneration } from "./events.ts";
 
-/** Wrap the adapter once for either model entry point. Only content crosses the plugin boundary. */
-export function exchangeAdapter(adapter: ModelAdapter, chain: readonly ModelExchangeTransformer[], target: LanguageModelTarget): ModelAdapter {
-  if (!chain.length) return adapter;
+export interface ResolvedTarget {
+  settings: ModelSettings;
+  adapter: ModelAdapter;
+  exchange?: { chain: readonly ModelExchangeTransformer[]; target: LanguageModelTarget };
+}
+
+export function modelSource({ settings, adapter }: ResolvedTarget) {
+  return { model: modelExpression(settings), adapter: adapter.format(settings), scope: modelScope(settings) };
+}
+
+/** One invocation serves either a stream consumer or a tool batch. A transformer owns content,
+ * not the provider's measurements or the decision that its stream has ended successfully. */
+export async function prepareInvocation({ settings, adapter, exchange }: ResolvedTarget, input: Omit<ModelInput, "settings">, signal: AbortSignal) {
+  const compact = !!input.compact;
+  const stages = exchange && await openExchange(exchange.chain,
+    { target: Object.freeze({ ...exchange.target }), sessionId: input.sessionId, signal },
+    structuredClone<ModelExchangeContent>({ system: input.system, messages: input.messages, tools: input.tools }));
+  const { system, messages, tools } = stages?.outbound ?? input;
+  const prepared = adapter.prepare({ ...input, system, messages, tools, settings });
+  let received = prepared.received;
+  let reason: string | undefined;
+  let drained = false;
+
+  async function* provider() {
+    for await (const event of checkedEvents(prepared.stream(signal), compact, "model")) {
+      if (event.type === "finish") {
+        reason = event.reason;
+        // Event-only adapters report their receipt at finish. A synthetic EOF is not a provider stop reason.
+        received ??= event;
+        yield structuredClone(event);
+      } else yield event;
+    }
+    drained = true;
+  }
+
+  async function* transformed({ returning }: NonNullable<typeof stages>) {
+    let events: AsyncIterable<ModelEvent> = provider();
+    for (const stage of returning) events = stage.inbound(events);
+    for await (const event of checkedEvents(events, compact, "software")) {
+      if (event.type === "finish" && event.reason !== reason)
+        throw new ModelFailure("protocol", "The transformed stream changed the model's terminal reason.");
+      yield event;
+    }
+    if (!drained) throw new ModelFailure("protocol", "The transformed stream ended before the provider stream settled.");
+  }
+
   return {
-    format: settings => adapter.format(settings),
-    validate: input => adapter.validate(input),
-    prepare(input) {
-      return { async *stream(signal, measurement) {
-        const context = { target: Object.freeze({ ...target }), sessionId: input.sessionId, signal };
-        const content: ModelExchangeContent = structuredClone({ system: input.system, messages: input.messages, tools: input.tools });
-        const { outbound: { system, messages, tools }, returning } = await openExchange(chain, context, content);
-        let events = adapter.prepare({ ...input, system, messages, tools }).stream(signal, measurement);
-        for (const stage of returning) events = stage.inbound(events);
-        yield* events;
-      } };
-    },
+    events: stages ? transformed(stages) : provider(),
+    get received(): ModelReceipt { return received ?? { usage: null }; },
+    get incomplete() { return compact || reason === undefined ? undefined : incompleteGeneration(reason, received?.rawFinishReason); },
   };
 }
+export type ModelInvocation = Awaited<ReturnType<typeof prepareInvocation>>;

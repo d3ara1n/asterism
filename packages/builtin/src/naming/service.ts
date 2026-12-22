@@ -9,7 +9,7 @@ const timeoutMs = 10_000;
 const responseLimit = 4000;
 
 async function generateTitle(models: Pick<LanguageModelServices, "stream">, target: LanguageModelTarget, prompt: string, signal: AbortSignal, sessionId: string, userAgent?: string): Promise<string> {
-  let text = "", finished = false;
+  let text = "", reason: string | undefined;
   const textParts = new Set<string>();
   for await (const event of models.stream({
     target, signal,
@@ -23,14 +23,12 @@ async function generateTitle(models: Pick<LanguageModelServices, "stream">, targ
       text += event.delta;
       if (text.length > responseLimit) throw new Error("The naming response exceeded its output limit.");
     }
-    if (event.type === "finish") {
-      if (event.reason !== "stop") throw new Error(`The naming response did not finish normally (${event.reason}).`);
-      finished = true;
-    }
+    if (event.type === "finish") reason = event.reason;
   }
   signal.throwIfAborted();
+  if (reason !== "stop") throw new Error(`The naming response did not finish normally (${reason}).`);
   const title = cleanTitle(text);
-  if (!finished || !title) throw new Error("The naming response did not contain a complete title.");
+  if (!title) throw new Error("The naming response did not contain a complete title.");
   return title;
 }
 

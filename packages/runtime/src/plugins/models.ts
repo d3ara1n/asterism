@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { ConfigurationService } from "../configuration/service.ts";
 import { ResponsesSockets } from "../model/protocols/responses-websocket.ts";
 import { ProtocolAdapter } from "../model/adapter.ts";
-import { ModelFailure, type ModelAdapter, type ModelMeasurement, type ModelEvent } from "../model/contract.ts";
+import { ModelFailure, type ModelAdapter, type ModelEvent } from "../model/contract.ts";
 import { runModelRequest } from "../execution/request.ts";
 import { formatModelExpression, languageModelInfoSchema, type ModelRunRequest, type ModelRunResult, type LanguageModelTarget, type StreamRequest, type SystemPrompt } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels, modelReference, parseModelExpression, resolveLanguageModel, type ConfigurationSnapshot, type ThinkingLevel } from "../shared/configuration.ts";
-import { modelExpression, modelScope, type ModelSettings } from "../shared/model.ts";
+import type { ModelSettings } from "../shared/model.ts";
 import { PluginApiError } from "@asterism-app/sdk/runtime";
-import { exchangeAdapter } from "../model/exchange.ts";
+import { modelSource, prepareInvocation, type ResolvedTarget, type ModelInvocation } from "../model/exchange.ts";
 import type { LanguageModelServices, ModelExchangeTransformer } from "@asterism-app/sdk/runtime";
 import { inputReferences, resolveInput, type ModelContent } from "../model/input.ts";
 import type { ModelItem, RequestTiming, Usage } from "@asterism-app/sdk/contracts";
@@ -21,7 +21,6 @@ export class ModelTargetFailure extends PluginApiError {
   constructor(readonly reason: ModelTargetError, message: string) { super("unavailable", message); }
 }
 
-interface ResolvedTarget { settings: ModelSettings; adapter: ModelAdapter }
 /** Usage attribution of one model call; execution requests collect their settled tool calls into `tools`. */
 export interface ModelCallTelemetry { pluginId: string; purposeId: string | null; subjects?: readonly UsageSubjectRecord[]; tools?: readonly ToolUsageRecord[] }
 export type RecordModelUsage = (record: ModelUsageRecord) => void;
@@ -103,7 +102,7 @@ export function createLanguageModelServices(configuration: ConfigurationService,
         throw new ModelTargetFailure("credential_unavailable", (error as Error).message);
       });
       const adapter = adapterFactory?.(settings) ?? new ProtocolAdapter(value ?? null, fetch, sockets);
-      return { settings, adapter: execute ? exchangeAdapter(adapter, stages, target) : adapter };
+      return { settings, adapter, exchange: stages.length ? { chain: stages, target } : undefined };
     };
   };
   const resolve = async (target: LanguageModelTarget, execute: boolean, signal?: AbortSignal) => {
@@ -159,35 +158,38 @@ export function createLanguageModelServices(configuration: ConfigurationService,
       const startedAt = Date.now();
       const content = capture(messages, options?.content);
       let settings: ModelSettings | null = null;
-      const measurement: ModelMeasurement = {};
-      let finish: Extract<ModelEvent, { type: "finish" }> | null = null;
-      let failure: unknown, failed = false, completed = false;
+      let invocation: ModelInvocation | undefined;
+      let outcome: ModelUsageRecord["outcome"] = "cancelled";
+      let failure: ModelFailure | undefined;
       try {
         const resolved = await (options?.resolveModel?.(request.signal) ?? resolve(target, true, request.signal));
         settings = resolved.settings;
         const resolvedMessages = await resolveInput(messages, content, request.signal);
-        const source = { model: modelExpression(resolved.settings), adapter: resolved.adapter.format(resolved.settings), scope: modelScope(resolved.settings) };
-        for await (const event of resolved.adapter.prepare({
-          settings: resolved.settings, system, messages: resolvedMessages, checkpoint, compact, maxOutputTokens, userAgent, sessionId, conversationId,
-          tools: resolved.settings.model.capabilities.tools ? tools ?? [] : [],
-        }).stream(request.signal, measurement)) {
+        const source = modelSource(resolved);
+        invocation = await prepareInvocation(resolved, {
+          system, messages: resolvedMessages, checkpoint, compact, maxOutputTokens, userAgent, sessionId, conversationId,
+          tools: settings.model.capabilities.tools ? tools ?? [] : [],
+        }, request.signal);
+        for await (const event of invocation.events) {
           request.signal.throwIfAborted();
-          if (event.type === "finish") finish = event;
           yield event.type === "finish" ? { ...event, source } : event;
         }
-        completed = true;
+        failure = invocation.incomplete;
+        outcome = failure ? "failed" : "completed";
       } catch (error) {
-        failure = error; failed = true;
+        if (!request.signal.aborted) {
+          outcome = "failed";
+          if (error instanceof ModelFailure) failure = error;
+        }
         throw error;
       } finally {
         await content?.close();
         // A consumer that stops iterating early ends the request without completion or failure.
         if (settings && options?.telemetry) {
-          const model = failure instanceof ModelFailure ? failure : null;
-          const outcome = completed ? "completed" : failed && !request.signal.aborted ? "failed" : "cancelled";
           recordUsage(usageRecord(options.telemetry, settings, sessionId, startedAt, hasFileParts(messages), {
-            id: null, timing: finish?.timing ?? model?.timing ?? measurement.timing ?? null, usage: finish?.usage ?? model?.usage ?? measurement.usage ?? null, outcome,
-            errorOrigin: outcome === "failed" ? model?.origin ?? "software" : null, errorCode: outcome === "failed" ? model?.code ?? "stream_failed" : null,
+            id: null, timing: invocation?.received.timing ?? null, usage: invocation?.received.usage ?? null, outcome,
+            errorOrigin: outcome === "failed" ? failure?.origin ?? "software" : null,
+            errorCode: outcome === "failed" ? failure?.code ?? "stream_failed" : null,
           }));
         }
       }

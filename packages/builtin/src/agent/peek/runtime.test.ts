@@ -149,7 +149,7 @@ describe("peek investigation stream", () => {
     const { object } = target();
     const stream: LanguageModelServices["stream"] = async function* () {
       yield* text("Partial evidence");
-      yield* query(); yield finish("length");
+      yield* [...query()].slice(0, -1); yield finish("length");
     };
     const result = await investigateAgent(deps(stream), object, { question: "Investigate" }, new AbortController().signal, () => {});
     expect(result).toMatchObject({ kind: "partial", data: { report: "Partial evidence", queries: [], requests: [expect.anything()] } });

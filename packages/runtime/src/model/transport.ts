@@ -6,8 +6,7 @@ import { rejectedRequest, transportFailure } from "./provider-failure.ts";
 import { invalidResponse, record } from "./protocols/stream.ts";
 import type { Body } from "./request-encoding.ts";
 
-export interface Receipt {
-  response: ModelResponse | null;
+export interface StreamDiagnostics {
   /** Only retained until the first model block for diagnostics on early failure. */
   prefix?: string;
 }
@@ -20,7 +19,7 @@ export function parseObject(data: string): Body {
   }
 }
 
-export async function post(request: EncodedRequest, transport: typeof fetch, signal: AbortSignal, receipt: Receipt) {
+export async function post(request: EncodedRequest, transport: typeof fetch, signal: AbortSignal, receipt: { response?: ModelResponse | null }) {
   const { url, headers, body, request: { settings: { provider, model } } } = request;
   const options = { method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error" } as const;
   let response: Response;
@@ -41,7 +40,7 @@ export async function post(request: EncodedRequest, transport: typeof fetch, sig
 }
 
 /** Frame SSE without requiring event names. The protocol, not [DONE] or EOF, determines success. */
-export async function readEvents(response: Response, receipt: Receipt, accept: (value: Body, eventName?: string) => void) {
+export async function readEvents(response: Response, receipt: StreamDiagnostics, accept: (value: Body, eventName?: string) => void) {
   if (!response.body) invalidResponse("The provider returned no event stream.");
   let done = false, received = false;
   const parser = createParser({

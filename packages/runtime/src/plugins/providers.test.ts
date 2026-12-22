@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pluginNamespace, type UsageItem, type ModelEvent } from "@asterism-app/sdk/contracts";
+import { pluginNamespace, type UsageItem, type ModelBlock, type ModelEvent } from "@asterism-app/sdk/contracts";
 import { definePlugin, defineModule, type PluginContext, type PluginDefinition, type UsageQueryContext } from "@asterism-app/sdk/runtime";
 import { BuiltinApplicationService as ApplicationService } from "../../../../packages/builtin/src/testing.ts";
 import { modelProviderPresetDraft } from "../shared/provider-presets.ts";
@@ -147,5 +147,34 @@ describe("Plugin presets and account usage", () => {
     release();
     await settled; await closing;
     expect(order).toEqual(["query", "closing"]);
+  });
+});
+
+it("records interrupted generations as failed across both entry points without losing known input usage", async () => {
+  const { service } = open([]);
+  const ledger = vi.fn();
+  const models = createLanguageModelServices(service.configuration, undefined, ledger);
+  cleanups.push(async () => models.close());
+  await service.configuration.execute({ type: "languageModelProvider.save", id: null, value: { ...value, auth: "none", usage: undefined, apiKey: "" } });
+  await service.configuration.execute({ type: "languageModel.save", id: null, value: createModelInput(value.id, { name: "Test", modelId: "test" }) });
+  const frames = [
+    { choices: [{ delta: { content: "Partial" } }] },
+    { choices: [], usage: { prompt_tokens: 23 } },
+  ];
+  vi.stubGlobal("fetch", async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join("")));
+  const request = { target: { provider: value.id, model: "test" }, system: { blocks: [] }, messages: [], signal: new AbortController().signal };
+  const telemetry = { pluginId: "test.observer", purposeId: null };
+  const events: ModelEvent[] = [];
+  for await (const event of models.stream(request, { telemetry })) events.push(event);
+  expect(events.at(-1)).toMatchObject({ type: "finish", reason: "interrupted" });
+  const blocks: ModelBlock[] = [];
+  const result = await models.run({ ...request, telemetry, requestParentId: null, observer: { event(event) {
+    if (event.type === "block") blocks.push(event.block);
+  } } });
+  expect(result.completion?.finishReason).toBeNull();
+  expect(blocks).toMatchObject([{ kind: "text", text: "Partial", complete: false }]);
+  expect(ledger).toHaveBeenCalledTimes(2);
+  for (const [record] of ledger.mock.calls) expect(record).toMatchObject({
+    outcome: "failed", errorOrigin: "model", usage: { input: 23, output: null, total: null },
   });
 });

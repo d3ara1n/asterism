@@ -184,18 +184,27 @@ describe("Host implementation of the workbench SDK", () => {
     expect(result).toMatchObject({ reason: "completed", tools: [{ data: { kind: "freeform", text: "private" } }] });
   });
 
-  it("does not send the original request on outbound failure or execute a tool after inbound failure", async () => {
+  it.each(["before", "after", "early return", "changed reason"])("never executes a tool on exchange failure (%s)", async when => {
     const c = counter();
     let outboundFailure = true;
     const { service } = open([c.plugin, definePlugin({ namespace: pluginNamespace("test.broken"), setup: () => ({
       transformers: [implementTransformer(ModelProviderExchange, { id: "broken", open: () => ({
         outbound(value) { if (outboundFailure) throw new Error("Cannot encode"); return value; },
-        async *inbound(events) { for await (const event of events) { if (event.type === "finish") throw new Error("Cannot decode"); yield event; } },
+        async *inbound(events) {
+          for await (const event of events) {
+            if (event.type !== "finish") { yield event; continue; }
+            if (when === "before") throw new Error("Cannot decode");
+            if (when === "changed reason") event.reason = "length";
+            yield event;
+            if (when === "early return") return;
+            if (when === "after") throw new Error("Cannot decode");
+          }
+        },
       }) })],
     }) })], () => ({ format: () => "generic", validate() {}, prepare() { sent(); return { async *stream() {
       yield { type: "part.start", part: { id: "t", kind: "toolcall", callId: "t", name: "save", inputKind: "freeform" } };
       yield { type: "part.end", partId: "t", input: { kind: "freeform", text: "alias" } };
-      yield { type: "finish", reason: "tool-calls", usage: null };
+      yield { type: "finish", reason: "tool-calls", responseId: "upstream", usage: { input: 17, output: 3, total: 20, reasoning: null, cacheRead: null, cacheWrite: null } };
     } }; } }));
     const sent = vi.fn(), execute = vi.fn(async () => {}), models = c.context().languageModels;
     const req = { target: await configureModel(service), system: { blocks: [] }, messages: [], signal: new AbortController().signal };
@@ -204,7 +213,7 @@ describe("Host implementation of the workbench SDK", () => {
     outboundFailure = false;
     expect(await models.run({ ...req, requestParentId: null, observer: { event() {} }, tools: {
       declarations: [{ kind: "freeform", name: "save", description: "Save text" }], execute,
-    } })).toMatchObject({ reason: "failed" });
+    } })).toMatchObject({ reason: "failed", completion: { finishReason: "tool-calls", providerResponseId: "upstream", usage: { total: 20 } } });
     expect(sent).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
   });

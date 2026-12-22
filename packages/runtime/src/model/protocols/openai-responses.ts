@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { NativeCheckpoint } from "@asterism-app/sdk/contracts";
 import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
-import { ModelFailure, type ResolvedInputPart } from "../contract.ts";
+import { ModelFailure, normalFinish, type ResolvedInputPart } from "../contract.ts";
 import { mappedEffort, type Body } from "../request-encoding.ts";
 import { bearerHeaders, pickNative, type Finish, type LanguageModelProtocol, type ProtocolRequest, type StreamSink } from "./contract.ts";
 import { freeformSchema, functionEncoding, functionInput, invalidResponse, record, tokenCount, ToolStream, usage } from "./stream.ts";
@@ -10,10 +10,10 @@ import { freeformSchema, functionEncoding, functionInput, invalidResponse, recor
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
 const checkpointPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
 
-function checkpoint(checkpoint: NativeCheckpoint) {
+function encodeCheckpoint(checkpoint: NativeCheckpoint) {
   const parsed = checkpointPayload.safeParse(checkpoint.payload);
   if (!parsed.success) throw compactionFailure("The Responses checkpoint is invalid.");
-  return parsed.data;
+  return { type: "compaction", id: parsed.data.itemId, encrypted_content: parsed.data.encryptedContent };
 }
 
 function fields(request: ProtocolRequest) {
@@ -53,23 +53,21 @@ function encodeInput(request: ProtocolRequest, f: ReturnType<typeof fields>): Bo
       input.push(pair);
     } else input.push(item);
   };
-  if (request.checkpoint) {
-    const { itemId, encryptedContent } = checkpoint(request.checkpoint);
-    insert({ type: "compaction", id: itemId, encrypted_content: encryptedContent });
-  }
+  if (request.checkpoint) insert(request.checkpoint);
   if (f.systemRole && request.instructions !== undefined) insert({ role: f.systemRole, content: request.instructions });
   for (const item of request.messages) {
     if (item.kind === "input" || item.kind === "context") {
       insert({ role: "user", content: item.parts.map((part, index) => media(part, index, false)) });
     } else if (item.kind === "output") {
       for (const part of item.parts) {
-        const native = record(part.continuation);
+        const native = pickNative(part.continuation, nativeKeys);
         if (part.kind === "text") {
           insert({ role: "assistant", content: part.text,
             ...(!f.omitStoredItems && typeof native.itemId === "string" ? { id: native.itemId } : {}),
             ...(typeof native.phase === "string" ? { phase: native.phase } : {}) });
         } else if (part.kind === "thinking") {
           const encrypted = native.reasoningEncryptedContent;
+          if (!part.text && !part.summary && typeof encrypted !== "string") continue;
           const reason: Body = { type: "reasoning" };
           if (typeof encrypted === "string") {
             reason.encrypted_content = encrypted;
@@ -81,7 +79,6 @@ function encodeInput(request: ProtocolRequest, f: ReturnType<typeof fields>): Bo
             }
             if (part.summary) reason.summary = [{ type: "summary_text", text: part.summary }];
           }
-          if (Object.keys(reason).length === 1) continue;
           if (!f.omitStoredItems && (f.preserveInputId || typeof encrypted === "string") && typeof native.itemId === "string") reason.id = native.itemId;
           if (f.requireInputStatus) reason.status = "completed";
           if (f.requireInputSummary && reason.summary === undefined) reason.summary = [];
@@ -142,7 +139,7 @@ function encode(request: ProtocolRequest, body: Body) {
 type Active =
   | { kind: "thinking"; id: string; itemId: string; summaryIndex: number | null; hasSummary: boolean }
   | { kind: "message"; id: string; itemId: string; phase?: string; started: boolean }
-  | { kind: "tool"; stream: ToolStream; itemId: string; callId: string; wireType: string; input?: string };
+  | { kind: "tool"; stream: ToolStream; itemId: string; callId: string; name: string; wireType: string; input?: string };
 
 function decoder(request: ProtocolRequest, sink: StreamSink) {
   const active = new Map<number, Active>();
@@ -156,12 +153,12 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
     return event.output_index as number;
   };
   const updateUsage = (response: Body) => {
-    if (typeof response.id === "string") sink.responseId = response.id;
+    if (typeof response.id === "string") sink.received.responseId = response.id;
     if (!response.usage || typeof response.usage !== "object" || Array.isArray(response.usage)) return;
     const u = response.usage as Body;
     const incoming = u.input_tokens_details as Body | undefined;
     const outgoing = u.output_tokens_details as Body | undefined;
-    sink.usage = usage(tokenCount(u.input_tokens), tokenCount(u.output_tokens),
+    sink.received.usage = usage(tokenCount(u.input_tokens), tokenCount(u.output_tokens),
       { cacheRead: tokenCount(incoming?.cached_tokens), reasoning: tokenCount(outgoing?.reasoning_tokens) });
   };
   const textStart = (entry: Extract<Active, { kind: "message" }>) => {
@@ -201,7 +198,8 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
           if (typeof item.call_id !== "string" || !item.call_id || typeof item.name !== "string" || !item.name) invalidResponse("Invalid Responses tool call.");
           hasCalls = true;
           const encoding = item.type === "custom_tool_call" ? "native-text" : wrapped ? functionEncoding(request.tools, item.name) : "structured";
-          active.set(index, { kind: "tool", itemId: item.id, callId: item.call_id, wireType: item.type, stream: new ToolStream(sink, item.call_id, item.name, encoding) });
+          active.set(index, { kind: "tool", itemId: item.id, callId: item.call_id, name: item.name, wireType: item.type,
+            stream: new ToolStream(sink, item.call_id, item.name, encoding) });
         } else throw new ModelFailure("unsupported_content", "The provider returned unsupported response content.", undefined, "model");
       } else if (type === "response.content_part.added") {
         const entry = active.get(indexOf(event));
@@ -214,11 +212,13 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
         const entry = active.get(indexOf(event));
         if (entry?.kind !== "message" || typeof event.delta !== "string") invalidResponse("Invalid Responses text delta.");
         textStart(entry);
+        sink.sample("text", event.delta);
         sink.emit({ type: "part.delta", partId: entry.id, delta: event.delta });
       } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_text.delta") {
         const entry = active.get(indexOf(event));
         if (entry?.kind !== "thinking" || typeof event.delta !== "string" || typeof event.item_id !== "string")
           invalidResponse("Invalid Responses reasoning delta.");
+        sink.sample("thinking", event.delta);
         const summary = type === "response.reasoning_summary_text.delta";
         if (summary) {
           const index = typeof event.summary_index === "number" ? event.summary_index : 0;
@@ -235,6 +235,7 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
         const entry = active.get(indexOf(event));
         const input = type === "response.function_call_arguments.done" ? event.arguments : event.input;
         if (entry?.kind !== "tool" || typeof input !== "string") invalidResponse("Invalid Responses tool input.");
+        if (event.name != null && event.name !== entry.name) invalidResponse("Responses tool call changed identity.");
         entry.input = input;
       } else if (type === "response.output_item.done") {
         const item = record(event.item), index = indexOf(event);
@@ -243,7 +244,8 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
         if (!entry) invalidResponse("Responses ended an inactive item.");
         if (entry.kind !== "tool" && item.type !== (entry.kind === "thinking" ? "reasoning" : "message"))
           invalidResponse("Responses output changed kind.");
-        if (entry.kind === "tool" && (entry.wireType !== item.type || (item.call_id != null && item.call_id !== entry.callId)))
+        if (entry.kind === "tool" && (entry.wireType !== item.type || (item.call_id != null && item.call_id !== entry.callId)
+          || (item.name != null && item.name !== entry.name)))
           invalidResponse("Responses tool call changed identity.");
         if (entry.kind === "tool" && item.status != null && item.status !== "completed") {
           sink.invalidTool("The provider did not complete the tool input.");
@@ -279,8 +281,7 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
     },
     checkpoint(finish: Finish) {
       const payload = checkpointPayload.safeParse({ itemId: compactItem?.id, encryptedContent: compactItem?.encrypted_content });
-      const completed = finish.reason === "stop" || finish.reason === "tool-calls";
-      if (!completed || compactCount !== 1 || !payload.success)
+      if (!normalFinish(finish.reason) || compactCount !== 1 || !payload.success)
         throw invalidCompactionOutput("Responses did not return one complete encrypted compaction item.", finish);
       return { kind: "native" as const, protocol: "openai-responses" as const, payload: payload.data };
     },
@@ -294,8 +295,13 @@ export const openaiResponses: LanguageModelProtocol = {
   encode,
   decoder,
   probeSucceeded: body => body.error == null && (body.status == null || body.status === "completed") && Array.isArray(body.output),
-  restore: value => pickNative(value, nativeKeys),
-  replaysThinking: (part, native) => Boolean(part.text || part.summary || typeof native.reasoningEncryptedContent === "string"),
-  compaction: { validate: value => { checkpoint(value); } },
+  streamProbe: {
+    required: credential => credential.kind === "oauth",
+    response(event) {
+      if (event.type === "response.failed" || event.type === "response.incomplete") invalidResponse("Inference failed.");
+      if (event.type === "response.completed") return record(event.response);
+    },
+  },
+  compaction: { encode: encodeCheckpoint },
   headers: bearerHeaders,
 };

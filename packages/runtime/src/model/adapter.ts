@@ -1,44 +1,38 @@
-import { describeError, errorMessage, type ModelCredential, type StreamPart } from "@asterism-app/sdk/contracts";
+import { describeError, errorMessage, type ModelCredential } from "@asterism-app/sdk/contracts";
 import type { ModelSettings } from "../shared/model.ts";
-import { ModelFailure, type ModelAdapter, type ModelEvent, type ModelInput, type ModelMeasurement, type ModelValidationInput, type PreparedModel } from "./contract.ts";
+import { ModelFailure, normalFinish, type ModelAdapter, type ModelEvent, type ModelInput, type ModelReceipt, type Finish, type ModelValidationInput, type PreparedModel } from "./contract.ts";
 import { encodeRequest, validateRequest, type EncodedRequest } from "./provider.ts";
 import { rejectedRequest } from "./provider-failure.ts";
 import { languageModelProtocol } from "./protocols/index.ts";
-import type { Finish, StreamSink } from "./protocols/contract.ts";
+import type { StreamSink } from "./protocols/contract.ts";
 import { ResponsesSockets } from "./protocols/responses-websocket.ts";
 import { invalidResponse } from "./protocols/stream.ts";
 import type { Body } from "./request-encoding.ts";
 import { RequestTimer } from "./request-timing.ts";
-import { post, readEvents, type Receipt } from "./transport.ts";
+import { post, readEvents, type StreamDiagnostics } from "./transport.ts";
 
 /** One invocation owns its receiver. Measure on arrival, independently of progress publication. */
 async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets: ResponsesSockets,
-  signal: AbortSignal, measurement: ModelMeasurement, publish: (event: ModelEvent) => void) {
+  signal: AbortSignal, received: ModelReceipt, publish: (event: ModelEvent) => void) {
   const { request, protocol, url, headers, body } = encoded;
   const timing = new RequestTimer();
-  const receipt: Receipt = { response: null, prefix: "" };
-  const active = new Map<string, StreamPart["kind"]>();
-  let completion: Finish | undefined;
+  const diagnostics: StreamDiagnostics = { prefix: "" };
+  const finishEvent = (): Finish => ({ ...received, type: "finish", reason: received.reason ?? "interrupted" });
   let invalidTool: string | undefined;
   const sink: StreamSink = {
-    usage: null,
+    received,
     invalidTool(message) { invalidTool ??= message; },
     sample: (kind, text) => timing.output(kind, text),
     emit(event) {
-      if (completion) invalidResponse("Received content after the terminal event.");
-      receipt.prefix = undefined;
-      if (event.type === "part.start") active.set(event.part.id, event.part.kind);
-      if (event.type === "part.end") active.delete(event.partId);
-      if (event.type === "part.delta") {
-        const kind = active.get(event.partId);
-        if (kind && kind !== "toolcall") timing.output(kind, event.delta);
-      }
+      if (received.reason !== undefined) invalidResponse("Received content after the terminal event.");
+      diagnostics.prefix = undefined;
       if (!request.compact) publish(event);
     },
     finish(reason, rawFinishReason) {
-      if (completion) invalidResponse("Received multiple terminal events.");
-      completion = { type: "finish", reason, rawFinishReason, responseId: sink.responseId, usage: sink.usage,
-        response: receipt.response, timing: timing.end(reason === "error" || reason === "interrupted" ? "failed" : "completed") };
+      if (received.reason !== undefined) invalidResponse("Received multiple terminal events.");
+      received.reason = reason;
+      received.rawFinishReason = rawFinishReason;
+      received.timing = timing.end(reason === "error" || reason === "interrupted" ? "failed" : "completed");
     },
   };
   try {
@@ -54,15 +48,13 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
     if (websocket) {
       for await (const event of websocket) accept(event);
     } else {
-      const response = await post(encoded, transport, signal, receipt);
-      await readEvents(response, receipt, accept);
+      const response = await post(encoded, transport, signal, received);
+      await readEvents(response, diagnostics, accept);
     }
     signal.throwIfAborted();
-    decoder.end?.();
-    const finish: Finish = completion ?? { type: "finish", reason: "interrupted", responseId: sink.responseId,
-      response: receipt.response, timing: timing.end("failed"), usage: sink.usage };
-    finish.usage = sink.usage;
-    if (invalidTool && (finish.reason === "stop" || finish.reason === "tool-calls"))
+    received.timing ??= timing.end("failed");
+    const finish = finishEvent();
+    if (invalidTool && normalFinish(finish.reason))
       throw new ModelFailure("invalid_tool_input", invalidTool, undefined, "model");
     if (request.compact) {
       if (!decoder.checkpoint) throw new ModelFailure("protocol", "No decoder for native compaction.");
@@ -71,35 +63,29 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
     publish(finish);
   } catch (error) {
     // Already received generation facts survive later read failures, checkpoint rejection and cancellation.
-    if (completion && !invalidTool) publish({ ...completion, usage: sink.usage });
+    received.timing ??= timing.end(signal.aborted ? "cancelled" : "failed");
+    if (received.reason !== undefined && !invalidTool) publish(finishEvent());
     const failure = error instanceof ModelFailure ? error : new ModelFailure("processing_error",
       errorMessage(error, "Model processing failed."), describeError(error));
     failure.details ??= describeError(error);
-    if (receipt.prefix) failure.details.rawResponse = receipt.prefix;
-    if (receipt.response) {
-      failure.details.httpStatus = receipt.response.status;
-      failure.details.responseHeaders = receipt.response.headers;
+    if (diagnostics.prefix) failure.details.rawResponse = diagnostics.prefix;
+    if (received.response) {
+      failure.details.httpStatus = received.response.status;
+      failure.details.responseHeaders = received.response.headers;
     }
-    failure.response = receipt.response;
-    failure.usage = sink.usage;
-    failure.providerResponseId = sink.responseId;
-    failure.timing = timing.end(signal.aborted ? "cancelled" : "failed");
     throw failure;
-  } finally {
-    measurement.usage = sink.usage;
-    measurement.timing = timing.end(signal.aborted ? "cancelled" : "failed");
   }
 }
 
 /** Close the queue before surfacing an error: erroring a ReadableStream discards already received blocks. */
-async function* stream(request: EncodedRequest, transport: typeof fetch, sockets: ResponsesSockets, signal: AbortSignal, measurement: ModelMeasurement = {}) {
+async function* stream(request: EncodedRequest, transport: typeof fetch, sockets: ResponsesSockets, signal: AbortSignal, received: ModelReceipt) {
   const owner = new AbortController();
   const combined = AbortSignal.any([signal, owner.signal]);
   let failure: unknown;
   let receiving: Promise<void>;
   const queue = new ReadableStream<ModelEvent>({
     start(controller) {
-      receiving = receive(request, transport, sockets, combined, measurement, event => {
+      receiving = receive(request, transport, sockets, combined, received, event => {
         if (!owner.signal.aborted) controller.enqueue(event);
       }).catch(error => { failure = error; }).finally(() => {
         if (!owner.signal.aborted) controller.close();
@@ -123,6 +109,7 @@ export class ProtocolAdapter implements ModelAdapter {
   validate(input: ModelValidationInput): void { validateRequest(input); }
   prepare(input: ModelInput): PreparedModel {
     const request = encodeRequest(input, this.credential, "execution");
-    return { stream: (signal, measurement) => stream(request, this.transport, this.sockets, signal, measurement) };
+    const received: ModelReceipt = { response: null, usage: null };
+    return { received, stream: signal => stream(request, this.transport, this.sockets, signal, received) };
   }
 }

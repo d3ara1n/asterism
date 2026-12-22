@@ -7,7 +7,7 @@ import { projectHistory } from "./projection.ts";
 import { languageModelProtocol, type LanguageModelProtocol } from "./protocols/index.ts";
 import type { ProtocolRequest } from "./protocols/contract.ts";
 import type { Body } from "./request-encoding.ts";
-import { modelRequestHeaders, validateRequestIdentity } from "./request-identity.ts";
+import { modelRequestHeaders } from "./request-identity.ts";
 import { projectSystemPrompt } from "./system-prompt.ts";
 
 export class ProviderTransportError extends ModelFailure {
@@ -23,18 +23,19 @@ export function validateRequest(input: ModelValidationInput) {
   const { provider } = input.settings;
   validateProviderTransport(provider);
   const options = compatibility(input.settings);
-  validateRequestIdentity(options, input);
+  const identity = modelRequestHeaders(options, input);
   if (input.maxOutputTokens !== undefined && (!Number.isSafeInteger(input.maxOutputTokens) || input.maxOutputTokens <= 0))
     throw new ModelFailure("invalid_argument", "The output token limit must be a positive safe integer.");
   const protocol = languageModelProtocol(provider.protocol);
+  let checkpoint: Body | undefined;
   if (input.compact || input.checkpoint) {
     if (!protocol.compaction) throw compactionFailure("This protocol does not support native compaction.");
     if (input.checkpoint) {
       if (input.checkpoint.protocol !== protocol.id) throw compactionFailure("The native checkpoint belongs to another protocol.");
-      protocol.compaction.validate(input.checkpoint);
+      checkpoint = protocol.compaction.encode(input.checkpoint);
     }
   }
-  return { protocol, options };
+  return { protocol, options, identity, checkpoint };
 }
 
 export interface EncodedRequest {
@@ -47,17 +48,17 @@ export interface EncodedRequest {
 
 /** Probes and execution use the same saved API prefix, credential, identity and protocol encoder. */
 export function encodeRequest(input: ModelInput, credential: ModelCredential | null, purpose: ProtocolRequest["purpose"]): EncodedRequest {
-  const { protocol, options } = validateRequest(input);
+  const { protocol, options, identity, checkpoint } = validateRequest(input);
   const { provider, model, thinking } = input.settings;
   const { temperature, topP, maxOutputTokens } = model.generation;
   const auth = provider.auth === "none" ? { kind: "none" } as const : credential;
   if (!auth || auth.kind !== provider.auth) throw new ModelFailure("missing_credential", "Provider credentials are unavailable.");
   const headers = protocol.headers(auth);
   headers.set("content-type", "application/json");
-  const stream = purpose === "execution" || (auth.kind === "oauth" && protocol.id === "openai-responses");
+  const stream = purpose === "execution" || protocol.streamProbe?.required(auth) === true;
   if (stream) headers.set("accept", "text/event-stream");
   const request: ProtocolRequest = {
-    ...input, purpose, stream, compatibility: options, messages: projectHistory(input, options),
+    ...input, checkpoint, purpose, stream, compatibility: options, messages: projectHistory(input),
     settings: { provider, model, thinking: purpose === "execution" && model.capabilities.reasoning ? thinking : null },
     instructions: projectSystemPrompt(input.system) || undefined,
     maxOutputTokens: input.maxOutputTokens === undefined ? maxOutputTokens ?? undefined
@@ -69,7 +70,10 @@ export function encodeRequest(input: ModelInput, credential: ModelCredential | n
   if (temperature !== null) body.temperature = temperature;
   if (topP !== null) body.top_p = topP;
   protocol.encode(request, body, headers);
-  modelRequestHeaders(options, input).forEach((value, name) => headers.set(name, value));
+  for (const [name, value] of identity) {
+    if (headers.has(name)) throw new ModelFailure("configuration", `Request identity conflicts with protocol header "${name}".`);
+    headers.set(name, value);
+  }
   const base = provider.baseUrl.replace(/\/+$/, "");
   return { protocol, request, url: protocol.endpoint(base), headers, body };
 }

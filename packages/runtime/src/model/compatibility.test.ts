@@ -423,6 +423,19 @@ describe("Explicit compatibility and target projection", () => {
     expect(JSON.stringify((await request(current)).messages)).not.toContain("reasoning_content");
   });
 
+  it("omits Chat turns with no replayable content without dropping a replayable thought-only turn", async () => {
+    const current = input("openai-chat");
+    current.system = { blocks: [] };
+    const output = { kind: "output", adapter: "openai-chat/1", scope: modelScope(current.settings) } as const;
+    current.messages = [
+      { ...output, parts: [{ kind: "thinking", text: "", summary: "Not full text", continuation: null }] },
+      { ...output, parts: [{ kind: "thinking", text: "Thought", summary: "", continuation: null }] },
+    ];
+    expect((await request(current)).messages).toEqual([]);
+    current.settings.model.compatibility = [{ id: "chatReasoning", value: { replay: true } }];
+    expect((await request(current)).messages).toEqual([{ role: "assistant", content: "", reasoning_content: "Thought" }]);
+  });
+
   it("adds status without separating IDs from encrypted or unencrypted Responses history", async () => {
     const current = input();
     current.settings.provider.compatibility = [{ id: "responsesReasoning", value: {
@@ -430,6 +443,7 @@ describe("Explicit compatibility and target projection", () => {
     } }];
     current.messages = [{ kind: "output", adapter: "openai-responses/1", scope: modelScope(current.settings), parts: [
       { kind: "thinking", text: "plain", summary: "", continuation: { itemId: "rs_1" } },
+      { kind: "thinking", text: "", summary: "", continuation: { itemId: "metadata-only", signature: "not-responses" } },
       { kind: "thinking", text: "", summary: "", continuation: { itemId: "rs_2", reasoningEncryptedContent: "cipher" } },
     ] }, { kind: "output", adapter: "foreign", scope: "foreign", parts: [
       { kind: "thinking", text: "", summary: "display", continuation: { itemId: "foreign" } },
@@ -962,23 +976,73 @@ describe("Protocol-owned wire defaults", () => {
     expect(events.at(-1)).toMatchObject({ reason: "tool-calls", usage: { total: 15, cacheRead: 2, reasoning: 3 } });
   });
 
-  it("does not turn malformed Messages tool deltas into a valid empty argument object", async () => {
-    await expect(wireRequest(input("anthropic"), [
-      { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "call", name: "lookup", input: {} } },
-      { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: 1 } },
-      { type: "content_block_stop", index: 0 },
+  const call = { id: "i", type: "function_call", call_id: "c", name: "read" };
+  const added = { type: "response.output_item.added", output_index: 0, item: call };
+  const completed = { type: "response.completed", response: { status: "completed" } };
+  it("does not promote blank final Responses arguments to an empty object", async () => {
+    await expect(wireRequest(input(), [
+      added, { type: "response.output_item.done", output_index: 0, item: { ...call, arguments: " \n" } }, completed,
+    ])).rejects.toMatchObject({ code: "invalid_tool_input" });
+  });
+
+  it("distinguishes an empty native freeform input from a missing one even with an aliased final item ID", async () => {
+    const current = input();
+    current.tools = [freeformTool];
+    const item = { ...call, type: "custom_tool_call", name: freeformTool.name };
+    const run = (text?: string) => wireRequest(current, [
+      { ...added, item },
+      { type: "response.output_item.done", output_index: 0, item: { ...item, id: "alias", input: text } },
+      completed,
+    ]);
+    await expect(run()).rejects.toMatchObject({ code: "invalid_tool_input" });
+    const { events } = await run("");
+    expect(events.find(event => event.type === "part.end")).toMatchObject({
+      input: { kind: "freeform", text: "" }, continuation: { itemId: "i" },
+    });
+  });
+
+  it.each(["arguments", "item"])("rejects a Responses tool name change at %s completion", async stage => {
+    await expect(wireRequest(input(), [
+      added,
+      { type: "response.function_call_arguments.done", output_index: 0, name: stage === "arguments" ? "write" : "read", arguments: "{}" },
+      { type: "response.output_item.done", output_index: 0, item: { ...call, name: stage === "item" ? "write" : "read" } },
+      completed,
     ])).rejects.toMatchObject({ code: "response_parsing" });
   });
 
+  const messagesTool = (initial?: object, chunks: unknown[] = [], stop_reason = "tool_use") => wireRequest(input("anthropic"), [
+    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "call", name: "lookup", input: initial } },
+    ...chunks.map(partial_json => ({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json } })),
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 5 } },
+    { type: "message_stop" },
+  ]);
+  it("uses an explicit Messages empty object only in the absence of input deltas", async () => {
+    const { events } = await messagesTool({});
+    expect(events.find(event => event.type === "part.end")).toMatchObject({ input: { kind: "structured", value: {} } });
+    await expect(messagesTool()).rejects.toMatchObject({ code: "invalid_tool_input" });
+    await expect(messagesTool({}, [""])).rejects.toMatchObject({ code: "invalid_tool_input" });
+  });
+
+  it("does not turn malformed Messages tool deltas into a valid empty argument object", async () => {
+    await expect(messagesTool({}, [1])).rejects.toMatchObject({ code: "response_parsing" });
+  });
+
+  it("keeps the Messages output limit and usage when a JSON draft ends empty", async () => {
+    const { events } = await messagesTool({}, [""], "max_tokens");
+    expect(events.some(event => event.type === "part.end")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ reason: "length", usage: { output: 5 } });
+  });
+
   it.each(["openai-chat", "openai-responses"] as const)("%s retains the length limit and usage instead of parsing a truncated tool call", async protocol => {
-    const call = { id: "i", type: "function_call", call_id: "c", name: "read", arguments: '{"x":' };
+    const draft = '{"x":';
     const { events } = await wireRequest(input(protocol), protocol === "openai-chat" ? [
-      { choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: call.arguments } }] }, finish_reason: "length" }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: draft } }] }, finish_reason: "length" }] },
       { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2 } },
     ] : [
-      { type: "response.output_item.added", output_index: 0, item: { ...call, arguments: "" } },
-      { type: "response.function_call_arguments.delta", item_id: "i", output_index: 0, delta: call.arguments },
-      { type: "response.output_item.done", output_index: 0, item: { ...call, status: "incomplete" } },
+      { ...added, item: { ...call, arguments: "" } },
+      { type: "response.function_call_arguments.delta", item_id: "i", output_index: 0, delta: draft },
+      { type: "response.output_item.done", output_index: 0, item: { ...call, arguments: draft, status: "incomplete" } },
       { type: "response.incomplete", response: { incomplete_details: { reason: "max_output_tokens" }, usage: { input_tokens: 1, output_tokens: 2 } } },
     ]);
     expect(events.some(event => event.type === "part.end")).toBe(false);

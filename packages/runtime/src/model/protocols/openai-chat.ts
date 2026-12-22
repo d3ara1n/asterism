@@ -1,6 +1,6 @@
 import type { ChatReasoning, ChatRequest } from "../../shared/model-compatibility.ts";
 import type { Compatibility } from "../compatibility.ts";
-import { ModelFailure, type ResolvedInputPart } from "../contract.ts";
+import { ModelFailure, normalFinish, type ResolvedInputPart } from "../contract.ts";
 import { mappedEffort, type Body } from "../request-encoding.ts";
 import { bearerHeaders, type LanguageModelProtocol, type ProtocolRequest, type StreamSink } from "./contract.ts";
 import { chatParts } from "./openai-chat-files.ts";
@@ -25,19 +25,20 @@ function messages(request: ProtocolRequest): Body[] {
   };
   if (request.instructions) output.push({ role: settings.value<ChatRequest>("chatRequest")?.systemRole ?? "system", content: request.instructions });
   for (const item of request.messages) {
-    if (item.kind !== "result") flush();
-    if (item.kind === "input" || item.kind === "context") output.push(user(item.parts));
-    else if (item.kind === "output") {
+    if (item.kind === "input" || item.kind === "context") {
+      flush();
+      output.push(user(item.parts));
+    } else if (item.kind === "output") {
       const text = item.parts.filter(part => part.kind === "text").map(part => part.text).join("");
+      const thought = fields.replay ? item.parts.filter(part => part.kind === "thinking").map(part => part.text).join("") : "";
       const calls = item.parts.filter(part => part.kind === "toolcall").map(part => ({
         id: part.callId, type: "function", function: { name: part.name, arguments: JSON.stringify(functionInput(part.input)) },
       }));
+      if (!text && !thought && !calls.length) continue;
+      flush();
       const message: Body = { role: "assistant", content: calls.length ? text || null : text };
       if (calls.length) message.tool_calls = calls;
-      if (fields.replay) {
-        const thought = item.parts.filter(part => part.kind === "thinking").map(part => part.text).join("");
-        if (thought) message[fields.content ?? "reasoning_content"] = thought;
-      }
+      if (thought) message[fields.content ?? "reasoning_content"] = thought;
       output.push(message);
     } else if (item.kind === "result") {
       const files = item.parts.filter(part => part.kind === "file");
@@ -79,6 +80,7 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
       active = { kind, id: `${kind}:chat-${nextId++}` };
       sink.emit({ type: "part.start", part: { id: active.id, kind } });
     }
+    sink.sample(kind, value);
     sink.emit({ type: "part.delta", partId: active.id, delta: value });
   };
   const toolDelta = (value: unknown) => {
@@ -105,21 +107,20 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
       }
     }
     if (!call.stream && call.id && call.name) {
-      if ([...calls.values()].some(other => other !== call && other.id === call.id)) invalidResponse("Duplicate Chat tool call ID.");
       call.stream = new ToolStream(sink, call.id, call.name, functionEncoding(request.tools, call.name));
-      call.stream.delta(call.pending);
+      if (call.pending) call.stream.delta(call.pending);
       call.pending = "";
     }
   };
   return {
     accept(event: Body) {
-      if (typeof event.id === "string" && event.id) sink.responseId = event.id;
+      if (typeof event.id === "string" && event.id) sink.received.responseId = event.id;
       if (event.usage != null) {
         const u = record(event.usage);
         const input = tokenCount(u.prompt_tokens), output = tokenCount(u.completion_tokens);
         const inDetails = u.prompt_tokens_details == null ? {} : record(u.prompt_tokens_details);
         const outDetails = u.completion_tokens_details == null ? {} : record(u.completion_tokens_details);
-        sink.usage = usage(input, output, { cacheRead: tokenCount(inDetails.cached_tokens),
+        sink.received.usage = usage(input, output, { cacheRead: tokenCount(inDetails.cached_tokens),
           cacheWrite: tokenCount(inDetails.cache_write_tokens), reasoning: tokenCount(outDetails.reasoning_tokens) });
       }
       if (!Array.isArray(event.choices)) invalidResponse("Expected Chat choices.");
@@ -150,7 +151,7 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
         const reason = raw === "stop" ? (refused ? "content-filter" : "stop")
           : raw === "length" ? "length" : raw === "content_filter" ? "content-filter"
           : raw === "tool_calls" ? "tool-calls" : "other";
-        if (reason === "stop" || reason === "tool-calls") {
+        if (normalFinish(reason)) {
           for (const call of calls.values()) {
             if (!call.stream) invalidResponse("Incomplete Chat tool call identity.");
             call.stream.end();
@@ -160,7 +161,6 @@ function chatDecoder(request: ProtocolRequest, sink: StreamSink) {
         finished = true;
       }
     },
-    end() { close(); },
   };
 }
 
@@ -192,10 +192,9 @@ export const openaiChat: LanguageModelProtocol = {
   probeSucceeded(body) {
     if (body.error != null || !Array.isArray(body.choices) || !body.choices.length) return false;
     const choice = body.choices[0];
-    return !!choice && typeof choice === "object" && !Array.isArray(choice)
-      && !!(choice as Body).message && typeof (choice as Body).message === "object" && !Array.isArray((choice as Body).message);
+    if (!choice || typeof choice !== "object" || Array.isArray(choice)) return false;
+    const message = (choice as Body).message;
+    return !!message && typeof message === "object" && !Array.isArray(message) && (message as Body).role === "assistant";
   },
-  restore: () => ({}),
-  replaysThinking: (part, _native, target) => Boolean(part.text && reasoningFields(target).replay),
   headers: bearerHeaders,
 };

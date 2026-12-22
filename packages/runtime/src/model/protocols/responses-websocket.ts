@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { getGlobalDispatcher, WebSocket } from "undici";
 import { ModelFailure, type ModelInput } from "../contract.ts";
 import type { RequestTimer } from "../request-timing.ts";
-import { requestObject, type Body } from "../request-encoding.ts";
+import type { Body } from "../request-encoding.ts";
+import { record } from "./stream.ts";
 import { responsesCreate, type ResponsesPrefix } from "./responses-continuation.ts";
 
 const idleMs = 60_000;
@@ -67,7 +68,7 @@ export class ResponsesSockets {
   }
 
   /** Use the same complete request as HTTP and expose native response events. */
-  stream(input: ModelInput, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
+  stream(input: Pick<ModelInput, "settings" | "conversationId">, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
     timing: RequestTimer): ReadableStream<Body> | undefined {
     signal.throwIfAborted();
     const { provider, model } = input.settings;
@@ -132,7 +133,7 @@ export class ResponsesSockets {
         socket.onclose = event => failed(`Connection closed before completion (${event.code}).`);
         socket.onmessage = event => {
           let value;
-          try { value = requestObject(JSON.parse(String(event.data))); }
+          try { value = record(JSON.parse(String(event.data))); }
           catch { finish(new ModelFailure("response_parsing", "Invalid Responses WebSocket event.", undefined, "model")); return; }
           controller.enqueue(value);
           if (value.type === "response.completed") finish(undefined, value.response);

@@ -30,9 +30,10 @@ describe("Protocol adapter contract", () => {
     });
     const transport = vi.fn<typeof fetch>(async () => response);
     const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, transport);
-    const failure = await consume(adapter.prepare(transportInput).stream(new AbortController().signal)).catch(error => error);
+    const prepared = adapter.prepare(transportInput);
+    const failure = await consume(prepared.stream(new AbortController().signal)).catch(error => error);
     expect(failure).toBeInstanceOf(ModelFailure);
-    expect(failure.response).toMatchObject({ connection: { id: "p" }, endpoint: input.settings.provider.baseUrl,
+    expect(prepared.received?.response).toMatchObject({ connection: { id: "p" }, endpoint: input.settings.provider.baseUrl,
       model: "test", status, headers: { "x-request-id": "req-1" } });
     expect(failure).toMatchObject({ origin: "model", retryable: true, message: "Original provider message", details: {
       message: "Original provider message", statusCode: status, httpStatus: status, responseBody: body,
@@ -40,7 +41,7 @@ describe("Protocol adapter contract", () => {
     } });
     expect(JSON.stringify(failure.details)).not.toContain("synthetic-key");
     expect(failure.details).not.toHaveProperty("requestBodyValues");
-    expect(failure.response.headers).not.toHaveProperty("x-api-key");
+    expect(prepared.received?.response?.headers).not.toHaveProperty("x-api-key");
     expect(transport).toHaveBeenCalledTimes(1);
   });
   // Proxy gateways may return HTML directly; preserve the complete body even when it is not JSON.
@@ -494,20 +495,22 @@ describe("Protocol adapter contract", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  it("model or adapter version changes do not block public text, and native data never crosses origins", () => {
-    const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" });
-    const current: ModelInput = { ...input, messages: [{
-      kind: "output", adapter: "older-adapter", scope: "different-provider",
+  it.each(["model", "format"])("a change of %s alone drops native data but keeps public text and summary", change => {
+    const current = structuredClone(input);
+    current.settings.provider.protocol = "openai-responses";
+    current.messages = [{
+      kind: "output", adapter: change === "format" ? "older-adapter" : "openai-responses/1", scope: modelScope(current.settings),
       parts: [
-        { kind: "thinking", summary: "", text: "Foreign thought", continuation: { signature: "foreign-signature" } },
-        { kind: "text", text: "Portable answer", continuation: { itemId: "foreign-message" } },
+        { kind: "thinking", summary: "Summary", text: "Foreign thought", continuation: { reasoningEncryptedContent: "foreign-cipher" } },
+        { kind: "text", text: "Portable answer", continuation: { itemId: "foreign-message", phase: "final_answer" } },
       ],
-    }] };
-    expect(() => adapter.prepare(current)).not.toThrow();
-    expect(projectHistory(current)).toMatchObject([{ kind: "output", parts: [
-      { kind: "thinking", text: "Foreign thought", continuation: {} },
-      { kind: "text", text: "Portable answer", continuation: {} },
-    ] }]);
+    }];
+    if (change === "model") current.settings.model.modelId = "other-model";
+    const { body } = encodeRequest(current, { kind: "api_key", key: "fixture" }, "execution");
+    expect(body.input).toEqual([
+      { type: "reasoning", content: [{ type: "reasoning_text", text: "Foreign thought" }], summary: [{ type: "summary_text", text: "Summary" }] },
+      { role: "assistant", content: "Portable answer" },
+    ]);
   });
 });
 
@@ -539,11 +542,10 @@ describe("Explicit native compaction", () => {
     ] });
     return current;
   };
-  async function send(current: ModelInput, frames: unknown[]) {
+  async function send(current: ModelInput, frames: unknown[], events: ModelEvent[] = []) {
     const transport = vi.fn<typeof fetch>(async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
       { headers: { "content-type": "text/event-stream" } }));
     const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" }, transport);
-    const events: ModelEvent[] = [];
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     const init = transport.mock.calls[0][1];
     return { events, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) };
@@ -608,8 +610,10 @@ describe("Explicit native compaction", () => {
   });
 
   it("rejects unsigned blocks and duplicate encrypted items", async () => {
+    const events: ModelEvent[] = [];
     await expect(send(request("anthropic"), messages.map(frame => frame.content_block
-      ? { ...frame, content_block: { type: "compaction" } } : frame))).rejects.toMatchObject({ code: "native_compaction_failed", usage: { total: 5 } });
+      ? { ...frame, content_block: { type: "compaction" } } : frame), events)).rejects.toMatchObject({ code: "native_compaction_failed" });
+    expect(events).toMatchObject([{ type: "finish", usage: { total: 5 } }]);
     await expect(send(request("openai-responses"), [...responses.slice(0, 3), responses[2], responses[3]]))
       .rejects.toMatchObject({ code: "native_compaction_failed" });
   });
@@ -673,8 +677,8 @@ it("continues a Responses tool call on the same socket and exposes a disconnect 
     });
     const http = vi.fn<typeof fetch>(async () => new Response(frames.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""),
       { headers: { "content-type": "text/event-stream" } }));
+    const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, http, sockets);
     async function run() {
-      const adapter = new ProtocolAdapter({ kind: "api_key", key: "synthetic-key" }, http, sockets);
       const events: ModelEvent[] = [];
       for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
       return events.at(-1);
@@ -683,7 +687,9 @@ it("continues a Responses tool call on the same socket and exposes a disconnect 
     current.messages = [...current.messages, { kind: "output", scope: modelScope(current.settings), adapter: "openai-responses/1",
       parts: [{ kind: "toolcall", callId: call.call_id, name: "read", input: { kind: "structured", value: { resource_id: "note" } }, continuation: { itemId: call.id } }] },
       { kind: "result", callId: call.call_id, name: "read", error: false, parts: [{ kind: "text", text: "Note text" }] }];
-    await expect(run()).rejects.toMatchObject({ code: "websocket_transport", retryable: true, timing: { transport: "websocket-incremental" } });
+    const incremental = adapter.prepare(current);
+    await expect(consume(incremental.stream(new AbortController().signal))).rejects.toMatchObject({ code: "websocket_transport", retryable: true });
+    expect(incremental.received?.timing?.transport).toBe("websocket-incremental");
     expect(connections).toBe(1);
     expect(requests[1]).toMatchObject({ type: "response.create", store: false, previous_response_id: response.id,
       input: [{ type: "function_call_output", call_id: call.call_id, output: "Note text" }] });
@@ -720,7 +726,9 @@ it("preserves a throttled upgrade's retry delay and does not classify it as a br
     const failure = await run().catch(error => error);
     expect(failure).toMatchObject({ code: "provider_error", details: { httpStatus: 429, responseHeaders: { "retry-after": "20" } } });
     expect(failure.details.responseHeaders).not.toHaveProperty("set-cookie");
-    await expect(run()).rejects.toMatchObject({ code: "provider_error", timing: { transport: "websocket" } });
+    const retry = adapter.prepare(current);
+    await expect(consume(retry.stream(new AbortController().signal))).rejects.toMatchObject({ code: "provider_error" });
+    expect(retry.received?.timing?.transport).toBe("websocket");
     expect(http).not.toHaveBeenCalled();
   } finally {
     sockets.close();
@@ -738,9 +746,9 @@ it("retains usage received in the same frame batch even when the consumer stops 
   ];
   const adapter = new ProtocolAdapter({ kind: "api_key", key: "fixture" }, async () => new Response(
     frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } }));
-  const measurement = {};
-  for await (const _ of adapter.prepare(current).stream(new AbortController().signal, measurement)) break;
-  expect(measurement).toMatchObject({ usage: { input: 8, output: 5, total: 13 } });
+  const prepared = adapter.prepare(current);
+  for await (const _ of prepared.stream(new AbortController().signal)) break;
+  expect(prepared.received).toMatchObject({ usage: { input: 8, output: 5, total: 13 } });
 });
 
 it("keeps the malformed SSE payload after the first valid text delta", async () => {
@@ -750,4 +758,12 @@ it("keeps the malformed SSE payload after the first valid text delta", async () 
     new Response('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"choices":broken}\n\n'));
   await expect(consume(adapter.prepare(current).stream(new AbortController().signal)))
     .rejects.toMatchObject({ code: "response_parsing", details: { rawEvent: '{"choices":broken}' } });
+});
+
+it.each(["Anthropic-Version", "Anthropic-Beta"])("prevents affinity from replacing the protocol-owned %s header", header => {
+  const current = structuredClone(input);
+  current.compact = true;
+  current.settings.provider.compatibility = [{ id: "affinityHeader", value: { header } }];
+  expect(() => encodeRequest(current, { kind: "api_key", key: "fixture" }, "execution"))
+    .toThrow(expect.objectContaining({ code: "configuration" }));
 });

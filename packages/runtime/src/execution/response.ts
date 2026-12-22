@@ -1,5 +1,5 @@
-import type { ModelBlock, ModelSource, ModelCompletion, ModelLiveBlock, ModelRunRequest, ToolInvocationInfo, ToolResult, Presentation, ToolCallInput, ToolInputDraft, ModelTermination, RequestTiming, Usage } from "@asterism-app/sdk/contracts";
-import { ModelFailure, nonRetryableFinishReasons, type ModelEvent, type StreamPart } from "../model/contract.ts";
+import type { ModelBlock, ModelSource, ModelCompletion, ModelLiveBlock, ModelRunRequest, ToolInvocationInfo, ToolResult, ToolCallInput, ToolInputDraft } from "@asterism-app/sdk/contracts";
+import { ModelFailure, type PartEvent, type StreamPart } from "../model/contract.ts";
 import { previewArguments } from "../shared/partial-arguments.ts";
 import type { Json, ToolOutcome } from "../shared/model.ts";
 
@@ -23,66 +23,33 @@ type BufferedBlock = {
 };
 export type LiveCall = BufferedBlock & { part: Extract<StreamPart, { kind: "toolcall" }> };
 
-/** In-memory state machine for one response: rejects out-of-order/duplicate events; only complete arguments can enter tool execution. */
+/** Publish validated model parts in response order and retain tool inputs through settlement. */
 export class ResponseBuffer {
   private readonly blocks = new Map<string, BufferedBlock>();
-  private readonly callIds = new Set<string>();
-  finish: Extract<ModelEvent, { type: "finish" }> | null = null;
   private finalized = false;
-  private termination: ModelCompletion | null = null;
+  private completion: ModelCompletion | null = null;
   private phantoms?: ReadonlySet<number>;
 
   constructor(
     private readonly identity: { responseId: string; requestParentId: string | null; source: ModelSource },
     private readonly onBlock: (block: ModelBlock, type: "block" | "tool.begin" | "tool.complete") => void,
-    private readonly extensions: Presentation[] = [],
     private readonly contextPhantoms?: ModelRunRequest["contextPhantoms"],
   ) {}
 
   get empty(): boolean { return this.blocks.size === 0; }
-  get completion(): ModelCompletion | null {
-    return this.termination ?? (this.finish ? {
-      usage: this.finish.usage, finishReason: this.finish.reason,
-      rawFinishReason: this.finish.rawFinishReason ?? null, providerResponseId: this.finish.responseId ?? null,
-      ...(this.finish.timing ? { timing: this.finish.timing } : {}),
-      ...(this.extensions.length ? { extensions: this.extensions } : {}),
-    } : null);
-  }
-
-  accept(event: ModelEvent): void {
+  accept(event: PartEvent): void {
     if (this.finalized) throw new ModelFailure("protocol", "The response is already closed.");
-    if (this.finish) throw new ModelFailure("protocol", "The provider emitted data after the response ended.");
-    if (event.type === "compaction") throw new ModelFailure("protocol", "Only explicit compaction requests can return a checkpoint.");
     if (event.type === "part.start") {
-      if (this.blocks.has(event.part.id) || (event.part.kind === "toolcall" && this.callIds.has(event.part.callId))) {
-        throw new ModelFailure("protocol", "The provider started a duplicate response block.");
-      }
-      if (event.part.kind === "toolcall") this.callIds.add(event.part.callId);
       this.blocks.set(event.part.id, { part: event.part, ordinal: this.blocks.size, text: "", summary: "", startedAt: Date.now(), input: null, previewInput: null, previewText: "", continuation: null,
         endedAt: null, emitted: false, published: false, executing: false, invocation: null, result: null });
       return;
     }
-    if (event.type === "finish") {
-      this.finish = event;
-      if ([...this.blocks.values()].some(block => block.endedAt === null)) {
-        throw new ModelFailure("incomplete", "The model response ended with incomplete blocks. No tools were executed.",
-          undefined, "model", !nonRetryableFinishReasons.has(event.reason));
-      }
-      return;
-    }
-    const block = this.blocks.get(event.partId);
-    if (!block || block.endedAt !== null) throw new ModelFailure("protocol", "The provider updated an inactive response block.");
+    const block = this.blocks.get(event.partId)!;
     if (event.type === "part.delta") {
-      if (event.channel === "summary") {
-        if (block.part.kind !== "thinking") throw new ModelFailure("protocol", "Only thinking blocks can carry a summary.");
-        block.summary += event.delta;
-      } else block.text += event.delta;
+      if (event.channel === "summary") block.summary += event.delta;
+      else block.text += event.delta;
       return;
     }
-    if (block.part.kind === "toolcall" && event.input?.kind !== block.part.inputKind)
-      throw new ModelFailure("protocol", "The provider completed a call without matching tool input.");
-    if (block.part.kind !== "toolcall" && event.input)
-      throw new ModelFailure("protocol", "Only tool calls can carry tool input.");
     block.input = event.input ?? null;
     block.continuation = event.continuation ?? null;
     block.endedAt = Date.now();
@@ -92,18 +59,9 @@ export class ResponseBuffer {
     return [...this.blocks.values()].filter((block): block is LiveCall => block.part.kind === "toolcall");
   }
 
-  terminate(termination: ModelTermination, measured: { timing?: RequestTiming | null; usage?: Usage | null; providerResponseId?: string } = {}): ModelCompletion {
-    return this.termination = {
-      usage: this.finish?.usage ?? measured.usage ?? null, finishReason: this.finish?.reason ?? null,
-      rawFinishReason: this.finish?.rawFinishReason ?? null, providerResponseId: this.finish?.responseId ?? measured.providerResponseId ?? null,
-      ...(this.finish?.timing ?? measured.timing ? { timing: (this.finish?.timing ?? measured.timing)! } : {}),
-      ...(this.extensions.length ? { extensions: this.extensions } : {}), termination,
-    };
-  }
-
   /** Preserve model order before any tool runs; pending inputs keep their original position when results arrive. */
   seal(completion: ModelCompletion): void {
-    this.termination = completion;
+    this.completion = completion;
     this.selectContext();
     for (const block of this.blocks.values()) {
       if (block.part.kind === "toolcall") {
@@ -165,7 +123,7 @@ export class ResponseBuffer {
   /** Finalize remaining blocks; mark unfinished text and unexecuted calls incomplete within blocks without a separate terminal record. */
   close(completion?: ModelCompletion | null): void {
     if (this.finalized) return;
-    if (completion) this.termination = completion;
+    if (completion) this.completion = completion;
     this.selectContext();
     for (const block of this.blocks.values()) {
       if (!block.emitted && !block.published) this.emitBlock(block, block.part.kind !== "toolcall" && block.endedAt !== null);

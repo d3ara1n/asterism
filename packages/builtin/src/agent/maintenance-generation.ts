@@ -36,7 +36,7 @@ export async function generateMaintenance(
   const prompt = maintenancePrompts[plan.kind];
   let text = "";
   let native: NativeCheckpoint | undefined;
-  const parts = new Map<string, { kind: "text" | "thinking"; ended: boolean }>();
+  const textParts = new Set<string>();
   let finish: Extract<ModelEvent, { type: "finish" }> | undefined;
   signal.throwIfAborted();
   for await (const event of stream({
@@ -49,22 +49,14 @@ export async function generateMaintenance(
     purpose: maintenanceOperation(plan), usage: request.usage,
   }, { content: request.content })) {
     signal.throwIfAborted();
-    if (finish) throw new InvalidMaintenanceOutput("The context maintenance stream continued after completion.");
     if (event.type === "compaction") {
-      if (plan.kind !== "native" || native) throw new InvalidMaintenanceOutput("Unexpected native checkpoint.");
       native = event.checkpoint;
     } else if (event.type === "part.start") {
       if (event.part.kind === "toolcall") throw new InvalidMaintenanceOutput("Context maintenance attempted to call a tool.");
-      parts.set(event.part.id, { kind: event.part.kind, ended: false });
-    } else if (event.type === "part.delta") {
-      const part = parts.get(event.partId);
-      if (!part || part.ended) throw new InvalidMaintenanceOutput("The context maintenance stream updated an inactive part.");
-      if (part.kind === "text") text += event.delta;
-    } else if (event.type === "part.end") {
-      const part = parts.get(event.partId);
-      if (!part || part.ended) throw new InvalidMaintenanceOutput("The context maintenance stream ended an inactive part.");
-      part.ended = true;
-    } else {
+      if (event.part.kind === "text") textParts.add(event.part.id);
+    } else if (event.type === "part.delta" && textParts.has(event.partId)) {
+      text += event.delta;
+    } else if (event.type === "finish") {
       finish = event;
       measured?.(event.usage, event.response ?? null);
     }
@@ -78,10 +70,10 @@ export async function generateMaintenance(
   };
   const metadata = { model: finish.source?.model ?? formatModelExpression(request.target), completion };
   if (plan.kind === "native") {
-    if (!native || parts.size) throw new InvalidMaintenanceOutput("Expected one native checkpoint.");
+    if (!native) throw new InvalidMaintenanceOutput("Expected one native checkpoint.");
     return { ...metadata, type: "compaction" as const, keptFrom: plan.keptFrom, content: native };
   }
-  if (finish.reason !== "stop" || !text.trim() || [...parts.values()].some(part => !part.ended))
+  if (finish.reason !== "stop" || !text.trim())
     throw new InvalidMaintenanceOutput(`Incomplete context maintenance output (${finish.reason}).`,
       finish.reason !== "length" && finish.reason !== "content-filter");
   if (plan.kind === "pruning") {

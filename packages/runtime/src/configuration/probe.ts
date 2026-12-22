@@ -1,4 +1,5 @@
 import type { ModelCredential } from "@asterism-app/sdk/contracts";
+import type { Body } from "../model/request-encoding.ts";
 import { ModelFailure } from "../model/contract.ts";
 import { encodeRequest, ProviderTransportError } from "../model/provider.ts";
 import { invalidResponse } from "../model/protocols/stream.ts";
@@ -18,21 +19,19 @@ export async function runConnectionProbe(input: ProbeInput, transport: typeof fe
   }, credential, "probe");
   const receipt = { response: null };
   const response = await post(encoded, transport, signal, receipt);
-  if (encoded.request.stream) {
-    // OAuth Responses requires streaming. Text alone is not a successful inference.
-    let completed = false;
-    await readEvents(response, receipt, (event, name) => {
-      if (name === "error" || event.error != null || event.type === "error" || event.type === "response.failed" || event.type === "response.incomplete")
-        invalidResponse("Inference failed.");
-      if (event.type === "response.completed") {
-        const result = event.response;
-        if (!result || typeof result !== "object" || ("error" in result && result.error != null)
-          || ("status" in result && result.status !== "completed")) invalidResponse("Inference did not complete.");
-        completed = true;
+  let result: Body | undefined;
+  const stream = encoded.protocol.streamProbe;
+  if (encoded.request.stream && stream) {
+    await readEvents(response, {}, (event, name) => {
+      if (name === "error" || event.type === "error" || event.error != null) invalidResponse("Inference failed.");
+      const terminal = stream.response(event);
+      if (terminal) {
+        if (result) invalidResponse("Received multiple terminal responses.");
+        result = terminal;
       }
     });
-    if (!completed) invalidResponse("Inference did not complete.");
-  } else if (!encoded.protocol.probeSucceeded(parseObject(await response.text()))) {
+  } else result = parseObject(await response.text());
+  if (!result || !encoded.protocol.probeSucceeded(result)) {
     invalidResponse("The endpoint did not return a valid completion.");
   }
 }
@@ -41,6 +40,7 @@ export async function runConnectionProbe(input: ProbeInput, transport: typeof fe
 export function classifyProbeError(error: unknown): { error: TestError; message: string } {
   if (error instanceof ProviderTransportError) return { error: "configuration", message: error.message };
   if (error instanceof ModelFailure) {
+    if (error.code === "configuration") return { error: "configuration", message: "Check the connection and model compatibility settings." };
     const code = error.details?.httpStatus;
     if (code === 401 || code === 403) return { error: "authentication", message: "Authentication failed. Check the connection credential." };
     if (code === 404) return { error: "model_unavailable", message: "The endpoint or model was not found." };
