@@ -40,4 +40,4 @@ Opening another session does not stop background work. Archiving a session or ex
 
 A session records history as a tree. Its **current timeline** is the path used for continuing work. Browsing history selects a candidate; explicitly continuing from a position changes the current timeline.
 
-Continuing from an earlier position and adding new work creates a **branch**, preserving the earlier continuation. This changes which history and objects are active. External files and current note contents retain their current values. Restoring resource contents requires support from that resource.
+Continuing from an earlier position and adding new work creates a **branch**, preserving the earlier continuation. This changes which history and objects are active. Notes reconstruct their contents from the selected timeline. External files in a Directory keep their current contents. What can be restored depends on the resource.

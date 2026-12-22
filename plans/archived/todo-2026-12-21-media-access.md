@@ -2,7 +2,7 @@
 
 Filed: 2026-12-21
 
-**Next: native acceptance.** The [media delivery design](archived/ref-2026-12-21-media-delivery.md) is implemented for stored audio and video and inspected images. Both adapters use the same range planner and per-request pull protocol. The [acceptance record](todo-2026-12-21-large-attachment-acceptance.md) covers Web seeking with FFmpeg and the remaining Electron and browser checks. Image and PDF references can now use a temporary snapshot. No download redesign or persistence change is part of this proof.
+**Outcome: implemented.** The [media delivery design](ref-2026-12-21-media-delivery.md) is implemented for stored audio and video and inspected images. Both adapters use the same range planner and per-request pull protocol. The [acceptance record](../todo-2026-12-21-large-attachment-acceptance.md) covers Web seeking with FFmpeg and the remaining Electron and browser checks. Image and PDF references can now use a temporary snapshot. No download redesign or persistence change is part of this proof.
 
 ## Starting points
 

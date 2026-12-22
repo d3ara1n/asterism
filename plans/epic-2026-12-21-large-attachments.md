@@ -11,10 +11,10 @@ The same distinction between a small representation and an explicit read applies
 ## Related plans
 
 - [x] [Media delivery design and evidence](archived/ref-2026-12-21-media-delivery.md)
-- [ ] [1. Give viewers scoped, seekable access to original content](todo-2026-12-21-media-access.md)
+- [x] [1. Give viewers scoped, seekable access to original content](archived/todo-2026-12-21-media-access.md)
 - [x] [2a. Hand off draft attachments without copying bytes through the UI](archived/todo-2026-12-21-draft-content-handoff.md)
 - [x] [2b. Keep inline and hover previews small](archived/todo-2026-12-21-attachment-thumbnails.md)
-- [ ] [3. View images, audio, video and PDFs on demand](todo-2026-12-21-attachment-viewers.md)
+- [x] [3. View images, audio, video and PDFs on demand](archived/todo-2026-12-21-attachment-viewers.md)
 - [ ] [4. Verify large-file behavior across the workbench](todo-2026-12-21-large-attachment-acceptance.md)
 
 ## Current handoff

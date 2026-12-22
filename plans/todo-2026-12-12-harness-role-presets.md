@@ -1,8 +1,8 @@
 # Familiar harness experiences through importable Agent roles
 
-Filed: 2026-12-12. Status: Codex and OpenCode website adaptations implemented. Desktop acceptance and comparative model trials remain open.
+Filed: 2026-12-12. Status: Codex, OpenCode, Hermes Agent and OpenClaw website adaptations implemented. Desktop acceptance and comparative model trials remain open.
 
-**Resume here:** Import the two built downloads into an isolated desktop configuration, then compare their behavior under matched conditions. Use the [worked task trace](archived/ref-2026-12-12-harness-role-presets.md#worked-task-trace) as a trial design, not a measured result. [Resource guidelines](archived/todo-2026-12-12-resource-guidelines.md) are available through default inspection.
+**Resume here:** Import all four built downloads into an isolated desktop configuration, then compare their behavior under matched conditions. Use the [worked task trace](archived/ref-2026-12-12-harness-role-presets.md#worked-task-trace) as a trial design, not a measured result. [Resource guidelines](archived/todo-2026-12-12-resource-guidelines.md) are available through default inspection.
 
 ## Product intent
 
@@ -14,13 +14,13 @@ For newcomers, customization should not be the price of entry. Someone used to C
 
 ## What exists
 
-- [Website roles](../website/src/components/Workflows.astro) use the same [complete adapted prompts](../website/src/roles/) for reading and downloading. [Source selection and attribution](../website/README.md#agent-role-downloads) cover both roles. The Pathfinder sample and its card are retired. Its earlier file and browser checks were for the sample only.
-- The site passed Astro checks and built both JSON files. Chromium downloads from Chinese desktop and English narrow layouts matched their previews. Both passed in-memory import, user selection, local model resolution and prompt projection without changing built-ins. No desktop UI import, provider request, or comparative model trial is implied.
+- [Website roles](../website/src/components/Roles.astro) use the same [complete adapted prompts](../website/src/roles/) for reading and downloading. [Source selection and attribution](../website/README.md#agent-role-downloads) cover all four roles. The Pathfinder sample and its card are retired. Its earlier file and browser checks were for the sample only.
+- The original Codex and OpenCode adaptations passed Astro checks and produced both JSON files. Chromium downloads from Chinese desktop and English narrow layouts matched their previews. Both passed in-memory import, user selection, local model resolution and prompt projection without changing built-ins. Astro checks and static generation also passed for the four-role site. Desktop import and comparative trials remain open for all four; the earlier two-role evidence does not cover the Hermes Agent and OpenClaw downloads.
 - [Role transfer](../packages/builtin/src/configuration/agent-transfer.ts) carries role settings, not provider credentials, model definitions, installed skills, plugins or resource links. See [role instructions and request preparation](../packages/builtin/src/agent/preparation.ts), [built-in defaults](../packages/builtin/src/configuration/defaults.ts) and [user-facing import semantics](../docs/manual/using/models-and-agents.md).
 
 ## Adaptation rules
 
-The [operation map](archived/ref-2026-12-12-harness-role-presets.md#operation-map) distinguishes model instructions, conditional fragments, project context, tool feedback and runtime policy. Each download carries one static role text. The user steers planning and implementation through conversation. Neither role assumes that discussing a change grants approval to implement it.
+The [operation map](archived/ref-2026-12-12-harness-role-presets.md#operation-map) distinguishes model instructions, conditional fragments, project context, tool feedback and runtime policy. Each download carries one static role text. The user steers planning and implementation through conversation. No role assumes that discussing a change grants approval to implement it.
 
 - **Try with existing primitives first.** A question, review, planning request and implementation request should not all trigger the same routine. Test focused implementation, progress, decisions, verification and handoff with only an interactive builtin Agent, a configured model and a linked project Directory.
 - **Plan through conversation.** Explore, clarify, propose, revise and implement when the user asks. A checklist tracks progress. Mode switches, execution restrictions, permissions and sandboxing are not requirements.

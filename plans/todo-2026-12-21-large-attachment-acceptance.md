@@ -16,6 +16,12 @@ Filed: 2026-12-21
 - A temporary 4,400,312,449-byte H.264 MP4 (1,478.84 seconds) was staged into an isolated content store. The input was closed while a capture held the file. FFmpeg read through the loopback Web Access server, the response and utility port adapters using Node channels, and the captured store reader. The initial HEAD consumed no file bytes. A seek to 1,475.84 seconds decoded one frame. Store reads started at offsets 0, 4,400,103,849, 48 and 4,388,682,279 and yielded 15,937,240 bytes in total. After capture release the URL returned 404. The fixture, server and temporary store were removed.
 - This checks a real decoder, HTTP delivery and distant offsets, not the desktop protocol, Electron port event ordering, a browser's buffer policy, the renderer's upload path or peak memory on user devices. No model request was made. Other attachment formats and explicit Web downloads remain outside this result.
 
+## Remaining viewer and transport checks
+
+- On Home and in the Agent composer, reopen the same attachment and two different ones with identical names. Check that only the same attachment reuses its island. Compare the message and tool-result dialogs. Remove the owning Agent from the canvas while playing; remounting the composer alone must not invalidate the viewer.
+- Check native audio and video controls without autoplay, local feedback for unsupported codecs, image fit and actual size, the oversized-image notice, and password-protected and unreadable PDFs. The original attachments must stay usable.
+- For each supported source and transport, inspect byte slices and lengths at EOF and for unsatisfiable ranges. Cancel an active pull and seek again. Check that a different runtime connection cannot resolve the handle and a closed viewer releases its hold. Distinguish these tests from browser login and cookie sharing.
+
 ## What would demonstrate the goal?
 
 | User action | Evidence to collect |
