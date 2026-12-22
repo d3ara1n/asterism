@@ -38,9 +38,9 @@ A source's location actions express what users can do with the original material
 
 Opening a file should preserve its meaning as file content. Text inside it does not become another application interaction contract merely because the viewer can recognize a link-like string.
 
-For static HTML, check `application.directoryPreview`. Pass the runtime's absolute directory root and a relative entry to `mountDirectory(root, entry, signal)`. Display the returned `url` in a separate-origin frame and call `dispose()` when leaving preview. Check `application.htmlPreview` separately for the offline widget sandbox. A directory preview service alone does not supply one.
+For static HTML, check `application.directoryPreview`. Pass the runtime's absolute directory root and a relative entry to `mountDirectory(root, entry, signal)`. Display the returned `url` in a separate-origin frame. Call `dispose()` when leaving preview or bind the mount to an abort signal. Aborting cancels a pending request or releases the active mount. Check `application.htmlPreview` separately for the offline widget sandbox. A directory preview service alone does not supply one.
 
-When `directoryPreview.network` is true, require an explicit user action. The mount starts a temporary listener, and the page can read supported static files throughout the supplied root. Keep the mount and its optional signal alive while a linked tab needs the assets. Aborting cancels a pending request or releases the active mount. Closing the owning Web Access connection also ends access.
+When `directoryPreview.network` is true, require an explicit user action. The mount starts a temporary listener, and the page can read supported static files throughout the supplied root. Keep the mount and its optional signal alive while a linked tab needs the assets. Closing the owning Web Access connection also ends access.
 
 ## Keep transfers with the right owner
 
@@ -48,7 +48,7 @@ Use immutable retained content when a preview and an export must refer to exactl
 
 Use `application.files.deliver(filename, source, signal)` for an existing `PreviewSource`, independent of whether it is previewable. Desktop returns `saved` or `cancelled`. Web Access returns `requested` after handing a single-use address to the browser, not after the download completes. The initiating view can cancel before handoff; a browser transfer then belongs to the live workbench connection. For exports generated in the view, `application.files.save(filename, stream)` still assembles the bytes in memory on Web Access.
 
-To reuse stored content in another input, call `destination.retain(refs, source)` before closing the source or navigating away from its history. Pass the host's object content reader or input directly. The whole batch must be readable. The destination holds the same references and receives byte sizes in the supplied order. It does not download or re-upload the files.
+To reuse stored content in another input, call `destination.retain(refs, source)` before closing the source or navigating away from its history. Pass the host's object content reader or input directly. The whole batch must be readable. The destination holds the same references. Keep the original parts and their metadata. It does not download or re-upload the files.
 
 Use `application.files.thumbnail(content, ref, signal)` for inline images. It returns a small PNG `Blob` from a host content reader and a stored `ContentRef`. If no thumbnail is available, keep the file actions and show metadata rather than fetching the original.
 
