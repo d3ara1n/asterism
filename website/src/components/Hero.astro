@@ -13,7 +13,6 @@ const t = content[locale].hero;
 
 <section class="hero band tone-dark" data-tone="dark" data-hero>
   <Starfield density={1.15} seed={3} />
-  <div class="glow" aria-hidden="true"></div>
 
   <div class="top grid">
     <div class="copy">
@@ -71,16 +70,6 @@ const t = content[locale].hero;
     padding-top: clamp(7rem, 15vh, 10rem);
     padding-bottom: clamp(4rem, 8vw, 7rem);
     overflow: clip;
-  }
-
-  .glow {
-    position: absolute;
-    inset: auto 0 0;
-    height: 70%;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      radial-gradient(50% 40% at 50% 78%, rgb(244 200 105 / 0.08), transparent 70%);
   }
 
   .top {
@@ -165,7 +154,7 @@ const t = content[locale].hero;
 
   .title :global(em) {
     font-family: var(--serif);
-    font-style: italic;
+    font-style: var(--accent-style);
     font-weight: 400;
     letter-spacing: -0.02em;
     color: var(--accent);

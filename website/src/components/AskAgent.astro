@@ -245,6 +245,12 @@ const tabs = t.tabs.map(tab => ({ ...tab, prompt: tab.prompt.replace("{url}", ar
     overflow-wrap: anywhere;
   }
 
+  /* A Chinese prompt is prose; the sans face sets it evenly, and the URL still breaks anywhere. */
+  :global(html:lang(zh)) .prompt {
+    font-family: var(--font);
+    font-size: var(--t-base);
+  }
+
   /* The ghost holds the full prompt's height so typing never moves the layout. */
   .prompt {
     display: grid;

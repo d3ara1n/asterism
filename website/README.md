@@ -18,7 +18,7 @@ The constellation mark is rendered from `packages/ui/src/brand/geometry.ts`, so 
 
 The page follows one set of rules: a 12-column grid with dotted column rails, dark and light bands in a fixed order regardless of the system color scheme, ember and star-gold accents, Geist and Geist Mono with Instrument Serif for italic accents (all self-hosted through Fontsource), and mono uppercase labels. Each section then takes the form that fits its content.
 
-Motion uses GSAP (ScrollTrigger and SplitText) with Lenis smooth scrolling, set up once in `src/scripts/motion.ts`. In-page links use native fragment navigation. Sections import `gsap`, `ScrollTrigger` and `reduced` from there so they share one ticker and one scroll source. `[data-reveal]` fades an element in when it enters the viewport; items inside `[data-reveal-group]` reveal together. Every effect has a complete static state under `prefers-reduced-motion`, and pinned or scroll-stepped scenes fall back to their final state on narrow screens.
+Motion uses GSAP (ScrollTrigger and SplitText) with Lenis smooth scrolling, set up once in `src/scripts/motion.ts`. In-page links use native fragment navigation. Sections import `gsap`, `ScrollTrigger` and `reduced` from there so they share one ticker and one scroll source. `[data-reveal]` fades an element in when it enters the viewport; items inside `[data-reveal-group]` reveal together. Band and surface colors stay flat. `trackPointer` in `src/scripts/pointer.ts` writes the pointer position as `--gx`/`--gy` for surfaces that respond to it, such as the role card stages. Every effect has a complete static state under `prefers-reduced-motion`, and pinned or scroll-stepped scenes fall back to their final state on narrow screens.
 
 ## Repository activity
 

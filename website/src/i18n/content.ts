@@ -302,9 +302,9 @@ interface Content {
     body: string;
     importLabel: string;
     importPath: string;
-    cards: Record<RoleId, { tagline: string; body: string; traits: string[] }>;
-    flip: string;
-    flipBack: string;
+    cards: Record<RoleId, { tagline: string; body: string }>;
+    /** Opens the dialog with the description, excerpt, source and full prompt. */
+    details: string;
     excerpt: string;
     /** Precedes each role's upstream repository, version and license. */
     adaptedFrom: string;
@@ -847,26 +847,21 @@ export const content: Record<Locale, Content> = {
         codex: {
           tagline: "Explore, decide together, verify.",
           body: "Explore the project first, work through design decisions together and verify the result. The agent looks for independent questions it can delegate in parallel.",
-          traits: ["Explores first", "Decides with you", "Delegates in parallel"],
         },
         opencode: {
           tagline: "Plan in the conversation, steer as it runs.",
           body: "Keep the plan in the conversation and steer the work as it unfolds. The agent shares key findings and delegates only when explicitly instructed.",
-          traits: ["Plan in chat", "Steer mid-work", "Delegates on request"],
         },
         hermes: {
           tagline: "A batch of tasks, each one checked.",
           body: "Give the agent a batch of tasks. It loads relevant skills, tracks each item and checks the results with tools before marking the work done.",
-          traits: ["Skills first", "Tracks every item", "Checks with tools"],
         },
         openclaw: {
           tagline: "Watches your chats, keeps the schedule.",
           body: "Ask the agent to watch a chat or run a regular check. It guides you through connection settings, links the resources and agrees with you on when to reply. Background work needs an active session and a running app.",
-          traits: ["Watches chats", "Runs on a schedule", "Asks before replying"],
         },
       },
-      flip: "Read the prompt",
-      flipBack: "Back",
+      details: "Details",
       excerpt: "From the instructions",
       adaptedFrom: "Adapted from",
       preview: "Full prompt",
@@ -1353,26 +1348,21 @@ export const content: Record<Locale, Content> = {
         codex: {
           tagline: "先了解，一起定，再核验。",
           body: "先了解项目，和你一起敲定设计细节，实施后核验结果。遇到可以并行调查的问题，助手会主动考虑分给子代理。",
-          traits: ["先探索", "和你一起决定", "并行委派"],
         },
         opencode: {
           tagline: "在对话里定方案，边做边调。",
           body: "在对话里打磨方案，实施中随时听取你的调整。助手会简短汇报重要发现，只在收到明确指示时才委派任务。",
-          traits: ["对话里定方案", "中途可调整", "只在指示时委派"],
         },
         hermes: {
           tagline: "一批任务，逐项核实。",
           body: "把一批任务交给助手。它会加载相关技能，逐项跟踪进度，用工具核实结果后再标记完成。",
-          traits: ["先查技能", "逐项跟踪", "用工具核实"],
         },
         openclaw: {
           tagline: "帮你盯着聊天，按时办事。",
           body: "让助手留意聊天消息或定时检查。它会引导你配置连接，接好所需资源，和你约定什么时候可以对外回复。后台值守需要应用运行、会话保持活跃。",
-          traits: ["留意聊天", "按时检查", "回复前先约定"],
         },
       },
-      flip: "查看提示词",
-      flipBack: "返回",
+      details: "详情",
       excerpt: "提示词节选",
       adaptedFrom: "改编自",
       preview: "完整英文提示词",

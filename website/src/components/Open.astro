@@ -18,6 +18,21 @@ const downShare = peakDel / (peakAdd + peakDel);
 const fmt = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US");
 const totals = days.reduce((sum, d) => ({ add: sum.add + d[1], del: sum.del + d[2] }), { add: 0, del: 0 });
 const releases = activity.releases.map(r => ({ ...r, index: days.findIndex(d => d[0] === r.date) }));
+// Release tags centre on their day. A tag closer than `gap` (a share of the timeline) to the previous tag in a row
+// drops to the next row. The gaps cover the narrowest chart in each layout: tag width over plot width.
+const rows = (gap: number) => {
+  const last: number[] = [];
+  return releases.map(r => {
+    const x = r.index / days.length;
+    let row = last.findIndex(prev => x - prev >= gap);
+    if (row < 0) row = last.length;
+    last[row] = x;
+    return row;
+  });
+};
+const wide = rows(0.085);
+const narrow = rows(0.15);
+const rowCount = (list: number[]) => Math.max(0, ...list) + 1;
 const stats = [
   { value: activity.commits, label: t.stats.commits },
   { value: days.length, label: t.stats.days },
@@ -51,14 +66,14 @@ const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ inde
       </div>
     </dl>
 
-    <figure class="chart" style={`--down:${downShare}`}>
+    <figure class="chart" style={`--down:${downShare};--rows-lg:${rowCount(wide)};--rows-sm:${rowCount(narrow)}`}>
       <div class="legend mono" aria-hidden="true">
         <span class="add"><i></i>+{fmt.format(totals.add)} {t.added}</span>
         <span class="del"><i></i>−{fmt.format(totals.del)} {t.removed}</span>
       </div>
       <div class="plot" data-plot role="img" aria-label={`${t.label}: +${fmt.format(totals.add)} ${t.added}, −${fmt.format(totals.del)} ${t.removed}`}>
-        {releases.map(r => (
-          <span class="release mono" style={`--x:${(r.index + 0.5) / days.length}`}><b>{r.tag}</b></span>
+        {releases.map((r, i) => (
+          <span class="release mono" style={`--x:${(r.index + 0.5) / days.length};--row-lg:${wide[i]};--row-sm:${narrow[i]}`}><b>{r.tag}</b></span>
         ))}
         <div class="bars" data-bars>
           {days.map(([date, add, del, commits]) => (
@@ -162,7 +177,7 @@ const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ inde
 
   .head .heading :global(em) {
     font-family: var(--serif);
-    font-style: italic;
+    font-style: var(--accent-style);
     font-weight: 400;
     color: var(--accent);
     letter-spacing: -0.01em;
@@ -249,9 +264,12 @@ const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ inde
   }
 
   .plot {
+    --rows: var(--rows-lg);
+    --tag-row: 1.35rem;
+    --tags: calc(var(--rows) * var(--tag-row) + 0.25rem);
     position: relative;
     height: clamp(15rem, 30vw, 24rem);
-    padding-top: 1.6rem;
+    padding-top: var(--tags);
     cursor: crosshair;
     touch-action: pan-y;
   }
@@ -325,9 +343,10 @@ const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ inde
   }
 
   .release {
+    --row: var(--row-lg);
     position: absolute;
-    top: 0;
-    bottom: calc(var(--down) * (100% - 1.6rem));
+    top: calc(var(--row) * var(--tag-row));
+    bottom: calc(var(--down) * (100% - var(--tags)));
     left: calc(var(--x) * 100%);
     z-index: 1;
     border-left: 1px dashed var(--ember);
@@ -407,13 +426,17 @@ const months = days.flatMap((d, i) => (d[0].endsWith("-01") || i === 0 ? [{ inde
       border-top: 1px solid var(--line);
     }
 
+    .plot {
+      --rows: var(--rows-sm);
+    }
+
+    .release {
+      --row: var(--row-sm);
+    }
+
     .release b {
       font-size: 9.5px;
       padding: 1px 4px;
-    }
-
-    .release:nth-of-type(3) b {
-      translate: -50% 1.3rem;
     }
   }
 </style>
