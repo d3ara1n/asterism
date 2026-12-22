@@ -14,6 +14,6 @@ Separate the decision to publish a candidate from the significance of an app rel
 
 Select the target before building its candidate. Moving from an ordinary preview to a milestone means building and testing a milestone candidate. Promotion removes the prerelease suffix from the selected candidate; it does not choose a new version or pick up later changes from main.
 
-Decide how a maintainer specifies the target and how scheduled and manual runs continue that target. Preserve increasing versions across the transition: after `2.2.0-prerelease.11`, a default calculation from stable `2.1.0` must not send preview users back to `2.1.1-prerelease.1`. Account for package-only changes and the case where only release material changes. Coordinate with [release content](todo-2026-12-21-release-content.md).
+Decide how a maintainer specifies the target and how subsequent manual runs continue that target. Preserve increasing versions across the transition: after `2.2.0-prerelease.11`, a default calculation from stable `2.1.0` must not send preview users back to `2.1.1-prerelease.1`. Account for package-only changes and the case where only release material changes. Coordinate with [release content](todo-2026-12-21-release-content.md).
 
 Check version ordering for installed stable and preview users, candidate numbering and promotion against published history. Preserve the selected source and matching public packages. Update the release scripts, workflows, commit guidance and engineering documentation together when the behavior changes.

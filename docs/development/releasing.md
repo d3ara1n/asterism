@@ -36,9 +36,9 @@ Set `SENTRY_AUTH_TOKEN` in GitHub Actions to enable source map uploads to `gravi
 
 ## Publish a prerelease
 
-Integrate checked changes into main using Conventional Commits. The Release workflow checks for eligible new main commits on its schedule; a maintainer can also trigger it manually.
+Integrate checked changes into main using Conventional Commits. Manually run the Release workflow on main to publish a prerelease if there are eligible new commits.
 
-Both triggers use the same release computation. Collection records inputs outside the checkout, then preparation checks out the selected source before installing dependencies, writing planned versions, and running checks. CI and release preparation share `npm run check`; release preparation also explicitly runs the separate plugin build/load integration suite. With no published baseline, the first target is `0.1.0`. Later runs skip before dependency installation when no release-triggering changes exist.
+Collection records inputs outside the checkout, then preparation checks out the selected source before installing dependencies, writing planned versions, and running checks. CI and release preparation share `npm run check`; release preparation also explicitly runs the separate plugin build/load integration suite. With no published baseline, the first target is `0.1.0`. Later runs skip before dependency installation when no release-triggering changes exist.
 
 The real installer smoke test is separate: run `npm run test:plugin-install` when changing the bundled pnpm launcher or dependency-script approval. It uses Electron in Node mode with a loopback registry and disposable configuration, caches, and installation files. It is not a release gate; deterministic installer tests remain part of the ordinary checks.
 
