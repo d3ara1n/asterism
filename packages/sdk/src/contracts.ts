@@ -19,7 +19,7 @@ export * from "./reference-urls.ts";
 export * from "./transformers.ts";
 export * from "./model-exchange.ts";
 export type * from "./models.ts";
-export { thinkingLevels } from "./models.ts";
+export { modelInputHasFiles, thinkingLevels } from "./models.ts";
 export * from "./model-records.ts";
 export { validationMessage, jsonArgumentHint } from "./tool-validation.ts";
 export * from "./commands.ts";

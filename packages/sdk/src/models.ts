@@ -37,6 +37,13 @@ export type ModelItem =
   // scope and adapter (the producing protocol's continuation format) constrain native data; they do not gate public content in cross-model requests.
   | { kind: "output"; parts: ModelPart[]; scope: string; adapter: string }
   | { kind: "result"; callId: string; name: string; outcome: ToolFeedback };
+
+/** Check the projected request, including tool feedback, without resolving any file bytes. */
+export function modelInputHasFiles(messages: readonly ModelItem[]): boolean {
+  return messages.some(item => item.kind !== "output"
+    && (item.kind === "result" ? item.outcome.model : item.parts).some(part => part.kind === "file"));
+}
+
 export interface Usage {
   input: number | null; output: number | null; total: number | null;
   reasoning: number | null; cacheRead: number | null; cacheWrite: number | null;
