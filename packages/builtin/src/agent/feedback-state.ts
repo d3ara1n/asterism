@@ -1,6 +1,6 @@
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor, ObjectReader } from "@asterism-app/sdk/runtime";
-import type { TaskResult, AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, AgentActivity } from "./feedback.ts";
+import type { TaskResult, AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, MaintenanceOutcome, AgentActivity } from "./feedback.ts";
 
 interface FeedbackState {
   lastTask?: { nodeId: string | null; result: TaskResult };
@@ -63,7 +63,7 @@ export function createAgentFeedback(group?: string) {
       const previous = states.get(object.ref.id) ?? empty;
       states.set(object.ref.id, { ...previous, maintenance: [...previous.maintenance, activity] });
       object.invalidate();
-      return (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => {
+      return (status: MaintenanceOutcome, details?: ErrorDetails) => {
         const current = states.get(object.ref.id) ?? empty;
         const maintenance = current.maintenance.flatMap(value => value.id !== activity.id ? [value]
           : status === "completed" ? [] : [{ ...value, status, ...(details ? { details } : {}) }]);

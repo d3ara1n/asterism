@@ -4,7 +4,7 @@ import { AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-a
 import { createAgentEngine, type AgentRuntime } from "./agent.ts";
 import { sessionTimeline } from "./timeline.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { feedbackOrigin, type RecentTool } from "./feedback.ts";
+import { diagnosticFeedback, feedbackOrigin, type RecentTool } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import { MaintenanceFailure } from "./context-maintenance.ts";
@@ -57,7 +57,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     const details = describeError(error);
     const code = error instanceof PluginApiError ? error.code : "execution_failed";
     islandSummaries.failed(object.ref, code);
-    deps.feedback.report(object, { form: "incident", origin: feedbackOrigin(error),
+    deps.feedback.report(object, { level: "error", origin: feedbackOrigin(error),
       code, message: errorMessage(error, "Agent execution failed."), details });
   };
   // Task registration is synchronous; callers check their domain conditions before handing off owned work.
@@ -122,18 +122,12 @@ export function createAgentController(deps: AgentControllerDependencies) {
         const { responseId, ordinal, name, invocation, outcome } = event.block;
         recentTool(object, { responseId, ordinal, name, implementation: outcome?.implementation?.id ?? invocation?.implementation?.id ?? null });
       } else if (event.type === "block" && event.block.kind !== "toolcall") recentTool(object);
-      if (event.type !== "diagnostic") return;
-      deps.feedback.report(object, event.level === "error"
-        ? { form: "incident", origin: event.origin, code: event.code, message: event.message,
-            ...(event.details ? { details: event.details } : {}),
-            ...(event.responseId ? { responseId: event.responseId } : {}) }
-        : { form: "occurrence", code: event.code, message: event.message,
-            ...(event.omittedFiles ? { omittedFiles: [...event.omittedFiles] } : {}) });
+      if (event.type === "diagnostic") deps.feedback.report(object, diagnosticFeedback(event));
     },
     failed(result) {
       islandSummaries.failed(object.ref, result.code);
       if (result.code === "event_delivery") deps.feedback.report(object, {
-        form: "incident", origin: "software", code: result.code,
+        level: "error", origin: "software", code: result.code,
         message: "The model response could not be saved to the timeline. Execution stopped.",
         ...(result.details ? { details: result.details } : {}),
       });

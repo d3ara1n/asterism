@@ -1,7 +1,7 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
-import type { MaintenanceActivity, MaintenanceOperation, InlineFeedback } from "../feedback.ts";
+import { diagnosticFeedback, type MaintenanceActivity, type MaintenanceOperation, type MaintenanceOutcome, type InlineFeedback } from "../feedback.ts";
 import { belongsToConversation, type HistoryBoundary } from "./history-window.ts";
 import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 import { isFinalReply } from "../response-messages.ts";
@@ -17,12 +17,18 @@ export type TimelineItem = SavedBlock | ModelLiveBlock
   | { kind: "message"; id: string; createdAt: string; parts: readonly AgentInputPart[]; sender: AgentMessageSender; startsTurn?: boolean }
   | { kind: "checkpoint" | "checkpoint-boundary"; id: string; checkpoint: CheckpointDisplay }
   | { kind: "maintenance"; id: string; operation: MaintenanceOperation; removed?: number;
-      status: Exclude<MaintenanceActivity["status"], "running"> | "completed"; details?: MaintenanceActivity["details"] }
+      status: MaintenanceOutcome; details?: MaintenanceActivity["details"] }
   | ({ kind: "turn-metrics"; id: string; metrics: TurnMetricsData } & Omit<TurnMeasurement, "nextInputId" | "metrics">)
   | { kind: "conversation-process"; id: string; content: readonly ("text" | "thinking")[]; tools: readonly Extract<SavedBlock | ModelLiveBlock, { kind: "toolcall" }>[]; summary: ProcessSummary; open: boolean }
   | ({ kind: "notice" } & InlineFeedback);
+export type NoticeItem = Extract<TimelineItem, { kind: "notice" | "maintenance" }>;
+export function noticeLevel(item: NoticeItem): InlineFeedback["level"] {
+  if (item.kind === "notice") return item.level;
+  if (item.status === "failed") return "error";
+  return item.status === "fallback" ? "warning" : "info";
+}
 /** Folded items by what happened; each item counts in exactly one field, and successful tool calls appear only as tools. */
-export interface ProcessSummary { errors: number; partial: number; notices: number; compactions: number }
+export interface ProcessSummary { errors: number; warnings: number; partial: number; notices: number; compactions: number }
 /** Saved and live model blocks; notices may carry a responseId but are not blocks. */
 export function isModelBlock(item: TimelineItem): item is SavedBlock | ModelLiveBlock {
   return "ordinal" in item;
@@ -62,8 +68,7 @@ function item(record: SessionRecord, source: string, group: string | null): Reco
 export interface ConversationProjection {
   entries: readonly { id: string; value: TimelineItem | null }[];
   keys: ReadonlySet<string>;
-  notices: readonly Extract<TimelineItem, { kind: "notice" }>[];
-  failedResponses: ReadonlySet<string>;
+  responseNotices: ReadonlyMap<string, Extract<TimelineItem, { kind: "notice" }>>;
   turns: readonly TurnMeasurement[];
   boundary: HistoryBoundary | null;
   /** True when the reading window stopped mid-turn before a newer unloaded chunk; suppresses a partial trailing turn footer. */
@@ -96,8 +101,7 @@ export function projectConversation(path: readonly RecordInfo[], source: string,
     blocks.push(value); responses.set(value.responseId, blocks);
   }
   const presentation = new Map<string, Pick<SavedBlock, "generationFailed" | "finalReply">>();
-  const failedResponses = new Set<string>();
-  const notices: Extract<TimelineItem, { kind: "notice" }>[] = [];
+  const responseNotices = new Map<string, Extract<TimelineItem, { kind: "notice" }>>();
   for (const [responseId, blocks] of responses) {
     const terminal = blocks.find(block => block.completion?.termination);
     const termination = terminal?.completion?.termination;
@@ -108,11 +112,9 @@ export function projectConversation(path: readonly RecordInfo[], source: string,
       presentation.set(timelineKey(block), { finalReply, ...(generationFailed && { generationFailed: true }) });
     }
     if (termination?.reason === "failed") {
-      failedResponses.add(responseId);
       const last = blocks.at(-1)!;
-      notices.push({ kind: "notice", form: "incident", id: `response-error:${responseId}`, afterNodeId: last.id,
-        origin: termination.origin, code: termination.code, message: termination.message,
-        ...(termination.details ? { details: termination.details } : {}) });
+      responseNotices.set(responseId, { kind: "notice", id: `response-error:${responseId}`, afterNodeId: last.id,
+        ...diagnosticFeedback({ ...termination, level: "error", responseId }) });
     }
   }
   const keys = new Set<string>();
@@ -138,7 +140,7 @@ export function projectConversation(path: readonly RecordInfo[], source: string,
     // A checkpoint at the very start is already represented by its expandable separator.
     entries.push({ id: record.id, value: record.id === options.boundary?.checkpointId && record.id === startId ? null : value });
   }
-  return { entries, keys, notices, failedResponses, boundary: options.boundary ?? null,
+  return { entries, keys, responseNotices, boundary: options.boundary ?? null,
     turns: turnMetrics(bodies, source, group).filter(turn => visibleTurns.has(turn.inputId)),
     ...(options.tailCutMidTurn ? { tailCutMidTurn: true } : {}) };
 }
@@ -147,7 +149,7 @@ export function projectConversation(path: readonly RecordInfo[], source: string,
 export function conversationTimeline(projection: ConversationProjection, running: boolean, feedback: readonly InlineFeedback[] = [],
   maintenance: readonly MaintenanceActivity[] = []): SavedTimeline {
   const after = new Map<string | null, TimelineItem[]>();
-  for (const notice of projection.notices) after.set(notice.afterNodeId, [...after.get(notice.afterNodeId) ?? [], notice]);
+  for (const notice of projection.responseNotices.values()) after.set(notice.afterNodeId, [...after.get(notice.afterNodeId) ?? [], notice]);
   for (const value of maintenance) {
     if (value.status === "running") continue;
     const items = after.get(value.afterNodeId) ?? [];
@@ -155,8 +157,7 @@ export function conversationTimeline(projection: ConversationProjection, running
     after.set(value.afterNodeId, items);
   }
   for (const value of feedback) {
-    const responseId = value.form === "incident" ? value.responseId : undefined;
-    if (responseId && projection.failedResponses.has(responseId)) continue;
+    if (value.responseId && projection.responseNotices.get(value.responseId)?.code === value.code) continue;
     const items = after.get(value.afterNodeId) ?? [];
     items.push({ ...value, kind: "notice" }); after.set(value.afterNodeId, items);
   }

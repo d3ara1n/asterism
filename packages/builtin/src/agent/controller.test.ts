@@ -580,7 +580,7 @@ it.each([false, true])("bounds invalid pruning output and continues with availab
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(canCompact ? ["pruning", "compaction"] : ["pruning"]);
-  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "failed" }]);
+  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "fallback" }]);
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(canCompact ? [ContextCheckpoint.id] : []);
   expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
@@ -597,12 +597,14 @@ it.each(["model", "software"])("only skips a failed pruning request for provider
   await f.driver.enter();
   expect(f.stream.mock.calls[0]![0].messages[2]).toMatchObject({ outcome: { model: [{ kind: "text" }, file] } });
   if (origin === "model") {
+    expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "fallback" }]);
     expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(["pruning", "compaction"]);
     expect(f.stream.mock.calls[1]![0].messages[2]).toMatchObject({
       outcome: { model: [{ kind: "text", text: expect.stringContaining("result.png") }] },
     });
     expect(f.execution.run).toHaveBeenCalledTimes(1);
   } else {
+    expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "failed" }]);
     expect(f.stream).toHaveBeenCalledTimes(1);
     expect(f.execution.run).not.toHaveBeenCalled();
   }

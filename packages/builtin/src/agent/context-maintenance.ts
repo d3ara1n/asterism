@@ -5,7 +5,7 @@ import { underContextPressure, type CompactionPlan } from "./context-budget.ts";
 import { agentRequestRetries, nextRetry, waitForRetry } from "./retry.ts";
 import { generateMaintenance, InvalidMaintenanceOutput, maintenanceOperation, maintenancePrompts,
   type MaintenancePlan, type MaintenanceCompletion, type MaintenanceRequest } from "./maintenance-generation.ts";
-import { feedbackOrigin, type MaintenanceOperation } from "./feedback.ts";
+import { feedbackOrigin, type MaintenanceOperation, type MaintenanceOutcome } from "./feedback.ts";
 
 export type MaintenanceResult = { tokensBefore: number; model: string; completion: MaintenanceCompletion } & (
   | { type: "pruning"; reasons: Record<string, string> }
@@ -23,12 +23,12 @@ export interface MaintenanceContext {
   pruningMarkers(): number;
   planCompaction(segmented: boolean): CompactionPlan | null;
   prepare(plan: MaintenancePlan): MaintenanceRequest | Promise<MaintenanceRequest>;
-  begin(operation: MaintenanceOperation): (status: "completed" | "failed" | "cancelled", details?: ErrorDetails) => void;
+  begin(operation: MaintenanceOperation): (status: MaintenanceOutcome, details?: ErrorDetails) => void;
   measured?(usage: Usage | null, response: ModelResponse | null): void;
   apply(result: MaintenanceResult): void;
 }
 
-/** The activity already carries the failure and its diagnostics. Stop without reporting a second incident. */
+/** The activity already carries the failure and its diagnostics. Stop without reporting a second notice. */
 export class MaintenanceFailure extends Error {}
 
 function oversized(context: MaintenanceContext, kind: keyof typeof maintenancePrompts, markers = 0) {
@@ -67,7 +67,7 @@ export function createContextMaintenance() {
 
 async function perform(signal: AbortSignal, context: MaintenanceContext, plan: MaintenancePlan) {
   const end = context.begin(maintenanceOperation(plan));
-  let completed = false, failure: ErrorDetails | undefined;
+  let outcome: MaintenanceOutcome = "failed", failure: ErrorDetails | undefined;
   try {
     let result;
     for (let retries = 0; ; retries++) {
@@ -81,7 +81,10 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
         const details = describeError(error);
         if (plan.kind === "pruning") {
           failure = details;
-          if (error instanceof InvalidMaintenanceOutput || feedbackOrigin(error) === "model") return false;
+          if (error instanceof InvalidMaintenanceOutput || feedbackOrigin(error) === "model") {
+            outcome = "fallback";
+            return false;
+          }
           throw new MaintenanceFailure(details.message);
         }
         const retryable = error instanceof Error && "retryable" in error && error.retryable === true;
@@ -99,9 +102,9 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
     }
     signal.throwIfAborted();
     context.apply({ ...result, tokensBefore: context.tokensBefore });
-    completed = true;
+    outcome = "completed";
     return true;
   } finally {
-    end(completed ? "completed" : signal.aborted ? "cancelled" : "failed", failure);
+    end(outcome === "failed" && signal.aborted ? "cancelled" : outcome, failure);
   }
 }

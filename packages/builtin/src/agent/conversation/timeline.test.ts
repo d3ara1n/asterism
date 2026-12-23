@@ -4,28 +4,35 @@ import { nodeView } from "@asterism-app/runtime/session/view";
 import { node, text, thinking, message as input } from "@asterism-app/runtime/session/test-nodes";
 import type { ModelLiveBlock, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import { displayedTimeline, generating, isModelBlock, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
-import type { InlineFeedback } from "../feedback";
+import { diagnosticFeedback, type InlineFeedback } from "../feedback";
 
 /** The same two-layer composition as the agent card: saved content plus live blocks. */
 const conversationTimeline = (snapshot: SessionSnapshot, agentId: string, live: readonly ModelLiveBlock[], running = live.length > 0) =>
   withLive(savedTimeline(snapshot.records.all({ scope: "timeline" }), agentId, running), live);
 
 describe("Agent typed record views", () => {
-  it.each(["model", "software"] as const)("restores one %s error notice and marks the unfinished block without marking complete text", origin => {
+  it.each([
+    ["model", "websocket_transport", "warning"],
+    ["model", "provider_error", "error"],
+    ["software", "execution_failed", "error"],
+  ] as const)("restores one %s %s notice without changing its level or marking complete text", (origin, code, level) => {
+    const details = { message: "Disconnected" };
     const completion = { usage: null, finishReason: null, rawFinishReason: null, providerResponseId: null,
-      termination: { reason: "failed" as const, origin, code: "provider_error", message: "Disconnected", retryable: true } };
+      termination: { reason: "failed" as const, origin, code, message: "Disconnected", details, retryable: origin === "model" } };
     const path = [
       node("u", null, input("a", "Question")),
       node("text", "u", text("a", "r", 0, "Complete text", { requestParentId: "u" })),
       node("thinking", "text", thinking("a", "r", 1, "Partial", { requestParentId: "u", complete: false, completion })),
     ];
     const snapshot = sessionSnapshot(nodeView("s", "", path, "thinking"));
+    const live = diagnosticFeedback({ ...completion.termination, level: "error", responseId: "r" });
+    expect(live).toMatchObject({ level, details });
     const items = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", false, [{
-      id: "live-error", afterNodeId: "thinking", form: "incident", responseId: "r", origin, code: "provider_error", message: "Disconnected",
+      id: "live-error", afterNodeId: "thinking", ...live,
     }]).items;
     expect(items.find(item => item.kind === "text")).not.toHaveProperty("generationFailed");
     expect(items.find(item => item.kind === "thinking")).toMatchObject({ generationFailed: true });
-    expect(items.filter(item => item.kind === "notice")).toMatchObject([{ origin, message: "Disconnected" }]);
+    expect(items.filter(item => item.kind === "notice")).toMatchObject([{ id: "response-error:r", level, origin, details, message: "Disconnected" }]);
   });
 
   // A record update may precede its body read and the removal of its live block; preserve one item until the saved view catches up.
@@ -79,9 +86,9 @@ describe("Agent typed record views", () => {
     const retried = node("retried", block.id, text("a", "next-response", 0, "Retried", { requestParentId: block.id }));
     const nodes = [message, block, retried];
     const feedback: InlineFeedback[] = [
-      { id: "early", afterNodeId: message.id, form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
-      { id: "interrupted", afterNodeId: block.id, form: "incident", origin: "model", code: "interrupted", message: "Interrupted" },
-      { id: "other", afterNodeId: "other-branch", form: "incident", origin: "model", code: "provider_error", message: "Other branch" },
+      { id: "early", afterNodeId: message.id, level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "interrupted", afterNodeId: block.id, level: "error", origin: "model", code: "interrupted", message: "Interrupted" },
+      { id: "other", afterNodeId: "other-branch", level: "error", origin: "model", code: "provider_error", message: "Other branch" },
     ];
     const snapshot = sessionSnapshot(nodeView("s", "", nodes, retried.id));
     const items = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", false, feedback).items;

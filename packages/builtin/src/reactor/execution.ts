@@ -3,6 +3,7 @@ import { errorMessage } from "@asterism-app/sdk/contracts";
 import { Reactor } from "@asterism-app/builtin-api/contracts";
 import { createAgentEngine, type AgentRuntime } from "../agent/agent.ts";
 import { createAgentFeedback } from "../agent/feedback-state.ts";
+import { diagnosticFeedback } from "../agent/feedback.ts";
 import { observeTimelineLinks } from "../agent/link-observation.ts";
 import { TimelineLinks } from "../agent/timeline-links.ts";
 import { sessionTimeline } from "../agent/timeline.ts";
@@ -39,10 +40,7 @@ export function createRun(id: string, object: ObjectExecutor, plugin: PluginCont
     },
     beginMaintenance: kind => feedback.beginMaintenance(object, kind),
     event(event) {
-      if (event.type !== "diagnostic") return;
-      feedback.report(object, event.level === "error"
-        ? { form: "incident", origin: event.origin, code: event.code, message: event.message, details: event.details, responseId: event.responseId }
-        : { form: "occurrence", code: event.code, message: event.message, omittedFiles: event.omittedFiles ? [...event.omittedFiles] : undefined });
+      if (event.type === "diagnostic") feedback.report(object, diagnosticFeedback(event));
     },
     failed(result) { failure = result.details?.message ?? result.code; },
   });

@@ -139,7 +139,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
           deps.changed();
           return (status, error) => {
             if (status === "completed") run.maintenance.pop();
-            else marker.state = status;
+            else marker.state = status === "fallback" ? "failed" : status;
             if (error) run.audit.append({ type: kind, status: "failed", tokensBefore, model, error });
             if (snapshot.status.phase === "running") snapshot.status.activity = "starting";
             snapshot.output.usage.elapsedMs = Math.round(performance.now() - started);

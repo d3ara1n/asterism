@@ -1026,7 +1026,7 @@ describe("Host implementation of the workbench SDK", () => {
     expect(input?.data).toMatchObject({ parts });
     expect(await ended.promise).toMatchObject({ reason: "failed", inputId: input?.id });
     expect(service.sessions.current(sessionId).workbench.objects.find(object => object.id === agentId)?.presentation).toMatchObject({
-      data: { feedback: [expect.objectContaining({ form: "incident", message: expect.stringContaining("no configured model") })] },
+      data: { feedback: [expect.objectContaining({ level: "error", message: expect.stringContaining("no configured model") })] },
     });
   });
 

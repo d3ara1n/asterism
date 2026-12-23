@@ -1,5 +1,5 @@
 import { toolOutcomeTone } from "@asterism-app/sdk/ui";
-import { isModelBlock, timelineKey, type ProcessSummary, type TimelineItem } from "./timeline";
+import { isModelBlock, noticeLevel, timelineKey, type NoticeItem, type ProcessSummary, type TimelineItem } from "./timeline";
 
 export interface ProcessTimeline {
   items: readonly TimelineItem[];
@@ -8,14 +8,10 @@ export interface ProcessTimeline {
 }
 
 type ToolCallItem = Extract<TimelineItem, { kind: "toolcall" }>;
-type FoldedEvent = Extract<TimelineItem, { kind: "notice" | "maintenance" }>;
 
-/**
- * Each folded item counts once, by what actually happened: any failure is an error whatever produced it, so a failed
- * compaction or tool call is not also counted as a compaction or a call. Tool outcomes follow their header tone.
- */
-export function processSummary(tools: readonly ToolCallItem[], events: readonly FoldedEvent[]): ProcessSummary {
-  const summary = { errors: 0, partial: 0, notices: 0, compactions: 0 };
+/** Count each folded item once, using the same severity as its expanded row. */
+export function processSummary(tools: readonly ToolCallItem[], events: readonly NoticeItem[]): ProcessSummary {
+  const summary = { errors: 0, warnings: 0, partial: 0, notices: 0, compactions: 0 };
   for (const tool of tools) {
     const kind = "outcome" in tool ? tool.outcome?.kind : undefined;
     const tone = kind ? toolOutcomeTone(kind) : null;
@@ -23,10 +19,11 @@ export function processSummary(tools: readonly ToolCallItem[], events: readonly 
     else if (tone === "warning") summary.partial++;
   }
   for (const event of events) {
-    if (event.kind === "notice") event.form === "incident" ? summary.errors++ : summary.notices++;
-    else if (event.status === "failed") summary.errors++;
-    else if (event.status === "cancelled" || event.operation === "pruning") summary.notices++;
-    else summary.compactions++;
+    const level = noticeLevel(event);
+    if (level === "error") summary.errors++;
+    else if (level === "warning") summary.warnings++;
+    else if (event.kind === "maintenance" && event.operation === "compaction" && event.status === "completed") summary.compactions++;
+    else summary.notices++;
   }
   return summary;
 }
@@ -53,7 +50,7 @@ export function groupConversationProcesses(items: readonly TimelineItem[], activ
     let finalPosition = -1;
     const content = new Set<"text" | "thinking">();
     const tools: ToolCallItem[] = [];
-    const foldableEvents: FoldedEvent[] = [];
+    const foldableEvents: NoticeItem[] = [];
     // Only events bracketed by model output belong to the process. In particular, a standalone compaction can follow the reply.
     let betweenBlocks = false;
     for (const entry of pending) {

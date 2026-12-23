@@ -2,7 +2,7 @@ import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const errorDetailMessages = pluginNamespace("asterism.builtin").messages("en", defineMessages({
   view: { id: "error.details.view", defaultMessage: "View details" },
-  title: { id: "error.details.title", defaultMessage: "Error details" },
+  title: { id: "error.details.title", defaultMessage: "Diagnostic details" },
   upstreamMessage: { id: "error.details.upstreamMessage", defaultMessage: "Message from the service" },
   noMessage: { id: "error.details.noMessage", defaultMessage: "No error message" },
   name: { id: "error.details.name", defaultMessage: "Type" },

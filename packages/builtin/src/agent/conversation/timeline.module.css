@@ -392,7 +392,8 @@
 .checkpointContent { padding-top: 0.5rem; }
 
 /* Notices & ripple (Notice.tsx, NoticeRipple.tsx) */
-.occurrenceRow { min-height: 2rem; }
+.noticeItem { font-size: 0.875rem; line-height: 1.25rem; }
+.noticeItem + .noticeItem { padding-top: 0.125rem; }
 .noticeRipple {
   pointer-events: none;
   position: absolute;

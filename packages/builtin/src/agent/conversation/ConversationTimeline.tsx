@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 import { Component, memo, useState, type RefObject } from "react";
 import { motion } from "motion/react";
 
-import { FeedbackNotice } from "./Notice";
+import { Notice } from "./Notice";
 import { cn, Markdown } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
 import { displayInputParts } from "@asterism-app/builtin-api/contracts";
@@ -18,7 +18,6 @@ import { MessageFooter } from "./MessageFooter";
 import { TimelineViewState, viewStateKeys } from "./view-state";
 import { ConversationProcess } from "./ConversationProcess";
 import { settlingReplyIndex } from "./conversation-process";
-import { MaintenanceMarker } from "./MaintenanceMarker";
 import { CheckpointBody, CheckpointBoundary } from "./CheckpointBoundary";
 import type { CheckpointDisplay } from "../checkpoint-display";
 import { rowIndexAt, timelineRow } from "./navigation";
@@ -128,11 +127,12 @@ const TimelineRow = memo(function TimelineRow({ node, viewState, enter, onToggle
   const content = node.kind === "conversation-process"
     ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} />
     : <NodeView node={node} entry={viewState.entry(timelineKey(node))} />;
+  const className = cn(styles.timelineItem, (node.kind === "notice" || node.kind === "maintenance") && styles.noticeItem);
   if (node.kind !== "message" && node.kind !== "conversation-process" && node.kind !== "maintenance") {
-    return <div className={styles.timelineItem}>{content}</div>;
+    return <div className={className}>{content}</div>;
   }
   const preset = timelinePresenceMotion[presenceVariant(node)];
-  return <motion.div className={styles.timelineItem} data-process={node.kind === "conversation-process" ? node.id : undefined}
+  return <motion.div className={className} data-process={node.kind === "conversation-process" ? node.id : undefined}
     style={"origin" in preset ? { transformOrigin: preset.origin } : undefined}
     initial={enter ? preset.initial : false} animate={preset.animate} transition={conversationTransition}>
     {content}
@@ -161,9 +161,9 @@ function NodeContent({ node }: { node: TimelineItem }) {
     case "toolcall": return <ToolCall node={node} />;
     case "checkpoint": return <Summary checkpoint={node.checkpoint} />;
     case "checkpoint-boundary": return <CheckpointBoundary checkpoint={node.checkpoint} />;
-    case "maintenance": return <MaintenanceMarker node={node} />;
+    case "maintenance":
+    case "notice": return <Notice node={node} />;
     case "turn-metrics": return <TurnFooter {...node} />;
-    case "notice": return <FeedbackNotice node={node} />;
     default: return null;
   }
 }

@@ -89,14 +89,14 @@ describe("Conversation process folding by input groups", () => {
       node("reply", "tool", text("a", "final", 0, "Done", { completion })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "error", afterNodeId: "progress", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "error", afterNodeId: "progress", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
     ];
     const grouped = project(path, false, [], feedback);
     expect(ids(grouped)).toEqual(["u", "conversation-process:work", "error", "steer", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(ids(grouped, [...grouped.owners.values()]))
       .toEqual(["u", "progress", "conversation-process:work", "error", "steer", "tool", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.id === "conversation-process:work"))
-      .toMatchObject({ summary: { errors: 0, partial: 0, notices: 0, compactions: 0 } });
+      .toMatchObject({ summary: { errors: 0, warnings: 0, partial: 0, notices: 0, compactions: 0 } });
   });
 
   // The boundary follows input position, including when the previous response completed before steer arrived.
@@ -200,7 +200,7 @@ describe("Conversation process folding by input groups", () => {
       } })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "earlier-error", afterNodeId: "progress", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "earlier-error", afterNodeId: "progress", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
     ];
     const grouped = project(path, false, [], feedback);
     expect(ids(grouped)).toEqual(["u", "reply1", "steer", "conversation-process:failed", "response-error:failed", "turn-metrics:u"]);
@@ -242,7 +242,7 @@ describe("Conversation process folding by input groups", () => {
       node("partial", "u", text("a", "cut", 0, "Partial", { complete: false })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "stopped", afterNodeId: "partial", form: "incident", origin: "model", code: "interrupted", message: "Stopped" },
+      { id: "stopped", afterNodeId: "partial", level: "error", origin: "model", code: "interrupted", message: "Stopped" },
     ];
     const stopped = project(path, false, [], feedback);
     expect(ids(stopped)).toEqual(["u", "conversation-process:cut", "stopped", "turn-metrics:u"]);
@@ -261,7 +261,7 @@ describe("Conversation process folding by input groups", () => {
         tokensBefore: 1000, completion }, { source: agentSource("a") })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "error", afterNodeId: "summary", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "error", afterNodeId: "summary", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
     ];
     expect(ids(project(path, true, [], feedback))).toEqual(["u", "summary", "error"]);
     expect(ids(project(path, false, [], feedback))).toEqual(["u", "summary", "error"]);
@@ -279,7 +279,7 @@ describe("Conversation process folding by input groups", () => {
       node("reply", "tool", text("a", "final", 0, "Done", { completion })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "error", afterNodeId: "u", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "error", afterNodeId: "u", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
     ];
     expect(ids(project(path, false, [], feedback))).toEqual(["u", "error", "next", "conversation-process:final", "reply", "turn-metrics:next"]);
   });
@@ -293,8 +293,8 @@ describe("Conversation process folding by input groups", () => {
       node("reply", "before", text("a", "final", 0, "Done", { completion })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "retry", afterNodeId: "tool", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
-      { id: "error", afterNodeId: "reply", form: "incident", origin: "model", code: "execution_failed", message: "Could not save the summary" },
+      { id: "retry", afterNodeId: "tool", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "error", afterNodeId: "reply", level: "error", origin: "model", code: "execution_failed", message: "Could not save the summary" },
     ];
     const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compaction", afterNodeId: "reply", status: "failed" }]);
     expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "failed", "error", "turn-metrics:u"]);
@@ -323,15 +323,17 @@ describe("Conversation process folding by input groups", () => {
       node("reply", "compacted", text("a", "final", 0, "Done", { completion })),
     ];
     const feedback: InlineFeedback[] = [
-      { id: "incident", afterNodeId: "failed", form: "incident", origin: "model", code: "provider_error", message: "HTTP 429" },
-      { id: "occurrence", afterNodeId: "rejected", form: "occurrence", code: "omitted", message: "Left out" },
+      { id: "error", afterNodeId: "failed", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
+      { id: "warning", afterNodeId: "failed", level: "warning", origin: "model", code: "websocket_transport", message: "Using HTTP" },
+      { id: "info", afterNodeId: "rejected", level: "info", origin: "software", code: "info", message: "Noted" },
     ];
     const maintenance: MaintenanceActivity[] = [
+      { id: "pruning-fallback", operation: "pruning", afterNodeId: "unknown", status: "fallback" },
       { id: "compaction-failed", operation: "compaction", afterNodeId: "unknown", status: "failed" },
       { id: "compaction-cancelled", operation: "compaction", afterNodeId: "partial", status: "cancelled" },
     ];
     expect(project(path, false, [], feedback, maintenance).items.find(item => item.kind === "conversation-process"))
-      .toMatchObject({ summary: { errors: 5, partial: 1, notices: 2, compactions: 1 } });
+      .toMatchObject({ summary: { errors: 5, warnings: 2, partial: 1, notices: 2, compactions: 1 } });
   });
 
   // A direct answer has nothing to hide, while a thinking-only completion has no final body; neither may generate fabricated output.

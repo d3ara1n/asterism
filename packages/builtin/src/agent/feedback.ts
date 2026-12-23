@@ -1,29 +1,24 @@
 import { z } from "zod";
-import { errorDetailsSchema } from "@asterism-app/sdk/contracts";
+import { errorDetailsSchema, type ModelRunEvent } from "@asterism-app/sdk/contracts";
 
-/**
- * Feedback inside a turn has two forms. An incident is a failure: the request or the software around it went wrong and the
- * diagnostics stay reachable. An occurrence happened without failing: content was left out, or background work ran and
- * stopped. Feedback does not determine whether the input has a final reply.
- */
-export const incidentSchema = z.strictObject({
-  form: z.literal("incident"),
+/** The level describes the individual notice, independently of the turn's outcome. */
+const agentFeedbackSchema = z.strictObject({
+  level: z.enum(["error", "warning", "info"]),
   origin: z.enum(["model", "software"]), code: z.string(), message: z.string(),
   details: errorDetailsSchema.optional(),
   responseId: z.string().optional(),
-});
-export const occurrenceSchema = z.strictObject({
-  form: z.literal("occurrence"),
-  code: z.string(), message: z.string(),
   omittedFiles: z.array(z.string()).optional(),
 });
-export const agentFeedbackSchema = z.discriminatedUnion("form", [incidentSchema, occurrenceSchema]);
 export type AgentFeedback = z.infer<typeof agentFeedbackSchema>;
-export const inlineFeedbackSchema = z.discriminatedUnion("form", [
-  incidentSchema.extend({ id: z.string(), afterNodeId: z.string().nullable() }),
-  occurrenceSchema.extend({ id: z.string(), afterNodeId: z.string().nullable() }),
-]);
+export const inlineFeedbackSchema = agentFeedbackSchema.extend({ id: z.string(), afterNodeId: z.string().nullable() });
 export type InlineFeedback = z.infer<typeof inlineFeedbackSchema>;
+
+/** The transport failure starts HTTP fallback. Retry eligibility alone says nothing about a fallback. */
+export function diagnosticFeedback(diagnostic: Omit<Extract<ModelRunEvent, { type: "diagnostic" }>, "type">): AgentFeedback {
+  const { origin, code, message, details, responseId, omittedFiles } = diagnostic;
+  const level = origin === "model" && code === "websocket_transport" ? "warning" : diagnostic.level;
+  return { level, origin, code, message, details, responseId, omittedFiles: omittedFiles && [...omittedFiles] };
+}
 
 /** The last committed call within a running turn, without its potentially large arguments or result. */
 export const recentToolSchema = z.strictObject({
@@ -43,10 +38,11 @@ export type MaintenanceOperation = z.infer<typeof maintenanceOperationSchema>;
 export const maintenanceActivitySchema = z.strictObject({
   operation: maintenanceOperationSchema,
   id: z.string(), afterNodeId: z.string().nullable(),
-  status: z.enum(["running", "failed", "cancelled"]),
+  status: z.enum(["running", "fallback", "failed", "cancelled"]),
   details: errorDetailsSchema.optional(),
 });
 export type MaintenanceActivity = z.infer<typeof maintenanceActivitySchema>;
+export type MaintenanceOutcome = Exclude<MaintenanceActivity["status"], "running"> | "completed";
 /** Live retry state; resumeAt is set while waiting and null once the retried request is running. */
 export const agentActivitySchema = z.strictObject({
   attempt: z.number().int().positive(), max: z.number().int().positive(), resumeAt: z.number().nullable(),
@@ -54,6 +50,6 @@ export const agentActivitySchema = z.strictObject({
 export type AgentActivity = z.infer<typeof agentActivitySchema>;
 
 /** Model adapters explicitly mark the source; other local exceptions are software processing failures. */
-export function feedbackOrigin(error: unknown): z.infer<typeof incidentSchema>["origin"] {
+export function feedbackOrigin(error: unknown): AgentFeedback["origin"] {
   return error && typeof error === "object" && "origin" in error && error.origin === "model" ? "model" : "software";
 }

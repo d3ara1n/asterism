@@ -255,7 +255,7 @@ describe("Conversation display reads", () => {
     const result = await readConversation(remote, new ConversationHistoryWindow("a"));
     expect(new Set(reads)).toEqual(new Set(["input", "operation", "reply"]));
     const timeline = withLive(conversationTimeline(result.projection, false, [
-      { id: "notice", afterNodeId: "unrelated", form: "occurrence", code: "info", message: "At this position" },
+      { id: "notice", afterNodeId: "unrelated", level: "info", origin: "software", code: "info", message: "At this position" },
     ], [{ id: "compaction-failed", operation: "compaction", afterNodeId: "other", status: "failed" }]), []);
     expect(timeline.map(item => item.id)).toEqual(["input", "operation", "notice", "compaction-failed", "reply", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ incomplete: false, replyMarkdown: "Done", metrics: { count: 2, usage: { input: { value: 100 } } } });
@@ -321,7 +321,7 @@ describe("Conversation display reads", () => {
     const running = withLive(conversationTimeline(result.projection, true), []);
     expect(running.map(item => item.id)).toEqual(["input", "reply", "turn-metrics:input"]);
     const settled = withLive(conversationTimeline(result.projection, false, [
-      { id: "late", afterNodeId: "reply", form: "occurrence", code: "info", message: "New feedback" },
+      { id: "late", afterNodeId: "reply", level: "info", origin: "software", code: "info", message: "New feedback" },
     ]), []);
     expect(settled.map(item => item.id)).toEqual(["input", "reply", "late", "turn-metrics:input"]);
     expect(settled.at(-1)).toMatchObject({ replyMarkdown: "Answer", metrics: { count: 1, usage: { input: { value: 100 } } } });

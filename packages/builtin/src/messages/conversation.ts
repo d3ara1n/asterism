@@ -41,6 +41,7 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
   processText: { id: "conversation.process.text", defaultMessage: "Text output" },
   processToolCount: { id: "conversation.process.toolCount", defaultMessage: "{count, plural, one {# tool call} other {# tool calls}}" },
   processErrorCount: { id: "conversation.process.errorCount", defaultMessage: "{count, plural, one {# error} other {# errors}}" },
+  processWarningCount: { id: "conversation.process.warningCount", defaultMessage: "{count, plural, one {# warning} other {# warnings}}" },
   processPartialCount: { id: "conversation.process.partialCount", defaultMessage: "{count} partial" },
   processNoticeCount: { id: "conversation.process.noticeCount", defaultMessage: "{count, plural, one {# notice} other {# notices}}" },
   processCompactionCount: { id: "conversation.process.compactionCount", defaultMessage: "Context compacted {count, plural, one {once} other {# times}}" },

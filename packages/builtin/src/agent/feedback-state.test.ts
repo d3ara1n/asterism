@@ -12,7 +12,7 @@ it("Keeps model and software feedback at their occurrence positions and releases
   } as unknown as ObjectExecutor;
   const state = createAgentFeedback();
   const initial = state.get(object);
-  const model = { form: "incident" as const, origin: "model" as const, code: "provider_error", message: "HTTP 429" };
+  const model = { level: "error" as const, origin: "model" as const, code: "provider_error", message: "HTTP 429" };
   state.report(object, { ...model, origin: "software", code: "execution_failed", message: "fetch failed" });
   state.report(object, model);
   state.report(object, { ...model, message: "HTTP 500" });
@@ -40,7 +40,7 @@ it("Hands off compaction activity according to outcome; successful retries do no
   const state = createAgentFeedback();
   const fail = state.beginMaintenance(object, "compaction");
   expect(state.get(object).maintenance.map(value => [value.afterNodeId, value.operation, value.status])).toEqual([["input", "compaction", "running"]]);
-  state.report(object, { form: "occurrence", code: "context_compaction_failed", message: "Failed" });
+  state.report(object, { level: "error", origin: "software", code: "context_compaction_failed", message: "Failed" });
   fail("failed");
   nodeId = "next";
   state.beginMaintenance(object, "pruning")("completed");

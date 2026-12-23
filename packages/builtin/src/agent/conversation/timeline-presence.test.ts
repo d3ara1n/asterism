@@ -18,7 +18,7 @@ const metrics = (inputId: string): TimelineItem => ({
   },
 });
 const process: TimelineItem = { kind: "conversation-process", id: "process", open: false,
-  summary: { errors: 0, partial: 0, notices: 0, compactions: 0 }, tools: [], content: [] };
+  summary: { errors: 0, warnings: 0, partial: 0, notices: 0, compactions: 0 }, tools: [], content: [] };
 
 describe("Timeline entrances", () => {
   it("Animates user, event, and external agent messages appended at the live tail, even before trailing live blocks or turn metrics", () => {
