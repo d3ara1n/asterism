@@ -24,7 +24,7 @@ export function npmBinaryCandidates(
   return [];
 }
 
-function detectLinuxLibc(platform: NodeJS.Platform): "glibc" | "musl" | null {
+export function detectLinuxLibc(platform: NodeJS.Platform): "glibc" | "musl" | null {
   if (platform !== "linux") return null;
   try {
     const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined;

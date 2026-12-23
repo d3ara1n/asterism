@@ -82,6 +82,8 @@ The desktop Node bundles and the built-in plugin report external package imports
 
 The bundled plugin resolves imports through `app.asar`, like the desktop host. Only native packages detected by electron-builder and inputs that an OS process uses as real paths, such as command launchers and searchable manuals, are unpacked. Keep public examples as authored content. Do not introduce per-library pruning rules to reduce the size of a release.
 
+Build on the target OS and architecture with npm optional dependencies enabled. npm prepares the Node-API bindings: the directory watcher uses its platform package, and node-pty uses a macOS or Windows prebuild or compiles locally on Linux. Desktop packaging selects those bindings without rebuilding them for Electron. Revisit this policy before adding an addon tied to a specific Node or Electron ABI.
+
 ## Accept installed updates
 
 Before sharing builds with users, verify consecutive installed versions on the actual distribution platforms: first install, model setup, a saved task, download, restart replacement, and retained data.

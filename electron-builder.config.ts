@@ -14,6 +14,8 @@ const config: Configuration = {
   appId: applicationId,
   productName: applicationBrand.en,
   directories: { output: "out", buildResources: "assets/icon" },
+  // npm installs the target's Node-API bindings. An Electron rebuild would also compile the watcher's fallback.
+  npmRebuild: false,
   files: [
     "dist/**/*", "packages/headless/dist/**/*", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", `!**/${runtimeImportsFile}`, `!${testFileGlob}`, "!**/*.map",
     ...layout.exclusions,
