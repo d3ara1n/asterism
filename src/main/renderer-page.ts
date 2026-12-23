@@ -32,7 +32,8 @@ export function serveDesktopMedia(runtime: RuntimeHost): void {
 }
 
 /** Each application page owns its IPC handlers and direct runtime port for the lifetime of its document. */
-export function serveRendererPage(window: BrowserWindow, url: string, runtime: RuntimeHost, startup: StartupCoordinator) {
+export function serveRendererPage(window: BrowserWindow, url: string, runtime: RuntimeHost, startup: StartupCoordinator,
+  onFailure?: (message: string) => void) {
   const contents = window.webContents;
   const trusted: TrustedFrame = event => event.sender === contents &&
     event.senderFrame === contents.mainFrame && event.senderFrame?.url === url;
@@ -61,8 +62,9 @@ export function serveRendererPage(window: BrowserWindow, url: string, runtime: R
   contents.ipc.on(rendererFailureChannel, (event, raw: unknown) => {
     if (!trusted(event)) return;
     const parsed = rendererFailureSchema.safeParse(raw);
-    if (parsed.success) recordRendererFailure(parsed.data, event.sender.getOSProcessId());
-    else console.error("Invalid renderer failure report.", parsed.error.message);
+    if (!parsed.success) { console.error("Invalid renderer failure report.", parsed.error.message); return; }
+    recordRendererFailure(parsed.data, event.sender.getOSProcessId());
+    onFailure?.(parsed.data.message);
   });
   contents.ipc.handle(startupGetChannel, event => {
     if (!trusted(event)) throw new Error("Untrusted application frame.");

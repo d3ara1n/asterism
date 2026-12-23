@@ -30,7 +30,7 @@ When resuming older work, ask what may have changed since the last observation. 
 
 ## Explore alternatives without assuming rollback
 
-Browsing an earlier point lets you inspect it without changing the current work. Explicitly continuing from that point and adding work creates another continuation while preserving the previous one.
+Browsing an earlier point lets you inspect it without changing the current work. Explicitly continuing from that point and adding work creates another continuation while preserving the previous one. If a filter or search hides your selection, clear the filter or select a visible entry before continuing.
 
 Use branching to explore a different approach or return to an earlier decision. It changes the history path used for continuing work and reconstructs the session arrangement recorded there. Timeline-backed resources such as Notes, Rooms, and Project Boards reconstruct their contents along the selected branch, while external files, shared Todo lists, and external services retain their current values.
 
@@ -54,7 +54,7 @@ A running indicator means a resource still has live work. An attention, success,
 
 Hover over the session row or focus it with the keyboard to preview the details without clearing reminders. Clicking the icon or title opens the session and clears its reminders, but leaves work and unresolved interactions intact. For example, reading a session with a question does not answer or cancel that question; handle it in the conversation. A cleared reminder is therefore not evidence that all obligations have been resolved. On macOS and Windows, leaving the workbench in the background or minimized keeps new reminders unread until you return to the session or read the resource on the Dynamic Island.
 
-Activity reflects live work rather than saved history. Returning after a connection loss can recover activity that is still running, but notices missed while disconnected are not replayed. Neither notices nor running indicators are restored from history after an application restart. Use the conversation and affected resources when you need a durable account of results.
+After reconnecting, you can see work that is still running. On macOS and Windows the desktop application keeps unread reminders even when the workbench window is closed. In other clients reminders belong to the page, and missed events are not replayed. Restarting the application does not restore reminders from history.
 
 In the desktop application, **Settings → Interface → Desktop notifications** controls operating-system notifications when the main window is hidden or unfocused—including when closed to the Dock or system tray while the background runtime stays active. Choose **All** (the default), **Needs attention & errors**, or **Off** (this setting is hidden in Web Access browser clients). Newer notifications replace earlier ones for the same resource, focusing the session dismisses its active notifications, and clicking a desktop notification brings you straight to that session without disturbing its open island layout. Like in-app reminders, clicking or dismissing an OS notification does not answer a pending question or stop running work.
 
@@ -64,7 +64,7 @@ To browse, search, or manage sessions across the workspace from within an Agent 
 
 On macOS and Windows, turn on **Dynamic Island** in the **Interface** section of General settings. It appears at the top of the primary display, above other applications, even with the workbench closed while Asterism is running. This setting is independent of operating-system notifications. It is not available on Linux or in Web Access.
 
-The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded. If a pinned resource leaves the current history path, the pin remains unavailable until the resource returns or you unpin it.
+The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded. If a pinned resource leaves the current history path, the pin remains unavailable until the resource returns or you unpin it. Neither view wakes a sleeping session or keeps an active session awake. For a sleeping session, use **Open in workbench** to resume access to its resources.
 
 If the island covers a tab or toolbar, drag the compact item sideways along the top edge. Asterism remembers its relative position across restarts and display changes. Near an edge, a wider view moves inward just enough to fit.
 

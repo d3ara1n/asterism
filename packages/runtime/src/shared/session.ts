@@ -28,8 +28,10 @@ export type NewNode = Omit<SessionNode, "id" | "sessionId" | "parentId" | "creat
 // ---- Session capability interfaces ----
 const uuid = z.string().uuid();
 export const sessionCommandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("read"), sessionId: id }),
+  z.strictObject({ type: z.literal("resources.read"), sessionId: id }),
   z.strictObject({ type: z.literal("preview"), sessionId: id }),
+  // Open holds user attention; watch observes an existing active session only.
+  z.strictObject({ type: z.literal("open"), sessionId: id }),
   z.strictObject({ type: z.literal("watch"), sessionId: id }),
   z.strictObject({ type: z.literal("unwatch"), sessionId: id }),
   z.strictObject({ type: z.literal("records.read"), sessionId: id, ids: z.array(id) }),
@@ -55,7 +57,7 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
   ...templateCommands,
 ]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
-export type SessionMutation = Exclude<SessionCommand, { type: "read" | "preview" | "watch" | "unwatch" | "records.read" | "disposal.warnings" | `template.${string}` }>;
+export type SessionMutation = Exclude<SessionCommand, { type: "resources.read" | "preview" | "open" | "watch" | "unwatch" | "records.read" | "disposal.warnings" | `template.${string}` }>;
 /** Runtime-only output projection without parent pointers, outside selectable history nodes. */
 const liveBase = { id, objectId: id, group: z.string().optional(), responseId: id, ordinal: z.number().int().nonnegative() };
 export const liveBlockSchema = z.discriminatedUnion("kind", [
@@ -103,7 +105,7 @@ export const sessionReplySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("template.saved"), templateId: uuid }),
   z.strictObject({ kind: z.literal("template.renamed") }),
   z.strictObject({ kind: z.literal("template.deleted") }),
-  z.strictObject({ kind: z.literal("view"), data: sessionDataSchema }),
+  z.strictObject({ kind: z.literal("resources"), objects: z.array(sessionPreviewObjectSchema) }),
   z.strictObject({ kind: z.literal("preview"), preview: sessionPreviewSchema }),
   z.strictObject({ kind: z.literal("records"), nodes: z.array(sessionNodeSchema) }),
   z.strictObject({ kind: z.literal("accepted"), sessionId: id }),
@@ -125,7 +127,7 @@ export type SessionChanged =
   | { kind: "session.resources"; sessionId: string }
   /** Records were appended or completed in any session, watched or not; carries identity only. */
   | { kind: "session.committed"; sessionId: string }
-  | { kind: "session.opened"; sessionId: string; data: SessionData }
+  | { kind: "session.snapshot"; sessionId: string; data: SessionData }
   | { kind: "session.changed"; sessionId: string; nodes: SessionNode[]; cursor: string | null; title: string;
       completed?: SessionNode[]; objects: WorkbenchSnapshot["objects"]; workbench?: WorkbenchSnapshot; layout?: WorkbenchLayout }
   /** live is incremental relative to the last delivery; null means streaming text is unchanged. */

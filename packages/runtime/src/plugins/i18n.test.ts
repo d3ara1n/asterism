@@ -42,7 +42,7 @@ describe("Plugin catalogs and presentation IPC", () => {
     const fake = { sessions: { execute: async () => { applyPreparation(action, {}, {
       action: "reject", code: "limit_exceeded", message: "The count exceeds the limit.", display,
     }); } } } as unknown as ApplicationService;
-    const request = { type: "read", sessionId: "s" };
+    const request = { type: "resources.read", sessionId: "s" };
     const result = await serveSession(fake, request);
     expect(result).toEqual({ ok: false, error: { code: "limit_exceeded", message: "The count exceeds the limit.", display } });
     fake.sessions.execute = async () => { throw new PluginApiError("rejected", "Custom reason.", "custom_reason"); };

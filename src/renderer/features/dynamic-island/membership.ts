@@ -17,9 +17,9 @@ export function islandKey(resource: ResourceRef) {
 
 export type IslandCatalog = ReadonlyMap<string, readonly SessionPreviewObject[]>;
 
-/** The reasons to appear are independent. A saved identity supersedes the title captured at pin or notification time. */
+/** The reasons to appear are independent. */
 export function islandItems(state: DynamicIslandState | null, activities: readonly ResourceActivity[],
-  sessions: readonly { id: string; title: string; sleeping: boolean }[], viewing: IslandPin | null, catalog?: IslandCatalog) {
+  sessions: readonly { id: string; title: string; sleeping: boolean }[], viewing: IslandPin | null) {
   const items = new Map<string, IslandItem>();
   if (!state?.enabled) return [];
   const byId = new Map(sessions.map(session => [session.id, session]));
@@ -50,14 +50,17 @@ export function islandItems(state: DynamicIslandState | null, activities: readon
     item.occurrence = mark.occurrence;
   }
   if (viewing) ensure(viewing);
-  for (const item of items.values()) {
-    const objects = catalog?.get(item.resource.sessionId);
-    if (!objects) continue;
-    const object = objects.find(entry => entry.id === item.resource.id && entry.kind === item.resource.kind);
-    if (object) item.title = object.title;
-    else item.available = false;
-  }
   return [...items.values()];
+}
+
+/** A saved identity supersedes the title captured at the start of work, pin or notification time. */
+export function resolveIslandItems(items: IslandItem[], catalog: IslandCatalog) {
+  return items.map(item => {
+    const objects = catalog.get(item.resource.sessionId);
+    if (!objects) return item;
+    const object = objects.find(entry => entry.id === item.resource.id && entry.kind === item.resource.kind);
+    return object ? { ...item, title: object.title } : { ...item, available: false };
+  });
 }
 
 export interface Selection {

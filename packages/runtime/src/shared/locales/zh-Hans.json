@@ -3,6 +3,7 @@
   "dynamicIslandSettings.title": "灵动岛",
   "dynamicIslandSettings.summary": "在屏幕顶部查看工作进展并回复，切换到其他应用时也能使用。",
   "dynamicIslandSettings.saveFailed": "无法保存灵动岛设置。",
+  "dynamicIslandSettings.unavailable": "灵动岛不可用：{reason}",
   "dynamicIslandSettings.pin": "固定到灵动岛",
   "dynamicIslandSettings.unpin": "从灵动岛取消固定",
   "dynamicIslandSettings.pinFailed": "无法更新灵动岛固定项。",

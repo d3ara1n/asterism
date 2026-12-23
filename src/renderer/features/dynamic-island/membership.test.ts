@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { initialSelection, islandItems, islandKey, reconcileSelection, viewItem } from "./membership";
+import { initialSelection, islandItems, islandKey, reconcileSelection, resolveIslandItems, viewItem } from "./membership";
 
 const sessions = [{ id: "s", title: "Work", sleeping: false }];
 const first = { resource: { sessionId: "s", id: "a", kind: "task" }, title: "Review" };
 const second = { resource: { ...first.resource, id: "b" }, title: "Review" };
 const third = { resource: { ...first.resource, id: "c" }, title: "Third" };
-const idle = { enabled: true, pins: [], notices: [] };
+const idle = { enabled: true, pins: [], notices: [], failure: null };
 const success = (pin: typeof first, occurrence: number) => ({ ...pin, kind: "success" as const, occurrence });
 
 it("coalesces work and notices by identity, shows the latest result and excludes passive instances", () => {
@@ -53,7 +53,7 @@ it("an active question takes priority over an ordinary completion", () => {
 
 it("uses saved resource identity rather than session presence or a pin's original label", () => {
   const snapshot = { ...idle, pins: [first, second] };
-  const items = islandItems(snapshot, [], sessions, null, new Map([["s", [{ ...second.resource, title: "Renamed" }]]]));
+  const items = resolveIslandItems(islandItems(snapshot, [], sessions, null), new Map([["s", [{ ...second.resource, title: "Renamed" }]]]));
   expect(items[0]).toMatchObject({ pinned: true, available: false });
   expect(items[1]).toMatchObject({ title: "Renamed", available: true });
 });

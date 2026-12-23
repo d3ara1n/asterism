@@ -19,11 +19,11 @@ function fixture() {
     execute: command => new Promise(resolve => requests.push({ command, resolve })),
     onChanged: callback => { listener = callback; return () => {}; },
   };
-  const controller = new SessionController(bridge, "s", release);
+  const controller = new SessionController(bridge, "s", "open", release);
   const notify = (event: SessionChanged) => listener(event);
   const open = (initial = data()) => {
     const disconnect = controller.connect();
-    notify({ kind: "session.opened", sessionId: "s", data: initial });
+    notify({ kind: "session.snapshot", sessionId: "s", data: initial });
     requests.at(-1)!.resolve(accepted);
     return disconnect;
   };
@@ -64,7 +64,7 @@ describe("Current session data", () => {
     expect(f.controller.recordSnapshot()).toBe(records);
     expect(after.workbench.objects[0]).toBe(changed);
     expect(after.workbench.objects[1]).toBe(before.workbench.objects[1]);
-    expect(f.requests.map(item => item.command.type)).toEqual(["watch", "resource.command"]);
+    expect(f.requests.map(item => item.command.type)).toEqual(["open", "resource.command"]);
     disconnect();
   });
 
@@ -97,7 +97,7 @@ describe("Current session data", () => {
     append("lo");
     const initial = data();
     initial.progress.live = [block];
-    f.notify({ kind: "session.opened", sessionId: "s", data: initial });
+    f.notify({ kind: "session.snapshot", sessionId: "s", data: initial });
     f.requests[0]!.resolve(accepted);
     append("!");
     expect(f.controller.liveOf("a")).toMatchObject([{ text: "Hello!" }]);
@@ -160,7 +160,7 @@ describe("Current session data", () => {
     f.notify({ kind: "session.changed", sessionId: "s", nodes: [], cursor: null, title: "Session", objects: [], workbench: current.workbench });
     f.requests[1]!.resolve(accepted); await selected;
     expect(f.controller.getSnapshot()).toMatchObject({ status: "ready", navigating: false });
-    expect(f.requests.map(item => item.command.type)).toEqual(["watch", "select"]);
+    expect(f.requests.map(item => item.command.type)).toEqual(["open", "select"]);
     disconnect();
   });
 
@@ -170,7 +170,7 @@ describe("Current session data", () => {
     const oldDisconnect = f.controller.connect(), oldListener = f.listener();
     oldDisconnect();
     const disconnect = f.open();
-    oldListener({ kind: "session.opened", sessionId: "s", data: { ...data(), title: "Old" } });
+    oldListener({ kind: "session.snapshot", sessionId: "s", data: { ...data(), title: "Old" } });
     f.requests[0]!.resolve({ ok: false, error: { code: "unavailable", message: "Old request failed." } }); await flush();
     expect(f.controller.getSnapshot()).toMatchObject({ status: "ready", readError: null, data: { title: "Session" } });
     disconnect();
@@ -181,7 +181,7 @@ describe("Current session data", () => {
     f.requests[0]!.resolve({ ok: false, error: { code: "not_found", message: "Missing session." } }); await flush();
     expect(f.controller.getSnapshot()).toMatchObject({ status: "error", missing: true });
     const retry = f.controller.refresh();
-    f.notify({ kind: "session.opened", sessionId: "s", data: data() });
+    f.notify({ kind: "session.snapshot", sessionId: "s", data: data() });
     f.requests[1]!.resolve(accepted); await retry;
     expect(f.controller.getSnapshot()).toMatchObject({ status: "ready", readError: null, missing: false });
     disconnect();

@@ -170,7 +170,7 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
       </header>
       {!stowed && <motion.div key={key} className="desktop-island-view" id={expanded ? undefined : "compact-activity"} inert={!expanded}
         initial={slide} animate={rest} transition={fadeTransition}>
-        {!item.available || (!expanded && item.sleeping) ? fallback : <SelectedResource
+        {!item.available || item.sleeping ? fallback : <SelectedResource
           resource={item.resource} expanded={expanded} working={item.working} notice={item.notice}
           openMain={openMain} fallback={fallback} />}
       </motion.div>}

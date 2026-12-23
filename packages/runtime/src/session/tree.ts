@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { nanoid } from "nanoid";
 import type { DatabaseSync } from "node:sqlite";
-import { sessionNodeSchema, type NewNode, type SessionNode, type SessionNodeInfo, type SessionPreview } from "../shared/session.ts";
+import { sessionNodeSchema, type NewNode, type SessionNode, type SessionNodeInfo, type SessionPreview, type SessionPreviewObject } from "../shared/session.ts";
 import { SessionError } from "../shared/session-timeline.ts";
 import type { NodeQuery, NodeView, SequencedNode } from "./view.ts";
 import { selectNodes } from "./query.ts";
@@ -97,7 +97,7 @@ export class SessionTree {
       AND json_extract(payload, '$.data.id') = ? LIMIT 1`).get(sessionId, ResourceCreated.id, id) !== undefined;
   }
 
-  /** Sole current-workbench reconstruction entry; replay fully on cursor changes and use the actual cursor again after rollback. */
+  /** Active workbench projection; replay fully on cursor changes and use the actual cursor again after rollback. */
   workbench(sessionId: string): FoldedState {
     const cursor = this.cursor(sessionId);
     const previous = this.workbenches.get(sessionId);
@@ -310,17 +310,6 @@ export class SessionTree {
       ...(node.pending === undefined ? {} : { pending: pending.has(node.id) }) }));
   }
 
-  /** Immutable completed bodies can be fetched by identity; pending observations travel with their snapshot. */
-  readRecords(sessionId: string, ids: readonly string[]): SessionNode[] {
-    this.cursor(sessionId);
-    const read = this.db.prepare("SELECT payload FROM session_nodes WHERE session_id = ? AND id = ?");
-    return ids.map(id => {
-      const row = read.get(sessionId, id) as { payload: string } | undefined;
-      if (!row) throw new SessionError("not_found", "Session record not found.");
-      return sessionNodeSchema.parse(JSON.parse(row.payload));
-    });
-  }
-
   /** One-based session order of an append position; positions above the index count only the unindexed rows from storage. */
   private sequenceOf(sessionId: string, seq: number, structure: SessionStructure): number {
     const indexed = structure.rank(seq);
@@ -438,6 +427,24 @@ export class SessionTree {
   timeline(sessionId: string, at?: string | null): SessionNode[] {
     const cursor = this.cursor(sessionId);
     return this.readNodes(this.pathNodes(sessionId, at === undefined ? cursor : at));
+  }
+
+  /** Navigable identities on the saved path, without projecting plugin instances or reading conversation bodies. */
+  savedResources(sessionId: string): SessionPreviewObject[] {
+    const session = this.db.prepare("SELECT cursor FROM sessions WHERE id = ? AND archived_at IS NULL").get(sessionId) as
+      { cursor: string | null } | undefined;
+    if (!session) throw new SessionError("not_found", "Session not found.");
+    const cached = this.workbenches.get(sessionId);
+    const state = cached?.cursor === session.cursor ? cached.state : foldWorkbench(this.readNodes(this.db.prepare(`
+      WITH RECURSIVE path(id, parent_id, contract, seq) AS (
+        SELECT id, parent_id, contract, seq FROM session_nodes WHERE session_id = ? AND id = ?
+        UNION ALL
+        SELECT n.id, n.parent_id, n.contract, n.seq FROM session_nodes n JOIN path p ON n.id = p.parent_id
+        WHERE n.session_id = ? AND n.seq < p.seq
+      )
+      SELECT id FROM path WHERE contract IN (${workbenchRecordIds.map(() => "?").join(",")}) ORDER BY seq
+    `).all(sessionId, session.cursor, sessionId, ...workbenchRecordIds) as { id: string }[]));
+    return state.objects.map(({ id, kind, title }) => ({ id, kind, title }));
   }
 
   /**

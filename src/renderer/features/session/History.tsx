@@ -127,7 +127,7 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     onNavigate={target => navigate(target, nodeId, true)}
   />;
   return <Tabs value={branch.id} activationMode="manual" onValueChange={id => { const target = tree.branches.find(item => item.id === id); if (target) navigate(target); }} className="flex h-full min-h-0 min-w-0 flex-col gap-0">
-    <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} />} toolbar={<>
+    <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)} compact contentRef={list} action={<ContinueAction controller={controller} nodeId={selectedId} createdAt={selectedNode?.createdAt} visible={selectedVisible} />} toolbar={<>
       {tree.branches.length > 1 && <ScrollArea orientation="horizontal" className="shrink-0" viewportRef={tabs} viewportClassName="pb-1"><TabsList className="min-w-full group-data-[orientation=horizontal]/tabs:h-8" aria-label={i18n.formatMessage(historyMessages.historyBranches)}>
         {tree.branches.map(item => <Tooltip key={item.id}><TabsTrigger asChild value={item.id} className="text-xs"><TooltipTrigger>
           {branchLabel(item)}{item.id === executionBranch.id && <CircleDot className="size-3" aria-label={i18n.formatMessage(historyMessages.historyExecutionBranch)} />}
@@ -276,7 +276,7 @@ function HistoryViewPicker({ entries, value, onChange }: { entries: HistoryEntry
 }
 
 /** Progress subscriptions refresh only the continue action, preventing the entire history list from rerendering on stream deltas. */
-function ContinueAction({ controller, nodeId, createdAt }: { controller: SessionController; nodeId: string | null; createdAt?: string }) {
+function ContinueAction({ controller, nodeId, createdAt, visible }: { controller: SessionController; nodeId: string | null; createdAt?: string; visible: boolean }) {
   const i18n = useI18n();
   const { snapshot } = useSession(controller);
   const { canRewind, waitMessage } = useHistoryStatus();
@@ -288,7 +288,7 @@ function ContinueAction({ controller, nodeId, createdAt }: { controller: Session
     <TooltipHint content={wait ?? i18n.text(historyMessages.continueFromHere)}>
       <Button ref={trigger} size="sm" variant={wait ? "secondary" : "default"}
         className={wait ? "cursor-help disabled:opacity-100" : undefined}
-        disabled={nodeId === snapshot.cursor || !canRewind} onClick={() => setTarget({ id: nodeId, createdAt })}>
+        disabled={!visible || nodeId === snapshot.cursor || !canRewind} onClick={() => setTarget({ id: nodeId, createdAt })}>
         {wait ? <><Lock />{i18n.text(historyMessages.continueLocked)}<Info /></>
           : <><GitBranch />{i18n.text(historyMessages.continueFromHere)}</>}
       </Button>

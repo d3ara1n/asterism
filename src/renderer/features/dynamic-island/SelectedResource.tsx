@@ -9,28 +9,31 @@ import { useModuleViews } from "../../modules/views";
 import { PluginCallScope } from "../plugins/scope";
 import { sessionController } from "../session/registry";
 import { useSession } from "../session/state";
+import { useI18n } from "../../shared/i18n";
 
 type Props = DynamicIslandStatus & { resource: ResourceRef; expanded: boolean; fallback: ReactNode };
 
 export function SelectedResource(props: Props) {
   const entry = useModuleViews().resource(props.resource.kind).dynamicIsland;
-  // Watching opens the session. An idle pin uses its stored identity until explicitly expanded.
+  // An idle pin needs no live projection until explicitly expanded.
   if (!entry || (!props.expanded && !props.working && !props.notice)) return props.fallback;
   return <SelectedSession {...props} entry={entry} />;
 }
 
 function SelectedSession({ resource, expanded, fallback, entry, working, notice, openMain }: Props & { entry: DynamicIslandEntry }) {
+  const i18n = useI18n();
   const controller = sessionController(resource.sessionId);
   const { state, snapshot } = useSession(controller);
   const context = useSessionObjectContext(controller, resource, {
     ready: state.status === "ready", error: state.readError, missing: state.missing,
   });
   const object = snapshot?.workbench.objects.find(item => item.id === resource.id);
+  if (state.readError) return <p role="alert" className="type-caption text-destructive wrap-anywhere">{i18n.text(state.readError)}</p>;
   if (!context.view.ready || !object || object.retiring || object.kind !== resource.kind) return fallback;
 
   return <RendererCatalogProvider ready>
     <SessionObjectServices controller={controller} object={object}>
-      <SlotBoundary key={JSON.stringify([resource.sessionId, resource.id, expanded])} fallback={fallback}>
+      <SlotBoundary key={JSON.stringify([resource.sessionId, resource.id, expanded])}>
         <PluginCallScope>
           <EntryView entry={entry} object={object} context={context} status={{ working, notice, openMain }}
             expanded={expanded} fallback={fallback} />

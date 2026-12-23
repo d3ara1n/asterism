@@ -24,6 +24,8 @@ export const islandPinSchema = z.strictObject({ resource: islandResourceSchema, 
 export const dynamicIslandStateSchema = z.strictObject({
   enabled: z.boolean(),
   pins: z.array(islandPinSchema),
+  /** Fatal page failure for the current desktop lifetime, independent of the saved preference. */
+  failure: z.string().nullable(),
   notices: z.array(islandPinSchema.extend({ kind: z.enum(["attention", "success", "error"]), occurrence: z.number().int() })),
 });
 export type DynamicIslandState = z.infer<typeof dynamicIslandStateSchema>;

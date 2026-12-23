@@ -140,5 +140,6 @@ export function InterfaceSettings() {
     </ItemGroup>
     {!sessionEntries.length && <p className="type-caption mt-2 px-1">{i18n.text(homeMessages.noEntry)}</p>}
     <ConfigurationActionError error={language.error ?? notifications.error ?? islandAction.error ?? error} />
+    {island?.failure && <ConfigurationActionError error={i18n.formatMessage(islandMessages.unavailable, { reason: island.failure })} />}
   </Section>;
 }

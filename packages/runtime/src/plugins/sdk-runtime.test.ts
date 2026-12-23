@@ -2013,11 +2013,20 @@ describe("Session sleep", () => {
     const context = c.context();
     expect(lifetimes).toHaveLength(3); // Only the keep-awake resource reattached.
     expect(context.sessions.list({ lifecycles: ["active"] }).map(item => item.id)).toEqual([awake]);
+    await restarted.sessions.execute({ type: "watch", sessionId: awake });
+    expect(restarted.sessions.tree.catalogEntry(awake).lastOpenedAt).toBe("2000-01-01T00:00:00.000Z");
     expect(context.sessions.list({ lifecycles: ["sleeping"] }).map(item => item.id)).toEqual([sessionId]);
     expect(() => context.session(sessionId)).toThrow();
     expect(() => context.object(sessionId, Counter, id).get(State)).toThrow();
 
-    await restarted.sessions.execute({ type: "watch", sessionId });
+    // A pin can resolve its saved target, but passive observation must never reactivate the resource.
+    expect(await restarted.sessions.execute({ type: "resources.read", sessionId })).toEqual({
+      kind: "resources", objects: [{ id, kind: Counter.kind, title: "Counter" }],
+    });
+    await expect(restarted.sessions.execute({ type: "watch", sessionId })).rejects.toMatchObject({ code: "not_found" });
+    expect(restarted.sessions.tree.catalogEntry(sessionId)).toMatchObject({ lifecycle: "sleeping", lastOpenedAt: "2000-01-01T00:00:00.000Z" });
+    expect(lifetimes).toHaveLength(3);
+    await restarted.sessions.execute({ type: "open", sessionId });
     expect(lifetimes).toHaveLength(4);
     expect(context.object(sessionId, Counter, id).get(State)).toBe(3);
     expect(context.sessions.list({ lifecycles: ["sleeping"] })).toEqual([]);
@@ -2025,6 +2034,7 @@ describe("Session sleep", () => {
     await restarted.sessions.execute({ type: "archive", sessionId });
     expect(lifetimes[3]!.aborted).toBe(true);
     expect(context.sessions.list({ lifecycles: ["archived"] }).map(item => item.id)).toEqual([sessionId]);
-    await expect(restarted.sessions.execute({ type: "watch", sessionId })).rejects.toMatchObject({ code: "not_found" });
+    await expect(restarted.sessions.execute({ type: "resources.read", sessionId })).rejects.toMatchObject({ code: "not_found" });
+    await expect(restarted.sessions.execute({ type: "open", sessionId })).rejects.toMatchObject({ code: "not_found" });
   });
 });

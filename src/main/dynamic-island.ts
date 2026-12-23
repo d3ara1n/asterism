@@ -41,6 +41,7 @@ export class DesktopIsland {
   private readonly reminders = new DesktopReminders();
   private workbench: BrowserWindow | null = null;
   private island: BrowserWindow | null = null;
+  private failure: string | null = null;
   private listening = false;
   private pendingOpen: ResourceRef | null = null;
   private desktopWindow: ReturnType<typeof serveDesktopWindow> | null = null;
@@ -52,7 +53,7 @@ export class DesktopIsland {
   refreshLanguage() { this.contents?.send(languageChangedChannel, readLanguage()); }
   refreshAppearance() { this.contents?.send(appearanceChangedChannel, readAppearance()); }
 
-  private get state(): DynamicIslandState { return { ...this.preferences, notices: this.reminders.notices }; }
+  private get state(): DynamicIslandState { return { ...this.preferences, failure: this.failure, notices: this.reminders.notices }; }
 
   private publish(): void {
     this.workbench?.webContents.send(islandChannel.changed, this.state);
@@ -93,6 +94,7 @@ export class DesktopIsland {
       const enabled = z.boolean().parse(raw);
       this.store.set("enabled", enabled);
       this.preferences.enabled = enabled;
+      this.failure = null;
       this.syncWindow();
       this.publish();
     });
@@ -146,7 +148,14 @@ export class DesktopIsland {
     // Electron's default full-screen handling changes the whole app's activation policy and hides its Dock icon.
     if (process.platform === "darwin")
       current.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-    const trusted = serveRendererPage(current, url, runtime, startup);
+    // A failed island cannot present its own error. Keep the cause visible in the workbench.
+    const fail = (message: string) => {
+      if (current.isDestroyed()) return;
+      this.failure = message;
+      current.destroy();
+      this.publish();
+    };
+    const trusted = serveRendererPage(current, url, runtime, startup, fail);
     this.serveState(current, trusted);
     this.desktopWindow = serveDesktopWindow(current, "native", trusted, exiting);
     const contents = current.webContents;
@@ -210,7 +219,7 @@ export class DesktopIsland {
     contents.on("did-navigate", () => { this.reminders.setViewed(null); current.hide(); place(position); });
     contents.on("render-process-gone", (_event, details) => {
       console.error("Dynamic Island renderer exited.", details.reason);
-      current.destroy();
+      fail(details.reason);
     });
     current.once("closed", () => {
       screen.off("display-metrics-changed", onDisplayChange);
@@ -221,6 +230,6 @@ export class DesktopIsland {
       this.reminders.setViewed(null);
       this.island = null;
     });
-    void current.loadURL(url).catch(error => console.error("Dynamic Island initialization failed.", error));
+    void current.loadURL(url).catch(error => fail(String(error)));
   }
 }

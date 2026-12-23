@@ -69,8 +69,10 @@ export class SessionService {
   readonly headlessCommands: LoadedPlugins["headlessCommands"];
   readonly channels: LoadedPlugins["channels"];
   readonly events = new EventBus();
-  private readonly watching = new Map<string, SessionProgress>();
-  private readonly watchOwners = new Map<string, Set<SessionWatchOwner>>();
+  private readonly watching = new Map<string, {
+    owners: Map<SessionWatchOwner, "open" | "watch">;
+    progress: SessionProgress;
+  }>();
   private readonly progressWatchers = new Map<string, Set<{ owner: { active: boolean }; listener: (progress: SessionProgressSnapshot) => void }>>();
   private readonly workspaceInteractionProviders = new Set<symbol>();
   private readonly sessionInteractionProviders = new Map<string, Set<symbol>>();
@@ -252,7 +254,7 @@ export class SessionService {
     this.sleepPolicy = new SessionSleepPolicy({
       deadlines: this.shared.deadlines,
       sleepDays: () => this.configuration.sessionLifecycle().sleepDays,
-      candidates: () => this.tree.active().filter(session => !session.keepAwake && !this.watching.has(session.id) && !this.deactivations.has(session.id)),
+      candidates: () => this.tree.active().filter(session => !session.keepAwake && !this.isOpen(session.id) && !this.deactivations.has(session.id)),
       settled: sessionId => this.settled(sessionId),
       sleep: sessionId => this.deactivate(sessionId, "sleep"),
       failed: error => console.error("Automatic session sleep failed.", error),
@@ -410,15 +412,16 @@ export class SessionService {
   private progressChanged(sessionId: string): void {
     if (this.sleepPolicy?.isWaiting(sessionId) && this.settled(sessionId)) this.sleepPolicy.refresh();
     if (!this.watching.has(sessionId) && this.settled(sessionId)) this.tree.releaseCache(sessionId);
-    const previous = this.watching.get(sessionId);
-    if (!previous || this.closed) return;
+    const watch = this.watching.get(sessionId);
+    if (!watch || this.closed) return;
+    const previous = watch.progress;
     const progress = this.progress(sessionId);
     // Deliver streaming text as block deltas: appends send only tails and unchanged blocks are not resent.
     const live = diffLive(previous.live, progress.live);
     if (!live && previous.timelineBusy === progress.timelineBusy
       && previous.busyObjectIds.length === progress.busyObjectIds.length
       && previous.busyObjectIds.every(id => progress.busyObjectIds.includes(id))) return;
-    this.watching.set(sessionId, progress);
+    watch.progress = progress;
     this.changed({ kind: "session.progress", sessionId, busyObjectIds: progress.busyObjectIds, timelineBusy: progress.timelineBusy, live });
     const watchers = this.progressWatchers.get(sessionId);
     if (watchers?.size) {
@@ -636,7 +639,7 @@ export class SessionService {
     const woke = this.tree.open(sessionId);
     this.sleepPolicy?.opened(sessionId);
     // Register observers before restored objects can publish activity.
-    if (watchOwner) this.addWatch(sessionId, watchOwner, { busyObjectIds: [], timelineBusy: false, live: [] });
+    if (watchOwner) this.addWatch(sessionId, watchOwner, "open", { busyObjectIds: [], timelineBusy: false, live: [] });
     if (woke) {
       this.refreshArchive();
       this.restorePlugins(sessionId);
@@ -644,11 +647,14 @@ export class SessionService {
     }
     this.refreshSleep();
   }
-  private addWatch(sessionId: string, owner: SessionWatchOwner, initial: SessionProgress): void {
-    const owners = this.watchOwners.get(sessionId) ?? new Set<SessionWatchOwner>();
-    owners.add(owner);
-    this.watchOwners.set(sessionId, owners);
-    if (!this.watching.has(sessionId)) this.watching.set(sessionId, initial);
+  private isOpen(sessionId: string): boolean {
+    const watch = this.watching.get(sessionId);
+    return !!watch && [...watch.owners.values()].includes("open");
+  }
+  private addWatch(sessionId: string, owner: SessionWatchOwner, mode: "open" | "watch", initial: SessionProgress): void {
+    let watch = this.watching.get(sessionId);
+    if (!watch) this.watching.set(sessionId, watch = { owners: new Map(), progress: initial });
+    watch.owners.set(owner, mode);
   }
   private assertActiveSession(sessionId: string): void {
     const state = this.tree.lifecycle(sessionId);
@@ -669,11 +675,10 @@ export class SessionService {
     }
     const owner = { active: true };
     const entry = { owner, listener };
-    this.addWatch(sessionId, owner, currentProgress);
+    this.addWatch(sessionId, owner, "watch", currentProgress);
     const watchers = this.progressWatchers.get(sessionId) ?? new Set();
     watchers.add(entry);
     this.progressWatchers.set(sessionId, watchers);
-    this.refreshSleep();
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -726,14 +731,16 @@ export class SessionService {
   }
   /** Disconnect releases only this connection's established watches; pending admission checks its active flag. */
   releaseWatches(owner: SessionWatchOwner): void {
-    for (const sessionId of this.watchOwners.keys()) this.unwatch(sessionId, owner);
+    for (const sessionId of this.watching.keys()) this.unwatch(sessionId, owner);
   }
   private unwatch(sessionId: string, owner: SessionWatchOwner): void {
-    const owners = this.watchOwners.get(sessionId);
-    if (!owners?.delete(owner) || owners.size) return;
-    this.watchOwners.delete(sessionId);
+    const owners = this.watching.get(sessionId)?.owners;
+    if (!owners) return;
+    const mode = owners.get(owner);
+    if (!owners.delete(owner)) return;
+    if (mode === "open") this.refreshSleep();
+    if (owners.size) return;
     this.watching.delete(sessionId);
-    this.refreshSleep();
     if (this.settled(sessionId)) this.tree.releaseCache(sessionId);
   }
   async execute(raw: unknown, watchOwner: SessionWatchOwner = this.localWatchOwner): Promise<SessionReply> {
@@ -770,16 +777,21 @@ export class SessionService {
           throw error;
         }
       }
-      case "read": return { kind: "view", data: this.current(command.sessionId) };
+      case "resources.read": return { kind: "resources", objects: this.tree.savedResources(command.sessionId) };
       case "preview": return { kind: "preview", preview: this.tree.preview(command.sessionId) };
-      case "records.read": return { kind: "records", nodes: this.tree.readRecords(command.sessionId, command.ids) };
+      case "records.read": {
+        const nodes = this.tree.readStoredNodes(command.sessionId, command.ids);
+        return { kind: "records", nodes: command.ids.map(id => nodes.get(id)!) };
+      }
+      case "open":
       case "watch": {
         await this.deactivations.get(command.sessionId);
         if (this.closed || !watchOwner.active) throw new SessionError("unavailable", "The watch connection is closed.");
-        this.openSession(command.sessionId, watchOwner);
+        if (command.type === "open") this.openSession(command.sessionId, watchOwner);
         const data = this.current(command.sessionId);
-        this.watching.set(command.sessionId, data.progress);
-        this.changed({ kind: "session.opened", sessionId: command.sessionId, data });
+        if (command.type === "watch") this.addWatch(command.sessionId, watchOwner, "watch", data.progress);
+        this.watching.get(command.sessionId)!.progress = data.progress;
+        this.changed({ kind: "session.snapshot", sessionId: command.sessionId, data });
         return { kind: "accepted", sessionId: command.sessionId };
       }
       case "unwatch":
@@ -998,7 +1010,6 @@ export class SessionService {
   }
   private async releaseSession(sessionId: string, reason: "sleep" | "archive"): Promise<void> {
     this.watching.delete(sessionId);
-    this.watchOwners.delete(sessionId);
     const watchers = this.progressWatchers.get(sessionId);
     if (watchers) {
       for (const entry of watchers) entry.owner.active = false;

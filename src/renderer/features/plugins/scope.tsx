@@ -196,12 +196,12 @@ export function PluginCallScope({ children }: { children: ReactNode }) {
 
 type ResourceRead = { ok: true; resource: RendererResourceIdentity | null } | Extract<RendererReceipt, { ok: false }>;
 
-/** Current identity and title at handling time; absent sessions and retiring resources both read as absent. */
+/** Identity follows the saved path even during sleep. Retiring objects are no longer on that path. */
 export async function readResource(target: { sessionId: string; id: string }): Promise<ResourceRead> {
-  const result = await runtime.session.execute({ type: "read", sessionId: target.sessionId });
+  const result = await runtime.session.execute({ type: "resources.read", sessionId: target.sessionId });
   if (!result.ok) return result.error.code === "not_found" ? { ok: true, resource: null } : { ok: false, error: result.error };
-  if (result.reply.kind !== "view") throw new Error("Resource navigation requires a session view.");
-  const object = result.reply.data.workbench.objects.find(object => object.id === target.id && !object.retiring);
+  if (result.reply.kind !== "resources") throw new Error("Resource navigation requires saved resource identities.");
+  const object = result.reply.objects.find(object => object.id === target.id);
   return { ok: true, resource: object ? { ref: { sessionId: target.sessionId, id: object.id, kind: object.kind }, title: object.title } : null };
 }
 

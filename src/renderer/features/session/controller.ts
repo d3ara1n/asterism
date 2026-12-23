@@ -50,7 +50,8 @@ export class SessionController {
   private connections = 0;
   private pending = 0;
   private scope: AbortController | null = null;
-  constructor(private readonly bridge: SessionBridge, readonly sessionId: string, private readonly onRelease?: () => void) {
+  constructor(private readonly bridge: SessionBridge, readonly sessionId: string,
+    private readonly mode: "open" | "watch", private readonly onRelease?: () => void) {
     this.records = new SessionRecordStore(bridge, sessionId);
   }
   recordSnapshot = (): RendererSessionSnapshot | null => {
@@ -72,7 +73,7 @@ export class SessionController {
     if (!sameActivity(this.activity, next)) this.activity = next;
   }
   private receive(event: SessionChanged): void {
-    if (event.kind === "session.opened") {
+    if (event.kind === "session.snapshot") {
       const { progress, ...data } = event.data;
       this.wire = progress.live;
       this.live = groupLive(new Map(), this.wire);
@@ -101,11 +102,11 @@ export class SessionController {
     if (this.connections++ === 0) {
       const scope = this.scope = new AbortController();
       // Another window can already be watching. Its broadcast deltas need a baseline from this subscription.
-      let opened = false;
+      let initialized = false;
       const unsubscribe = this.bridge.onChanged(event => {
         if (scope.signal.aborted || event.sessionId !== this.sessionId) return;
-        if (event.kind === "session.opened") opened = true;
-        if (opened) this.receive(event);
+        if (event.kind === "session.snapshot") initialized = true;
+        if (initialized) this.receive(event);
       });
       scope.signal.addEventListener("abort", unsubscribe, { once: true });
       void this.refresh();
@@ -124,12 +125,12 @@ export class SessionController {
     if (this.connections || this.pending) return;
     queueMicrotask(() => { if (!this.connections && !this.pending) this.onRelease?.(); });
   }
-  /** Initial connection and explicit user retries share the open entry; initial data and subsequent updates arrive in order over the same channel. */
+  /** The page's observation mode also applies on explicit retries. Snapshots and deltas share one ordered channel. */
   refresh = async (): Promise<void> => {
     const scope = this.scope;
     if (!scope) return;
     try {
-      const result = await this.bridge.execute({ type: "watch", sessionId: this.sessionId });
+      const result = await this.bridge.execute({ type: this.mode, sessionId: this.sessionId });
       if (!scope.signal.aborted && !result.ok)
         this.update({ status: "error", readError: errorDisplay(result.error), missing: result.error.code === "not_found" });
     } catch {
