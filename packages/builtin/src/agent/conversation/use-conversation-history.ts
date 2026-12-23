@@ -1,23 +1,23 @@
 import { useCallback, useMemo, useState } from "react";
-import { useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { useRendererModels, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
-import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import type { MaintenanceActivity, InlineFeedback } from "../feedback";
-import { readAgentSteps, readConversationView } from "./read-history";
-import type { ConversationHistoryWindow, ConversationLocateResult } from "./history-window";
+import { readConversationView } from "./read-history";
+import { belongsToConversation, type ConversationHistoryWindow, type ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
 import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from "./timeline";
 
-/** Owns the reading window, independent logical steps read, and handoff from live output to saved records. */
+/** Owns the reading window and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
-  blocks: readonly ModelLiveBlock[], running: boolean, feedback: readonly InlineFeedback[],
+  running: boolean, feedback: readonly InlineFeedback[],
   maintenance: readonly MaintenanceActivity[], manualThrough: string | null) {
   const read = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
     { keepPrevious: true });
-  const stepsRead = useSessionRead(snapshot,
-    useCallback((snapshot, signal) => readAgentSteps(snapshot, window.agentId, window.stepsPrefix, signal), [window]),
-    { keepPrevious: true });
+  const { group } = window;
+  const models = useRendererModels();
+  // The model service already scopes blocks to this object. Filter before retaining a live tail across reads.
+  const blocks = useMemo(() => models.blocks.filter(block => (block.group ?? null) === group), [models.blocks, group]);
 
   const { data, status, retry } = read;
   const later = data?.later ?? false;
@@ -32,15 +32,14 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   // Live blocks only attach when the reading window reaches the timeline tip; historical slices never append live output.
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, later ? [] : output.visible)) : [],
     [saved, later, output.visible]);
-  const steps = stepsRead.data ?? null;
   // A retained read can still end at the previous input while a new turn is already working.
   const hasFooter = useMemo(() => {
     if (!saved?.tail) return false;
     if (!running || !data || !snapshot) return true;
-    const latest = snapshot.records.index({ scope: "timeline", source: window.agentId, contracts: [AgentInputMessage.id], edge: "last", limit: 1 })[0];
-    const shown = data.index.findLast(record => record.source?.resource?.id === window.agentId && record.contract.id === AgentInputMessage.id);
+    const latest = snapshot.records.index({ ...window.query, contracts: [AgentInputMessage.id], edge: "last", limit: 1 })[0];
+    const shown = data.index.findLast(record => belongsToConversation(record, window.source, window.group) && record.contract.id === AgentInputMessage.id);
     return latest?.id === shown?.id;
-  }, [saved?.tail, running, snapshot, data, window.agentId]);
+  }, [saved?.tail, running, snapshot, data, window]);
 
   const loadEarlier = useCallback(() => {
     if (!data?.earlier || status === "loading") return false;
@@ -77,5 +76,5 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     return side;
   }, [data, status, retry, window]);
 
-  return { read, items, steps, activeTail: output.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
+  return { read, items, activeTail: output.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
 }

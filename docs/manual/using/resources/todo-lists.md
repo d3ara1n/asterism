@@ -26,11 +26,11 @@ Agent attribution includes a stable resource reference and the title captured at
 
 ## Notifications leave the next step open
 
-Access to a Todo List and exposure to it are independent link directions. Access makes its tools available to an Agent. Exposing an Agent to an attached entrance makes that Agent a recipient of task creation, completion, and reopening notifications. A recipient still needs its own list access to act on the task.
+Access to a Todo List and exposure to it are independent link directions. Access makes its tools available to an Agent or Reactor. Exposing either to an attached entrance makes it a recipient of task creation, completion, and reopening notifications. A recipient still needs its own list access to act on the task.
 
-Notification routes follow active entrances across sessions. Multiple exposure paths to the same list do not produce duplicate delivery to one Agent, and the Agent performing the change is excluded. There is no replay for time spent without an active route. A current query establishes task state when notifications alone are insufficient.
+Notification routes follow active entrances across sessions. Multiple exposure paths to the same list do not produce duplicate delivery to one recipient, and the resource performing the change is excluded. That exclusion covers all runs of the same Reactor. There is no replay for time spent without an active route. A current query establishes task state when notifications alone are insufficient.
 
-Content edits, claims, releases, transfers, and deletion refresh views without notifying Agents. This keeps ordinary maintenance separate from a request for attention. Participants can communicate a consequential content change through their agreed channel. A completion notification can prompt review, another task, or no action; the resource does not enforce acceptance stages. Replacing a completion note through another completion operation also notifies recipients when the note changes.
+Content edits, claims, releases, transfers, and deletion refresh views without notifying recipients. This keeps ordinary maintenance separate from a request for attention. Participants can communicate a consequential content change through their agreed channel. A completion notification can prompt review, another task, or no action; the resource does not enforce acceptance stages. Replacing a completion note through another completion operation also notifies recipients when the note changes.
 
 ## Deletion and retention change shared reality
 

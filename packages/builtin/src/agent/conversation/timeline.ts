@@ -2,7 +2,7 @@ import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@ast
 import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
 import type { MaintenanceActivity, MaintenanceOperation, InlineFeedback } from "../feedback.ts";
-import type { HistoryBoundary } from "./history-window.ts";
+import { belongsToConversation, type HistoryBoundary } from "./history-window.ts";
 import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 import { isFinalReply } from "../response-messages.ts";
 
@@ -45,8 +45,8 @@ export function savedTimelineBlock(record: Pick<SessionRecord, "id" | "createdAt
 }
 type ObservedBlock = ModelBlock & { id: string; createdAt: string };
 type RecordedItem = ObservedBlock | Extract<TimelineItem, { kind: "message" | "maintenance" }>;
-function item(record: SessionRecord, agentId: string): RecordedItem | null {
-  if (record.source?.resource?.id !== agentId) return null;
+function item(record: SessionRecord, source: string, group: string | null): RecordedItem | null {
+  if (!belongsToConversation(record, source, group)) return null;
   const checkpoint = ContextCheckpoint.decode(record);
   if (checkpoint?.status === "known") return { kind: "maintenance", operation: "compaction", id: record.id, status: "completed" };
   const pruning = ContextPruning.decode(record);
@@ -71,6 +71,7 @@ export interface ConversationProjection {
 }
 export interface SavedTimeline { items: readonly TimelineItem[]; keys: ReadonlySet<string>; tail: TimelineItem | null }
 type ProjectionOptions = {
+  group?: string | null;
   boundary?: HistoryBoundary | null;
   from?: string;
   /** Checkpoint record when the reading window reached startId while the later occurrence lies outside the active window. */
@@ -80,13 +81,14 @@ type ProjectionOptions = {
 };
 
 /** Decode and measure while bodies are owned by the read, then release all non-display history. */
-export function projectConversation(path: readonly RecordInfo[], agentId: string, options: ProjectionOptions = {},
+export function projectConversation(path: readonly RecordInfo[], source: string, options: ProjectionOptions = {},
   bodies: readonly SessionRecord[] = path.filter((record): record is SessionRecord => "data" in record)): ConversationProjection {
+  const group = options.group ?? null;
   const byId = new Map(bodies.map(record => [record.id, record]));
   const startId = options.from ?? options.boundary?.startId;
   const start = startId ? path.findIndex(record => record.id === startId) : 0;
   if (start < 0) throw new Error("The conversation checkpoint boundary is not on the current timeline.");
-  const values = path.map(info => { const record = byId.get(info.id); return record ? item(record, agentId) : null; });
+  const values = path.map(info => { const record = byId.get(info.id); return record ? item(record, source, group) : null; });
   const responses = new Map<string, ObservedBlock[]>();
   for (const value of values) {
     if (!value || !("ordinal" in value)) continue;
@@ -119,7 +121,7 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
   // The checkpoint belongs immediately before startId.
   if (options.boundary && startId === options.boundary.startId) {
     const record = byId.get(options.boundary.checkpointId) ?? options.boundaryRecord;
-    const checkpoint = record ? ContextCheckpoint.decode(record) : null;
+    const checkpoint = record && belongsToConversation(record, source, group) ? ContextCheckpoint.decode(record) : null;
     if (checkpoint?.status !== "known") throw new Error("The conversation boundary checkpoint could not be decoded.");
     const id = `checkpoint-boundary:${options.boundary.checkpointId}`;
     entries.push({ id, value: { kind: "checkpoint-boundary", id, checkpoint: checkpointDisplay(checkpoint.data) } });
@@ -137,7 +139,7 @@ export function projectConversation(path: readonly RecordInfo[], agentId: string
     entries.push({ id: record.id, value: record.id === options.boundary?.checkpointId && record.id === startId ? null : value });
   }
   return { entries, keys, notices, failedResponses, boundary: options.boundary ?? null,
-    turns: turnMetrics(bodies, agentId).filter(turn => visibleTurns.has(turn.inputId)),
+    turns: turnMetrics(bodies, source, group).filter(turn => visibleTurns.has(turn.inputId)),
     ...(options.tailCutMidTurn ? { tailCutMidTurn: true } : {}) };
 }
 
@@ -179,9 +181,9 @@ export function conversationTimeline(projection: ConversationProjection, running
 }
 
 /** Actual blocks come from the current path; local history readers use the same projection as remote conversation reads. */
-export function savedTimeline(path: readonly SessionRecord[], agentId: string, running: boolean, feedback: readonly InlineFeedback[] = [],
+export function savedTimeline(path: readonly SessionRecord[], source: string, running: boolean, feedback: readonly InlineFeedback[] = [],
   options: ProjectionOptions & { maintenance?: readonly MaintenanceActivity[] } = {}): SavedTimeline {
-  return conversationTimeline(projectConversation(path, agentId, options), running, feedback, options.maintenance);
+  return conversationTimeline(projectConversation(path, source, options), running, feedback, options.maintenance);
 }
 
 /** Live blocks follow saved items using response identity; the same block is not displayed twice once persisted. */

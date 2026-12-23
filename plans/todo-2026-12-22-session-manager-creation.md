@@ -2,7 +2,7 @@
 
 Filed: 2026-12-22 · [Unattended agentic workflows](epic-2026-12-22-unattended-agentic-workflows.md)
 
-An Agent or Router with a linked Session Manager should be able to start a specialist's work without asking a person to open a new session. The specialist needs an independent workbench, not another Agent card in the caller's session or a temporary pool task. The caller should be free to finish its turn as soon as the handoff is accepted.
+An Agent or Reactor with a linked Session Manager should be able to start a specialist's work without asking a person to open a new session. The specialist needs an independent workbench, not another Agent card in the caller's session or a temporary pool task. The caller should be free to finish its turn as soon as the handoff is accepted.
 
 ## Starting point
 
@@ -17,4 +17,4 @@ An Agent or Router with a linked Session Manager should be able to start a speci
 
 ## Handoff check
 
-From a Router and from an ordinary Agent, start a session with a distinct role and project resources. Inspect its initial input, attribution and visible resources. Let the initiating turn finish and verify the specialist can continue independently. Check what the caller can establish when setup fails or the specialist fails after accepting work. Use the [cross-session follow-up plan](todo-2026-12-22-cross-session-follow-up.md) for reports and subsequent instructions.
+From a Reactor in the Router role and from an Agent, start a session with a distinct role and project resources. Inspect its initial input, attribution and visible resources. Let the initiating turn finish and verify the specialist can continue independently. Check what the caller can establish when setup fails or the specialist fails after accepting work. Use the [cross-session follow-up plan](todo-2026-12-22-cross-session-follow-up.md) for reports and subsequent instructions.

@@ -6,7 +6,12 @@ type FeedbackState = { manualThrough: string | null; inline: readonly InlineFeed
 const empty: FeedbackState = { manualThrough: null, inline: [], maintenance: [], activity: null };
 
 /** Feedback within the resource lifecycle; positions reference only existing nodes, and neither saving nor rewinding creates history records. */
-export function createAgentFeedback() {
+export function createAgentFeedback(group?: string) {
+  const anchor = (object: ObjectReader) => {
+    const snapshot = object.session.snapshot();
+    return group === undefined ? snapshot.position.nodeId
+      : snapshot.records.index({ scope: "timeline", source: object.ref.id, group, edge: "last" })[0]?.id ?? null;
+  };
   const states = new Map<string, FeedbackState>();
   let nextId = 0;
   return {
@@ -26,7 +31,7 @@ export function createAgentFeedback() {
       object.invalidate();
     },
     report(object: ObjectExecutor, value: AgentFeedback): void {
-      const afterNodeId = object.session.snapshot().position.nodeId;
+      const afterNodeId = anchor(object);
       const previous = states.get(object.ref.id) ?? empty;
       states.set(object.ref.id, {
         ...previous,
@@ -36,7 +41,7 @@ export function createAgentFeedback() {
     },
     beginMaintenance(object: ObjectExecutor, operation: MaintenanceOperation) {
       const activity: MaintenanceActivity = { id: `maintenance:${++nextId}`, operation,
-        afterNodeId: object.session.snapshot().position.nodeId, status: "running" };
+        afterNodeId: anchor(object), status: "running" };
       const previous = states.get(object.ref.id) ?? empty;
       states.set(object.ref.id, { ...previous, maintenance: [...previous.maintenance, activity] });
       object.invalidate();

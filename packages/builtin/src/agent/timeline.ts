@@ -42,35 +42,36 @@ export function responseRecorder(timeline: AgentTimeline) {
 }
 
 /** Reads use the captured path. Appends and operation completions use the live session writer. */
-export function sessionTimeline(object: ObjectExecutor, session: SessionSnapshot): AgentTimeline {
+export function sessionTimeline(object: ObjectExecutor, session: SessionSnapshot, group: string | null = null): AgentTimeline {
   const id = object.ref.id;
+  const options = group === null ? undefined : { group };
   return {
     snapshot(selection) {
-      const context = projectAgentContext(session, id, selection);
+      const context = projectAgentContext(session, id, selection, group);
       return {
-        context, parentId: session.position.nodeId,
+        context, parentId: group === null ? session.position.nodeId : context.path.at(-1)?.id ?? null,
         initialTurn() {
           const first = context.path[0];
-          return first ? readRecords(turnStartRead(id, first.id), session.records.all)?.sequence ?? 0 : 0;
+          return first ? readRecords(turnStartRead(id, first.id, group), session.records.all)?.sequence ?? 0 : 0;
         },
       };
     },
     append(block) {
-      object.commit(writer => { writer.append(Execution, { type: "block", block }); });
+      object.commit(writer => { writer.append(Execution, { type: "block", block }, options); });
     },
     beginTool(block) {
       let recordId: string;
-      object.commit(writer => { recordId = writer.begin(ToolExecution, block); });
+      object.commit(writer => { recordId = writer.begin(ToolExecution, block, options); });
       return finished => object.commit(writer => { writer.complete(ToolExecution, recordId, finished.outcome!); });
     },
     maintain(result) {
       object.commit(writer => {
         if (result.type === "pruning") {
           const { type, ...data } = result;
-          writer.append(ContextPruning, data);
+          writer.append(ContextPruning, data, options);
         } else {
           const { type, ...data } = result;
-          writer.append(ContextCheckpoint, data);
+          writer.append(ContextCheckpoint, data, options);
         }
       });
     },

@@ -1,10 +1,10 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { defineModule, defineTopLevelTool, implementAction, implementCall, implementCreation, implementResource, implementTool,
   PluginApiError, type CallResult, type ObjectReader, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { Json, ResourceRef, ResourceSnapshot } from "@asterism-app/sdk/contracts";
+import { deliverInput } from "../agent/send/input.ts";
 import { todoListCard } from "../shared/card-appearance.ts";
 import { parseWriteInput } from "../shared/write-input.ts";
 import { TextError, readText, editText, textChange, editToModel, writeToModel } from "../shared/text.ts";
@@ -60,8 +60,8 @@ export default defineModule(plugin => {
     }
     for (const { source, recipient } of notificationRoutes(entrances, notification.actor)) {
       plugin.tasks.start(`todo-notification:${nanoid()}`, signal =>
-        plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-          submissionId: nanoid(16), mode: "steer", parts: [{ kind: "text", text: message }],
+        deliverInput(plugin.session(recipient.ref.sessionId), recipient.ref, {
+          parts: [{ kind: "text", text: message }],
           sender: { kind: "event", resource: { ...source.ref }, name: source.title },
         }, { signal }), { object: source.ref, affectsHistory: false });
     }
@@ -73,7 +73,7 @@ export default defineModule(plugin => {
     resources: [implementResource(TodoListResource, TodoListView, {
       guidelines: [
         "Entries bound to the same list share current tasks across sessions and history branches. Removing an entry leaves the list intact; deleting the list makes its entries unavailable.",
-        "Todo List -> Agent gives task access. Agent -> Todo List subscribes the Agent to creation, completion, and reopening through active entries. The acting Agent is excluded; duplicate routes deliver once.",
+        "Todo List -> Agent or Reactor gives task access. The reverse link subscribes the recipient to creation, completion, and reopening through active entries. The acting resource is excluded; duplicate routes deliver once.",
         "Edits, claims, releases, transfers, deletion, and retention cleanup update views without notifications. Missed notifications are not replayed.",
       ],
       card: todoListCard, links: { receive: true },
@@ -134,14 +134,14 @@ export default defineModule(plugin => {
       }),
       defineTopLevelTool({
         id: CreateSharedTodoList.id, name: "todo_create_list", description: "Create a shared Todo list outside sessions and return its stable ID for resource connection.",
-        guidelines: ["Creation does not create or connect a resource. Completed-item retention is opt-in: null retains all completed tasks. A configured count prunes oldest completions on task creation and completion, without Agent notifications."],
+        guidelines: ["Creation does not create or connect a resource. Completed-item retention is opt-in: null retains all completed tasks. A configured count prunes oldest completions on task creation and completion, without notifications."],
         argsSchema: listCreationSchema, resultSchema: todoListSchema.describe("The created shared list; its id can be used as listId when creating a Todo List resource."),
         effect: "write", execution: "sequential", execute: (input, { signal }) => result(signal, () => store.createList(input)), toModel: listToModel,
       }),
       defineTopLevelTool({
         id: DeleteSharedTodoList.id, name: "todo_delete_list", description: "Delete a shared Todo list and its tasks, optionally transferring unfinished tasks to an existing list.",
         guidelines: ["Transfer preserves pending and in-progress task IDs, state, actors, and content. Completed tasks are deleted with the source list. Without a destination, all tasks are deleted.",
-          "Connected resource entries retain their original binding and become unavailable, including in other sessions. Later operations fail with todo_list_not_found. Transfer is not task creation and sends no Agent notifications."],
+          "Connected resource entries retain their original binding and become unavailable, including in other sessions. Later operations fail with todo_list_not_found. Transfer is not task creation and sends no notifications."],
         argsSchema: listDeletionSchema, resultSchema: DeleteSharedTodoList.output.describe("The deleted list ID and number of unfinished tasks transferred."),
         effect: "write", execution: "sequential", execute: (input, { signal }) => result(signal, () => store.deleteList(input)),
         toModel: ({ deletedListId, transferred }) => `Deleted list ${deletedListId}${transferred ? `; transferred ${transferred} unfinished tasks` : ""}.`,
@@ -211,5 +211,5 @@ export const todoCreation = defineAgentCreation({
   toInput: ({ listId }) => ({ listId }), toOptions: ({ expose_self }) => ({ exposeSelf: expose_self }),
   guidelines: ["todo_lists discovers existing lists; todo_create_list creates shared data independently of resources.",
     "read, write, edit, and grep operate on task Markdown content; list filters summaries. todo_ actions create, claim, release, complete, reopen, and delete tasks. Titles remain fixed after creation.",
-    "Resource access and Agent exposure are independent directions. Exposed Agents receive notifications through attached entries in active sessions; the acting Agent is excluded and duplicate exposure paths are delivered once. There is no offline replay. Content edits, claims, releases, transfers, and deletion do not notify Agents."],
+    "Resource access and recipient exposure are independent directions. Exposed Agents and Reactors receive notifications through attached entries in active sessions; the acting resource is excluded and duplicate exposure paths are delivered once. There is no offline replay. Content edits, claims, releases, transfers, and deletion do not send notifications."],
 });

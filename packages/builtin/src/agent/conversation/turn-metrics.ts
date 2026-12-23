@@ -4,6 +4,7 @@ import { diagnosticRecords, type DiagnosticRequest } from "../diagnostics/histor
 import { performanceOverview } from "../diagnostics/performance.ts";
 import { cacheUsage } from "../diagnostics/usage.ts";
 import { projectTurnState } from "../state-projection.ts";
+import { belongsToConversation } from "./history-window.ts";
 import { turnReports, type TurnReports } from "./turn-reports.ts";
 
 export const usageFields = ["input", "output", "cacheRead", "cacheWrite", "reasoning"] as const satisfies readonly (keyof Usage)[];
@@ -35,19 +36,19 @@ export interface TurnMeasurement extends TurnReports {
 }
 
 /** Consecutive input in a batch and steer messages belong to the same turn. */
-export function turnMetrics(path: readonly SessionRecord[], agentId: string): TurnMeasurement[] {
+export function turnMetrics(records: readonly SessionRecord[], source: string, group: string | null = null): TurnMeasurement[] {
+  const path = records.filter(record => belongsToConversation(record, source, group));
   const starts = path.flatMap((record, index) => {
-    if (record.source?.resource?.id !== agentId) return [];
     const message = AgentInputMessage.decode(record);
     return message?.status === "known" && message.data.startsTurn ? [{ record, index }] : [];
   });
-  const requests = diagnosticRecords(path, new Set(path.map(record => record.id)), agentId).requests.filter(request => request.kind === "response");
+  const requests = diagnosticRecords(path, new Set(path.map(record => record.id)), source).requests.filter(request => request.kind === "response");
   return starts.flatMap((start, index) => {
     const next = starts[index + 1];
     const current = requests.filter(request => request.sequence > start.record.sequence && (!next || request.sequence < next.record.sequence));
     if (!current.length) return [];
     const turn = path.slice(start.index, next?.index);
-    const incomplete = projectTurnState(turn, agentId) !== "completed";
+    const incomplete = projectTurnState(turn, source) !== "completed";
     // Copy only the final reply, not earlier progress or partial output.
     const final = current[0]!;
     const reply = !incomplete ? final.blocks.flatMap(({ block }) =>

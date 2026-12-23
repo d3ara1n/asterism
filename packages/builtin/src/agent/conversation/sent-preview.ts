@@ -3,7 +3,7 @@ import type { ModelBlock, ToolOutcome } from "@asterism-app/sdk/contracts";
 import { ChatSend, chatMessageSchema } from "../../messaging/contract.ts";
 import { MeshSend } from "../../mesh/contract.ts";
 import { inputField } from "../../shared/tool-preview.ts";
-import { AgentSend } from "../send/contract.ts";
+import { AgentSend, ReactorSend } from "../send/contract.ts";
 
 export type SentPreview = { text: string } | { attachments: number };
 
@@ -19,7 +19,7 @@ export function sentPreview(
   { name, input }: Pick<Extract<ModelBlock, { kind: "toolcall" }>, "name" | "input">, outcome: ToolOutcome,
 ): SentPreview | undefined {
   const implementation = outcome.implementation?.id;
-  if (implementation !== AgentSend.id && implementation !== MeshSend.id && implementation !== ChatSend.id) return undefined;
+  if (implementation !== AgentSend.id && implementation !== ReactorSend.id && implementation !== MeshSend.id && implementation !== ChatSend.id) return undefined;
   if (outcome.kind === "succeeded" && name === "resource_call" && input?.kind === "structured") {
     const sent = Send.argsSchema.safeParse(inputField(input.value, "args"));
     if (sent.success) return previewParts(sent.data.parts);

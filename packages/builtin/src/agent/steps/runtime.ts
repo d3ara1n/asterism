@@ -17,12 +17,12 @@ export function createUpdateStepsTool() {
   return defineTopLevelTool({
     id: UpdateStepsResult.id,
     name: "update_steps",
-    description: "Atomically replace your ordered list of steps for the current work, making progress visible in the interface and conversation history.",
+    description: "Atomically replace your ordered list of steps for the current work. The result records the updated list.",
     guidelines: [
       "Each call replaces the entire ordered list of steps. Pass an empty array to clear the list.",
       "Steps are linear with no IDs; place prerequisite steps earlier. Multiple steps may be in_progress concurrently.",
       "Statuses: pending (not started), in_progress (active), done (completed), skipped (omitted), failed (could not complete).",
-      "A list whose steps are all terminal (done, skipped, or failed) clears from the interface on the next turn; a list with pending or in_progress steps remains visible across turns until replaced or cleared.",
+      "In a workbench Agent conversation, the steps display clears on the next turn if every step is terminal. Pending or in_progress steps stay visible until replaced or cleared.",
     ],
     argsSchema: updateStepsArgs,
     resultSchema: UpdateStepsResult.schema,

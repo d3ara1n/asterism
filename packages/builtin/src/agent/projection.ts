@@ -4,8 +4,8 @@ import { ContextProjectionError, projectAgentContext as project, type Checkpoint
 export { contextMessages, type AgentContext, type ContextGroup } from "./context-projection.ts";
 
 /** Background entry point: projection rules are in context-projection.ts; corrupt history is reported to callers as plugin errors. */
-export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, agentId: string, selection?: CheckpointSelection): AgentContext {
-  try { return project(snapshot, agentId, selection); }
+export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, resourceId: string, selection?: CheckpointSelection, group: string | null = null): AgentContext {
+  try { return project(snapshot, resourceId, selection, group); }
   catch (error) {
     if (error instanceof ContextProjectionError) throw new PluginApiError("invalid_argument", error.message);
     throw error;

@@ -240,3 +240,23 @@ describe("Automatic compaction threshold", () => {
     expect(underContextPressure(2_000_000, window)).toBe(false);
   });
 });
+
+it("isolates interleaved runs from ungrouped records and from other runs' native checkpoints", () => {
+  const path = pathOf(
+    { ...message("a", "First"), group: "one" },
+    { ...message("a", "Second"), group: "two" },
+    { ...event(ContextCheckpoint.id, { content: { kind: "native", protocol: "openai-responses", payload: { opaque: true } },
+      compactedThrough: "0", model: "p/m", completion, tokensBefore: 190_000 }, { source: agentSource("a") }), group: "one" },
+    message("a", "Ungrouped"),
+    { ...text("a", "reply", 0, "Working", { requestParentId: "1" }), group: "two" },
+    checkpoint("3", "Default timeline only"),
+  );
+  const first = projectAgentContext(view(path), "a", undefined, "one");
+  expect(first.checkpoint?.data.content.kind).toBe("native");
+  const second = projectAgentContext(view(path), "a", undefined, "two");
+  expect(second.checkpoint).toBeNull();
+  expect(contextMessages(second)).toMatchObject([
+    { kind: "input", parts: [{ text: "Second" }] },
+    { kind: "output", parts: [{ text: "Working" }] },
+  ]);
+});

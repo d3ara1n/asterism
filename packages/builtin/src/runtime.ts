@@ -1,9 +1,10 @@
 import { agentAttachmentProjection } from "./agent/attachments.ts";
+import { createReactorModule } from "./reactor/runtime.ts";
 import { AgentRequests } from "./agent/request-scope.ts";
 import { createRequestAssembly } from "./agent/preparation.ts";
 import { z } from "zod";
 import { definePlugin, defineAgentInstructions, defineAgentSkills, implementCall } from "@asterism-app/sdk/runtime";
-import { builtin, CreateAgent, agentCreateSchema } from "@asterism-app/builtin-api/contracts";
+import { builtin, CreateAgent, agentCreateSchema, CreateReactor, reactorCreateSchema } from "@asterism-app/builtin-api/contracts";
 import { captureAgentContextTransforms, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
 import { createAgentModule } from "./agent/runtime.ts";
 import { createFilesystemModule, directoryContext, directorySkills } from "./filesystem/runtime.ts";
@@ -64,7 +65,7 @@ export default definePlugin({ namespace: builtin,
           })],
         modules: [defineAgentInstructions([{ id: "environment", text: environment(application.name).text }]),
         defineAgentSkills([{ id: "builtin", path: "skills" }]),
-        providers, models, createAgentModule(agents), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
+        providers, models, createAgentModule(agents), createReactorModule(agents), createSkillsModule(skills), createFilesystemModule(plugin.shell), directoryContext, directorySkills, createNamingModule(application.userAgent), notes, questions,
         resourceOperations, mcp, web, browser, mesh, todo, room, board, schedules, sessions, messaging, createSubagentPoolModule(agents),
         createManualModule(() => plugin.manual.sources(), application.name), createShellModule(), createTerminalModule(),
         defineAgentCreation({ id: CreateWeb.id, creation: CreateWeb,
@@ -116,6 +117,21 @@ export default definePlugin({ namespace: builtin,
             "existing mode binds an existing directory. new mode creates only the target directory: the parent must exist, and an existing file, directory, or symbolic link produces an error.",
             "inspect_path reports absolute paths, metadata, and optional directory entries independently of resource links. Directory creation uses filesystem state at execution time.",
             "The directory is a real filesystem location shared with other programs. Removing its resource leaves files on disk; a later resource-creation failure can also leave a newly created directory on disk.",
+          ] }),
+        defineAgentCreation({ id: CreateReactor.id, creation: CreateReactor,
+          description: "Create a Reactor that processes each linked event or Agent message in an independent noninteractive run.",
+          inputSchema: reactorCreateSchema.extend({
+            resources: z.array(z.string().min(1)).optional().describe("Linked resource IDs to give the Reactor access to."),
+            expose_self: z.boolean().optional().describe("Expose yourself as a resource to the Reactor. Defaults to false."),
+          }).describe("Reactor role, optional model settings, concurrency and initial links."),
+          toInput: ({ resources: _resources, expose_self: _exposeSelf, ...input }) => {
+            assertModelSelectableAgent(builtinConfiguration(plugin).agents, input.selection.agent);
+            return input;
+          },
+          toOptions: ({ resources, expose_self }) => ({ resources, exposeSelf: expose_self }),
+          guidelines: [
+            "list_agent returns selectable roles. Up to four runs execute concurrently by default. A limit of one processes inputs serially.",
+            "A Reactor receives events when exposed to their sources. Linking sources to it grants tool access separately.",
           ] }),
         defineAgentCreation({ id: CreateAgent.id, creation: CreateAgent,
           description: "Create an Agent with a selected agent configuration, optional model/thinking overrides, and initial resource links.",

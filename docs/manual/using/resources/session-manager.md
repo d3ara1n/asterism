@@ -8,6 +8,8 @@ Listing sessions, inspecting session details, browsing historical records, or ru
 
 By default, history browsing and search focus on primary timeline content (`primary` and `detail` levels for browsing; `primary` on the active timeline for search) so tool traces, thinking records, and abandoned branches do not drown out main decisions. Broaden the scope or preview levels when investigating earlier branches, tool outputs, or structural workbench events.
 
+Several runs from one Reactor can overlap. Filtering by source finds that Reactor's records; using a run's record group in history or search narrows the evidence to that run. The branch and preview level filters still apply. Reading the records does not restart the work.
+
 ## State updates preserve history and protect the current session
 
 Session Manager can update explicit catalog state—marking another non-archived session `completed`, toggling `keepAwake`, moving it to a folder, archiving it to the recycle bin, or restoring an archived session—without appending to or altering that session's recorded history.

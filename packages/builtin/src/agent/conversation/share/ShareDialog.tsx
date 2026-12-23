@@ -49,7 +49,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
   const i18n = useI18n();
   const application = useRendererApplication();
   const catalogs = useRendererCatalogs();
-  const { agentId } = historyWindow;
+  const agentId = historyWindow.source;
   const lifetime = useLifetimeSignal();
   const [candidates, setCandidates] = useState(initial);
   const [selected, setSelected] = useState(() => initialShareSelection(initial, anchor));
@@ -110,7 +110,7 @@ export default function ShareDialog({ snapshot, messages: initial, anchor, histo
     if (loading) return;
     setLoading(true);
     try {
-      historyWindow.expand(snapshot.records.index({ scope: "timeline" }));
+      historyWindow.expand(snapshot.records.index(historyWindow.positions));
       const read = await readConversation(snapshot, historyWindow, signal);
       signal.throwIfAborted();
       const timeline = conversationTimeline(read.projection, false);

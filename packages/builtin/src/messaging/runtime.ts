@@ -3,8 +3,9 @@ import { nanoid } from "nanoid";
 import { defineModule, implementResource, implementCreation, implementTool, implementAction, implementCall,
   MessagingError, type CallResult, type Lifetime, type ObjectExecutor, type ObjectReader, type ToolContribution, type MessagingHandle } from "@asterism-app/sdk/runtime";
 import { present, type ConnectionEvent, type ConversationAddress, type Json, type MessagingConnectionInfo, type MessagingMessage, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { Agent, AgentToolReport, agentSentReportType, SubmitAgentInput, resourceEventText, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { AgentToolReport, agentSentReportType, resourceEventText, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
+import { deliverInput, isInputRecipient } from "../agent/send/input.ts";
 import { Conversations, Chat, CreateConversations, CreateChat, chatCreateSchema, ConversationsView, ChatView,
   ConversationsList, ConversationsSubscribe, ConfigureSubscription, SubscriptionChanged, ChatRead, ChatSend,
   BrowseConversations, listResultSchema, ReadChat, SendChat, ChatMessageSent, chatReadDefaultLimit, normalizeChatMessageId,
@@ -113,7 +114,7 @@ export default defineModule(plugin => {
       const title = object.snapshot()?.title ?? ref.id;
       const source = { ...ref };
       for (const recipient of object.session.snapshot().resources.linkedTo(ref)) {
-        if (recipient.ref.kind !== Agent.kind) continue;
+        if (!isInputRecipient(recipient)) continue;
         plugin.tasks.start(`messaging/${nanoid()}`, signal => plugin.content.withScope(async content => {
           const binding = source.kind === Chat.kind ? chatBinding(source) : null;
           const parts: AgentInputPart[] = [{ kind: "text", text: eventText(event, !!binding) }];
@@ -122,9 +123,8 @@ export default defineModule(plugin => {
             chatMessageParts(chatMessage(source, message), `**${markdownLabel(message.sender.name)}**`)),
             async function* (part) { yield* openChatFile(await plugin.messaging.resolve(binding.connectionId, { signal }), binding, part.ref.locator, signal); },
             content, signal));
-          await plugin.session(source.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-            submissionId: nanoid(16), mode: "steer", parts,
-            sender: { kind: "event", resource: source, name: title },
+          await deliverInput(plugin.session(source.sessionId), recipient.ref, {
+            parts, sender: { kind: "event", resource: source, name: title },
           }, { signal, content });
         }), { object: source, affectsHistory: false });
       }
@@ -181,7 +181,7 @@ export default defineModule(plugin => {
     resources: [
       implementResource(Conversations, ConversationsView, {
         guidelines: [
-          "Conversations -> Agent allows browsing and subscription changes. Agent -> Conversations delivers matching notifications to that Agent. Subscriptions are shared by all recipients of this resource.",
+          "Conversations -> Agent or Reactor allows browsing and subscription changes. The reverse link delivers matching notifications. Subscriptions are shared by all recipients of this resource.",
           "Connection subscriptions announce new conversations. Conversation or thread subscriptions deliver incoming message metadata; a Chat bound to that address can deliver the content.",
         ],
         card: conversationsCard, links: { receive: true }, records: [SubscriptionChanged], attach,
@@ -195,7 +195,7 @@ export default defineModule(plugin => {
       implementResource(Chat, ChatView, {
         guidelines: [
           "Sending through this Chat posts to the external conversation as the configured connection. An ordinary Agent response stays in Asterism.",
-          "Chat -> Agent gives conversation access. Agent -> Chat delivers incoming message content to that Agent. Messages from the connection itself are not echoed as notifications.",
+          "Chat -> Agent or Reactor gives conversation access. The reverse link delivers incoming message content. Messages from the connection itself are not echoed as notifications.",
         ],
         card: chatCard, links: { receive: true }, records: [ChatMessageSent], attach,
         async *openFile(data, locator, { signal }) {

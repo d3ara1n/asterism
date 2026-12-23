@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentUrl, thinkingLevels, type Json } from "@asterism-app/sdk/contracts";
-import { Agent, AgentInputMessage, CreateAgent } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, CreateAgent, CreateReactor } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService } from "../testing.ts";
 import { foldWorkbench } from "@asterism-app/runtime/session/fold.ts";
 import { flat } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -52,12 +52,13 @@ async function setup() {
   });
   const sessionId = app.sessions.tree.create("Collaboration");
 
-  const createAgent = async (title: string) => {
+  const createMember = async (title: string, creation: typeof CreateAgent | typeof CreateReactor = CreateAgent) => {
+    const { kind } = creation.resource;
     await app.sessions.execute({
-      type: "resource.create", sessionId, kind: Agent.kind,
-      creation: { id: CreateAgent.id }, input: { title, selection: { agent: "worker", model: "test/test", thinking: "off" } }, position: { x: 0, y: 0 },
+      type: "resource.create", sessionId, kind,
+      creation: { id: creation.id }, input: { title, selection: { agent: "worker", model: "test/test", thinking: "off" } }, position: { x: 0, y: 0 },
     });
-    const entry = foldWorkbench(app.sessions.tree.timeline(sessionId).map(flat)).objects.filter(value => value.kind === Agent.kind).at(-1)!;
+    const entry = foldWorkbench(app.sessions.tree.timeline(sessionId).map(flat)).objects.filter(value => value.kind === kind).at(-1)!;
     return { entry, ref: { sessionId, id: entry.id, kind: entry.kind } };
   };
 
@@ -86,13 +87,13 @@ async function setup() {
     return invocation.execute(new AbortController().signal);
   };
 
-  return { app, sessionId, createAgent, createRoom, link, tool, modules: () => modules };
+  return { app, sessionId, createMember, createRoom, link, tool, modules: () => modules };
 }
 
 describe("Room timeline records and name-based notifications", () => {
   it("stores messages and topic changes on the session timeline and reconstructs them across branch switches", async () => {
     const f = await setup();
-    const alice = await f.createAgent("Alice");
+    const alice = await f.createMember("Alice");
     const room = await f.createRoom({ title: "Design", topic: "Initial topic" });
     await f.link(room.ref.id, alice.ref.id);
     await f.link(alice.ref.id, room.ref.id);
@@ -156,14 +157,15 @@ describe("Room timeline records and name-based notifications", () => {
     expect(page.messages[1]).toMatchObject({ sender: { kind: "user" }, replyTo: firstId });
   });
 
-  it("notifies all exposed members matching referenced agent: titles outside code blocks, excluding the sender and unexposed agents", async () => {
+  it("notifies exposed Agents and Reactors matching mentions outside code, excluding the sender and readers without exposure", async () => {
     const f = await setup();
-    const alice = await f.createAgent("Alice");
-    const reviewerA = await f.createAgent("Code Reviewer");
-    const reviewerB = await f.createAgent("Code Reviewer");
-    const carol = await f.createAgent("Carol");
-    const outsider = await f.createAgent("Code Reviewer");
+    const alice = await f.createMember("Alice");
+    const reviewerA = await f.createMember("Code Reviewer");
+    const reviewerB = await f.createMember("Code Reviewer", CreateReactor);
+    const carol = await f.createMember("Carol");
+    const outsider = await f.createMember("Code Reviewer", CreateReactor);
     const room = await f.createRoom({ title: "Review" });
+    await f.link(outsider.ref.id, room.ref.id);
 
     for (const member of [alice, reviewerA, reviewerB, carol]) {
       await f.link(room.ref.id, member.ref.id);
@@ -184,10 +186,7 @@ describe("Room timeline records and name-based notifications", () => {
     expect(result).toMatchObject({
       kind: "succeeded",
       data: {
-        notified: [
-          { title: "Code Reviewer", type: "worker" },
-          { title: "Code Reviewer", type: "worker" },
-        ],
+        notified: [{ title: "Code Reviewer" }, { title: "Code Reviewer" }],
       },
     });
 

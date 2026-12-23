@@ -16,6 +16,10 @@ export interface HistoryRange {
 export type ConversationLocateResult = LocateWindowResult | "before-boundary";
 export const conversationRecordIds: readonly string[] = [AgentInputMessage.id, ContextPruning.id, ContextCheckpoint.id, ...executionRecordIds];
 
+export function belongsToConversation(record: RecordInfo, source: string, group: string | null): boolean {
+  return record.source?.resource?.id === source && (record.group ?? null) === group;
+}
+
 const conversationWindowConfig: RecordWindowConfig = {
   chunkSize: 64,
   maxChunkSize: 100,
@@ -27,7 +31,7 @@ const conversationWindowConfig: RecordWindowConfig = {
 };
 
 /**
- * Frontend-only conversation residency window retained per Agent card.
+ * Frontend-only residency window for one Agent conversation or one Reactor run.
  * Keeps the checkpoint lower bound pinned across appended checkpoints while delegating
  * forward-aligned chunking, bidirectional auto-loading, O(1) locate teleportation, and
  * watermark batch eviction to RecordResidencyWindow.
@@ -42,7 +46,8 @@ export class ConversationHistoryWindow {
   readonly inputPreviews = new Map<string, InputPreview | null>();
 
   constructor(
-    readonly agentId: string,
+    readonly source: string,
+    readonly group: string | null = null,
     config: RecordWindowConfig = conversationWindowConfig,
     residency: RecordResidencyWindow = new RecordResidencyWindow(config),
   ) {
@@ -51,6 +56,16 @@ export class ConversationHistoryWindow {
 
   get highWatermark(): number {
     return this.residency.highWatermark;
+  }
+
+  get query() {
+    return { scope: "timeline" as const, source: this.source, group: this.group };
+  }
+
+  /** Agent checkpoints and feedback can point at any session position, even another resource's.
+   * A run only uses positions within its own group. */
+  get positions() {
+    return this.group === null ? { scope: "timeline" as const } : this.query;
   }
 
   observe(path: readonly RecordInfo[], checkpoint: HistoryBoundary | null, follow = false): HistoryRange {
@@ -78,7 +93,7 @@ export class ConversationHistoryWindow {
 
   /** Independent readers can start at the same range without moving the card's reading window. */
   fork(): ConversationHistoryWindow {
-    const window = new ConversationHistoryWindow(this.agentId, conversationWindowConfig, this.residency.fork());
+    const window = new ConversationHistoryWindow(this.source, this.group, conversationWindowConfig, this.residency.fork());
     window.initialized = this.initialized;
     window.tip = this.tip;
     window.boundary = this.boundary;
@@ -126,7 +141,7 @@ export class ConversationHistoryWindow {
   }
 
   private isConversationRecord(record: RecordInfo): boolean {
-    return record.source?.resource?.id === this.agentId && conversationRecordIds.includes(record.contract.id);
+    return belongsToConversation(record, this.source, this.group) && conversationRecordIds.includes(record.contract.id);
   }
 
   private conversationRecords(path: readonly RecordInfo[], bound: number): RecordInfo[] {

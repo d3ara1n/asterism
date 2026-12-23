@@ -129,10 +129,10 @@ export const RoomList = defineImplementation({
   ...builtin.data("room.list", z.strictObject({
     topic: z.string().nullable(),
     members: z.array(roomMemberSchema),
-  }).describe("Current Room topic and exposed member Agents.")),
+  }).describe("Current Room topic and exposed members.")),
   resource: Room,
   tool: List,
-  targetSchema: z.null().describe("Null lists the current topic and Agents exposed to this Room."),
+  targetSchema: z.null().describe("Null lists the current topic and exposed members (Agents and Reactors)."),
   effect: "read",
   execution: "parallel",
 });
@@ -156,7 +156,7 @@ export const RoomSend = defineImplementation({
     id: z.string().min(1),
     sentAt: z.string(),
     notified: z.array(roomMemberSchema)
-      .describe("Exposed member Agents notified by agent: references in this message."),
+      .describe("Exposed members notified by agent: references in this message."),
   }).describe("Committed message ID, timestamp, and notified members.")),
   resource: Room,
   tool: Send,

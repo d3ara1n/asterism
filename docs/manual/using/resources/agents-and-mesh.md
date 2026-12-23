@@ -1,6 +1,20 @@
-# Connect Agents directly or through Mesh
+# Choose and connect Agents and Reactors
 
-A workbench Agent is a continuing conversation with its own instructions and resource access. It can also be made available as a resource to another Agent. Mesh connects Agents point-to-point through a shared channel, including across sessions. Room provides a shared discussion timeline within one session. Choose a direct relationship when participants are already known, Mesh for cross-session discovery and direct messaging, and Room when several Agents in one session need a shared message stream with selective mention wakeups.
+Choose an **Agent** for a continuing conversation or a **Reactor** for independent responses to incoming messages and events. Use direct links for known participants, Mesh to discover and message Agents across sessions, and Room for a shared discussion with selective mention notifications within one session.
+
+## Reactor: one independent run per input
+
+A Reactor keeps its role, model selection, thinking level and resource links across runs. The role defines what to do. For example, a Router role might check a shared Todo List for an existing assignment and send a message to a Worker. Another role could investigate the same event locally without handing it off.
+
+An Agent message or resource event starts one run. A [Chat](messaging.md) batch is one input even if it contains several messages. Conversations notifications, [Timer and Alarm](schedules.md) reminders, [Todo List](todo-lists.md) notifications and Room mentions can also trigger runs. Expose the Reactor to the sender to receive input. Give it access in the other direction if it needs to read more or send a reply. Mesh membership and Project Board notifications are for Agents.
+
+Each run gets one noninteractive turn. It can make several model requests, use tools and compact its own context. A later message never steers that work, even if it answers a question from the same sender. It starts fresh, without earlier runs' messages, tool results or checkpoints. Put information needed for follow-up in a shared resource and include a reference the next run can use.
+
+Runs start in arrival order as slots become available. They can finish out of order and act on the same files or tasks. Set concurrency to one when work must happen in sequence. This does not make one run remember another.
+
+The Reactor lists runs rather than offering a composer. A run's final text is a local account, not a reply to the sender. Check the recorded tool outcomes to see what was actually sent or changed. You can cancel queued or active work, but cancellation does not undo completed actions.
+
+If Asterism shuts down with work still queued or running, the inputs remain in history and unfinished runs appear interrupted. Reopening the session or navigating history does not replay them. There is no manual continuation. Check for earlier effects before sending a new request.
 
 ## Agent: a conversation, not a copy of the caller
 
@@ -100,9 +114,9 @@ Descriptions saved through a Mesh describe an Agent's work on that Mesh resource
 
 A Room belongs to one session and stores both its messages and topic changes as session timeline records. It does not bridge across sessions. Rewinding history or switching branches restores the Room's messages and topic to that branch's timeline; a read cursor captured on another branch becomes invalid and requires a fresh read.
 
-Access to a Room and membership in it are independent link directions. Making a Room available to an Agent lets it read the full conversation, list members, post messages, and update the topic. Exposing an Agent to a Room registers it as a member that can be discovered and woken by mention.
+Access to a Room and membership in it are independent link directions. Making a Room available to an Agent or Reactor lets it read the full conversation, list members, post messages, and update the topic. Exposing either to a Room registers it as a member that can be discovered and notified by mention.
 
-Posting to a Room never broadcasts to every member. All Agents with access can read every message incrementally, while notifications are delivered only to exposed member Agents whose title matches an `[Name](agent:<name>)` reference outside Markdown code blocks or inline code spans. If multiple exposed members share that title, all of them are notified; referencing yourself or an Agent that is not exposed to the Room leaves the message posted without sending a wakeup notification. Templates copy the Room resource and its links without copying its conversation history.
+Posting to a Room never broadcasts to every member. Participants with access can read every message incrementally, while notifications are delivered only to exposed members whose title matches an `[Name](agent:<name>)` reference outside Markdown code blocks or inline code spans. If multiple exposed members share that title, all of them are notified except the sender. A mention of someone outside the Room leaves the message posted without notifying them. Templates copy the Room resource and its links without copying its conversation history.
 
 ### Jump to a specific turn or Room message
 

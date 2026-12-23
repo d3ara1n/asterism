@@ -1,6 +1,6 @@
 # Work with Conversations and Chat resources
 
-An external messaging connection represents an identity participating on another platform. Connecting that identity to an Agent brings outside conversations into a continuing work context. The important choices are who the Agent speaks for, which material it can see, and when it should answer outside Asterism.
+An external messaging connection represents an identity participating on another platform. Connect it to an Agent for a continuing work context or to a [Reactor](agents-and-mesh.md#reactor-one-independent-run-per-input) for an independent run per delivered event. Decide who the recipient speaks for, which material it can see, and when it should answer outside Asterism.
 
 ## Conversations: discover and choose what to follow
 
@@ -12,7 +12,7 @@ A subscription to a connection reports newly discovered conversations; it is not
 
 A Chat resource binds a particular external conversation, optionally narrowed to a thread. Use it when that conversation itself is part of the work: its messages, attachments, and reply destination belong together. Another Chat card for the same address reaches the same outside conversation, not a copied or private channel.
 
-Conversations subscriptions provide message metadata, while a Chat can deliver message content to its receiving Agents. Choose the route according to whether the Agent needs awareness of activity or the discussion itself. Neither resource supplies platform history or permissions that the configured connection lacks.
+Conversations subscriptions provide message metadata, while a Chat can deliver message content in batches. Choose the route according to whether the recipient needs awareness of activity or the discussion itself. Neither resource supplies platform history or permissions that the configured connection lacks.
 
 ## Choose the identity and context
 
@@ -28,15 +28,15 @@ Interpret absence accordingly. An original message may be outside the bot's acce
 
 ## Separate receiving from replying
 
-Making a Chat or Conversations resource available to an Agent lets it use that resource. Making the Agent available to the resource establishes it as a notification recipient; Conversations also needs the relevant subscription. These directions are independent, so read and reply access alone does not arrange incoming notifications. Receiving an event does not by itself define an obligation to reply, and an ordinary answer inside Asterism is not automatically an external message.
+Making a Chat or Conversations resource available to an Agent or Reactor lets it use that resource. The reverse link establishes it as a notification recipient; Conversations also needs the relevant subscription. These directions are independent, so read and reply access alone does not arrange incoming notifications. Receiving an event does not by itself define an obligation to reply, and an ordinary answer inside Asterism is not automatically an external message.
 
-Define communication responsibilities in the Agent's role or task: which conversations it monitors, when it may reply independently, and when it should bring a question back to you. Consider the audience of an external message separately from the people who can see the workbench conversation.
+Define communication responsibilities in the role or task: which conversations it monitors, when it may reply independently, and when it should bring a question back to you. Consider the audience of an external message separately from the people who can see the workbench conversation.
 
 Notifications depend on the receiving session remaining available. Hiding a resource card does not unsubscribe its recipients, but sleeping or archiving the session ends those live resource routes. Later platform access does not guarantee that every event missed during the absence will be delivered.
 
-The configured connection's own outgoing messages are not echoed into Agent notifications. Agents sharing a Chat therefore do not automatically learn each other's external replies through that route, and a message sent from the Chat interface is not incoming Agent input. If collaborators need that context, they must read the conversation or communicate the result explicitly.
+The configured connection's own outgoing messages are not echoed as notifications. Recipients sharing a Chat therefore do not automatically learn each other's external replies through that route, and a message sent from the Chat interface is not incoming work. If collaborators need that context, they must read the conversation or communicate the result explicitly.
 
-Overlapping notification routes can bring the same outside activity into one context more than once. Choose routes according to the information the Agent needs, rather than treating every possible connection as another source of knowledge.
+Overlapping notification routes can bring the same outside activity to one recipient more than once. For a Reactor this can start several runs. Choose routes according to the information the recipient needs, rather than treating every possible connection as another source of knowledge.
 
 ## Treat quotations as partial evidence
 

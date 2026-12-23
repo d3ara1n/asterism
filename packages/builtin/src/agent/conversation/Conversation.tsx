@@ -11,7 +11,7 @@ import { ConversationSeam } from "./ConversationSeam";
 import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
-import { CardHeader, useI18n, useRendererCalls, useRendererObject, useRendererModels } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererCalls, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
 import { requestResourceJump, usePendingResourceJump } from "../../shared/resource-jump";
@@ -21,6 +21,7 @@ import { atBottom, useOutputFollow } from "./output-follow";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
+import { readAgentSteps } from "./read-history";
 import { ConversationHistoryWindow } from "./history-window";
 import { TimelineViewState } from "./view-state";
 import type { TimelineItem } from "./timeline";
@@ -123,27 +124,43 @@ function nearestRecordId(items: readonly TimelineItem[], startIndex: number, pre
   return null;
 }
 
+interface TimelineExecution {
+  running: boolean;
+  feedback: readonly InlineFeedback[];
+  maintenance: readonly MaintenanceActivity[];
+  activity: AgentActivity | null;
+  executionStartedAt: number | null;
+}
+
+function timelineState(source: string, group: string | null) {
+  return { viewState: new TimelineViewState(), historyWindow: new ConversationHistoryWindow(source, group) };
+}
+
 /** Agent card content on the active session path. */
-export function Conversation({ feedback, maintenance, manualThrough, activity = null, executionStartedAt }: {
-  feedback: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[];
-  manualThrough: string | null; activity?: AgentActivity | null; executionStartedAt: number | null;
+export function Conversation({ activity = null, ...props }: Omit<TimelineExecution, "running" | "activity"> & {
+  manualThrough: string | null; activity?: AgentActivity | null;
 }) {
-  const i18n = useI18n();
-  const calls = useRendererCalls();
   const object = useRendererObject();
-  const { view: state, session } = object;
-  const interaction = useConversationInteraction();
-  const { executionState } = interaction;
-  const models = useRendererModels();
-  const { ready } = state;
-  const agentId = object.ref.id;
-  const snapshot = session.snapshot();
-  const { viewState, historyWindow } = object.retained.get(viewStateKey, () => ({
-    viewState: new TimelineViewState(), historyWindow: new ConversationHistoryWindow(agentId),
-  }));
-  const running = executionState === "running";
-  const { read, items, steps, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
-    snapshot, historyWindow, models.blocks, running, feedback, maintenance, manualThrough,
+  const { executionState } = useConversationInteraction();
+  const state = object.retained.get(viewStateKey, () => timelineState(object.ref.id, null));
+  return <Timeline {...state} {...props} activity={activity} running={executionState === "running"} />;
+}
+
+/** The selected run owns its reading position and disclosure state for the lifetime of its keyed view. */
+export function RunTimeline({ runId, ...props }: TimelineExecution & { runId: string }) {
+  const object = useRendererObject();
+  const [state] = useState(() => timelineState(object.ref.id, runId));
+  return <Timeline {...state} {...props} manualThrough={null} />;
+}
+
+function Timeline({ viewState, historyWindow, running, feedback, maintenance, manualThrough, activity, executionStartedAt }:
+  TimelineExecution & ReturnType<typeof timelineState> & { manualThrough: string | null }) {
+  const i18n = useI18n();
+  const object = useRendererObject();
+  const snapshot = object.session.snapshot();
+  const agent = historyWindow.group === null;
+  const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
+    snapshot, historyWindow, running, feedback, maintenance, manualThrough,
   );
   const later = read.data?.later ?? false;
   const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);
@@ -178,8 +195,6 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
     observer.observe(content);
     return () => observer.disconnect();
   }, [hasSnapshot, presented, scroll, rows, onLayout]);
-  const composer = useRef<ComposerEditorHandle>(null);
-  const composerHidden = useComposerHidden();
   const [loadingDirection, setLoadingDirection] = useState<"earlier" | "later" | null>(null);
   const activeLoadingDirection = read.status === "loading" ? loadingDirection : null;
 
@@ -215,12 +230,12 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
     }
   }, [read.status, read.data, scroll, loadEarlier, loadLater]);
 
-  // Outline choices and references resolve against the same ready window. A reference
-  // can open the card before the first layout, when even resident rows aren't measured yet.
-  usePendingResourceJump(object.ref, read.status === "ready", id => {
+  // References can arrive before the first layout; an outline jump can target a page
+  // already requested but not yet rendered. In either case wait for its rows.
+  const jumpToInput = (id: string) => {
     if (presented && navigation.current?.jumpToInput(id)) return;
     const outcome = locate(id);
-    if (outcome === "teleported" || (!presented && outcome === "inside")) {
+    if (outcome === "teleported" || (outcome === "inside" && (!presented || read.status === "loading"))) {
       pause();
       pendingJump.current = { input: id, after: outcome === "teleported" ? read.data : null };
     } else if (outcome === "before-boundary") {
@@ -228,7 +243,8 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
     } else {
       toast.info(i18n.text(conversationMessages.jumpNotFound));
     }
-  });
+  };
+  usePendingResourceJump(object.ref, agent && read.status === "ready", jumpToInput);
 
   useEffect(() => {
     if (read.status !== "loading") setLoadingDirection(null);
@@ -285,38 +301,12 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
   const statusAbsent = useMotionValue(0);
 
   if (!snapshot) return null;
-  const send = async () => {
-    if (composerHidden) return;
-    if (!await interaction.send()) return;
-    returnToLatest(); composer.current?.focus();
-  };
-  const resume = async () => {
-    if (composerHidden) return;
-    await interaction.resume(); returnToLatest();
-  };
-
   const operation = maintenance.find(item => item.status === "running")?.operation;
   const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
-  const edge = <ExecutionEdge running={execution === "status" || (running && later)}
-    visible={later ? statusAbsent : statusVisible} />;
-
-  const attachDirectories = async (paths: readonly string[]) => {
-    try {
-      const result = await calls.invoke(AttachAgentDirectories, { paths: [...paths] }, { object: object.ref });
-      if (result.linked > 0) {
-        toast.success(i18n.formatMessage(conversationMessages.directoriesLinked, { count: result.linked }));
-      } else if (result.alreadyLinked > 0) {
-        toast.info(i18n.formatMessage(conversationMessages.directoriesAlreadyLinked, { count: result.alreadyLinked }));
-      }
-    } catch (failure) {
-      toast.error(i18n.text(failureDisplay(failure, conversationMessages.directoriesAttachFailed)));
-    }
-  };
-  return <ConversationSharing items={items} historyWindow={historyWindow} earlier={read.data?.earlier ?? false}>
-    <AgentUIRegion position="top" />
+  const body = (
     <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>
       <ConversationNavigation ref={navigation} timeline={timeline} outline={read.data?.outline} scroll={scroll} rows={rows}
-        onSelect={id => requestResourceJump(object.ref, id)} onScrollTo={jumpTo} />
+        onSelect={agent ? id => requestResourceJump(object.ref, id) : jumpToInput} onScrollTo={jumpTo} />
       <ScrollArea viewportRef={scroll} className={styles.scrollArea}
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
         viewportProps={{ onScrollEnd: presented ? handleScrollEnd : undefined, onScroll: () => {
@@ -339,10 +329,8 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <MessageEditing composerHidden={composerHidden} onEdited={() => { returnToLatest(); composer.current?.focus(); }}>
-          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
-            reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
-        </MessageEditing>
+        <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
+          reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">
@@ -352,15 +340,16 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
           )}
           {execution && <div className={styles.timelineItem}>
             {execution === "status" ? <ExecutionStatus activity={activity} maintenance={operation}
+              workingLabel={i18n.formatMessage(agent ? conversationMessages.workingHint : conversationMessages.working)}
               startedAt={executionStartedAt} viewport={scroll} visible={statusVisible} />
               : <div aria-hidden className={blocks.executionStatus} />}
           </div>}
         </div>
       </ScrollArea>
-      {read.status === "ready" && !timeline.length && !running && <EmptyState className={styles.emptyState}
+      {agent && read.status === "ready" && !timeline.length && !running && <EmptyState className={styles.emptyState}
         icon={<MessageSquare />} label={i18n.formatMessage(conversationMessages.emptyHint)} />}
       {/* Output fades as it passes under the floating input tray. */}
-      <div aria-hidden className={styles.bottomFade} />
+      {agent && <div aria-hidden className={styles.bottomFade} />}
       <div className={styles.jumpToLatestAnchor}>
         <AnimatePresence>
           {showLatest && <motion.div className={cn("surface-floating", styles.jumpToLatestPill)}
@@ -373,12 +362,61 @@ export function Conversation({ feedback, maintenance, manualThrough, activity = 
         </AnimatePresence>
       </div>
     </ConversationBody>
+  );
+  if (!agent) return body;
+  const edge = <ExecutionEdge running={execution === "status" || (running && later)}
+    visible={later ? statusAbsent : statusVisible} />;
+  return <AgentConversationFrame historyWindow={historyWindow} items={items} earlier={read.data?.earlier ?? false}
+    edge={edge} returnToLatest={returnToLatest}>{body}</AgentConversationFrame>;
+}
+
+function AgentConversationFrame({ children, historyWindow, items, earlier, edge, returnToLatest }: {
+  children: ReactNode; historyWindow: ConversationHistoryWindow; items: readonly TimelineItem[];
+  earlier: boolean; edge: ReactNode; returnToLatest(): void;
+}) {
+  const i18n = useI18n();
+  const calls = useRendererCalls();
+  const object = useRendererObject();
+  const { ready } = object.view;
+  const interaction = useConversationInteraction();
+  const { executionState } = interaction;
+  const composer = useRef<ComposerEditorHandle>(null);
+  const composerHidden = useComposerHidden();
+  const steps = useSessionRead(object.session.snapshot(),
+    useCallback((snapshot, signal) => readAgentSteps(snapshot, historyWindow.source, historyWindow.stepsPrefix, signal), [historyWindow]),
+    { keepPrevious: true });
+  const send = async () => {
+    if (composerHidden) return;
+    if (!await interaction.send()) return;
+    returnToLatest(); composer.current?.focus();
+  };
+  const resume = async () => {
+    if (composerHidden) return;
+    await interaction.resume(); returnToLatest();
+  };
+  const attachDirectories = async (paths: readonly string[]) => {
+    try {
+      const result = await calls.invoke(AttachAgentDirectories, { paths: [...paths] }, { object: object.ref });
+      if (result.linked > 0) {
+        toast.success(i18n.formatMessage(conversationMessages.directoriesLinked, { count: result.linked }));
+      } else if (result.alreadyLinked > 0) {
+        toast.info(i18n.formatMessage(conversationMessages.directoriesAlreadyLinked, { count: result.alreadyLinked }));
+      }
+    } catch (failure) {
+      toast.error(i18n.text(failureDisplay(failure, conversationMessages.directoriesAttachFailed)));
+    }
+  };
+  return <ConversationSharing items={items} historyWindow={historyWindow} earlier={earlier}>
+    <AgentUIRegion position="top" />
+    <MessageEditing composerHidden={composerHidden} onEdited={() => { returnToLatest(); composer.current?.focus(); }}>
+      {children}
+    </MessageEditing>
     <AgentUIRegion position="bottom" />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
       ? <div className={styles.hiddenComposerEdge}>{edge}</div>
       : <footer className={styles.composerFooter}>
-        <AgentStepsHud steps={steps?.steps ?? null} running={running} />
+        <AgentStepsHud steps={steps.data?.steps ?? null} running={executionState === "running"} />
         <ComposerTray>
           {edge}
           <AgentComposerPanels />

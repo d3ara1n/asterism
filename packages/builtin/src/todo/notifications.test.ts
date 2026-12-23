@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Agent } from "@asterism-app/builtin-api/contracts";
+import { Agent, Reactor } from "@asterism-app/builtin-api/contracts";
 import type { ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import { TodoListResource } from "./contract.ts";
 import { notificationRoutes } from "./notifications.ts";
@@ -23,9 +23,9 @@ describe("Todo notification routing", () => {
     expect(notificationRoutes(entrances, { kind: "user" }).map(route => route.recipient.ref)).toEqual([actor.ref, first.ref, second.ref]);
   });
 
-  it("uses an available entrance as the event source without requiring exposure through every entrance", () => {
+  it("routes once to a Reactor through an exposed entrance even when another entrance has no recipients", () => {
     const empty = resource("a", "empty", TodoListResource.kind), connected = resource("b", "connected", TodoListResource.kind);
-    const recipient = resource("b", "reviewer");
+    const recipient = resource("b", "reviewer", Reactor.kind);
     expect(notificationRoutes([
       { source: empty, recipients: [] }, { source: connected, recipients: [recipient, recipient] },
     ], { kind: "user" })).toEqual([{ source: connected, recipient }]);

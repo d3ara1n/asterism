@@ -1,16 +1,15 @@
-import { ResourceAttached, ResourceDetached, resourceLinkNotice, type ResourceSnapshot } from "@asterism-app/sdk/contracts";
+import type { ResourceSnapshot } from "@asterism-app/sdk/contracts";
 import type { AgentResponseBlock, ExecutionEntry, TimelineEntry } from "@asterism-app/builtin-api/contracts";
 import { acceptsCheckpoint, projectTimeline, retainedStart, type CheckpointSelection } from "../agent/context-projection.ts";
 import type { AgentTimeline, AgentToolBlock } from "../agent/timeline.ts";
 import type { MaintenanceResult } from "../agent/context-maintenance.ts";
-
-type Link = { id: string; kind: string; title: string };
+import { observeTimelineLinks } from "../agent/link-observation.ts";
 
 /** A single linear conversation. The activity log and this history share finalized response blocks. */
 export class MemoryTimeline implements AgentTimeline {
   private readonly entries: TimelineEntry[] = [];
   get history(): readonly TimelineEntry[] { return this.entries; }
-  private links?: Map<string, Link>;
+  private readonly observeLinks = observeTimelineLinks();
   readonly turn: number;
 
   constructor(task: string, background: string | null) {
@@ -34,13 +33,7 @@ export class MemoryTimeline implements AgentTimeline {
 
   /** The first capture establishes the environment. Only changes between observations enter history. */
   syncLinks(resources: readonly ResourceSnapshot[]) {
-    const current = new Map(resources.map(({ ref, title }) => [ref.id, { id: ref.id, kind: ref.kind, title }]));
-    const notices: string[] = [];
-    if (this.links) {
-      for (const [id, link] of this.links) if (!current.has(id)) notices.push(resourceLinkNotice(ResourceDetached, link));
-      for (const [id, link] of current) if (!this.links.has(id)) notices.push(resourceLinkNotice(ResourceAttached, link));
-    }
-    this.links = current;
+    const notices = this.observeLinks(resources);
     for (const text of notices) this.entries.push({ ...this.position(), kind: "context", text });
     return notices;
   }

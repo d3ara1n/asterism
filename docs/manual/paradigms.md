@@ -38,7 +38,7 @@ The following models can be arranged with builtin resources, assistant roles, an
 
 ### Router–Worker coordination
 
-The user assigns one Agent the Router role and others Worker roles. The Router maintains the user-facing conversation, distributes tasks, collects reports, and returns questions or results. Workers handle their assigned work in separate conversations.
+Router and Worker are roles. For a continuing user-facing conversation, give an Agent the Router role to distribute tasks, collect reports and return questions or results. For independent intake, a [Reactor](using/resources/agents-and-mesh.md#reactor-one-independent-run-per-input) can play the Router role instead. Each report then starts a fresh run, so the Router needs a way to find the assignment, such as a shared task reference. Workers handle their assigned work in separate conversations.
 
 Choose communication routes that support both assignment and reporting. Each Worker needs its own resource access; the Router’s resources are not automatically inherited. A bounded investigation and an ongoing conversation have different continuity needs, even when both are called Worker tasks.
 

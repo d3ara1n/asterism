@@ -17,7 +17,7 @@ Demonstrate both an iteration with no human intervention and one that pauses onl
 
 ## Related plans
 
-- [ ] [Router: one independent Agent turn per input](todo-2026-12-22-router.md)
+- [ ] [Reactor: one independent Agent turn per input](todo-2026-12-22-reactor.md)
 - [ ] [Create independent work sessions through Session Manager](todo-2026-12-22-session-manager-creation.md)
 - [ ] [Return reports and resume work across sessions](todo-2026-12-22-cross-session-follow-up.md)
 - [ ] [Website recipes](todo-2026-12-02-website-recipes.md) describes a narrower intake arrangement with pre-existing live Workers and identifies the missing GitHub Events source.
@@ -33,6 +33,6 @@ The [current release planner](../scripts/release-version.ts) rejects older candi
 
 ## First working arrangement
 
-Start with Chat, a Router configured with a maintainer role, a shared Todo List and an ordinary Agent. Use an Alarm for scheduled checks while the receiving session is available. Verify that a role can change what the Router does without changing the resource. Then replace the pre-arranged Worker with a session created on demand and exercise the return path.
+Start with Chat, a Reactor in the maintainer role, a shared Todo List and a Worker Agent. Use an Alarm for scheduled checks while the receiving session is available. Verify that a fresh run can find an existing assignment from shared evidence, and that changing the role can switch between routing and handling work locally. Then replace the pre-arranged Worker with a session created on demand and exercise the return path.
 
 Before relying on unattended operation, specify which decisions and external actions the owner has delegated, how GitHub issues, PRs and CI results reach the workbench, and how to discover outstanding work after missed notifications. An external message is evidence, not authorization. Keep project policy in roles, skills and project rules; keep event sources and actions in their respective resources. The host does not need a software development workflow.

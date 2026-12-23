@@ -24,6 +24,38 @@ function fixture(nodes: ReturnType<typeof node>[]) {
 }
 
 describe("Conversation display reads", () => {
+  it("pages back through a run's compaction without measuring or navigating other groups or resources", async () => {
+    const { remote, reads } = fixture([
+      node("input", null, { ...message("a", "Start"), group: "run" }),
+      node("tool", "input", { ...call("a", "work", 0, "read"), group: "run" }),
+      node("other", "tool", { ...message("a", "Another run"), group: "other" }),
+      node("foreign", "other", { ...message("b", "Another resource"), group: "run" }),
+      node("plain", "foreign", message("a", "Ungrouped")),
+      node("summary", "plain", { ...event(ContextCheckpoint.id, {
+        content: { kind: "summary", text: "Handoff" }, compactedThrough: "tool", model: "p/m", tokensBefore: 1000, completion,
+      }, { source: agentSource("a") }), group: "run" }),
+      node("reply", "summary", { ...text("a", "done", 0, "Finished", { completion }), group: "run" }),
+      node("outside", "reply", text("a", "outside", 0, "Other answer", { completion })),
+    ]);
+    const window = new ConversationHistoryWindow("a", "run", { chunkSize: 2, maxChunkSize: 2, initialSize: 2 });
+    const tail = await readConversationView(remote, window);
+    expect(tail.outline.chapters.map(input => input.id)).toEqual(["input"]);
+    const saved = conversationTimeline(tail.projection, false);
+    expect(saved.items.map(item => item.id)).toEqual(["summary", "reply"]);
+    expect(saved.tail).toMatchObject({ inputId: "input", replyMarkdown: "Finished", metrics: { count: 2, toolCalls: 1 } });
+    expect(window.locate(tail.index, "input")).toBe("teleported");
+    const head = await readConversationView(remote, window);
+    expect(conversationTimeline(head.projection, false).items[0]).toMatchObject({ id: "input" });
+    expect(new Set(reads)).toEqual(new Set(["input", "tool", "summary", "reply"]));
+
+    reads.length = 0;
+    const agent = new ConversationHistoryWindow("a");
+    const ordinary = await readConversationView(remote, agent);
+    expect(agent.locate(ordinary.index, "input")).toBe("missing");
+    expect(ordinary.outline.chapters.map(input => input.id)).toEqual(["plain"]);
+    expect(new Set(reads)).toEqual(new Set(["plain", "outside"]));
+  });
+
   it("moves an open reader only on manual completion, without reloading the old turn or duplicating segment markers", async () => {
     const path = [
       node("old", null, message("a", "First")),
@@ -106,7 +138,7 @@ describe("Conversation display reads", () => {
         content: { kind: "summary", text: "Handoff" }, compactedThrough: "old", model: "p/m", tokensBefore: 1000, completion,
       }, { source: agentSource("a") })),
     ]);
-    const window = new ConversationHistoryWindow("a", { chunkSize: 2, maxChunkSize: 2, initialSize: 2 });
+    const window = new ConversationHistoryWindow("a", null, { chunkSize: 2, maxChunkSize: 2, initialSize: 2 });
     const tail = await readConversationView(remote, window);
     expect(tail.outline.chapters.map(input => input.id)).toEqual(["first", "extra", "middle", "latest"]);
     expect(tail.outline.preceding).toBe(3);

@@ -21,9 +21,9 @@ const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working"
  * time. `visible` receives the share of the row inside the scroll viewport. The composer edge light reads it, so the row
  * folds into the composer edge as it scrolls out under the tray and unfolds again on the way back.
  */
-export function ExecutionStatus({ activity, maintenance, startedAt, viewport, visible }: {
+export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt, viewport, visible }: {
   activity: AgentActivity | null; maintenance: MaintenanceOperation | undefined; startedAt: number | null;
-  viewport: RefObject<HTMLElement | null>; visible: MotionValue<number>;
+  workingLabel: string; viewport: RefObject<HTMLElement | null>; visible: MotionValue<number>;
 }) {
   const i18n = useI18n();
   const row = useRef<HTMLDivElement>(null);
@@ -49,7 +49,7 @@ export function ExecutionStatus({ activity, maintenance, startedAt, viewport, vi
   const duration = formatElapsedTime(startedAt, now);
   const label = phase.kind === "pruning" ? i18n.text(conversationMessages.pruning)
     : phase.kind === "compacting" ? i18n.text(conversationMessages.compacting)
-    : phase.kind === "working" ? i18n.formatMessage(conversationMessages.workingHint)
+    : phase.kind === "working" ? workingLabel
     : phase.kind === "waiting" ? i18n.formatMessage(conversationMessages.retryWaiting, { attempt: phase.attempt, max: phase.max, seconds: phase.seconds })
     : i18n.formatMessage(conversationMessages.retrying, { attempt: phase.attempt, max: phase.max });
   return <motion.div ref={row} style={{ opacity: visible }} className={cn("type-caption", blocks.executionStatus)}>

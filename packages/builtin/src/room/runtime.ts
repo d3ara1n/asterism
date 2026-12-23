@@ -2,8 +2,9 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { ResourceSnapshot, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import { defineModule, implementAction, implementCall, implementCreation, implementResource, implementTool, PluginApiError, type ObjectExecutor, type ObjectReader } from "@asterism-app/sdk/runtime";
-import { Agent, SubmitAgentInput, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { Agent, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { agentServices, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
+import { deliverInput, isInputRecipient } from "../agent/send/input.ts";
 import { roomCard } from "../shared/card-appearance.ts";
 import {
   CreateRoom, ReadRoomMessages, Room, RoomList, RoomMessage, RoomRead, RoomSend, RoomSetTopic, RoomTopicChanged, RoomView,
@@ -16,6 +17,7 @@ export default defineModule(plugin => {
   const agents = agentServices(plugin);
 
   const memberTypeOf = (snapshot: ResourceSnapshot): string => {
+    if (snapshot.ref.kind !== Agent.kind) return snapshot.ref.kind;
     try { return agents.describe(snapshot.ref).type; }
     catch { return snapshot.ref.kind; }
   };
@@ -25,7 +27,7 @@ export default defineModule(plugin => {
     modelMembers: RoomMember[];
     byTitle: Map<string, { snapshot: ResourceSnapshot; type: string }[]>;
   } => {
-    const linked = snapshot.resources.linkedTo(roomRef).filter(item => item.ref.kind === Agent.kind);
+    const linked = snapshot.resources.linkedTo(roomRef).filter(isInputRecipient);
     const seen = new Set<string>();
     const viewMembers: RoomViewMember[] = [];
     const modelMembers: RoomMember[] = [];
@@ -89,9 +91,7 @@ export default defineModule(plugin => {
         notified.push({ title: recipient.title, type });
         const inputParts: AgentInputPart[] = [{ kind: "text", text: bodyText }, ...fileParts];
         plugin.tasks.start(`room-mention:${nanoid()}`, signal =>
-          plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-            submissionId: nanoid(16),
-            mode: "steer",
+          deliverInput(plugin.session(recipient.ref.sessionId), recipient.ref, {
             parts: inputParts,
             sender: { kind: "event", resource: { ...object.ref }, name: roomTitle },
           }, { signal }), { object: object.ref, affectsHistory: false });
@@ -123,7 +123,7 @@ export default defineModule(plugin => {
     })],
     resources: [implementResource(Room, RoomView, {
       guidelines: [
-        "Room -> Agent gives access to the shared discussion. Agent -> Room makes the Agent a member eligible for mention notifications.",
+        "Room -> Agent or Reactor gives access to the shared discussion. The reverse link makes the recipient a member eligible for mention notifications.",
         "Only explicit [Name](agent:<name>) references in message text notify other members. A reply alone does not notify the original author.",
       ],
       card: roomCard,
@@ -232,10 +232,10 @@ export default defineModule(plugin => {
 export const roomCreation = defineAgentCreation({
   id: CreateRoom.id,
   creation: CreateRoom,
-  description: "Create a session discussion Room with optional topic and exposed member Agents.",
+  description: "Create a session discussion Room with optional topic and exposed members.",
   inputSchema: roomCreateSchema.extend({
     resources: z.array(z.string().min(1)).optional()
-      .describe("Member Agent IDs from your current linked resources to expose to the new Room immediately."),
+      .describe("Agent or Reactor resource IDs from your current linked resources to expose to the new Room as members."),
     expose_self: z.boolean().optional()
       .describe("Expose yourself as a member of the new Room so others can notify you. Defaults to false."),
   }).describe("Optional Room title, discussion topic, and initial exposed members."),

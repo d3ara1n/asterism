@@ -1,14 +1,14 @@
 # Agent runtime and model execution
 
-The built-in Agent owns conversation projection and the execution loop. The loop controls request iteration and turn boundaries through supplied conversation and execution operations. Its workbench integration owns persistent drafts, timeline records, checkpoint storage, and presentation.
+The builtin Agent engine owns conversation projection and the execution loop. It controls request iteration and turn boundaries through operations supplied by the container.
 
 Host language model services perform individual generation requests and tool batches from explicit messages and executable tools. Session-bound execution separately captures an access owner's environment and binds the shared resource dispatcher. Multiple conversations can use one access owner without sharing message state or a model-request singleton. The caller supplies each response's conversation position; the model service treats it as opaque correlation.
 
 ## Sessions, conversations, and model context
 
-A session can contain several workbench Agents. Its active timeline is the path through the history tree to the execution cursor. Selecting the conversation records for one Agent on that path gives its **conversation**. Asterism represents these records as input messages, response blocks, tool exchanges, and context maintenance events. A message from another Agent belongs to the receiving Agent's conversation once recorded there.
+A session can contain several workbench Agents. Its active timeline is the path through the history tree to the execution cursor. Selecting the records for one Agent or one Reactor run on that path gives its **conversation**. Asterism represents these records as input messages, response blocks, tool exchanges, and context maintenance events. A message from another Agent belongs to the receiving Agent's conversation once recorded there.
 
-The builtin paradigm runs workbench and contained Agents through one shared execution loop. It selects and prepares requests, maintains context, binds the requesting conversation for tools, records model events, accounts for usage, and drives retries. Each container supplies the timeline, resource environment, turn policy, and feedback: the workbench controller owns drafts, interactive turns, and persistent operations, while the pool coordinates independent one-shot conversations, budgets, steering, audit, and report delivery.
+The builtin Agent engine prepares requests, maintains context, binds the requesting conversation for tools, records model events, accounts for usage and drives retries. Each container supplies the timeline, resource environment, turn policy and feedback. An Agent owns a continuing conversation and drafts. A Reactor owns independent, session-backed runs. A Subagent Pool coordinates delegated tasks with private in-memory conversations, budgets, steering, audit and report delivery.
 
 > **Terminology note.** In informal discussions of history, *session* often stands for the active timeline. In other agent software and in discussions of a single Agent's work, *session* often means what Asterism calls a *conversation*.
 
@@ -20,7 +20,9 @@ The same conversation can yield different contexts. Compaction can substitute a 
 
 An Agent input is a message with ordered text, stored-file, or file-reference parts and one of three sender kinds: user, Agent, or resource event. Resource plugins format event facts as readable text. All three sources share admission, persistent drafts, history records, and execution; sender kind does not select a scheduling path.
 
-Input record provenance identifies the receiving Agent. Sender attribution separately identifies a user, a communicating Agent, or an emitting resource. Agent and event senders retain a resource reference and the sender name captured with the input. Trusted plugin code supplies this attribution; the Agent Send tool derives it from its bound caller. Source attribution does not grant resource access or establish a reply route.
+Input record provenance identifies the receiving resource. Sender attribution separately identifies a user, a communicating Agent, or an emitting resource. Agent and event senders retain a resource reference and the sender name captured with the input. Trusted plugin code supplies this attribution; direct send derives it from its bound caller. Source attribution does not grant resource access or establish a reply route.
+
+Direct send, Chat, Conversations, Timer, Alarm, Todo List and Room share delivery of Agent messages and resource events. The sender chooses recipients; delivery selects the recipient's action. An Agent receives steering input. A Reactor accepts only those two non-user sources and schedules each input independently. Mesh messages, Project Board notifications and Subagent Pool report delivery do not target Reactors.
 
 Model projection wraps Agent and event messages in escaped source envelopes while preserving user text. UI reads the original body and structured sender. Work requests, compaction, and history investigation use the same source semantics. Provider message roles are an encoding detail: the adapter can encode all three input sources as user-role messages without changing their domain attribution.
 
@@ -32,6 +34,16 @@ SDK events are typed transient notifications. A plugin callback may translate on
 
 A turn groups the inputs an agent handles together. A request is one model response and its tool batch. Blocks are output units, not turn boundaries.
 
+### Reactor runs
+
+The Reactor commits each new input with its run ID as the [record group](timeline.md#record-identity-and-provenance) before enqueueing it. Its live controller starts runs in FIFO order up to the configured concurrency. Each slot belongs to one noninteractive turn through cleanup. Lowering the limit does not preempt active runs. Cancelling queued work removes it without starting a request; cancelling active work signals only that run.
+
+Each run has its own timeline, link observations, maintenance and live feedback. Requests capture the Reactor's configuration and links at ordinary request boundaries. The engine can continue after tool calls but takes no steering and starts no second turn. The final output is a local account, not an implicit send. `update_steps` remains a recorded tool call without an Agent steps HUD.
+
+The run's input, observed link changes, response blocks, tool operations with reports, pruning decisions, full checkpoints (including native continuations) and end record share the group. The live queue is not reconstructed from these facts. An input with neither live work nor a recorded ending appears interrupted, including work still queued at shutdown. Reopening the session or navigating history never restarts it. A new submission is a new decision to act, since even an interrupted run may have caused external effects.
+
+### Continuing Agent turns
+
 The first input in a turn carries `startsTurn`; subsequent inputs in the batch and steering inputs do not. Stop, failure, and explicit continuation retain the turn. A new idle submission or the next batch consumed at a turn boundary begins another turn.
 
 Input submission is an Agent action. Retries retain the submission identity and complete input. An already accepted identity is ignored; preparation may still run before admission detects that duplicate.
@@ -40,7 +52,7 @@ Agent creation establishes an empty resource and configuration independently of 
 
 Idle input commits before execution. A submission requiring idle execution is rejected if the Agent is busy. Other inputs accepted while running enter the persistent Agent drafts collection. Drafts retain full parts, sender, and mode, but are not model context until delivered.
 
-Built-in Agent sends (direct and Mesh) and resource notifications use steering. Only user messages offer follow-up delivery in the composer and draft box. Plugin submissions specify delivery mode independently of sender attribution.
+Direct and Mesh sends and resource notifications to an Agent use steering. Only user messages offer follow-up delivery in the composer and draft box. Plugin submissions specify delivery mode independently of sender attribution.
 
 Boundary consumption follows these rules:
 
@@ -53,6 +65,8 @@ Boundary consumption follows these rules:
 Restoring drafts on startup does not send them. The Agent owns scheduling and runs one consuming loop at a time; host activity tracking also covers cleanup after a loop stops consuming.
 
 The workbench Agent has no request count or execution time limit; a turn continues while responses request tools or steering arrives. Agent configuration budgets apply only to subagent runs.
+
+### Request retries
 
 Builtin retries model requests only before tool execution and for model-origin failures, except responses that ended because of output length (`length`) or content filtering (`content-filter`). Transport failures, HTTP rejections regardless of status, provider stream errors, malformed upstream payloads, premature EOF, empty responses, and other incomplete responses qualify for retry because intermediaries can rewrite statuses or drop connections unexpectedly. Local preparation, configuration, software failures, explicit cancellation, and tool execution do not trigger replay. Consecutive retries have a finite budget and cancellable backoff that honors valid provider delay headers. Subagent request and duration budgets also bound recovery.
 
@@ -72,7 +86,7 @@ Input preparation is independent of loop startup. Idle input, steering, follow-u
 
 The Agent publishes input acceptance only after the new submission and its deduplication identity commit. The notification contains the final prepared input and whether it was queued. Home publishes after the outer session-creation transaction, not from its nested input write. Duplicate submissions and failed acceptance publish nothing.
 
-Actual delivery is the append of an Agent input message record. Session record observers see idle delivery during acceptance and queued delivery at a request or turn boundary. Event subscriptions and record observers are separate mechanisms; receipt notification is not a prerequisite for observing an already committed record.
+For a continuing Agent, actual delivery is the append of an Agent input message record. Session record observers see idle delivery during acceptance and queued delivery at a request or turn boundary. A Reactor instead records the input at acceptance even when it must wait. Event subscriptions and record observers are separate mechanisms; receipt notification is not a prerequisite for observing an already committed record.
 
 Turn-end notifications are emitted after the runtime decides whether another turn will run. They include the outcome, turn-opening input identity, ending history position, and a settled flag. For a continuing loop, the position is captured before the next input batch is appended. For a stopped loop, runtime running state is cleared before publication. Steering and tool continuation do not end a turn.
 
@@ -213,7 +227,7 @@ Answers validate against the original question identities, types, options, and r
 
 Closing a question view differs from cancelling the question. Submitted answers become the saved outcome; drafts stay out of history. Runtime restart need not recover waiting promises.
 
-Agent `send` invokes input admission with host-bound sender identity. Acceptance is distinct from completion. `wait` waits for the target to settle; timing out the wait leaves the target running. Reverse communication requires a reverse link.
+Direct `send` to an Agent or Reactor invokes input admission with host-bound sender identity. Acceptance is distinct from completion. An Agent's `wait` tool waits for that Agent to settle; timing out the wait leaves the target running. Reverse communication requires a reverse link.
 
 Automatic session naming uses actual user input. Agent and event messages retain their own attribution and do not become user requests for naming.
 

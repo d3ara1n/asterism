@@ -1,6 +1,6 @@
 # Understand Timer and Alarm reminders
 
-Timer and Alarm resources deliver saved messages to Agents. Use a Timer for an elapsed delay, optionally repeated, and an Alarm for a recurring local clock time on selected weekdays. They provide a trigger for work, not a guarantee that the resulting task has completed or that a person has been notified outside Asterism.
+Timer and Alarm resources deliver saved messages to Agents and Reactors. Use a Timer for an elapsed delay, optionally repeated, and an Alarm for a recurring local clock time on selected weekdays. They provide a trigger for work, not a guarantee that the resulting task has completed or that a person has been notified outside Asterism.
 
 ## Timer: elapsed intervals are not clock appointments
 
@@ -16,11 +16,11 @@ Enabling an Alarm chooses the next future occurrence. Turning it off and on agai
 
 ## Arrange receiving separately from control
 
-Make each receiving Agent available to the Timer or Alarm so the schedule can deliver to it. Making the schedule available to an Agent is the opposite relationship: it lets the Agent inspect and control the schedule. Use both directions when the Agent should receive reminders and manage them; control access alone does not make it a recipient.
+Expose each receiving Agent or Reactor to the Timer or Alarm. The reverse link lets the recipient inspect and control the schedule. Use both directions when it should receive reminders and manage them; control access alone does not make it a recipient.
 
-A trigger delivers the saved message to every directly linked receiving Agent. Its direct effect is Agent input, not an external-chat message or a guarantee that a person saw a notification. If the work needs an external action, define that responsibility and provide the Agent with the relevant communication resource.
+A trigger delivers the saved message to every directly linked recipient. It does not send a message to an external chat. If the work needs an external action, define that responsibility and provide the relevant communication resource.
 
-A running Agent receives the scheduled input at a request boundary rather than having its current model request rewritten midway through. The schedule advances without waiting for delivery or for the Agent's answer. Repeating reminders can consequently arrive while earlier work is still in progress. Define how the Agent should handle repeated prompts if the work takes longer than the interval.
+A running Agent receives steering at a request boundary. A [Reactor](agents-and-mesh.md#reactor-one-independent-run-per-input) starts a separate run for each accepted reminder. The schedule advances without waiting for delivery or completion. If work can take longer than the interval, decide whether overlapping runs are appropriate.
 
 ## Availability determines when a reminder can run
 

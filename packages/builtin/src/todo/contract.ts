@@ -77,7 +77,7 @@ const mutation = z.strictObject({ changed: z.boolean(), todo: todoSchema, retain
 export const TodoCreate = todoTool("todo_create",
   "Create a task in this resource's bound shared list with an immutable title and Markdown content.",
   todoCreationSchema, mutation, z.null().describe("Create in this resource's permanently bound shared list."),
-  ["The runtime records your identity and title. The task starts pending and unassigned. A created notification is sent to exposed Agents through connected resources."]);
+  ["The runtime records your identity and title. The task starts pending and unassigned. A created notification is sent to exposed Agents and Reactors through connected resources."]);
 export const TodoClaim = todoTool("todo_claim",
   "Claim a pending, unassigned task for yourself and mark it in progress.",
   empty, mutation, itemTarget,
@@ -85,7 +85,7 @@ export const TodoClaim = todoTool("todo_claim",
 export const TodoRelease = todoTool("todo_release",
   "Release a task's assignee and return it to pending. Any caller with this list's tools can release it.",
   empty, mutation, itemTarget,
-  ["Completed tasks use todo_reopen. Releasing a pending task is unchanged. This operation updates views without sending Agent notifications."]);
+  ["Completed tasks use todo_reopen. Releasing a pending task is unchanged. This operation updates views without sending notifications."]);
 export const TodoComplete = todoTool("todo_complete",
   "Mark a task done and replace its completion note, recording you as the completer while preserving its assignee.",
   z.strictObject({ note: z.string().optional().describe("Completion Markdown; omitted replaces the note with null.") })
@@ -99,4 +99,4 @@ export const TodoReopen = todoTool("todo_reopen",
 export const TodoDelete = todoTool("todo_delete",
   "Delete a task in any status from this bound list.",
   empty, z.strictObject({ deletedId: z.string() }).describe("The deleted task ID."), itemTarget,
-  ["Deletion does not notify Agents. Later operations on this task fail with todo_not_found."]);
+  ["Deletion sends no notifications. Later operations on this task fail with todo_not_found."]);

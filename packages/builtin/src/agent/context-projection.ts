@@ -1,6 +1,7 @@
 import type { SessionRecord, SessionSnapshot, ModelItem, RecordInfo, LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentTimelineSnapshot, type ExecutionEntry, type TimelineEntry, type TimelinePosition } from "@asterism-app/builtin-api/contracts";
+import { TimelineLinks } from "./timeline-links.ts";
 import { projectInputMessage } from "./input-message.ts";
 import { applyPruning, removedToolCall } from "./context-pruning.ts";
 import { responseMessages } from "./response-messages.ts";
@@ -44,18 +45,19 @@ export function nativeCheckpoint(context: AgentContext) {
   const content = context.checkpoint?.data.content;
   return content?.kind === "native" ? content : undefined;
 }
-export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, agentId: string, selection?: CheckpointSelection): AgentContext {
-  return readRecords(agentContextRead(snapshot.records.index({ scope: "timeline" }), agentId, selection), snapshot.records.all);
+export function projectAgentContext(snapshot: Pick<SessionSnapshot, "records">, resourceId: string, selection?: CheckpointSelection, group: string | null = null): AgentContext {
+  const index = snapshot.records.index(group === null ? { scope: "timeline" } : { scope: "timeline", source: resourceId, group });
+  return readRecords(agentContextRead(index, resourceId, selection, group), snapshot.records.all);
 }
 
 /** The reading window follows the latest occurrence. Model input follows the latest applicable checkpoint. */
 export function acceptsCheckpoint(content: z.infer<typeof ContextCheckpoint.schema>["content"], selection?: CheckpointSelection) {
   return !selection || content.kind === "summary" || (selection.compaction === "native" && content.protocol === selection.protocol);
 }
-export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<{ checkpoint: AgentContext["checkpoint"]; start: number }> {
+export function* agentCheckpointRead(index: readonly RecordInfo[], resourceId: string, selection?: CheckpointSelection, group: string | null = null): RecordRead<{ checkpoint: AgentContext["checkpoint"]; start: number }> {
   let before: string | undefined;
   for (;;) {
-    const [record] = yield { scope: "timeline", contracts: [ContextCheckpoint.id], source: agentId, edge: "last", before, limit: 1 };
+    const [record] = yield { scope: "timeline", contracts: [ContextCheckpoint.id], source: resourceId, group, edge: "last", before, limit: 1 };
     if (!record) return { checkpoint: null, start: 0 };
     const checkpoint = ContextCheckpoint.decode(record);
     if (checkpoint?.status !== "known") throw new ContextProjectionError("The context checkpoint could not be decoded.");
@@ -69,19 +71,29 @@ export function* agentCheckpointRead(index: readonly RecordInfo[], agentId: stri
 }
 
 /** Local requests and remote readers execute the same selection and boundary validation. */
-export function* agentContextRead(index: readonly RecordInfo[], agentId: string, selection?: CheckpointSelection): RecordRead<AgentContext> {
-  const { checkpoint, start } = yield* agentCheckpointRead(index, agentId, selection);
-  const path = yield { scope: "timeline", from: index[start]?.id };
-  const retained = path.map(record => sessionEntry(record, agentId));
+export function* agentContextRead(index: readonly RecordInfo[], resourceId: string, selection?: CheckpointSelection, group: string | null = null): RecordRead<AgentContext> {
+  const { checkpoint, start } = yield* agentCheckpointRead(index, resourceId, selection, group);
+  // Ungrouped conversations retain session positions (including other groups' request
+  // anchors), but never load those groups' bodies. Runs have their own ordered index.
+  const path = yield { scope: "timeline", group, ...(group === null ? {} : { source: resourceId }), from: index[start]?.id };
+  const retained = timelineEntries(index.slice(start), path, resourceId);
   const preceding = boundaryPrelude(index, retained, start);
-  const prelude = preceding.length ? yield { scope: "timeline", ids: preceding } : [];
-  const entries = prelude.length ? [...prelude.map(record => sessionEntry(record, agentId)), ...retained] : retained;
-  return projectTimeline({ path: entries, checkpoint }, index, prelude.length);
+  const prelude = preceding.length ? yield { scope: "timeline", ids: preceding, group } : [];
+  const entries = prelude.length ? [...timelineEntries(index.slice(start - preceding.length, start), prelude, resourceId), ...retained] : retained;
+  return projectTimeline({ path: entries, checkpoint }, index, preceding.length);
 }
 
-function sessionEntry(record: SessionRecord, agentId: string): TimelineEntry {
+function timelineEntries(index: readonly RecordInfo[], bodies: readonly SessionRecord[], resourceId: string): TimelineEntry[] {
+  let next = 0;
+  return index.map(({ id, sequence }) => bodies[next]?.id === id
+    ? sessionEntry(bodies[next++]!, resourceId) : { id, sequence, kind: "position" });
+}
+
+function sessionEntry(record: SessionRecord, resourceId: string): TimelineEntry {
   const position = { id: record.id, sequence: record.sequence };
-  if (record.source?.resource?.id === agentId) {
+  if (record.source?.resource?.id === resourceId) {
+    const links = TimelineLinks.decode(record);
+    if (links?.status === "known") return { ...position, kind: "context", text: links.data.text };
     const input = AgentInputMessage.decode(record);
     if (input?.status === "known") return { ...position, kind: "input", data: input.data };
     const execution = decodeExecution(record);
@@ -93,7 +105,7 @@ function sessionEntry(record: SessionRecord, agentId: string): TimelineEntry {
     if (checkpoint?.status === "known") return { ...position, kind: "checkpoint", data: checkpoint.data };
   }
   const context = record.context;
-  return context && (context.recipient === null || context.recipient === agentId)
+  return context && (context.recipient === null || context.recipient === resourceId)
     ? { ...position, kind: "context", text: context.text } : { ...position, kind: "position" };
 }
 

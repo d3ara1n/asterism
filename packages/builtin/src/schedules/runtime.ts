@@ -1,8 +1,9 @@
 import { nanoid } from "nanoid";
-import { Agent, AgentToolReport, agentScheduledReportType, SubmitAgentInput, resourceEventText } from "@asterism-app/builtin-api/contracts";
+import { AgentToolReport, agentScheduledReportType, resourceEventText } from "@asterism-app/builtin-api/contracts";
 import { present, type DataContract, type Json, type ResourceContract } from "@asterism-app/sdk/contracts";
 import { defineModule, implementAction, implementCreation, implementResource, implementTool, PluginApiError,
   type CallResult, type Lifetime, type ObjectExecutor, type ObjectReader, type PluginContext, type ResourceRef, type ResourceSnapshot } from "@asterism-app/sdk/runtime";
+import { deliverInput, isInputRecipient } from "../agent/send/input.ts";
 import { scheduleCard } from "../shared/card-appearance.ts";
 import { Alarm, AlarmState, AlarmView, ConfigureAlarm, ConfigureTimer, ControlTimer, CreateAlarm, CreateTimer,
   SetAlarmEnabled, Timer, TimerState, TimerView, AlarmGet, AlarmSet, AlarmEnable, AlarmDisable,
@@ -50,18 +51,18 @@ function deliver(plugin: PluginContext, source: ResourceSnapshot, recipients: re
   // The configured message is the readable body; the frontmatter records which schedule fired and for which occurrence.
   const message = resourceEventText({ event: source.ref.kind === Timer.kind ? "timer.expired" : "alarm.due", scheduledAt: new Date(at).toISOString() }, body);
   for (const recipient of recipients) {
-    if (recipient.ref.kind !== Agent.kind) continue;
+    if (!isInputRecipient(recipient)) continue;
     plugin.tasks.start(`schedule:${source.ref.id}:${nanoid(16)}`, signal =>
-      plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
-        submissionId: nanoid(16), mode: "steer", parts: [{ kind: "text", text: message }],
+      deliverInput(plugin.session(recipient.ref.sessionId), recipient.ref, {
+        parts: [{ kind: "text", text: message }],
         sender: { kind: "event", resource: { ...source.ref }, name: source.title },
       }, { signal }), { object: source.ref, affectsHistory: false });
   }
 }
 
 const deliveryGuidelines = [
-  "Schedule -> Agent allows control. Delivery uses the reverse link: Agent -> schedule. To receive reminders yourself, link yourself as the resource with this schedule as receiver_id.",
-  "Each trigger submits the message as input to every directly linked Agent recipient. It does not notify the user directly or wait for replies. An overdue schedule fires once on resumption.",
+  "Schedule -> Agent or Reactor allows control. Delivery uses the reverse link, with the schedule as receiver_id.",
+  "Each trigger submits the message as input to every Agent and Reactor directly exposed to the schedule. It does not notify the user directly or wait for replies. An overdue schedule fires once on resumption.",
 ];
 
 /** Durable schedule state owns occurrence policy; the host owns deadline wakeups. */

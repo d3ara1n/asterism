@@ -13,7 +13,8 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Active session | A non-sleeping, non-archived session eligible to attach runtime resources |
 | Sleeping session | A paused session retained in the sidebar whose runtime lifetimes are ended until opened again |
 | Agent configuration | Reusable instructions, model defaults, and execution budgets |
-| Agent | Execution resource whose conversation projects session history |
+| Agent | Execution resource with a continuing conversation projected from session history |
+| Reactor | Execution resource that runs one independent noninteractive turn per accepted Agent message or resource event |
 | Resource | Stable object identity, type, state, and lifecycle |
 | Resource presence | Membership in a session’s current reconstructed resource set |
 | Resource link | Directed relation from an available resource to a receiver |
@@ -44,8 +45,9 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Snapshot | Fixed observation boundary, not an implicit restoration capability |
 | Current data | Latest session/object values, independent of history reconstruction |
 | Record source | Host-stamped emitting plugin and optional resource |
-| Conversation | One Agent's ordered messages, response blocks, tool exchanges, and context maintenance facts, on a session path or a contained Agent's private timeline |
-| Input message | Text, stored-file, and file-reference parts submitted to an Agent, with source attribution and independent delivery timing |
+| Record group | Optional writer-supplied tag for related records, such as one Reactor run |
+| Conversation | Ordered messages, response blocks, tool exchanges and context maintenance facts for an Agent, a Reactor run or a subagent run |
+| Input message | Text, stored-file, and file-reference parts submitted to an Agent or Reactor, with source attribution and independent delivery timing |
 | Message sender | User, communicating Agent, or emitting resource, distinct from the receiving record writer |
 | Resource event message | Plugin-formatted facts submitted as an Agent message with the emitting resource's identity and name |
 | Turn | Agent processing of a batch of inputs and steering additions |

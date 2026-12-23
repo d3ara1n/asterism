@@ -16,12 +16,12 @@ const weekdaysSchema = z.array(z.number().int().min(0).max(6)).min(1).max(7)
 export const timerSettingsSchema = z.strictObject({
   durationSeconds: durationSchema,
   repeat: repeatSchema,
-  message: messageSchema.describe("Message delivered to directly linked Agents when the timer expires. Starting requires a non-empty message."),
+  message: messageSchema.describe("Message delivered to directly linked Agents and Reactors when the timer expires. Starting requires a non-empty message."),
 }).describe("Complete countdown duration, repetition, and trigger message.");
 export const alarmSettingsSchema = z.strictObject({
   time: timeSchema,
   weekdays: weekdaysSchema,
-  message: messageSchema.describe("Message delivered to directly linked Agents when the alarm is due. Enabling requires a non-empty message."),
+  message: messageSchema.describe("Message delivered to directly linked Agents and Reactors when the alarm is due. Enabling requires a non-empty message."),
 }).describe("Complete local clock time, repeating weekdays, and trigger message.");
 export const Timer = builtin.resource("timer", z.object({}));
 export const Alarm = builtin.resource("alarm", z.object({}));
