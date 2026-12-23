@@ -79,7 +79,7 @@ Agent role cards:
 - **Motion.** GSAP with ScrollTrigger and Flip for pinned scenes, morphs and path drawing; Lenis for smooth scrolling. GSAP is free for commercial use but not OSI-licensed; Motion (MIT) is the fallback if that matters, at the cost of hand-built morphs.
 - **Color scheme.** Fixed band rhythm; the page no longer follows the system light or dark setting.
 - **Accent.** Ember (#a34f0c) on light bands and star gold (#f4c869) on dark bands, accepted in review of the first stage.
-- **Repository chart data.** A script writes a committed JSON file of daily additions, deletions and release tags. The site build reads only that file.
+- **Repository chart data.** Generate daily additions, deletions and stable tags from the checkout during development and builds. The [website workflow](../website/README.md#repository-activity) uses full Git history, including after stable release promotion.
 - **Retired sections.** The separate Resources grid, Plugins diagram and Principles list are absorbed: resources into the Objects panel, the plugin boundary into the Objects plugin row, the manifesto and Build a plugin, and the principles into the manifesto and the Download note.
 
 ## Stages
