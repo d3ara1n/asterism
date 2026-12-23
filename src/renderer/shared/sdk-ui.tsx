@@ -20,6 +20,7 @@ import { Input } from "@asterism-app/ui/ui/input";
 import { Textarea } from "@asterism-app/ui/ui/textarea";
 import { Label } from "@asterism-app/ui/ui/label";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText, InputGroupTextarea } from "@asterism-app/ui/ui/input-group";
+import { Kbd } from "@asterism-app/ui/ui/kbd";
 import { NumberInput } from "@asterism-app/ui/ui/number-input";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
@@ -167,7 +168,7 @@ const sdkUi = {
 
   Button, IconButton, StatefulButton, StatefulIconButton, Toggle, ToggleGroup, ToggleGroupItem,
 
-  Input, Textarea, Label,
+  Input, Textarea, Label, Kbd,
   InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupInput, InputGroupTextarea,
   NumberInput, SearchInput, Checkbox, Switch, OptimisticSwitch, RadioGroup, RadioGroupItem,
   Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectLabel, SelectItem, SelectSeparator,
@@ -237,7 +238,7 @@ export {
 
   Button, IconButton, StatefulButton, StatefulIconButton, Toggle, ToggleGroup, ToggleGroupItem,
 
-  Input, Textarea, Label,
+  Input, Textarea, Label, Kbd,
   InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupInput, InputGroupTextarea,
   NumberInput, SearchInput, Checkbox, Switch, OptimisticSwitch, RadioGroup, RadioGroupItem,
   Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectLabel, SelectItem, SelectSeparator,

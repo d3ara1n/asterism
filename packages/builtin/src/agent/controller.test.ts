@@ -3,7 +3,7 @@ import { diagnosticHistory } from "./diagnostics/history.ts";
 import { projectForAgent } from "./test-projection.ts";
 import { AgentRequests } from "./request-scope.ts";
 import { describe, expect, it, vi } from "vitest";
-import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult } from "@asterism-app/sdk/contracts";
+import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult, ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks, TopLevelToolContext } from "@asterism-app/sdk/runtime";
 import { AgentInputMessage, AgentTurnEnded, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
@@ -63,7 +63,8 @@ function history(completed = true): NewNode[] {
     text("a", "recent", 0, "Recent answer", { requestParentId: "2", complete: completed, ...(completed ? { completion } : {}) })];
 }
 
-function fixture(options: { completed?: boolean; prompt?: string; window?: number | null; native?: boolean; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
+function fixture(options: { completed?: boolean; prompt?: string; window?: number | null; native?: boolean;
+  levels?: ThinkingLevel[]; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
   const path: SessionNode[] = [];
   const append = (value: NewNode) => {
     const id = String(path.length);
@@ -108,7 +109,7 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
   const models: LanguageModelServices = { stream, validate: vi.fn(), run: vi.fn(), list: () => options.window === undefined ? [] : [{
     model: "p/m", provider: "p", name: "Model", contextWindow: options.window, cost: null, generation: { maxOutputTokens: null },
     protocol: "openai-responses", compaction: options.native ? "native" : "summary",
-    capabilities: { reasoning: false, tools: true, thinkingLevels: [], inputModalities: ["image"] },
+    capabilities: { reasoning: !!options.levels, tools: true, thinkingLevels: options.levels ?? [], inputModalities: ["image"] },
   }] };
   let activities = 0;
   const execution: ExecutionServices = {
@@ -145,6 +146,61 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
   };
 }
+
+it("predicts once from the completed reply without extending history or occupying the conversation", async () => {
+  const f = fixture({ values: [message("a", "Review the plan")], prompt: "Project context", window: 200_000, levels: ["high", "low"] });
+  f.object.commit(writer => {
+    writer.set(AgentDrafts, []);
+    writer.set(AgentSelection, { selection: { agent: "general", model: null, thinking: "high" } });
+  });
+  vi.mocked(f.execution.run).mockImplementation(async request => {
+    request.observer.event({ type: "block", block: {
+      kind: "text", text: "Ready to proceed?", responseId: "answer", ordinal: 0, complete: true, phantom: false,
+      source: { model: "p/m", adapter: "test/1", scope: "s" }, requestParentId: "0", continuation: null, completion,
+    } });
+    return completedRun;
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  const offer = f.controller.prediction(f.object);
+  if (offer?.status !== "idle") throw new Error("Expected a prediction opportunity.");
+  const before = f.path.length;
+  f.controller.predict(f.object, offer.replyId);
+  expect(f.controller.running(f.object)).toBe(false);
+  await f.driver.enter();
+  const request = f.stream.mock.calls[0]![0];
+  const work = vi.mocked(f.execution.run).mock.calls[0]![0];
+  expect(request.messages.slice(0, -1)).toEqual([...work.messages, expect.objectContaining({
+    kind: "output", parts: [expect.objectContaining({ text: "Ready to proceed?" })],
+  })]);
+  expect(request.system).toEqual(work.system);
+  expect(request.conversationId).toEqual(work.conversationId);
+  expect(work.target.thinking).toBe("high");
+  expect(request.target).toEqual({ ...work.target, thinking: "low" });
+  expect(f.path).toHaveLength(before);
+  f.controller.predict(f.object, offer.replyId);
+  expect(f.controller.prediction(f.object)?.status).toBe("ready");
+  f.controller.start(f.object);
+  expect(f.controller.prediction(f.object)).toBeNull();
+  f.controller.cancel(f.object);
+});
+
+it("retires a failed prediction without retrying or reporting a conversation error", async () => {
+  const f = fixture();
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  const offer = f.controller.prediction(f.object);
+  if (offer?.status !== "idle") throw new Error("Expected a prediction opportunity.");
+  f.stream.mockImplementation(async function* () { throw new Error("Provider unavailable"); });
+  f.controller.predict(f.object, offer.replyId);
+  await expect(f.driver.enter()).rejects.toThrow("Provider unavailable");
+  f.controller.predict(f.object, offer.replyId);
+  expect(f.controller.prediction(f.object)).toBeNull();
+  expect(f.stream).toHaveBeenCalledTimes(1);
+  expect(f.feedback.get(f.object).inline).toEqual([]);
+  expect(f.notices()).toEqual(["success"]);
+});
 
 it("delivers one follow-up per turn without blocking steering behind later follow-ups", () => {
   const { object, path } = fixture({ values: [] });

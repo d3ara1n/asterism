@@ -1,10 +1,11 @@
-import { IconButton, cn, Button, InputGroup, InputGroupAddon } from "@asterism-app/sdk/ui";
-import { useI18n, useRendererApplication } from "@asterism-app/sdk/renderer";
+import { IconButton, cn, Button, InputGroup, InputGroupAddon, Kbd, useDelayedBusy } from "@asterism-app/sdk/ui";
+import { useI18n, useRendererApplication, useRendererObject } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Square, ArrowUp, Archive, Paperclip, FileType } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode, type RefObject } from "react";
-import { composerTextLimit, type MessageDraft } from "./draft";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode, type RefObject } from "react";
+import { composerContent, composerTextLimit, type MessageDraft } from "./draft";
+import { PredictAgentInput, type InputPrediction } from "../data";
 import type { AgentExecutionState } from "../state";
 import { AttachFiles, DraftFiles, fileInputEvents } from "./Files";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor";
@@ -61,8 +62,8 @@ function LeavingInert({ children }: { children: ReactNode }) {
   return <div className={styles.contents} inert={!present}>{children}</div>;
 }
 
-export function MessageComposer({ draft, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue, onAttachDirectories }: {
-  draft: MessageDraft; inputRef: RefObject<ComposerEditorHandle | null>;
+export function MessageComposer({ draft, prediction, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue, onAttachDirectories }: {
+  draft: MessageDraft; prediction: InputPrediction; inputRef: RefObject<ComposerEditorHandle | null>;
   ready: boolean; executionState: AgentExecutionState; writable: boolean;
   onSend(): Promise<void>; onSave(): Promise<unknown>; onCancel(): Promise<unknown>; onContinue(): Promise<void>;
   onAttachDirectories?(paths: readonly string[]): Promise<void>;
@@ -84,8 +85,16 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
   const cancelDisabled = !ready || controlPending;
   const busy = state.locked;
   const dropsEnabled = ready && !busy;
-  const empty = !state.text.trim() && !state.files.length;
-  const saveDisabled = busy || !ready || state.uploading || empty;
+  const object = useRendererObject();
+  const { visible, hasDraft, pending } = composerContent(state, prediction);
+  const replyId = writable && visible?.status === "idle" ? visible.replyId : null;
+  useEffect(() => {
+    if (replyId) void object.invoke(PredictAgentInput, { replyId });
+  }, [object, replyId]);
+  const predicted = visible?.status === "ready" ? visible.text : null;
+  const generating = visible?.status === "generating";
+  const showPredicting = useDelayedBusy(generating, { busyDelay: 500, busyMinDuration: 0 });
+  const saveDisabled = busy || !ready || state.uploading || !hasDraft;
   const saveDraft = () => { if (!saveDisabled) void onSave(); };
   const saveLabel = i18n.text(conversationMessages.saveDraft);
   const onFileError = (error: UiText) => toast.error(i18n.text(error));
@@ -146,18 +155,26 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
     <ComposerEditor ref={inputRef} value={state.text} disabled={busy} onChange={draft.setText}
       onSubmit={() => form.current?.requestSubmit()} onSaveDraft={saveDraft}
       label={i18n.formatMessage(conversationMessages.messagePlaceholder)}
+      prediction={predicted}
       placeholder={i18n.formatMessage(conversationMessages.inputPlaceholder)} />
     <InputGroupAddon align="block-end" data-disabled={busy} className={styles.toolbar}>
       <AttachFiles draft={draft} disabled={busy || !ready} onError={onFileError} />
       <IconButton type="button" variant="ghost" size="icon-sm" label={saveLabel} tooltip={`${saveLabel} (Ctrl+Enter)`}
         aria-keyshortcuts="Control+Enter" disabled={saveDisabled} onClick={saveDraft}><Archive /></IconButton>
       <DraftFiles draft={draft} disabled={busy} />
+      {generating && showPredicting && <span role="status" className={cn("type-caption", styles.predictionHint, !reducedMotion && shared.pulse)}>
+        {i18n.text(conversationMessages.predicting)}
+      </span>}
       <AnimatePresence initial={false}>
-        {!running && executionState === "incomplete" && <motion.div key="continue" className={shared.shrink}
+        {(predicted || executionState === "incomplete") && <motion.div key={predicted ? "edit" : "continue"} className={shared.shrink}
           initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 6 }}
           transition={reducedMotion ? immediateTransition : conversationTransition}>
-          <Button type="button" size="sm" variant="outline" className={styles.pillButton} disabled={!writable || controlPending}
-            onClick={() => { void control(onContinue); }}>{i18n.formatMessage(conversationMessages.continue)}</Button>
+          <LeavingInert>
+            <Button type="button" size="sm" variant="outline" className={styles.pillButton} disabled={!writable || controlPending}
+              onClick={() => { if (predicted) inputRef.current?.editPrediction(); else void control(onContinue); }}>
+              {predicted ? <>{i18n.text(conversationMessages.editPrediction)}<Kbd>Tab</Kbd></> : i18n.formatMessage(conversationMessages.continue)}
+            </Button>
+          </LeavingInert>
         </motion.div>}
       </AnimatePresence>
       <PrimaryActionSlot swapKey={running ? "stop" : "send"}>
@@ -165,7 +182,8 @@ export function MessageComposer({ draft, inputRef, ready, executionState, writab
           label={i18n.formatMessage(conversationMessages.stop)} onClick={() => { void control(onCancel); }}>
           <Square size={12} className={styles.stopIcon} />
         </IconButton> : <IconButton type="submit" variant="default" size="icon-sm" className={styles.sendButton}
-          disabled={!writable || state.uploading || empty} label={i18n.formatMessage(commonMessages.sendMessage)}><ArrowUp /></IconButton>}
+          disabled={!writable || state.uploading || !pending}
+          label={i18n.formatMessage(predicted ? conversationMessages.sendPrediction : commonMessages.sendMessage)}><ArrowUp /></IconButton>}
       </PrimaryActionSlot>
     </InputGroupAddon>
     {dropsEnabled && fileDrag && (supportsLocalPaths

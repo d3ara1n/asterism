@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineCall } from "@asterism-app/sdk/contracts";
-import { builtin, agentSelectionSchema } from "@asterism-app/builtin-api/contracts";
+import { defineAction, defineCall } from "@asterism-app/sdk/contracts";
+import { Agent, builtin, agentSelectionSchema } from "@asterism-app/builtin-api/contracts";
 import { agentExecutionStateSchema } from "./state.ts";
 import { agentDraftSchema } from "./drafts-contract.ts";
 import { inlineFeedbackSchema, maintenanceActivitySchema, agentActivitySchema } from "./feedback.ts";
@@ -34,11 +34,22 @@ export const AttachAgentDirectories = defineCall(builtin.name("agent.attach-dire
     alreadyLinked: z.number().int().nonnegative(),
   }),
 });
+export const PredictAgentInput = defineAction(Agent, {
+  id: builtin.name("agent.predict-input"), schema: z.strictObject({ replyId: z.string() }),
+});
+const predictionSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("idle"), replyId: z.string() }),
+  z.strictObject({ status: z.literal("generating"), replyId: z.string() }),
+  z.strictObject({ status: z.literal("ready"), replyId: z.string(), text: z.string() }),
+]).nullable();
+export type InputPrediction = z.infer<typeof predictionSchema>;
+
 export const AgentView = builtin.data("agent.card", z.strictObject({
   agentId: z.string(),
   selection: agentSelectionSchema.nullable(),
   executionState: agentExecutionStateSchema,
   executionStartedAt: z.number().nullable(),
+  prediction: predictionSchema,
   drafts: z.array(agentDraftSchema),
   feedback: z.array(inlineFeedbackSchema),
   manualThrough: z.string().nullable(),

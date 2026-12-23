@@ -43,9 +43,9 @@ export class ConversationInput {
     return this.operate("working", work);
   }
 
-  accepted(text = ""): void {
+  accepted(text = "", answeredReplyId?: string): void {
     this.submission.accepted();
-    this.draft.accepted(text);
+    this.draft.accepted(text, answeredReplyId);
   }
 
   /** Retain history attachments while readable. Saving consumes the editor input even if navigation is then rejected. */

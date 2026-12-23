@@ -421,7 +421,7 @@ function AgentConversationFrame({ children, historyWindow, items, earlier, edge,
           {edge}
           <AgentComposerPanels />
           <AgentDraftsPanel onTake={() => composer.current?.focus()} />
-          <MessageComposer draft={interaction.draft} inputRef={composer}
+          <MessageComposer draft={interaction.draft} prediction={interaction.prediction} inputRef={composer}
             ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
             onSave={async () => { if (await interaction.save()) composer.current?.focus(); }} onCancel={interaction.cancel} onContinue={resume}
             onAttachDirectories={attachDirectories} />

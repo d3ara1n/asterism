@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { AnimatePresence } from "motion/react";
 import { Extension, type Editor, type JSONContent, type Range } from "@tiptap/core";
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -18,6 +18,7 @@ import styles from "./composer.module.css";
 
 export interface ComposerEditorHandle {
   focus(): void;
+  editPrediction(): void;
   appendText(text: string): "tooLong" | void;
 }
 
@@ -26,6 +27,7 @@ const suggestionKey = new PluginKey("referenceSuggestion");
 /** Live callbacks, labels and menu state read by the editor's extensions, which are created once per editor. */
 interface EditorBridge {
   placeholder: string;
+  prediction: string | null;
   label: string;
   submit(): void;
   saveDraft(): void;
@@ -69,6 +71,11 @@ function referenceSuggestion(bridge: { current: EditorBridge }) {
   });
 }
 
+function editPrediction(editor: Editor, prediction: string | null) {
+  if (!prediction || !editor.isEditable || !editor.isEmpty || editor.view.composing) return false;
+  return editor.chain().insertContent({ type: "text", text: prediction }).focus("end").run();
+}
+
 /** Ctrl+Enter takes precedence over HardBreak's Mod+Enter on Windows and Linux. */
 function composerShortcuts(bridge: { current: EditorBridge }) {
   return Extension.create({
@@ -77,6 +84,7 @@ function composerShortcuts(bridge: { current: EditorBridge }) {
     addKeyboardShortcuts() {
       return {
         Enter: () => { bridge.current.submit(); return true; },
+        Tab: ({ editor }) => editPrediction(editor, bridge.current.prediction),
         "Ctrl-Enter": () => { bridge.current.saveDraft(); return true; },
       };
     },
@@ -126,15 +134,16 @@ function createOptions(bridge: { current: EditorBridge }) {
     extensions: [
       Document, Paragraph, Text, HardBreak, UndoRedo, ReferenceChip,
       CharacterCount.configure({ limit: composerTextLimit }),
-      Placeholder.configure({ placeholder: () => bridge.current.placeholder }),
+      Placeholder.configure({ placeholder: () => bridge.current.prediction ?? bridge.current.placeholder }),
       referenceSuggestion(bridge), composerShortcuts(bridge), referenceDrop,
     ],
     editorProps: {
       attributes: () => {
-        const { label, listId, activeId } = bridge.current;
+        const { label, listId, activeId, prediction } = bridge.current;
         return {
           "data-slot": "input-group-control",
           "aria-label": label,
+          ...prediction ? { "aria-placeholder": prediction, "aria-keyshortcuts": "Tab" } : {},
           "aria-multiline": "true",
           "aria-haspopup": "listbox",
           "aria-expanded": listId ? "true" : "false",
@@ -154,8 +163,8 @@ function createOptions(bridge: { current: EditorBridge }) {
  * Composer text field with inline reference chips. The draft text is the source of truth: edits are serialized into it,
  * and external changes (restore, send, discard) replace the document when they differ from the current serialization.
  */
-export function ComposerEditor({ ref, value, placeholder, label, disabled, onChange, onSubmit, onSaveDraft }: {
-  ref: Ref<ComposerEditorHandle>; value: string; placeholder: string; label: string; disabled: boolean;
+export function ComposerEditor({ ref, value, placeholder, prediction, label, disabled, onChange, onSubmit, onSaveDraft }: {
+  ref: Ref<ComposerEditorHandle>; value: string; placeholder: string; prediction: string | null; label: string; disabled: boolean;
   onChange(text: string): void; onSubmit(): void; onSaveDraft(): void;
 }) {
   const [suggestion, setSuggestion] = useState<{ query: string; range: Range } | null>(null);
@@ -163,8 +172,8 @@ export function ComposerEditor({ ref, value, placeholder, label, disabled, onCha
   const [activeId, setActiveId] = useState<string | null>(null);
   const listId = useId();
   const bridge = useRef<EditorBridge>(null!);
-  bridge.current ??= { placeholder, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange, suggestion: setSuggestion, menu: null, inResource: false, listId: null, activeId: null };
-  Object.assign(bridge.current, { placeholder, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange,
+  bridge.current ??= { placeholder, prediction, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange, suggestion: setSuggestion, menu: null, inResource: false, listId: null, activeId: null };
+  Object.assign(bridge.current, { placeholder, prediction, label, submit: onSubmit, saveDraft: onSaveDraft, change: onChange,
     listId: suggestion ? listId : null, activeId: suggestion ? activeId : null });
   // Options stay referentially stable so the React binding never resets the editor's view props.
   const [options] = useState(() => createOptions(bridge));
@@ -172,6 +181,7 @@ export function ComposerEditor({ ref, value, placeholder, label, disabled, onCha
 
   useImperativeHandle(ref, () => ({
     focus: () => { editor.commands.focus(null, { scrollIntoView: false }); },
+    editPrediction: () => { editPrediction(editor, bridge.current.prediction); },
     appendText(text) {
       if (disabled || !editor.isEditable || !text) return;
       const current = serializeDoc(editor.getJSON());
@@ -196,8 +206,8 @@ export function ComposerEditor({ ref, value, placeholder, label, disabled, onCha
   // Placeholder, label and menu ARIA state are read from the bridge during decoration and attribute updates;
   // an empty transaction refreshes them.
   const open = suggestion !== null;
-  useEffect(() => { editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false)); },
-    [editor, placeholder, label, open, activeId]);
+  useLayoutEffect(() => { editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false)); },
+    [editor, placeholder, prediction, label, open, activeId]);
 
   return <div className={styles.editorWrap} onCompositionStartCapture={() => setComposing(true)}
     onCompositionEndCapture={() => setComposing(false)} onBlur={() => setComposing(false)}>

@@ -2,6 +2,7 @@ import { prepareUpload } from "./upload-image.ts";
 import { type ContentRef, type UiText, fileMediaType } from "@asterism-app/sdk/contracts";
 import type { AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import type { RendererContentInput, ContentReader } from "@asterism-app/sdk/renderer";
+import type { InputPrediction } from "../data.ts";
 import { mediaMessages } from "../../messages/media.ts";
 
 export const composerTextLimit = 100_000;
@@ -15,7 +16,25 @@ export interface PendingFile { id: number; name: string; mediaType: string }
 interface DraftState {
   text: string; files: readonly DraftFile[]; uploads: readonly PendingFile[]; batch: number;
   uploading: boolean; locked: boolean; error: UiText | null;
+  /** A successful send can clear the editor before the next Agent view arrives. */
+  answeredReplyId: string | null;
 }
+
+function draftParts(state: DraftState, trim: boolean): AgentInputPart[] {
+  const text = trim ? state.text.trim() : state.text;
+  return [...(text ? [{ kind: "text" as const, text }] : []), ...state.files.map(file => file.part)];
+}
+
+/** Whitespace occupies the editor even when it cannot be sent. A prediction never becomes part of a saved draft. */
+export function composerContent(state: DraftState, prediction: InputPrediction) {
+  const empty = !state.text && !state.files.length && !state.uploading;
+  const visible = empty && prediction?.replyId !== state.answeredReplyId ? prediction : null;
+  const hasDraft = !!state.text.trim() || !!state.files.length;
+  const pending: AgentInputPart[] | null = hasDraft ? draftParts(state, false)
+    : visible?.status === "ready" ? [{ kind: "text", text: visible.text }] : null;
+  return { visible, hasDraft, pending };
+}
+
 /** The running addition: cancellation stops later files, and `staging` is the one file currently being handed to the hold. */
 interface Upload { cancelled: boolean; staging: { id: number; controller: AbortController } | null }
 
@@ -32,7 +51,7 @@ export type CopiedDraft = Awaited<ReturnType<typeof copyDraft>>;
 
 /** Drafts belong to the interaction module, independently of Composer mounting; content access eligibility travels only with the submission envelope. */
 export function createMessageDraft(createContent: () => RendererContentInput) {
-  let state: DraftState = { text: "", files: [], uploads: [], batch: 0, uploading: false, locked: false, error: null };
+  let state: DraftState = { text: "", files: [], uploads: [], batch: 0, uploading: false, locked: false, error: null, answeredReplyId: null };
   let content: RendererContentInput | undefined;
   let upload: Upload | undefined;
   const listeners = new Set<() => void>();
@@ -52,10 +71,7 @@ export function createMessageDraft(createContent: () => RendererContentInput) {
     setText: (text: string) => { if (!state.locked) change({ text }); },
     lock: (locked: boolean) => { if (state.locked !== locked) change({ locked }); },
     content: input,
-    parts(trim = true): AgentInputPart[] {
-      const text = trim ? state.text.trim() : state.text;
-      return [...(text ? [{ kind: "text" as const, text }] : []), ...state.files.map(file => file.part)];
-    },
+    parts: (trim = true) => draftParts(state, trim),
     restore(value: CopiedDraft) {
       // The composer edits one text body and an ordered list of attachments.
       const text = value.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
@@ -108,9 +124,9 @@ export function createMessageDraft(createContent: () => RendererContentInput) {
       if (!state.files.length) { void content?.close(); content = undefined; }
       else if (content && removed?.kind === "file") releaseUnused(content, removed.file);
     },
-    accepted(text = "") {
+    accepted(text = "", answeredReplyId = state.answeredReplyId) {
       void content?.close(); content = undefined;
-      change({ text, files: [], batch: state.batch + 1, error: null });
+      change({ text, files: [], batch: state.batch + 1, error: null, answeredReplyId });
     },
     async close() {
       cancelUpload();

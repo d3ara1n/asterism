@@ -2,7 +2,8 @@ import { useI18n, useRendererConfig, type RendererObjectContext, type RendererRe
 import { SubmitAgentInput, ConfigureAgent, ContinueAgent, CancelAgent, type AgentInputPart, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { composerTextLimit } from "./draft";
+import { composerContent, composerTextLimit } from "./draft";
+import type { InputPrediction } from "../data";
 import type { AgentExecutionState } from "../state";
 import { DiscardAgentDraft, ExchangeAgentDraft, MoveAgentDraft, SaveAgentDraft, SetAgentDraftMode, type AgentDraft, type DraftMode } from "../drafts-contract";
 import { conversationMessages } from "../../messages/conversation";
@@ -26,9 +27,11 @@ function createInteraction(input: RendererObjectContext["input"]) {
 }
 // Retention also owns the disposer; defining it here avoids retaining the hook's shared closure context.
 const closeInteraction = (input: ConversationInput) => input.close();
-export function useAgentConversation(object: RendererObjectContext, hasSelection: boolean, executionState: AgentExecutionState, drafts: readonly AgentDraft[]) {
+export function useAgentConversation(object: RendererObjectContext, hasSelection: boolean, executionState: AgentExecutionState,
+  drafts: readonly AgentDraft[], offer: InputPrediction) {
   const i18n = useI18n();
-  const { runningSendMode } = useRendererConfig(BuiltinSettings);
+  const { runningSendMode, inputPrediction } = useRendererConfig(BuiltinSettings);
+  const prediction = inputPrediction ? offer : null;
   const current = object.retained.get(interactionKey,
     () => createInteraction(object.input),
     closeInteraction);
@@ -47,17 +50,16 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
     catch { toast.error(i18n.text(conversationMessages.draftTransferFailed)); return false; }
   };
   const send = async (): Promise<boolean> => {
-    const state = draft.getSnapshot();
-    if (!writable || (!state.text.trim() && !state.files.length)) return false;
+    const { pending: parts } = composerContent(draft.getSnapshot(), prediction);
+    if (!writable || !parts) return false;
     return mutate(async () => {
       // Admission decides whether to queue the message. Idle submissions ignore the mode.
-      const parts = draft.parts(false);
       const input = { mode: runningSendMode, parts };
       const result = await object.invoke(SubmitAgentInput, {
         ...input, submissionId: submission.forInput({ contract: SubmitAgentInput.id, input }),
       }, { content: draft.content() });
       if (!accepted(result)) return false;
-      current.accepted();
+      current.accepted("", offer?.replyId);
       return true;
     });
   };
@@ -78,7 +80,7 @@ export function useAgentConversation(object: RendererObjectContext, hasSelection
     return true;
   });
   return {
-    draft, drafts, writable, editable, executionState, configurable: ready,
+    draft, drafts, prediction, writable, editable, executionState, configurable: ready,
     // Only an exchange whose receipt was unknown needs the user; an exchange still in its first attempt is ordinary work.
     pendingTake: phase === "unconfirmed" || phase === "retrying",
     canRetryTake: ready && phase === "unconfirmed",

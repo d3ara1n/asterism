@@ -108,6 +108,9 @@ export const conversationMessages = pluginNamespace("asterism.builtin").messages
     id: "conversation.input.messagePlaceholder",
     defaultMessage: "Message the agent",
   },
+  predicting: { id: "conversation.input.predicting", defaultMessage: "Predicting…" },
+  editPrediction: { id: "conversation.input.editPrediction", defaultMessage: "Edit" },
+  sendPrediction: { id: "conversation.input.sendPrediction", defaultMessage: "Send predicted message" },
   inputPlaceholder: {
     id: "conversation.input.placeholder",
     defaultMessage: "Use @ to add references, or press Ctrl+K for commands.",

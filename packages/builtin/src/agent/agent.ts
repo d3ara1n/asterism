@@ -1,10 +1,10 @@
 import { nanoid } from "nanoid";
 import {
-  formatModelExpression, type LanguageModelTarget, type ModelResponse, type ModelRunEvent, type ModelRunResult,
+  availableThinkingLevels, formatModelExpression, type LanguageModelTarget, type ModelResponse, type ModelRunEvent, type ModelRunResult,
   type ModelRunObserver, type ResourceRef, type ResourceSnapshot, type SystemPrompt, type Usage,
 } from "@asterism-app/sdk/contracts";
 import type {
-  ContentReader, ExecutionServices, LanguageModelProviderUsage, LanguageModelServices, RetainedContentScope,
+  ContentReader, ExecutionServices, LanguageModelProviderUsage, LanguageModelServices, RequestExecution, RetainedContentScope,
 } from "@asterism-app/sdk/runtime";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
 import type { AgentIdentity, captureAgentContextTransforms } from "@asterism-app/builtin-api/runtime";
@@ -24,6 +24,7 @@ import type { AgentRequests } from "./request-scope.ts";
 import type { MaintenancePlan } from "./maintenance-generation.ts";
 import type { createRequestAssembly } from "./preparation.ts";
 import { describeAttachments, type createAttachmentProjection } from "./attachments.ts";
+import { collectPrediction, predictionPrompt } from "./prediction.ts";
 
 export interface AgentRuntime {
   requests: AgentRequests;
@@ -73,32 +74,43 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
     env.measured?.(usage);
     if (response) runtime.usage.consume(response);
   };
-  function next(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
-    mode: MaintenanceMode | "work", index?: number) {
-    const { agent, target, interactive } = env.select();
-    const model = formatModelExpression(target);
+  async function prepare(scope: RequestExecution, agent: AgentConfiguration, through?: string) {
+    const { model: info, linked, signal } = scope;
+    env.observeLinks?.(linked);
+    const { timeline, content, output } = env.capture();
+    const { context: current, parentId, initialTurn } = timeline.snapshot(info);
+    const context = through === undefined ? current : contextThrough(current, through);
+    const transforms = runtime.transforms?.();
+    const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
+    const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${timelineId}`,
+      checkpoint: nativeCheckpoint(context) };
+    const messagesFor = async (plan?: MaintenancePlan) => {
+      const compacting = plan && plan.kind !== "pruning";
+      const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
+      const projected = projectWork(segment, access.sessionId, timelineId, transforms ? initialTurn() : 0,
+        transforms, plan?.kind === "pruning" ? plan.targets : undefined);
+      if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
+      return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal);
+    };
+    return { timeline, content, output, context, parentId, prepared, base, messagesFor };
+  }
+  function withRequest<T>(signal: AbortSignal, { agent, target, interactive }: Selection,
+    work: (scope: RequestExecution, requestId: string) => Promise<T>) {
     const requestId = nanoid();
-    const workUnit = agentTurnUsage(agent.id, access.id, turn);
     return runtime.execution.withRequest({ access, interactive, target, agent: agent.id, signal, executionId: requestId,
       resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
-    }, async scope => {
-      const { model: info, linked, signal } = scope;
-      env.observeLinks?.(linked);
-      const { timeline, content, output } = env.capture();
-      const { context: current, parentId, initialTurn } = timeline.snapshot(info);
-      const context = typeof mode === "object" ? contextThrough(current, mode.through) : current;
-      const transforms = runtime.transforms?.();
-      const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
-      const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${timelineId}`,
-        checkpoint: nativeCheckpoint(context) };
-      const messagesFor = async (plan?: MaintenancePlan) => {
-        const compacting = plan && plan.kind !== "pruning";
-        const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
-        const projected = projectWork(segment, access.sessionId, timelineId, transforms ? initialTurn() : 0,
-          transforms, plan?.kind === "pruning" ? plan.targets : undefined);
-        if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
-        return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal);
-      };
+    }, scope => work(scope, requestId));
+  }
+  function next(signal: AbortSignal, turn: string | null, maintain: ReturnType<typeof createContextMaintenance>,
+    mode: MaintenanceMode | "work", index?: number) {
+    const selection = env.select();
+    const { agent, target } = selection;
+    return withRequest(signal, selection, async (scope, requestId) => {
+      const { model: info, signal } = scope;
+      const model = formatModelExpression(target);
+      const workUnit = agentTurnUsage(agent.id, access.id, turn);
+      const { timeline, content, output, context, parentId, prepared, base, messagesFor } =
+        await prepare(scope, agent, typeof mode === "object" ? mode.through : undefined);
       if (mode !== "work") {
         const budget = maintenanceBudget(context, info, model, estimateSystemTokens(prepared.system, scope.declarations),
           typeof mode === "object" ? 0 : undefined);
@@ -146,6 +158,21 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
   }
 
   return {
+    predict(signal: AbortSignal, turn: string) {
+      const { agent, target, interactive } = env.select();
+      const model = formatModelExpression(target);
+      const info = runtime.models.list().find(entry => entry.model === model);
+      const thinking = info && availableThinkingLevels(info)[0];
+      const predictionTarget = thinking ? { ...target, thinking } : target;
+      return withRequest(signal, { agent, interactive, target: predictionTarget }, async scope => {
+        const { base, messagesFor, content } = await prepare(scope, agent);
+        const { messages } = await messagesFor();
+        return collectPrediction(scope.stream({
+          ...base, purpose: "composer-prediction", usage: [agentTurnUsage(agent.id, access.id, turn)],
+          messages: [...messages, { kind: "input", parts: [{ kind: "text", text: predictionPrompt }] }],
+        }, { content }), measured);
+      });
+    },
     planCompaction() {
       // Synchronous admission only. Actual segment sizes use the complete prepared prompt.
       const { target } = env.select();

@@ -35,6 +35,10 @@ In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new 
 
 Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
 
+After a reply, the empty message box can show a predicted message in gray. Press `Enter` or click **Send** to send it directly. Press `Tab` or click **Edit** to put it in the message box without sending it. You can then make changes or save it as a draft. Typing or attaching a file hides the prediction. Clearing the box and removing all attachments can bring it back.
+
+Predictions are on by default. The first time the box is empty after a turn finishes, Asterism can make one extra request using the conversation model and context. It uses the lowest configured thinking level available for that model without changing the conversation setting. This request uses tokens even if you ignore the prediction. Turn it off in **Settings → Conversation → Predict my next message**. The prediction stays out of conversation history unless you send it.
+
 In an Agent conversation, messages from other participants and built-in resource notifications use **This turn** so they can reach the Agent while it works. Only your own messages offer **Next turn** in the drafts box.
 
 To revise a message you already sent, choose **Edit message** on it. Asterism first saves any unsent input as a **Keep** draft. If saving fails, the session stays where it is. If the [session rewind](sessions-and-history.md#explore-alternatives-without-assuming-rollback) fails, the saved draft remains available.

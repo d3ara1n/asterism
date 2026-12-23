@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ContentReader, RendererContentInput } from "@asterism-app/sdk/renderer";
 import type { ModelInputPart } from "@asterism-app/sdk/contracts";
 import { ConversationInput } from "./conversation-input";
+import { composerContent } from "./draft";
 
 const ref = { "$asterism.content": "00000000-0000-4000-8000-000000000001" };
 const reader: ContentReader = { read: async () => new Uint8Array([1, 2, 3]), async *open() { yield new Uint8Array([1, 2, 3]); } };
@@ -17,6 +18,48 @@ function setup(retain: RendererContentInput["retain"] = async () => {}) {
 
 // These cases cover the input owner's admission/recovery boundary, rather than mounting conversation controls.
 describe("Conversation input operations", () => {
+  it("offers a prediction again after clearing text without turning it into a draft", async () => {
+    const { input } = setup();
+    const offer = { status: "ready" as const, replyId: "reply", text: "Continue" };
+    const content = () => composerContent(input.draft.getSnapshot(), offer);
+    input.draft.setText("Instead ");
+    expect(content()).toMatchObject({ visible: null, pending: [{ kind: "text", text: "Instead " }] });
+    input.draft.setText(" ");
+    expect(content()).toMatchObject({ visible: null, pending: null });
+    input.draft.setText("");
+    expect(content()).toMatchObject({ visible: offer, pending: [{ kind: "text", text: "Continue" }], hasDraft: false });
+    await input.close();
+  });
+
+  it("clears the editor and retires the answered reply in the same snapshot, including late predictions", async () => {
+    const { input } = setup();
+    const offer = { status: "ready" as const, replyId: "prior", text: "Continue" };
+    input.draft.setText("My own message");
+    const snapshots: ReturnType<typeof composerContent>[] = [];
+    const unsubscribe = input.draft.subscribe(() => snapshots.push(composerContent(input.draft.getSnapshot(), offer)));
+    input.accepted("", offer.replyId);
+    unsubscribe();
+    expect(snapshots).toEqual([{ visible: null, pending: null, hasDraft: false }]);
+    const state = input.draft.getSnapshot();
+    expect(composerContent(state, { status: "idle", replyId: "prior" }).visible).toBeNull();
+    expect(composerContent(state, { status: "generating", replyId: "prior" }).visible).toBeNull();
+    expect(composerContent(state, { ...offer, replyId: "next" }).pending).toEqual([{ kind: "text", text: "Continue" }]);
+    await input.close();
+  });
+
+  it("defers prediction until both pending and attached files are gone", async () => {
+    const { input } = setup();
+    const offer = { status: "idle" as const, replyId: "reply" };
+    const content = () => composerContent(input.draft.getSnapshot(), offer);
+    const adding = input.draft.add([new File(["notes"], "notes.txt", { type: "text/plain" })]);
+    expect(content().visible).toBeNull();
+    await adding;
+    expect(content()).toMatchObject({ visible: null, pending: [{ kind: "file", filename: "notes.txt" }] });
+    input.draft.remove(0);
+    expect(content()).toMatchObject({ visible: offer, pending: null });
+    await input.close();
+  });
+
   it("A failed attachment retention leaves the session on the original branch", async () => {
     const { input } = setup(async () => { throw new Error("Attachment unavailable"); });
     let moved = false;

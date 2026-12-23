@@ -16,6 +16,8 @@ export const settingsMessages = builtin.messages("en", defineMessages({
   conversation: { id: "settings.conversation", defaultMessage: "Conversation" },
   conversationSummary: { id: "settings.conversationSummary", defaultMessage: "Choose when to send messages and how to display tool calls and streaming previews" },
   messageInput: { id: "settings.messageInput", defaultMessage: "Message input" },
+  inputPrediction: { id: "settings.inputPrediction", defaultMessage: "Predict my next message" },
+  inputPredictionHint: { id: "settings.inputPredictionHint", defaultMessage: "When the message box is empty after a reply, ask the conversation model for a prediction. This uses extra tokens. Press Enter to send or Tab to edit." },
   runningSendMode: { id: "settings.runningSendMode", defaultMessage: "Send while the agent is running" },
   toolCalls: { id: "settings.toolCalls", defaultMessage: "Tool calls" },
   callDetails: { id: "settings.callDetails", defaultMessage: "Show call details" },
@@ -35,8 +37,9 @@ export const settingsMessages = builtin.messages("en", defineMessages({
 /** Managed configuration for the built-in plugin; page layout is independent of the storage contract. */
 export const BuiltinSettings = builtin.config(z.object({
   runningSendMode: agentInputModeSchema,
+  inputPrediction: z.boolean(),
   showCallDetails: z.boolean().default(true),
   autoExpand: z.boolean().default(true), autoCollapse: z.boolean().default(true),
   paradigm: paradigmConfigurationSchema.default(defaultParadigmConfiguration),
   savedText: z.array(savedTextSchema).default([]),
-}), { runningSendMode: "follow", showCallDetails: true, autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });
+}), { runningSendMode: "follow", inputPrediction: true, showCallDetails: true, autoExpand: true, autoCollapse: true, paradigm: defaultParadigmConfiguration, savedText: [] });

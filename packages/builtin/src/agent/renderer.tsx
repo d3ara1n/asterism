@@ -49,7 +49,7 @@ export default {
 
 function AgentBody({ data }: { data: z.infer<typeof AgentView.schema> }) {
   const object = useRendererObject();
-  const interaction = useAgentConversation(object, data.selection !== null, data.executionState, data.drafts);
+  const interaction = useAgentConversation(object, data.selection !== null, data.executionState, data.drafts, data.prediction);
   return <SkillReferences><AgentConversationProvider value={interaction}>
     <AgentUI selection={data.selection}><Conversation feedback={data.feedback} maintenance={data.maintenance}
       manualThrough={data.manualThrough} activity={data.activity} executionStartedAt={data.executionStartedAt} /></AgentUI>

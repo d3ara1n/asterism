@@ -190,6 +190,7 @@ export const InputGroupButton: UiComponent<InputGroupButtonProps> = hostUi("Inpu
 export const InputGroupText: UiComponent<ComponentProps<"span">> = hostUi("InputGroupText");
 export const InputGroupInput: UiComponent<ComponentProps<"input">> = hostUi("InputGroupInput");
 export const InputGroupTextarea: UiComponent<ComponentProps<"textarea">> = hostUi("InputGroupTextarea");
+export const Kbd: UiComponent<ComponentProps<"kbd">> = hostUi("Kbd");
 
 export interface NumberInputProps {
   value: number | null;

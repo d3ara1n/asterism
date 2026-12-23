@@ -33,7 +33,7 @@ it("moves version 3 budget overrides into subagent settings while preserving unr
       ],
     },
   });
-  const current = configuration.migrations[5]!(configuration.migrations[4]!(migrated));
+  const current = configuration.migrations[6]!(configuration.migrations[5]!(configuration.migrations[4]!(migrated)));
   const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(current).paradigm);
   expect(effective.agents.find(agent => agent.id === "worker")).toMatchObject({
     systemPrompt: "  User instructions\n", subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } },
@@ -99,7 +99,8 @@ it("strips persisted builtin flags and retired role visibility while backfilling
       ],
     },
   });
-  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(configuration.migrations[5]!(migrated)).paradigm);
+  const current = configuration.migrations[6]!(configuration.migrations[5]!(migrated));
+  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(current).paradigm);
   expect(effective.defaultAgentId).toBe("worker");
   expect(effective.roles.find(role => role.id === "fast")).toMatchObject({ builtin: true, enabled: false, model: "provider/fast" });
   expect(effective.roles.find(role => role.id === "custom-role")).toMatchObject({ builtin: false, model: "provider/custom" });
@@ -122,6 +123,11 @@ it("preserves saved settings that inherit the entire default paradigm", () => {
 
 it("keeps next-turn delivery and existing conversation preferences when upgrading version 5", () => {
   const previous = { autoExpand: false, showCallDetails: false, savedText: [{ id: "review", name: "Review", content: "Check my changes." }] };
-  const settings = BuiltinSettings.schema.parse(configuration.migrations[5]!(previous));
+  const settings = BuiltinSettings.schema.parse(configuration.migrations[6]!(configuration.migrations[5]!(previous)));
   expect(settings).toMatchObject({ ...previous, runningSendMode: "follow" });
+});
+
+it("enables input prediction without changing the user's delivery mode on upgrade", () => {
+  const previous = { runningSendMode: "steer", autoCollapse: false };
+  expect(configuration.migrations[6]!(previous)).toEqual({ ...previous, inputPrediction: true });
 });

@@ -34,6 +34,7 @@
   padding-bottom: 0.375rem;
 }
 .toolbar[data-disabled="true"] { cursor: default; }
+.predictionHint { color: var(--muted-foreground); white-space: nowrap; user-select: none; }
 .pillButton { border-radius: 9999px; }
 .stopIcon { width: 0.75rem; height: 0.75rem; fill: currentColor; }
 .sendButton {
@@ -114,6 +115,13 @@
   height: 0;
   color: var(--muted-foreground);
   content: attr(data-placeholder);
+}
+/* Keep the caret at the start while letting a wrapped prediction size the empty editor. */
+.editorSurface[aria-placeholder] p:global(.is-editor-empty):first-child::before {
+  height: auto;
+  width: 100%;
+  margin-right: -100%;
+  overflow-wrap: anywhere;
 }
 
 /* Draft files & attachments */

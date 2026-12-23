@@ -11,6 +11,7 @@ import { MaintenanceFailure } from "./context-maintenance.ts";
 import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { readRecords } from "../shared/record-reading.ts";
+import { createInputPredictions } from "./prediction.ts";
 
 interface AgentControllerDependencies extends AgentRuntime {
   selection: AgentSelectionService;
@@ -21,6 +22,7 @@ interface AgentControllerDependencies extends AgentRuntime {
 
 /** Bind the Agent loop to resource scheduling, timeline records, persistent drafts, and workbench feedback. */
 export function createAgentController(deps: AgentControllerDependencies) {
+  const predictions = createInputPredictions(deps.tasks);
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
   const active = new Map<string, { key: string; startedAt: number; entered: boolean; end(reason: AgentTurnEndReason): void }>();
   const waiters = new Map<string, Set<() => void>>();
@@ -65,6 +67,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
         notify();
       },
     };
+    predictions.clear(object.ref.id);
     active.set(object.ref.id, run);
     let started: boolean;
     try { started = deps.tasks.start(run.key, async signal => {
@@ -115,6 +118,11 @@ export function createAgentController(deps: AgentControllerDependencies) {
   });
   return {
     running,
+    prediction: predictions.view,
+    clearPrediction: predictions.clear,
+    predict(object: ObjectExecutor, replyId: string) {
+      predictions.start(object, replyId, conversation(object, () => true).predict);
+    },
     startedAt: (object: ObjectReader) => running(object) ? active.get(object.ref.id)!.startedAt : null,
     /** Waits for the current conversation or compaction task to exit. Later input may start another task. */
     settled(object: ObjectReader, signal: AbortSignal): Promise<void> {
@@ -178,6 +186,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       }), reason => {
         deps.feedback.activity(object, null);
         const ended = boundary();
+        if (reason === "completed" && turnInteractive && ended.inputId) predictions.offer(object, ended.inputId);
         return () => {
           publishResult(object, reason);
           object.events.publish(AgentTurnEnded, { ...ended, reason, settled: true });

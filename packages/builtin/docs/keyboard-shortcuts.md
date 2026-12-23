@@ -7,7 +7,8 @@ These shortcuts belong to the bundled Asterism Essentials plugin (builtin). They
 | Shortcut | What it does |
 | --- | --- |
 | `Ctrl+K` on all platforms | Open the Agent command palette. Focus the Agent view first, for example by clicking its message box. This is the Control key even on macOS. |
-| `Enter` in the message box | Send the message. If the reference menu is open, select its highlighted entry instead. |
+| `Enter` in the message box | Send your message or the visible prediction. If the reference menu is open, select its highlighted entry instead. |
+| `Tab` with a prediction visible | Insert the prediction for editing without sending it. |
 | `Shift+Enter` in the message box | Insert a line break without sending. |
 
 In the Agent palette, type to filter, use the arrow keys to highlight a command, and press `Enter` to run it. In a submenu, press `Backspace` with an empty search to go back. Press `Esc` to close the palette.

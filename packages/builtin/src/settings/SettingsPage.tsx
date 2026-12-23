@@ -38,8 +38,10 @@ function ConversationSettingsPage() {
   });
   const [mode, setMode] = useOptimisticValue(config.value.runningSendMode, runningSendMode => update({ runningSendMode }));
   const modeLabel = i18n.text(messages.runningSendMode);
-  const row = (key: "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText) => <Item key={key}>
-    <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle></ItemContent>
+  const row = (key: "inputPrediction" | "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText, hint?: UiText) => <Item key={key}>
+    <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle>
+      {hint && <ItemDescription>{i18n.text(hint)}</ItemDescription>}
+    </ItemContent>
     <ItemActions><OptimisticSwitch checked={config.value[key]} disabled={!config.ready} aria-label={i18n.text(label)}
       onCommit={checked => update({ [key]: checked })} /></ItemActions>
   </Item>;
@@ -62,6 +64,8 @@ function ConversationSettingsPage() {
             </Select>
           </ItemActions>
         </Item>
+        <ItemSeparator />
+        {row("inputPrediction", messages.inputPrediction, messages.inputPredictionHint)}
       </ItemGroup>
     </section>
     <section className={shared.toolStack}>
