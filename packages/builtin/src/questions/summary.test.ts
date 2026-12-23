@@ -20,8 +20,8 @@ describe("read-only question-and-answer summaries", () => {
 
   it("does not infer unselected options when the original question is missing or its type differs", () => {
     const answer = { id: "db", question: "Which database?", type: "multiple" as const, status: "answered" as const,
-      selected: [{ id: "pg", label: "Postgres" }], comment: "legacy" };
-    expect(resultRows(null, { answers: [answer] })[0]).toMatchObject({ others: [], comment: "legacy" });
+      selected: [{ id: "pg", label: "Postgres" }] };
+    expect(resultRows(null, { answers: [answer] })[0]!.others).toEqual([]);
     expect(resultRows([choice], { answers: [answer] })[0]!.others).toEqual([]);
   });
 

@@ -216,3 +216,83 @@ it("labels nested Peek and outer operation timings without rewriting an unrelate
   const other = block({ ...call, outcome: { ...output, implementation: { id: "external/task" } } });
   expect(migrate(execution, other)).toEqual(other);
 });
+
+describe("Agent tool history migration from version 7 to 8", () => {
+  const upgrade = agentToolHistoryStorage.migrations[7];
+  it("attributes pre-Reactor Board notifications without reinterpreting another plugin's recipients", () => {
+    const recipient = { title: "Worker", events: ["board.assigned"] };
+    const output = { implementation: { id: "asterism.builtin/board.plan" },
+      data: { notified: [recipient] }, model: [{ kind: "text", text: "Notified: Worker" }] };
+    const converted = { ...output, data: { notified: [{ kind: "agent", ...recipient }] } };
+    expect(upgrade(toolExecution, { input: call, output })).toEqual({ input: call, output: converted });
+    expect(upgrade(execution, block({ ...call, outcome: output }))).toEqual(block({ ...call, outcome: converted }));
+    const other = { input: call, output: { ...output, implementation: { id: "other/plan" } } };
+    expect(upgrade(toolExecution, other)).toBe(other);
+  });
+  const implementation = { id: "asterism.builtin/ask-user" };
+  const input = { ...call, name: "ask_user", invocation: { implementation }, phantom: false, draft: null,
+    input: { kind: "structured", value: { question: "Which branch?" } } };
+  const question = { id: "q1", type: "text", question: "Which branch?" };
+  const grouped = { ...input, input: { kind: "structured", value: { questions: [{ ...question, required: true }] } } };
+  const data = { answer: "main\nwithout a push" };
+  const outcome = { implementation, kind: "succeeded", data, model: [{ kind: "text", text: JSON.stringify(data) }] };
+
+  it("pairs the original question with its reply in an inline block and updates the matching JSON projection", () => {
+    const converted = { answers: [{ ...question, status: "answered", selected: [], text: data.answer }] };
+    const record = upgrade(execution, block({ ...input, complete: true, outcome })) as { block: { outcome: { model: { text: string }[] } } };
+    expect(record).toEqual(block({ ...grouped, complete: true,
+      outcome: { ...outcome, data: converted, model: [{ kind: "text", text: expect.any(String) }] } }));
+    expect(JSON.parse(record.block.outcome.model[0]!.text)).toEqual(converted);
+  });
+
+  it("retains option labels, custom answers and the group note separately from each question's qualification", () => {
+    const choice = { id: "db", question: "Database?", type: "multiple", status: "answered",
+      selected: [{ id: "pg", label: "Postgres" }], text: "DuckDB" };
+    const skipped = { id: "size", question: "Size?", type: "text", status: "skipped", selected: [] };
+    const output = { ...outcome, data: { message: "Local only", answers: [
+      { ...choice, comment: "Read only" }, { ...skipped, comment: "Decide later" },
+    ] }, model: [{ kind: "text", text: "Recorded independently." }] };
+    const operation = { ...input, input: { kind: "structured", value: {} } };
+    expect(upgrade(toolExecution, { input: operation, output })).toEqual({ input: operation, output: { ...output, data: {
+      answers: [choice, skipped], message: "Local only\n\n[db] Database?\nRead only\n\n[size] Size?\nDecide later",
+    } } });
+  });
+
+  it("keeps an unattributable reply without inventing a question or overwriting non-default model parts", () => {
+    const operation = { ...input, input: { kind: "structured", value: {} } };
+    const output = { ...outcome, model: [{ kind: "text", text: "Result:" }, ...outcome.model] };
+    expect(upgrade(toolExecution, { input: operation, output })).toEqual({
+      input: operation, output: { ...output, data: { answers: [], message: data.answer } },
+    });
+  });
+
+  it("retains a blank response as quoted content rather than recording an invalid empty answer or a skip", () => {
+    const output = { ...outcome, data: { answer: "  " }, model: [{ kind: "text", text: '{"answer":"  "}' }] };
+    expect(upgrade(toolExecution, { input, output })).toMatchObject({
+      input: grouped, output: { kind: "succeeded", data: { answers: [], message: '"  "' } },
+    });
+  });
+
+  it("converts unanswered questions without manufacturing a response or losing progress or diagnostic information", () => {
+    const cancelled = { implementation, kind: "cancelled", message: "Stopped", data: { requestId: "waiting" },
+      model: [{ kind: "text", text: "cancelled: Stopped" }] };
+    const failed = { implementation, kind: "failed", error: { code: "failed", message: "Offline" }, data: null,
+      model: [{ kind: "text", text: "failed (failed): Offline" }] };
+    for (const output of [null, cancelled, failed]) {
+      expect(upgrade(toolExecution, { input, output })).toEqual({ input: grouped, output });
+    }
+  });
+
+  it("leaves same-name replacements, unattributed rejections, script values and current calls alone", () => {
+    const other = { id: "extension/ask" };
+    const replacement = { input: { ...input, invocation: { implementation: other } }, output: { ...outcome, implementation: other } };
+    const rejected = { input: { ...input, invocation: {} }, output: { kind: "rejected", data: null,
+      error: { code: "invalid_arguments", message: "Invalid input" }, model: [] } };
+    const script = { input: { ...call, name: "resource_script" },
+      output: { implementation: { id: "core.resource-script" }, data: { value: outcome, logs: [data] } } };
+    const current = { input: grouped, output: { ...outcome, data: { answers: [
+      { ...question, status: "answered", selected: [], text: "main" },
+    ] } } };
+    for (const row of [replacement, rejected, script, current]) expect(upgrade(toolExecution, row)).toBe(row);
+  });
+});

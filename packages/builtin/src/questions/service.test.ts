@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Agent } from "@asterism-app/builtin-api/contracts";
-import { askUserArgs, AskUserResult, type Question, type Submission } from "./contract.ts";
+import { askUserArgs, type Question, type Submission } from "./contract.ts";
 import { createQuestionService } from "./service.ts";
 
 const object = { sessionId: "session", id: "agent", kind: Agent.kind };
@@ -106,12 +106,5 @@ describe("structured question-and-answer contract", () => {
       try { await waiting; }
       finally { log.mockRestore(); }
     }
-  });
-
-  // Data compatibility: the new display continues to decode existing tool records without rewriting saved results.
-  it("continues to decode legacy text answers", () => {
-    expect(AskUserResult.schema.parse({ answer: "Legacy answer" })).toEqual({ answer: "Legacy answer" });
-    const legacy = { answers: [{ id: "text", question: "Any context?", type: "text", status: "answered", selected: [], text: "Context", comment: "Original qualification" }] };
-    expect(AskUserResult.schema.parse(legacy)).toEqual(legacy);
   });
 });

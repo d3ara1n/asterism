@@ -8,13 +8,12 @@ import { askUserArgs, AskUserResult, type Answer, type Question } from "./contra
 import { QuestionPanel } from "./panel";
 import { questionTitles } from "./preview";
 import { resultRows } from "./summary";
-import styles from "./questions.module.css";
 
 import shared from "../shared/shared.module.css";
 type ExecutionProps = ToolExecutionRenderProps<Answer>;
 type ResultProps = ToolResultRenderProps<Answer>;
 
-/** Historical arguments may follow an older contract; when parsing fails, show only saved answers and question text. */
+/** Only validated inputs supply form controls and additional option details. */
 function parseQuestions(args: Json): Question[] | null {
   const parsed = askUserArgs.safeParse(args);
   return parsed.success ? parsed.data.questions : null;
@@ -33,7 +32,7 @@ function ExecutionHeader({ phase, args }: ExecutionProps) {
 function ResultHeader({ args, result }: ResultProps) {
   const i18n = useI18n();
   const data = result.data;
-  const meta = data && "answers" in data
+  const meta = data && "answers" in data && data.answers.length > 0
     ? i18n.formatMessage(messages.answeredCount, { done: data.answers.filter(answer => answer.status === "answered").length, total: data.answers.length })
     : undefined;
   return <ToolHeader label={i18n.text(messages.navigation)} summary={questionTitles(args)[0]} meta={meta} />;
@@ -59,12 +58,6 @@ function ResultBody({ args, result }: ResultProps) {
   const i18n = useI18n();
   const data = result.data;
   if (data && "answers" in data) return <ToolScrollArea><AnswerSummary rows={resultRows(parseQuestions(args), data)} message={data.message} /></ToolScrollArea>;
-  if (data && "answer" in data) {
-    const title = questionTitles(args)[0];
-    return <ToolScrollArea contentClassName={cn("type-body", styles.legacyAnswer)}>
-      {title && <p className="type-label">{title}</p>}<p>{data.answer}</p>
-    </ToolScrollArea>;
-  }
   return <div className={shared.toolStackSpacious}>
     <Titles args={args} />
     <StatusText tone="neutral">{i18n.text(result.kind === "cancelled" ? messages.cancelled : messages.unanswered)}</StatusText>

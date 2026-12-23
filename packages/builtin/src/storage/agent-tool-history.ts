@@ -1,6 +1,7 @@
 import { migrateExecutionMeasurements } from "./request-measurements.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginRecordMigration, PluginStorageDeclaration, RecordMigrationEntry } from "@asterism-app/sdk/runtime";
+import { migrateAskUser } from "./ask-user.ts";
 import { migrateSubagentOutcome } from "./subagent-activity.ts";
 
 // Persisted identities and payload fields for this step are fixed independently of runtime contracts.
@@ -204,7 +205,42 @@ function migrateV5ToV6(contract: string, data: Json): Json {
     ...(outcome ? { outcome } : {}) }, ...(output ? { output } : {}) };
 }
 
+/** Only Agents could receive Board notifications in v7. The rendered model text is already accurate. */
+function tagBoardRecipients(value: Json | undefined) {
+  const outcome = object(value);
+  const result = object(outcome?.data);
+  if (!outcome || !result || !Array.isArray(result.notified) || !result.notified.length) return null;
+  switch (object(outcome.implementation)?.id) {
+    case "asterism.builtin/board.plan":
+    case "asterism.builtin/board.update":
+    case "asterism.builtin/board.delete":
+      return { ...outcome, data: { ...result, notified: result.notified.map(value => {
+        const entry = object(value);
+        return entry ? { kind: "agent", ...entry } : value;
+      }) } };
+    default: return null;
+  }
+}
+
+function migrateV7ToV8(contract: string, data: Json): Json {
+  const next = migrateAskUser(contract, data);
+  const payload = object(next);
+  if (!payload) return next;
+  if (contract === execution) {
+    const block = object(payload.block);
+    const outcome = block?.kind === "toolcall" && tagBoardRecipients(block.outcome);
+    if (outcome) return { ...payload, block: { ...block, outcome } };
+  } else if (contract === toolExecution) {
+    const output = tagBoardRecipients(payload.output);
+    if (output) return { ...payload, output };
+  }
+  return next;
+}
+
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 7,
-  migrations: { 1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6, 6: migrateExecutionMeasurements },
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 8,
+  migrations: {
+    1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6,
+    6: migrateExecutionMeasurements, 7: migrateV7ToV8,
+  },
 } satisfies PluginStorageDeclaration;

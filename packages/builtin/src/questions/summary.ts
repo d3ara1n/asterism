@@ -11,8 +11,6 @@ export interface SummaryRow {
   selected: SummaryOption[];
   /** A text-question answer or a custom answer to a choice question. */
   text?: string;
-  /** Per-question supplementary comments in historical results. */
-  comment?: string;
   /** Lists unselected options when the original question is known; empty for text questions and historical results without the original question. */
   others: SummaryOption[];
 }
@@ -51,7 +49,6 @@ export function resultRows(questions: Question[] | null, result: StructuredAnswe
       ...base, status: "answered",
       selected: answer.selected.map(option => ({ id: option.id, label: option.label, recommended: option.id === recommended })),
       ...(answer.text ? { text: answer.text } : {}),
-      ...(answer.comment ? { comment: answer.comment } : {}),
       others: options(question, id => !chosen.has(id)),
     };
   });

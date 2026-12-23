@@ -37,7 +37,6 @@ export function AnswerSummary({ rows, message, action }: {
                   <p className={sharedStyles.preWrap}>{row.text}</p>
                 </div>
               </div>)}
-            {row.comment && <p className={styles.summaryComment}>{row.comment}</p>}
           </div>}
         {row.status === "answered" && row.others.length > 0 && <p className={cn("type-caption", styles.wrapWord)}>
           {i18n.text(messages.notChosen)}: {row.others.map((option, index) => <span key={option.id}>
@@ -47,9 +46,9 @@ export function AnswerSummary({ rows, message, action }: {
       </div>
     </div>)}
     {message && <>
-      <Separator />
+      {rows.length > 0 && <Separator />}
       <div className={cn("type-body", sharedStyles.stackXs)}>
-        <p className="type-label">{i18n.text(messages.message)}</p>
+        {rows.length > 0 && <p className="type-label">{i18n.text(messages.message)}</p>}
         <p className={sharedStyles.preWrap}>{message}</p>
       </div>
     </>}
