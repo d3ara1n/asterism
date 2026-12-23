@@ -17,7 +17,6 @@ import { followWindowAppearance, initialWindowAppearance } from "./window-appear
 import { applyThemeSource, readAppearance, serveAppearance } from "./appearance.ts";
 import { initialWindowState, trackWindowState } from "./window-state.ts";
 import { initialTitleBar, serveDesktopWindow, titleBarMode } from "./window-titlebar.ts";
-import { servePreferences } from "./ui-state.ts";
 import { HtmlPreviewRegistry, serveHtmlPreviewProtocol, serveHtmlPreviewWindow } from "./html-preview.ts";
 import { htmlPreviewScheme } from "@asterism-app/runtime/shared/html-preview.ts";
 import { mediaScheme } from "@asterism-app/runtime/shared/media.ts";
@@ -311,7 +310,6 @@ function createWindow(): void {
   });
   const desktopWindow = serveDesktopWindow(current, titleBar, trusted, exiting);
   publishDesktopWindow = desktopWindow.publish;
-  const stopPreferences = servePreferences(trusted);
   const stopCrashReports = crashReports.serve(trusted);
   const stopUserFeedback = serveUserFeedback(trusted);
   const stopLanguage = serveLanguage(current, trusted, () => {
@@ -402,7 +400,7 @@ function createWindow(): void {
     for (const channel of [startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
     connectSettings = null;
     window = null; ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
-    stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopNotifications(); stopWebServer(); stopCrashReports();
+    stopAppearance(); stopLanguage(); stopUpdates(); stopNetwork(); stopNotifications(); stopWebServer(); stopCrashReports();
     stopUserFeedback();
   });
   const loading = current.loadURL(rendererURL);

@@ -43,7 +43,7 @@ function heldLabel(element: HTMLElement) {
 export function startupSplash(element: HTMLElement): StartupSplash {
   const root = document.documentElement;
   if (isDynamicIsland) {
-    // The native island first appears at the size of its first nonempty selection.
+    // The island stays hidden until its first nonempty selection.
     element.remove();
     delete root.dataset.startup;
     root.dataset.dynamicIsland = "";

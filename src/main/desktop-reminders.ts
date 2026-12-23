@@ -5,10 +5,11 @@ import type { DynamicIslandState } from "@asterism-app/runtime/shared/dynamic-is
 export type ReminderEvent = Extract<RuntimeMessage, { kind: "notice" | "resource.disappeared" }>;
 export const sameResource = (a: ResourceRef | null, b: ResourceRef) => a?.sessionId === b.sessionId && a.id === b.id;
 
-/** The workbench reads a session; the expanded island reads one resource. Neither scope needs focus. */
+/** The foreground workbench reads a session; the expanded island keeps reading one resource across focus changes. */
 export class DesktopReminders {
   private session: string | null = null;
   private viewed: ResourceRef | null = null;
+  private occurrence = 0;
   private marks: DynamicIslandState["notices"] = [];
   get notices() { return this.marks; }
 
@@ -22,7 +23,7 @@ export class DesktopReminders {
     const resource = { sessionId, id: event.resourceId, kind: event.resourceKind };
     if (this.isViewed(resource)) return false;
     const index = this.marks.findIndex(mark => sameResource(mark.resource, resource) && mark.kind === event.noticeKind);
-    this.marks[index < 0 ? this.marks.length : index] = { resource, title: event.title, kind: event.noticeKind };
+    this.marks[index < 0 ? this.marks.length : index] = { resource, title: event.title, kind: event.noticeKind, occurrence: ++this.occurrence };
     return true;
   }
 

@@ -1,7 +1,7 @@
 import Store from "electron-store";
-import { app, ipcMain } from "electron";
+import { app, type WebContents } from "electron";
 import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
-import { parseUiState, preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, type UiState, type UiStateKey } from "@asterism-app/runtime/shared/ui-state.ts";
+import { parseUiState, preferencesChangedChannel, preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, type UiState, type UiStateKey } from "@asterism-app/runtime/shared/ui-state.ts";
 
 /** UI state is centralized in ui-state.json under userData; it is a cache without migration or backup and resets on corruption. */
 let store: Store<Partial<UiState>> | null = null;
@@ -15,28 +15,28 @@ export function readUiState<K extends UiStateKey>(key: K): UiState[K] {
   catch (error) { console.error(`UI state "${key}" could not be read.`, error); return parseUiState(key, undefined); }
 }
 
-export function writeUiState<K extends UiStateKey>(key: K, value: UiState[K]): void {
-  try { open().set({ [key]: value }); }
-  catch (error) { console.error(`UI state "${key}" could not be saved.`, error); }
+export function writeUiState<K extends UiStateKey>(key: K, value: UiState[K]): boolean {
+  try { open().set({ [key]: value }); return true; }
+  catch (error) { console.error(`UI state "${key}" could not be saved.`, error); return false; }
 }
 
-/**
- * The renderer can access only keys within the preferences container here; other UI state keys are not exposed.
- * Reads return the whole container; writes replace individual keys and null deletes them. Returns an unregister function.
- */
-export function servePreferences(trusted: (event: Electron.IpcMainInvokeEvent) => boolean): () => void {
-  ipcMain.removeHandler(preferencesGetChannel);
-  ipcMain.removeHandler(preferencesSetChannel);
-  ipcMain.handle(preferencesGetChannel, event => trusted(event) ? readUiState("preferences") : {});
-  ipcMain.handle(preferencesSetChannel, (event, raw) => {
+const pages = new Set<WebContents>();
+
+/** A page owns its handlers; every open desktop page observes the same accepted writes. */
+export function servePreferences(contents: WebContents, trusted: (event: Electron.IpcMainInvokeEvent) => boolean): void {
+  pages.add(contents);
+  contents.once("destroyed", () => pages.delete(contents));
+  contents.ipc.handle(preferencesGetChannel, event => trusted(event) ? readUiState("preferences") : {});
+  contents.ipc.handle(preferencesSetChannel, (event, raw) => {
     if (!trusted(event)) return false;
     const write = preferenceWriteSchema.safeParse(raw);
     if (!write.success) return false;
+    const { key, value } = write.data;
     const next = { ...readUiState("preferences") };
-    if (write.data.value === null) delete next[write.data.key];
-    else next[write.data.key] = write.data.value;
-    writeUiState("preferences", next);
+    if (value === null) delete next[key];
+    else next[key] = value;
+    if (!writeUiState("preferences", next)) return false;
+    for (const page of pages) page.send(preferencesChangedChannel, write.data);
     return true;
   });
-  return () => { ipcMain.removeHandler(preferencesGetChannel); ipcMain.removeHandler(preferencesSetChannel); };
 }

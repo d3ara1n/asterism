@@ -27,8 +27,8 @@ export interface ProcessSummary { errors: number; partial: number; notices: numb
 export function isModelBlock(item: TimelineItem): item is SavedBlock | ModelLiveBlock {
   return "ordinal" in item;
 }
-export function timelineKey(item: TimelineItem): string {
-  return isModelBlock(item) ? JSON.stringify([item.responseId, item.ordinal]) : item.id;
+export function timelineKey(item: TimelineItem | Pick<ModelBlock, "responseId" | "ordinal">): string {
+  return "ordinal" in item ? JSON.stringify([item.responseId, item.ordinal]) : item.id;
 }
 /** Generating: only live blocks (not yet persisted, without createdAt) that have not ended; saved incomplete blocks do not count as generating. */
 export function generating(item: TimelineItem): boolean {

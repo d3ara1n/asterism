@@ -10,7 +10,7 @@ import { dynamicIslandStateSchema, islandChannel, islandResourceSchema } from "@
 import { liveSurfaceFrameMessage } from "@asterism-app/runtime/shared/live-surface.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "@asterism-app/runtime/shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
-import { preferencesGetChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "@asterism-app/runtime/shared/ui-state.ts";
+import { preferencesGetChannel, preferencesChangedChannel, preferencesSetChannel, preferenceWriteSchema, uiStateSchemas } from "@asterism-app/runtime/shared/ui-state.ts";
 import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema } from "@asterism-app/runtime/shared/startup.ts";
 import { recoveryActionSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { rendererFailureChannel } from "@asterism-app/runtime/shared/renderer-failure.ts";
@@ -61,7 +61,7 @@ const bridge: DesktopBridge = {
     async enable(value) { await ipcRenderer.invoke(islandChannel.enable, value); },
     async pin(pin, pinned) { await ipcRenderer.invoke(islandChannel.pin, pin, pinned); },
     view: resource => ipcRenderer.send(islandChannel.view, resource),
-    resize: height => ipcRenderer.send(islandChannel.resize, height),
+    surface: state => ipcRenderer.send(islandChannel.surface, state),
     open: resource => ipcRenderer.send(islandChannel.open, resource),
     async consumeOpen() { return islandResourceSchema.nullable().parse(await ipcRenderer.invoke(islandChannel.consume)); },
     onOpen(listener) {
@@ -192,6 +192,14 @@ const bridge: DesktopBridge = {
     },
   },
   preferences: {
+    onChanged(listener) {
+      const receive = (_: Electron.IpcRendererEvent, raw: unknown) => {
+        const { key, value } = preferenceWriteSchema.parse(raw);
+        listener(key, value);
+      };
+      ipcRenderer.on(preferencesChangedChannel, receive);
+      return () => ipcRenderer.removeListener(preferencesChangedChannel, receive);
+    },
     async read() {
       const raw = await ipcRenderer.invoke(preferencesGetChannel).catch(() => ({}));
       const parsed = uiStateSchemas.preferences.safeParse(raw);

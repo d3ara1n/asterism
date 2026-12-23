@@ -120,6 +120,8 @@ export type SessionResult = z.infer<typeof sessionResultSchema>;
 /** Session changes pushed in backend order; runtime is trusted and receivers do not revalidate. */
 export type SessionChanged =
   | { kind: "session.lifecycle"; sessionId: string }
+  /** Unwatched sessions have no projected workbench; changes to the saved resource list still invalidate previews. */
+  | { kind: "session.resources"; sessionId: string }
   /** Records were appended or completed in any session, watched or not; carries identity only. */
   | { kind: "session.committed"; sessionId: string }
   | { kind: "session.opened"; sessionId: string; data: SessionData }

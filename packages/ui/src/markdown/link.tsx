@@ -1,7 +1,7 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { Globe } from "lucide-react";
 import { fragmentIds } from "./anchors";
-import { MarkdownDocumentContext, MarkdownStreamingContext } from "./presentation";
+import { MarkdownDocumentContext, MarkdownStandaloneContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 import { referenceKind } from "../references";
 import { useRendererObject } from "@asterism-app/sdk/renderer";
@@ -32,8 +32,9 @@ function revealFragment(target: HTMLElement, root: Element) {
 export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   const documentMode = useContext(MarkdownDocumentContext);
   const streaming = useContext(MarkdownStreamingContext);
+  const standalone = useContext(MarkdownStandaloneContext);
   const kind = href && referenceKind(href);
-  if (documentMode && kind) return <span>{children}</span>;
+  if ((documentMode || standalone) && kind) return <span>{children}</span>;
   // Comark's file browser delegates panel selection to the document click handler.
   if (href?.startsWith("#") && "data-file" in props) return <a {...props} href={href} title={title}>{children}</a>;
   if (href?.startsWith("#")) return <TooltipHint content={title}><a {...props} href={href} onAuxClick={event => event.preventDefault()} onClick={event => {
@@ -55,7 +56,7 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
   if (!url) return <span>{children}</span>;
   const hint = <>{title && title !== url && <>{title}{"\n"}</>}<bdi dir="ltr" translate="no">{url}</bdi></>;
   // Don't request an unfinished destination.
-  const favicon = streaming ? null : new URL("/favicon.ico", url).href;
+  const favicon = streaming || standalone ? null : new URL("/favicon.ico", url).href;
   return <TooltipHint content={hint}><a {...props} href={url} target="_blank" rel="noopener noreferrer">
     <WebLinkLabel favicon={favicon}>{children}</WebLinkLabel>
   </a></TooltipHint>;

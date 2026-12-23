@@ -1,6 +1,11 @@
 import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const islandMessages = pluginNamespace("asterism.builtin").messages("en", defineMessages({
+  steer: { id: "agent.island.steer", defaultMessage: "Add to this turn…" },
+  follow: { id: "agent.island.follow", defaultMessage: "Queue a follow-up…" },
+  queued: { id: "agent.island.queued", defaultMessage: "Queued" },
+  stopped: { id: "agent.island.stopped", defaultMessage: "Stopped" },
+  limited: { id: "agent.island.limited", defaultMessage: "Limit reached" },
   writing: { id: "agent.island.writing", defaultMessage: "Writing" },
   attention: { id: "agent.island.attention", defaultMessage: "Needs your attention" },
   failed: { id: "agent.island.failed", defaultMessage: "Failed" },

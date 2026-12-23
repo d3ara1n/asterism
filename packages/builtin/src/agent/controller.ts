@@ -4,7 +4,7 @@ import { AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-a
 import { createAgentEngine, type AgentRuntime } from "./agent.ts";
 import { sessionTimeline } from "./timeline.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { feedbackOrigin } from "./feedback.ts";
+import { feedbackOrigin, type RecentTool } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import { MaintenanceFailure } from "./context-maintenance.ts";
@@ -26,7 +26,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
   const predictions = createInputPredictions(deps.tasks);
   const islandSummaries = createIslandSummaries();
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
-  const active = new Map<string, { key: string; startedAt: number; entered: boolean; end(reason: AgentTurnEndReason): void }>();
+  const active = new Map<string, {
+    key: string; startedAt: number; entered: boolean; recentTool?: RecentTool;
+    end(reason: AgentTurnEndReason): void;
+  }>();
   const waiters = new Map<string, Set<() => void>>();
   // Conversation and compaction exits both release callers waiting for this Agent to settle.
   const finish = (id: string) => {
@@ -57,13 +60,14 @@ export function createAgentController(deps: AgentControllerDependencies) {
       message: errorMessage(error, "Agent execution failed."), details });
   };
   // Task registration is synchronous; callers check their domain conditions before handing off owned work.
-  const startTask = (object: ObjectExecutor,
+  const startTask = (object: ObjectExecutor, operation: "conversation" | "compaction",
     work: (signal: AbortSignal) => Promise<AgentTurnEndReason>,
     ended: (reason: AgentTurnEndReason, entered: boolean) => () => void) => {
     const run = {
       key: `agent:${object.ref.id}:${++execution}`, startedAt: Date.now(), entered: false,
       end(reason: AgentTurnEndReason) {
         const notify = ended(reason, run.entered);
+        deps.feedback.ended(object, { operation, reason });
         finish(object.ref.id);
         object.invalidate();
         notify();
@@ -90,6 +94,14 @@ export function createAgentController(deps: AgentControllerDependencies) {
     }
     object.invalidate();
   };
+  // A fast call may begin and finish between two progress deliveries. The recorder has
+  // committed the result before this signal; no live progress or history replay is required.
+  function recentTool(object: ObjectExecutor, tool?: RecentTool) {
+    const run = active.get(object.ref.id);
+    if (!run || (!tool && !run.recentTool)) return;
+    run.recentTool = tool;
+    object.invalidate();
+  }
   const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgentEngine(deps, {
     identity: { kind: "agent" }, timelineId: object.ref.id, access: object.ref, purpose: "conversation", publishProgress: true,
     select() {
@@ -103,6 +115,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
     },
     beginMaintenance: kind => deps.feedback.beginMaintenance(object, kind),
     event(event) {
+      if (event.type === "tool.complete") {
+        const { responseId, ordinal, name, invocation, outcome } = event.block;
+        recentTool(object, { responseId, ordinal, name, implementation: outcome?.implementation?.id ?? invocation?.implementation?.id ?? null });
+      } else if (event.type === "block" && event.block.kind !== "toolcall") recentTool(object);
       if (event.type !== "diagnostic") return;
       deps.feedback.report(object, event.level === "error"
         ? { form: "incident", origin: event.origin, code: event.code, message: event.message,
@@ -127,6 +143,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     predict(object: ObjectExecutor, replyId: string) {
       predictions.start(object, replyId, conversation(object, () => true).predict);
     },
+    recentTool: (object: ObjectReader) => active.get(object.ref.id)?.recentTool ?? null,
     startedAt: (object: ObjectReader) => running(object) ? active.get(object.ref.id)!.startedAt : null,
     /** Waits for the current conversation or compaction task to exit. Later input may start another task. */
     settled(object: ObjectReader, signal: AbortSignal): Promise<void> {
@@ -153,7 +170,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       idle(object);
       const runCompaction = conversation(object, () => true).planCompaction();
       if (!runCompaction) return false;
-      startTask(object, async signal => {
+      startTask(object, "compaction", async signal => {
         const through = await runCompaction(signal);
         deps.feedback.compacted(object, through);
         return "completed";
@@ -172,7 +189,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
         return { inputId: input?.id ?? null, position: snapshot.position };
       };
       const agent = conversation(object, () => turnInteractive);
-      startTask(object, signal => agent.run(signal, {
+      startTask(object, "conversation", signal => agent.run(signal, {
         turnId: () => boundary().inputId,
         retry: {
           requesting: attempt => deps.feedback.activity(object, attempt ? { attempt, max: agentRequestRetries, resumeAt: null } : null),
@@ -184,6 +201,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
           if (!deliverDrafts(object, "turn")) return false;
           // A follow-up draft starts a new turn governed by the current host capability.
           turnInteractive = true;
+          recentTool(object);
           object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
           return true;
         },

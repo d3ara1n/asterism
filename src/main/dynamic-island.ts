@@ -8,7 +8,6 @@ import {
 } from "@asterism-app/runtime/shared/dynamic-island.ts";
 import { languageChangedChannel, languageGetChannel } from "@asterism-app/runtime/shared/language.ts";
 import { notificationsSessionVisibleChannel, visibleSessionSchema } from "@asterism-app/runtime/shared/notifications.ts";
-import { preferencesGetChannel } from "@asterism-app/runtime/shared/ui-state.ts";
 import { appearanceChangedChannel, appearanceGetChannel } from "../shared/theme.ts";
 import { readAppearance } from "./appearance.ts";
 import { DesktopReminders, sameResource, type ReminderEvent } from "./desktop-reminders.ts";
@@ -16,7 +15,6 @@ import { readLanguage } from "./language.ts";
 import { serveRendererPage, type TrustedFrame } from "./renderer-page.ts";
 import type { RuntimeHost } from "./runtime-host.ts";
 import type { StartupCoordinator } from "./startup-coordinator.ts";
-import { readUiState } from "./ui-state.ts";
 import { serveDesktopWindow } from "./window-titlebar.ts";
 
 interface Options {
@@ -28,7 +26,16 @@ interface Options {
   openMainWindow(): void;
 }
 
-const width = 440;
+/** A fixed transparent stage leaves room for the expanded layout and its floating controls.
+ * Only display changes reposition it. Content and animation never resize a native window. */
+function islandBounds() {
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(500, area.width);
+  // 30rem of content plus 6rem of chrome at the largest interface density.
+  const height = Math.min(576, Math.floor(area.height * 0.8));
+  return { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height };
+}
+
 type Preferences = Pick<DynamicIslandState, "enabled" | "pins">;
 
 /** Desktop unread marks outlive either page. Only the switch and explicit pins survive application exit. */
@@ -98,10 +105,21 @@ export class DesktopIsland {
       this.syncWindow();
       this.publish();
     });
+    let session: string | null = null;
+    const syncReading = () => {
+      const foreground = window.isVisible() && !window.isMinimized() && window.isFocused();
+      if (this.reminders.setSession(foreground ? session : null)) this.publish();
+    };
+    window.on("focus", syncReading);
+    window.on("blur", syncReading);
+    window.on("minimize", syncReading);
+    window.on("restore", syncReading);
+    window.on("show", syncReading);
+    window.on("hide", syncReading);
     contents.ipc.on(notificationsSessionVisibleChannel, (event, raw) => {
       if (!trusted(event)) return;
       const parsed = visibleSessionSchema.safeParse(raw);
-      if (parsed.success && this.reminders.setSession(parsed.data)) this.publish();
+      if (parsed.success) { session = parsed.data; syncReading(); }
     });
     contents.ipc.handle(islandChannel.consume, event => {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
@@ -110,7 +128,7 @@ export class DesktopIsland {
       this.pendingOpen = null;
       return target;
     });
-    const detach = () => { this.reminders.setSession(null); this.listening = false; };
+    const detach = () => { session = null; this.reminders.setSession(null); this.listening = false; };
     contents.on("did-navigate", detach);
     contents.on("render-process-gone", detach);
     window.once("closed", () => { detach(); this.workbench = null; });
@@ -125,13 +143,15 @@ export class DesktopIsland {
     }
     if (this.island) return;
     const current = this.island = new BrowserWindow({
-      width, height: 1, frame: false, thickFrame: false, transparent: true, hasShadow: false, backgroundColor: "#00000000",
+      ...islandBounds(), frame: false, thickFrame: false, transparent: true, hasShadow: false, backgroundColor: "#00000000",
       title: applicationBrand.en, alwaysOnTop: true, show: false, skipTaskbar: true,
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      // A hidden page must still measure its first new item before the native window can appear.
+      // A hidden page observes work and starts the entrance animation for the next item.
       webPreferences: { ...webPreferences(), backgroundThrottling: false },
     });
-    if (process.platform === "darwin") current.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // Electron's default full-screen handling changes the whole app's activation policy and hides its Dock icon.
+    if (process.platform === "darwin")
+      current.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     const trusted = serveRendererPage(current, url, runtime, startup);
     this.serveState(current, trusted);
     this.desktopWindow = serveDesktopWindow(current, "native", trusted, exiting);
@@ -139,7 +159,6 @@ export class DesktopIsland {
     // The island reads shared bootstrap settings independently of the workbench's settings editors.
     contents.ipc.handle(languageGetChannel, event => trusted(event) ? readLanguage() : null);
     contents.ipc.handle(appearanceGetChannel, event => trusted(event) ? readAppearance() : null);
-    contents.ipc.handle(preferencesGetChannel, event => trusted(event) ? readUiState("preferences") : {});
     current.on("focus", () => this.refreshLanguage());
     // User close shortcuts do not disable the feature. Runtime shutdown destroys the window directly.
     current.on("close", event => { if (runtime.ready && !exiting()) event.preventDefault(); });
@@ -156,22 +175,19 @@ export class DesktopIsland {
       else this.pendingOpen = parsed.data;
       this.options.openMainWindow();
     });
-    let height = 0;
-    const place = () => {
-      if (!height) { current.hide(); return; }
-      const area = screen.getPrimaryDisplay().workArea;
-      current.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height: Math.min(height, area.height) });
+    const place = () => current.setBounds(islandBounds());
+    contents.ipc.on(islandChannel.surface, (event, state) => {
+      if (!trusted(event)) return;
+      if (state === "hidden") { current.hide(); return; }
+      if (state === "passive") current.setIgnoreMouseEvents(true, { forward: true });
+      else if (state === "interactive") current.setIgnoreMouseEvents(false);
+      else return;
       if (!current.isVisible()) current.showInactive();
-    };
-    contents.ipc.on(islandChannel.resize, (event, value) => {
-      if (!trusted(event) || typeof value !== "number" || !Number.isFinite(value) || value < 0) return;
-      height = Math.ceil(value);
-      place();
     });
     screen.on("display-metrics-changed", place);
     screen.on("display-added", place);
     screen.on("display-removed", place);
-    contents.on("did-navigate", () => { this.reminders.setViewed(null); height = 0; current.hide(); });
+    contents.on("did-navigate", () => { this.reminders.setViewed(null); current.hide(); });
     contents.on("render-process-gone", (_event, details) => {
       console.error("Dynamic Island renderer exited.", details.reason);
       current.destroy();

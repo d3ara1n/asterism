@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, Pin, PinOff } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useCommandContentHeight } from "@asterism-app/ui/command-motion";
-import { IslandOrbit } from "@asterism-app/ui/dynamic-island";
+import { NumberFlow } from "@asterism-app/ui/ui/number-flow";
+import { IslandLine, IslandOrbit } from "@asterism-app/ui/dynamic-island";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -15,8 +16,9 @@ import { dynamicIslandMessages as messages } from "../../messages/dynamic-island
 import { dynamicIslandSettingsMessages as settings } from "../../messages/dynamic-island-settings";
 import { resourceStatusMessages } from "../../messages/resource-status";
 import { useI18n } from "../../shared/i18n";
-import { fadeTransition, islandTransition } from "../../shared/weave/motion";
+import { easeOut, fastDuration, exitTransition, fadeTransition, islandTransition } from "../../shared/weave/motion";
 import { islandKey, type IslandItem } from "./membership";
+import { trackIslandPointer } from "./pointer";
 import { SelectedResource } from "./SelectedResource";
 import { useIslandSelection } from "./selection";
 import "./dynamic-island.css";
@@ -34,7 +36,7 @@ function ExpandedActions({ item, pin, openMain }: { item: IslandItem; pin(): Pro
   const i18n = useI18n();
   const { busy, error, run } = useSettingsAction(settings.pinFailed);
   return <>
-    <div className="flex items-center">
+    <div className="desktop-island-actions flex items-center">
       <StatefulIconButton className="rounded-full" busy={busy} disabled={!item.available && !item.pinned}
         label={i18n.text(item.pinned ? settings.unpin : settings.pin)} onClick={() => void run(pin)}>
         {item.pinned ? <PinOff /> : <Pin />}
@@ -47,33 +49,32 @@ function ExpandedActions({ item, pin, openMain }: { item: IslandItem; pin(): Pro
   </>;
 }
 
-/** Measure natural content independently of the folding mask. Grow the window before unfolding
- * and shrink it after folding, without asking the OS to reposition the window on every frame. */
-function useIslandFrame(visible: boolean, expanded: boolean) {
-  const reduced = useReducedMotion();
-  const { ref, height } = useCommandContentHeight(expanded ? "expanded" : "compact");
-  const nativeHeight = useRef(0);
-  const target = visible ? height : 0;
-  const fit = useCallback(() => {
-    if (target === undefined || target === nativeHeight.current) return;
-    nativeHeight.current = target;
-    host.dynamicIsland?.resize(target);
-  }, [target]);
-  useLayoutEffect(() => {
-    if (!target || reduced || target > nativeHeight.current) fit();
-  }, [target, reduced, fit]);
-  return { ref, height: height ?? "auto", fit, reduced };
+/** The content lays out once at its target width. Animate the surrounding aperture,
+ * not the text, the document layout, or the transparent BrowserWindow. */
+function aperture(width: number, height: number, radius: number) {
+  const side = `max(0px, 50% - ${width / 2}px)`;
+  return `inset(0px ${side} max(0px, 100% - ${height}px) ${side} round ${radius}px)`;
 }
 
-export function DynamicIsland({ controller }: { controller: ApplicationController }) {
-  const { item, index, count, unread, expanded, move, toggle, pin, openMain } = useIslandSelection(controller);
+const closed = { clipPath: aperture(56, 10, 32), opacity: 0 };
+
+type IslandSelection = ReturnType<typeof useIslandSelection>;
+
+function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin, openMain, direction, occurrence,
+  ambiguous }: IslandSelection & { item: IslandItem }) {
   const { exiting } = useDesktopWindow();
   const i18n = useI18n();
-  const [direction, setDirection] = useState(1);
   const trigger = useRef<HTMLButtonElement>(null);
-  const frame = useIslandFrame(!!item, expanded);
-  if (!item) return null;
-
+  const [hover, setHover] = useState(false);
+  const width = expanded ? 460 : count > 1 ? 396 : 312;
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  // Hover moves the edges and contents, never the grid tracks or the line's reading viewport.
+  const spread = hover && !expanded && !reduced ? 8 : 0;
+  const { ref, height } = useCommandContentHeight(expanded ? "expanded" : "compact");
+  useLayoutEffect(() => {
+    if (host.dynamicIsland) return trackIslandPointer(host.dynamicIsland);
+  }, []);
   const key = islandKey(item.resource);
   const title = i18n.text(item.title);
   const identity = [title, item.sessionTitle].filter(Boolean).join(" · ");
@@ -82,63 +83,91 @@ export function DynamicIsland({ controller }: { controller: ApplicationControlle
   const next = i18n.text(messages.next);
   const unreadLabel = unread > 0 ? i18n.formatMessage(messages.unread, { count: unread }) : "";
   const status = statuses[!item.available ? "unavailable" : item.notice ?? (item.working ? "running" : "idle")];
-  const fallback = <div className="flex min-w-0 items-center gap-2 text-sm">
+  const fallback = <div className="flex min-w-0 items-center gap-2 text-sm text-white/75">
     <IslandOrbit state={status.state} />
-    <span className="truncate">{i18n.text(status.label)}</span>
+    <IslandLine identity={status.state} text={i18n.text(status.label)} />
   </div>;
-  function step(delta: number) {
-    setDirection(delta);
-    move(delta);
-  }
   function onKeyDown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    if (event.key === "Escape" && expanded) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+      event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.key === "Escape" && expanded && event.currentTarget.contains(event.target as Node)) {
       event.preventDefault();
       trigger.current?.focus();
       toggle();
-    } else if (count > 1 && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    } else if (count > 1 && (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      && trigger.current?.parentElement?.contains(event.target as Node)) {
       event.preventDefault();
-      step(event.key === "ArrowLeft" ? -1 : 1);
+      move(event.key === "ArrowLeft" ? -1 : 1);
     }
   }
-  return <motion.main className="desktop-island" aria-label={i18n.text(settings.title)} inert={exiting}
-    initial={false} animate={{ height: frame.height }} transition={frame.reduced ? { duration: 0 } : islandTransition}
-    onAnimationComplete={frame.fit}>
-    <div ref={frame.ref} className="desktop-island-layout" data-expanded={expanded}>
-      <header className="contents select-none" onKeyDown={onKeyDown}>
+  const slide = reduced ? false : { x: direction * 24, opacity: 0 };
+  const rest = { x: 0, opacity: 1 };
+  const shell = useRef<HTMLElement>(null);
+  const lastOccurrence = useRef(occurrence);
+  useLayoutEffect(() => {
+    const fresh = lastOccurrence.current !== occurrence;
+    lastOccurrence.current = occurrence;
+    if (reduced || !fresh || expanded) return;
+    const pulse = shell.current?.animate(
+      [{ scale: "1" }, { scale: "0.975" }, { scale: "1" }],
+      { duration: 1000 * fastDuration * 2, easing: `cubic-bezier(${easeOut})` },
+    );
+    return () => pulse?.cancel();
+  }, [occurrence, reduced, expanded]);
+  return <motion.main ref={shell} className="desktop-island" aria-label={i18n.text(settings.title)} inert={exiting || !present}
+    onKeyDown={onKeyDown} onHoverStart={() => setHover(true)} onHoverEnd={() => setHover(false)}
+    initial={reduced ? false : closed}
+    animate={{ clipPath: aperture(width + 2 * spread, height ?? 0, expanded ? 26 : 32), opacity: 1 }}
+    exit={reduced ? undefined : { ...closed, transition: exitTransition }}
+    transition={reduced ? { duration: 0 } : islandTransition}>
+    <div ref={ref} className="desktop-island-layout" style={{ width }} data-expanded={expanded} data-spread={!!spread}>
+      <motion.div aria-hidden="true" className="desktop-island-rim" initial={false}
+        animate={{ scaleX: 1 + 2 * spread / width }} transition={islandTransition}>
+        {occurrence > 0 && <span key={occurrence} className="desktop-island-pulse" data-kind={item.notice} />}
+      </motion.div>
+      <header className="contents select-none">
         <button ref={trigger} type="button" className="desktop-island-toggle" onClick={toggle}
           aria-expanded={expanded} aria-label={`${action} · ${identity}`} title={identity}
-          aria-description={expanded ? undefined : i18n.text(status.label)}>
-          <span className="flex min-w-0 flex-col text-left" aria-live="polite">
+          aria-describedby={expanded ? undefined : "compact-activity"}>
+          <motion.span key={key} className="flex min-w-0 flex-col text-left" aria-live="polite"
+            initial={slide && { ...slide, filter: "blur(4px)" }} animate={{ ...rest, filter: "blur(0px)" }} transition={fadeTransition}>
             <span className="truncate text-sm leading-tight font-semibold">{title}</span>
-            {expanded && <span className="truncate text-xs text-muted-foreground">{item.sessionTitle}</span>}
-          </span>
+            {(expanded || ambiguous) && <span className="truncate text-xs text-muted-foreground">{item.sessionTitle}</span>}
+          </motion.span>
           <motion.span className="col-start-3 justify-self-center text-muted-foreground" initial={false}
-            animate={{ rotate: expanded ? 180 : 0 }} transition={frame.reduced ? { duration: 0 } : fadeTransition}>
+            animate={{ rotate: expanded ? 180 : 0 }} transition={reduced ? { duration: 0 } : fadeTransition}>
             <ChevronDown className="size-3.5" />
           </motion.span>
         </button>
         {expanded && <ExpandedActions key={key} item={item} pin={pin} openMain={openMain} />}
         <span role="status" className="sr-only">{unreadLabel}</span>
-        {count > 1 && <nav className="flex items-center">
+        {count > 1 && <nav className="desktop-island-nav">
           {unread > 0 && <span aria-hidden="true" title={unreadLabel}
-            className="inline-flex items-center gap-0.5 text-xs font-medium text-warning tabular-nums">
-            <Bell className="size-3.5" />{i18n.formatNumber(unread)}
+            className="inline-flex items-center gap-0.5 text-xs font-medium text-warning">
+            <Bell className="size-3.5" /><NumberFlow value={unread} />
           </span>}
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={previous} title={previous}
-            aria-keyshortcuts="ArrowLeft" onClick={() => step(-1)}><ChevronLeft /></Button>
-          <span className="text-xs text-muted-foreground tabular-nums">{i18n.formatNumber(index + 1)}/{i18n.formatNumber(count)}</span>
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={next} title={next}
-            aria-keyshortcuts="ArrowRight" onClick={() => step(1)}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon-xs" className="rounded-full" aria-label={previous} title={previous}
+            aria-keyshortcuts="ArrowLeft" onClick={() => move(-1)}><ChevronLeft /></Button>
+          <span className="inline-flex items-center text-xs tabular-nums">
+            <NumberFlow value={index + 1} />/<NumberFlow value={count} />
+          </span>
+          <Button variant="ghost" size="icon-xs" className="rounded-full" aria-label={next} title={next}
+            aria-keyshortcuts="ArrowRight" onClick={() => move(1)}><ChevronRight /></Button>
         </nav>}
       </header>
-      <motion.div key={key} className="desktop-island-view" inert={!expanded}
-        initial={frame.reduced ? false : { x: direction * 24, opacity: 0, filter: "blur(4px)" }}
-        animate={{ x: 0, opacity: 1, filter: "blur(0px)" }} transition={fadeTransition}>
+      <motion.div key={key} className="desktop-island-view" id={expanded ? undefined : "compact-activity"} inert={!expanded}
+        initial={slide} animate={rest} transition={fadeTransition}>
         {!item.available || (!expanded && item.sleeping) ? fallback : <SelectedResource
           resource={item.resource} expanded={expanded} working={item.working} notice={item.notice}
           openMain={openMain} fallback={fallback} />}
       </motion.div>
     </div>
   </motion.main>;
+}
+
+export function DynamicIsland({ controller }: { controller: ApplicationController }) {
+  const selection = useIslandSelection(controller);
+  return <AnimatePresence>
+    {selection.item && <IslandSurface {...selection} item={selection.item} />}
+  </AnimatePresence>;
 }

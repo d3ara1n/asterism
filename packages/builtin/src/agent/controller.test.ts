@@ -480,6 +480,7 @@ describe("Agent controller manual compaction", () => {
     f.controller.compact(f.object);
     await f.driver.enter();
 
+    expect(f.feedback.result(f.object)).toEqual({ operation: "compaction", reason: "failed" });
     expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "failed", afterNodeId: "3" })]);
     expect(projectForAgent(f.snapshot(), "a")).toEqual(before);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");

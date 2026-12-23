@@ -25,9 +25,21 @@ export const inlineFeedbackSchema = z.discriminatedUnion("form", [
 ]);
 export type InlineFeedback = z.infer<typeof inlineFeedbackSchema>;
 
-/** A persistent maintenance record takes over on success. */
+/** The last committed call within a running turn, without its potentially large arguments or result. */
+export const recentToolSchema = z.strictObject({
+  responseId: z.string(), ordinal: z.number(), name: z.string(), implementation: z.string().nullable(),
+});
+export type RecentTool = z.infer<typeof recentToolSchema>;
+
+export const taskResultSchema = z.strictObject({
+  operation: z.enum(["conversation", "compaction"]),
+  reason: z.enum(["completed", "failed", "limited", "cancelled"]),
+});
+export type TaskResult = z.infer<typeof taskResultSchema>;
+
 export const maintenanceOperationSchema = z.enum(["pruning", "compaction"]);
 export type MaintenanceOperation = z.infer<typeof maintenanceOperationSchema>;
+/** A persistent maintenance record takes over on success. */
 export const maintenanceActivitySchema = z.strictObject({
   operation: maintenanceOperationSchema,
   id: z.string(), afterNodeId: z.string().nullable(),

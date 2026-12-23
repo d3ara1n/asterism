@@ -5,6 +5,8 @@ export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlo
 
 /** Static documents retain Markdown rendering without navigation or editing controls. */
 export const MarkdownDocumentContext = createContext(false);
+/** Standalone surfaces can display references but have no workbench navigation provider. */
+export const MarkdownStandaloneContext = createContext(false);
 export const MarkdownStreamingContext = createContext(false);
 
 /** Resolves an http(s) image URL to a data URL for document presentation, or rejects when the image is unavailable. */

@@ -1,58 +1,43 @@
-import { marked, type Token } from "marked";
+import { marked, type Token, type Tokens } from "marked";
 
-type Style = "strong" | "em" | "code" | "del";
-interface Span { text: string; style?: Style }
+export function isWidgetFence(token: Token) {
+  return token.type === "code" && token.lang?.trim().match(/^[^\s[{]+/u)?.[0]?.toLowerCase() === "widget";
+}
 
 /** Keep the user's source verbatim except for blocks containing an actual interactive preview. */
 export function originalInput(source: string) {
+  if (!/widget/iu.test(source)) return { text: source, rich: false };
   let rich = false;
   const text = marked.lexer(source).map(token => {
     let widget = false;
     marked.walkTokens([token], child => {
-      if (child.type === "code" && child.lang?.match(/^[^\s[{]+/u)?.[0]?.toLowerCase() === "widget") widget = true;
+      if (isWidgetFence(child)) widget = true;
     });
     if (!widget) return token.raw;
     rich = true;
-    return islandMessage(token.raw).spans.map(span => span.text).join("");
+    return plainText(token);
   }).join("");
   return { text: rich ? text : source, rich };
 }
 
-/** Only text leaves enter the island. Rich blocks, images and link destinations belong in the workbench. */
-export function islandMessage(markdown: string) {
-  const spans: Span[] = [];
-  let rich = false;
-  function visit(token: Token, style?: Style) {
-    const children = (tokens: Token[] = [], next = style) => {
-      for (const child of tokens) visit(child, next);
-    };
-    switch (token.type) {
-      case "space": case "br": case "hr": spans.push({ text: "\n" }); break;
-      case "heading": case "paragraph": case "blockquote": case "list_item":
-        children(token.tokens, token.type === "heading" ? "strong" : style);
-        spans.push({ text: "\n" });
-        break;
-      case "list":
-        for (const [index, item] of token.items.entries()) {
-          spans.push({ text: token.ordered ? `${Number(token.start) + index}. ` : "• " });
-          visit(item, style);
-        }
-        break;
-      case "strong": case "em": case "del": children(token.tokens, token.type); break;
-      case "codespan": spans.push({ text: token.text, style: "code" }); break;
-      case "link": children(token.tokens); rich = true; break;
-      case "text": case "escape":
-        if (token.type === "text" && token.tokens) children(token.tokens);
-        else spans.push({ text: token.text, style });
-        break;
-      case "def": break;
-      default: rich = true;
-    }
+/** Only the compact line needs a text projection. Never expose fenced bodies or link targets. */
+function plainText(token: Token): string {
+  const join = (tokens: Token[] = []) => tokens.map(plainText).join("");
+  switch (token.type) {
+    case "space": case "br": case "hr": return "\n";
+    case "heading": case "paragraph": case "blockquote": case "list_item": return join(token.tokens) + "\n";
+    case "list": return token.items.map((item: Tokens.ListItem, index: number) =>
+      (token.ordered ? `${Number(token.start) + index}. ` : "• ") + plainText(item)).join("");
+    case "table": return [token.header, ...token.rows].map(row => row.map((cell: Tokens.TableCell) => join(cell.tokens)).join(" · ")).join("\n");
+    case "strong": case "em": case "del": case "link": return join(token.tokens);
+    case "text": return token.tokens ? join(token.tokens) : token.text;
+    case "codespan": case "escape": return token.text;
+    default: return "";
   }
-  for (const token of marked.lexer(markdown)) {
-    // Comark components are not part of the basic Markdown grammar.
-    if (/^\s*::+[a-z]/imu.test(token.raw)) rich = true;
-    else visit(token);
-  }
-  return { spans, rich, line: spans.map(span => span.text).join("").replace(/\s+/gu, " ").trim() };
+}
+
+export function islandLine(markdown: string) {
+  const line = /^[\p{L}\p{M}\p{N}\p{Zs}.,!?]*$/u.test(markdown) ? markdown
+    : marked.lexer(markdown).map(token => /^\s*::+[a-z]/imu.test(token.raw) ? "" : plainText(token)).join("");
+  return line.replace(/\s+/gu, " ").trim();
 }

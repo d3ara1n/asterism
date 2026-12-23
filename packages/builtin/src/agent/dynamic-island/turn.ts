@@ -5,7 +5,7 @@ import { savedTimelineBlock, timelineKey } from "../conversation/timeline.ts";
 import { turnStartRead } from "../input-message.ts";
 
 export interface IslandInput { id: string; sender: AgentMessageSender; text: string; files: string[] }
-interface Reply { identity: string; text: string }
+interface Reply { identity: string; text: string; streaming: boolean }
 interface Turn { input: IslandInput; reply: Reply | null }
 interface Position { input: string | undefined; execution: string | undefined }
 export interface TurnCache { current: (Position & { turn: Turn }) | null }
@@ -44,7 +44,7 @@ function* readReply(source: string, from: string, previous: TurnCache["current"]
       if (execution?.status !== "known") continue;
       const block = execution.data.block;
       if (block.kind === "text" && block.text.trim()) {
-        return { identity: timelineKey(savedTimelineBlock(record, block)), text: block.text };
+        return { identity: timelineKey(savedTimelineBlock(record, block)), text: block.text, streaming: false };
       }
     }
     if (records.length < page.limit) return null;
@@ -70,5 +70,5 @@ export function islandReply(saved: Reply | null, live: readonly ModelLiveBlock[]
   const block = live.findLast(item => item.kind === "text" && item.text.trim());
   if (block?.kind !== "text") return saved;
   const identity = timelineKey(block);
-  return identity === saved?.identity ? saved : { identity, text: block.text };
+  return identity === saved?.identity ? saved : { identity, text: block.text, streaming: block.endedAt === null };
 }

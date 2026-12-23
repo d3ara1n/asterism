@@ -1,3 +1,4 @@
+import { MarkdownStandaloneContext } from "@asterism-app/ui/markdown";
 import type { ReactNode } from "react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import type { DynamicIslandEntry, DynamicIslandStatus, RendererObjectContext } from "@asterism-app/sdk/renderer";
@@ -44,5 +45,7 @@ function EntryView({ entry, object, context, status, expanded, fallback }: {
   status: DynamicIslandStatus; expanded: boolean; fallback: ReactNode;
 }) {
   const views = entry.resolve(object.presentation, context, status);
-  return (expanded ? views?.expanded : views?.compact) ?? fallback;
+  return <MarkdownStandaloneContext value>
+    {(expanded ? views?.expanded : views?.compact) ?? fallback}
+  </MarkdownStandaloneContext>;
 }

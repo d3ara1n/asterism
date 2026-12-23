@@ -1033,6 +1033,9 @@ export const commandEmpty: string = hostUi("commandEmpty");
 // ─── Dynamic Island ──────────────────────────────────────────────────────────
 
 export interface IslandOrbitProps {
+  /** A working activity can identify the tool inside the orbit. */
+  icon?: ReactNode;
+  identity?: string;
   state: "thinking" | "working" | "writing" | "waiting" | "success" | "error" | "idle";
 }
 /** A decorative activity indicator. Provide the status in the surrounding view. */
@@ -1042,7 +1045,7 @@ export interface IslandLineProps {
   /** Keep stable across text deltas; change for a new activity or summary. */
   identity: string;
   text: string;
-  /** Activities flip upward by default. Stream follows the text tail; reveal replaces the line from the right. */
+  /** Activities flip upward by default. Stream follows the text tail; reveal wipes in from the right and pans an overflowing line back and forth. */
   mode?: "flip" | "stream" | "reveal";
 }
 export const IslandLine: UiComponent<IslandLineProps> = hostUi("IslandLine");
@@ -1052,10 +1055,15 @@ export interface IslandMessageProps {
   identity: string;
   children: ReactNode;
 }
-/** A bounded message bubble that follows new content until the reader scrolls away. */
+/** Transition between successive messages in normal flow. The surrounding reading surface owns scrolling. */
 export const IslandMessage: UiComponent<IslandMessageProps> = hostUi("IslandMessage");
 
 export interface IslandComposerProps {
+  /** The send action, its pending receipt and any accepted input still awaiting delivery. */
+  mode?: "send" | "steer" | "follow";
+  sending?: boolean;
+  queued?: boolean;
+  invalid?: boolean;
   value: string;
   onChange(value: string): void;
   onSend(): void;

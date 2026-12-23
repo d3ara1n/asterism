@@ -37,6 +37,7 @@ it("updates a repeated kind without losing other kinds and drops only the disapp
   reminders.receive(notice("a", "one"));
   reminders.receive(notice("a", "one", "error"));
   reminders.receive({ ...notice("a", "one"), title: "Renamed" });
+  expect(reminders.notices[0]!.occurrence).toBeGreaterThan(reminders.notices[1]!.occurrence);
   expect(reminders.notices.map(mark => [mark.kind, mark.title])).toEqual([["success", "Renamed"], ["error", "one"]]);
   reminders.receive(notice("b", "one"));
   reminders.receive(notice("a", "two"));

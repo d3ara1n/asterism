@@ -98,8 +98,7 @@ export function createAgentModule(runtime: AgentRuntime) {
     };
     return {
       calls: [implementCall(SummarizeIslandReply, async ({ nodeId }, { object, signal }) => {
-        if (plugin.config(BuiltinSettings).get().islandSummaries)
-          await controller.islandSummaries.request(agentObject(object.ref), nodeId, signal, utility);
+        await controller.islandSummaries.request(agentObject(object.ref), nodeId, signal, utility);
         return null;
       }), implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
         try {
@@ -321,21 +320,16 @@ export function createAgentModule(runtime: AgentRuntime) {
           const value = object.get(AgentSelection);
           const drafts = object.get(AgentDrafts) ?? [];
           const transient = feedback.get(object);
-          if (controller.running(object))
-            return { agentId: object.ref.id, selection: value?.selection ?? null,
-              executionState: "running" as const, executionStartedAt: controller.startedAt(object), drafts, prediction: null, islandSummary: null,
-              feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: transient.activity };
-          const history = object.session.snapshot();
-          let turn = turns.get(object.ref.id);
-          if (!turn || turn.nodeId !== history.position.nodeId) {
-            turn = { nodeId: history.position.nodeId, state: projectAgentTurnState(history, object.ref.id) };
-            turns.set(object.ref.id, turn);
-          }
+          const executionState = executionStateOf(object);
+          const running = executionState === "running";
           return { agentId: object.ref.id, selection: value?.selection ?? null,
-            executionState: turn.state, executionStartedAt: null, drafts,
-            prediction: turn.state === "completed" ? controller.prediction(object) : null,
-            islandSummary: turn.state === "completed" ? controller.islandSummaries.view(object) : null,
-            feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: null };
+            executionState, executionStartedAt: running ? controller.startedAt(object) : null, drafts,
+            prediction: executionState === "completed" ? controller.prediction(object) : null,
+            lastTask: running ? null : feedback.result(object),
+            recentTool: running ? controller.recentTool(object) : null,
+            islandSummary: executionState === "completed" ? controller.islandSummaries.view(object) : null,
+            feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance],
+            activity: running ? transient.activity : null };
         },
         async inspect(_data, object) {
           const profile = profileOf(object);

@@ -52,13 +52,13 @@ it("reuses unaffected messages without body reads but drops a prior branch or a 
     .toMatchObject({ input: { text: "Second" }, reply: null });
 });
 
-it("retains bubble identity across a delta and persistence; only visible new text advances it", () => {
+it("retains reply identity across a delta and persistence; only visible new text advances it", () => {
   const live: ModelLiveBlock = { id: "live", kind: "text", responseId: "r", ordinal: 0, text: "One", endedAt: null };
   const identity = islandReply(null, [live])!.identity;
   const delta = { ...live, text: "One more" };
-  expect(islandReply(null, [delta])).toEqual({ identity, text: "One more" });
+  expect(islandReply(null, [delta])).toEqual({ identity, text: "One more", streaming: true });
   const saved = turn([node("input", null, message("a", "Count")), node("saved", "input", text("a", "r", 0, "One more."))])!.reply;
-  expect(islandReply(saved, [delta])).toEqual({ identity, text: "One more." });
+  expect(islandReply(saved, [delta])).toEqual({ identity, text: "One more.", streaming: false });
   const next = { ...live, ordinal: 1, text: " " };
   expect(islandReply(saved, [next])).toEqual(saved);
   expect(islandReply(saved, [{ ...next, text: "Two" }])!.identity).not.toBe(identity);

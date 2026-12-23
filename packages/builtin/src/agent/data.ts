@@ -3,7 +3,7 @@ import { defineAction, defineCall } from "@asterism-app/sdk/contracts";
 import { Agent, builtin, agentSelectionSchema } from "@asterism-app/builtin-api/contracts";
 import { agentExecutionStateSchema } from "./state.ts";
 import { agentDraftSchema } from "./drafts-contract.ts";
-import { inlineFeedbackSchema, maintenanceActivitySchema, agentActivitySchema } from "./feedback.ts";
+import { recentToolSchema, taskResultSchema, inlineFeedbackSchema, maintenanceActivitySchema, agentActivitySchema } from "./feedback.ts";
 
 export const AgentSelection = builtin.data("agent.selection", z.object({
   selection: agentSelectionSchema,
@@ -55,6 +55,8 @@ export const AgentView = builtin.data("agent.card", z.strictObject({
   executionState: agentExecutionStateSchema,
   executionStartedAt: z.number().nullable(),
   prediction: predictionSchema,
+  lastTask: taskResultSchema.nullable(),
+  recentTool: recentToolSchema.nullable(),
   islandSummary: z.string().nullable(),
   drafts: z.array(agentDraftSchema),
   feedback: z.array(inlineFeedbackSchema),

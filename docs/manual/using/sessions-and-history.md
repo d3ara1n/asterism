@@ -52,7 +52,7 @@ A template starts a new session rather than copying an ongoing conversation or s
 
 A running indicator means a resource still has live work. An attention, success, or error notice points to something that happened. A session can show both: work may continue after a result or request for attention, and starting more work does not erase an earlier notice. Different kinds of notice from the same resource can remain together, so a summary indicator is not the complete account of its work.
 
-Hover over the session row or focus it with the keyboard to preview the details without clearing reminders. Clicking the icon or title opens the session and clears its reminders, but leaves work and unresolved interactions intact. For example, reading a session with a question does not answer or cancel that question; handle it in the conversation. A cleared reminder is therefore not evidence that all obligations have been resolved.
+Hover over the session row or focus it with the keyboard to preview the details without clearing reminders. Clicking the icon or title opens the session and clears its reminders, but leaves work and unresolved interactions intact. For example, reading a session with a question does not answer or cancel that question; handle it in the conversation. A cleared reminder is therefore not evidence that all obligations have been resolved. On macOS and Windows, leaving the workbench in the background or minimized keeps new reminders unread until you return to the session or read the resource on the Dynamic Island.
 
 Activity reflects live work rather than saved history. Returning after a connection loss can recover activity that is still running, but notices missed while disconnected are not replayed. Neither notices nor running indicators are restored from history after an application restart. Use the conversation and affected resources when you need a durable account of results.
 
@@ -64,13 +64,19 @@ To browse, search, or manage sessions across the workspace from within an Agent 
 
 On macOS and Windows, turn on **Dynamic Island** in the **Interface** section of General settings. It appears at the top of the primary display, above other applications, even with the workbench closed while Asterism is running. This setting is independent of operating-system notifications. It is not available on Linux or in Web Access.
 
-The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded.
+The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded. If a pinned resource leaves the current history path, the pin remains unavailable until the resource returns or you unpin it.
 
-Click the compact item to expand it. This reads that resource's reminders, not the rest of the session's. You can switch applications to copy text without losing the expanded item. Click the heading to collapse. Once you leave a resource it drops out if it has no work, unread reminders or pin. The island hides when empty. Use **Open in workbench** for the full resource, including when a plugin offers no quick actions.
+Click the compact item to expand it. This reads that resource's reminders, not the rest of the session's. You can switch applications to copy text without losing the expanded item. New reminders can change the compact selection, but never replace an expanded resource. Click the heading or press Escape to collapse. Once you leave a resource it drops out if it has no work, unread reminders or pin. The island hides when empty. Use **Open in workbench** for the full resource, including when a plugin offers no quick actions.
 
-For a builtin Agent, the Expanded View shows the recent input and the latest text the Agent has written. This can be a progress update rather than a final answer. The activity indicator changes independently. Reply here without replacing a draft in the workbench, or answer a pending question in either window. Reading it does not answer it.
+A tool label shows the current or most recent operation while the Agent works. It can remain visible after a fast call finishes. The island groups rapid changes rather than replaying every call; use the workbench for the execution history.
 
-For a one-line completion summary, enable **Show reply summaries in Compact View** in the builtin plugin's **Conversation** settings. With the island enabled, this sends completed reply text to the configured Utility model and uses additional tokens, including for Agents you are not currently viewing. The summary never replaces the original reply. Leave this off for completion status without an extra model request.
+For a builtin Agent, the Expanded View shows one turn: the original input and the latest text the Agent has written. This can be a progress update rather than a final answer. Scroll up through the reply to see your input. Scrolling away from the bottom pauses automatic following; use the down arrow to return to the latest text. Tables and code can scroll sideways. Open the workbench for interactive widgets, resource references or earlier turns.
+
+Reply here without replacing a draft in the workbench, or answer a pending question in either window. Reading it does not answer it. While the Agent is running, the send control indicates whether your message joins the current turn or queues a follow-up according to your Conversation settings.
+
+When a builtin Agent finishes, the checkmark appears beside the end of its reply. With the island enabled and a Utility model configured, the builtin plugin automatically sends the final reply text to that model for a short summary. This uses additional tokens, including for Agents you are not currently viewing. There is no separate summary switch.
+
+The summary replaces the text in Compact View from right to left. Long summaries pan back and forth, pausing at both ends. If no summary is available, the reply tail stays visible. Expanded View always shows the original reply.
 
 ## Decide what should remain active
 

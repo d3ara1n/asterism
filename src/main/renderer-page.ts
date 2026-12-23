@@ -7,6 +7,7 @@ import { desktopMediaPrefix, mediaScheme } from "@asterism-app/runtime/shared/me
 import { rendererFailureChannel, rendererFailureSchema } from "@asterism-app/runtime/shared/renderer-failure.ts";
 import { startupGetChannel } from "@asterism-app/runtime/shared/startup.ts";
 import { recordRendererFailure } from "./logging.ts";
+import { servePreferences } from "./ui-state.ts";
 import { serveFileSaves } from "./file-save.ts";
 import type { RuntimeHost } from "./runtime-host.ts";
 import type { StartupCoordinator } from "./startup-coordinator.ts";
@@ -36,6 +37,7 @@ export function serveRendererPage(window: BrowserWindow, url: string, runtime: R
   const trusted: TrustedFrame = event => event.sender === contents &&
     event.senderFrame === contents.mainFrame && event.senderFrame?.url === url;
   serveFileSaves(window, trusted);
+  servePreferences(contents, trusted);
   contents.setWindowOpenHandler(({ url }) => {
     const external = externalWebUrl(url);
     if (external) void shell.openExternal(external).catch(() => console.error("External link could not be opened."));

@@ -127,7 +127,7 @@ it("keeps next-turn delivery and existing conversation preferences when upgradin
   expect(settings).toMatchObject({ ...previous, runningSendMode: "follow" });
 });
 
-it("keeps island model calls opt-in while enabling prediction and preserving the delivery mode on upgrade", () => {
+it("enables input prediction without changing the user's delivery mode on upgrade", () => {
   const previous = { runningSendMode: "steer", autoCollapse: false };
-  expect(configuration.migrations[6]!(previous)).toEqual({ ...previous, inputPrediction: true, islandSummaries: false });
+  expect(configuration.migrations[6]!(previous)).toEqual({ ...previous, inputPrediction: true });
 });

@@ -80,7 +80,13 @@ macOS uses native controls and under-window vibrancy. Supported Windows versions
 
 The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
 
-Motion distinguishes a growing line (follow its end), a new activity (vertical replacement), a settled summary (right-to-left reveal) and a different resource (horizontal movement). Pair the activity orbit with text and honor reduced motion. Expansion keeps the top edge anchored. Focus loss is not dismissal.
+Motion distinguishes a growing line (follow its end), a new activity (vertical replacement), a settled summary (right-to-left reveal) and a different resource (horizontal movement). The signal carries the phase: orbiting particles for thinking, a moving track around a tool, a waveform for writing, a pulse for attention, a drawn check for success and an interruption mark for errors. Keep the status accessible without announcing every text delta. Show short labels when the glyph cannot explain the action or outcome. At rest most motion subsides; reduced motion retains distinct static silhouettes. The shell opens and closes around its top center. Animate the rounded clip of a fixed transparent stage; lay out content at its target width so text never stretches with the shell. Focus loss is not dismissal.
+
+Hover spreads the rim and controls without changing text layout or restarting a scrolling line. A completed Agent keeps its reply tail beside the checkmark. Only a successful summary replaces it, with a right-to-left wipe. Pan only the overflowing distance, pausing at both ends. Reduced motion keeps the line still.
+
+Tool captions describe operations, never transport names. Keep the most recent tool visible between requests. Each displayed invocation gets a half-second beat; coalesce bursts to the latest activity rather than replaying a backlog. A repeated tool pulses its icon without flipping the same caption. An interaction or terminal state interrupts the beat immediately.
+
+Expanded content grows to at most 30rem within the available display height. In the expanded Agent view, the original input and the latest reply share one vertical reading area. Only the input has a bubble. A long input folds in place and scrolls with the reply. Markdown uses the available line width; tables and code can scroll horizontally. Keep the status and action area outside the conversation scroller.
 
 ## Edges and state lines
 

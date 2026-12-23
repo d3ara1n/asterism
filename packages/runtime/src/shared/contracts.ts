@@ -136,7 +136,11 @@ export interface DesktopBridge {
   language: LanguageBridge;
   appearance: AppearanceBridge;
   /** Controlled preference container: only keys with host-defined prefixes within preferences can be read or written. */
-  preferences: { read(): Promise<Record<string, Json>>; write(key: string, value: Json | null): Promise<boolean> };
+  preferences: {
+    read(): Promise<Record<string, Json>>;
+    write(key: string, value: Json | null): Promise<boolean>;
+    onChanged?(listener: (key: string, value: Json | null) => void): () => void;
+  };
   window: DesktopWindowBridge;
   readonly platform: DesktopPlatform;
   /** Open user-clicked local files with system-associated apps; return error text on failure. */

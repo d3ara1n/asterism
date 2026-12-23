@@ -1,6 +1,6 @@
 import type { ResourceActivity, ResourceNotice, ResourceRef } from "@asterism-app/sdk/contracts";
 import type { DynamicIslandState, IslandPin } from "@asterism-app/runtime/shared/dynamic-island";
-import { summarizeResourceNotices } from "../../app/resource-status";
+import type { SessionPreviewObject } from "@asterism-app/runtime/shared/session";
 
 export interface IslandItem extends IslandPin {
   sessionTitle: string;
@@ -9,14 +9,17 @@ export interface IslandItem extends IslandPin {
   pinned: boolean;
   working: boolean;
   notice: ResourceNotice["kind"] | null;
+  occurrence: number;
 }
 export function islandKey(resource: ResourceRef) {
   return JSON.stringify([resource.sessionId, resource.id]);
 }
 
-/** Reading consumes a mark, not the expanded item. Never carry a pin or work flag across projections. */
+export type IslandCatalog = ReadonlyMap<string, readonly SessionPreviewObject[]>;
+
+/** The reasons to appear are independent. A saved identity supersedes the title captured at pin or notification time. */
 export function islandItems(state: DynamicIslandState | null, activities: readonly ResourceActivity[],
-  sessions: readonly { id: string; title: string; sleeping: boolean }[], viewing: IslandPin | null) {
+  sessions: readonly { id: string; title: string; sleeping: boolean }[], viewing: IslandPin | null, catalog?: IslandCatalog) {
   const items = new Map<string, IslandItem>();
   if (!state?.enabled) return [];
   const byId = new Map(sessions.map(session => [session.id, session]));
@@ -26,7 +29,7 @@ export function islandItems(state: DynamicIslandState | null, activities: readon
     if (!item) {
       const session = byId.get(resource.sessionId);
       item = { resource, title, sessionTitle: session?.title ?? "", available: !!session,
-        sleeping: session?.sleeping ?? false, pinned: false, working: false, notice: null };
+        sleeping: session?.sleeping ?? false, pinned: false, working: false, notice: null, occurrence: 0 };
       items.set(key, item);
     }
     return item;
@@ -38,20 +41,64 @@ export function islandItems(state: DynamicIslandState | null, activities: readon
     item.working = true;
     item.title = activity.title;
   }
+  // The desktop keeps every unread kind for the workbench. The island presents the most recent event.
   for (const mark of state.notices) {
     const item = ensure(mark);
+    if (mark.occurrence <= item.occurrence) continue;
     item.title = mark.title;
-    item.notice = item.notice ? summarizeResourceNotices([mark, { kind: item.notice }])! : mark.kind;
+    item.notice = mark.kind;
+    item.occurrence = mark.occurrence;
   }
   if (viewing) ensure(viewing);
+  for (const item of items.values()) {
+    const objects = catalog?.get(item.resource.sessionId);
+    if (!objects) continue;
+    const object = objects.find(entry => entry.id === item.resource.id && entry.kind === item.resource.kind);
+    if (object) item.title = object.title;
+    else item.available = false;
+  }
   return [...items.values()];
 }
 
-/** Only new reminders may take the compact selection. Changes to work or pins never rotate it. */
-export function selectedIndex(items: readonly IslandItem[], selected: string | null, expanded: boolean,
-  notices: DynamicIslandState["notices"], previous: DynamicIslandState["notices"]) {
-  const added = !expanded && notices !== previous && notices.findLast(mark => !previous.some(old =>
-    old.kind === mark.kind && islandKey(old.resource) === islandKey(mark.resource)));
-  const target = added ? islandKey(added.resource) : selected;
-  return Math.max(0, items.findIndex(item => islandKey(item.resource) === target));
+export interface Selection {
+  order: string[];
+  selected: string | null;
+  viewing: (IslandPin & { notice: IslandItem["notice"] }) | null;
+  occurrence: number;
+  direction: number;
+}
+export const initialSelection: Selection = { order: [], selected: null, viewing: null, occurrence: 0, direction: 1 };
+
+/** Keep surviving neighbors in place even when the reason for membership changes. New members join at the end. */
+export function reconcileSelection(previous: Selection, members: IslandItem[]) {
+  const remaining = new Map(members.map(item => [islandKey(item.resource), item]));
+  const items: IslandItem[] = [];
+  for (const key of previous.order) {
+    const item = remaining.get(key);
+    if (item) { items.push(item); remaining.delete(key); }
+  }
+  items.push(...remaining.values());
+  const order = items.map(item => islandKey(item.resource));
+  const fresh = items.filter(item => item.occurrence > previous.occurrence).sort((a, b) => b.occurrence - a.occurrence);
+  const current = items.find(item => islandKey(item.resource) === previous.selected);
+  const attention = fresh.find(item => item.notice === "attention");
+  const incoming = attention ?? (current?.notice === "attention" && current.working ? null : fresh[0]);
+  const target = previous.viewing ? current : incoming ?? current;
+  const item = target ?? items[0] ?? null;
+  const selected = item && islandKey(item.resource);
+  const index = item ? items.indexOf(item) : 0;
+  const occurrence = fresh[0]?.occurrence ?? previous.occurrence;
+  let viewing = previous.viewing;
+  if (!item) viewing = null;
+  else if (viewing && item.working && viewing.notice) viewing = { ...viewing, notice: null };
+  const changed = selected !== previous.selected || occurrence !== previous.occurrence || viewing !== previous.viewing
+    || order.length !== previous.order.length || order.some((id, i) => previous.order[i] !== id);
+  const direction = incoming && !viewing && selected !== previous.selected
+    ? (index < order.indexOf(previous.selected ?? "") ? -1 : 1) : previous.direction;
+  const state = changed ? { order, selected, occurrence, viewing, direction } : previous;
+  return { state, items, index, item: item && viewing && !item.working && !item.notice ? { ...item, notice: viewing.notice } : item };
+}
+
+export function viewItem({ resource, title, notice }: IslandItem) {
+  return { resource, title, notice };
 }

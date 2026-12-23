@@ -18,6 +18,7 @@ import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentIma
 import { useDocumentImage } from "./document-image";
 
 export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlocks, MarkdownDocumentImages } from "./presentation";
+export { MarkdownStandaloneContext } from "./presentation";
 export { useReducedMotion } from "./reduced-motion";
 /** Supplies embedded remote images to document presentation below it; without a provider, documents show no remote images. */
 export const MarkdownDocumentImagesProvider = MarkdownDocumentImagesContext.Provider;

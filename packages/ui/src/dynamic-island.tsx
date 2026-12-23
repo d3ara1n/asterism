@@ -1,45 +1,62 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { ArrowUp, CircleQuestionMark } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, ArrowUpRight, CircleQuestionMark, Clock3, ListPlus, LoaderCircle } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import type { IslandComposerProps, IslandLineProps, IslandMessageProps, IslandOrbitProps } from "@asterism-app/sdk/ui";
 import { commandMotion } from "./command-motion";
 import { IconButton } from "./ui/icon-button";
-import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from "./ui/message-scroller";
-import { StatusIcon } from "./ui/status";
 import { Textarea } from "./ui/textarea";
-import { cn } from "./utils";
+import "./dynamic-island.css";
 
-export function IslandOrbit({ state }: IslandOrbitProps) {
-  if (state === "waiting" || state === "idle" || state === "success" || state === "error") {
-    const tone = state === "waiting" ? "warning" : state === "idle" ? "neutral" : state;
-    return <StatusIcon tone={tone} icon={state === "waiting" ? CircleQuestionMark : undefined} className="size-[20px] shrink-0" />;
-  }
-  return <svg aria-hidden="true" viewBox="0 0 24 24" className={cn("size-[20px] shrink-0 fill-current",
-    state === "thinking" ? "text-violet-300" : state === "writing" ? "text-teal-300" : "text-sky-300")}>
-    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" opacity=".3" />
-    <g className={cn("origin-center motion-safe:animate-spin", state === "thinking" && "[animation-duration:2s]")}>
-      <path d="M3 12a9 9 0 0 1 9-9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="12" cy="3" r="3" opacity=".26" />
-      <circle cx="12" cy="3" r="2" />
-      <circle cx="12" cy="21" r="1.5" />
-    </g>
-    {state === "thinking" ? <path d="M12 7Q13 11 17 12Q13 13 12 17Q11 13 7 12Q11 11 12 7" className="motion-safe:animate-pulse" />
-      : state === "writing" ? <path d="M8 12h1m2.5 0h1m2.5 0h1" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      : <circle cx="12" cy="12" r="2.5" />}
-  </svg>;
+export function IslandOrbit({ state, icon, identity }: IslandOrbitProps) {
+  const reduced = useReducedMotion();
+  return <span aria-hidden="true" className="island-signal" data-state={state}>
+    <span className="island-halo" />
+    <AnimatePresence initial={false}>
+      <motion.span key={state} className="island-symbol"
+        initial={reduced ? false : { opacity: 0, scale: 0.45, rotate: -35 }}
+        animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        exit={reduced ? undefined : { opacity: 0, scale: 0.6, rotate: 30 }} transition={exchange}>
+        {state === "waiting" ? <CircleQuestionMark className="size-[18px]" />
+          : state === "writing" ? <span className="island-wave">{[0, 1, 2, 3, 4].map(i =>
+            <i key={i} style={{ animationDelay: `-${i * 0.16}s` }} />)}</span>
+          : <svg viewBox="0 0 24 24" className="size-full fill-current" strokeLinecap="round" strokeLinejoin="round">
+            {state === "thinking" && <g className="island-cluster">
+              {[0, 120, 240].map(angle => <g key={angle} transform={`rotate(${angle} 12 12)`}>
+                <circle className="island-particle" cx="12" cy="5" r="2.6" style={{ animationDelay: `-${angle / 240}s` }} />
+              </g>)}
+              <circle cx="12" cy="12" r="1.6" />
+            </g>}
+            {state === "working" && <g className="island-track" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10" opacity=".2" />
+              <path key={identity} className={icon ? "island-track-kick" : undefined}
+                d="M2 12a10 10 0 0 1 10-10M22 12a10 10 0 0 1-10 10" />
+            </g>}
+            {state === "success" && <path className="island-check" pathLength="1" d="m4 12 5 5L20 6" fill="none" stroke="currentColor" strokeWidth="3" />}
+            {state === "error" && <path className="island-error" d="M12 4v10M12 19v.2" stroke="currentColor" strokeWidth="3.5" />}
+            {state === "idle" && <circle className="island-idle" cx="12" cy="12" r="4" />}
+          </svg>}
+        {state === "working" && icon && <span key={identity} className="island-tool">{icon}</span>}
+      </motion.span>
+    </AnimatePresence>
+  </span>;
 }
 
 const exchange = { duration: commandMotion.enter, ease: commandMotion.ease };
+// Complementary masks travel together so the incoming summary replaces the
+// original from right to left without moving the baseline or blanking the line.
+const wipe = { duration: commandMotion.enter * 3, ease: "easeInOut" } as const;
 const centered = { y: 0, rotateX: 0, opacity: 1, filter: "blur(0px)", clipPath: "inset(0% 0% 0% 0%)" };
 const lineMotion = {
   enter: (reveal: boolean) => reveal ? { ...centered, clipPath: "inset(0% 0% 0% 100%)" }
     : { ...centered, y: "80%", rotateX: -65, opacity: 0, filter: "blur(3px)" },
-  center: centered,
-  exit: (reveal: boolean) => reveal ? { clipPath: "inset(0% 100% 0% 0%)" }
+  center: (reveal: boolean) => ({ ...centered, transition: reveal ? wipe : exchange }),
+  exit: (reveal: boolean) => reveal ? { clipPath: "inset(0% 100% 0% 0%)", transition: wipe }
     : { y: "-80%", rotateX: 65, opacity: 0, filter: "blur(3px)" },
 };
 
 function StreamTail({ text }: { text: string }) {
+  const [run, setRun] = useState({ text, start: text.length });
+  if (text !== run.text) setRun({ text, start: text.startsWith(run.text) ? run.text.length : text.length });
   const viewport = useRef<HTMLSpanElement>(null);
   const content = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -61,7 +78,43 @@ function StreamTail({ text }: { text: string }) {
     return () => observer.disconnect();
   }, []);
   return <span ref={viewport} className="block overflow-clip">
-    <span ref={content} className="block w-max ease-(--ease-out)">{text}</span>
+    <span ref={content} className="block w-max ease-(--ease-out)">
+      {text.slice(0, run.start)}<span key={run.start} className="island-ink">{text.slice(run.start)}</span>
+    </span>
+  </span>;
+}
+
+/** Travel only the overflow, at a steady reading speed, with time to read both ends. */
+function SummaryLine({ text }: { text: string }) {
+  const viewport = useRef<HTMLSpanElement>(null);
+  const content = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
+  useLayoutEffect(() => {
+    if (reduced) return;
+    const frame = viewport.current!;
+    const line = content.current!;
+    let animation: Animation | undefined;
+    const observer = new ResizeObserver(() => {
+      animation?.cancel();
+      const distance = line.offsetWidth - frame.clientWidth;
+      if (distance <= 0) return;
+      const travel = distance / 32;
+      const pause = 1.2;
+      const duration = travel + pause;
+      const end = `translateX(${-distance}px)`;
+      animation = line.animate([
+        { transform: "translateX(0)" },
+        { transform: "translateX(0)", offset: pause / 2 / duration },
+        { transform: end, offset: 1 - pause / 2 / duration },
+        { transform: end },
+      ], { duration: duration * 1000, delay: (wipe.duration + pause / 2) * 1000, iterations: Infinity, direction: "alternate" });
+    });
+    observer.observe(frame);
+    observer.observe(line);
+    return () => { observer.disconnect(); animation?.cancel(); };
+  }, [text, reduced]);
+  return <span ref={viewport} className="block overflow-clip">
+    <span ref={content} className={reduced ? "block truncate" : "block w-max"}>{text}</span>
   </span>;
 }
 
@@ -72,24 +125,14 @@ export function IslandLine({ identity, text, mode = "flip" }: IslandLineProps) {
     <AnimatePresence initial={false} custom={reveal}>
       <motion.span key={identity} className="col-start-1 row-start-1 min-w-0 truncate" variants={lineMotion}
         custom={reveal} initial={reduced ? false : "enter"} animate="center" exit={reduced ? undefined : "exit"} transition={exchange}>
-        {mode === "stream" ? <StreamTail text={text} /> : text}
+        {mode === "stream" ? <StreamTail text={text} /> : reveal ? <SummaryLine text={text} /> : text}
       </motion.span>
     </AnimatePresence>
   </span>;
 }
 
-function Bubble({ children }: { children: ReactNode }) {
-  const present = useIsPresent();
-  return <div inert={!present} className="w-fit max-w-[96%] rounded-2xl rounded-bl-md bg-white/10">
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller className="h-auto">
-        <MessageScrollerViewport preserveScrollOnPrepend={false}
-          className="h-auto max-h-[180px] select-text focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <MessageScrollerContent className="gap-0 px-3 py-2 wrap-anywhere">{children}</MessageScrollerContent>
-        </MessageScrollerViewport>
-      </MessageScroller>
-    </MessageScrollerProvider>
-  </div>;
+function MessageContent({ children }: { children: ReactNode }) {
+  return <div inert={!useIsPresent()}>{children}</div>;
 }
 
 export function IslandMessage({ identity, children }: IslandMessageProps) {
@@ -98,26 +141,45 @@ export function IslandMessage({ identity, children }: IslandMessageProps) {
     <AnimatePresence initial={false} mode="popLayout">
       <motion.div key={identity} initial={reduced ? false : { y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         exit={reduced ? undefined : { y: -24, opacity: 0 }} transition={exchange}>
-        <Bubble>{children}</Bubble>
+        <MessageContent>{children}</MessageContent>
       </motion.div>
     </AnimatePresence>
   </div>;
 }
 
-export function IslandComposer({ value, onChange, onSend, placeholder, sendLabel, disabled }: IslandComposerProps) {
-  const canSend = !disabled && !!value.trim();
-  return <div className="flex items-end gap-1 rounded-[1.25rem] border border-white/15 bg-white/10 p-1 pl-3 focus-within:border-ring">
-    <Textarea rows={1} className="max-h-24 min-h-8 min-w-0 flex-1 resize-none rounded-none border-0 px-0 py-1.5 text-sm leading-5 shadow-none focus-visible:ring-0 dark:bg-transparent"
-      value={value} disabled={disabled} placeholder={placeholder} aria-label={placeholder}
-      onChange={event => onChange(event.currentTarget.value)}
-      onKeyDown={event => {
-        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-        event.preventDefault();
-        if (!event.repeat && canSend) onSend();
-      }} />
-    <IconButton type="button" variant="default" className="rounded-full motion-reduce:transition-none"
-      label={sendLabel} disabled={!canSend} onClick={onSend}>
-      <ArrowUp strokeWidth={2.5} />
+export function IslandComposer({ value, onChange, onSend, placeholder, sendLabel, disabled,
+  mode = "send", sending, queued, invalid }: IslandComposerProps) {
+  const canSend = !disabled && !sending && !invalid && !!value.trim();
+  const reduced = useReducedMotion();
+  const symbol = sending ? "sending" : queued && !value ? "queued" : mode;
+  const Icon = { send: ArrowUp, steer: ArrowUpRight, follow: ListPlus, sending: LoaderCircle, queued: Clock3 }[symbol];
+  return <div className="island-editor" data-mode={mode}>
+    <div className="relative min-w-0 flex-1">
+      {!value && <span key={placeholder} className="island-prompt" aria-hidden="true">{placeholder}</span>}
+      <Textarea rows={1} className="relative max-h-24 min-h-8 min-w-0 resize-none rounded-none border-0 px-0 py-1.5 text-sm leading-5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+        value={value} disabled={disabled} readOnly={sending} aria-invalid={invalid} aria-label={placeholder}
+        onChange={event => {
+          onChange(event.currentTarget.value);
+          const input = event.nativeEvent as InputEvent;
+          if (!reduced && !input.isComposing && input.inputType === "insertText") {
+            event.currentTarget.animate([{ textShadow: "0 0 4px color-mix(in srgb, var(--island-ink) 42%, transparent)" }, { textShadow: "0 0 0 transparent" }],
+              { duration: commandMotion.enter * 1000, easing: `cubic-bezier(${commandMotion.ease})` });
+          }
+        }}
+        onKeyDown={event => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+          event.preventDefault();
+          if (!event.repeat && canSend) onSend();
+        }} />
+    </div>
+    <IconButton type="button" variant="default" className="relative overflow-clip rounded-full motion-reduce:transition-none"
+      label={sendLabel} disabled={!canSend} aria-busy={sending} onClick={onSend}>
+      <AnimatePresence initial={false}>
+        <motion.span key={symbol} className="absolute" initial={reduced ? false : { y: 16, opacity: 0, scale: 0.6 }}
+          animate={{ y: 0, opacity: 1, scale: 1 }} exit={reduced ? undefined : { y: -20, opacity: 0 }} transition={exchange}>
+          <Icon className={sending ? "motion-safe:animate-spin" : undefined} strokeWidth={2.5} />
+        </motion.span>
+      </AnimatePresence>
     </IconButton>
   </div>;
 }

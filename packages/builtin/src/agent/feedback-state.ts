@@ -1,8 +1,14 @@
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor, ObjectReader } from "@asterism-app/sdk/runtime";
-import type { AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, AgentActivity } from "./feedback.ts";
+import type { TaskResult, AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, AgentActivity } from "./feedback.ts";
 
-type FeedbackState = { manualThrough: string | null; inline: readonly InlineFeedback[]; maintenance: readonly MaintenanceActivity[]; activity: AgentActivity | null };
+interface FeedbackState {
+  lastTask?: { nodeId: string | null; result: TaskResult };
+  manualThrough: string | null;
+  inline: readonly InlineFeedback[];
+  maintenance: readonly MaintenanceActivity[];
+  activity: AgentActivity | null;
+}
 const empty: FeedbackState = { manualThrough: null, inline: [], maintenance: [], activity: null };
 
 /** Feedback within the resource lifecycle; positions reference only existing nodes, and neither saving nor rewinding creates history records. */
@@ -16,6 +22,18 @@ export function createAgentFeedback(group?: string) {
   let nextId = 0;
   return {
     get: (object: ObjectReader): FeedbackState => states.get(object.ref.id) ?? empty,
+    /** A standalone operation can fail without changing the last conversational reply. */
+    ended(object: ObjectReader, result: TaskResult) {
+      const previous = states.get(object.ref.id) ?? empty;
+      states.set(object.ref.id, { ...previous, lastTask: { nodeId: anchor(object), result } });
+    },
+    result(object: ObjectReader) {
+      const task = states.get(object.ref.id)?.lastTask;
+      if (!task) return null;
+      const snapshot = object.session.snapshot();
+      if (task.nodeId && !snapshot.records.index({ scope: "timeline", edge: "last", ids: [task.nodeId] }).length) return null;
+      return task.result;
+    },
     /** Only a completed command moves an open reader. Automatic and intermediate checkpoints do not. */
     compacted(object: ObjectExecutor, through: string) {
       const previous = states.get(object.ref.id) ?? empty;

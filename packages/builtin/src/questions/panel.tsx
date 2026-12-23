@@ -29,7 +29,7 @@ export function QuestionPanel({ requestId, questions, island = false }: { reques
   const form = (large: boolean) => <QuestionForm questions={questions} draft={draft} update={entry.update}
     answer={value => { void entry.perform(async () => { await calls.invoke(AnswerQuestion, { id: requestId, submission: value }, { object }); }); }}
     cancel={() => { void entry.perform(async () => { await calls.invoke(CancelQuestion, { id: requestId }, { object }); }); }}
-    busy={busy} failed={failed} invalidId={invalidId} setInvalidId={setInvalidId} expanded={large}
+    busy={busy} failed={failed} invalidId={invalidId} setInvalidId={setInvalidId} layout={island ? "island" : large ? "expanded" : "inline"}
     onEnlarge={large || island ? undefined : () => setExpanded(true)} />;
   if (island) return <div className={styles.island}>{form(false)}</div>;
   return <>

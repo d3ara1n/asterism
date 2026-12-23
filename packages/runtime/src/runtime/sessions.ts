@@ -332,6 +332,7 @@ export class SessionService {
     const change = { records, completed: [...completed].filter(id => !appended.has(id)).map(id => this.tree.node(sessionId, id)),
       cursorChanged: before !== this.tree.position(sessionId) };
     if (!this.closed && (change.records.length > 0 || change.completed.length > 0)) this.changed({ kind: "session.committed", sessionId });
+    const resourcesChanged = change.records.some(node => workbenchRecordIds.includes(node.contract));
     if (this.watching.has(sessionId)) {
       const update = this.pendingUpdate(sessionId);
       update.nodes.push(...change.records);
@@ -340,8 +341,10 @@ export class SessionService {
       for (const node of [...change.records, ...change.completed]) {
         if (node.source?.resource) update.objects.add(node.source.resource.id);
       }
-      update.workbench ||= !!scope.workbench || change.records.some(node => workbenchRecordIds.includes(node.contract));
+      update.workbench ||= !!scope.workbench || resourcesChanged;
       update.layout ||= !!scope.layout;
+    } else if (!this.closed && (resourcesChanged || (scope.workbench && change.cursorChanged))) {
+      this.changed({ kind: "session.resources", sessionId });
     }
     if (this.closed) this.notify(sessionId);
     else this.afterCommit(sessionId, change, id => this.notify(id));
