@@ -1,4 +1,4 @@
-import { IconButton, cn, Button, InputGroup, InputGroupAddon, Kbd, useDelayedBusy } from "@asterism-app/sdk/ui";
+import { IconButton, cn, Button, failureDisplay, InputGroup, InputGroupAddon, Kbd, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererApplication, useRendererObject } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Square, ArrowUp, Paperclip, FileType } from "lucide-react";
@@ -113,8 +113,12 @@ export function MessageComposer({ draft, prediction, inputRef, ready, executionS
   const { visible, hasDraft, pending } = composerContent(state, prediction);
   const replyId = writable && visible?.status === "idle" ? visible.replyId : null;
   useEffect(() => {
-    if (replyId) void object.invoke(PredictAgentInput, { replyId });
-  }, [object, replyId]);
+    if (!replyId) return;
+    const failed = (failure: unknown) => toast.error(i18n.text(failureDisplay(failure, conversationMessages.predictionFailed)));
+    void object.invoke(PredictAgentInput, { replyId }).then(result => {
+      if (!result.ok) failed(result.error);
+    }, failed);
+  }, [object, replyId, i18n]);
   const predicted = visible?.status === "ready" ? visible.text : null;
   const generating = visible?.status === "generating";
   const showPredicting = useDelayedBusy(generating, { busyDelay: 500, busyMinDuration: 0 });

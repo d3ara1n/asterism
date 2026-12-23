@@ -67,8 +67,7 @@ describe("Tool streaming preview declarations", () => {
     expect(streaming).not.toHaveBeenCalled();
   });
 
-  // Waiting and execution share an entry point, and objects can be reused across phases; phase dispatch must block declarations during waiting, after finalization, or without a body.
-  it("waiting, finalized, and bodyless views do not trigger streaming or attention-required checks", () => {
+  it("checks attention only during execution and streaming only for previewable bodies", () => {
     const streaming = vi.fn(() => true);
     const attention = vi.fn(() => true);
     const shared = { bodyRenderer: () => null, streaming, attention };
@@ -77,9 +76,22 @@ describe("Tool streaming preview declarations", () => {
     expect(renderer.resolve({ ...input, phase: "settled", args: { content: "" },
       result: { kind: "succeeded", data: { text: "saved" } } })).toMatchObject({ streaming: false, attention: false });
     expect(toolRenderer(contract, { input: { streaming } }).resolve(input)?.streaming).toBe(false);
-    expect(toolRenderer(contract, { execution: { attention } }).resolve({ ...input, phase: "executing", args: { content: "" } })?.attention).toBe(false);
     expect(streaming).not.toHaveBeenCalled();
     expect(attention).not.toHaveBeenCalled();
     expect(renderer.resolve({ ...input, phase: "executing", args: { content: "" } })?.attention).toBe(true);
+  });
+
+  it("allows island-only actions to follow a notice or wait for explicit readiness", () => {
+    const executing = { ...input, phase: "executing" as const, args: { content: "" } };
+    const islandRenderer = () => null;
+    const notice = toolRenderer(contract, { execution: { islandRenderer } }).resolve(executing);
+    expect(notice?.attention).toBeUndefined();
+    expect(notice?.island).toBeDefined();
+    const renderer = toolRenderer(contract, { execution: {
+      bodyRenderer: null, islandRenderer, attention: ({ result }) => !!result?.data?.text,
+    } });
+    expect(renderer.resolve(executing)).toMatchObject({ attention: false, island: undefined });
+    expect(renderer.resolve({ ...executing, result: { kind: "running", data: { text: "ready" } } }))
+      .toMatchObject({ attention: true, island: expect.anything(), body: null });
   });
 });

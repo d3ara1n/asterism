@@ -61,11 +61,12 @@ export interface ToolStreamingPhaseView<P> extends ToolPhaseView<P> {
   /** Pure function: returns true when a body suitable for streaming preview exists; after the first match within a phase, the shell manages expansion and collapse according to user preferences. */
   streaming?: (props: P) => boolean;
 }
-/** Execution views may additionally declare bodies that require user attention. */
+/** Execution views can request attention independently of their workbench body. */
 export interface ToolExecutionPhaseView<P> extends ToolStreamingPhaseView<P> {
-  /** Optional action area for a Dynamic Island Expanded View while the execution requires attention. */
+  /** Optional action area for a Dynamic Island Expanded View. No workbench body is required. */
   islandRenderer?: ComponentType<P>;
-  /** Pure function: returns true when the body requires user attention; the shell immediately expands once on the first match during execution, independently of streaming preferences, and users can still collapse it. */
+  /** Pure readiness check. True expands an available workbench body once and queues an island interaction.
+   * False defers the interaction even after a notice; omission lets the island follow the notice. */
   attention?: (props: P) => boolean;
 }
 interface ToolViewOptions {
@@ -94,7 +95,7 @@ export interface ToolView {
   body?: ReactNode;
   /** Bodies in input or execution phases may participate in streaming preview expansion and collapse; false means no match this time, and phase completion is determined by the call lifecycle. */
   streaming?: boolean;
-  /** The executing body requires user attention; the shell expands once when this first becomes true within the phase. */
+  /** Execution readiness for user interaction. Undefined leaves the decision to the call's notice. */
   attention?: boolean;
 }
 export interface ToolRenderer {
@@ -111,7 +112,7 @@ function render<P extends { phase: ToolRenderProps["phase"] }>(
 ): ToolView {
   const Body = view?.bodyRenderer;
   const body = Body ? (view?.hasBody?.(props) !== false ? createElement(Body, props) : null) : Body;
-  const attention = props.phase === "executing" && body != null && view?.attention?.(props);
+  const attention = props.phase === "executing" && view?.attention?.(props);
   return {
     label: definition.label, icon: definition.icon, details: definition.details,
     header: view?.headerRenderer ? createElement(view.headerRenderer, props) : undefined,
@@ -119,7 +120,7 @@ function render<P extends { phase: ToolRenderProps["phase"] }>(
     streaming: (props.phase === "input" || props.phase === "executing")
       && body != null && (view?.streaming?.(props) ?? false),
     attention,
-    island: attention && view?.islandRenderer ? createElement(view.islandRenderer, props) : undefined,
+    island: attention !== false && view?.islandRenderer ? createElement(view.islandRenderer, props) : undefined,
   };
 }
 
