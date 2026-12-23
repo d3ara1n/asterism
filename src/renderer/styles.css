@@ -327,6 +327,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .block-state[data-state="attention"] rect { stroke: var(--ring); }
 @keyframes block-state-trace { to { stroke-dashoffset: -8; } }
 .surface-block[data-tone="failed"] { background-color: var(--destructive-surface); }
+.surface-block[data-tone="warning"] { background-color: color-mix(in oklab, var(--warning) 14%, var(--card-shell)); }
 @media (prefers-reduced-motion: reduce) { .block-state rect { animation: none; } }
 /* Provider marks: brand marks sit on a raised sheet plate (the sheet shadow supplies the dark scheme's light line); the initial
    fallback and non-service glyphs sit on the recessed muted plate. The status dot cuts out of the group tone rows sit on. */

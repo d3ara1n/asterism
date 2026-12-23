@@ -106,7 +106,9 @@ Navigation selection uses the `selected` fill. A selected form value uses its co
 
 Block state lines follow the rounded outline. Reduced motion keeps the tool call's moving dash still. A one-time warning ripple marks a newly raised notice and then disappears; the ring-tone line stays on the call until it stops executing.
 
-A rejected or failed tool call carries an error, so it takes a light red fill rather than a red outline. Every outcome other than success is named by trailing header text in its status color, without a badge: red for failed, rejected, and unknown outcomes; the warning color for partial completion; muted text for cancellation. An unknown outcome means the result was lost rather than reported as an error, so it keeps the default fill. Expanded diagnostics show the code and the operation's own explanation without a second colored panel.
+A saved tool call with complete input but no recorded outcome takes a light warning fill. Its preview shows intent, not confirmation that the tool ran. Live calls and unfinished input drafts do not take this fill.
+
+A rejected or failed tool call carries an error, so it takes a light red fill rather than a red outline. Every recorded outcome other than success is named by trailing header text in its status color, without a badge: red for failed, rejected, and unknown outcomes; the warning color for partial completion; muted text for cancellation. An explicit `unknown` outcome keeps the default fill because it reports uncertainty rather than an execution error. Expanded diagnostics show the code and the operation's own explanation without a second colored panel.
 
 ## Motion
 

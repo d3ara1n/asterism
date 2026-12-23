@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { TextCursorInput, Wrench } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
+import { conversationMessages } from "../../messages/conversation";
 import { toolsMessages } from "../../messages/tools";
 import { Disclosure } from "./Disclosure";
 import { toolCallState, type ToolCallNode } from "./tool-state";
@@ -34,7 +35,8 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     (view.streaming === true && view.body != null) || fallbackPreview, preferences, view.attention === true && view.body != null);
   const result = state.props.result;
   const settled = result && result.kind !== "running" ? result.kind : null;
-  const toolError = settled !== null && isToolError(settled);
+  const missingOutcome = state.phase === "incomplete" && node.input !== null;
+  const tone = settled && isToolError(settled) ? "failed" : missingOutcome ? "warning" : undefined;
   const status = settled && settled !== "succeeded" ? i18n.text(toolOutcomeLabels[settled]) : null;
   const icon = state.phase === "input"
     ? <motion.span className={styles.toolInputIcon} animate={reducedMotion ? undefined : { opacity: [0.45, 1, 0.45] }} transition={{ duration: 1.4, repeat: Infinity }}><TextCursorInput size={14} className={styles.blockIcon} /></motion.span>
@@ -54,13 +56,14 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     </span>
     {status && settled && <StatusLabel tone={toolOutcomeTone(settled)} className={cn("type-caption", shared.shrink)}>{status}</StatusLabel>}
     {state.phase === "settled" && settled === "succeeded" && <span className={shared.srOnly}>{i18n.text(toolOutcomeLabels.succeeded)}</span>}
+    {missingOutcome && <span className={shared.srOnly}>{i18n.text(conversationMessages.incomplete)}</span>}
   </>;
   const showDetails = preferences.showCallDetails && view.details !== false && (state.phase === "settled" || state.phase === "incomplete");
   const body = view.body !== undefined ? view.body : fallbackPreview ? <StreamingScrollArea label={i18n.formatMessage(toolsMessages.toolCallDetails)}>
     <JsonView value={toolTextTail(freeform)} scrollable={false} />
   </StreamingScrollArea> : !filling && state.phase !== "incomplete" && hasDefaultToolBody(result) ? <DefaultToolBody {...view.props} /> : null;
   const hasNotice = settled !== null && settled !== "succeeded";
-  return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={toolError ? "failed" : undefined}
+  return <Disclosure header={header} {...disclosure} line={blockLine(node)} tone={tone}
     expandable={body != null || hasNotice || showDetails} noticeAt={noticeAt} attention={attention}
     contentClassName={styles.toolContent}>
     {hasNotice && <ToolOutcomeNotice result={result} />}

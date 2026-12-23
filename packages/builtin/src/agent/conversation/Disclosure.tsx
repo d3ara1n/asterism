@@ -25,12 +25,12 @@ export function Disclosure({ header, children, open, onOpenChange, expandable = 
   expandable?: boolean;
   contentClassName?: string;
   line?: BlockLine;
-  tone?: "failed";
+  tone?: "failed" | "warning";
   noticeAt?: number;
   attention?: boolean;
 }) {
   return <Collapsible open={open && expandable} onOpenChange={onOpenChange} asChild>
-    {/* Radix owns data-state on the collapsible root; the failure tone uses its own attribute. */}
+    {/* Radix owns data-state on the collapsible root; the fill tone uses its own attribute. */}
     <div data-tone={tone}
       className={cn("surface-block", styles.disclosure, expandable && !tone && styles.disclosureInteractive)}>
       {line && <BlockStateLine state={line} />}
