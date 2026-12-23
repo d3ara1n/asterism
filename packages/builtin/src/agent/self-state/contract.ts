@@ -32,4 +32,4 @@ export const GetAgentStateResult = builtin.data("agent.self-state", requestState
     }).nullable().describe("Remaining and total quantity when the provider reports amounts rather than only a share."),
     resetsAt: z.iso.datetime().nullable().describe("Next reset as a UTC ISO 8601 string; null when unknown."),
   })).nullable().describe("Quota windows reported for the effective model's provider, in provider order. Null when unavailable."),
-}).describe("Calling Agent's effective role, model, thinking level, context capacity/use, and available account or key balances and quotas."));
+}).describe("Effective role, model, thinking level, context capacity/use, and available account or key balances and quotas for the current request."));

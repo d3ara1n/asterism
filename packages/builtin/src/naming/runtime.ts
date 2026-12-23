@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineModule, defineTopLevelTool, implementCall } from "@asterism-app/sdk/runtime";
+import { Agent } from "@asterism-app/builtin-api/contracts";
 import { builtinConfiguration } from "../configuration/runtime.ts";
 import { automaticNamingTrigger, namingRules } from "./policy.ts";
 import { GenerateSessionName, SessionNameResult, SessionRenameResult } from "./contract.ts";
@@ -24,7 +25,7 @@ export function createNamingModule(userAgent?: string) {
       })],
       topLevelTools: [
         defineTopLevelTool({
-          id: SessionNameResult.id, name: "session_name",
+          id: SessionNameResult.id, name: "session_name", callers: [Agent],
           description: "Read the current session's title.", guidelines: [],
           argsSchema: z.strictObject({}).describe("Empty parameter object."),
           resultSchema: SessionNameResult.schema,
@@ -34,7 +35,7 @@ export function createNamingModule(userAgent?: string) {
           },
         }),
         defineTopLevelTool({
-          id: SessionRenameResult.id, name: "session_rename",
+          id: SessionRenameResult.id, name: "session_rename", callers: [Agent],
           description: "Set the current session's title to the name you choose.",
           guidelines: [
             "A concise title in the user's language helps identify the work; the conversation and the user's naming preferences guide the choice.",

@@ -1,7 +1,7 @@
 import { PluginApiError, type ObjectExecutor, type ObjectReader, type PluginTasks } from "@asterism-app/sdk/runtime";
 import { ResourceNoticeRaised, describeError, errorMessage, type ResourceRef, type ResourceNotice } from "@asterism-app/sdk/contracts";
 import { AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-api/contracts";
-import { createAgent, type AgentRuntime } from "./agent.ts";
+import { createAgentEngine, type AgentRuntime } from "./agent.ts";
 import { sessionTimeline } from "./timeline.ts";
 import { agentRequestRetries } from "./retry.ts";
 import { feedbackOrigin } from "./feedback.ts";
@@ -84,8 +84,8 @@ export function createAgentController(deps: AgentControllerDependencies) {
     }
     object.invalidate();
   };
-  const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgent(deps, {
-    id: object.ref.id, access: object.ref, purpose: "conversation", publishProgress: true,
+  const conversation = (object: ObjectExecutor, interactive: () => boolean) => createAgentEngine(deps, {
+    identity: { kind: "agent" }, timelineId: object.ref.id, access: object.ref, purpose: "conversation", publishProgress: true,
     select() {
       const selection = selectionOf(object).selection;
       return { agent: deps.selection.agent(selection), target: deps.selection.target(selection), interactive: interactive() };

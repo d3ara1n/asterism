@@ -1,4 +1,5 @@
 import { defineModule, defineTopLevelTool, implementCall, PluginApiError } from "@asterism-app/sdk/runtime";
+import { Agent } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { AnswerQuestion, AskUserResult, CancelQuestion, QuestionsChanged, askUserArgs } from "./contract.ts";
 import { createQuestionService } from "./service.ts";
@@ -14,7 +15,7 @@ export default defineModule(plugin => {
   return {
     events: [QuestionsChanged],
     topLevelTools: [defineTopLevelTool({
-      id: AskUserResult.id, name: "ask_user",
+      id: AskUserResult.id, name: "ask_user", callers: [Agent],
       requiresInteraction: true, requiresNotice: true,
       description: "Ask the user to make a decision or supply missing information. Waits until the user answers or cancels.",
       guidelines: [

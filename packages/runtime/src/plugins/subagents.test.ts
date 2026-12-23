@@ -6,7 +6,7 @@ import { z } from "zod";
 import { defineCreation, pluginNamespace, thinkingLevels, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin, defineTopLevelTool, implementCreation, implementResource, type PluginContext, type PluginDefinition } from "@asterism-app/sdk/runtime";
 import { builtin } from "@asterism-app/builtin-api/contracts";
-import { agentServices, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
+import { agentServices, defineAgentContextTransform, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { BuiltinApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
 import { pruningPrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/maintenance-prompts.ts";
 import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
@@ -474,8 +474,13 @@ describe("Shared Subagent Pool", () => {
   it("exposes the requesting conversation separately from the pool's session and expires the timeline handle", async () => {
     const ns = pluginNamespace("test.agent-timeline");
     let agent!: AgentToolContext;
+    let projectedTimeline: string | undefined;
     let hasDelegation = false;
-    const probe = definePlugin({ namespace: ns, setup(plugin) {
+    const projection = defineAgentContextTransform({ id: ns.name("timeline"), transform(units, request) {
+      projectedTimeline = request.timelineId;
+      return units;
+    } });
+    const probe = definePlugin({ namespace: ns, modules: [projection], setup(plugin) {
       return { topLevelTools: [defineTopLevelTool({
         id: ns.name("read"), name: "read_conversation", description: "Read the requesting conversation.", guidelines: [],
         argsSchema: z.strictObject({}).describe("No arguments."), resultSchema: z.string().describe("Task input."),
@@ -506,7 +511,8 @@ describe("Shared Subagent Pool", () => {
     await f.invoke(pool, "wait", { ids: [task.input.id] });
     expect((await f.check(pool, task.input.id)).output.result).toBe("Read this task");
     expect(hasDelegation).toBe(true);
-    expect(agent.id).toBe(task.input.runId);
+    expect(agent).toMatchObject({ kind: "subagent", timelineId: task.input.runId, taskId: task.input.id });
+    expect(projectedTimeline).toBe(task.input.runId);
     expect(agent.contextUsage.used).toBe(321);
     expect(() => agent.timeline.snapshot()).toThrow(/request has ended/);
   });

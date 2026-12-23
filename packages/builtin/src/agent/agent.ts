@@ -4,10 +4,10 @@ import {
   type ModelRunObserver, type ResourceRef, type ResourceSnapshot, type SystemPrompt, type Usage,
 } from "@asterism-app/sdk/contracts";
 import type {
-  ContentReader, ExecutionServices, LanguageModelProviderUsage, LanguageModelServices, ResourceModelRequest, RetainedContentScope,
+  ContentReader, ExecutionServices, LanguageModelProviderUsage, LanguageModelServices, RetainedContentScope,
 } from "@asterism-app/sdk/runtime";
 import type { AgentConfiguration } from "@asterism-app/builtin-api/contracts";
-import type { captureAgentContextTransforms } from "@asterism-app/builtin-api/runtime";
+import type { AgentIdentity, captureAgentContextTransforms } from "@asterism-app/builtin-api/runtime";
 import { runAgentLoop, type AgentLoopPort } from "./loop.ts";
 import { agentRequestRetries } from "./retry.ts";
 import { createContextMaintenance, type MaintenanceContext, type MaintenanceMode } from "./context-maintenance.ts";
@@ -38,10 +38,10 @@ export interface AgentRuntime {
 
 interface Selection { agent: AgentConfiguration; target: LanguageModelTarget; interactive: boolean }
 interface AgentEnvironment {
-  id: string;
+  timelineId: string;
+  identity: AgentIdentity;
   access: ResourceRef;
   purpose: string;
-  tools?: ResourceModelRequest["tools"];
   select(): Selection;
   observeLinks?(linked: readonly ResourceSnapshot[]): void;
   capture(): {
@@ -56,6 +56,7 @@ interface AgentEnvironment {
   event(event: ModelRunEvent): void;
   failed?(result: Extract<ModelRunResult, { reason: "failed" }>): void;
   publishProgress?: boolean;
+  progressGroup?: string;
 }
 
 interface AgentTurns extends Pick<AgentLoopPort, "consume" | "nextTurn" | "requestLimit"> {
@@ -66,8 +67,8 @@ interface AgentTurns extends Pick<AgentLoopPort, "consume" | "nextTurn" | "reque
 }
 
 /** One execution pipeline for every conversation. Storage, resource access and task lifetime belong to the container. */
-export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
-  const { access, id } = env;
+export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) {
+  const { access, identity, timelineId } = env;
   const measured = (usage: Usage | null, response: ModelResponse | null) => {
     env.measured?.(usage);
     if (response) runtime.usage.consume(response);
@@ -76,9 +77,9 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
     mode: MaintenanceMode | "work", index?: number) {
     const { agent, target, interactive } = env.select();
     const model = formatModelExpression(target);
-    const executionId = nanoid();
+    const requestId = nanoid();
     const workUnit = agentTurnUsage(agent.id, access.id, turn);
-    return runtime.execution.withRequest({ access, interactive, target, agent: agent.id, tools: env.tools, signal, executionId,
+    return runtime.execution.withRequest({ access, interactive, target, agent: agent.id, signal, executionId: requestId,
       resources: { allow: agent.resources ?? undefined, exclude: agent.excludeResources ?? undefined },
     }, async scope => {
       const { model: info, linked, signal } = scope;
@@ -88,12 +89,12 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       const context = typeof mode === "object" ? contextThrough(current, mode.through) : current;
       const transforms = runtime.transforms?.();
       const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
-      const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${id}`,
+      const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${timelineId}`,
         checkpoint: nativeCheckpoint(context) };
       const messagesFor = async (plan?: MaintenancePlan) => {
         const compacting = plan && plan.kind !== "pruning";
         const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
-        const projected = projectWork(segment, access.sessionId, id, transforms ? initialTurn() : 0,
+        const projected = projectWork(segment, access.sessionId, timelineId, transforms ? initialTurn() : 0,
           transforms, plan?.kind === "pruning" ? plan.targets : undefined);
         if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
         return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal);
@@ -115,7 +116,7 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
       const state = { role: agent.id, model, thinking: target.thinking ?? null };
       const contextUsage: { max: number | null; used: number | null } = { max: info?.contextWindow ?? null, used: null };
       env.requestStarted?.(index, target, prepared.system);
-      return runtime.requests.run(executionId, { agentId: id, state, timeline: context, messages, removed, contextUsage }, () => {
+      return runtime.requests.run(requestId, { identity, timelineId, state, timeline: context, messages, removed, contextUsage }, () => {
         const submit = (progress?: ModelRunObserver) => scope.run({
           ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
           completionExtensions: input => [
@@ -129,7 +130,7 @@ export function createAgent(runtime: AgentRuntime, env: AgentEnvironment) {
             env.event(event);
           } },
         }, { content, output });
-        return env.publishProgress ? runtime.execution.withProgress(access, submit) : submit();
+        return env.publishProgress ? runtime.execution.withProgress(access, submit, env.progressGroup) : submit();
       });
     });
   }

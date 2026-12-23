@@ -1,12 +1,13 @@
 import type { ModelFilePart, ModelItem } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
-import type { AgentToolContext } from "@asterism-app/builtin-api/runtime";
+import type { AgentIdentity, AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { captureRecall } from "./context-pruning.ts";
 import type { AgentContext } from "./context-projection.ts";
 
 /** The conversation and its projected input are fixed for the whole batch, including script calls. */
 interface AgentRequest {
-  agentId: string;
+  identity: AgentIdentity;
+  timelineId: string;
   state: AgentToolContext["state"];
   timeline: AgentContext;
   contextUsage: AgentToolContext["contextUsage"];
@@ -18,30 +19,30 @@ interface AgentRequest {
 export class AgentRequests {
   private readonly active = new Map<string, AgentRequest>();
 
-  private read(id: string) {
-    const request = this.active.get(id);
-    if (!request) throw new PluginApiError("unavailable", "The Agent request has ended.");
+  private read(requestId: string) {
+    const request = this.active.get(requestId);
+    if (!request) throw new PluginApiError("unavailable", "The conversation request has ended.");
     return request;
   }
 
-  recallAttachment({ executionId }: Pick<ToolCaller, "executionId">, ref: string) {
-    if (!executionId) return undefined;
-    const part = this.active.get(executionId)?.removed.get(ref);
+  recallAttachment({ executionId: requestId }: Pick<ToolCaller, "executionId">, ref: string) {
+    if (!requestId) return undefined;
+    const part = this.active.get(requestId)?.removed.get(ref);
     return part ? { ref, attachment: structuredClone(part) } : undefined;
   }
 
-  current({ executionId }: Pick<ToolCaller, "executionId">): AgentToolContext | undefined {
-    if (!executionId || !this.active.has(executionId)) return undefined;
-    const { agentId, state, contextUsage } = this.read(executionId);
+  current({ executionId: requestId }: Pick<ToolCaller, "executionId">): AgentToolContext | undefined {
+    if (!requestId || !this.active.has(requestId)) return undefined;
+    const { identity, timelineId, state, contextUsage } = this.read(requestId);
     return {
-      id: agentId, state: { ...state }, contextUsage: { ...contextUsage },
+      ...identity, timelineId, state: { ...state }, contextUsage: { ...contextUsage },
       timeline: {
         snapshot: () => {
-          const { path, checkpoint } = this.read(executionId).timeline;
+          const { path, checkpoint } = this.read(requestId).timeline;
           return structuredClone({ path, checkpoint });
         },
         recall: ref => {
-          const request = this.read(executionId);
+          const request = this.read(requestId);
           request.recallIndex ??= captureRecall(request.timeline, request.messages);
           const block = request.recallIndex.get(ref)?.block;
           if (!block) return undefined;
@@ -53,9 +54,9 @@ export class AgentRequests {
     };
   }
 
-  async run<T>(id: string, request: AgentRequest, execute: () => Promise<T>): Promise<T> {
-    this.active.set(id, request);
+  async run<T>(requestId: string, request: AgentRequest, execute: () => Promise<T>): Promise<T> {
+    this.active.set(requestId, request);
     try { return await execute(); }
-    finally { this.active.delete(id); }
+    finally { this.active.delete(requestId); }
   }
 }

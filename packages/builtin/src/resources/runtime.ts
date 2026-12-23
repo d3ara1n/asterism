@@ -2,7 +2,7 @@ import { z } from "zod";
 import { resourceTitleSchema, type Json } from "@asterism-app/sdk/contracts";
 import { defineModule, defineTopLevelTool, implementCall, PluginApiError, type CallResult } from "@asterism-app/sdk/runtime";
 import { agentCreationInputSchema, agentCreations } from "@asterism-app/builtin-api/runtime";
-import { ReadAgentCreations } from "@asterism-app/builtin-api/contracts";
+import { Agent, ReadAgentCreations, Reactor } from "@asterism-app/builtin-api/contracts";
 import { builtinConfiguration } from "../configuration/runtime.ts";
 import { AgentListResult, CreationListResult, CreationInspectResult, ResourceCreateResult, ResourceRemoveResult, ResourceRenameResult, ResourceLinkResult } from "./contract.ts";
 
@@ -38,7 +38,7 @@ export default defineModule(plugin => ({
       },
     }),
     defineTopLevelTool({
-      id: CreationListResult.id, name: "creation_list",
+      id: CreationListResult.id, name: "creation_list", callers: [Agent, Reactor],
       description: "List available resource creation entries and their purposes.", guidelines: [],
       argsSchema: z.strictObject({}).describe("No parameters."),
       resultSchema: CreationListResult.schema,
@@ -51,7 +51,7 @@ export default defineModule(plugin => ({
       },
     }),
     defineTopLevelTool({
-      id: CreationInspectResult.id, name: "creation_inspect",
+      id: CreationInspectResult.id, name: "creation_inspect", callers: [Agent, Reactor],
       description: "Read a resource creation entry's input schema and guidelines.",
       guidelines: [],
       argsSchema: z.strictObject({ creation_id: id }).describe("The creation entry to inspect."),
@@ -66,7 +66,7 @@ export default defineModule(plugin => ({
       },
     }),
     defineTopLevelTool({
-      id: ResourceCreateResult.id, name: "resource_create",
+      id: ResourceCreateResult.id, name: "resource_create", callers: [Agent, Reactor],
       description: "Create a resource in this session using a declared creation entry and link it to you.",
       guidelines: [
         "Creation and the link to you are committed together. Your new resource link becomes available on your next model request.",
@@ -85,7 +85,7 @@ export default defineModule(plugin => ({
       }); },
     }),
     defineTopLevelTool({
-      id: ResourceLinkResult.id, name: "resource_link",
+      id: ResourceLinkResult.id, name: "resource_link", callers: [Agent, Reactor],
       description: "Link or unlink a resource in your request scope to a linked recipient.",
       guidelines: [
         "A link points from resource_id (or yourself when resource_id is omitted or \"self\") to receiver_id, making that resource available to receiver_id.",
@@ -109,7 +109,7 @@ export default defineModule(plugin => ({
       },
     }),
     defineTopLevelTool({
-      id: ResourceRenameResult.id, name: "resource_rename",
+      id: ResourceRenameResult.id, name: "resource_rename", callers: [Agent, Reactor],
       description: "Rename the title of a resource linked to you in this session.",
       guidelines: [
         "The title change is recorded in session history. Resource identity, links, and underlying files or remote entities are preserved.",
@@ -126,7 +126,7 @@ export default defineModule(plugin => ({
       },
     }),
     defineTopLevelTool({
-      id: ResourceRemoveResult.id, name: "resource_remove",
+      id: ResourceRemoveResult.id, name: "resource_remove", callers: [Agent, Reactor],
       description: "Remove a settled resource linked to you from this session and detach all of its links.",
       guidelines: [
         "Removal requires a resource linked in the current request and settled at submission time.",

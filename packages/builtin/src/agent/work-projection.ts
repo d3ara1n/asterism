@@ -45,11 +45,11 @@ export interface WorkItem {
   attachmentRefs?: readonly (string | undefined)[];
 }
 
-export function projectWork(context: AgentContext, sessionId: string, agentId: string, initialTurn: number,
+export function projectWork(context: AgentContext, sessionId: string, timelineId: string, initialTurn: number,
   run: ReturnType<typeof captureAgentContextTransforms> | undefined, pruningTargets?: Map<string, string>, startsTurn = false): WorkItem[] {
   const base = projectUnits(context, initialTurn);
   const turn = startsTurn ? (context.path.at(-1)?.sequence ?? 0) + 1 : base.turn;
-  const units = run ? run(base.units, { sessionId, agentId, turn }) : base.units;
+  const units = run ? run(base.units, { sessionId, timelineId, turn }) : base.units;
   const results = pruningTargets && new Map(context.groups.flatMap(group =>
     Array.from(group.resultRecords?.values() ?? [], record => [record.id, record] as const)));
   const sequences = new Map(context.path.map(record => [record.id, record.sequence]));

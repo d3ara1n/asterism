@@ -18,8 +18,8 @@ export interface AgentContextUnit {
 }
 export interface AgentContextRequest {
   readonly sessionId: string;
-  /** Conversation identity within the session: a workbench Agent ID or a contained Agent's run ID. */
-  readonly agentId: string;
+  /** Conversation identity within the session, independent of the resource that supplies access. */
+  readonly timelineId: string;
   /** Starting sequence of the current turn, or a proposed boundary during admission. */
   readonly turn: number;
 }

@@ -2,6 +2,7 @@ export * from "./identity.ts";
 export * from "./context-projection.ts";
 export type { AgentTimelineSnapshot, TimelinePosition, TimelineEntry, ExecutionEntry, RecalledExchange } from "./agent-timeline.ts";
 export * from "./agent.ts";
+export * from "./reactor.ts";
 export * from "./agent-events.ts";
 export * from "./agent-reports.ts";
 export * from "./messaging.ts";

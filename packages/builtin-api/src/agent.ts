@@ -66,10 +66,19 @@ export const agentCreateSchema = z.strictObject({
 }).describe("Agent configuration and title.");
 
 export const CreateAgent = defineCreation(Agent, { id: builtin.name("agent.create"), schema: agentCreateSchema });
+
+const inputFields = { submissionId: submissionIdSchema, parts: agentInputPartsSchema };
+/** Input from another resource, independent of how the recipient schedules its work. */
+export const nonUserAgentInputSchema = z.strictObject({
+  ...inputFields,
+  sender: agentMessageSenderSchema.and(z.object({ kind: z.enum(["agent", "event"]) })),
+});
+export type NonUserAgentInput = z.infer<typeof nonUserAgentInputSchema>;
+
 export const SubmitAgentInput = defineAction(Agent, {
   id: builtin.name("agent.submit"),
   schema: z.strictObject({
-    submissionId: submissionIdSchema, parts: agentInputPartsSchema, mode: agentInputModeSchema,
+    ...inputFields, mode: agentInputModeSchema,
     sender: agentMessageSenderSchema.default({ kind: "user" }),
     /** Reject a busy Agent rather than accepting this input into its draft queue. */
     requireIdle: z.boolean().optional(),

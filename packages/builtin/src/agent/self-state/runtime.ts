@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseModelExpression } from "@asterism-app/sdk/contracts";
 import { defineTopLevelTool, type LanguageModelProviderUsage } from "@asterism-app/sdk/runtime";
+import { Agent, Reactor } from "@asterism-app/builtin-api/contracts";
 import type { AgentServices } from "@asterism-app/builtin-api/runtime";
 import { GetAgentStateResult } from "./contract.ts";
 import { accountBalances, accountQuotas } from "./metrics.ts";
@@ -10,22 +11,21 @@ export function createAgentStateTool(deps: {
   usage: Pick<LanguageModelProviderUsage, "query">;
 }) {
   return defineTopLevelTool({
-    id: GetAgentStateResult.id, name: "get_agent_state",
-    description: "Read your own Agent's effective model, thinking level, role, context capacity/use, remaining account or key balances, and quota windows.",
+    id: GetAgentStateResult.id, name: "get_agent_state", callers: [Agent, Reactor],
+    description: "Read your effective model, thinking level, role, context capacity/use, remaining account or key balances, and quota windows.",
     guidelines: [
-      "The runtime identifies the calling Agent. Non-Agent callers return invalid_argument.",
       "Model, role, and thinking use the active conversation request. thinking=null uses the provider default, not off.",
       "context.max is the effective model's configured context window. context.used is the input token count reported for this response, including cached input; unreported measurements are null.",
       "balance and quota read the effective provider's configured shared usage service, which can query the provider. Currency and monetary-symbol balances remain separate; balances counted in tokens or other units are excluded. Missing balances or quotas are null.",
       "quota lists plan or key allowances and short-term rate limits, distinguished by category, each with its remaining share and reset time. Rate limits read from response headers describe the latest model response.",
-      "A usage query error returns partial with the other Agent information intact.",
+      "A usage query error returns partial with the other request information intact.",
     ],
-    argsSchema: z.strictObject({}).describe("Empty parameter object; selects only the calling Agent."),
+    argsSchema: z.strictObject({}).describe("Empty parameter object; selects only the current request."),
     resultSchema: GetAgentStateResult.schema, effect: "read", execution: "parallel",
     async execute(_args, { caller, signal }) {
       signal.throwIfAborted();
       const request = deps.agents.current(caller);
-      if (!request) return { kind: "rejected", error: { code: "invalid_argument", message: "An active Agent request is required." } };
+      if (!request) return { kind: "rejected", error: { code: "invalid_argument", message: "An active Agent or Reactor request is required." } };
       const effective = request.state;
       const context = request.contextUsage;
       const account = await deps.usage.query(parseModelExpression(effective.model)!.provider, { signal });

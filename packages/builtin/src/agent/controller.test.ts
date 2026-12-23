@@ -630,15 +630,18 @@ it("automatic compaction resumes the original conversation with the summary and 
 it.each([false, true])("retains the captured request selection and clears it after execution (failed=%s)", async fail => {
   const f = fixture();
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
-  let executionId: string | undefined;
+  let requestId: string | undefined, current: ReturnType<AgentRequests["current"]>;
   vi.mocked(f.execution.run).mockImplementation(async request => {
-    executionId = request.executionId;
+    requestId = request.executionId;
     f.object.commit(writer => { writer.set(AgentSelection, { selection: { agent: "general", model: "other/model", thinking: "high" } }); });
-    expect(f.requests.current({ executionId })?.state).toEqual({ role: "general", model: "p/m", thinking: null });
+    current = f.requests.current({ executionId: requestId });
     if (fail) throw new Error("Model request failed");
     return completedRun;
   });
   f.controller.start(f.object);
   await f.driver.enter();
-  expect(f.requests.current({ executionId })).toBeUndefined();
+  expect(current).toMatchObject({
+    kind: "agent", timelineId: f.object.ref.id, state: { role: "general", model: "p/m", thinking: null },
+  });
+  expect(f.requests.current({ executionId: requestId })).toBeUndefined();
 });

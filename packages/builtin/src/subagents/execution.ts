@@ -3,26 +3,13 @@ import { formatModelExpression, parseModelExpression, type ModelLiveBlock, type 
 import { PluginApiError, type ContentServices } from "@asterism-app/sdk/runtime";
 import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
-import { createAgent, type AgentRuntime } from "../agent/agent.ts";
+import { createAgentEngine, type AgentRuntime } from "../agent/agent.ts";
 import type { AgentLoopStatus } from "../agent/loop.ts";
 import { contextMessages } from "../agent/context-projection.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
 import { activityOf, toolCall, type MaintenanceActivity } from "./activity.ts";
 import { MemoryTimeline } from "./timeline.ts";
-
-/** Session-level resource topology/identity tools and Agent-only state tools excluded from pool-hosted subagents. */
-export const subagentExcludedTools = [
-  "creation_list",
-  "creation_inspect",
-  "resource_create",
-  "resource_link",
-  "resource_rename",
-  "resource_remove",
-  "session_name",
-  "session_rename",
-  "get_agent_state",
-] as const;
 
 export interface ActiveRun {
   snapshot: TaskSnapshot;
@@ -130,9 +117,9 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
       consume(); deps.changed();
       let failure: { code: string; message: string } | null = null;
       let lastTextOrdinal = -1;
-      const contained = createAgent(deps.agents, {
-        id: snapshot.input.runId, access: deps.access, purpose: "subagent",
-        tools: { exclude: [...subagentExcludedTools] },
+      const contained = createAgentEngine(deps.agents, {
+        identity: { kind: "subagent", taskId: snapshot.input.id }, timelineId: snapshot.input.runId,
+        access: deps.access, purpose: "subagent",
         select() {
           const role = resolveAgent(deps.configuration(), snapshot.input.role);
           const systemPrompt = [role.systemPrompt, role.subagent.instructions].filter(text => text.trim()).join("\n\n");

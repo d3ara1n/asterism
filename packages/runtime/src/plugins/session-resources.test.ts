@@ -6,7 +6,7 @@ import { z } from "zod";
 import { contentRefSchema, defineCreation, defineAction, defineRecord, defineImplementation, defineTool, pluginNamespace, thinkingLevels, type ContentRef, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin, defineModule, implementCreation, implementResource, implementPreparer, implementTool, type PluginContext, type PluginDefinition, type ObjectExecutor, type ToolSession, defineTopLevelTool } from "@asterism-app/sdk/runtime";
 import { agentCreations, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
-import { CreateAgent, ReadAgentCreations, AgentToolReport } from "@asterism-app/builtin-api/contracts";
+import { CreateAgent, CreateReactor, ReadAgentCreations, AgentToolReport } from "@asterism-app/builtin-api/contracts";
 import { CreateNote } from "../../../../packages/builtin/src/notes/contract.ts";
 import { ConfigureAlarm, ConfigureTimer, ControlTimer, SetAlarmEnabled } from "../../../../packages/builtin/src/schedules/contract.ts";
 import { BuiltinApplicationService as ApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
@@ -40,9 +40,15 @@ function open(options: { prepare?: (signal: AbortSignal) => Promise<void>; creat
       toInput: ({ initial }) => initial, toOptions: ({ sources }) => ({ resources: sources }) })] };
   } });
   const root = mkdtempSync(join(tmpdir(), "asterism-session-resources-")); roots.push(root);
-  const app = new ApplicationService(root, { plugins: [definition, ...options.plugins ?? []], adapterFactory: options.adapter ? () => options.adapter! : undefined }); apps.push(app);
+  let builtinExecution!: PluginContext["execution"];
+  const app = new ApplicationService(root, {
+    plugins: [definition, ...options.plugins ?? []], adapterFactory: options.adapter ? () => options.adapter! : undefined,
+  }, defineModule(context => { builtinExecution = context.execution; return {}; }));
+  apps.push(app);
   const sessionId = app.sessions.tree.create("Resources");
-  return { app, root, sessionId, plugin, session: plugin.session(sessionId) };
+  const session = plugin.session(sessionId);
+  const createAgent = () => session.create(CreateAgent, { selection: { agent: "general", model: null, thinking: null } });
+  return { app, root, sessionId, plugin, session, createAgent, builtinExecution };
 }
 function latch() {
   let release!: () => void;
@@ -74,7 +80,8 @@ function adapter(next: () => TestCall[]): ModelAdapter {
   } };
 }
 function runner(f: ReturnType<typeof open>, actor: ResourceRef, target: Awaited<ReturnType<typeof model>>) {
-  return (allow?: string[]) => f.plugin.execution.run({ access: actor, interactive: true, target,
+  const execution = actor.kind === Item.kind ? f.plugin.execution : f.builtinExecution;
+  return (allow?: string[]) => execution.run({ access: actor, interactive: true, target,
     requestParentId: f.session.snapshot().position.nodeId, system: { blocks: [] }, messages: [], tools: { allow },
     signal: new AbortController().signal, observer: { event() {} },
   });
@@ -139,9 +146,9 @@ describe("SDK session resource lifetimes", () => {
         ...(createOnRequest ? [{ name: "resource_create", args: { creation_id: ns.name("new"), input: { initial: 12 } } }] : []),
       ];
     }) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     resource = await f.session.create(Create, 7); f.session.link(actor, resource);
-    const run = () => f.plugin.execution.run({ access: actor, agent: role, resources: policy, interactive: true, target,
+    const run = () => f.builtinExecution.run({ access: actor, agent: role, resources: policy, interactive: true, target,
       requestParentId: null, system: { blocks: [] }, messages: [], signal: new AbortController().signal, observer: { event() {} } });
     const first = await run();
     const notice = 'Agent role "general" cannot call tools on this resource.';
@@ -809,7 +816,7 @@ describe("Agent schedule controls", () => {
     let calls: { name: string; args: Json }[] = [
       { name: "resource_create", args: { creation_id: "asterism.builtin/timer.create", input: {} } },
     ];
-    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.session.create(Create, 0);
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.createAgent();
     const run = runner(f, actor, target), created = (await run()).tools[0]!;
     expect(created.kind).toBe("succeeded");
     const resourceId = (created.data as { resource_id: string }).resource_id;
@@ -845,7 +852,7 @@ describe("Agent schedule controls", () => {
     let calls: { name: string; args: Json }[] = [
       { name: "resource_create", args: { creation_id: "asterism.builtin/alarm.create", input: {} } },
     ];
-    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.session.create(Create, 0);
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.createAgent();
     const run = runner(f, actor, target), created = (await run()).tools[0]!;
     expect(created.kind).toBe("succeeded");
     const resourceId = (created.data as { resource_id: string }).resource_id;
@@ -879,7 +886,7 @@ describe("Agent resource operation entries", () => {
   it("resource_link toggles the bound caller's exposure while preserving its own access", async () => {
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
-    const actor = await f.session.create(Create, 0), recipient = await f.session.create(Create, 1);
+    const actor = await f.createAgent(), recipient = await f.session.create(Create, 1);
     f.session.link(actor, recipient);
     const run = runner(f, actor, target), receive = runner(f, recipient, target);
     for (const [linked, resource_id] of [[true, undefined], [false, "self"], [true, "self"]] as const) {
@@ -900,7 +907,7 @@ describe("Agent resource operation entries", () => {
   it("resource_link connects and disconnects visible resources for another recipient and rejects self-loops or unlinked sources", async () => {
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
-    const actor = await f.session.create(Create, 0), worker = await f.session.create(Create, 1);
+    const actor = await f.createAgent(), worker = await f.session.create(Create, 1);
     const shared = await f.session.create(CreateNote, { title: "Shared", content: "hi" }, { linkTo: actor });
     const hidden = await f.session.create(CreateNote, { title: "Hidden", content: "secret" });
     f.session.link(actor, worker);
@@ -929,7 +936,7 @@ describe("Agent resource operation entries", () => {
       mutate?.();
       return [{ name: "resource_link", args: { receiver_id: recipientId, linked } }];
     }) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), recipient = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), recipient = await f.session.create(Create, 1);
     recipientId = recipient.id;
     if (!linked) f.session.link(recipient, actor);
     const run = runner(f, actor, target), before = f.session.snapshot().position.nodeId;
@@ -951,7 +958,7 @@ describe("Agent resource operation entries", () => {
   it("resource_link rejects resources without link reception", async () => {
     let recipientId = "";
     const f = open({ adapter: adapter(() => [{ name: "resource_link", args: { receiver_id: recipientId, linked: true } }]) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     const note = await f.session.create(CreateNote, { title: "Note", content: "" }, { linkTo: actor });
     recipientId = note.id;
     const before = f.app.sessions.current(f.sessionId);
@@ -965,7 +972,7 @@ describe("Agent resource operation entries", () => {
   it("resource_inspect reports visible one-hop links without exposing resources outside the caller's scope", async () => {
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
-    const actor = await f.session.create(Create, 0), worker = await f.session.create(Create, 1);
+    const actor = await f.createAgent(), worker = await f.session.create(Create, 1);
     const peer = await f.session.create(Create, 2), hidden = await f.session.create(Create, 3);
     const shared = await f.session.create(CreateNote, { title: "Shared", content: "" }, { linkTo: actor });
     const privateNote = await f.session.create(CreateNote, { title: "Private", content: "" });
@@ -1006,7 +1013,7 @@ describe("Agent resource operation entries", () => {
     let mutate: (() => void) | undefined;
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => { mutate?.(); return calls; }) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), resource = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), resource = await f.session.create(Create, 1);
     const resourceId = resource.id;
     calls = [{ name: "resource_rename", args: { resource_id: resourceId, title: "  Renamed  " } }];
     const run = runner(f, actor, target);
@@ -1028,7 +1035,7 @@ describe("Agent resource operation entries", () => {
   // Invalid resource lists leave history unchanged; successful note creation links the note to the requesting agent.
   it("rejects resource lists in note creation and links a successfully created note", async () => {
     let calls: { name: string; args: Json }[] = [];
-    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.session.create(Create, 0);
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.createAgent();
     const input = { title: "A note", content: "Note text" }, creation_id = "asterism.builtin/note.create";
     const run = runner(f, actor, target), before = f.session.snapshot().position.nodeId;
     calls = [{ name: "resource_create", args: { creation_id, input, resources: [] } }];
@@ -1043,10 +1050,22 @@ describe("Agent resource operation entries", () => {
     expect(f.app.sessions.current(f.sessionId).workbench.links).toEqual([{ receiverId: actor.id, resourceId: noteId }]);
   });
 
-  it("rejects self-state requests from non-Agent resources", async () => {
-    const f = open({ adapter: adapter(() => [{ name: "get_agent_state", args: {} }]) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
-    expect((await runner(f, actor, target)()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "invalid_argument" } });
+  it("binds direct and scripted tools to the caller's kind, not the kinds of its linked resources", async () => {
+    const f = open({ adapter: adapter(() => [
+      { name: "creation_list", args: {} },
+      { name: "resource_script", text: `--\nreturn [typeof tools.get_agent_state, typeof tools.session_name, typeof tools.list_agent];` },
+    ]) });
+    const target = await model(f.app), actor = await f.session.create(Create, 0), agent = await f.createAgent();
+    f.session.link(actor, agent);
+    const foreign = await runner(f, actor, target)();
+    expect(foreign.tools[0]).toMatchObject({ kind: "rejected", error: { code: "operation_unavailable" } });
+    expect(foreign.tools[1]).toMatchObject({ kind: "succeeded", data: { value: ["undefined", "undefined", "function"] } });
+    const own = await runner(f, agent, target)();
+    expect(own.tools[1]).toMatchObject({ kind: "succeeded", data: { value: ["function", "function", "function"] } });
+    const reactor = await f.session.create(CreateReactor, { selection: { agent: "general", model: null, thinking: null }, concurrency: 1 });
+    const run = await runner(f, reactor, target)();
+    expect(run.tools[0]?.kind).toBe("succeeded");
+    expect(run.tools[1]).toMatchObject({ kind: "succeeded", data: { value: ["function", "undefined", "function"] } });
   });
 
   it("resolves complete model expressions without confusing provider or nested model IDs", async () => {
@@ -1121,7 +1140,7 @@ describe("Agent resource operation entries", () => {
       input: { selection: { agent: "general", model: "test/test", thinking: null } },
     } }];
     const f = open({ adapter: adapter(() => calls) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     const userAgent = await f.session.create(CreateAgent, { selection: { agent: "general", model: "test/test", thinking: null } });
     const run = runner(f, actor, target), before = f.session.snapshot().position.nodeId;
     expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
@@ -1142,7 +1161,7 @@ describe("Agent resource operation entries", () => {
   it.each([undefined, false, true])("agent creation includes selected resources and self authorization %s and new agents are discoverable on the next request", async exposeSelf => {
     let calls: { name: string; args: Json }[] = [];
     const f = open({ adapter: adapter(() => calls) }), target = await model(f.app);
-    const actor = await f.session.create(Create, 0), shared = await f.session.create(Create, 1), other = await f.session.create(Create, 2);
+    const actor = await f.createAgent(), shared = await f.session.create(Create, 1), other = await f.session.create(Create, 2);
     f.session.link(actor, shared); f.session.link(actor, other);
     calls = [{ name: "resource_create", args: {
       creation_id: "asterism.builtin/agent.create",
@@ -1168,7 +1187,7 @@ describe("Agent resource operation entries", () => {
       creation_id: "asterism.builtin/agent.create",
       input: { selection: { agent: "explorer", model: null, thinking: null }, expose_self: true, resources: [resourceId] },
     } }]) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), other = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), other = await f.session.create(Create, 1);
     const before = f.app.sessions.current(f.sessionId);
     const run = runner(f, actor, target);
     for (const id of [actor.id, other.id]) {
@@ -1193,7 +1212,7 @@ describe("Agent resource operation entries", () => {
         creation_id: extra.name("note"), input: { title: "Rejected note", content: "temporary" },
       } }]),
     });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     const before = f.app.sessions.current(f.sessionId);
     expect((await runner(f, actor, target)()).tools[0]?.kind).toBe("rejected");
     const after = f.app.sessions.current(f.sessionId);
@@ -1209,7 +1228,7 @@ describe("Agent resource operation entries", () => {
       return [{ name: "resource_create", args: { creation_id: "asterism.builtin/agent.create",
         input: { selection: { agent: "explorer", model: null, thinking: null }, resources: [resourceId] } } }];
     }) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), resource = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), resource = await f.session.create(Create, 1);
     resourceId = resource.id;
     const run = runner(f, actor, target), before = f.session.snapshot().position.nodeId;
     expect((await run()).tools[0]).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
@@ -1229,7 +1248,7 @@ describe("Agent resource operation entries", () => {
       async prepare() { if (pending) { started.release(); await end.promise; } },
       adapter: adapter(() => [{ name: "resource_create", args: { creation_id: ns.name("new"), input: { initial: 1, sources: resources } } }]),
     });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), resource = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), resource = await f.session.create(Create, 1);
     f.session.link(actor, resource); resources = [resource.id]; pending = true;
     const work = runner(f, actor, target)();
     await started.promise;
@@ -1248,7 +1267,7 @@ describe("Agent resource operation entries", () => {
       { creation_id, input: [8] }, { creation_id, input: 8 }, { creation_id, input: {} },
     ];
     const f = open({ adapter: adapter(() => args.map(args => ({ name: "resource_create", args }))) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     const { tools } = await runner(f, actor, target)();
     expect(tools.map(tool => tool.kind === "rejected" ? tool.error.code : tool.kind)).toEqual([
       "invalid_arguments", "invalid_arguments", "invalid_arguments", "invalid_arguments", "invalid_arguments", "invalid_argument",
@@ -1259,7 +1278,7 @@ describe("Agent resource operation entries", () => {
   // Explicit domain entry contract: without inspect, adapted model input uses the same creation pipeline and results link automatically without inheriting links.
   it("creates known entries directly with parameter conversion and tool policies and supports uniform removal", async () => {
     let calls = [{ name: "resource_create", args: { creation_id: ns.name("new"), input: { initial: 8 } } as Json }];
-    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.session.create(Create, 0);
+    const f = open({ adapter: adapter(() => calls) }), target = await model(f.app), actor = await f.createAgent();
     const run = runner(f, actor, target);
     const denied = await run([]);
     expect(denied.tools[0]?.kind).toBe("rejected");
@@ -1279,7 +1298,7 @@ describe("Agent resource operation entries", () => {
   it("new links become removable only on the next request and removal does not require creation by the current Agent", async () => {
     let mutate: (() => void) | undefined, targetId = "";
     const f = open({ adapter: adapter(() => { mutate?.(); return [{ name: "resource_remove", args: { resource_id: targetId } }]; }) });
-    const target = await model(f.app), actor = await f.session.create(Create, 0), resource = await f.session.create(Create, 1);
+    const target = await model(f.app), actor = await f.createAgent(), resource = await f.session.create(Create, 1);
     targetId = resource.id;
     const run = runner(f, actor, target);
     mutate = () => f.session.link(actor, resource);
@@ -1325,7 +1344,7 @@ describe("Agent resource operation entries", () => {
     expect(f.app.sessions.plugins.find(plugin => plugin.id === scalar.id)).toMatchObject({
       status: "failed", error: expect.stringContaining("needs an object input schema"),
     });
-    const target = await model(f.app), actor = await f.session.create(Create, 0);
+    const target = await model(f.app), actor = await f.createAgent();
     const { tools } = await runner(f, actor, target)();
     expect(tools[0]?.kind).toBe("succeeded");
     const { resource_id } = tools[0]!.data as { resource_id: string };

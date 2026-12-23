@@ -4,7 +4,7 @@ The built-in public API lets plugins integrate with existing Agents without impo
 
 ## Extend the domain you need
 
-Use the public Agent boundary when the work belongs in an existing Agent conversation. A plugin that needs its own execution model can instead compose host capabilities without adopting that conversation model.
+Use an Agent when the work belongs in a continuing conversation. Choose a Reactor when each delivered event or message needs an independent turn with the same role and resource access. A plugin that needs its own execution model can instead compose host capabilities without adopting either scheduling policy.
 
 Follow the target release's public domain exports into its declarations and the shipped integrations. Import those same contracts and verify with the provider enabled; a copied declaration is not a fallback for a missing provider.
 
@@ -20,11 +20,13 @@ Use retained attachments when the message must preserve submitted bytes. Use fil
 
 ## Choose admission and scheduling intentionally
 
-Successful submission means that input was accepted, not that the Agent completed the requested work. Design acknowledgements and external status updates around that distinction.
+Successful submission means that input was accepted, not that the recipient completed the requested work. Design acknowledgements and external status updates around that distinction.
 
 Set `requireIdle` on `SubmitAgentInput` when the submission must start its own turn immediately. A busy Agent rejects that submission without adding a draft or consuming its identity. Otherwise, the delivery mode governs how a busy Agent queues the input.
 
-Choose steering for information intended to affect current work and follow-up delivery for a subsequent task. An updated fact and a new independent review may deserve different scheduling even when they came from the same sender. Do not assume one submitted message corresponds to one model request or one turn.
+For an Agent, choose steering for information intended to affect current work and follow-up delivery for a subsequent task. Several submissions can contribute to one turn.
+
+For a Reactor, use `SubmitReactorInput` with an Agent message or resource event. It shares the `NonUserAgentInput` attribution and parts with `SubmitAgentInput`, not the Agent's delivery mode. Each new submission is recorded before it waits for a slot. Its run is one noninteractive turn, potentially spanning many requests. A reply requires an explicit send; a response to it starts another run.
 
 Retain the complete submission for a retry, including its identity and attribution. A retry asks about the same work; changing the body or sender while keeping its identity obscures that meaning. New work needs a new submission identity.
 
@@ -44,7 +46,7 @@ The preference is only a configuration ID, not a copy of its instructions or a r
 
 ## Route through explicit relationships
 
-The publishing integration chooses recipients. A bridge can use its direct links to find Agents without obtaining their private state or inheriting their access to other resources. The reverse link is a separate relationship.
+The publishing integration chooses recipients. A bridge can use its direct links to find Agents and Reactors without obtaining their private state or inheriting their access to other resources. The reverse link is a separate relationship.
 
 An SDK event is a transient notification, not an Agent message. Translate it into readable input only when the integration's purpose calls for that. This keeps transport, recipient policy, and conversation meaning with the layer that understands each one.
 
@@ -54,7 +56,7 @@ Communication resources should reuse public operation contracts when the semanti
 
 Use input preparation to inspect, replace, or reject a proposed submission. Keep it tied to a business rule and free of mutations that assume acceptance: preparation is not proof that the submission committed.
 
-Acceptance is useful for integrations that acknowledge received work. Conversation records are evidence of input actually delivered to history. Queued input can remain editable or be discarded, so those observation points answer different questions.
+Acceptance is useful for integrations that acknowledge received work. An Agent's queued draft can remain editable or be discarded before it reaches history. A Reactor's recorded input proves acceptance, not that its run started.
 
 Turn-end notifications describe execution boundaries, not an immutable seal on the conversation or a promise of future idleness. Use the reported input and history position to identify the work rather than assuming the live session tip still represents that ending. Failure, cancellation, and normal completion should remain distinct in downstream status.
 
@@ -76,9 +78,17 @@ Keep preparation deterministic within the captured request environment. Changes 
 
 ## Read the calling Agent's conversation
 
-In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the Agent that issued the request. It returns `undefined` outside an active builtin Agent request. Direct calls and calls inside a resource script use the same binding. The Agent ID identifies a conversation, not necessarily a resource. Two contained Agents can have the same role and use the same pool without sharing any messages.
+In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the conversation that issued the request. It returns `undefined` outside an active builtin Agent engine request. Direct calls and calls inside a resource script use the same opaque SDK `caller.executionId` binding. Use the returned `AgentToolContext.kind` and `timelineId` to distinguish conversations within a session:
 
-The returned `AgentToolContext` carries the Agent ID, captured role, model and thinking level, and a read handle for its timeline. `contextUsage` reports the captured window and the input tokens reported for the response issuing this tool call. Missing measurements are null. The timeline snapshot describes the input to that response, not the tools now running. The handle expires when the request and its tool batch settle. Read it during the call:
+| `kind` | `timelineId` | Resource supplying access |
+| --- | --- | --- |
+| `agent` | Agent resource ID | Agent |
+| `reactor` | Run ID, also the session record group | Reactor |
+| `subagent` | Run ID, distinct from the task addressed by `taskId` | Subagent Pool |
+
+Only `subagent` exposes `taskId`. Neither the access owner nor a shared role distinguishes concurrent runs. For a top-level SDK tool intended only for certain access owners, declare `callers` with those resource contracts (for example, `[Agent, Reactor]`). This filters by resource kind, not by `AgentToolContext.kind`, and does not select targets for resource tools.
+
+The context carries the captured role, model and thinking level, and a read handle for its timeline. `contextUsage` reports the captured window and the input tokens reported for the response issuing this tool call. Missing measurements are null. The timeline snapshot describes the input to that response, not the tools now running. The handle expires when the request and its tool batch settle. Read it during the call:
 
 ```ts
 const agent = agentServices(plugin).current(caller);
@@ -97,7 +107,7 @@ if (agent) {
 
 Register `implementTransformer(AgentContextProjection, { id, transform })` in the module’s `transformers`. This is a one-way, synchronous projection, not a provider exchange: there is no response to restore. `defineAgentContextTransform` is the module shorthand for that same registration.
 
-Use context transforms to shape what a particular request needs, not to change the recorded facts. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
+`AgentContextRequest.timelineId` identifies the same conversation within `sessionId` as the tool context's `timelineId`. Use that pair for conversation-specific decisions, not the resource supplying access. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
 
 Provenance accompanies the model items but is not sent to the model. Preserve a part's original identity only when forwarding that part. Synthetic or replaced parts do not claim its provenance. Projection changes neither the saved timeline nor user-facing history.
 

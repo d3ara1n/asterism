@@ -27,10 +27,15 @@ export type RecalledExchange = {
   result: ModelInputPart[];
 };
 
-/** A read handle for the issuing Agent, scoped to the active request and its tool batch. */
-export interface AgentToolContext {
+export type AgentIdentity =
+  | { readonly kind: "agent" }
+  | { readonly kind: "reactor" }
+  | { readonly kind: "subagent"; readonly taskId: string };
+
+/** A read handle for the issuing timeline, scoped to the active request and its tool batch. */
+export type AgentToolContext = AgentIdentity & {
   /** Identifies the conversation, independently of the resource that supplies access. */
-  readonly id: string;
+  readonly timelineId: string;
   readonly state: { readonly role: string; readonly model: string; readonly thinking: ThinkingLevel | null };
   /** Current generation's reported input, independent of the pre-generation timeline. */
   readonly contextUsage: { readonly max: number | null; readonly used: number | null };
@@ -40,4 +45,4 @@ export interface AgentToolContext {
     /** A recorded exchange only when its removal annotation survives in this request. Never executes a tool. */
     recall(ref: string): RecalledExchange | undefined;
   };
-}
+};
