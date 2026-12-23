@@ -4,13 +4,14 @@ import { z } from "zod";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { applicationBrand, applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import {
-  dynamicIslandStateSchema, islandChannel, islandPinSchema, islandResourceSchema, type DynamicIslandState,
+  dynamicIslandStateSchema, islandChannel, islandDragSchema, islandPinSchema, islandResourceSchema, type DynamicIslandState,
 } from "@asterism-app/runtime/shared/dynamic-island.ts";
 import { languageChangedChannel, languageGetChannel } from "@asterism-app/runtime/shared/language.ts";
 import { notificationsSessionVisibleChannel, visibleSessionSchema } from "@asterism-app/runtime/shared/notifications.ts";
 import { appearanceChangedChannel, appearanceGetChannel } from "../shared/theme.ts";
 import { readAppearance } from "./appearance.ts";
 import { DesktopReminders, sameResource, type ReminderEvent } from "./desktop-reminders.ts";
+import { dragPosition, islandPlacement } from "./island-placement.ts";
 import { readLanguage } from "./language.ts";
 import { serveRendererPage, type TrustedFrame } from "./renderer-page.ts";
 import type { RuntimeHost } from "./runtime-host.ts";
@@ -26,23 +27,13 @@ interface Options {
   openMainWindow(): void;
 }
 
-/** A fixed transparent stage leaves room for the expanded layout and its floating controls.
- * Only display changes reposition it. Content and animation never resize a native window. */
-function islandBounds() {
-  const area = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(500, area.width);
-  // 30rem of content plus 6rem of chrome at the largest interface density.
-  const height = Math.min(576, Math.floor(area.height * 0.8));
-  return { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height };
-}
-
 type Preferences = Pick<DynamicIslandState, "enabled" | "pins">;
 
-/** Desktop unread marks outlive either page. Only the switch and explicit pins survive application exit. */
+/** Unread marks outlive either page. The native window owns its placement separately from shared reminders. */
 export class DesktopIsland {
-  private readonly store = new Store<Preferences & { version: number }>({
+  private readonly store = new Store<Preferences & { version: number; position: number }>({
     cwd: app.getPath("userData"), name: applicationStorage.dynamicIslandStore,
-    defaults: { version: preferenceVersion, enabled: false, pins: [] },
+    defaults: { version: preferenceVersion, enabled: false, pins: [], position: 0.5 },
   });
   private readonly preferences = dynamicIslandStateSchema.pick({ enabled: true, pins: true }).parse({
     enabled: this.store.get("enabled"), pins: this.store.get("pins"),
@@ -142,8 +133,11 @@ export class DesktopIsland {
       return;
     }
     if (this.island) return;
+    let position = z.number().min(0).max(1).parse(this.store.get("position"));
+    let area = screen.getPrimaryDisplay().workArea;
+    let placement = islandPlacement(area, position);
     const current = this.island = new BrowserWindow({
-      ...islandBounds(), frame: false, thickFrame: false, transparent: true, hasShadow: false, backgroundColor: "#00000000",
+      ...placement.bounds, frame: false, thickFrame: false, transparent: true, hasShadow: false, backgroundColor: "#00000000",
       title: applicationBrand.en, alwaysOnTop: true, show: false, skipTaskbar: true,
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
       // A hidden page observes work and starts the entrance animation for the next item.
@@ -175,27 +169,53 @@ export class DesktopIsland {
       else this.pendingOpen = parsed.data;
       this.options.openMainWindow();
     });
-    const place = () => current.setBounds(islandBounds());
+    const place = (target: number, resize = false) => {
+      const next = islandPlacement(area, target);
+      if (resize) current.setBounds(next.bounds);
+      else if (next.bounds.x !== placement.bounds.x) current.setPosition(next.bounds.x, next.bounds.y);
+      if (next.offset !== placement.offset) contents.send(islandChannel.offset, next.offset);
+      placement = next;
+    };
+    const onDisplayChange = () => {
+      area = screen.getPrimaryDisplay().workArea;
+      place(position, true);
+    };
+    contents.ipc.on(islandChannel.drag, (event, raw) => {
+      if (!trusted(event)) return;
+      const parsed = islandDragSchema.safeParse(raw);
+      if (!parsed.success) return;
+      if (!parsed.data) { place(position); return; }
+      const { delta, span, commit } = parsed.data;
+      const next = dragPosition(position, delta, span, area.width);
+      if (commit) {
+        this.store.set("position", next);
+        position = next;
+      }
+      place(next);
+    });
     contents.ipc.on(islandChannel.surface, (event, state) => {
       if (!trusted(event)) return;
       if (state === "hidden") { current.hide(); return; }
       if (state === "passive") current.setIgnoreMouseEvents(true, { forward: true });
       else if (state === "interactive") current.setIgnoreMouseEvents(false);
       else return;
-      if (!current.isVisible()) current.showInactive();
+      if (!current.isVisible()) {
+        contents.send(islandChannel.offset, placement.offset);
+        current.showInactive();
+      }
     });
-    screen.on("display-metrics-changed", place);
-    screen.on("display-added", place);
-    screen.on("display-removed", place);
-    contents.on("did-navigate", () => { this.reminders.setViewed(null); current.hide(); });
+    screen.on("display-metrics-changed", onDisplayChange);
+    screen.on("display-added", onDisplayChange);
+    screen.on("display-removed", onDisplayChange);
+    contents.on("did-navigate", () => { this.reminders.setViewed(null); current.hide(); place(position); });
     contents.on("render-process-gone", (_event, details) => {
       console.error("Dynamic Island renderer exited.", details.reason);
       current.destroy();
     });
     current.once("closed", () => {
-      screen.off("display-metrics-changed", place);
-      screen.off("display-added", place);
-      screen.off("display-removed", place);
+      screen.off("display-metrics-changed", onDisplayChange);
+      screen.off("display-added", onDisplayChange);
+      screen.off("display-removed", onDisplayChange);
       this.desktopWindow?.close();
       this.desktopWindow = null;
       this.reminders.setViewed(null);

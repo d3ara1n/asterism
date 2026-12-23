@@ -8,10 +8,15 @@ export const islandChannel = {
   enable: coreChannel("dynamic-island.enable"),
   pin: coreChannel("dynamic-island.pin"),
   view: coreChannel("dynamic-island.view"),
+  drag: coreChannel("dynamic-island.drag"),
+  offset: coreChannel("dynamic-island.offset"),
   surface: coreChannel("dynamic-island.surface"),
   open: coreChannel("dynamic-island.open"),
   consume: coreChannel("dynamic-island.consume"),
 } as const;
+export const islandDragSchema = z.strictObject({
+  delta: z.number(), span: z.number().positive(), commit: z.boolean(),
+}).nullable();
 export const islandResourceSchema = z.strictObject({
   sessionId: z.string().min(1), id: z.string().min(1), kind: z.string().min(1),
 });
@@ -33,6 +38,9 @@ export interface DynamicIslandBridge {
   view(resource: ResourceRef | null): void;
   /** Passive windows forward movement while clicks go to the application underneath. */
   surface(state: IslandSurfaceState): void;
+  /** Preview a horizontal displacement from the saved position. Null cancels the preview. */
+  drag(change: z.infer<typeof islandDragSchema>): void;
+  onOffset(listener: (offset: number) => void): () => void;
   open(resource: ResourceRef): void;
   consumeOpen(): Promise<ResourceRef | null>;
   onOpen(listener: (resource: ResourceRef) => void): () => void;

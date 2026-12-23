@@ -49,6 +49,7 @@ function useIslandCatalog(pins: readonly IslandPin[] | undefined, viewing: strin
 
 export function useIslandSelection(controller: ApplicationController) {
   const { island, resourceActivities, snapshot } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [stowed, setStowed] = useState(false);
   const [selection, select] = useState(initialSelection);
   const catalog = useIslandCatalog(island?.pins, selection.viewing?.resource.sessionId);
   const members = islandItems(island, resourceActivities, snapshot?.sessions ?? [], selection.viewing, catalog);
@@ -59,6 +60,7 @@ export function useIslandSelection(controller: ApplicationController) {
 
   const count = items.length;
   return {
+    stowed, setStowed,
     item, index, count, expanded: !!viewed, direction: state.direction, occurrence: state.occurrence,
     ambiguous: item && items.some(entry => entry.resource.sessionId !== item.resource.sessionId && entry.title === item.title),
     unread: items.filter((entry, position) => position !== index && entry.notice !== null).length,

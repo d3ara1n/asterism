@@ -66,6 +66,10 @@ On macOS and Windows, turn on **Dynamic Island** in the **Interface** section of
 
 The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded. If a pinned resource leaves the current history path, the pin remains unavailable until the resource returns or you unpin it.
 
+If the island covers a tab or toolbar, drag the compact item sideways along the top edge. Asterism remembers its relative position across restarts and display changes. Near an edge, a wider view moves inward just enough to fit.
+
+Drag the compact item upward to stow it as a small status strip. The strip follows the selected resource: gray for idle, blue for work, amber for attention, green for completion and red for an error or an unavailable resource. You can drag the strip sideways too. Click it to return to Compact View without reading any reminders. New activity never unstows the island, even after it was empty. Restarting Asterism or turning the feature off and back on resets it to Compact View.
+
 Click the compact item to expand it. This reads that resource's reminders, not the rest of the session's. You can switch applications to copy text without losing the expanded item. New reminders can change the compact selection, but never replace an expanded resource. Click the heading or press Escape to collapse. Once you leave a resource it drops out if it has no work, unread reminders or pin. The island hides when empty. Use **Open in workbench** for the full resource, including when a plugin offers no quick actions.
 
 A tool label shows the current or most recent operation while the Agent works. It can remain visible after a fast call finishes. The island groups rapid changes rather than replaying every call; use the workbench for the execution history.

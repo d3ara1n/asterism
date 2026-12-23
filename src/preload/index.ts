@@ -61,6 +61,12 @@ const bridge: DesktopBridge = {
     async enable(value) { await ipcRenderer.invoke(islandChannel.enable, value); },
     async pin(pin, pinned) { await ipcRenderer.invoke(islandChannel.pin, pin, pinned); },
     view: resource => ipcRenderer.send(islandChannel.view, resource),
+    drag: change => ipcRenderer.send(islandChannel.drag, change),
+    onOffset(listener) {
+      const receive = (_: Electron.IpcRendererEvent, offset: number) => listener(offset);
+      ipcRenderer.on(islandChannel.offset, receive);
+      return () => ipcRenderer.removeListener(islandChannel.offset, receive);
+    },
     surface: state => ipcRenderer.send(islandChannel.surface, state),
     open: resource => ipcRenderer.send(islandChannel.open, resource),
     async consumeOpen() { return islandResourceSchema.nullable().parse(await ipcRenderer.invoke(islandChannel.consume)); },

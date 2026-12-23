@@ -6,6 +6,8 @@
   "dynamicIslandSettings.pin": "固定到灵动岛",
   "dynamicIslandSettings.unpin": "从灵动岛取消固定",
   "dynamicIslandSettings.pinFailed": "无法更新灵动岛固定项。",
+  "dynamicIsland.drag": "左右拖动调整位置，向上拖动收纳",
+  "dynamicIsland.restore": "显示紧凑视图",
   "dynamicIsland.previous": "上一个资源",
   "dynamicIsland.unread": "另有 {count} 个资源有未读通知",
   "dynamicIsland.next": "下一个资源",
