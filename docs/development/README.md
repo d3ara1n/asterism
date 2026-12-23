@@ -4,6 +4,8 @@ This collection supports development of Asterism itself. It explains architectur
 
 Documents cover the object model, historical records, execution, plugin hosting, persistence, configuration, interface behavior, and delivery. Each topic is self-contained rather than a dependency in a reading sequence.
 
+For builtin execution, the [Agent model](agent-model.md) explains how resources, execution identities and turn containers relate. The [runtime](runtime.md) covers the request loop and scheduling, [context maintenance](context-maintenance.md) covers projection and retention, and [timeline and history](timeline.md) covers storage and selection.
+
 Implementation details are discovered from the current code when needed. Stable directory maps can explain responsibilities; per-file source indexes, API inventories, version catalogs, and duplicate feature checklists are unnecessary.
 
 ## Writing design documentation
@@ -32,7 +34,7 @@ Choose a primary home by the question the information answers. Another surface c
 
 ### Manual scope
 
-The Manual resource exposes application and public-package guides on demand. Guides explain decisions and source examples illustrate a prototype an Agent can inspect without running it. The target release’s SDK exports and declarations own current interfaces; application source and tests show how those interfaces behave. Ordinary tool use is self-contained through discovery. Internal engineering documents serve maintainers.
+The Manual resource exposes application and public-package guides on demand. Agents often retrieve a section by keyword to answer a user's question. Use recognizable resource names and headings that describe a decision or an observed result. State the relevant behavior and its consequences together, without assuming the rest of the page was read. Guides explain decisions and source examples illustrate a prototype an Agent can inspect without running it. The target release’s SDK exports and declarations own current interfaces; application source and tests show how those interfaces behave. Ordinary tool use is self-contained through discovery. Internal engineering documents serve maintainers.
 
 Group application resource topics in `docs/manual/using/resources/` by shared usage questions rather than by individual tools. Cover each resource's role, when to choose it, meaningful relationships, and tradeoffs or common mistakes. Include behavior and lifecycle caveats that help readers set expectations or understand an observed result. Briefly identify each resource so the section stands alone; related resources can share a chapter.
 

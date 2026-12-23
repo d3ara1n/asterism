@@ -13,7 +13,9 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Active session | A non-sleeping, non-archived session eligible to attach runtime resources |
 | Sleeping session | A paused session retained in the sidebar whose runtime lifetimes are ended until opened again |
 | Agent configuration | Reusable instructions, model defaults, and execution budgets |
-| Agent | Execution resource with a continuing conversation projected from session history |
+| Agent | Workbench resource with a continuing conversation projected from session history |
+| Subagent Pool | Resource accepting delegations and supplying shared resource access to its tasks |
+| Subagent | Contained participant executing one delegated task, not a workbench resource |
 | Reactor | Execution resource that runs one independent noninteractive turn per accepted Agent message or resource event |
 | Resource | Stable object identity, type, state, and lifecycle |
 | Resource presence | Membership in a session’s current reconstructed resource set |
@@ -34,10 +36,13 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 
 ## History and execution
 
+A session can contain multiple [execution timelines](agent-model.md#history-execution-timeline-and-model-context). When comparing other agent software, “session” may mean a single conversation rather than the Asterism workbench and its history.
+
 | Term | Meaning |
 | --- | --- |
 | Session tree | Immutable records and their parent relationships |
-| Timeline | Ancestor path from the logical beginning to one endpoint |
+| Session timeline | Ancestor path from the logical beginning to one endpoint of a session history tree |
+| Execution timeline | Ordered working records for one conversation, Reactor run or subagent task, backed by session history or memory |
 | Execution cursor | Persisted endpoint that receives new appends |
 | History selection | UI candidate that has not changed the execution cursor |
 | Branch | Presentation of an alternative continuation |
@@ -46,20 +51,22 @@ These terms distinguish the concepts used when developing Asterism. Each definit
 | Current data | Latest session/object values, independent of history reconstruction |
 | Record source | Host-stamped emitting plugin and optional resource |
 | Record group | Optional writer-supplied tag for related records, such as one Reactor run |
-| Conversation | Ordered messages, response blocks, tool exchanges and context maintenance facts for an Agent, a Reactor run or a subagent run |
+| Conversation | Continuing sequence of turns for one workbench Agent on the selected session path |
+| Reactor run | Independent work on one accepted input, with at most one turn and its own record group |
+| Subagent task | Pool-managed assignment with a private execution timeline and at most one turn |
 | Input message | Text, stored-file, and file-reference parts submitted to an Agent or Reactor, with source attribution and independent delivery timing |
 | Message sender | User, communicating Agent, or emitting resource, distinct from the receiving record writer |
 | Resource event message | Plugin-formatted facts submitted as an Agent message with the emitting resource's identity and name |
-| Turn | Agent processing of a batch of inputs and steering additions |
+| Turn | Work on one input or batch, including any delivered steering and subsequent requests for that work |
 | Request | One model response and its tool batch |
 | Block | Output organization and persistence unit |
 | Model projection | Request-specific representation of historical facts |
-| Model context | System instructions, projected conversation, and tool declarations available to the model for one request |
+| Model context | System instructions, projected timeline content and tool declarations available to the model for one request |
 | Request environment | Configuration, credentials, context, and access captured for one request |
 | Context maintenance | Keeping working context relevant and within the model window through context pruning and compaction while preserving recorded history |
 | Context pruning | Selectively replacing redundant or irrelevant tool exchanges with removal reasons in working context |
 | Context compaction | Replacing a prefix of model input with a checkpoint while retaining original history |
-| Context checkpoint | A saved summary or protocol-native prefix and the boundary where original conversation records resume |
+| Context checkpoint | A saved summary or protocol-native prefix and the boundary where retained execution records resume |
 | Resource busy | Active work that depends on the current timeline |
 | Settled | Relevant work has actually finished, including required cleanup |
 | Last write wins | Later backend-processed writes replace earlier current values |

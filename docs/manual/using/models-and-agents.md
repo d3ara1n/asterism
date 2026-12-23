@@ -60,7 +60,7 @@ A model role is a named, reusable choice of model and thinking level. To get sta
 
 To use a different model for a role, select it in the list. Choose **Follow default** to share the model again. A disabled role cannot run, and an explicitly selected model that becomes unavailable is not replaced automatically.
 
-An Agent role defines what the Agent does. Its **Default model role** determines which model and thinking level it normally uses. Agent conversations and delegated subagent tasks can share a model role even when their responsibilities differ. For example, exploration and research both use `fast` in builtin's supplied Agent roles, while the `advisor` consultation role uses `smart`. An explicit choice of model can still override the default for a particular conversation or delegated task.
+An Agent role defines what the Agent does. Its **Default model role** determines which model and thinking level it normally uses. Agents, Reactors and delegated subagent tasks can share a model role even when their responsibilities differ. For example, exploration and research both use `fast` in builtin's supplied Agent roles, while the `advisor` consultation role uses `smart`. An explicit choice of model can still override the default for a particular Agent, Reactor or delegated task.
 
 Session title generation and Peek use `utility`, independently of the model selected for the conversation. When `utility` follows `default`, both features use the `default` model and count toward its usage, including automatic title generation. Peek lets you ask questions about a conversation without adding them to it and requires a model that supports tool calling.
 
@@ -82,7 +82,9 @@ The **Skills** view counts each successful read as one use. The total includes r
 
 ## Shape working habits with an Agent role
 
-In builtin, each model request includes the selected role's instructions when present. They can guide the whole conversation: how the Agent starts work, when it reports progress, which decisions it brings back to you, and how it verifies results. Changing a shared role affects the next request of every Agent using it, including those in existing conversations.
+A role sets expectations for how to start work, report progress, verify results and return decisions to the user. Changing shared instructions affects later requests using that role, even in ongoing work. Delegated subagents also receive the role's subagent instructions.
+
+Match those expectations to [how the role will be used](working-with-agents.md). For example, a role that asks the user a question before editing can do so in an interactive Agent conversation. A Reactor needs a separate way to ask, such as Chat, and the reply starts a new run. A subagent can report an unresolved question to its coordinator.
 
 The default conversation role, `general`, has brief guidance on finding resources and reporting progress. You can start there or create a role with your own instructions. Even with empty role instructions, shared environment instructions and linked resource context still apply.
 
@@ -108,7 +110,7 @@ When you assign a new ID during import, delegation lists in the selected roles f
 
 Instructions describe what an Agent should do. Resource links supply the objects it can use. Resource policies constrain calls through Asterism's resource dispatcher, while delegation policies constrain which roles it can assign tasks to. These are distinct choices: selecting a role does not supply its target resources or establish a reporting route.
 
-Assistant availability is separate from enabling a configuration and from its outgoing delegation policy. A user-only configuration remains selectable for your conversations, but assistants cannot discover it as a creation or delegation target. Allowing assistant use does not require it to delegate further; its own delegation policy governs that separate choice. Closing a configuration to assistants prevents new model selections; it does not revoke an existing conversation or an accepted delegated task, hide participants you already connected, or remove earlier reports and history.
+Assistant availability is separate from enabling a configuration and from its outgoing delegation policy. A user-only configuration remains selectable when you set up an Agent or Reactor, but assistants cannot discover it as a creation or delegation target. Allowing assistant use does not require it to delegate further; its own delegation policy governs that separate choice. Closing a configuration to assistants prevents new model selections; it does not revoke an existing conversation or an accepted delegated task, hide participants you already connected, or remove earlier reports and history.
 
 Neither a narrow role nor a resource policy turns local execution into a sandbox. Permitted shells, plugins, and external processes can act with the operating-system user's capabilities. Consider the real effects of the resources you provide, not only the intended specialization of the Agent.
 

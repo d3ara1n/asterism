@@ -35,7 +35,7 @@ In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new 
 
 Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
 
-Messages from other Agents and built-in resource notifications use **This turn** so they can reach the Agent while it works. Only your own messages offer **Next turn** in the drafts box.
+In an Agent conversation, messages from other participants and built-in resource notifications use **This turn** so they can reach the Agent while it works. Only your own messages offer **Next turn** in the drafts box.
 
 To revise a message you already sent, choose **Edit message** on it. Asterism first saves any unsent input as a **Keep** draft. If saving fails, the session stays where it is. If the [session rewind](sessions-and-history.md#explore-alternatives-without-assuming-rollback) fails, the saved draft remains available.
 
@@ -45,7 +45,7 @@ Rewinding takes the entire session, including other Agents' conversations, back 
 
 Treat the Agent's explanation, an operation's reported outcome, and the resulting material as different evidence. A plausible answer is not proof that a file changed; a successful operation is not proof that the change meets your intent. Ask for the evidence appropriate to the task.
 
-Begin with ordinary conversation. Add another Agent when an independent context, a separate responsibility, or a continuing collaboration would help. More participants also create more handoffs and more work to reconcile their results.
+Begin with ordinary conversation. When you need another participant, [choose between a continuing Agent, a Reactor and a Subagent Pool](working-with-agents.md) based on what should happen to the next message or assignment.
 
 ## Use the application command palette
 

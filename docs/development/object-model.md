@@ -36,7 +36,7 @@ Templates independently retain the immutable bytes referenced by their saved dat
 
 ## Builtin Agents
 
-Builtin defines an Agent as an execution object that can also be a linked resource. Its controller projects context, resolves the request environment, and drives model and tool calls. This representation belongs to builtin; the host does not require other paradigms to represent Agents as resources.
+Builtin exposes continuing Agents, Reactors and Subagent Pools as workbench resources. A Reactor run and a pool task are work within those resources, not separate objects to link. The [Agent execution model](agent-model.md) distinguishes resource access from the timeline used for a request. Other paradigms need not represent their participants as resources.
 
 Agents have no intrinsic parent-child hierarchy. Collaboration composes creation, links, and communication. Creating another agent does not change the caller's resource access.
 
@@ -58,7 +58,9 @@ Resource categories differ in what Asterism owns:
 | --- | --- | --- |
 | External reference | A path or other locator | Inspection reads current external state |
 | Self-contained object | Current domain data | Historical reconstruction requires explicit records and projection |
-| Builtin Agent | Configuration selection and controller state | Conversation projects the current timeline |
+| Builtin Agent | Configuration selection and controller state | Conversation projects the current session timeline |
+| Reactor | Configuration and live scheduling | Grouped records retain individual runs, not a resumable queue |
+| Subagent Pool | Live task management | Delegations retain outcomes, not live task timelines |
 
 Current session and object data is scoped by typed data contracts. Saving it does not append a historical event. Cursor changes and branches do not copy or restore these values.
 

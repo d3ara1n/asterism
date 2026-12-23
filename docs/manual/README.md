@@ -1,10 +1,19 @@
 # Asterism manual
 
-This manual explains how to think about work in Asterism. It is for people using the workbench and authors deciding how their plugins should fit into it. Models consult relevant topics when helping with those tasks.
+The application manual helps an Agent answer questions about using Asterism. Its topics explain what to choose, how resources work together and why a user might see a particular result. The Manual resource also includes separate guides for plugin authors.
 
-For users, the emphasis is on organizing work, choosing responsibilities, sharing material, and understanding the difference between recorded work and its effects. For plugin authors, it is on ownership, integration choices, and the reasons behind the public extension model.
+Each topic stands on its own. The manual describes behavior, not the user's current setup. The explanation for a missing reply, for example, depends on the actual connections, link directions and recorded actions in that session.
 
-Each topic stands on its own. Begin with the question or decision you are trying to resolve rather than following a required reading sequence. An assistant can explain a relevant topic in your language and relate it to your work.
+## Questions about Agents
+
+| User's question | Topic |
+| --- | --- |
+| Should I use an Agent, a Reactor or a Subagent Pool? | [Choose how to work with Agents](using/working-with-agents.md) |
+| Why did a message join the current work or start a new run? Can I stop or resume it? | [Agent conversations and Reactor runs](using/resources/agents.md) |
+| Who can send a message, see a report or reply? Should I use Mesh or Room? | [Communication between Agents and Reactors](using/resources/agent-communication.md) |
+| How do I delegate a task, guide it or get its report? | [Subagent Pools](using/resources/subagent-pools.md) |
+| Can I reuse a role with a different model or set of resources? | [Models and Agent roles](using/models-and-agents.md) |
+| How can a Router and Workers coordinate? | [Agent paradigms](paradigms.md) and [user-defined workflows](using/workflows.md) |
 
 ## Find a topic
 

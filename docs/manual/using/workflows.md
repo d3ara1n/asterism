@@ -29,7 +29,7 @@ Asterism intentionally avoids splitting work into rigid built-in interaction mod
 | Workbench arrangement | Participating Agents, material, capabilities, communication links, and views for following the work |
 | Task instructions | The current goal, scope, deliverables, completion criteria, and decisions reserved for the user |
 
-An Agent paradigm describes a general way to interact or organize work. A workflow can combine several such patterns using the capabilities plugins provide. For example, one Agent can work directly with you and occasionally delegate a research question to a Subagent Pool.
+An Agent paradigm describes a general way to interact or organize work. A workflow can combine several such patterns using the capabilities plugins provide. For example, a continuing Agent can work directly with you while a Reactor handles incoming reports. Either can delegate a research question to a Subagent Pool. See [Choose how to work with Agents](working-with-agents.md).
 
 Skills can describe detailed procedures because they are selected methods, not infrastructure contracts. A skill does not supply missing resources, executable capabilities, or permission to act.
 
@@ -90,7 +90,7 @@ Builtin resources support different organizational models without requiring a ne
 - **Planner and executor:** one Agent proposes or maintains a plan while another performs approved steps, with user-defined boundaries for replanning.
 - **Peer collaboration:** Agents exchange findings directly without a permanent coordinator, using agreed responsibilities and a way to resolve open decisions.
 
-A Router–Worker arrangement gives one participant responsibility for dispatch and synthesis. Define assignment and reporting in user instructions or skills, and give each participant the resources its work requires. This changes the organization of the work without inherently requiring another implementation. For structured multi-task dependency tracking inside a session, builtin's [Project Board](resources/project-boards.md) tracks task prerequisites and targeted handoffs directly; additional plugins become useful when the arrangement needs runtime-enforced graph execution rather than conversational coordination.
+In a [Router–Worker arrangement](../paradigms.md#routerworker-coordination), decide who assigns work, who evaluates results and how a question finds its way back to the right participant. Give each participant the resources and [communication routes](resources/agent-communication.md) it needs. For structured multi-task dependency tracking inside a session, builtin's [Project Board](resources/project-boards.md) tracks task prerequisites and targeted handoffs directly; additional plugins become useful when the arrangement needs runtime-enforced graph execution rather than conversational coordination.
 
 ## Built-in workflow skills
 

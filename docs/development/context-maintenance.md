@@ -1,12 +1,12 @@
 # Context maintenance
 
-Context maintenance keeps working context relevant, reliable, and small enough for the model to use. Context pruning reviews tool exchanges for relevance. Compaction frees space by replacing an older prefix with a checkpoint. Both preserve the original conversation. The Agent controls timing and retention. The model protocol owns the encoding and validation of native checkpoints.
+Context maintenance keeps working context relevant, reliable, and small enough for the model to use. Context pruning reviews tool exchanges for relevance. Compaction frees space by replacing an older prefix with a checkpoint. Both preserve the original exchanges on the execution timeline. Builtin controls timing and retention. The model protocol owns the encoding and validation of native checkpoints.
 
 ## Agent timelines
 
-Conversation identity is independent of the resource that supplies access. A workbench Agent reads ungrouped records and addressed context from the selected session path. The adapter preserves session positions needed to order responses without loading grouped bodies. A Reactor run selects its own source and group **before** indexing positions, selecting checkpoints and loading messages. Filtering just the visible messages would let a concurrent run affect request origins or supply a native continuation. A [contained Agent](subagent-pool.md) appends facts to a private linear timeline in memory.
+One resource can supply access to several [execution timelines](agent-model.md#history-execution-timeline-and-model-context). A workbench Agent reads ungrouped records and addressed context from the selected session path. The adapter preserves session positions needed to order responses without loading grouped bodies. A Reactor run selects its own source and group **before** indexing positions, selecting checkpoints and loading messages. Filtering just the visible messages would let a concurrent run affect request origins or supply a native continuation. A [contained Agent](subagent-pool.md) appends facts to a private linear timeline in memory.
 
-The shared projection groups responses, pairs tools within each response, applies pruning decisions and selects the retained suffix. A provider call ID reused in another response does not establish submission or completion here. Work, pruning and compaction use the same context transforms. Each transform receives the conversation's `timelineId` within its session. A transform may omit an exchange without changing the underlying timeline or the retention boundary.
+The shared projection groups responses, pairs tools within each response, applies pruning decisions and selects the retained suffix. A provider call ID reused in another response does not establish submission or completion here. Work, pruning and compaction use the same context transforms. Each transform receives the execution `timelineId` within its session. A transform may omit an exchange without changing the underlying timeline or the retention boundary.
 
 The Agent reads a snapshot and writes through a timeline adapter. A response recorder pairs each tool submission with the completion sink returned by that adapter. The session adapter fills a pending operation at its original position. The memory adapter replaces the pending entry at the same sequence and updates the activity view. Neither completion changes a previously captured request. Checkpoints and pruning decisions append at the tip in both stores.
 
@@ -18,7 +18,7 @@ An omitted historical part becomes a `removed-attachment` marker in place, with 
 
 ## Selecting a checkpoint
 
-For each Agent request, search its checkpoints on the current timeline from newest to oldest and use the first applicable one. A text summary is always applicable. A native checkpoint requires [Native mode](model-configuration.md#context-compaction) and the same protocol, even when it contains readable text. A newer summary therefore supersedes an older compatible native checkpoint. With no match, project the conversation from the beginning. Pruning decisions and text summaries are local to the conversation and work across models, connections, and protocols.
+For each request, search the checkpoints on its execution timeline from newest to oldest and use the first applicable one. A text summary is always applicable. A native checkpoint requires [Native mode](model-configuration.md#context-compaction) and the same protocol, even when it contains readable text. A newer summary therefore supersedes an older compatible native checkpoint. With no match, project the execution timeline from the beginning. Pruning decisions and text summaries are local to that timeline and work across models, connections, and protocols.
 
 The model service carries a native checkpoint separately from ordinary model messages. It replays the checkpoint before the retained groups. A summary enters the message projection as a context item. Both forms can be used by subsequent work, pruning, and compaction requests. The configured method determines how the next checkpoint is generated, so native compaction can start from a text summary. Work request diagnostics record which checkpoint was used, with null denoting the full path.
 
@@ -88,7 +88,7 @@ The checkpoint's append position and its retention boundary are distinct. Later 
 
 Moving before the checkpoint excludes it. A damaged or invalid boundary fails explicitly instead of silently trimming history.
 
-Compaction activity and failures are transient view feedback. The conversation view maintains a reading window independently of the model selection.
+Compaction activity and failures are transient view feedback. The shared content view maintains a reading window independently of the model selection. An Agent conversation can open at a checkpoint. A Reactor run remains readable from its input even after compaction.
 
 ## Failure and cancellation
 

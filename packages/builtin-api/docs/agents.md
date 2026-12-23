@@ -76,9 +76,9 @@ To contribute linked-resource context files (such as a directory's `AGENTS.md`) 
 
 Keep preparation deterministic within the captured request environment. Changes to configuration or catalogs belong to later requests rather than altering the meaning of a request already being assembled.
 
-## Read the calling Agent's conversation
+## Read the calling Agent's execution timeline
 
-In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the conversation that issued the request. It returns `undefined` outside an active builtin Agent engine request. Direct calls and calls inside a resource script use the same opaque SDK `caller.executionId` binding. Use the returned `AgentToolContext.kind` and `timelineId` to distinguish conversations within a session:
+In a tool handler, `agentServices(plugin).current(caller)` from `@asterism-app/builtin-api/runtime` resolves the current execution context for the issuing request. It returns `undefined` outside an active builtin Agent engine request. Direct calls and calls inside a resource script use the same opaque SDK `caller.executionId` binding. Use the returned `AgentToolContext.kind` and `timelineId` to distinguish execution timelines within a session:
 
 | `kind` | `timelineId` | Resource supplying access |
 | --- | --- | --- |
@@ -101,13 +101,13 @@ if (agent) {
 
 `snapshot()` returns a detached `AgentTimelineSnapshot` for computing over retained facts in append order. The checkpoint identifies the selected summary or native continuation and the last position it replaces (inclusive). The retained path starts after that position and can contain no further messages. A position without a body preserves ordering where another record supplied the request origin. The snapshot predates the current response and tool batch. It is neither the entire session history nor the transformed messages sent to the provider.
 
-`agent.timeline.recall(ref)` returns a detached `RecalledExchange` only for a removal annotation present in the projected request. An unavailable reference returns `undefined`. A retrieved operation can have failed; retrieval does not execute it again. Use the SDK session interface for workspace operations such as changing a title or linking resources. The resource providing access does not identify a conversation.
+`agent.timeline.recall(ref)` returns a detached `RecalledExchange` only for a removal annotation present in the projected request. An unavailable reference returns `undefined`. A retrieved operation can have failed; retrieval does not execute it again. Use the SDK session interface for workspace operations such as changing a title or linking resources. The resource providing access alone cannot distinguish concurrent execution timelines.
 
 ## Transform model context without rewriting history
 
 Register `implementTransformer(AgentContextProjection, { id, transform })` in the module’s `transformers`. This is a one-way, synchronous projection, not a provider exchange: there is no response to restore. `defineAgentContextTransform` is the module shorthand for that same registration.
 
-`AgentContextRequest.timelineId` identifies the same conversation within `sessionId` as the tool context's `timelineId`. Use that pair for conversation-specific decisions, not the resource supplying access. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
+`AgentContextRequest.timelineId` identifies the same execution timeline within `sessionId` as the tool context's `timelineId`. Use that pair for timeline-specific decisions, not the resource supplying access. Keep tool calls and results paired. Treat earlier transforms as part of the input, and make the result deterministic within the captured request so unchanged context can stay reusable.
 
 Provenance accompanies the model items but is not sent to the model. Preserve a part's original identity only when forwarding that part. Synthetic or replaced parts do not claim its provenance. Projection changes neither the saved timeline nor user-facing history.
 

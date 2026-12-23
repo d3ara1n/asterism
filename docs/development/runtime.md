@@ -1,24 +1,16 @@
 # Agent runtime and model execution
 
-The builtin Agent engine owns conversation projection and the execution loop. It controls request iteration and turn boundaries through operations supplied by the container.
+The [builtin Agent model](agent-model.md) separates the shared execution loop from the policy of a continuing Agent conversation, a Reactor run or a delegated task. The engine prepares requests, maintains context, binds the requesting timeline for tools, records model events, accounts for usage and drives retries. The container supplies a timeline, resource environment, turn policy and feedback.
 
-Host language model services perform individual generation requests and tool batches from explicit messages and executable tools. Session-bound execution separately captures an access owner's environment and binds the shared resource dispatcher. Multiple conversations can use one access owner without sharing message state or a model-request singleton. The caller supplies each response's conversation position; the model service treats it as opaque correlation.
+Host language model services execute individual generation requests and tool batches from explicit messages and executable tools. Session-bound execution captures an access owner's environment and binds the shared resource dispatcher. Independent timelines can use one access owner concurrently. The caller supplies each response's position; the model service treats it as opaque correlation.
 
-## Sessions, conversations, and model context
+## Request projection
 
-A session can contain several workbench Agents. Its active timeline is the path through the history tree to the execution cursor. Selecting the records for one Agent or one Reactor run on that path gives its **conversation**. Asterism represents these records as input messages, response blocks, tool exchanges, and context maintenance events. A message from another Agent belongs to the receiving Agent's conversation once recorded there.
-
-The builtin Agent engine prepares requests, maintains context, binds the requesting conversation for tools, records model events, accounts for usage and drives retries. Each container supplies the timeline, resource environment, turn policy and feedback. An Agent owns a continuing conversation and drafts. A Reactor owns independent, session-backed runs. A Subagent Pool coordinates delegated tasks with private in-memory conversations, budgets, steering, audit and report delivery.
-
-> **Terminology note.** In informal discussions of history, *session* often stands for the active timeline. In other agent software and in discussions of a single Agent's work, *session* often means what Asterism calls a *conversation*.
-
-For each request, the built-in Agent projects the conversation into model input and supplies the current system instructions and tool declarations. Together they form the **model context**. The target protocol determines how to encode them. For example, OpenAI Responses can carry system instructions in a developer message at the start of `input` or in the separate `instructions` field.
-
-The same conversation can yield different contexts. Compaction can substitute a summary for earlier exchanges, and changing the target model can change which native continuation data the protocol can replay. Both projections preserve the recorded messages and blocks.
+For each request, builtin projects the execution timeline into model input and supplies current system instructions and tool declarations. The target protocol determines their encoding. For example, OpenAI Responses can carry system instructions in a developer message at the start of `input` or in the separate `instructions` field. [Checkpoint selection](context-maintenance.md#selecting-a-checkpoint) can yield different projections of the same records when the model changes.
 
 ## Messages and attribution
 
-An Agent input is a message with ordered text, stored-file, or file-reference parts and one of three sender kinds: user, Agent, or resource event. Resource plugins format event facts as readable text. All three sources share admission, persistent drafts, history records, and execution; sender kind does not select a scheduling path.
+An Agent input is a message with ordered text, stored-file, or file-reference parts and one of three sender kinds: user, Agent, or resource event. Resource plugins format event facts as readable text. For a continuing Agent, all three sources share admission, persistent drafts, history records and execution; sender kind does not select a scheduling path.
 
 Input record provenance identifies the receiving resource. Sender attribution separately identifies a user, a communicating Agent, or an emitting resource. Agent and event senders retain a resource reference and the sender name captured with the input. Trusted plugin code supplies this attribution; direct send derives it from its bound caller. Source attribution does not grant resource access or establish a reply route.
 
@@ -32,7 +24,7 @@ SDK events are typed transient notifications. A plugin callback may translate on
 
 ## Turns and input scheduling
 
-A turn groups the inputs an agent handles together. A request is one model response and its tool batch. Blocks are output units, not turn boundaries.
+The loop can make several model requests in one turn. Response blocks are output units, not turn boundaries. A container decides when to deliver inputs and whether to open another turn.
 
 ### Reactor runs
 
@@ -64,13 +56,13 @@ Boundary consumption follows these rules:
 
 Restoring drafts on startup does not send them. The Agent owns scheduling and runs one consuming loop at a time; host activity tracking also covers cleanup after a loop stops consuming.
 
-The workbench Agent has no request count or execution time limit; a turn continues while responses request tools or steering arrives. Agent configuration budgets apply only to subagent runs.
+A continuing Agent can keep working while responses request tools or steering arrives. Only [subagent tasks](subagent-pool.md#execution-contract) apply the configured request and duration budgets.
 
 ### Request retries
 
 Builtin retries model requests only before tool execution and for model-origin failures, except responses that ended because of output length (`length`) or content filtering (`content-filter`). Transport failures, HTTP rejections regardless of status, provider stream errors, malformed upstream payloads, premature EOF, empty responses, and other incomplete responses qualify for retry because intermediaries can rewrite statuses or drop connections unexpectedly. Local preparation, configuration, software failures, explicit cancellation, and tool execution do not trigger replay. Consecutive retries have a finite budget and cancellable backoff that honors valid provider delay headers. Subagent request and duration budgets also bound recovery.
 
-Each retry is a new request projected from the current history and captures its own environment. Completed usable blocks remain input; incomplete blocks do not. Recovery does not fabricate a user message or continue an unfinished JSON argument. Provider restrictions on the resulting conversation remain visible as upstream errors. The Agent's live activity represents requesting, generating, tool execution, and waiting to retry.
+Each retry is a new request projected from the current execution timeline and captures its own environment. Completed usable blocks remain input; incomplete blocks do not. Recovery does not fabricate a user message or continue an unfinished JSON argument. Provider restrictions on the resulting conversation remain visible as upstream errors. The Agent's live activity represents requesting, generating, tool execution, and waiting to retry.
 
 ## Failure summaries and diagnostic details
 
@@ -84,11 +76,11 @@ Execution diagnostics, response termination metadata, and Agent feedback propaga
 
 Input preparation is independent of loop startup. Idle input, steering, follow-ups, and Home's first input all pass through the same action preparers. Preparation can replace or reject an attempt and is distinct from committed acceptance.
 
-The Agent publishes input acceptance only after the new submission and its deduplication identity commit. The notification contains the final prepared input and whether it was queued. Home publishes after the outer session-creation transaction, not from its nested input write. Duplicate submissions and failed acceptance publish nothing.
+The continuing Agent publishes input acceptance only after the new submission and its deduplication identity commit. The notification contains the final prepared input and whether it was queued. Home publishes after the outer session-creation transaction, not from its nested input write. Duplicate submissions and failed acceptance publish nothing.
 
 For a continuing Agent, actual delivery is the append of an Agent input message record. Session record observers see idle delivery during acceptance and queued delivery at a request or turn boundary. A Reactor instead records the input at acceptance even when it must wait. Event subscriptions and record observers are separate mechanisms; receipt notification is not a prerequisite for observing an already committed record.
 
-Turn-end notifications are emitted after the runtime decides whether another turn will run. They include the outcome, turn-opening input identity, ending history position, and a settled flag. For a continuing loop, the position is captured before the next input batch is appended. For a stopped loop, runtime running state is cleared before publication. Steering and tool continuation do not end a turn.
+The continuing Agent emits turn-end notifications after the runtime decides whether another turn will run. They include the outcome, turn-opening input identity, ending history position, and a settled flag. For a continuing loop, the position is captured before the next input batch is appended. For a stopped loop, runtime running state is cleared before publication. Steering and tool continuation do not end a turn.
 
 Failures, cancellation, and failure to start execution also report their outcomes. A notification describes an execution boundary rather than sealing the historical turn; explicit continuation can resume the same input and later report another ending. Settled means this loop has stopped consuming, independently of remaining host task cleanup. Subsequent submissions may start another loop before a subscriber handles the notification.
 
@@ -100,17 +92,15 @@ At each request boundary, capture the message path, agent configuration, model t
 
 Changes recorded during a response affect the next request. Captured access does not freeze external file contents.
 
-Tool caller identity separates the resource supplying access (reference and title), the paradigm's role name and its optional opaque execution binding. The builtin paradigm binds each work request to an Agent and its captured timeline through completion of the tool batch, including nested script calls. Concurrent contained Agents can share both a pool and a role without sharing a conversation. The host passes the binding through without inspecting the Agent or using the binding to change resource visibility.
-
-The [builtin Agent service](../../packages/builtin-api/docs/agents.md#read-the-calling-agents-conversation) resolves that binding to a request-scoped conversation view. The SDK session facade remains the interface for workspace state and resource operations. Interaction availability is a separate execution capability.
+The host passes the caller's opaque binding through direct and scripted tool calls. Builtin resolves it against the captured work request until the batch settles. The [execution identity](agent-model.md#choosing-the-right-identity) identifies the participant; the SDK session facade supplies workspace state and resource operations.
 
 Resource type policy is enforced centrally by the resource dispatcher. Listing remains resource state discovery. Inspection returns the same state and tool definitions, adding a notice only when the current role is denied. Calls on a denied type return a rejected result before entering the resource tool implementation. Denial feedback names the captured role so a later request under a different role can interpret earlier feedback correctly. Resource policy leaves linked context and top-level tool behavior unchanged.
 
 Each session-bound request acquires shared lifetime holds for its captured directed resource relationships. Independent requests through the same receiver contribute independent holds. Unlink and removal events immediately change history and future discovery. Existing holders keep using the captured instances until their response, tool batch, and cleanup finish. Hold release follows actual completion, including cancellation cleanup.
 
-Request holds do not lock the timeline. The ordinary Agent protects its turn with an object-bound busy task because it writes conversation records. External runtime work can retain resource capabilities without taking that busy scope. Removing the access owner cancels its managed execution; removing an offered resource preserves other owners' captured requests through completion.
+Request holds do not lock the timeline. A continuing Agent turn and each active Reactor run hold object-bound busy scopes because they depend on the selected session path. External runtime work can retain resource capabilities without taking that busy scope. Removing the access owner cancels its managed execution; removing an offered resource preserves other owners' captured requests through completion.
 
-The Agent stores selection and activity state, not a second message history. System instructions are rebuilt from the current environment and are not persisted as conversation:
+The Agent stores selection and activity state, not a second message history. System instructions are rebuilt from the current environment and are not persisted as conversation messages:
 
 - Infrastructure descriptions explain primitives, inputs, outputs, and request boundaries.
 - Agent instructions define its selected role and work requirements.
@@ -150,7 +140,7 @@ Each request passes the full effective catalog (global plus linked resources) to
 
 ## Execution state
 
-Agent state combines its current-path records with the in-memory loop and interruption positions:
+A continuing Agent combines its current-path records with the in-memory loop and interruption positions:
 
 | State | Meaning |
 | --- | --- |

@@ -6,7 +6,7 @@ A specialist should be able to report progress or ask for a decision after the a
 
 ## What existing resources establish
 
-- [Mesh](../docs/manual/using/resources/agents-and-mesh.md) connects exposed live participants. Membership ends during sleep, and channel-local numbers are not durable addresses.
+- [Mesh](../docs/manual/using/resources/agent-communication.md#mesh-access-and-membership-are-different-directions) connects exposed live participants. Membership ends during sleep, and channel-local numbers are not durable addresses.
 - A [Todo List](../docs/manual/using/resources/todo-lists.md) can retain shared work and attribution. Claiming an item does not establish a communication route. Content edits do not notify participants.
 - [Session Manager](../docs/manual/using/resources/session-manager.md) can inspect sleeping sessions without waking them. Discovery, [creation](todo-2026-12-22-session-manager-creation.md) and message delivery are distinct operations.
 

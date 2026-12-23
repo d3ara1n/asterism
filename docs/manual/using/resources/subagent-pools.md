@@ -1,6 +1,6 @@
 # Delegate bounded work with a Subagent Pool
 
-A Subagent Pool is useful when a piece of work can be assigned independently and brought back as a report. Use continuing workbench Agents when the relationship itself needs an ongoing conversation. Delegation should reduce coordination effort, not make the task harder to account for.
+A **Subagent Pool** lets a coordinator delegate a specific task to a subagent and collect its report. The pool takes assignments, not incoming messages or events. A running task can receive additional instructions. Choose an [Agent or Reactor](../working-with-agents.md) instead when the specialist needs its own address for new messages.
 
 ## Choose an independent assignment
 
@@ -10,25 +10,25 @@ A task starts with the material supplied in its assignment, not the submitting A
 
 ## Arrange access separately from responsibility
 
-Make the pool available to the Agent that should delegate work. Separately, make directories, Notes, Terminals, or other working resources available to the pool. These links express the resources its tasks can use; they are not links to individual task views. For example, a Directory linked only to the coordinator remains unavailable to its delegated task until the Directory is also made available to the pool.
+Make the pool available to the Agent or Reactor that should delegate work. Separately, make directories, Notes, Terminals, or other working resources available to the pool. These links express the resources its tasks can use; they are not links to individual task views. For example, a Directory linked only to the coordinator remains unavailable to its delegated task until the Directory is also made available to the pool.
 
-The submitting Agent's access is not inherited simply because it assigned the work. A task's role can further restrict the resources it uses. Responsibility for investigating a directory and actual access to that directory are separate parts of the setup. A pool shared by several delegators supplies a common resource environment rather than a private copy of each delegator's links. Each task sees changes to the pool’s incoming links at its next request. A request already in progress keeps its original access.
+A task's role can further restrict the resources it uses. A pool shared by several delegators supplies a common resource environment rather than a private copy of each delegator's links. Each task sees changes to the pool’s incoming links at its next request. A request already in progress keeps its original access.
 
 Delegation policy is another boundary. A role can be suitable for receiving an assignment without being allowed to delegate further. Decide whether nested delegation serves the task and which decisions remain with the original coordinator or user.
 
 A pool made available to another pool can support further delegation when the task roles permit it. Sharing the first pool does not implicitly make every other pool available. A parent task ending, being cancelled, or exhausting its budget does not automatically cancel tasks it has already delegated. Those tasks belong to their receiving pool, so agree who tracks and stops outstanding work when a coordinator ends.
 
-A shared pool is a shared coordination surface. Agents with access can observe and guide its tasks, so use that arrangement when they should share responsibility for the work rather than assuming private ownership by the submitter.
+Other participants with access to the same pool can inspect and guide its tasks. The submitter does not have exclusive control.
 
-## Distinguish a task's role from its resource identity
+## Why can’t I message a subagent like a workbench Agent?
 
-A subagent uses its selected role's instructions and additional subagent instructions, but it is not an independent Agent resource on the workbench. Its execution and resource access belong to the pool. A role identifies how the task should work; it does not give the task the same resource identity as a continuing Agent.
+A subagent works on one task in the pool. It is not an independent contact on the workbench. To correct an assignment, direct additional instructions to that task while it is queued or running.
 
-Each task has its own temporary conversation. The pool does not give a task access to another task’s conversation, even when both use the same role. The task catalog excludes `get_agent_state`, resource creation, and session-level resource and title management.
+Each task has its own temporary working context. The pool does not give a task access to another task’s discussion, even when both use the same role. The subagent cannot set up its own workspace or manage the session title.
 
 Subagent tasks also run without direct user interaction. This is an execution limit separate from resource identity: giving the pool more links does not enable a task to ask the user a question. Arrange the working resources in advance, and use a continuing Agent for work that depends on direct user decisions during execution.
 
-A task still receives the shared environment instructions and skill catalog, together with context supplied by resources linked to the pool, such as a linked Directory's `AGENTS.md`. It does not inherit the submitting Agent's private resource environment. A suitable role does not supply missing background or resource links; the assignment and the pool's resource setup must provide them, subject to the role's resource restrictions.
+A task receives the selected role's regular and subagent instructions, the shared environment instructions and skill catalog, together with context supplied by resources linked to the pool, such as a linked Directory's `AGENTS.md`. It does not inherit the submitting Agent's private resource environment. A suitable role does not supply missing background or resource links; the assignment and the pool's resource setup must provide them, subject to the role's resource restrictions.
 
 ## Design the report before execution
 
@@ -44,7 +44,7 @@ Additional instructions should change the task's goal, constraints, or available
 
 Waiting for a task and owning its execution are different relationships. Ending a wait need not end the task, and a report can remain useful to several participants after execution finishes. Agree on who follows through rather than relying on the submitter's continued attention.
 
-A task's view is not a continuing workbench Agent. Closing the view does not stop its task, and a completed task cannot be restarted by sending another instruction. Further work is a new assignment with a new conversation. Instructions sent too late to reach a finishing task are reported as undelivered, not silently incorporated into its result.
+Closing the task view does not stop its work, and a completed task cannot be restarted by sending another instruction. Further work is a new assignment with its own context. Instructions sent too late to reach a finishing task are reported as undelivered, not silently incorporated into its result.
 
 ## Keep reports distinct from effects
 
@@ -56,4 +56,4 @@ Treat interrupted execution as something to assess, not automatically resume or 
 
 The pool owns queued and running tasks. Removing the pool, sleeping or archiving its session, or exiting Asterism ends that execution and saves available outcomes during cleanup. Merely hiding its card or switching sessions does not stop it. A coordinator ending its wait is not the same as ending the pool.
 
-Completed reports survive application restart, but running task conversations do not resume. A pending delegation with no surviving execution is marked interrupted. A task ID belongs to its pool, so keep the pool identity with any report reference; references targeting `tasks/<id>` open directly into a live task detail island.
+Completed reports survive application restart, but the full working discussion is temporary and unfinished tasks do not resume. A pending delegation with no surviving execution is marked interrupted. A task ID belongs to its pool, so keep the pool identity with any report reference; references targeting `tasks/<id>` open directly into a live task detail island.

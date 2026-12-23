@@ -18,9 +18,7 @@ The harness is the model-facing description of the execution environment, includ
 
 The shared foundation lets participants use explicit resources without requiring every implementation to adopt the same internal model. A plugin owns the behavior it adds; sharing the workbench does not erase that responsibility boundary.
 
-The builtin plugin provides conversational Agents that can also participate as resources. Their independence and ability to communicate support more than the main one-to-one interaction model.
-
-A session can contain several Agents alongside directories, notes, terminals, and other resources. Each built-in Agent has its own conversation derived from the session's current history. Sharing a session does not imply sharing model context or links.
+A coordination pattern does not dictate [how each participant works](using/working-with-agents.md). A continuing Agent or an event-driven Reactor can coordinate the work. A specialist might be another Agent or a subagent carrying out a bounded assignment through a Subagent Pool. Sharing a session does not imply sharing context or links.
 
 Directed links determine available resources and communication routes. Card placement supports navigation and observation. Spatial proximity, names, and reporting relationships do not change what a participant sees. Links shape context; they are not a permission system or an operating-system sandbox.
 
@@ -38,7 +36,7 @@ The following models can be arranged with builtin resources, assistant roles, an
 
 ### Router–Worker coordination
 
-Router and Worker are roles. For a continuing user-facing conversation, give an Agent the Router role to distribute tasks, collect reports and return questions or results. For independent intake, a [Reactor](using/resources/agents-and-mesh.md#reactor-one-independent-run-per-input) can play the Router role instead. Each report then starts a fresh run, so the Router needs a way to find the assignment, such as a shared task reference. Workers handle their assigned work in separate conversations.
+Router and Worker are roles. For a continuing user-facing conversation, give an Agent the Router role to distribute tasks, collect reports and return questions or results. For independent intake, a [Reactor](using/resources/agents.md#reactor-one-independent-run-per-input) can play the Router role instead. Each report then starts a fresh run, so the Router needs a way to find the assignment, such as a shared task reference. Workers handle their assigned work in separate conversations.
 
 Choose communication routes that support both assignment and reporting. Each Worker needs its own resource access; the Router’s resources are not automatically inherited. A bounded investigation and an ongoing conversation have different continuity needs, even when both are called Worker tasks.
 

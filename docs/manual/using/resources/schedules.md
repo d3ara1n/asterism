@@ -20,7 +20,7 @@ Expose each receiving Agent or Reactor to the Timer or Alarm. The reverse link l
 
 A trigger delivers the saved message to every directly linked recipient. It does not send a message to an external chat. If the work needs an external action, define that responsibility and provide the relevant communication resource.
 
-A running Agent receives steering at a request boundary. A [Reactor](agents-and-mesh.md#reactor-one-independent-run-per-input) starts a separate run for each accepted reminder. The schedule advances without waiting for delivery or completion. If work can take longer than the interval, decide whether overlapping runs are appropriate.
+A running Agent receives steering at a request boundary. A [Reactor](agents.md#reactor-one-independent-run-per-input) starts a separate run for each accepted reminder. The schedule advances without waiting for delivery or completion. If work can take longer than the interval, decide whether overlapping runs are appropriate.
 
 ## Availability determines when a reminder can run
 

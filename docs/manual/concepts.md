@@ -14,7 +14,7 @@ Asterism provides **primitives**, building blocks you can use independently. For
 
 A **session** contains the inputs, objects, relationships, and history for a piece of work. It can exist independently of an Agent conversation. In builtin, several Agents can share a session, each with its own conversation derived from that session’s current history.
 
-In builtin, an **agent configuration** describes reusable responsibility and behavior. A workbench **Agent** carries out work in its own conversation. Reusing a configuration does not mean sharing that conversation or its links.
+An **Agent role** describes reusable responsibilities and working habits. It does not decide whether work continues in the same discussion. An **Agent** keeps a conversation, a **Reactor** handles each incoming message or event in a fresh run, and a **Subagent Pool** takes assignments for individual subagents. Reusing a role does not share the work or its resources. See [Choose how to work with Agents](using/working-with-agents.md) for examples.
 
 A message can be a user request, another Agent’s report, or an event from a resource. Its source matters when deciding how to interpret it: a report or event supplies information, not the user’s approval for a new scope of work.
 

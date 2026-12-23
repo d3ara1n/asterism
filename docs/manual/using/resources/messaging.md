@@ -1,6 +1,6 @@
 # Work with Conversations and Chat resources
 
-An external messaging connection represents an identity participating on another platform. Connect it to an Agent for a continuing work context or to a [Reactor](agents-and-mesh.md#reactor-one-independent-run-per-input) for an independent run per delivered event. Decide who the recipient speaks for, which material it can see, and when it should answer outside Asterism.
+An external messaging connection represents an identity participating on another platform. Connect it to an Agent for a continuing work context or to a [Reactor](agents.md#reactor-one-independent-run-per-input) for an independent run per delivered event. Decide who the recipient speaks for, which material it can see, and when it should answer outside Asterism.
 
 ## Conversations: discover and choose what to follow
 

@@ -14,7 +14,7 @@ Asterism's links delimit the resources supplied to an Agent, and resource operat
 
 Card placement helps a person follow the work; links determine resource relationships. Hiding a card is a presentation choice, not a way to unlink a resource or stop its background activity. Removing a resource is a different decision because other work may still depend on it.
 
-Relationships are directional. Giving one Agent access to another does not automatically give the second Agent a return route or the first Agent's resources. When planning collaboration, consider access to material, the route for assigning work, and the route for returning findings separately.
+Relationships are directional. [Giving one Agent access to another](resources/agent-communication.md#direct-messages-and-replies) does not automatically give the second Agent a return route or the first Agent's resources. When planning collaboration, consider access to material, the route for assigning work, and the route for returning findings separately.
 
 ## Treat resources as current reality
 
