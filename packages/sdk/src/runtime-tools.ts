@@ -1,4 +1,4 @@
-import { defineTool, type StructuredToolContract, type FreeformToolContract, type ToolInput } from "./module-contract.ts";
+import { defineTool, type StructuredToolContract, type FreeformToolContract, type ResourceContract, type ToolInput } from "./module-contract.ts";
 import type { Json } from "./json.ts";
 import type { ObjectReader, ToolSession } from "./objects.ts";
 import type { CallResult, ToolCaller } from "./runtime-contracts.ts";
@@ -27,6 +27,8 @@ export interface TopLevelToolContext<D extends Json = Json> {
 }
 /** Top-level tools declare their definition and implementation together, independently of resource support relationships. */
 interface TopLevelExecution<D extends Json> {
+  /** Resource kinds that can call this tool directly or in scripts. Omit to accept every caller. */
+  readonly callers?: readonly ResourceContract[];
   /** Encodes D for progress/history and decodes it for views and model projection. */
   readonly resultSchema: z.ZodType<D>;
   readonly effect: "read" | "write";

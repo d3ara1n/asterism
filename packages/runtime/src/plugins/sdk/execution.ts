@@ -123,15 +123,16 @@ export function bindExecution({ owner, host, events, runs, objects: { own, check
         finally { activity.close(); }
       }, { object: ref, signal: options?.signal, affectsHistory: false }).done;
     },
-    async withProgress(resource, work) {
+    async withProgress(resource, work, group) {
       own(resource.kind); checkRef(resource);
       const ref = { ...resource }, key = Symbol();
+      const attribution = { objectId: ref.id, ...(group === undefined ? {} : { group }) };
       let timer: ReturnType<typeof setTimeout> | undefined;
       live.set(key, { ref, blocks: [] });
       try {
         return await work({ event(event) {
           if (event.type !== "progress") return;
-          live.get(key)!.blocks = event.blocks.map(block => ({ ...structuredClone(block), objectId: ref.id }));
+          live.get(key)!.blocks = event.blocks.map(block => ({ ...structuredClone(block), ...attribution }));
           timer ??= setTimeout(() => { timer = undefined; host.sessions.progressChanged(ref.sessionId); }, 32);
         } });
       } finally {

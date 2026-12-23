@@ -418,6 +418,26 @@ describe("Host implementation of the workbench SDK", () => {
     expect(c.context().object(sessionId, Counter, id).get(State)).toBe(6);
   });
 
+  it("keeps live block groups local to overlapping progress scopes on the same resource", async () => {
+    const c = counter();
+    const { service, sessionId } = open([c.plugin]);
+    const context = c.context();
+    const { ref } = context.object(sessionId, Counter, await create(service, sessionId));
+    const progress = (id: string): ModelRunEvent => ({ type: "progress",
+      blocks: [{ id, responseId: id, ordinal: 0, kind: "text", text: id, endedAt: null }] });
+    await context.execution.withProgress(ref, async first => {
+      await context.execution.withProgress(ref, async second => {
+        second.event(progress("b"));
+        first.event(progress("a"));
+        const watch = context.sessions.watch(sessionId, () => {});
+        try {
+          expect(watch.current.live.find(block => block.id === "a")?.group).toBe("one");
+          expect(watch.current.live.find(block => block.id === "b")?.group).toBe("two");
+        } finally { watch.close(); }
+      }, "two");
+    }, "one");
+  });
+
   // Activity queries recover live work independently of notices and of how many overlapping scopes the resource owns.
   it("queries ongoing activities without replay, and ending one scope leaves its peer running", async () => {
     const c = counter();
@@ -1872,7 +1892,7 @@ describe("Pending operation records", () => {
     await service.sessions.execute({ type: "watch", sessionId });
     let first!: string, second!: string;
     session.commit(writer => {
-      first = writer.begin(Operation, { task: "First task" });
+      first = writer.begin(Operation, { task: "First task" }, { group: "batch" });
       second = writer.begin(Operation, { task: "Second task" });
     });
     const captured = session.snapshot();
@@ -1894,7 +1914,7 @@ describe("Pending operation records", () => {
     expect(completed.map(record => [record.id, record.sequence])).toEqual([[second, 2], [first, 1]]);
     // The first read can happen after completion; it still observes the originally captured pending state.
     expect(captured.records.query(Operation, { scope: "timeline" })).toMatchObject([
-      { record: { id: first, pending: true }, data: { input: { task: "First task" }, output: null } },
+      { record: { id: first, pending: true, group: "batch" }, data: { input: { task: "First task" }, output: null } },
       { record: { id: second, pending: true }, data: { input: { task: "Second task" }, output: null } },
     ]);
     expect(session.snapshot().records.query(Operation, { scope: "timeline" })).toMatchObject([
@@ -1905,7 +1925,7 @@ describe("Pending operation records", () => {
     expect(update.nodes).toEqual([]);
     const rendered = applySessionNodes(currentBodies, update.nodes, update.completed);
     expect(rendered.map(node => node.id)).toEqual(current.nodes.map(node => node.id));
-    expect(rendered.find(node => node.id === first)).toMatchObject({ pending: false, data: { output: { report: "First report" } } });
+    expect(rendered.find(node => node.id === first)).toMatchObject({ pending: false, group: "batch", data: { output: { report: "First report" } } });
     expect(current.nodes.find(node => node.id === first)?.pending).toBe(true);
     await service.sessions.execute({ type: "select", sessionId, nodeId: oldBranch });
     expect(session.snapshot().records.first(Operation, { scope: "timeline" })).toMatchObject({ data: { output: { report: "First report" } } });
@@ -1913,8 +1933,8 @@ describe("Pending operation records", () => {
     expect(session.snapshot().records.query(Operation, { scope: "timeline" })).toEqual([]);
     await service.close(); services.splice(services.indexOf(service), 1);
     const reopened = new ApplicationService(root, { plugins: [plugin] }); services.push(reopened);
-    expect(c.context().session(sessionId).snapshot().records.first(Operation, { scope: "session" }))
-      .toMatchObject({ record: { id: first, pending: false }, data: { output: { report: "First report" } } });
+    expect(c.context().session(sessionId).snapshot().records.first(Operation, { scope: "session", group: "batch" }))
+      .toMatchObject({ record: { id: first, pending: false, group: "batch" }, data: { output: { report: "First report" } } });
   });
 
   it("keeps input and final results immutable and checks record contract and emitting resource", async () => {

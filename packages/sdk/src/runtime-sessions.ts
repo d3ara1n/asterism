@@ -115,6 +115,7 @@ export interface SessionHistoryQuery {
   readonly levels?: readonly RecordPreviewPriority[];
   readonly contracts?: readonly string[];
   readonly source?: string | null;
+  readonly group?: string | null;
   readonly from?: string;
   readonly before?: string;
   readonly edge?: "first" | "last";
@@ -152,6 +153,7 @@ export interface SessionHistorySearchQuery {
   readonly levels?: readonly RecordPreviewPriority[];
   readonly contracts?: readonly string[];
   readonly source?: string | null;
+  readonly group?: string | null;
   readonly caseSensitive?: boolean;
   readonly regex?: boolean;
   readonly limit?: number;
@@ -167,6 +169,7 @@ export interface SessionHistorySearchMatch {
   readonly contract: RecordRef;
   readonly level: RecordPreviewPriority;
   readonly source: Source;
+  readonly group?: string;
   readonly sourceTitle: string | null;
   readonly jsonPath: string;
   readonly snippet: string;
@@ -190,7 +193,7 @@ export type SessionArchiveResult =
   | { readonly archived: false; readonly warnings: readonly SessionArchiveWarning[]; readonly busy: boolean; readonly watching: boolean };
 
 /** Live streaming block emitted by an active executor in a watched session, attributed to its owning object. */
-export type SessionLiveBlock = ModelLiveBlock & { readonly objectId: string };
+export type SessionLiveBlock = ModelLiveBlock & { readonly objectId: string; readonly group?: string };
 
 /** Snapshot of active execution progress for one session, shared across GUI and headless observers. */
 export interface SessionProgressSnapshot {

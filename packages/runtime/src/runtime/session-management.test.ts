@@ -140,6 +140,27 @@ describe("RecordContract shared preview priority", () => {
 });
 
 describe("SessionManager read-only inspection, search, and state management", () => {
+  it("counts history pages and scans search hits within the selected group only", () => {
+    const { plugin, createSession } = setup();
+    const { id, executor } = createSession("Grouped notes");
+    let last!: string, plain!: string;
+    executor.commit(writer => {
+      writer.append(PrimaryNote, { text: "Review first" }, { group: "a" });
+      last = writer.append(PrimaryNote, { text: "Review second" }, { group: "a" });
+      plain = writer.append(PrimaryNote, { text: "Review general" });
+      writer.append(PrimaryNote, { text: "Review other" }, { group: "b" });
+    });
+    expect(plugin.sessions.history(id, { scope: "timeline", group: "a", limit: 1 })).toMatchObject({
+      totalMatched: 2, truncated: true, items: [{ id: last, group: "a" }],
+    });
+    expect(plugin.sessions.search({ query: "Review", sessionIds: [id], group: null })).toMatchObject({
+      recordsScanned: 1, matches: [{ recordId: plain }],
+    });
+    expect(plugin.sessions.search({ query: "Review", sessionIds: [id], group: "a", limit: 1 })).toMatchObject({
+      truncated: true, matches: [{ recordId: last, group: "a" }],
+    });
+  });
+
   it("inspects current and other sessions, respects branches and preview levels, and never wakes sleeping or archived sessions", async () => {
     const { app, createSession, setupCallerWithManager, call, getAttachedCount } = setup();
     const current = createSession("Control Room");

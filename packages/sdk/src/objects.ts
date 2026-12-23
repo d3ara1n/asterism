@@ -24,9 +24,9 @@ export interface ResourceActionOptions {
 /** Data and event writes within a synchronous transaction; the host limits the validity of writer calls. */
 export interface SessionWriter {
   /** Append to the current timeline tip at commit time and advance the cursor; previously obtained read-only snapshots do not determine the append position. */
-  append<T extends Json>(contract: RecordContract<T>, data: NoInfer<T>): string;
+  append<T extends Json>(contract: RecordContract<T>, data: NoInfer<T>, options?: { group?: string }): string;
   /** Publish an operation's immutable input at the current timeline tip, with its result still pending. */
-  begin<I extends Json, O extends Json>(contract: OperationRecordContract<I, O>, input: NoInfer<I>): string;
+  begin<I extends Json, O extends Json>(contract: OperationRecordContract<I, O>, input: NoInfer<I>, options?: { group?: string }): string;
   /** Complete a pending operation on any branch without moving the cursor. Object writers require the same emitting object. */
   complete<I extends Json, O extends Json>(contract: OperationRecordContract<I, O>, id: string, output: NoInfer<O>, options?: { content?: ContentReader }): void;
   set<T extends Json>(contract: DataContract<T>, data: NoInfer<T>): void;

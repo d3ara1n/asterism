@@ -47,13 +47,17 @@ export interface StoredSessionStructure {
   readonly contracts: readonly { readonly id: string; readonly timelineCount: number; readonly totalCount: number }[];
 }
 
+// Read the opaque group as JSON so escaped characters, including NUL, round-trip exactly as in the full node.
 const structureColumns = `id, parent_id AS parentId, seq, contract, session_id AS sessionId,
   json_extract(payload, '$.createdAt') AS createdAt, json_extract(payload, '$.source') AS sourceJson,
-  json_extract(payload, '$.pending') AS pending`;
-type StructureRow = Omit<StructuralNode, "source" | "pending"> & { sourceJson: string | null; pending: number | null };
+  payload -> '$.group' AS groupJson, json_extract(payload, '$.pending') AS pending`;
+type StructureRow = Omit<StructuralNode, "source" | "group" | "pending"> & {
+  sourceJson: string | null; groupJson: string | null; pending: number | null;
+};
 function structureNode(row: StructureRow): StructuralNode {
-  const { sourceJson, pending, ...node } = row;
+  const { sourceJson, groupJson, pending, ...node } = row;
   return { ...node, source: sourceJson === null ? null : JSON.parse(sourceJson),
+    ...(groupJson === null ? {} : { group: JSON.parse(groupJson) }),
     ...(pending === null ? {} : { pending: pending === 1 }) };
 }
 

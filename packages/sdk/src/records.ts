@@ -14,6 +14,8 @@ export interface RecordInfo {
   readonly contract: RecordRef;
   /** Writer; stamped by the host according to the write channel, while the associated object belongs in data. */
   readonly source: Source;
+  /** Opaque group assigned by the writer; absent for ungrouped records. */
+  readonly group?: string;
   /** Present for operations published before completion; false after their one-time result is stored. */
   readonly pending?: boolean;
 }
@@ -112,6 +114,8 @@ export interface RecordQuery {
   readonly ids?: readonly string[];
   /** Emitting resource identity; null selects records without an emitting resource. */
   readonly source?: string | null;
+  /** Exact group; null selects only ungrouped records, omission selects all groups and ungrouped records. */
+  readonly group?: string | null;
   /** Select the first or last matches in append order; results always retain append order. */
   readonly edge?: "first" | "last";
   readonly limit?: number;

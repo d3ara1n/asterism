@@ -10,6 +10,7 @@ export function toRecord(node: SessionNode, sequence: number): SessionRecord {
   const { id, sessionId, parentId, createdAt, source, contract, data, model, recipient } = node;
   return deepFreeze({ id, sessionId, parentId, sequence, createdAt, contract: { id: contract },
     source: structuredClone(source), data: structuredClone(data), context: model === null ? null : { text: model, recipient },
+    ...(node.group === undefined ? {} : { group: node.group }),
     ...(node.pending === undefined ? {} : { pending: node.pending }) });
 }
 export function toRecordInfo(node: SessionNodeInfo): RecordInfo {
@@ -20,6 +21,7 @@ export function recordNode(record: SessionRecord): SessionNode {
   return { id: record.id, sessionId: record.sessionId, parentId: record.parentId, createdAt: record.createdAt,
     source: record.source, contract: record.contract.id, data: record.data,
     model: record.context?.text ?? null, recipient: record.context?.recipient ?? null,
+    ...(record.group === undefined ? {} : { group: record.group }),
     ...(record.pending === undefined ? {} : { pending: record.pending }) };
 }
 export function resourceSnapshot(ref: ResourceRef, resource: FoldedObject): ResourceSnapshot {

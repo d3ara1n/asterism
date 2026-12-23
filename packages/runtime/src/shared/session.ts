@@ -18,7 +18,7 @@ export const sourceSchema = z.strictObject({ plugin: id, resource: z.strictObjec
 export const sessionNodeSchema = z.strictObject({
   id, sessionId: id, parentId: id.nullable(), createdAt: z.string(), source: sourceSchema,
   contract: id, data: jsonSchema, model: z.string().nullable(), recipient: id.nullable(),
-  pending: z.boolean().optional(),
+  group: z.string().optional(), pending: z.boolean().optional(),
 });
 export type SessionNode = z.infer<typeof sessionNodeSchema>;
 export const sessionNodeInfoSchema = sessionNodeSchema.omit({ data: true, model: true, recipient: true }).extend({ sequence: z.number().int().positive() });
@@ -57,7 +57,7 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
 export type SessionMutation = Exclude<SessionCommand, { type: "read" | "preview" | "watch" | "unwatch" | "records.read" | "disposal.warnings" | `template.${string}` }>;
 /** Runtime-only output projection without parent pointers, outside selectable history nodes. */
-const liveBase = { id, objectId: id, responseId: id, ordinal: z.number().int().nonnegative() };
+const liveBase = { id, objectId: id, group: z.string().optional(), responseId: id, ordinal: z.number().int().nonnegative() };
 export const liveBlockSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...liveBase, kind: z.literal("text"), text: z.string(), endedAt: z.number().nonnegative().nullable() }),
   z.strictObject({ ...liveBase, kind: z.literal("thinking"), text: z.string(), startedAt: z.number().nonnegative(), endedAt: z.number().nonnegative().nullable() }),

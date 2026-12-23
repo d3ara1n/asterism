@@ -18,6 +18,7 @@ import type { SessionNode, SessionNodeInfo } from "../shared/session.ts";
 import { SessionError, type SessionTree, type StoredSessionCatalogEntry } from "../session/tree.ts";
 import type { FolderStore } from "../session/folders.ts";
 import { createSearchMatcher, searchRecordData } from "../session/inspection.ts";
+import { matchesSourceAndGroup } from "../session/query.ts";
 import { toRecord, toRecordInfo } from "../plugins/records.ts";
 
 const ObjectAdded = defineRecord("object_added", { preview: "omit", schema: z.object({ id: z.string() }) });
@@ -210,10 +211,8 @@ export function createSessionManagement(deps: SessionManagementDeps): Omit<Sessi
         const levelFilter = query.levels !== undefined ? new Set(query.levels) : null;
         let candidates = scoped.slice(start, end);
         if (contractFilter) candidates = candidates.filter(item => contractFilter.has(item.contract));
-        if (query.source !== undefined) {
-          candidates = candidates.filter(item =>
-            query.source === null ? item.source?.resource == null : item.source?.resource?.id === query.source);
-        }
+        if (query.source !== undefined || query.group !== undefined)
+          candidates = candidates.filter(item => matchesSourceAndGroup(item, query));
         // Filter out statically excluded levels before reading dynamic records.
         if (levelFilter) {
           candidates = candidates.filter(item => {
@@ -312,10 +311,7 @@ export function createSessionManagement(deps: SessionManagementDeps): Omit<Sessi
           const scoped = scope === "timeline" ? stored.timeline : stored.all;
           const candidates = scoped.filter(info => {
             if (contractFilter && !contractFilter.has(info.contract)) return false;
-            if (query.source !== undefined) {
-              const matchesSource = query.source === null ? info.source?.resource == null : info.source?.resource?.id === query.source;
-              if (!matchesSource) return false;
-            }
+            if (!matchesSourceAndGroup(info, query)) return false;
             const fixed = staticLevelOf(info.contract);
             return fixed === null || levels.has(fixed);
           });
@@ -347,6 +343,7 @@ export function createSessionManagement(deps: SessionManagementDeps): Omit<Sessi
                   contract: { id: info.contract },
                   level,
                   source: structuredClone(info.source),
+                  ...(info.group === undefined ? {} : { group: info.group }),
                   sourceTitle: sourceTitleOf(info, stored.resourceTitles),
                   jsonPath: hit.jsonPath,
                   snippet: hit.snippet,

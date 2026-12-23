@@ -172,26 +172,26 @@ export function bindObjects(owner: string, host: PluginHostServices, sessionRuns
           throw new PluginApiError("invalid_argument", "Use the declared record contract instance.");
         return declared;
       };
-      const append = (contract: RecordContract, data: Json, pending?: true) => {
+      const append = (contract: RecordContract, data: Json, group?: string, pending?: true) => {
         check();
         const declared = declaredRecord(contract);
         const value = encodePluginData(declared, data);
         captureInput(value);
         const recordId = writer.append({ contract: declared.id, data: value, model: null, recipient: null,
-          source: { plugin: owner, resource: ref ?? null }, ...(pending ? { pending } : {}) });
+          source: { plugin: owner, resource: ref ?? null }, ...(group === undefined ? {} : { group }), ...(pending ? { pending } : {}) });
         host.content?.bind(access(id, ref?.id, scope), { kind: "record", id: recordId }, value);
         return recordId;
       };
       try {
         synchronous(() => work({
-          append(contract, data) {
-            return append(contract, data);
+          append(contract, data, options) {
+            return append(contract, data, options?.group);
           },
-          begin(contract, input) {
+          begin(contract, input, options) {
             check();
             if (!("outputSchema" in declaredRecord(contract)))
               throw new PluginApiError("invalid_argument", "Use an operation record contract.");
-            return append(contract, { input, output: null }, true);
+            return append(contract, { input, output: null }, options?.group, true);
           },
           complete(contract, recordId, output, options) {
             check();

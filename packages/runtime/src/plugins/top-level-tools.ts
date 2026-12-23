@@ -16,7 +16,9 @@ export interface RegisteredTopLevelTool { tool: TopLevelTool; sdk: SdkContext; r
 export function bindTopLevelTools(entries: readonly RegisteredTopLevelTool[], caller: ToolCaller, policy: (name: string) => boolean, linked: readonly ResourceRef[], requestInteractive: boolean, resourceToolRestriction: (kind: string) => string | null): BoundTopLevelTool[] {
   const ref = caller.ref;
   const capturedLinked = Object.freeze(linked.map(item => Object.freeze({ ...item })));
-  return entries.filter(entry => policy(entry.tool.name)).map(({ tool, sdk, runs }) => ({
+  const eligible = entries.filter(({ tool }) => policy(tool.name) &&
+    (!tool.callers || tool.callers.some(resource => resource.kind === ref.kind)));
+  return eligible.map(({ tool, sdk, runs }) => ({
     tool,
     available: requestInteractive || !tool.requiresInteraction,
     resolve(args, callId, interactive = requestInteractive) {

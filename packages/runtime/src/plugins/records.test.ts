@@ -25,6 +25,26 @@ const value = (id: string, parentId: string | null, data: unknown, type = contra
   node(id, parentId, event(type, data as never, { source: { plugin: "example.plugin", resource: null } }));
 
 describe("Contract decoding on shared timelines", () => {
+  it("filters exact groups before paging and keeps ungrouped records distinct from an empty group", () => {
+    const { tree, sessionId } = stored();
+    const append = (value: number, group?: string) => tree.appendToTimeline(sessionId,
+      { ...event(contract.id, { value }), ...(group === undefined ? {} : { group }) });
+    const first = append(1, "run"), boundary = append(2), last = append(3, "run");
+    const empty = append(4, ""), other = append(5, "run\0other");
+    const nodes = [first, boundary, last, empty, other];
+    const parse = vi.spyOn(sessionNodeSchema, "parse");
+    for (const view of [tree.view(sessionId), nodeView(sessionId, "Local", nodes, other.id)]) {
+      const { records } = sessionView(view);
+      parse.mockClear();
+      expect(records.index({ scope: "session" }).map(info => info.group)).toEqual(["run", undefined, "run", "", "run\0other"]);
+      expect(records.index({ scope: "timeline", group: "run", edge: "last", limit: 2 }).map(info => info.id)).toEqual([first.id, last.id]);
+      expect(parse).not.toHaveBeenCalled();
+      expect(records.all({ scope: "session", group: null })).toMatchObject([{ id: boundary.id }]);
+      expect(records.first(contract, { scope: "timeline", group: "run", from: boundary.id })?.record)
+        .toMatchObject({ id: last.id, group: "run" });
+    }
+  });
+
   // Range anchors refer to the full scope before filtering, so unrelated boundary records still delimit pages.
   it("selects source-filtered pages without reading excluded bodies and rejects anchors on another branch", () => {
     const { tree, sessionId } = stored();

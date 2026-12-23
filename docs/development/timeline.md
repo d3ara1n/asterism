@@ -8,7 +8,9 @@ Nodes have stable IDs and parent IDs. The logical beginning is `null`, not a sto
 
 A record contains its contract identity, payload, and host-stamped source. Plugin writes identify the writing plugin and an optional validated emitting resource. A null source identifies host records. Associated objects belong in the record payload and need not be the emitting resource.
 
-The built-in Agent owns input messages, model output blocks, and summaries. The host does not interpret requests, turns, thinking blocks, naming sources, or provider continuations.
+A writer can tag related records with an opaque string `group` on `append` or `begin`. Completion preserves the original group. `RecordQuery.group` selects an exact string, `null` selects ungrouped records, and omission includes both grouped and ungrouped records. Existing ungrouped history needs no rewrite. A group neither changes ancestry nor replaces the source filter. Session Manager history and search apply the same distinction.
+
+Builtin owns input messages, model output blocks and checkpoints. A Reactor uses the run ID as the group so interleaved records remain independently readable under one resource. The host does not interpret groups as runs or infer them from requests, tools or provider continuations. For live output the publisher passes the same string as the optional third argument to `execution.withProgress(resource, work, group)`. It labels the observer's live blocks without writing history.
 
 Host resource creation, title changes, removal, and link changes have public SDK record contracts shared by host processing and plugin observation. Typed decoding preserves unreadable matching records rather than treating them as absent. The host emits these facts through resource operations; exposing their contracts does not grant plugins write ownership.
 

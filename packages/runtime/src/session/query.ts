@@ -8,8 +8,13 @@ export function contractQuery(query: RecordQuery, contract: RecordRef, edge?: "f
     ...(edge ? { edge, limit: 1 } : {}) };
 }
 
+export function matchesSourceAndGroup(node: Pick<SessionNode, "source" | "group">, query: Pick<RecordQuery, "source" | "group">): boolean {
+  return (query.source === undefined || (node.source?.resource?.id ?? null) === query.source)
+    && (query.group === undefined || (node.group ?? null) === query.group);
+}
+
 /** Positions delimit the unfiltered scope; filters and edge limits apply within that interval. */
-export function selectNodes<T extends Pick<SessionNode, "id" | "contract" | "source">>(nodes: readonly T[], query: RecordQuery): T[] {
+export function selectNodes<T extends Pick<SessionNode, "id" | "contract" | "source" | "group">>(nodes: readonly T[], query: RecordQuery): T[] {
   const start = query.from === undefined ? 0 : nodes.findIndex(node => node.id === query.from);
   const end = query.before === undefined ? nodes.length : nodes.findIndex(node => node.id === query.before);
   if (start < 0 || end < 0 || start > end) throw new SessionError("invalid_argument", "The record range is outside the selected scope.");
@@ -22,7 +27,7 @@ export function selectNodes<T extends Pick<SessionNode, "id" | "contract" | "sou
     const node = nodes[index]!;
     if (ids && !ids.has(node.id)) continue;
     if (query.contracts && !query.contracts.includes(node.contract)) continue;
-    if (query.source !== undefined && (node.source?.resource?.id ?? null) !== query.source) continue;
+    if (!matchesSourceAndGroup(node, query)) continue;
     result.push(node);
     if (result.length === limit) break;
   }

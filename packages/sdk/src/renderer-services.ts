@@ -25,7 +25,7 @@ export interface RendererTools {
   /** Static icon of a tool by the same identity; null when no view declares one. */
   icon(name: string, implementation: string | null): ReactNode;
 }
-export interface RendererModels { readonly blocks: readonly ModelLiveBlock[] }
+export interface RendererModels { readonly blocks: readonly (ModelLiveBlock & { readonly group?: string })[] }
 /** Session-wide history navigation for object views. The host resolves the record's parent and checks resource disposal notices. */
 export interface RendererHistory {
   /** Session-wide availability, independent of the selected record. */
