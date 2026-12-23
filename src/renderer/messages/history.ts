@@ -117,6 +117,10 @@ export const historyMessages = pluginNamespace("asterism.host").messages("en", d
     id: "history.continue.action",
     defaultMessage: "Continue from here",
   },
+  continueLocked: {
+    id: "history.continue.locked",
+    defaultMessage: "Locked",
+  },
   continueTitle: {
     id: "history.continue.title",
     defaultMessage: "Continue from this position?",

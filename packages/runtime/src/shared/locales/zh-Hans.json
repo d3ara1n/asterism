@@ -733,6 +733,7 @@
   "history.entry.contentCopied": "已复制内容",
   "history.entry.contentCopyFailed": "无法复制内容。",
   "history.continue.action": "从此处继续",
+  "history.continue.locked": "锁定中",
   "history.continue.title": "从这个位置继续会话？",
   "history.continue.description": "所有助手将采用这里的会话路径。原有后续记录保留，外部资源内容不恢复。",
   "history.continue.confirm": "使用这个位置",

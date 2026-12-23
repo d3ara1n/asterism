@@ -1,6 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
-import { CircleDot, Copy, History, PanelsTopLeft, MoreHorizontal, ArrowUpLeft, GitBranch, ChevronDown, Layers, Check } from "lucide-react";
+import { CircleDot, Copy, History, PanelsTopLeft, MoreHorizontal, ArrowUpLeft, GitBranch, ChevronDown, Layers, Check, Lock, Info } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -82,7 +82,6 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
   const matches = useHistorySearch(remote, candidates, directory.data, registry, search);
   const visible = search ? candidates.filter(node => matches.ids.has(node.id)) : candidates;
   const selectedNode = snapshot?.nodes.find(node => node.id === selectedId);
-  const selectedRead = useHistoryEntry(remote, selectedNode, directory.data, registry);
   const showStart = branch.forkId === null && !search && view.kind === "all";
   const navigate = (target: HistoryBranch, requestedId?: string | null, reveal = false) => {
     const last = remembered.current.get(target.id);
@@ -121,9 +120,6 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
     tabs.current?.querySelector<HTMLElement>('[data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [branch.id]);
   if (!snapshot) return <Panel onClose={onClose} title={i18n.formatMessage(historyMessages.history)}><p className="type-caption">{i18n.text(state.readError ?? historyMessages.historyLoadingBody)}</p></Panel>;
-  const selected = selectedRead.data;
-  const selectedLabel = selected ? historyEntryText(selected) : i18n.text(selectedId === null ? historyMessages.historyStart
-    : selectedRead.error ? historyMessages.readFailed : commonMessages.loading);
   const selectedVisible = selectedId === null ? showStart : visible.some(node => node.id === selectedId);
   const junction = (nodeId: string | null) => <BranchNavigationRow
     parent={branch.forkId === nodeId ? parent : undefined}
@@ -139,8 +135,6 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
       </TabsList></ScrollArea>}
       <SearchInput value={query} onChange={setQuery} label={i18n.formatMessage(historyMessages.searchHistory)} />
       <HistoryViewPicker entries={entries} value={view} onChange={next => { setView(next); if (list.current) list.current.scrollTop = 0; }} />
-      <div className="flex items-center justify-between gap-2"><TooltipHint content={selectedLabel}><p className="type-caption min-w-0 truncate">
-        {selectedLabel}</p></TooltipHint></div>
       {!selectedVisible && (search || view.kind !== "all") && <p className="type-caption">{i18n.formatMessage(historyMessages.historyFiltered)}</p>}
     </>}>
       {tree.branches.map(item => <TabsContent key={item.id} value={item.id}>{item.id === branch.id && <>
@@ -289,10 +283,14 @@ function ContinueAction({ controller, nodeId, createdAt }: { controller: Session
   const [target, setTarget] = useState<{ id: string | null; createdAt?: string } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   if (!snapshot) return null;
+  const wait = waitMessage();
   return <>
-    <TooltipHint content={waitMessage() ?? i18n.text(historyMessages.continueFromHere)}>
-      <Button ref={trigger} size="sm" disabled={nodeId === snapshot.cursor || !canRewind} onClick={() => setTarget({ id: nodeId, createdAt })}>
-        <GitBranch />{i18n.text(historyMessages.continueFromHere)}
+    <TooltipHint content={wait ?? i18n.text(historyMessages.continueFromHere)}>
+      <Button ref={trigger} size="sm" variant={wait ? "secondary" : "default"}
+        className={wait ? "cursor-help disabled:opacity-100" : undefined}
+        disabled={nodeId === snapshot.cursor || !canRewind} onClick={() => setTarget({ id: nodeId, createdAt })}>
+        {wait ? <><Lock />{i18n.text(historyMessages.continueLocked)}<Info /></>
+          : <><GitBranch />{i18n.text(historyMessages.continueFromHere)}</>}
       </Button>
     </TooltipHint>
     <DialogSlot>{target && <ContinueDialog controller={controller} nodeId={target.id} createdAt={target.createdAt}
