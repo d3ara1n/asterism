@@ -8,7 +8,8 @@ import type { AgentLoopStatus } from "../agent/loop.ts";
 import { contextMessages } from "../agent/context-projection.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot } from "./contract.ts";
 import type { AuditLog } from "./audit.ts";
-import { activityOf, toolCall, type MaintenanceActivity } from "./activity.ts";
+import { summarizeToolCall } from "../shared/tool-summary.ts";
+import { activityOf, type MaintenanceActivity } from "./activity.ts";
 import { MemoryTimeline } from "./timeline.ts";
 
 export interface ActiveRun {
@@ -158,7 +159,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
             run.live = [...event.blocks];
             const last = event.blocks.at(-1);
             if (snapshot.status.phase === "running" && last) {
-              snapshot.status.activity = last.kind === "toolcall" ? `tool:${toolCall(last.name, last.input, last.draft).name}` : last.kind;
+              snapshot.status.activity = last.kind === "toolcall" ? `tool:${summarizeToolCall(last.name, last.input, last.draft).name}` : last.kind;
             }
           } else {
             run.audit.append({ type: "execution", event });

@@ -18,7 +18,7 @@ import { MessageTimestamp } from "../agent/conversation/MessageTimestamp";
 import { conversationTransition } from "../agent/conversation/motion";
 import { reactorSendToolRenderer } from "../agent/send/view";
 import { TimelineLinks } from "../agent/timeline-links";
-import { toolCall } from "../subagents/activity";
+import { summarizeToolCall } from "../shared/tool-summary";
 import { conversationMessages } from "../messages/conversation";
 import { reactorMessages as messages } from "../messages/reactor";
 import { subagentMessages } from "../messages/subagents";
@@ -75,7 +75,7 @@ function useActivityText(live: Live, blocks: readonly ModelLiveBlock[]): string 
   const last = blocks.at(-1);
   if (!last) return format("starting");
   if (last.kind !== "toolcall") return format(last.kind);
-  const call = toolCall(last.name, last.input, last.draft);
+  const call = summarizeToolCall(last.name, last.input, last.draft);
   const label = tools.label(call.name, last.invocation?.implementation?.id ?? null) ?? call.name;
   return call.subject ? `${format("tool", label)} · ${call.subject}` : format("tool", label);
 }

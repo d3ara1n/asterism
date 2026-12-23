@@ -12,7 +12,7 @@ import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { createAgentController } from "./controller.ts";
-import { createContextRecallTool } from "./context-recall.ts";
+import { createContextRecallTool } from "./context-recall/runtime.ts";
 import { estimateItems } from "./context-budget.ts";
 import { AgentDrafts, AgentSelection } from "./data.ts";
 import { deliverDrafts, setDraftMode } from "./drafts.ts";

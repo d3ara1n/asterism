@@ -21,7 +21,7 @@ import { generateAgentName } from "./name.ts";
 import type { AgentRuntime } from "./agent.ts";
 import { createAgentController } from "./controller.ts";
 import { createAgentStateTool } from "./self-state/runtime.ts";
-import { createContextRecallTool } from "./context-recall.ts";
+import { createContextRecallTool } from "./context-recall/runtime.ts";
 import { createUpdateStepsTool } from "./steps/runtime.ts";
 import { CompactAgentConversation } from "./compaction-contract.ts";
 import { commandMessages } from "../messages/command.ts";
