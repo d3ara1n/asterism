@@ -56,17 +56,14 @@ const answerSchema = z.strictObject({
   status: z.enum(["answered", "skipped"]).describe("Explicit user response state."),
   selected: z.array(z.strictObject({ id: text, label: text })).describe("User-selected options, with original IDs and labels."),
   text: text.optional().describe("The user's custom answer, verbatim except outer whitespace."),
-  comment: text.optional().describe("Legacy per-question comment, retained when reading existing results."),
 });
 export const structuredAnswerSchema = z.strictObject({
   answers: z.array(answerSchema).describe("Answers in original question order."),
   message: text.optional().describe("User-authored overall correction or additional instructions. Interpret together with the answers."),
 });
-// Read-only compatibility for historical results; new calls always use structured questions and answers.
 export const AskUserResult = builtin.data("ask-user", z.union([
   structuredAnswerSchema,
   z.strictObject({ requestId: text.describe("Identity of the currently waiting question group; only published during execution.") }),
-  z.strictObject({ answer: z.string().describe("Legacy text answer.") }),
 ]).describe("The user's submitted answers and qualifications. Cancellation is a separate tool outcome."));
 export const pendingQuestionSchema = z.strictObject({
   id: z.string().uuid(), callId: z.string(), questions: z.array(questionSchema),
