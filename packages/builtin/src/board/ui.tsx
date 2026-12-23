@@ -42,6 +42,11 @@ export function BoardStatusIcon({ status, blocked, className }: { status: BoardS
   return <StatusIcon tone={statusHeaderTones[status]} icon={statusIcons[status]} still className={cn(styles.statusIcon, className)} />;
 }
 
+/** A dependency remains on the task after it is satisfied, but no longer belongs in the waiting list. */
+export function waitingDependencies(task: BoardTask, tasks: ReadonlyMap<string, BoardTask>): string[] {
+  return task.blockedBy.filter(id => tasks.get(id)?.status !== "done");
+}
+
 export function actorDisplayName(i18n: ReturnType<typeof useI18n>, actor: BoardActor | null, emptyLabel?: UiText): string {
   if (!actor) return i18n.text(emptyLabel ?? messages.unassigned);
   return actor.kind === "user" ? i18n.text(messages.you) : actor.title;

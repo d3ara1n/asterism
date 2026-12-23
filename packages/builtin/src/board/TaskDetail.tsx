@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, CheckCircle2, Eye, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Ban, Check, CheckCircle2, ChevronRight, Eye, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { agentUrl, referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
 import {
   CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererIsland, useRendererResourceNavigation,
@@ -22,7 +22,7 @@ import {
   type BoardActor, type BoardGroup, type BoardState, type BoardTask, type BoardViewAgent, type BoardStatus,
 } from "./model";
 import {
-  ActorSelect, actorToValue, BoardError, BoardStatusIcon, DependencyPicker, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector,
+  ActorSelect, actorDisplayName, actorToValue, BoardError, BoardStatusIcon, DependencyPicker, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector, waitingDependencies,
 } from "./ui";
 import styles from "./task-detail.module.css";
 
@@ -50,7 +50,15 @@ function sectionApplies(task: BoardTask, section: EditableSection): boolean {
   return true;
 }
 
-const sectionOrder: readonly EditableSection[] = ["blocker", "reviewNote", "description", "acceptance", "outcome"];
+/** Prioritize the decision at hand without hiding earlier feedback or deliverables. */
+function readingOrder(status: BoardStatus): EditableSection[] {
+  switch (status) {
+    case "review": return ["blocker", "outcome", "acceptance", "description", "reviewNote"];
+    case "done": return ["outcome", "description", "acceptance", "reviewNote", "blocker"];
+    case "cancelled": return ["description", "acceptance", "outcome", "reviewNote", "blocker"];
+    default: return ["blocker", "reviewNote", "description", "acceptance", "outcome"];
+  }
+}
 
 function PropertyRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return <div className={styles.propertyRow}>
@@ -60,25 +68,11 @@ function PropertyRow({ label, htmlFor, children }: { label: string; htmlFor?: st
   </div>;
 }
 
-function ActorProperty({ id, label, actor, agents, emptyLabel, sessionId, disabled, onChange }: {
-  id: string;
-  label: string;
-  actor: BoardActor | null;
-  agents: readonly BoardViewAgent[];
-  emptyLabel: typeof messages.unassigned;
-  sessionId: string;
-  disabled: boolean;
-  onChange(value: string): void;
-}) {
-  return <PropertyRow label={label} htmlFor={id}>
-    <div className={styles.actorValue}>
-      <ActorSelect id={id} value={actorToValue(actor)} agents={agents} emptyLabel={emptyLabel}
-        fallbackLabel={actor?.kind === "agent" ? actor.title : null} disabled={disabled} onChange={onChange} />
-      {actor?.kind === "agent" && (
-        <ReferenceChip href={agentUrl(actor.title)} sessionId={sessionId} appearance="link" openable>{actor.title}</ReferenceChip>
-      )}
-    </div>
-  </PropertyRow>;
+function ActorName({ actor, sessionId }: { actor: BoardActor; sessionId: string }) {
+  const i18n = useI18n();
+  return actor.kind === "agent"
+    ? <ReferenceChip href={agentUrl(actor.title)} sessionId={sessionId} appearance="link" openable>{actor.title}</ReferenceChip>
+    : <span>{actorDisplayName(i18n, actor)}</span>;
 }
 
 function TaskChip({ id, task, onSelect }: { id: string; task: BoardTask | undefined; onSelect(id: string): void }) {
@@ -162,6 +156,7 @@ export function TaskDetail({
   const task: BoardTask | undefined = taskMap.get(taskId);
   const derived = task ? deriveTaskState(task, taskMap, blocksMap) : null;
 
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(task?.title ?? "");
   const [composer, setComposer] = useState<ComposerMode | null>(initialComposer);
@@ -174,6 +169,7 @@ export function TaskDetail({
     if (shownTaskId.current === taskId) return;
     shownTaskId.current = taskId;
     setEditingTitle(false);
+    setPropertiesOpen(false);
     setComposer(null);
     setOpenError(null);
   }, [taskId]);
@@ -251,6 +247,8 @@ export function TaskDetail({
   const groupById = new Map<string, BoardGroup>(state.groups.map(group => [group.id, group]));
   const currentGroup = task.groupId ? groupById.get(task.groupId) : null;
   const closed = task.status === "done" || task.status === "cancelled";
+  const sectionOrder = readingOrder(task.status);
+  const waitingOn = derived.isDependencyBlocked ? waitingDependencies(task, taskMap) : [];
   const filledSections = sectionOrder.filter(section => sectionValue(task, section) !== null);
   const emptySections = sectionOrder.filter(section => sectionValue(task, section) === null && sectionApplies(task, section));
   const idBase = `board-task-${task.id}`;
@@ -297,9 +295,9 @@ export function TaskDetail({
       <Button size="sm" variant="outline" disabled={pending} onClick={() => setComposer("complete")}>
         <CheckCircle2 />{i18n.text(messages.markDone)}
       </Button>
-      <Button size="sm" variant="ghost" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
-        <RotateCcw />{i18n.text(messages.reopenTodo)}
-      </Button>
+      <IconButton label={i18n.text(messages.reopenTodo)} disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
+        <RotateCcw />
+      </IconButton>
     </>}
     {task.status === "review" && <>
       <Button size="sm" disabled={pending} onClick={() => setComposer("complete")}>
@@ -315,22 +313,15 @@ export function TaskDetail({
       </Button>
     )}
     {!closed && (
-      <Button size="sm" variant="ghost" className={styles.mutedAction} disabled={pending}
+      <IconButton label={i18n.text(messages.cancelTask)} className={styles.mutedAction} disabled={pending}
         onClick={() => { void update({ status: "cancelled" }); }}>
-        <Ban />{i18n.text(messages.cancelTask)}
-      </Button>
+        <Ban />
+      </IconButton>
     )}
   </div>;
 
-  const meta = [
-    currentGroup ? `${currentGroup.id} · ${currentGroup.title}` : null,
-    task.revision > 0 ? i18n.formatMessage(messages.refineBadge, { revision: task.revision }) : null,
-  ].filter(Boolean).join(" · ");
-
-  const body = (
-    <ScrollArea className={shared.fillY} contentClassName={styles.bodyContent}>
-      <BoardError error={error ?? openError} />
-
+  const heading = (
+    <>
       <div className={styles.titleBlock}>
         {editingTitle ? (
           <form className={styles.titleForm} onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
@@ -348,15 +339,44 @@ export function TaskDetail({
             </IconButton>
           </div>
         )}
-        {meta && <p className="type-caption">{meta}</p>}
+        {(currentGroup || task.owner || task.reviewer || task.revision > 0) && (
+          <div className={cn("type-caption", styles.meta)}>
+            {currentGroup && <span className={shared.truncate}>{currentGroup.title}</span>}
+            {currentGroup && (task.owner || task.reviewer) && <span aria-hidden>·</span>}
+            {task.owner && <>
+              <span className={shared.srOnly}>{i18n.text(messages.fieldOwner)}</span>
+              <ActorName actor={task.owner} sessionId={sessionId} />
+            </>}
+            {task.reviewer && <>
+              {task.owner ? <ArrowRight className={shared.iconSm} aria-hidden /> : i18n.text(messages.fieldReviewer)}
+              {task.owner && <span className={shared.srOnly}>{i18n.text(messages.fieldReviewer)}</span>}
+              <ActorName actor={task.reviewer} sessionId={sessionId} />
+            </>}
+            {task.revision > 0 && <span className={cn(shared.mono, !closed && shared.warning)}>
+              {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
+            </span>}
+          </div>
+        )}
       </div>
 
       {composer
         ? <TransitionComposer key={composer} mode={composer} task={task} pending={pending}
           onCancel={() => setComposer(null)} onSubmit={text => { void submitComposer(text); }} />
         : transitions}
+    </>
+  );
 
-      <div className={cn("surface-group", styles.properties)}>
+  const properties = (
+    <aside className={cn("surface-group", styles.properties)}>
+      <button type="button" className={styles.propertiesToggle} aria-expanded={propertiesOpen}
+        onClick={() => setPropertiesOpen(open => !open)}>
+        <ChevronRight className={shared.iconSm} aria-hidden />
+        <span className={cn("type-label", shared.truncate)}>{i18n.text(messages.properties)}</span>
+        <span className={cn("type-caption", shared.pushEnd)}>
+          {i18n.formatMessage(messages.dependencyCounts, { before: task.blockedBy.length, after: derived.blocks.length })}
+        </span>
+      </button>
+      <div className={styles.propertyRows}>
         <PropertyRow label={i18n.text(messages.fieldStatus)} htmlFor={`${idBase}-status`}>
           <Select value={task.status} disabled={pending} onValueChange={val => { void update({ status: val as BoardStatus }); }}>
             <SelectTrigger id={`${idBase}-status`} size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
@@ -367,12 +387,16 @@ export function TaskDetail({
             </SelectContent>
           </Select>
         </PropertyRow>
-        <ActorProperty id={`${idBase}-owner`} label={i18n.text(messages.fieldOwner)} actor={task.owner} agents={agents}
-          emptyLabel={messages.unassigned} sessionId={sessionId} disabled={pending}
-          onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
-        <ActorProperty id={`${idBase}-reviewer`} label={i18n.text(messages.fieldReviewer)} actor={task.reviewer} agents={agents}
-          emptyLabel={messages.none} sessionId={sessionId} disabled={pending}
-          onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
+        <PropertyRow label={i18n.text(messages.fieldOwner)} htmlFor={`${idBase}-owner`}>
+          <ActorSelect id={`${idBase}-owner`} value={actorToValue(task.owner)} agents={agents} emptyLabel={messages.unassigned}
+            fallbackLabel={task.owner?.kind === "agent" ? task.owner.title : null} disabled={pending}
+            onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
+        </PropertyRow>
+        <PropertyRow label={i18n.text(messages.fieldReviewer)} htmlFor={`${idBase}-reviewer`}>
+          <ActorSelect id={`${idBase}-reviewer`} value={actorToValue(task.reviewer)} agents={agents} emptyLabel={messages.none}
+            fallbackLabel={task.reviewer?.kind === "agent" ? task.reviewer.title : null} disabled={pending}
+            onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
+        </PropertyRow>
         <PropertyRow label={i18n.text(messages.fieldGroup)} htmlFor={`${idBase}-group`}>
           <Select value={task.groupId ?? "__none__"} disabled={pending}
             onValueChange={val => { void update({ groupId: val === "__none__" ? null : val }); }}>
@@ -385,7 +409,7 @@ export function TaskDetail({
             </SelectContent>
           </Select>
         </PropertyRow>
-        <PropertyRow label={i18n.text(messages.fieldBlockedBy)}>
+        {(otherTasks.length > 0 || task.blockedBy.length > 0) && <PropertyRow label={i18n.text(messages.fieldBlockedBy)}>
           <div className={styles.chipList}>
             {task.blockedBy.map(depId => <TaskChip key={depId} id={depId} task={taskMap.get(depId)} onSelect={onSelectTask} />)}
             {otherTasks.length > 0 && (
@@ -397,7 +421,7 @@ export function TaskDetail({
               </DependencyPicker>
             )}
           </div>
-        </PropertyRow>
+        </PropertyRow>}
         {derived.blocks.length > 0 && (
           <PropertyRow label={i18n.text(messages.fieldBlocks)}>
             <div className={styles.chipList}>
@@ -406,13 +430,27 @@ export function TaskDetail({
           </PropertyRow>
         )}
       </div>
+    </aside>
+  );
 
+  const content = (
+    <>
+      {waitingOn.length > 0 && (
+        <section className={cn(styles.section, styles.attention)}>
+          <h4 className={cn("type-label", shared.warning)}>{i18n.text(messages.waitingFor)}</h4>
+          <div className={styles.chipList}>
+            {waitingOn.map(id => <TaskChip key={id} id={id} task={taskMap.get(id)} onSelect={onSelectTask} />)}
+          </div>
+        </section>
+      )}
       <SkillReferences>
-        {filledSections.map(section => (
-          <section key={section} className={styles.section}>
+        {filledSections.map(section => {
+          const attention = !closed && (section === "blocker"
+            || (section === "reviewNote" && task.status !== "review"));
+          const delivery = section === "outcome" && (task.status === "review" || task.status === "done");
+          return <section key={section} className={cn(styles.section, attention && styles.attention)}>
             <div className={styles.sectionHeader}>
-              <h4 className={cn("type-label", styles.sectionTitle, section === "blocker" && shared.warning)}>
-                {section === "blocker" && <TriangleAlert aria-hidden />}
+              <h4 className={cn("type-label", styles.sectionTitle, attention && shared.warning, delivery && shared.success)}>
                 {i18n.text(sectionLabels[section])}
               </h4>
               <IconButton size="icon-xs" label={i18n.text(messages.editField)} disabled={opening !== null}
@@ -421,8 +459,8 @@ export function TaskDetail({
               </IconButton>
             </div>
             <div className={styles.markdownBody}><Markdown>{sectionValue(task, section)!}</Markdown></div>
-          </section>
-        ))}
+          </section>;
+        })}
       </SkillReferences>
 
       {emptySections.length > 0 && (
@@ -435,11 +473,24 @@ export function TaskDetail({
           ))}
         </div>
       )}
+    </>
+  );
+
+  const body = (
+    <ScrollArea className={shared.fillY} contentClassName={styles.bodyContent}>
+      <BoardError error={error ?? openError} />
+      <div className={styles.layout}>
+        <div className={styles.reading}>
+          {heading}
+          {content}
+        </div>
+        {properties}
+      </div>
     </ScrollArea>
   );
 
   if (isIsland && resource) {
-    return <IslandPanel title={`${task.id} · ${task.title}`} description={i18n.text(statusLabels[task.status])}
+    return <IslandPanel title={task.id} description={i18n.text(statusLabels[task.status])}
       source={<ResourceSource resource={resource} />} action={headerActions} layout="fill">
       {body}
     </IslandPanel>;
@@ -447,7 +498,7 @@ export function TaskDetail({
 
   return <div className={cn("nodrag nopan", shared.fillColumn)}>
     <CardHeader
-      page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
+      page={{ title: task.id, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
       status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
       actions={headerActions}
     />

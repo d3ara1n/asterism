@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  ArrowDownRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
-  TriangleAlert, UserRound,
+  ArrowDownRight, ArrowRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
+  UserRound,
 } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, IconButton, ScrollArea, TooltipHint, cn } from "@asterism-app/sdk/ui";
@@ -43,6 +43,7 @@ const layoutTransition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] } as const;
 export function PipelineTaskCard({
   task,
   derived,
+  waitingOn,
   groupTitle,
   topology,
   onHover,
@@ -51,6 +52,7 @@ export function PipelineTaskCard({
 }: {
   task: BoardTask;
   derived: BoardTaskDerived;
+  waitingOn: string[];
   groupTitle: string | null;
   topology: TopologyHighlight;
   onHover(id: string | null): void;
@@ -77,13 +79,8 @@ export function PipelineTaskCard({
 
   const ownerLabel = task.owner ? actorDisplayName(i18n, task.owner) : null;
   const reviewerLabel = task.reviewer ? actorDisplayName(i18n, task.reviewer) : null;
-  const note = !closed && task.blocker
-    ? { icon: <TriangleAlert className={shared.warning} aria-hidden />, text: task.blocker }
-    : task.status === "in_progress" && task.reviewNote
-      ? { icon: <RotateCcw aria-hidden />, text: task.reviewNote }
-      : task.status === "todo" && derived.isDependencyBlocked
-        ? { icon: <ArrowUpLeft aria-hidden />, text: i18n.formatMessage(messages.blockedByLabel, { ids: task.blockedBy.join(", ") }) }
-        : null;
+  const active = task.status === "in_progress" || task.status === "review";
+  const feedback = (task.status === "in_progress" || task.status === "todo") && task.reviewNote;
   const relation = isUpstream ? { icon: <ArrowUpLeft aria-hidden />, label: i18n.text(messages.prerequisiteTag), className: styles.taskCardUpstream }
     : isDownstream ? { icon: <ArrowDownRight aria-hidden />, label: i18n.text(messages.unblocksTag), className: styles.taskCardDownstream }
       : null;
@@ -99,13 +96,13 @@ export function PipelineTaskCard({
     }}
     onMouseEnter={() => onHover(task.id)}
     onMouseLeave={() => onHover(null)}
-    className={cn(styles.taskCard, closed && styles.taskCardInactive, dimmed && styles.taskCardDimmed, relation && styles.taskCardRelated, relation?.className)}
+    className={cn(styles.taskCard, !active && styles.taskCardCompact, closed && styles.taskCardInactive, dimmed && styles.taskCardDimmed, relation && styles.taskCardRelated, relation?.className)}
   >
     <button type="button" onClick={() => onOpen(task.id)} className={styles.taskCardTrigger}>
-      <span className={styles.taskTopRow}>
+      <span className={cn(styles.taskTopRow, nextAction && styles.withAction)}>
         <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
         <span className={styles.itemCode}>{task.id}</span>
-        {task.revision > 0 && !closed && (
+        {task.revision > 0 && !closed && !feedback && (
           <span className={styles.taskMeta}>
             <RotateCcw aria-hidden />
             {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
@@ -117,10 +114,22 @@ export function PipelineTaskCard({
 
       <span className={cn(styles.taskTitle, closed && styles.taskTitleMuted)}>{task.title}</span>
 
-      {note && (
+      {!closed && task.blocker && (
+        <span className={cn(styles.taskNote, styles.taskAlert)}>
+          <span className={styles.clampOne}>{i18n.text(messages.fieldBlocker)} · {task.blocker}</span>
+        </span>
+      )}
+      {waitingOn.length > 0 && (
         <span className={styles.taskNote}>
-          {note.icon}
-          <span className={styles.clampOne}>{note.text}</span>
+          <ArrowUpLeft aria-hidden />
+          <span className={styles.clampOne}>{i18n.formatMessage(messages.blockedByLabel, { ids: waitingOn.join(", ") })}</span>
+        </span>
+      )}
+      {feedback && (
+        <span className={cn(styles.taskNote, styles.taskFeedback)}>
+          <RotateCcw aria-hidden />
+          {task.revision > 0 && i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
+          <span className={styles.clampOne}>{feedback}</span>
         </span>
       )}
 
@@ -128,13 +137,15 @@ export function PipelineTaskCard({
         <span className={styles.taskFooter}>
           {ownerLabel && (
             <span className={styles.taskActor}>
-              <UserRound aria-hidden />
+              <span className={shared.srOnly}>{i18n.text(messages.fieldOwner)}</span>
+              {!reviewerLabel && <UserRound aria-hidden />}
               <span className={shared.truncate}>{ownerLabel}</span>
             </span>
           )}
           {reviewerLabel && (
             <span className={styles.taskActor}>
-              <Eye aria-hidden />
+              <span className={shared.srOnly}>{i18n.text(messages.fieldReviewer)}</span>
+              {ownerLabel ? <ArrowRight aria-hidden /> : <Eye aria-hidden />}
               <span className={shared.truncate}>{reviewerLabel}</span>
             </span>
           )}
@@ -191,12 +202,14 @@ export function CollapsedRail({
   side,
   title,
   count,
+  ready,
   onExpand,
   onDropTask,
 }: {
   side: "left" | "right";
   title: string;
   count: number;
+  ready?: number;
   onExpand(): void;
   onDropTask(taskId: string): void;
 }) {
@@ -208,15 +221,28 @@ export function CollapsedRail({
       {side === "left" ? <ChevronRight size={14} className={shared.shrink} aria-hidden /> : <ChevronLeft size={14} className={shared.shrink} aria-hidden />}
       <span className={cn("type-caption", styles.count)}>{count}</span>
       <span className={styles.railTitle}>{title}</span>
+      {ready !== undefined && (
+        <span className={cn("type-caption", styles.railReady, ready > 0 && shared.primaryText)}>
+          {i18n.formatMessage(messages.readyCount, { count: ready })}
+        </span>
+      )}
     </button>
   </TooltipHint>;
 }
 
+/** Labels describe the pipeline; only individual tasks carry status glyphs. */
+export function StageHeading({ stage, count }: { stage: PipelineStage; count: number }) {
+  const i18n = useI18n();
+  const tone = stage === "review" ? shared.warning : stage === "in_progress" ? shared.primaryText : shared.muted;
+  return <h4 className={cn("type-label", styles.stageHeading, count > 0 ? tone : shared.muted)}>
+    <span className={shared.truncate}>{i18n.text(statusLabels[stage])}</span>
+    <span className={styles.stageCount}>{count}</span>
+  </h4>;
+}
+
 export function StageColumn({
   stage,
-  title,
   count,
-  width,
   collapsible,
   onCollapse,
   onDropTask,
@@ -224,10 +250,7 @@ export function StageColumn({
   children,
 }: {
   stage: PipelineStage;
-  title: string;
   count: number;
-  /** Entry and exit columns keep a fixed width; the active stages share the remaining space. */
-  width: "edge" | "flow";
   collapsible?: "left" | "right";
   onCollapse?(): void;
   onDropTask(taskId: string, status: PipelineStage): void;
@@ -236,12 +259,11 @@ export function StageColumn({
 }) {
   const i18n = useI18n();
   const drop = useTaskDrop(taskId => onDropTask(taskId, stage));
+  const active = stage === "in_progress" || stage === "review";
   return <div {...drop.handlers}
-    className={cn(styles.stageColumn, width === "edge" ? styles.stageColumnEdge : styles.stageColumnFlow, drop.over && styles.dropTarget)}>
+    className={cn(styles.stageColumn, active ? styles.stageColumnFlow : styles.stageColumnEdge, drop.over && styles.dropTarget)}>
     <div className={styles.stageHeader}>
-      <BoardStatusIcon status={stage} />
-      <span className={cn("type-label", shared.foreground, shared.truncate)}>{title}</span>
-      <span className={cn("type-caption", styles.count)}>{count}</span>
+      <StageHeading stage={stage} count={count} />
       <div className={styles.stageHeaderActions}>
         {onAddTask && (
           <IconButton size="icon-xs" label={i18n.text(messages.newTask)} onClick={onAddTask}>
@@ -256,7 +278,11 @@ export function StageColumn({
       </div>
     </div>
     <ScrollArea className={shared.fillY}>
-      <div className={styles.stageBody}>{children}</div>
+      <div className={styles.stageBody}>
+        {active && !count
+          ? <p className={cn("type-caption", styles.emptyActive)}>{i18n.text(messages.emptyStage)}</p>
+          : children}
+      </div>
     </ScrollArea>
   </div>;
 }
@@ -264,8 +290,8 @@ export function StageColumn({
 /** A folding list section: one header row with a chevron, a title, its count, and passive detail. */
 export function Disclosure({
   title,
-  icon,
   count,
+  disabled = false,
   meta,
   open,
   onOpenChange,
@@ -273,7 +299,7 @@ export function Disclosure({
   children,
 }: {
   title: string;
-  icon?: ReactNode;
+  disabled?: boolean;
   count: number;
   meta?: string;
   open: boolean;
@@ -281,11 +307,10 @@ export function Disclosure({
   className?: string;
   children: ReactNode;
 }) {
-  return <Collapsible open={open && count > 0} onOpenChange={onOpenChange} disabled={count === 0} className={className}>
+  return <Collapsible open={open && !disabled} onOpenChange={onOpenChange} disabled={disabled} className={className}>
     <CollapsibleTrigger className={styles.disclosureTrigger}>
       <ChevronRight className={styles.disclosureChevron} aria-hidden />
-      {icon}
-      <span className={cn("type-label", shared.foreground)}>{title}</span>
+      <span className={cn("type-label", shared.muted)}>{title}</span>
       <span className={cn("type-caption", styles.count)}>{count}</span>
       {meta && <span className={cn("type-caption", styles.disclosureMeta)}>{meta}</span>}
     </CollapsibleTrigger>

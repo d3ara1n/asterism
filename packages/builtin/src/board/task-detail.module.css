@@ -9,12 +9,12 @@
 
 /* Task detail: content sits flat on the sheet; properties form one group with hairlines between rows. */
 .goneState { padding: 1.5rem; }
-.bodyContent {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 0.75rem;
-}
+.bodyContent { container: task-detail / inline-size; padding: 0.875rem; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+.layout:not(:first-child) { margin-top: 0.75rem; }
+.reading { display: flex; flex-direction: column; min-width: 0; gap: 1rem; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.meta > * { max-width: 100%; }
 .titleBlock { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; }
 .titleRow { display: flex; min-width: 0; align-items: flex-start; gap: 0.25rem; }
 .title { min-width: 0; flex: 1 1 0%; overflow-wrap: break-word; user-select: text; padding-top: 0.125rem; }
@@ -30,11 +30,31 @@
 .composerActions { justify-content: flex-end; gap: 0.25rem; }
 
 /* Properties */
-.properties { display: flex; flex-direction: column; padding-inline: 0.75rem; }
-.properties > :not(:first-child) { border-top: 1px solid var(--border); }
+.properties { min-width: 0; }
+.propertiesToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: inherit;
+  text-align: left;
+}
+.propertiesToggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) { .propertiesToggle:hover { background-color: var(--accent); } }
+.propertiesToggle[aria-expanded="true"] svg { rotate: 90deg; }
+.propertyRows { padding-inline: 0.75rem; }
+@container task-detail (width < 46rem) {
+  .propertiesToggle[aria-expanded="false"] + .propertyRows { display: none; }
+}
+@container task-detail (width >= 46rem) {
+  .layout { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .propertiesToggle { display: none; }
+}
+.propertyRows > :not(:first-child) { border-top: 1px solid var(--border); }
 .propertyRow {
   display: grid;
-  grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
+  grid-template-columns: min(38%, 7rem) minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
   min-height: 2.75rem;
@@ -43,7 +63,7 @@
 .propertyLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .propertyValue { min-width: 0; }
 .selectTrigger { width: 100%; }
-.actorValue { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+
 .chipList { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .taskChip {
   display: inline-flex;
@@ -68,9 +88,13 @@
 
 /* Markdown sections */
 .section { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; }
-.section + .section { border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: -0.25rem; }
+.attention {
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.75rem;
+  background-color: color-mix(in oklab, var(--warning) 8%, transparent);
+}
+.section:not(.attention) + .section:not(.attention) { border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: -0.25rem; }
 .sectionHeader { display: flex; min-height: 1.5rem; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .sectionTitle { display: inline-flex; align-items: center; gap: 0.25rem; }
-.sectionTitle > svg { width: 0.75rem; height: 0.75rem; }
 .markdownBody { min-width: 0; user-select: text; }
 .addRow { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-inline: -0.5rem; }

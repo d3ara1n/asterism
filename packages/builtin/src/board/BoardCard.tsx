@@ -18,7 +18,7 @@ import { GroupsDialog, NewTaskDialog } from "./BoardDialogs";
 import { PipelineTaskCard, type ComposerMode, type QuickFilter, type RetainedBoardView, type TopologyHighlight } from "./BoardTaskCard";
 import { BoardKanbanView, BoardNarrowView, BoardSwimlaneView, type SwimlaneRow } from "./BoardViews";
 import { TaskDetail } from "./TaskDetail";
-import { SegmentedPipelineBar, useBoardMutation } from "./ui";
+import { SegmentedPipelineBar, useBoardMutation, waitingDependencies } from "./ui";
 import styles from "./board.module.css";
 
 import sharedStyles from "../shared/shared.module.css";
@@ -177,6 +177,7 @@ function BoardMainPage({
       key={task.id}
       task={task}
       derived={derivedById.get(task.id)!}
+      waitingOn={derivedById.get(task.id)!.isDependencyBlocked ? waitingDependencies(task, taskMap) : []}
       groupTitle={showGroup && task.groupId ? (groupById.get(task.groupId)?.title ?? task.groupId) : null}
       topology={topology}
       onHover={setHoveredTaskId}
