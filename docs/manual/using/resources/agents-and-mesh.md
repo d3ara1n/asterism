@@ -12,7 +12,7 @@ Each run gets one noninteractive turn. It can make several model requests, use t
 
 Runs start in arrival order as slots become available. They can finish out of order and act on the same files or tasks. Set concurrency to one when work must happen in sequence. This does not make one run remember another.
 
-The Reactor lists runs rather than offering a composer. A run's final text is a local account, not a reply to the sender. Check the recorded tool outcomes to see what was actually sent or changed. You can cancel queued or active work, but cancellation does not undo completed actions.
+The Reactor lists runs rather than offering a composer. Runs are grouped by the day their input arrived, newest first, and keep their place while they work. Each row shows the source, the input or the run's final account, and the tools it used most recently. A running row also shows what the run is doing now. A row without a status finished successfully. A run's final text is a local account, not a reply to the sender. Check the recorded tool outcomes to see what was actually sent or changed. You can cancel queued or active work, but cancellation does not undo completed actions.
 
 If Asterism shuts down with work still queued or running, the inputs remain in history and unfinished runs appear interrupted. Reopening the session or navigating history does not replay them. There is no manual continuation. Check for earlier effects before sending a new request.
 

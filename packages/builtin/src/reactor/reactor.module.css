@@ -7,21 +7,69 @@
   flex-direction: column;
   overflow: hidden;
 }
-.list { padding: 0.25rem; }
-.source { width: 23%; max-width: 9rem; flex-shrink: 0; }
-.tools, .icons, .confirmActions { display: flex; align-items: center; }
-.tools { gap: 0.375rem; }
-.icons > span {
+.rowContent { gap: 0.125rem; }
+.source {
   display: inline-flex;
+  width: 1rem;
+  height: 1rem;
   align-items: center;
   justify-content: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
-  background: var(--card);
-  border: 1px solid var(--border);
+  color: var(--muted-foreground);
 }
-.icons > span + span { margin-left: -0.25rem; }
-.icons svg { width: 0.875rem; height: 0.875rem; }
+.source svg { width: 1rem; height: 1rem; }
+/* Two lines in every state, so rows keep one height as a run moves from queued to running to finished. */
+.description {
+  display: flex;
+  min-height: 2lh;
+  min-width: 0;
+  flex-direction: column;
+  white-space: normal;
+}
+.primaryLine, .activityLine {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.primaryLine { color: var(--foreground); }
+.summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.summary.failed { color: var(--destructive); }
+.swap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.swapItem { display: flex; min-width: 0; }
+/* The trailing slot spans the row's height: status beside the title, tools beside the last description line. */
+.rowContent + span { display: flex; align-self: stretch; }
+.trailing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+.avatars {
+  --avatar-overlap: 0.375rem;
+  align-items: center;
+  margin-top: auto;
+}
+.avatars > [data-slot=avatar], .avatars > [data-slot=avatar-group-count] {
+  --avatar-size: 1.25rem;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+}
+.avatarIcon svg { width: 0.75rem; height: 0.75rem; }
+.avatarCount { font-size: 0.625rem; font-variant-numeric: tabular-nums; }
+.sourcePlaceholder { width: 1rem; height: 1rem; border-radius: 50%; }
+.titlePlaceholder { width: 6rem; height: 0.75rem; }
+.textPlaceholder { width: 70%; height: 0.75rem; margin-top: 0.125rem; }
 .confirm { width: 16rem; }
-.confirmActions { justify-content: flex-end; gap: 0.375rem; margin-top: 0.75rem; }
+.confirmActions { display: flex; align-items: center; justify-content: flex-end; gap: 0.375rem; margin-top: 0.75rem; }
