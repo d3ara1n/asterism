@@ -614,7 +614,7 @@
   "turnMetrics.cache": "缓存命中率",
   "turnMetrics.throughput": "输出吞吐 · E2E",
   "turnMetrics.turn": "本轮",
-  "turnMetrics.replyCharacters": "{count, number} 字",
+  "turnMetrics.replyCharacters": "{value} {count, plural, other {字}}",
   "turnMetrics.copyReply": "复制回复的 Markdown",
   "turnMetrics.copied": "已复制",
   "turnMetrics.copyFailed": "无法复制回复，请重试。",

@@ -2,7 +2,7 @@ import { useContext, useMemo, useState } from "react";
 import { Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { cn, IconButton, Separator } from "@asterism-app/sdk/ui";
+import { cn, formatCount, IconButton, Separator } from "@asterism-app/sdk/ui";
 import { turnMetricMessages as messages } from "../../messages/turn-metrics";
 import type { TurnMetricsData } from "./turn-metrics";
 import { TurnMetrics } from "./TurnMetrics";
@@ -35,7 +35,7 @@ export function TurnFooter({ inputId, metrics, changes, sent, scheduled, incompl
     {replyMarkdown !== null && <div className={shared.row}>
       {replyCreatedAt !== null && <MessageTimestamp createdAt={replyCreatedAt} />}
       {characters !== null && <span className={cn("type-caption", shared.tabular, shared.shrink)}>
-        {i18n.formatMessage(messages.replyCharacters, { count: characters })}
+        {i18n.formatMessage(messages.replyCharacters, { count: characters, value: formatCount(characters) })}
       </span>}
       <div className={styles.turnFooterActions}>
         <CopyReply markdown={replyMarkdown} />
