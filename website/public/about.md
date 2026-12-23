@@ -56,7 +56,7 @@ Asterism records every session in a local SQLite database, in its own format, in
 
 Branching changes the history path and the arrangement of the workbench. It does not roll back the outside world. Files on disk, the current text of notes, and external services keep their current state. This is deliberate: Asterism records what happened and lets work continue from any point, without claiming to undo effects it does not control.
 
-Long conversations are maintained automatically when they approach the model's context window: context pruning trims redundant tool exchanges from what the model sees (which the agent can recall while the marker remains), and compaction replaces older material with a checkpoint summary or native provider checkpoint. Compaction can also be triggered manually. The recorded history keeps every original message.
+Long conversations are maintained automatically when they approach the model's context window: context pruning trims redundant tool exchanges from what the model sees, and compaction replaces older material with a checkpoint summary or native provider checkpoint. Compaction can also be triggered manually. The recorded history keeps every original message.
 
 ### Paradigms are plugins
 

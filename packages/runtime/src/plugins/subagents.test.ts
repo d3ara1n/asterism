@@ -517,55 +517,6 @@ describe("Shared Subagent Pool", () => {
     expect(() => agent.timeline.snapshot()).toThrow(/request has ended/);
   });
 
-  it("binds direct and scripted recall to different concurrent conversations with the same role, pool and ref", async () => {
-    const notes = new Map<string, string>(), answers = new Map<string, string>();
-    const entered = gate(), release = gate();
-    const f = await fixture(async function* (input, signal) {
-      const [task] = inputText(input);
-      if (inputText(input).at(-1) === pruningPrompt) {
-        yield* report('{"T2":"Superseded"}');
-        return;
-      }
-      const result = input.messages.find(message => message.kind === "result");
-      if (result) {
-        answers.set(task!, result.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join(""));
-        release.resolve();
-        yield* report("Done");
-      } else if (input.messages.length === 1) {
-        for (const event of call(notes.get(task!)!, "read")) {
-          if (event.type === "finish") event.usage = { input: 31000, output: 20, total: 31020, reasoning: null, cacheRead: 0, cacheWrite: null };
-          yield event;
-        }
-      } else {
-        const script = task === "Script";
-        if (script) { entered.resolve(); await until(release, signal); }
-        else await until(entered, signal);
-        yield { type: "part.start", part: { id: "r", kind: "toolcall", name: script ? "resource_script" : "context_recall",
-          inputKind: script ? "freeform" : "structured", callId: "read-back" } };
-        yield { type: "part.end", partId: "r", input: script
-          ? { kind: "freeform", text: '--\nreturn text(await tools.context_recall({ref: "T2"}))' }
-          : { kind: "structured", value: { ref: "T2" } } };
-        yield { type: "finish", reason: "tool-calls", usage: null };
-      }
-    });
-    await f.app.configuration.execute({ type: "languageModel.save", id: "test/test", value: {
-      providerId: "test", name: "Test", modelId: "test", enabled: true, contextWindow: 40_000, cost: null, compatibility: [],
-      capabilities: { tools: true, reasoning: false, thinkingLevels: [...thinkingLevels] },
-      generation: { temperature: null, topP: null, maxOutputTokens: null },
-    } });
-    const pool = await f.createPool(), session = f.context.session(f.sessionId);
-    for (const name of ["Script", "Direct"]) {
-      const note = await session.create(CreateNote, { title: name, content: `${name} evidence` });
-      notes.set(name, note.id);
-      session.link(pool, note);
-    }
-    const first = await f.delegate(pool, "Script"), second = await f.delegate(pool, "Direct");
-    await f.invoke(pool, "wait", { ids: [first.input.id, second.input.id] });
-    expect(answers.get("Direct")).toContain("Direct evidence");
-    expect(answers.get("Script")).toContain("Script evidence");
-    expect(answers.get("Script")).not.toContain("Direct evidence");
-  });
-
   it("compacts long-running subagent context with update_steps preserved, records audit and usage, and isolates compaction from request budget", async () => {
     let noteId = "";
     const seenWork: ModelInput[] = [];

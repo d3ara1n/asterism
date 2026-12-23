@@ -44,23 +44,17 @@ Apply each completed checkpoint immediately and project again. Automatic segment
 
 ## Context pruning
 
-Pruning aims to be lossless for the task. The model judges which exchanges are irrelevant, superseded, or redundant in the conversation it sees. When every exchange still matters, keeping them all is a successful review. The model can misjudge relevance, but selective removal generally preserves more detail than summarizing an entire prefix. It can also free enough space to defer compaction. These benefits explain why pruning comes first when possible, even when compaction will still be necessary.
+Pruning protects the quality of working context near the window limit. At that point the model can judge earlier tool exchanges in light of later decisions and results. It removes only material that is irrelevant, superseded, or redundant for continuing the task. Keeping every exchange is a successful review when all of them still matter. Freeing enough space to defer compaction is a secondary benefit. Even when compaction follows immediately, it reads the reviewed context.
 
 If there are completed calls in the active projection and no pruning since the selected checkpoint, review the calls. Otherwise plan compaction. A successful review, including an empty selection, triggers an immediate budget check. Continued pressure or a later threshold crossing goes directly to compaction. The cycle restarts when a checkpoint is applied, independently of the retention boundary.
 
 Eligible tool results carry temporary `tool-record` tags. Each reference is `T` followed by the original one-based sequence: the session record's append position for an Agent or Reactor run, or the entry's append position on the contained Agent's timeline. Removing or reordering items leaves references unchanged. The numbers can have gaps. Each review attempt accepts only references actually tagged in its projection. An Agent or Reactor run resolves them to timeline record IDs after request transforms. A pool-hosted subagent resolves them to response IDs and block ordinals. Pruning decisions use those underlying identities in history and the run audit.
 
-The final input asks for a JSON object mapping the selected labels to brief removal reasons. There is no removal quota. The retained material must independently support continuation even if all the selected exchanges and their reasons were absent. A reason explains redundancy rather than preserving unique evidence.
+The final input asks for a JSON object mapping the selected labels to brief removal reasons. These labels belong only to the review. There is no removal quota. The retained material must independently support continuation even if all the selected exchanges and their reasons were absent. A reason explains redundancy rather than preserving unique evidence.
 
-The complete selection must parse and refer only to tagged results, with a nonempty reason for each. Invalid output fails the review without recording a partial selection. Both stores append the reasons and measurements as a pruning fact. The workbench uses a `ContextPruning` record; a pool-hosted run also reports the decision in its diagnostic audit. Each affected assistant call becomes an escaped `removed-tool-call` text annotation in its original position, and its result is omitted. Other calls remain paired. Neither the maintenance event nor the temporary task is a conversation message.
+The complete selection must parse and refer only to tagged results, with a nonempty reason for each. Invalid output fails the review without recording a partial selection. Both stores append the reasons and measurements as a pruning fact. The workbench uses a `ContextPruning` record; a pool-hosted run also reports the decision in its diagnostic audit. Each affected assistant call becomes an escaped `removed-tool-call` annotation in its original position with the tool name, outcome status and removal reason. Its result is omitted. Unlike an attachment omitted for capacity, a pruned exchange has no recall reference. Other calls remain paired. Neither the maintenance event nor the temporary task is a conversation message.
 
 Moving before a pruning event excludes its effects. A later compaction reads the reviewed projection. The handoff instruction asks the model to omit maintenance annotations from the checkpoint. Replacements in the retained suffix remain effective even after the next cycle starts.
-
-### Recalling a removed exchange
-
-The `ref` on a `removed-tool-call` annotation matches the reference used during review. For each work request, the Agent matches intact annotations in projected assistant output against removals in retained response groups. The resulting lookup belongs to the request and its tool batch. An omitted group, a reference in a summary, or a number from another path cannot by itself make a record available.
-
-`context_recall` reads the original input, outcome status and saved model-facing result parts. A successful read can describe a failed operation. The read is a new tool exchange; it neither replays the operation nor changes the removal. Recorded files remain content references. The conversation retains access to those files across request batches for its lifetime.
 
 ## Execution ownership
 

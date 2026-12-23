@@ -653,38 +653,11 @@ it.each([false, true])("reviews once before resuming or compacting under continu
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(stillDue ? [ContextPruning.id, ContextCheckpoint.id] : [ContextPruning.id]);
   const next = stillDue ? f.stream.mock.calls[1]![0].messages : vi.mocked(f.execution.run).mock.calls[0]![0].messages;
   expect(JSON.stringify(next)).not.toContain("discard");
-  expect(next[1]).toMatchObject({ kind: "output", parts: [{ text: expect.stringContaining('ref="T2"') }, { callId: "retain" }] });
-  expect(JSON.stringify(next)).toContain("Wrong file");
-  expect(f.execution.run).toHaveBeenCalledTimes(1);
-});
-
-it("recalls a failed exchange as a successful read only during the request that carries its removal", async () => {
-  const f = fixture({ values: [
-    message("a", "Inspect"),
-    call("a", "r", 0, "missing", { requestParentId: "0", arguments: { path: "a<b" },
-      outcome: { kind: "failed", error: { code: "missing", message: "Missing file" }, data: "private detail",
-        model: [{ kind: "text", text: "File not found" }] } }),
-    call("a", "r", 1, "kept", { requestParentId: "0" }),
-    event(ContextPruning.id, { reasons: { "1": "Wrong path" }, model: "p/m", completion, tokensBefore: 100 }, { source: agentSource("a") }),
+  expect(next[1]).toMatchObject({ kind: "output", parts: [
+    { text: expect.stringContaining("Wrong file") }, { callId: "retain" },
   ] });
-  f.object.commit(writer => { writer.set(AgentDrafts, []); });
-  const tool = createContextRecallTool(f.requests);
-  let caller: TopLevelToolContext;
-  const recall = (ref: string) => tool.execute({ ref }, caller);
-  const reads: Awaited<ReturnType<typeof recall>>[] = [];
-  vi.mocked(f.execution.run).mockImplementationOnce(async ({ executionId }) => {
-    caller = { caller: { ref: f.object.ref, title: "Agent", executionId }, signal: new AbortController().signal } as TopLevelToolContext;
-    reads.push(await recall("T2"), await recall("T3"));
-    return completedRun;
-  });
-  f.controller.start(f.object);
-  await f.driver.enter();
-  expect(reads[0]).toMatchObject({ kind: "succeeded", data: { outcome: "failed", input: { value: { path: "a<b" } } } });
-  const parts = tool.toModel!(reads[0]!.data!);
-  expect(parts).toMatchObject([{ text: expect.stringMatching(/outcome="failed".*a&lt;b/s) }, { text: "File not found" }, { kind: "text" }]);
-  expect(JSON.stringify(reads[0])).not.toContain("private detail");
-  expect(reads[1]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
-  expect(await recall("T2")).toMatchObject({ kind: "rejected" });
+  expect(JSON.stringify(next[1])).not.toContain("T2");
+  expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
 
 it("recalls only the omitted part at its recorded position and only for the active request", async () => {

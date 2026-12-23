@@ -40,8 +40,6 @@ When context space runs low, **Context pruning** helps the Agent focus on releva
 
 When the combined size of eligible attachments is too large, the Agent sends the most recent ones and replaces older files with descriptions. This applies to uploads and tool results together. It leaves the surrounding text and saved history intact. The Agent can use `context_recall` on a marked attachment to bring it back as a new result. That result competes for space with other recent files.
 
-While a tool removal marker remains in its working context, the Agent can use `context_recall` to read the original tool input and recorded result. This does not repeat the action or undo pruning. A successful lookup can show an earlier failure, and a recalled observation describes the past rather than the current state. Once compaction replaces the marker, the original tool card remains in history but is no longer available through that reference.
-
 If space is still tight or runs low again, the Agent compacts the conversation (**Context compaction**). Each selected checkpoint starts a new pruning cycle. When the full conversation is too large to review, the Agent skips pruning and compacts consecutive segments until the working context fits. Stopping preserves each completed checkpoint.
 
 Choose **Compact context** from the Agent command palette to replace the entire current conversation with a checkpoint, even for a single message. The command skips pruning and keeps no recent messages verbatim. It can take several requests. When it succeeds, the conversation opens at the new checkpoint. New input stays queued. The notice reports the command’s outcome, not whether the earlier task is complete.

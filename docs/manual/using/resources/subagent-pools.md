@@ -36,7 +36,7 @@ A useful report makes its scope, evidence, conclusions, and unresolved questions
 
 An execution budget bounds effort; it does not prove completeness. A partial report can contain valuable findings while still leaving the assignment unfinished. The coordinator decides whether to narrow the question, continue in another assignment, or return a decision to the user.
 
-When context space runs low, a subagent can review redundant tool calls and compact earlier exchanges using the configured method. If the whole input is too large to review, compaction proceeds in segments without pruning. While a removal marker remains visible, `context_recall` can retrieve the original tool input and recorded result without running the tool again. A subagent can also recall an individual attachment omitted to make room for newer files. Both kinds of lookup are limited to the current task. Both pruning and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
+When context space runs low, a subagent can review redundant tool calls and compact earlier exchanges using the configured method. If the whole input is too large to review, compaction proceeds in segments without pruning. A subagent can use `context_recall` to retrieve an attachment marked in its current request as omitted to make room for newer files. Both pruning and compaction appear in task activity, use time and model tokens, and do not count against the task's work-request limit.
 
 ## Guide the work deliberately
 
