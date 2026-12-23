@@ -1,11 +1,13 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@asterism-app/ui/ui/tooltip";
-import { Monitor, Sun, Moon, FileText, Bot, Palette } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { Monitor, Sun, Moon, FileText, Bot, Palette, RotateCcw, Eye } from "lucide-react";
+import { useInView } from "motion/react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { getBezierPath, getSmoothStepPath, Position } from "@xyflow/react";
 
-import { accentIds, defaultFontSize, fontSizeRange, grayIds, palettes, themeTokens, type AccentId, type Appearance, type GrayId } from "../../../shared/theme";
+import { accentIds, defaultFontSize, fontSizeRange, grayIds, palettes, streamingAnimations, themeTokens, type AccentId, type Appearance, type GrayId } from "../../../shared/theme";
 import { appearanceMessages } from "../../messages/appearance";
 import { getI18n, useI18n } from "../../shared/i18n";
+import { Markdown, useReducedMotion } from "@asterism-app/ui/markdown";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@asterism-app/ui/ui/dialog";
 import { FontPicker } from "@asterism-app/ui/ui/font-picker";
@@ -107,7 +109,64 @@ function ConnectionPreview({ kind, surface = "card", tone = "accent" }: {
   </div>;
 }
 
-/** Appearance settings: changes save and apply immediately; the top preview updates live with every option. */
+// Simulate arriving chunks, leaving the actual text effects to the shared Markdown renderer.
+function StreamingSample({ text }: { text: string }) {
+  const [chunk, setChunk] = useState(1);
+  const chunks = 36;
+  const streaming = chunk < chunks;
+  useEffect(() => {
+    if (!streaming) return;
+    const timer = window.setTimeout(() => setChunk(chunk + 1), 85);
+    return () => window.clearTimeout(timer);
+  }, [chunk, streaming]);
+  return <Markdown streaming={streaming}>{text.slice(0, Math.ceil(text.length * chunk / chunks))}</Markdown>;
+}
+
+function MotionSettings({ animation, onChange }: {
+  animation: Appearance["streamingAnimation"]; onChange: (value: Appearance["streamingAnimation"]) => void;
+}) {
+  const i18n = useI18n();
+  const sample = i18n.formatMessage(appearanceMessages.streamingSample);
+  const label = i18n.formatMessage(appearanceMessages.streamingAnimation);
+  const reducedMotion = useReducedMotion();
+  const [replay, setReplay] = useState(0);
+  const preview = useRef<HTMLDivElement>(null);
+  const seen = useInView(preview, { once: true });
+  const playing = !reducedMotion && (seen || replay > 0);
+  return <Section title={i18n.formatMessage(appearanceMessages.motion)}>
+    <ItemGroup className="surface-group">
+      <Row label={label} hint={i18n.formatMessage(reducedMotion ? appearanceMessages.reducedMotion : appearanceMessages.streamingAnimationHint)}>
+        <ToggleGroup type="single" variant="segmented" size="sm" aria-label={label} value={animation}
+          onValueChange={value => value && onChange(value as Appearance["streamingAnimation"])}>
+          {streamingAnimations.map(value => <ToggleGroupItem key={value} value={value} className="px-2.5">
+            {i18n.formatMessage(value === "none" ? appearanceMessages.animationOff : appearanceMessages[value])}
+          </ToggleGroupItem>)}
+        </ToggleGroup>
+      </Row>
+      <div className="surface-inset mx-1 mb-1 min-w-0 px-4 pt-2 pb-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="type-caption flex items-center gap-1.5">
+            <Eye aria-hidden="true" className="size-3.5" />{i18n.formatMessage(appearanceMessages.streamingPreview)}
+          </span>
+          <Button type="button" size="xs" variant="ghost" disabled={reducedMotion} onClick={() => setReplay(value => value + 1)}>
+            <RotateCcw />{i18n.formatMessage(appearanceMessages.replay)}
+          </Button>
+        </div>
+        <div ref={preview} className="grid min-h-36 grid-cols-1">
+          {/* Reserve the finished layout at the current width and font sizes. Assistive technology reads the complete sample once. */}
+          <div className={`col-start-1 row-start-1 ${reducedMotion ? "" : "opacity-0 pointer-events-none select-none"}`}>
+            <Markdown>{sample}</Markdown>
+          </div>
+          {playing && <div aria-hidden="true" className="col-start-1 row-start-1">
+            <StreamingSample key={`${animation}-${replay}-${i18n.locale}`} text={sample} />
+          </div>}
+        </div>
+      </div>
+    </ItemGroup>
+  </Section>;
+}
+
+/** Appearance settings save and apply immediately. */
 export function AppearanceSettings() {
   const i18n = useI18n();
   const appearance = useAppearance();
@@ -181,6 +240,8 @@ export function AppearanceSettings() {
         </Row>
       </ItemGroup>
     </Section>
+
+    <MotionSettings animation={appearance.streamingAnimation} onChange={streamingAnimation => void save({ streamingAnimation })} />
 
     <Section title={i18n.formatMessage(appearanceMessages.fonts)} hint={i18n.formatMessage(appearanceMessages.fontsHint)}>
       <ItemGroup className="surface-group">

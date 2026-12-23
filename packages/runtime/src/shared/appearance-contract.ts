@@ -6,6 +6,7 @@ export const modes = ["system", "light", "dark"] as const;
 export const accentIds = ["blue", "cyan", "teal", "jade", "grass", "amber", "orange", "tomato", "crimson", "plum", "violet", "indigo", "graphite"] as const;
 export const grayIds = ["gray", "slate", "sage", "olive", "sand", "mauve"] as const;
 export const densities = ["compact", "standard", "comfortable"] as const;
+export const streamingAnimations = ["none", "fade", "blur", "slide"] as const;
 export const radii = ["none", "sm", "md", "lg"] as const;
 export const canvasPatterns = ["dots", "lines", "cross", "none"] as const;
 export const edgeStyles = ["default", "step", "smoothstep"] as const;
@@ -22,6 +23,7 @@ export const appearanceSchema = z.object({
   accent: z.enum(accentIds).catch("graphite"),
   gray: z.enum(grayIds).catch("gray"),
   density: z.enum(densities).catch("standard"),
+  streamingAnimation: z.enum(streamingAnimations).catch("blur"),
   /** Read entries fill platform-specific values when unset or invalid. */
   radius: z.enum(radii).optional().catch(undefined),
   canvas: z.enum(canvasPatterns).catch("dots"),

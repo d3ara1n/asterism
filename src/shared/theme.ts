@@ -2,12 +2,12 @@ import * as radix from "@radix-ui/colors";
 import {
   accentIds, appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSchema,
   appearanceSetChannel, canvasPatterns, defaultFontSize, densities, edgeStyles, fontSizeRange, grayIds,
-  modes, radii, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
+  modes, radii, streamingAnimations, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
 } from "@asterism-app/runtime/shared/appearance-contract.ts";
 export {
   accentIds, appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSchema,
   appearanceSetChannel, canvasPatterns, defaultFontSize, densities, edgeStyles, fontSizeRange, grayIds,
-  modes, radii, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
+  modes, radii, streamingAnimations, type AccentId, type Appearance, type AppearanceBridge, type AppearancePatch, type GrayId, type Scheme,
 };
 
 /**

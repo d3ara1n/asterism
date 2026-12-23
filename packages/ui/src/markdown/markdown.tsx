@@ -1,10 +1,9 @@
 import { MarkdownDocument, type MarkdownDocumentProps } from "@comark/react";
 import type { MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
-import { fade } from "comark/effects";
+import { fade, type FadeAnimation } from "comark/effects";
 import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { useReducedMotion } from "./reduced-motion";
-import { memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useReducer, useState, type ComponentProps } from "react";
+import { createContext, memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useReducer, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
@@ -19,13 +18,19 @@ import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentIma
 import { useDocumentImage } from "./document-image";
 
 export type { MarkdownCodeBlockProps, MarkdownCodeBlockRenderer, MarkdownCodeBlocks, MarkdownDocumentImages } from "./presentation";
+export { useReducedMotion } from "./reduced-motion";
 /** Supplies embedded remote images to document presentation below it; without a provider, documents show no remote images. */
 export const MarkdownDocumentImagesProvider = MarkdownDocumentImagesContext.Provider;
 /** Supplies custom fenced code block renderers (keyed by lowercase language) below it, bypassing the default code shell. */
 export const MarkdownCodeBlocksProvider = MarkdownCodeBlocksContext.Provider;
 
+type StreamingAnimation = FadeAnimation | "none";
+const MarkdownAnimation = createContext<StreamingAnimation>("none");
+export const MarkdownAnimationProvider = MarkdownAnimation.Provider;
+
 // pace() clips unrevealed cells from the active row, causing background flicker and table reflow.
-const effects = [fade({ animation: "blur", unit: "word", duration: 180 })];
+const reveal = (animation: FadeAnimation) => [fade({ animation, unit: "word", duration: 180 })];
+const effects = { none: undefined, fade: reveal("fade"), blur: reveal("blur"), slide: reveal("slide") };
 
 const components: MarkdownDocumentProps["components"] = {
   ...blockComponents,
@@ -81,28 +86,28 @@ export const Markdown = memo(function Markdown({ children, streaming = false, do
   const viewLabel = i18n.text(markdownMessages.fileView);
   const transformNode = useMemo(() => [frameCode, fileControls(viewLabel), scopedAnchors(`markdown-${id}-`, footnoteBackLabel)],
     [id, viewLabel, footnoteBackLabel]);
-  const reducedMotion = useReducedMotion();
   useEffect(addCriticStyles, []);
   return <MarkdownDocumentContext value={document}>
     <Suspense fallback={<div data-render-pending="markdown" />}>
-      <MarkdownFrame {...frame} transformNode={transformNode} animate={!document && !reducedMotion} />
+      <MarkdownFrame {...frame} transformNode={transformNode} />
     </Suspense>
   </MarkdownDocumentContext>;
 });
 
-function MarkdownFrame({ result, streaming, transformNode, animate }: {
-  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform[]; animate: boolean;
+function MarkdownFrame({ result, streaming, transformNode }: {
+  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform[];
 }) {
   const value = use(result);
   const document = useContext(MarkdownDocumentContext);
-  // Comark selects its stream renderer by the presence of effects. Keep that
-  // renderer through the final frame without mounting it for static history.
-  const [streamed, setStreamed] = useState(streaming);
-  if (streaming && !streamed) setStreamed(true);
+  // Adding or removing effects remounts Comark's subtree. Keep the first streaming
+  // frame's choice through the final parse, including when animations are off.
+  const preference = streaming && !document ? use(MarkdownAnimation) : undefined;
+  const [animation, setAnimation] = useState(preference);
+  if (animation === undefined && preference !== undefined) setAnimation(preference);
   return <MarkdownStreamingContext value={streaming}>
     <MarkdownDocument data-markdown-root data-markdown-document={document || undefined}
       className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]"
-      value={value} components={components} transformNode={transformNode} streaming={streaming} effects={animate && streamed ? effects : undefined} />
+      value={value} components={components} transformNode={transformNode} streaming={streaming} effects={document ? undefined : effects[animation ?? "none"]} />
   </MarkdownStreamingContext>;
 }
 

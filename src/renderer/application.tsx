@@ -1,4 +1,6 @@
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, type ReactNode } from "react";
+import { MarkdownAnimationProvider, useReducedMotion } from "@asterism-app/ui/markdown";
+import { useAppearance } from "./features/appearance/state";
 import { ApplicationFilesProvider } from "./features/files/ApplicationFilesProvider";
 import { rendererFiles } from "./files";
 import { RendererEventsProvider, RendererCallsProvider, RendererEntriesProvider, RendererCardHeaderProvider, type HtmlPreviewMount } from "@asterism-app/sdk/renderer";
@@ -36,6 +38,12 @@ import { runtime, webPreview } from "./runtime";
 import { host, hostCapabilities } from "./host";
 import { desktopLiveSurface } from "./live-surface";
 import { contentInput, contentScopeId } from "./features/creation/content";
+
+function MarkdownAppearance({ children }: { children: ReactNode }) {
+  const { streamingAnimation } = useAppearance();
+  const reducedMotion = useReducedMotion();
+  return <MarkdownAnimationProvider value={reducedMotion ? "none" : streamingAnimation}>{children}</MarkdownAnimationProvider>;
+}
 
 /** Present plugin storage failures after the home page mounts. */
 function StartupNotification() {
@@ -168,6 +176,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
           <MotionConfig reducedMotion="user">
             <TooltipProvider>
               <CodeViewWorkerProvider>
+              <MarkdownAppearance>
               <RendererCardHeaderProvider value={CardHeaderContribution}>
                 <RendererEventsProvider value={events}>
                   <RendererCallsProvider value={calls}>
@@ -186,6 +195,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                   </RendererCallsProvider>
                 </RendererEventsProvider>
               </RendererCardHeaderProvider>
+              </MarkdownAppearance>
               </CodeViewWorkerProvider>
             </TooltipProvider>
           </MotionConfig>
