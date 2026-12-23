@@ -130,7 +130,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
       const state = { role: agent.id, model, thinking: target.thinking ?? null };
       const contextUsage: { max: number | null; used: number | null } = { max: info?.contextWindow ?? null, used: null };
       env.requestStarted?.(index, target, prepared.system);
-      return runtime.requests.run(requestId, { identity, timelineId, state, timeline: context, messages, removed, contextUsage }, () => {
+      return runtime.requests.run(requestId, { identity, timelineId, state, timeline: context, removed, contextUsage }, () => {
         const submit = (progress?: ModelRunObserver) => scope.run({
           ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
           completionExtensions: input => [

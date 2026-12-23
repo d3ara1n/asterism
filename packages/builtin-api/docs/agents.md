@@ -101,7 +101,7 @@ if (agent) {
 
 `snapshot()` returns a detached `AgentTimelineSnapshot` for computing over retained facts in append order. The checkpoint identifies the selected summary or native continuation and the last position it replaces (inclusive). The retained path starts after that position and can contain no further messages. A position without a body preserves ordering where another record supplied the request origin. The snapshot predates the current response and tool batch. It is neither the entire session history nor the transformed messages sent to the provider.
 
-`agent.timeline.recall(ref)` returns a detached `RecalledExchange` only for a removal annotation present in the projected request. An unavailable reference returns `undefined`. A retrieved operation can have failed; retrieval does not execute it again. Use the SDK session interface for workspace operations such as changing a title or linking resources. The resource providing access alone cannot distinguish concurrent execution timelines.
+Use the SDK session interface for workspace operations such as changing a title or linking resources. The resource providing access alone cannot distinguish concurrent execution timelines.
 
 ## Transform model context without rewriting history
 

@@ -1,4 +1,4 @@
-import type { ModelInputPart, RecordInfo, ThinkingLevel, ToolCallInput, ToolOutcome } from "@asterism-app/sdk/contracts";
+import type { RecordInfo, ThinkingLevel } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
 import type { AgentInputMessage, AgentResponseBlock, ContextCheckpoint, ContextPruning } from "./records.ts";
 
@@ -19,14 +19,6 @@ export interface AgentTimelineSnapshot {
   readonly checkpoint: { record: TimelinePosition; data: z.infer<typeof ContextCheckpoint.schema> } | null;
 }
 
-export type RecalledExchange = {
-  ref: string;
-  name: string;
-  input: ToolCallInput;
-  outcome: ToolOutcome["kind"];
-  result: ModelInputPart[];
-};
-
 export type AgentIdentity =
   | { readonly kind: "agent" }
   | { readonly kind: "reactor" }
@@ -42,7 +34,5 @@ export type AgentToolContext = AgentIdentity & {
   readonly timeline: {
     /** A detached snapshot of the selected checkpoint and retained entries for local folds. */
     snapshot(): AgentTimelineSnapshot;
-    /** A recorded exchange only when its removal annotation survives in this request. Never executes a tool. */
-    recall(ref: string): RecalledExchange | undefined;
   };
 };

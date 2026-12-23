@@ -27,8 +27,6 @@ export interface ContextGroup {
   first: number;
   last: number;
   resultRecords?: ReadonlyMap<string, ExecutionEntry>;
-  /** Exact generated annotation to original record, for matching after context transforms. */
-  removedRecords?: ReadonlyMap<string, ExecutionEntry>;
   startRecord?: string | null;
 }
 export interface AgentContext extends AgentTimelineSnapshot {
@@ -169,24 +167,20 @@ export function projectTimeline({ path, checkpoint }: AgentTimelineSnapshot, ind
     for (const blocks of after.get(origin) ?? []) {
       const resultRecords = new Map<string, ExecutionEntry>();
       const removed = new Map<string, string>();
-      const removedRecords = new Map<string, ExecutionEntry>();
       const submitted = new Set<string>();
       for (const record of blocks) {
         const { block } = record;
         if (record.submitted && block.kind === "toolcall") submitted.add(block.callId);
         if (block.kind !== "toolcall" || block.phantom || !block.outcome) continue;
         const reason = reasons.get(record.id);
-        if (reason) {
-          const annotation = removedToolCall(record.sequence, block.name, block.outcome.kind, reason);
-          removed.set(block.callId, annotation);
-          removedRecords.set(annotation, record);
-        } else resultRecords.set(block.callId, record);
+        if (reason) removed.set(block.callId, removedToolCall(block.name, block.outcome.kind, reason));
+        else resultRecords.set(block.callId, record);
       }
       const response = responseMessages(blocks.map(({ block }) => block), submitted);
       const items = applyPruning(response, removed);
       const indices = blocks.map(record => local.get(record.id)!);
       if (items.length) groups.push({ items, first: Math.min(...indices), last: Math.max(...indices),
-        startRecord: origin, resultRecords, removedRecords,
+        startRecord: origin, resultRecords,
       });
     }
   };

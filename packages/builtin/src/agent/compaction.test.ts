@@ -4,7 +4,7 @@ import { ContextPruning, ContextCheckpoint, Execution } from "@asterism-app/buil
 import { projectAgentContext, contextMessages } from "./projection.ts";
 import { estimateContext, planCompaction } from "./compaction.ts";
 import { estimateNativeTokens, underContextPressure } from "./context-budget.ts";
-import { captureRecall, parsePruning } from "./context-pruning.ts";
+import { parsePruning } from "./context-pruning.ts";
 import { reviewedSinceCheckpoint } from "./context-projection.ts";
 import { sessionView } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
@@ -91,15 +91,6 @@ describe("Context pruning", () => {
     expect(projectForAgent(view(path.slice(0, -1)), "a")).toEqual(original);
     append(path, checkpoint("0"));
     expect(projectForAgent(view(path), "a").slice(1)).toEqual(current.slice(1));
-    const retained = context(path);
-    const messages = contextMessages(retained);
-    expect(captureRecall(retained, structuredClone(messages)).get("T3")?.id).toBe("2");
-    // A transform can omit the entire response even though the underlying path still contains the pruning.
-    expect(captureRecall(retained, messages.filter(item => item.kind === "input")).size).toBe(0);
-    append(path, message("a", "Later"));
-    append(path, checkpoint("6"));
-    const compacted = context(path);
-    expect(captureRecall(compacted, contextMessages(compacted)).size).toBe(0);
   });
 });
 

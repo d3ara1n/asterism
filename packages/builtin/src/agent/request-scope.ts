@@ -1,7 +1,6 @@
-import type { ModelFilePart, ModelItem } from "@asterism-app/sdk/contracts";
+import type { ModelFilePart } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { AgentIdentity, AgentToolContext } from "@asterism-app/builtin-api/runtime";
-import { captureRecall } from "./context-pruning.ts";
 import type { AgentContext } from "./context-projection.ts";
 
 /** The conversation and its projected input are fixed for the whole batch, including script calls. */
@@ -11,8 +10,6 @@ interface AgentRequest {
   state: AgentToolContext["state"];
   timeline: AgentContext;
   contextUsage: AgentToolContext["contextUsage"];
-  recallIndex?: ReturnType<typeof captureRecall>;
-  messages: readonly ModelItem[];
   removed: ReadonlyMap<string, ModelFilePart>;
 }
 
@@ -40,15 +37,6 @@ export class AgentRequests {
         snapshot: () => {
           const { path, checkpoint } = this.read(requestId).timeline;
           return structuredClone({ path, checkpoint });
-        },
-        recall: ref => {
-          const request = this.read(requestId);
-          request.recallIndex ??= captureRecall(request.timeline, request.messages);
-          const block = request.recallIndex.get(ref)?.block;
-          if (!block) return undefined;
-          if (block.kind !== "toolcall" || !block.input || !block.outcome)
-            throw new Error("The removed tool exchange is incomplete.");
-          return structuredClone({ ref, name: block.name, input: block.input, outcome: block.outcome.kind, result: block.outcome.model });
         },
       },
     };

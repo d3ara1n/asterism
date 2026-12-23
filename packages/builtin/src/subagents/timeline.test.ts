@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { captureRecall, parsePruning } from "../agent/context-pruning.ts";
+import { parsePruning } from "../agent/context-pruning.ts";
 import { contextMessages, reviewedSinceCheckpoint } from "../agent/context-projection.ts";
 import { projectWork } from "../agent/work-projection.ts";
 import { planCompaction } from "../agent/compaction.ts";
@@ -34,7 +34,6 @@ it("keeps an exchange's identity after steering, pruning and a prefix cut, even 
   const messages = contextMessages(after);
   expect(reviewedSinceCheckpoint(after)).toBe(false);
   expect(messages.map(item => item.kind)).toEqual(["context", "input", "output"]);
-  expect(captureRecall(after, messages).get("T4")?.block.responseId).toBe("second");
   expect(contextMessages(before).filter(item => item.kind === "result")).toHaveLength(2);
 });
 

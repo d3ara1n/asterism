@@ -1,10 +1,8 @@
-import type { ExecutionEntry } from "@asterism-app/builtin-api/contracts";
-import type { AgentContext } from "./context-projection.ts";
 import type { ModelItem, ToolOutcome } from "@asterism-app/sdk/contracts";
 import { escapeAttribute, escapeText } from "./input-message.ts";
 
 export interface PruningTarget { id: string; sequence: number }
-export const toolRef = (sequence: number) => `T${sequence}`;
+const toolRef = (sequence: number) => `T${sequence}`;
 const marker = (id: string) => `<tool-record id="${id}"/>`;
 
 /** Estimate only the text added to existing results. No markers means there is nothing to review. */
@@ -32,8 +30,8 @@ export function parsePruning(text: string, targets: ReadonlyMap<string, string>)
   }));
 }
 
-export function removedToolCall(sequence: number, name: string, outcome: ToolOutcome["kind"], reason: string): string {
-  return `<removed-tool-call ref="${toolRef(sequence)}" name="${escapeAttribute(name)}" outcome="${outcome}">${escapeText(reason)}</removed-tool-call>`;
+export function removedToolCall(name: string, outcome: ToolOutcome["kind"], reason: string): string {
+  return `<removed-tool-call name="${escapeAttribute(name)}" outcome="${outcome}">${escapeText(reason)}</removed-tool-call>`;
 }
 
 /** Provider call IDs pair items only within one response. */
@@ -46,22 +44,4 @@ export function applyPruning(items: ModelItem[], replacements: ReadonlyMap<strin
       return text ? { kind: "text" as const, text, continuation: null } : part;
     }) };
   });
-}
-
-/** Transforms can clone or drop messages. Only intact annotations from retained responses grant a lookup. */
-export function captureRecall(context: AgentContext, messages: readonly ModelItem[]) {
-  const annotations = new Map<string, ExecutionEntry>();
-  for (const group of context.groups) {
-    for (const [text, record] of group.removedRecords ?? []) annotations.set(text, record);
-  }
-  const targets = new Map<string, ExecutionEntry>();
-  if (!annotations.size) return targets;
-  for (const item of messages) {
-    if (item.kind !== "output") continue;
-    for (const part of item.parts) {
-      const record = part.kind === "text" && annotations.get(part.text);
-      if (record) targets.set(toolRef(record.sequence), record);
-    }
-  }
-  return targets;
 }
