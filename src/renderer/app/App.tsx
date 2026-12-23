@@ -299,18 +299,12 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     void controller.refresh();
     return result;
   };
-  const sessionCreated = (sessionId: string) => {
-    openSession(sessionId);
-    void controller.refresh();
-  };
-
   const startTemplate = async (templateId: string) => {
     const token = navigation.current;
     const result = await runtime.session.execute({ type: "template.start", templateId });
     if (!result.ok) return errorDisplay(result.error);
     if (result.reply.kind !== "accepted") throw new Error("Invalid template creation receipt.");
     if (token === navigation.current) await navigate({ kind: "conversation", sessionId: result.reply.sessionId, overview: true });
-    void controller.refresh();
     return null;
   };
   const liveObjects = useMemo(() => session?.objects.filter(object => !object.retiring) ?? [], [session]);
@@ -522,7 +516,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
             setSettingsTarget({ category: "general", sequence: ++navigation.current });
           }}
             templates={snapshot?.templates ?? []} onTemplateStart={startTemplate} onTemplatesChanged={() => { void controller.refresh({ quiet: true }); }}
-            ready={ready} onCreated={sessionCreated} folder={homeFolder} /></motion.div>
+            ready={ready} onCreated={openSession} folder={homeFolder} /></motion.div>
         : view.kind === "dashboard"
           ? <motion.div key="dashboard" className="h-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }} transition={islandTransition}>

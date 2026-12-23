@@ -3,10 +3,10 @@ import { diagnosticHistory } from "./diagnostics/history.ts";
 import { projectForAgent } from "./test-projection.ts";
 import { AgentRequests } from "./request-scope.ts";
 import { describe, expect, it, vi } from "vitest";
-import type { DataContract, Json, ModelCompletion, ModelEvent, ModelRunResult, ThinkingLevel } from "@asterism-app/sdk/contracts";
+import type { DataContract, Json, ModelCompletion, ModelEvent, ModelLiveBlock, ModelRunResult, ThinkingLevel } from "@asterism-app/sdk/contracts";
 import { ResourceNoticeRaised } from "@asterism-app/sdk/contracts";
 import type { ExecutionServices, LanguageModelServices, ObjectExecutor, ObjectWriter, PluginTasks, TopLevelToolContext } from "@asterism-app/sdk/runtime";
-import { AgentInputMessage, AgentTurnEnded, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, AgentTurnEnded, AskUserResult, ContextPruning, ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records.ts";
 import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -146,6 +146,40 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
     turnEnds: () => publish.mock.calls.filter(([contract]) => contract === AgentTurnEnded),
   };
 }
+
+it("summarizes each notified call once, without leaking unrelated inputs or reviving a settled question", async () => {
+  const f = fixture();
+  const summaries = f.controller.islandSummaries;
+  const deps = { models: { stream: f.stream }, usage: { consume: f.consumeUsage }, userAgent: "test", utility: () => ({ provider: "p", model: "m" }) };
+  const signal = new AbortController().signal;
+  const first = { kind: "toolcall", id: "first", responseId: "r", ordinal: 0, state: "executing", name: "ask_user",
+    invocation: { implementation: { id: AskUserResult.id } }, noticeAt: 10, result: null, draft: null,
+    input: { kind: "structured", value: { questions: [{ type: "text", id: "q", question: "Which branch?", context: "Private context" }] } },
+  } satisfies ModelLiveBlock;
+  const second = { ...first, id: "second", ordinal: 1, name: "extension", invocation: { implementation: { id: "test/extension" } } };
+  const ordinary = { ...second, id: "third", ordinal: 2, noticeAt: undefined };
+  const hold = gate();
+  f.stream.mockImplementationOnce(async function* () {
+    hold.entered.resolve();
+    await hold.release.promise;
+    yield { type: "part.start", part: { id: "a", kind: "text" } };
+    yield { type: "part.delta", partId: "a", delta: "Old question" };
+    yield { type: "finish", reason: "stop", usage: null };
+  });
+  summaries.observe(f.object.ref, { type: "progress", blocks: [first, second, ordinary] });
+  const pending = summaries.request(f.object, signal, deps);
+  await hold.entered.promise;
+  summaries.observe(f.object.ref, { type: "progress", blocks: [second, ordinary] });
+  await summaries.request(f.object, signal, deps);
+  hold.release.resolve();
+  await pending;
+  expect(f.stream).toHaveBeenCalledTimes(2);
+  const inputs = f.stream.mock.calls.map(([request]) => JSON.stringify(request.messages));
+  expect(inputs[0]).toContain("Which branch?");
+  expect(inputs[0]).not.toContain("Private context");
+  expect(inputs[1]).not.toContain("Which branch?");
+  expect(summaries.view(f.object)).toEqual({ tools: { second: "Earlier goal and answer" }, result: null });
+});
 
 it("predicts once from the completed reply without extending history or occupying the conversation", async () => {
   const f = fixture({ values: [message("a", "Review the plan")], prompt: "Project context", window: 200_000, levels: ["high", "low"] });

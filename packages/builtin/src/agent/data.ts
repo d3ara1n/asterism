@@ -37,9 +37,9 @@ export const AttachAgentDirectories = defineCall(builtin.name("agent.attach-dire
 export const PredictAgentInput = defineAction(Agent, {
   id: builtin.name("agent.predict-input"), schema: z.strictObject({ replyId: z.string() }),
 });
-export const SummarizeIslandReply = defineCall(builtin.name("agent.summarize-island-reply"), {
+export const SummarizeIslandNotice = defineCall(builtin.name("agent.summarize-island-notice"), {
   scope: "object",
-  input: z.strictObject({ nodeId: z.string().min(1) }),
+  input: z.strictObject({}),
   output: z.null(),
 });
 const predictionSchema = z.discriminatedUnion("status", [
@@ -57,7 +57,7 @@ export const AgentView = builtin.data("agent.card", z.strictObject({
   prediction: predictionSchema,
   lastTask: taskResultSchema.nullable(),
   recentTool: recentToolSchema.nullable(),
-  islandSummary: z.string().nullable(),
+  islandSummaries: z.strictObject({ result: z.string().nullable(), tools: z.record(z.string(), z.string()) }),
   drafts: z.array(agentDraftSchema),
   feedback: z.array(inlineFeedbackSchema),
   manualThrough: z.string().nullable(),

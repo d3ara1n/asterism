@@ -119,6 +119,7 @@ export const sessionResultSchema = z.discriminatedUnion("ok", [
 export type SessionResult = z.infer<typeof sessionResultSchema>;
 /** Session changes pushed in backend order; runtime is trusted and receivers do not revalidate. */
 export type SessionChanged =
+  /** Invalidate the session catalog on creation and subsequent lifecycle changes, even without a watch. */
   | { kind: "session.lifecycle"; sessionId: string }
   /** Unwatched sessions have no projected workbench; changes to the saved resource list still invalidate previews. */
   | { kind: "session.resources"; sessionId: string }

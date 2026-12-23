@@ -72,11 +72,15 @@ A tool label shows the current or most recent operation while the Agent works. I
 
 For a builtin Agent, the Expanded View shows one turn: the original input and the latest text the Agent has written. This can be a progress update rather than a final answer. Scroll up through the reply to see your input. Scrolling away from the bottom pauses automatic following; use the down arrow to return to the latest text. Tables and code can scroll sideways. Open the workbench for interactive widgets, resource references or earlier turns.
 
-Reply here without replacing a draft in the workbench, or answer a pending question in either window. Reading it does not answer it. While the Agent is running, the send control indicates whether your message joins the current turn or queues a follow-up according to your Conversation settings.
+Reply here without replacing a draft in the workbench. While the Agent is running, the send control indicates whether your message joins the current turn or queues a follow-up according to your Conversation settings.
 
-When a builtin Agent finishes, the checkmark appears beside the end of its reply. With the island enabled and a Utility model configured, the builtin plugin automatically sends the final reply text to that model for a short summary. This uses additional tokens, including for Agents you are not currently viewing. There is no separate summary switch.
+When tools need your input, their requests take the place of the reply box, one at a time. The number on the stack counts other requests, not questions in the current group. Answer or cancel in either window; reading a request does neither. Your quick reply draft returns when the stack clears.
 
-The summary replaces the text in Compact View from right to left. Long summaries pan back and forth, pausing at both ends. If no summary is available, the reply tail stays visible. Expanded View always shows the original reply.
+For a question group, type on the underlined row to supply your own choice. Use **Note** to add instructions for the whole group. You can go back to change earlier answers. **Submit answers** on the last question sends the group without a separate review page. Unsubmitted answers stay in the window where you entered them.
+
+Compact View shows the first question of the front request while the Agent waits, or a checkmark beside the end of a completed reply. A short summary can replace the line from right to left. If no summary arrives, the original question, reply tail or status stays visible. Expanded View always shows the original content.
+
+With the island enabled and a Utility model configured, the builtin plugin requests summaries for tool attention, completion, failure and limit notices, including for Agents you are not viewing. This uses additional tokens. Depending on the notice, the model can receive question text, visible Agent progress or final reply text, tool identifiers and outcome categories, and a failure code. It does not receive raw tool payloads or diagnostic traces as separate inputs. Ordinary tool activity alone does not trigger a request. There is no separate summary switch, and these summaries do not change operating-system notifications.
 
 ## Decide what should remain active
 

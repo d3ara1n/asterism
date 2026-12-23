@@ -3,13 +3,14 @@ import { dynamicIslandEntry, useI18n, useRendererModels, useRendererObject, useR
   type DynamicIslandProps, type RendererSessionSnapshot, type RendererTools } from "@asterism-app/sdk/renderer";
 import { Button, IconButton, IslandLine, IslandMessage, IslandOrbit, Markdown, MarkdownCodeBlocksProvider,
   MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from "@asterism-app/sdk/ui";
-import { ArrowUpRight, ChevronDown, ChevronUp, Wrench } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp, Layers, Wrench } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { createContext, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { z } from "zod";
 import { conversationMessages } from "../../messages/conversation";
 import { readRecordsAsync } from "../../shared/record-reading";
-import { liveTimeline, timelineKey } from "../conversation/timeline";
-import { toolCallState } from "../conversation/tool-state";
+import { liveTimeline } from "../conversation/timeline";
+import { interactions, type Interaction } from "./interactions";
 import { AgentView } from "../data";
 import { messageSenderLabel } from "../message-presentation";
 import { islandLine, originalInput } from "./message";
@@ -20,9 +21,9 @@ import { islandPosition, islandReply, islandTurnRead, type IslandInput, type Tur
 import styles from "./island.module.css";
 
 type Props = DynamicIslandProps<z.infer<typeof AgentView.schema>>;
-type Activity = { state: ComponentProps<typeof IslandOrbit>["state"]; label: string; identity?: string; tool?: ToolCue; action?: ReactNode };
+type Activity = { state: ComponentProps<typeof IslandOrbit>["state"]; label: string; identity?: string; tool?: ToolCue };
 
-function activity({ data, notice }: Props, blocks: readonly ModelLiveBlock[], tools: RendererTools, i18n: ReturnType<typeof useI18n>): Activity {
+function activity({ data, notice }: Props, blocks: readonly ModelLiveBlock[], tools: RendererTools, i18n: ReturnType<typeof useI18n>, front?: Interaction): Activity {
   if (data.executionState !== "running") {
     const task = data.lastTask;
     if (task?.operation === "compaction") {
@@ -37,14 +38,7 @@ function activity({ data, notice }: Props, blocks: readonly ModelLiveBlock[], to
     if (data.executionState === "incomplete") return { state: "error", label: i18n.text(conversationMessages.incomplete) };
     return { state: "idle", label: i18n.text(messages.ready) };
   }
-  // The current execution view owns the interaction. A retained block or unread notice cannot keep a question open.
-  for (const block of blocks) {
-    if (block.kind !== "toolcall" || block.state !== "executing") continue;
-    const view = tools.resolve(toolCallState(block).props);
-    if (view.attention || (view.attention === undefined && block.noticeAt !== undefined)) {
-      return { state: "waiting", identity: timelineKey(block), label: i18n.text(messages.attention), action: view.island };
-    }
-  }
+  if (front) return { state: "waiting", identity: front.id, label: i18n.text(messages.attention) };
   // An unresolved draft is not a change of activity. Look back within the
   // response before falling back to the latest committed operation.
   const fallback = i18n.text(conversationMessages.recordToolCall);
@@ -95,9 +89,13 @@ function useActivity(props: Props) {
   const i18n = useI18n();
   const models = useRendererModels();
   const blocks = useMemo(() => models.blocks.filter(block => block.group === undefined), [models.blocks]);
-  const current = activity(props, blocks, useRendererTools(), i18n);
+  const tools = useRendererTools();
+  const waiting = useRendererObject().retained.get("asterism.builtin/agent.island-order", () => ({ order: [] as string[] }));
+  const queue = props.data.executionState === "running" ? interactions(blocks, tools, waiting.order) : [];
+  useLayoutEffect(() => { waiting.order = queue.map(entry => entry.id); }, [waiting, queue]);
+  const current = activity(props, blocks, tools, i18n, queue[0]);
   const status = useDisplayedActivity(current, props.data.executionStartedAt);
-  return { status, blocks };
+  return { status, blocks, queue };
 }
 
 function useTurn(blocks: readonly ModelLiveBlock[], running: boolean) {
@@ -120,18 +118,20 @@ function useTurn(blocks: readonly ModelLiveBlock[], running: boolean) {
 }
 
 function Compact(props: Props) {
-  const { status, blocks } = useActivity(props);
+  const { status, blocks, queue } = useActivity(props);
   const { reply } = useTurn(blocks, props.data.executionState === "running");
   // Completion changes the signal, not the text. Use the same live-to-saved
   // identity as Expanded View, including when selecting an already finished turn.
   const completed = status.state === "success" && props.data.lastTask?.operation !== "compaction";
-  const summary = completed ? props.data.islandSummary : null;
+  const front = queue[0];
+  const summaries = props.data.islandSummaries;
+  const summary = front ? summaries.tools[front.id] : props.data.lastTask ? summaries.result : null;
   const showReply = completed || status.state === "writing"
     || (status.state === "working" && !status.tool && !status.identity && !blocks.length);
   const body = showReply ? reply?.text : undefined;
   const tail = useMemo(() => body && islandLine(body), [body]);
-  const identity = summary ? "summary" : tail && reply ? reply.identity : activityLine(status);
-  const text = summary || tail || (completed ? "" : status.label);
+  const identity = summary ? `summary:${front?.id ?? status.state}` : tail && reply ? reply.identity : activityLine(status);
+  const text = summary || front?.question?.replace(/\s+/gu, " ").trim() || tail || (completed ? "" : status.label);
   return <div className={styles.compact} role="status" aria-label={status.label}>
     <Signal status={status} />
     {text && <IslandLine identity={identity} text={text} mode={summary ? "reveal" : tail ? "stream" : "flip"} />}
@@ -180,15 +180,35 @@ const islandFences = {
   },
 };
 
+const stackStep = 7;
+const visibleSheets = 3;
+
+/** Rear sheets carry depth, not live controls. A settled front stays in the grid
+ * during its fall so the window does not shrink around a shorter successor. */
+function Sheet({ depth, children }: { depth: number; children?: ReactNode }) {
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  const front = depth === 0;
+  return <motion.div className={styles.sheet} inert={!present || !front}
+    style={{ zIndex: present ? visibleSheets - depth : visibleSheets + 1 }}
+    initial={reduced ? false : { opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: depth * stackStep, scaleX: 1 - depth * 0.047, filter: `brightness(${1 - depth * 0.21})` }}
+    transition={reduced ? { duration: 0 } : { duration: 0.38, ease: [0.18, 0.8, 0.25, 1] }}
+    exit={front && !reduced ? { y: "110%", transition: { duration: 0.36, ease: [0.42, 0, 0.86, 0.48] } }
+      : { opacity: 0, transition: { duration: 0 } }}>
+    {children}
+  </motion.div>;
+}
+
 function Expanded(props: Props) {
   const i18n = useI18n();
-  const { status, blocks } = useActivity(props);
+  const { status, blocks, queue } = useActivity(props);
+  const sheets = queue.slice(0, visibleSheets);
   const { input, reply, failed } = useTurn(blocks, props.data.executionState === "running");
   const open = <Button type="button" variant="secondary" size="sm" onClick={props.openMain}>{i18n.text(messages.open)}</Button>;
-  const waiting = status.state === "waiting";
   const detail = status.state === "working" || status.state === "error" || props.data.lastTask?.operation === "compaction"
     || props.data.lastTask?.reason === "cancelled";
-  const compose = !waiting && !!props.data.selection;
+  const compose = !!props.data.selection;
   return <OpenWorkbench value={props.openMain}>
     <MarkdownCodeBlocksProvider value={islandFences}>
       <div className={styles.expanded}>
@@ -206,15 +226,30 @@ function Expanded(props: Props) {
             <MessageScrollerButton className={styles.latest} />
           </MessageScroller>
         </MessageScrollerProvider>}
-        <div className={styles.dock} data-inline={compose && !detail}>
-          <div className={styles.status} role="status" aria-label={status.label} title={status.label}>
-            <Signal status={status} />
-            {detail && <IslandLine identity={activityLine(status)} text={status.label} />}
-          </div>
-          <div key={waiting ? status.identity : "composer"} className={styles.action}>
-            {waiting ? status.action ?? open : compose
-              ? <QuickReply running={props.data.executionState === "running"} drafts={props.data.drafts} /> : open}
-          </div>
+        <div className={styles.deck} style={{ paddingBottom: Math.max(0, sheets.length - 1) * stackStep }}>
+          <AnimatePresence initial={false}>
+            {sheets.map(({ id, view }, depth) => <Sheet key={id} depth={depth}>
+              {depth === 0 && <>
+                <div className={styles.status} role="status">
+                  <Signal status={status} />
+                  {view.label ? i18n.text(view.label) : status.label}
+                  {queue.length > 1 && <span className={styles.remaining}>
+                    <Layers size={13} />{i18n.formatMessage(messages.remaining, { count: queue.length - 1 })}
+                  </span>}
+                </div>
+                {view.island ?? open}
+              </>}
+            </Sheet>)}
+          </AnimatePresence>
+          {!queue.length && <div className={styles.dock} data-inline={compose && !detail}>
+            <div className={styles.status} role="status" aria-label={status.label} title={status.label}>
+              <Signal status={status} />
+              {detail && <IslandLine identity={activityLine(status)} text={status.label} />}
+            </div>
+            <div className={styles.action}>
+              {compose ? <QuickReply running={props.data.executionState === "running"} drafts={props.data.drafts} /> : open}
+            </div>
+          </div>}
         </div>
       </div>
     </MarkdownCodeBlocksProvider>

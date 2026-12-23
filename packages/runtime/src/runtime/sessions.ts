@@ -283,6 +283,13 @@ export class SessionService {
     try { const result = work(); this.db.exec("COMMIT"); return result; }
     catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }
+  /** Session entries and template starts both change the catalog. Announce only
+   * committed sessions, independently of titles, records and active watches. */
+  private commitCreation(sessionId: string, initialize: () => void) {
+    this.commit(sessionId, initialize, { workbench: true });
+    this.refreshSleep();
+    this.changed({ kind: "session.lifecycle", sessionId });
+  }
   /** Single-writer synchronous commit interval: parent lookup, event recording, and cursor updates cannot interleave. */
   private committing: { sessionId: string; writer: SessionWriter; objects: Set<string>; completed: Set<string> } | null = null;
   private writesClosed = false;
@@ -755,8 +762,7 @@ export class SessionService {
         };
         progress("started");
         try {
-          this.commit(sessionId, () => this.templates.instantiate(command.templateId, sessionId, progress), { workbench: true });
-          this.refreshSleep();
+          this.commitCreation(sessionId, () => this.templates.instantiate(command.templateId, sessionId, progress));
           progress("completed");
           return { kind: "accepted", sessionId };
         } catch (error) {
@@ -927,7 +933,7 @@ export class SessionService {
       signal.throwIfAborted();
       if (this.closed) throw new PluginApiError("unavailable", "The session service is closed.");
       const title = resourceTitleSchema.parse(initialization.title).trim();
-      this.commit(sessionId, () => {
+      this.commitCreation(sessionId, () => {
         this.tree.create(title, sessionId, options.folderId);
         initialization.initialize(sessionId, {
           create: token => {
@@ -968,8 +974,7 @@ export class SessionService {
           },
         }, initialContent);
         this.db.prepare("INSERT INTO session_submissions (id, session_id) VALUES (?, ?)").run(key, sessionId);
-      }, { workbench: true });
-      this.refreshSleep();
+      });
       return sessionId;
     } finally {
       active = false;

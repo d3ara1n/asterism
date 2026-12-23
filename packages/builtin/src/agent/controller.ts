@@ -55,9 +55,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
   const report = (object: ObjectExecutor, error: unknown, signal: AbortSignal) => {
     if (signal.aborted) return;
     const details = describeError(error);
+    const code = error instanceof PluginApiError ? error.code : "execution_failed";
+    islandSummaries.failed(object.ref, code);
     deps.feedback.report(object, { form: "incident", origin: feedbackOrigin(error),
-      code: error instanceof PluginApiError ? error.code : "execution_failed",
-      message: errorMessage(error, "Agent execution failed."), details });
+      code, message: errorMessage(error, "Agent execution failed."), details });
   };
   // Task registration is synchronous; callers check their domain conditions before handing off owned work.
   const startTask = (object: ObjectExecutor, operation: "conversation" | "compaction",
@@ -67,6 +68,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       key: `agent:${object.ref.id}:${++execution}`, startedAt: Date.now(), entered: false,
       end(reason: AgentTurnEndReason) {
         const notify = ended(reason, run.entered);
+        islandSummaries.end(object, { operation, reason });
         deps.feedback.ended(object, { operation, reason });
         finish(object.ref.id);
         object.invalidate();
@@ -115,6 +117,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
     },
     beginMaintenance: kind => deps.feedback.beginMaintenance(object, kind),
     event(event) {
+      islandSummaries.observe(object.ref, event);
       if (event.type === "tool.complete") {
         const { responseId, ordinal, name, invocation, outcome } = event.block;
         recentTool(object, { responseId, ordinal, name, implementation: outcome?.implementation?.id ?? invocation?.implementation?.id ?? null });
@@ -128,6 +131,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
             ...(event.omittedFiles ? { omittedFiles: [...event.omittedFiles] } : {}) });
     },
     failed(result) {
+      islandSummaries.failed(object.ref, result.code);
       if (result.code === "event_delivery") deps.feedback.report(object, {
         form: "incident", origin: "software", code: result.code,
         message: "The model response could not be saved to the timeline. Execution stopped.",
@@ -202,6 +206,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
           // A follow-up draft starts a new turn governed by the current host capability.
           turnInteractive = true;
           recentTool(object);
+          islandSummaries.clear(object.ref);
           object.events.publish(AgentTurnEnded, { ...ended, reason, settled: false });
           return true;
         },
@@ -209,7 +214,6 @@ export function createAgentController(deps: AgentControllerDependencies) {
         deps.feedback.activity(object, null);
         const ended = boundary();
         if (reason === "completed" && turnInteractive && ended.inputId) predictions.offer(object, ended.inputId);
-        if (reason === "completed" && ended.inputId && ended.position.nodeId) islandSummaries.offer(object, ended.position.nodeId);
         return () => {
           publishResult(object, reason);
           object.events.publish(AgentTurnEnded, { ...ended, reason, settled: true });

@@ -8,7 +8,10 @@ html[data-dynamic-island] {
     overflow: clip;
     transform-origin: top center;
     color: #fafafa;
-    background: radial-gradient(ellipse at 50% -4rem, #202127, transparent 12rem), #050506;
+    background:
+      radial-gradient(ellipse 15rem 8rem at 35% -2rem, #655a4838, transparent),
+      radial-gradient(ellipse 17rem 10rem at 70% -3rem, #68678426, transparent),
+      #070709;
     will-change: clip-path;
   }
 
@@ -29,7 +32,7 @@ html[data-dynamic-island] {
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+    box-shadow: inset 0 1px 1px #fff9e525, inset 0 0 0 1px #ffffff1a;
   }
   .desktop-island-toggle {
     display: grid;
@@ -90,7 +93,29 @@ html[data-dynamic-island] {
     &[data-kind="error"] { color: #ff797e; }
     box-shadow: inset 0 0 0 1px currentColor, inset 0 0 20px -5px currentColor;
   }
-  .desktop-island-layout[data-expanded="true"] .desktop-island-toggle:hover { background: var(--surface-tint); }
+  .desktop-island-layout[data-expanded="true"] .desktop-island-toggle:hover,
+  .desktop-island [data-button][data-variant="ghost"]:is(:hover, [aria-expanded="true"]) {
+    background: #ffffff0f;
+    backdrop-filter: blur(12px);
+  }
+  .desktop-island [data-button][data-variant="secondary"] {
+    background: #ffffff14;
+    border-radius: 1rem;
+    backdrop-filter: blur(12px);
+    &:hover { background: #ffffff20; }
+  }
+  .desktop-island [data-button][data-variant="default"] {
+    background: #ededf0;
+    color: #161619;
+    border-radius: 1rem;
+    &:enabled:hover { background: #fff; }
+    &:disabled { background: #ffffff12; color: #ffffff75; opacity: 1; }
+  }
+  .desktop-island :is(button, summary, input):focus-visible {
+    outline: 2px solid #ebedf2;
+    outline-offset: -2px;
+    box-shadow: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .desktop-island-pulse { animation: island-alert var(--motion-page) var(--ease-out); }
     .desktop-island-actions { animation: island-actions-in var(--motion-layout) var(--ease-out); }

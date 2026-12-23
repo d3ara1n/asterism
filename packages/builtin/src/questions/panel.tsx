@@ -4,10 +4,23 @@ import { AgentModal } from "@asterism-app/builtin-api/renderer";
 import { Button, cn } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
 import { answerIssue } from "./answers";
-import { AnswerQuestion, CancelQuestion, type Question } from "./contract";
-import { draftSubmission, questionDrafts } from "./drafts";
+import { AnswerQuestion, CancelQuestion, type Question, type Submission } from "./contract";
+import { draftSubmission, questionDrafts, type QuestionDraft } from "./drafts";
 import { QuestionForm } from "./form";
+import { IslandForm } from "./IslandForm";
 import styles from "./questions.module.css";
+
+export interface QuestionControls {
+  questions: Question[];
+  draft: QuestionDraft;
+  update(value: QuestionDraft): void;
+  answer(value: Submission): void;
+  cancel(): void;
+  busy: boolean;
+  failed: boolean;
+  invalidId: string | null;
+  setInvalidId(id: string | null): void;
+}
 
 /**
  * Answer UI within the tool execution body; drafts are retained by waiting instance and survive entry unmounts or switches to the enlarged view.
@@ -23,15 +36,21 @@ export function QuestionPanel({ requestId, questions, island = false }: { reques
   const [invalidId, setInvalidId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const object = { id: ref.id, sessionId: ref.sessionId, kind: ref.kind };
+  const controls = {
+    questions, draft, update: entry.update, busy, failed, invalidId, setInvalidId,
+    answer(value: Submission) {
+      void entry.perform(async () => { await calls.invoke(AnswerQuestion, { id: requestId, submission: value }, { object }); });
+    },
+    cancel() {
+      void entry.perform(async () => { await calls.invoke(CancelQuestion, { id: requestId }, { object }); });
+    },
+  };
+  if (island) return <IslandForm {...controls} />;
   const submission = draftSubmission(questions, draft);
   const done = questions.filter((question, index) => !answerIssue(question, submission.answers[index])).length;
   const progress = i18n.formatMessage(messages.progress, { done, total: questions.length });
-  const form = (large: boolean) => <QuestionForm questions={questions} draft={draft} update={entry.update}
-    answer={value => { void entry.perform(async () => { await calls.invoke(AnswerQuestion, { id: requestId, submission: value }, { object }); }); }}
-    cancel={() => { void entry.perform(async () => { await calls.invoke(CancelQuestion, { id: requestId }, { object }); }); }}
-    busy={busy} failed={failed} invalidId={invalidId} setInvalidId={setInvalidId} layout={island ? "island" : large ? "expanded" : "inline"}
-    onEnlarge={large || island ? undefined : () => setExpanded(true)} />;
-  if (island) return <div className={styles.island}>{form(false)}</div>;
+  const form = (large: boolean) => <QuestionForm {...controls} layout={large ? "expanded" : "inline"}
+    onEnlarge={large ? undefined : () => setExpanded(true)} />;
   return <>
     {expanded ? <div className={styles.expandedNotice}>
       <p className="type-caption" aria-live="polite">{progress}</p>

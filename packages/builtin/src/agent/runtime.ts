@@ -8,7 +8,7 @@ import { SubagentPool } from "../subagents/contract.ts";
 import { CreateTerminal } from "../terminal/contract.ts";
 import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
-import { AgentView, AgentSelection, AgentDrafts, PredictAgentInput, SummarizeIslandReply, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
+import { AgentView, AgentSelection, AgentDrafts, PredictAgentInput, SummarizeIslandNotice, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices, type AgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -97,8 +97,8 @@ export function createAgentModule(runtime: AgentRuntime) {
       };
     };
     return {
-      calls: [implementCall(SummarizeIslandReply, async ({ nodeId }, { object, signal }) => {
-        await controller.islandSummaries.request(agentObject(object.ref), nodeId, signal, utility);
+      calls: [implementCall(SummarizeIslandNotice, async (_, { object, signal }) => {
+        await controller.islandSummaries.request(agentObject(object.ref), signal, utility);
         return null;
       }), implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
         try {
@@ -327,7 +327,7 @@ export function createAgentModule(runtime: AgentRuntime) {
             prediction: executionState === "completed" ? controller.prediction(object) : null,
             lastTask: running ? null : feedback.result(object),
             recentTool: running ? controller.recentTool(object) : null,
-            islandSummary: executionState === "completed" ? controller.islandSummaries.view(object) : null,
+            islandSummaries: controller.islandSummaries.view(object),
             feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance],
             activity: running ? transient.activity : null };
         },

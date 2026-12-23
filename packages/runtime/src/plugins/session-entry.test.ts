@@ -16,8 +16,11 @@ const roots: string[] = [], apps: ApplicationService[] = [];
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
   let plugin!: PluginContext, initialized = 0;
+  const lifecycle: string[] = [];
   const root = mkdtempSync(join(tmpdir(), "asterism-entry-")); roots.push(root);
-  const app = new ApplicationService(root, { plugins: [definePlugin({ namespace: ns, setup(context) {
+  const app = new ApplicationService(root, { onSessionChanged(event) {
+    if (event.kind === "session.lifecycle") lifecycle.push(event.sessionId);
+  }, plugins: [definePlugin({ namespace: ns, setup(context) {
     plugin = context;
     return { resources: [implementResource(Resource, ns.data("view", z.null()), { records: [Saved],
       creation: implementCreation(Create, { create: () => ({ title: "Terminal", data: {} }) }), project: () => null, inspect: async () => null })],
@@ -33,7 +36,7 @@ function fixture() {
       }, { signal: call.signal, content: call.content }))] };
   } })] });
   apps.push(app);
-  return { app, context: () => plugin, initialized: () => initialized };
+  return { app, context: () => plugin, initialized: () => initialized, lifecycle };
 }
 describe("Plugin-owned session entries", () => {
   it("records and restores host titles without loading an Agent paradigm", async () => {
@@ -60,6 +63,8 @@ describe("Plugin-owned session entries", () => {
     const duplicate = await f.context().ipc.calls.invoke(Start, { key: "one", text: "Changed ignored on retry", fail: true }, {});
     expect(duplicate).toBe(id);
     expect(f.initialized()).toBe(1);
+    // Other windows have no watch yet. Only the committed creation changes their catalog.
+    expect(f.lifecycle).toEqual([id]);
     const snapshot = f.context().session(id).snapshot();
     expect(snapshot.resources.all().map(resource => resource.ref.kind)).toEqual([Resource.kind]);
     expect(snapshot.records.query(Saved, { scope: "timeline" }).map(record => record.status === "known" ? record.data.text : null)).toEqual(["Work"]);
