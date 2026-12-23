@@ -1,5 +1,4 @@
 export const WIDGET_INLINE_MIN_HEIGHT = 48;
-export const WIDGET_INLINE_MAX_HEIGHT = 520;
 export const WIDGET_TAILWIND_RUNTIME_KEY = "asterism-builtin-tailwind-4.3.5";
 
 /** Semantic Asterism design-system tokens mirrored into isolated widget frames. */
@@ -190,11 +189,6 @@ export function widgetContentHash(code: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export function clampInlineWidgetHeight(height: number): number {
-  if (!Number.isFinite(height) || height <= 0) return WIDGET_INLINE_MIN_HEIGHT;
-  return Math.max(WIDGET_INLINE_MIN_HEIGHT, Math.min(WIDGET_INLINE_MAX_HEIGHT, Math.ceil(height)));
-}
-
 const heightCache = new Map<string, number>();
 const heightCacheLimit = 128;
 
@@ -203,15 +197,15 @@ export function cachedWidgetHeight(code: string): number | null {
 }
 
 export function rememberWidgetHeight(code: string, height: number): number {
-  const clamped = clampInlineWidgetHeight(height);
+  const measured = Number.isFinite(height) ? Math.max(WIDGET_INLINE_MIN_HEIGHT, Math.ceil(height)) : WIDGET_INLINE_MIN_HEIGHT;
   const key = widgetContentHash(code);
   heightCache.delete(key);
-  heightCache.set(key, clamped);
+  heightCache.set(key, measured);
   if (heightCache.size > heightCacheLimit) {
     const oldest = heightCache.keys().next().value;
     if (oldest !== undefined) heightCache.delete(oldest);
   }
-  return clamped;
+  return measured;
 }
 
 export function clearWidgetHeightCache(): void {

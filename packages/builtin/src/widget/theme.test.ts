@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  WIDGET_INLINE_MAX_HEIGHT,
   WIDGET_INLINE_MIN_HEIGHT,
   cachedWidgetHeight,
-  clampInlineWidgetHeight,
   clearWidgetHeightCache,
   rememberWidgetHeight,
   widgetContentHash,
@@ -14,16 +12,20 @@ describe("widget theme and height cache helpers", () => {
     clearWidgetHeightCache();
   });
 
-  it("clamps measured heights into the inline widget bounds", () => {
-    expect(clampInlineWidgetHeight(0)).toBe(WIDGET_INLINE_MIN_HEIGHT);
-    expect(clampInlineWidgetHeight(-20)).toBe(WIDGET_INLINE_MIN_HEIGHT);
-    expect(clampInlineWidgetHeight(Number.NaN)).toBe(WIDGET_INLINE_MIN_HEIGHT);
-    expect(clampInlineWidgetHeight(24.2)).toBe(WIDGET_INLINE_MIN_HEIGHT);
-    expect(clampInlineWidgetHeight(240.3)).toBe(241);
-    expect(clampInlineWidgetHeight(1200)).toBe(WIDGET_INLINE_MAX_HEIGHT);
+  it("keeps a minimum viewport for small or invalid measurements", () => {
+    expect(rememberWidgetHeight("small", 24.2)).toBe(WIDGET_INLINE_MIN_HEIGHT);
+    expect(rememberWidgetHeight("invalid", Number.NaN)).toBe(WIDGET_INLINE_MIN_HEIGHT);
   });
 
-  it("caches clamped heights by content hash and evicts oldest entries past the limit", () => {
+  it("preserves the full rounded-up height of a tall scene and its subsequent collapse", () => {
+    const scene = "<div>scene</div>";
+    expect(rememberWidgetHeight(scene, 1800.5)).toBe(1801);
+    expect(cachedWidgetHeight(scene)).toBe(1801);
+    expect(rememberWidgetHeight(scene, 160)).toBe(160);
+    expect(cachedWidgetHeight(scene)).toBe(160);
+  });
+
+  it("caches heights by content hash and evicts oldest entries past the limit", () => {
     const sample = "<div>hello</div>";
     expect(cachedWidgetHeight(sample)).toBeNull();
     expect(rememberWidgetHeight(sample, 310.1)).toBe(311);

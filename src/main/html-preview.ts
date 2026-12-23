@@ -207,7 +207,7 @@ export function sandboxFrameHtml(): string {
       const frameId = new URLSearchParams(window.location.search).get("id") || "";
       const root = document.getElementById("asterism-sandbox-root");
       let runtimeLoadedKey = "";
-      let lastReportedHeight = -1;
+      let lastMeasurement = null;
       let measureRaf = 0;
       // The empty shell has no content height to report before the first render.
       let holdInitialMeasure = true;
@@ -236,10 +236,19 @@ export function sandboxFrameHtml(): string {
         if (!root || holdInitialMeasure) return;
         const rect = root.getBoundingClientRect();
         const height = Math.ceil(Math.max(rect.height, root.scrollHeight));
-        if (height !== lastReportedHeight) {
-          lastReportedHeight = height;
-          post({ type: "asterism-sandbox:resize", height });
-        }
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+        const previous = lastMeasurement;
+        lastMeasurement = { height, viewportHeight, viewportWidth };
+        if (height === previous?.height) return;
+
+        // If growing the frame to the requested height didn't reduce overflow
+        // (e.g. 100vh plus a toolbar), let it scroll instead of feeding the
+        // growth back to the parent. Independent content changes still resize.
+        if (previous && viewportWidth === previous.viewportWidth
+            && viewportHeight === previous.height && viewportHeight > previous.viewportHeight
+            && height - viewportHeight >= previous.height - previous.viewportHeight) return;
+        post({ type: "asterism-sandbox:resize", height });
       }
 
       function scheduleMeasure() {
@@ -372,7 +381,7 @@ export function sandboxFrameHtml(): string {
           el.remove();
         }
         root.replaceChildren();
-        lastReportedHeight = -1;
+        lastMeasurement = null;
         waitForRuntimeStylesBeforeMeasure(hasRuntimeScripts);
 
         const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
@@ -449,6 +458,8 @@ export function sandboxFrameHtml(): string {
         reportError(event.reason || "Unhandled promise rejection.");
       });
 
+      // Track the new viewport even if the root kept its intrinsic size.
+      window.addEventListener("resize", scheduleMeasure);
       if (root && typeof ResizeObserver !== "undefined") {
         new ResizeObserver(scheduleMeasure).observe(root);
       }

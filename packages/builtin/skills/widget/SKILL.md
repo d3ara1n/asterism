@@ -40,7 +40,7 @@ The block renders once its closing fence completes inside an **offline isolated 
 ## Sizing, layout, and runtime constraints
 
 - **Width & responsive breakpoints**: Media queries (`sm:`, `md:`, etc.) measure the **iframe width** (the conversation column width), not the desktop window width. Design single-column first and expand into multi-column grids only when the frame is wide enough.
-- **Height**: Inline widgets auto-size to their content and cap at `520px` (taller content scrolls inside the frame and can be expanded into an island). Aim to keep inline previews compact and focused so they fit cleanly without scrolling.
+- **Height**: Inline widgets grow and shrink with their content. Let tall scenes flow with the conversation. Use an explicit height or aspect ratio for a simulation viewport, and add internal scrolling only when the interaction needs it. Sizing content with `vh`, `h-screen`, or `window.innerHeight` can create a resize loop because all three depend on the iframe's own height.
 - **Fresh island state**: Expanding an inline widget into an island mounts a new preview instance and does not carry over in-memory JS state from the inline view.
 - **No external navigation**: `<a href="https://...">` links do not navigate inside the offline sandbox (only same-widget `#anchor` scrolling works). Use interactive `<button>`, tab, or control handlers for actions instead of dead links.
 - Write only body markup plus inline `<style>` and inline `<script>` tags—no `<!doctype>`, external `<script src>`, or external `<link rel="stylesheet">`. Keep scripts concise using vanilla DOM/SVG/Canvas (no `fetch()`).

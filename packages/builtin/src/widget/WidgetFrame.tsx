@@ -6,7 +6,6 @@ import { widgetMessages as messages } from "../messages/widget";
 import { loadTailwindRuntime } from "./tailwind-runtime";
 import { loadSnapshotScripts } from "./snapshot";
 import {
-  WIDGET_INLINE_MAX_HEIGHT,
   WIDGET_TAILWIND_RUNTIME_KEY,
   cachedWidgetHeight,
   readWidgetTheme,
@@ -39,7 +38,7 @@ export function WidgetFrame({ code, mode, onExpand }: {
   i18nRef.current = i18n;
 
   // Reopening a card or reloading a history chunk should not replay the widget's initial expansion.
-  const initialCached = useRef(inDocument ? null : cachedWidgetHeight(code));
+  const initialCached = useRef(mode === "inline" ? cachedWidgetHeight(code) : null);
   const [animateHeight, setAnimateHeight] = useState(() => initialCached.current === null);
   const [height, setHeight] = useState<number>(() => initialCached.current ?? PLACEHOLDER_HEIGHT);
   const [settled, setSettled] = useState(false);
@@ -98,9 +97,8 @@ export function WidgetFrame({ code, mode, onExpand }: {
         renderedCodeRef.current = null;
         sendRender();
       } else if (data.type === "asterism-sandbox:resize" && typeof data.height === "number") {
-        // A document uses the entire widget and never seeds the conversation's height cache.
-        const next = inDocument ? data.height : rememberWidgetHeight(codeRef.current, data.height);
-        setHeight(next);
+        if (mode === "inline") setHeight(rememberWidgetHeight(codeRef.current, data.height));
+        if (mode === "document") setHeight(data.height);
         setSettled(true);
       } else if (data.type === "asterism-sandbox:error" && typeof data.message === "string") {
         setErrorText(i18nRef.current.formatMessage(messages.scriptError, { message: data.message }));
@@ -109,7 +107,7 @@ export function WidgetFrame({ code, mode, onExpand }: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [preview, frameId, sendRender, inDocument]);
+  }, [preview, frameId, sendRender, mode]);
 
   // Enable smooth height transitions after initial static mount so interactive height changes inside the widget also glide smoothly.
   useEffect(() => {
@@ -151,9 +149,8 @@ export function WidgetFrame({ code, mode, onExpand }: {
     className={mode === "island"
       ? styles.islandFrame
       : cn(styles.inlineFrame, settled ? styles.inlineFrameReady : styles.inlineFrameLoading)}
-    // Measure at the full inline cap while hidden so a 44px placeholder viewport does not
-    // force a temporary vertical scrollbar that changes wrapping width and causes a second resize.
-    style={mode !== "island" ? { height: settled ? height : WIDGET_INLINE_MAX_HEIGHT } : undefined}
+    // Measure in a window-sized viewport while hidden, independently of the compact placeholder.
+    style={mode !== "island" ? { height: settled ? height : "100vh" } : undefined}
   />;
 
   if (inDocument) {
