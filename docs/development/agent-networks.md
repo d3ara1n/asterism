@@ -6,7 +6,7 @@ Templates capture the selected channel ID, not task descriptions, connection-man
 
 ## Direction and access
 
-Exposing a Mesh to an agent makes its supported tools available to that agent. Exposing an agent to a connected Mesh adds that agent to the channel's reachable members. The two directions remain independent. Receiving a message neither creates a link nor provides a return route.
+Access to Mesh tools is independent of eligibility for membership. A Reactor can discover, message and investigate Agents without owning a profile or a return address. Exposing an agent to a connected Mesh adds that agent to the channel's reachable members. The two directions remain independent. Receiving a message neither creates a link nor provides a return route.
 
 Channel discovery shows names and IDs even before joining. Reading members requires the channel selected at the request boundary. Inspection shows the current connection, not the captured access of an in-progress request. Allowing agents to change the connection is a separate, per-Mesh setting, disabled by default: a change affects all agents using or exposed through that Mesh.
 
@@ -24,6 +24,6 @@ Model addressing uses the exact agent title and a numeric disambiguator scoped t
 
 Agent titles and configured types remain Agent-owned facts. Editable task descriptions belong to a Mesh and agent pair. Switching channels retains those local descriptions; different Mesh resources can describe different tasks for the same agent.
 
-Listings expose each agent once with its numeric ID, title, configured type, and distinct descriptions from the channel's exposure paths. Self-profile queries read only the caller's description on the selected Mesh. A caller with no exposure path has no member ID.
+Listings expose each agent once with its numeric ID, title, configured type, and distinct descriptions from the channel's exposure paths. Self-profile queries read only the caller's description on the selected Mesh. For an Agent, the member ID describes reachability across the channel; publication of its local description depends on exposure through this specific Mesh. A Reactor or pool has no self-profile.
 
 Mesh cards share the channel directory and show deduplicated member counts. Card visibility has no effect on membership. Resource attachment lifetimes and current session links determine which exposure paths exist.

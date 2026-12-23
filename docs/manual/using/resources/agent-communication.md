@@ -20,7 +20,7 @@ A successful send means the recipient accepted the message. Waiting for an Agent
 
 ## Mesh: access and membership are different directions
 
-A Mesh connects participating Agents across active sessions. A Reactor is not a Mesh member. To reach a Reactor from a peer in the same session, use a direct link or Room mention.
+A Mesh connects participating Agents across active sessions. A Reactor with access can discover, message and investigate Agents on the selected channel. It has no Mesh profile or return address. To send work to a Reactor in the same session, use a direct link.
 
 A new Mesh has no selected channel. Use its card to select an existing channel or create and join a new one. Participating sessions can use separate Mesh resources with the same channel selection. Merely giving them similar card titles does not establish a shared channel.
 
@@ -28,7 +28,7 @@ Include a connected Mesh in a template when new sessions should use the same cha
 
 Making the Mesh available to an Agent lets it discover available channels and use the selected one. The channel directory does not reveal members of other channels. Making an Agent available to a connected Mesh publishes the Agent as a member that other channel users can discover, message, and investigate. These directions are independent. An Agent can receive a message without having access to the Mesh needed to reply through it.
 
-Agents can change the connection only if you enable that option in the Mesh card's connection settings. Enable it when Agents should choose where to collaborate; leave it off when you want the channel to stay under your control. A switch or disconnection affects everyone using or published through that Mesh. Templates do not carry the permission to change the connection.
+Agents and Reactors can change the connection only if you enable that option in the Mesh card's connection settings. Enable it when Agents should choose where to collaborate; leave it off when you want the channel to stay under your control. A switch or disconnection affects everyone using or published through that Mesh. Templates do not carry the permission to change the connection.
 
 Membership does not share the member's underlying resources or turn the channel into one shared model context. Pass relevant findings deliberately and give participants separate access to material they must verify. Publication also permits supported investigation of saved records; it is more than opting into notifications.
 
@@ -44,13 +44,13 @@ Names and numeric disambiguators identify current members, not permanent identit
 
 ### A task description is not an Agent configuration
 
-Descriptions saved through a Mesh describe an Agent's work on that Mesh resource. They do not replace its role instructions or grant additional capabilities. One Agent can be exposed through several Mesh resources, and channel listings can combine its descriptions. Use those descriptions to help participants find relevant collaborators, while keeping responsibilities and completion criteria in the actual task agreement.
+Descriptions saved through a Mesh describe an Agent's work on that Mesh resource. They do not replace its role instructions or grant additional capabilities. One Agent can be exposed through several Mesh resources, and channel listings can combine its descriptions. Use those descriptions to help participants find relevant collaborators, while keeping responsibilities and completion criteria in the actual task agreement. An Agent with access but no membership can still edit its local description. Others see that description only while this Mesh exposes the Agent, even if another Mesh already publishes it on the same channel.
 
 ## Room: who gets notified?
 
 A Room belongs to one session and stores both its messages and topic changes as session timeline records. It does not bridge across sessions. Rewinding history or switching branches restores the Room's messages and topic to that branch's timeline; a read cursor captured on another branch becomes invalid and requires a fresh read.
 
-Access to a Room and membership in it are independent link directions. Making a Room available to an Agent or Reactor lets it read the full conversation, list members, post messages, and update the topic. Exposing either to a Room registers it as a member that can be discovered and notified by mention.
+Access to a Room and membership in it are independent link directions. Making a Room available to an Agent or Reactor lets it read the full conversation, list members, post messages, and update the topic. Only an Agent exposed to the Room becomes a member. A Reactor can post a message and mention an Agent, but cannot receive a mention.
 
 Posting to a Room never broadcasts to every member. Participants with access can read every message incrementally, while notifications are delivered only to exposed members whose title matches an `[Name](agent:<name>)` reference outside Markdown code blocks or inline code spans. If multiple exposed members share that title, all of them are notified except the sender. A mention of someone outside the Room leaves the message posted without notifying them. Templates copy the Room resource and its links without copying its conversation history.
 

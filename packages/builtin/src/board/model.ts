@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePrefixedLocation } from "../shared/reference-location.ts";
 
 export const boardStatusSchema = z.enum(["todo", "in_progress", "review", "done", "cancelled"]);
@@ -6,20 +7,28 @@ export type BoardStatus = z.infer<typeof boardStatusSchema>;
 
 export const boardStatuses: readonly BoardStatus[] = ["todo", "in_progress", "review", "done", "cancelled"];
 
+const userActorSchema = z.strictObject({ kind: z.literal("user") });
+export const boardRecipientSchema = z.strictObject({
+  kind: z.enum(["agent", "reactor"]),
+  resourceId: z.string().min(1),
+  title: z.string().min(1),
+});
+export type BoardRecipient = z.infer<typeof boardRecipientSchema>;
+
 export const boardActorSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("user") }),
-  z.strictObject({ kind: z.literal("agent"), resourceId: z.string().min(1), title: z.string().min(1) }),
+  userActorSchema,
+  boardRecipientSchema,
 ]);
 export type BoardActor = z.infer<typeof boardActorSchema>;
 
 export const boardModelActorSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("user") }),
-  z.strictObject({ kind: z.literal("agent"), title: z.string().min(1) }),
+  userActorSchema,
+  boardRecipientSchema.omit({ resourceId: true }),
 ]);
 export type BoardModelActor = z.infer<typeof boardModelActorSchema>;
 
 export const boardActorInputSchema = z.string().trim().min(1).max(160)
-  .describe("Actor selector: \"user\", \"self\", or an Agent's resource ID or unique title in this session.");
+  .describe("Actor selector: \"user\", \"self\", or the resource ID or unique session title of an Agent or Reactor.");
 
 export const boardTitleSchema = z.string().trim().min(1).max(160)
   .refine(value => !/[\r\n]/u.test(value), "Title must be a single line.");
@@ -142,14 +151,6 @@ export const boardModelTaskDetailSchema = z.strictObject({
 });
 export type BoardModelTaskDetail = z.infer<typeof boardModelTaskDetailSchema>;
 
-export const boardViewAgentSchema = z.strictObject({
-  resourceId: z.string().min(1),
-  title: z.string().min(1),
-  type: z.string(),
-  exposed: z.boolean(),
-});
-export type BoardViewAgent = z.infer<typeof boardViewAgentSchema>;
-
 export const boardListViewFilterSchema = z.enum(["all", "ready", "blocked", "review", "mine"]);
 export type BoardListViewFilter = z.infer<typeof boardListViewFilterSchema>;
 
@@ -157,10 +158,10 @@ export const boardListTargetSchema = z.strictObject({
   view: boardListViewFilterSchema.optional().describe("Preset filter: all (default), ready (actionable todo tasks), blocked (dependency-blocked or explicit blocker), review (in review), or mine (tasks where caller is owner or reviewer)."),
   groupId: z.string().min(1).nullable().optional().describe("Filter by group ID, or null for ungrouped tasks."),
   status: z.array(boardStatusSchema).optional().describe("Filter by allowed statuses."),
-  owner: z.union([z.literal("self"), z.literal("unassigned"), z.literal("user"), z.string().min(1)]).optional()
-    .describe("Filter by owner: \"self\", \"unassigned\", \"user\", or an Agent ID/title."),
-  reviewer: z.union([z.literal("self"), z.literal("unassigned"), z.literal("user"), z.string().min(1)]).optional()
-    .describe("Filter by reviewer: \"self\", \"unassigned\", \"user\", or an Agent ID/title."),
+  owner: z.string().trim().min(1).optional()
+    .describe("Filter by owner: \"self\", \"unassigned\", \"user\", or an Agent or Reactor resource ID or title."),
+  reviewer: z.string().trim().min(1).optional()
+    .describe("Filter by reviewer: \"self\", \"unassigned\", \"user\", or an Agent or Reactor resource ID or title."),
 });
 export type BoardListTarget = z.infer<typeof boardListTargetSchema>;
 
@@ -219,18 +220,30 @@ export const boardItemLocation = boardItems.format;
 /** Parse a Board reference location (`items/<id>` or a bare single-segment `<id>`) into its task ID. */
 export const parseBoardItemLocation = boardItems.parse;
 
+export function taskDragPayload({ sessionId, id }: ResourceRef, taskId: string): string {
+  return JSON.stringify({ sessionId, boardId: id, taskId });
+}
+
+export function droppedTaskId(board: ResourceRef, payload: string): string | null {
+  try {
+    const data = JSON.parse(payload);
+    return data?.sessionId === board.sessionId && data.boardId === board.id && typeof data.taskId === "string"
+      ? data.taskId : null;
+  } catch {
+    return null;
+  }
+}
+
 export function actorEquals(a: BoardActor | null, b: BoardActor | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "user" && b.kind === "user") return true;
-  if (a.kind === "agent" && b.kind === "agent") return a.resourceId === b.resourceId;
-  return false;
+  if (a.kind === "user" || b.kind === "user") return a.kind === b.kind;
+  return a.kind === b.kind && a.resourceId === b.resourceId;
 }
 
 export function toModelActor(actor: BoardActor | null): BoardModelActor | null {
   if (!actor) return null;
-  return actor.kind === "user" ? { kind: "user" } : { kind: "agent", title: actor.title };
+  return actor.kind === "user" ? { kind: "user" } : { kind: actor.kind, title: actor.title };
 }
 
 export function buildTaskMap(tasks: readonly BoardTask[]): Map<string, BoardTask> {
@@ -367,8 +380,9 @@ export function toModelTaskDetail(
   };
 }
 
-function formatBoardActorLabel(actor: BoardActor): string {
-  return actor.kind === "user" ? "User" : actor.title;
+export function formatBoardActorLabel(actor: BoardModelActor): string {
+  if (actor.kind === "user") return "User";
+  return actor.kind === "reactor" ? `${actor.title} (Reactor)` : actor.title;
 }
 
 /** Format a Board task and its non-empty sections as portable Markdown for clipboard export. */

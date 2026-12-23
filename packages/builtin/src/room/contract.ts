@@ -12,16 +12,16 @@ export const parseRoomMessageLocation = roomMessagesLocation.parse;
 export const normalizeRoomMessageId = roomMessagesLocation.normalize;
 
 export const roomTopicSchema = z.string().trim().max(500);
+const userSender = z.strictObject({ kind: z.literal("user") });
+const namedSender = z.strictObject({ kind: z.enum(["agent", "reactor"]), title: z.string().min(1) });
+const resourceSender = z.strictObject({ kind: z.literal("resource"), resourceKind: z.string().min(1), title: z.string().min(1) });
+const sourceId = { resourceId: z.string().min(1) };
 export const roomRecordSenderSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("user") }),
-  z.strictObject({ kind: z.literal("agent"), resourceId: z.string().min(1), title: z.string().min(1) }),
+  userSender, namedSender.extend(sourceId), resourceSender.extend(sourceId),
 ]);
 export type RoomRecordSender = z.infer<typeof roomRecordSenderSchema>;
 
-export const roomSenderSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("user") }),
-  z.strictObject({ kind: z.literal("agent"), title: z.string().min(1) }),
-]);
+export const roomSenderSchema = z.discriminatedUnion("kind", [userSender, namedSender, resourceSender]);
 export type RoomSender = z.infer<typeof roomSenderSchema>;
 
 export const roomPartSchema = z.union([
@@ -129,10 +129,10 @@ export const RoomList = defineImplementation({
   ...builtin.data("room.list", z.strictObject({
     topic: z.string().nullable(),
     members: z.array(roomMemberSchema),
-  }).describe("Current Room topic and exposed members.")),
+  }).describe("Current Room topic and the Agents eligible for mention notifications.")),
   resource: Room,
   tool: List,
-  targetSchema: z.null().describe("Null lists the current topic and exposed members (Agents and Reactors)."),
+  targetSchema: z.null().describe("Null lists the current topic and Agents exposed to this Room."),
   effect: "read",
   execution: "parallel",
 });
@@ -142,7 +142,7 @@ export const RoomRead = defineImplementation({
     messages: z.array(roomEntrySchema),
     cursor: z.string().nullable().describe("Latest returned message ID (or the supplied since cursor when no newer messages exist). Pass as since on the next read for incremental updates."),
     truncated: z.boolean().describe("True when additional messages exist beyond this page."),
-  }).describe("Room messages from the current timeline path in chronological order, with a cursor for incremental reads.")),
+  }).describe("Room messages in chronological order on the current timeline path. The sender identifies the author; list returns the Agents eligible for mentions.")),
   resource: Room,
   tool: Read,
   targetSchema: roomReadTargetSchema.nullable().describe(
@@ -156,13 +156,13 @@ export const RoomSend = defineImplementation({
     id: z.string().min(1),
     sentAt: z.string(),
     notified: z.array(roomMemberSchema)
-      .describe("Exposed members notified by agent: references in this message."),
+      .describe("Member Agents notified by agent: references in this message."),
   }).describe("Committed message ID, timestamp, and notified members.")),
   resource: Room,
   tool: Send,
   targetSchema: z.strictObject({
     replyTo: z.string().min(1).optional().describe("Optional message ID on the current timeline path to reply to."),
-  }).nullable().describe("Null posts a top-level message. Set replyTo to post a reply."),
+  }).nullable().describe("Null posts a top-level message. replyTo posts a reply. Only explicit agent: references in prose notify matching member Agents other than the sender."),
   effect: "write",
   execution: "sequential",
 });

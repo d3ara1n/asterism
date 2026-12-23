@@ -20,16 +20,16 @@ Moving a task from `review` back to `in_progress` or `todo` records another refi
 
 ## Access and notification exposure are independent directions
 
-Making a Board available to an Agent grants that Agent tool access to read, plan, update, claim, and delete Board items. Exposing an Agent to a Board enables that Agent to receive targeted Board notifications. Leaving an Agent unexposed keeps it muted even when it has access to use the Board.
+Making a Board available to an Agent or Reactor lets it read, plan, update, claim and delete items. Expose the recipient to the Board in the other direction to deliver events. Assigning a task does not create either link. A Reactor can own or review tasks. Each delivery starts an independent run, so put the information needed for a follow-up in the task itself.
 
-Board notifications never broadcast unassigned tasks or routine edits. They route only to exposed Agents for:
+The Board notifies only exposed recipients, excluding the resource that made the change. It does not broadcast routine edits or unassigned tasks. The following changes can trigger a notification:
 
 - Explicit assignment when a task is assigned while actionable, reopened into an actionable state, or started directly from blocked `todo`.
 - Unblocking when a ready `todo` task with an existing owner becomes unblocked.
 - Review requests when a task enters `review` or changes reviewer while in `review`.
 - Refine requests when a task moves from `review` back to `in_progress` or `todo`.
-- Explicit Agent mentions (`[Name](agent:<name>)`) in blocker, outcome, or review-note text outside code blocks.
+- Explicit Agent mentions (`[Name](agent:<name>)`) in blocker, outcome, or review-note text outside code blocks. A mention targets Agents only, even if a Reactor has the same title.
 
 ## Inspect tasks from the canvas or via references
 
-On the workbench, the Board adapts between a Kanban layout (with optional Group swimlanes) and a compact vertical pipeline when narrow. Clicking a task reference opens that task in a live detail island; on a timeline branch where the task did not exist, the view reports that it is no longer on the current timeline.
+On the workbench, the Board adapts between a Kanban layout (with optional Group swimlanes) and a compact vertical pipeline when narrow. Clicking a task reference opens that task in a live detail island; on a timeline branch where the task did not exist, the view reports that it is no longer on the current timeline. Dragging changes the stage or group within the same Board; it does not transfer tasks between Boards.

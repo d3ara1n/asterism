@@ -6,12 +6,12 @@ import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "
 import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { boardMessages as messages } from "../messages/board";
-import { BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate } from "./contract";
-import { BoardStatusIcon, statusLabels } from "./ui";
+import { BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate, type NotifiedRecipient } from "./contract";
+import { actorDisplayName, BoardStatusIcon, statusLabels } from "./ui";
 import styles from "./board.module.css";
 
 import shared from "../shared/shared.module.css";
-function NotifiedChips({ notified }: { notified: readonly { title: string; events: readonly string[] }[] }) {
+function NotifiedChips({ notified }: { notified: readonly NotifiedRecipient[] }) {
   const i18n = useI18n();
   const object = useRendererObject();
   if (!notified.length) return null;
@@ -19,11 +19,12 @@ function NotifiedChips({ notified }: { notified: readonly { title: string; event
     <Badge variant="outline" className={styles.notifiedBadge}>
       <AtSign size={12} aria-hidden />{i18n.text(messages.notifiedLabel)}
     </Badge>
-    {notified.map((entry, index) => (
-      <ReferenceChip key={`${entry.title}:${index}`} href={agentUrl(entry.title)} sessionId={object.ref.sessionId} openable>
-        {entry.title}
-      </ReferenceChip>
-    ))}
+    {notified.map((entry, index) => entry.kind === "reactor"
+      ? <Badge key={index} variant="outline">{actorDisplayName(i18n, entry)}</Badge>
+      : <ReferenceChip key={index} href={agentUrl(entry.title)} sessionId={object.ref.sessionId} openable>
+          {entry.title}
+        </ReferenceChip>
+    )}
   </div>;
 }
 

@@ -1,133 +1,92 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import type { ResourceRef, ResourceSnapshot, SessionSnapshot } from "@asterism-app/sdk/contracts";
+import type { ResourceRef, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import {
   defineModule, implementAction, implementCall, implementCreation, implementResource, implementTool,
   PluginApiError, type ObjectExecutor, type ObjectReader, type ToolCaller,
 } from "@asterism-app/sdk/runtime";
-import { Agent, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
-import { agentServices, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
+import { Agent, Reactor } from "@asterism-app/builtin-api/contracts";
+import { defineAgentCreation } from "@asterism-app/builtin-api/runtime";
+import { deliverInput, isInputRecipient } from "../agent/send/input.ts";
 import { boardCard } from "../shared/card-appearance.ts";
 import {
   Board, BoardChanged, BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate, BoardView,
   CreateBoard, ListBoardReferenceItems, MutateBoard, ReadBoardState, boardCreateSchema,
-  type BoardCardData,
+  type BoardCardData, type NotifiedRecipient,
 } from "./contract.ts";
 import {
   applyBoardClaim, applyBoardDelete, applyBoardPlan, applyBoardUpdate, BoardError,
-  computeTargetedNotifications, createInitialBoardState, type ActorResolver, type ExposedAgentInfo,
+  computeTargetedNotifications, type ActorResolver,
 } from "./engine.ts";
 import { claimToModel, deleteToModel, listToModel, planToModel, readToModel, updateToModel } from "./format.ts";
 import {
   actorEquals, buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, normalizeOptionalText, normalizeTaskId,
-  summarizeGroups, toModelTaskDetail, toTaskSummary,
-  type BoardActor, type BoardListTarget, type BoardOp, type BoardState, type BoardViewAgent,
+  summarizeGroups, toModelActor, toModelTaskDetail, toTaskSummary,
+  type BoardActor, type BoardListTarget, type BoardOp, type BoardRecipient, type BoardState,
 } from "./model.ts";
 import { BOARD_SNAPSHOT_INTERVAL, foldBoardState, formatBoardNotification, type FoldedBoard } from "./timeline.ts";
 
 const userActor: BoardActor = { kind: "user" };
-const callerActor = (caller: ToolCaller): BoardActor => ({
-  kind: "agent",
-  resourceId: caller.ref.id,
-  title: caller.title,
-});
+const boardRouting = "Linking a Board to an Agent or Reactor gives it task access. The reverse link enables targeted owner and reviewer events. Each input starts an independent Reactor run. Markdown agent: mentions target exposed Agents only. The caller is excluded and unassigned roles receive no events.";
 
-function hydrateActor(actor: BoardActor, liveTitles: ReadonlyMap<string, string>): BoardActor {
-  if (actor.kind !== "agent") return actor;
-  const liveTitle = liveTitles.get(actor.resourceId);
-  return liveTitle !== undefined && liveTitle !== actor.title ? { ...actor, title: liveTitle } : actor;
+function resourceActor({ ref, title }: ToolCaller): BoardRecipient {
+  return { kind: ref.kind === Reactor.kind ? "reactor" : "agent", resourceId: ref.id, title };
 }
 
-function hydrateLiveActors(state: BoardState, agents: readonly BoardViewAgent[]): BoardState {
-  if (!agents.length || !state.tasks.length) return state;
-  const liveTitles = new Map(agents.map(agent => [agent.resourceId, agent.title]));
+function sessionRecipients(snapshot: SessionSnapshot): BoardRecipient[] {
+  return snapshot.resources.all().filter(isInputRecipient).map(resourceActor);
+}
+
+function exposedRecipients(snapshot: SessionSnapshot, board: ResourceRef): BoardRecipient[] {
+  return snapshot.resources.linkedTo(board).filter(isInputRecipient).map(resourceActor);
+}
+
+function hydrateLiveActors(state: BoardState, recipients: readonly BoardRecipient[]): BoardState {
+  if (!recipients.length || !state.tasks.length) return state;
+  const live = new Map(recipients.map(item => [item.resourceId, item]));
+  const hydrate = (actor: BoardActor): BoardActor => {
+    if (actor.kind === "user") return actor;
+    const current = live.get(actor.resourceId);
+    return current?.kind === actor.kind ? current : actor;
+  };
   return {
     ...state,
     tasks: state.tasks.map(task => ({
       ...task,
-      owner: task.owner ? hydrateActor(task.owner, liveTitles) : null,
-      reviewer: task.reviewer ? hydrateActor(task.reviewer, liveTitles) : null,
-      createdBy: hydrateActor(task.createdBy, liveTitles),
-      updatedBy: hydrateActor(task.updatedBy, liveTitles),
+      owner: task.owner ? hydrate(task.owner) : null,
+      reviewer: task.reviewer ? hydrate(task.reviewer) : null,
+      createdBy: hydrate(task.createdBy),
+      updatedBy: hydrate(task.updatedBy),
     })),
   };
 }
 
-function makeActorResolver(snapshot: SessionSnapshot, caller: BoardActor): ActorResolver {
-  const sessionAgents = snapshot.resources.all().filter(item => item.ref.kind === Agent.kind);
+function makeActorResolver(recipients: readonly BoardRecipient[], caller: BoardActor): ActorResolver {
   return (selector: string | null): BoardActor | null => {
     if (selector === null) return null;
     const trimmed = selector.trim();
     if (!trimmed) return null;
     if (trimmed === "user") return userActor;
     if (trimmed === "self") return caller;
-    const byId = sessionAgents.find(item => item.ref.id === trimmed);
-    if (byId) return { kind: "agent", resourceId: byId.ref.id, title: byId.title };
-    const byTitle = sessionAgents.filter(item => item.title === trimmed);
-    if (byTitle.length === 1) {
-      return { kind: "agent", resourceId: byTitle[0]!.ref.id, title: byTitle[0]!.title };
-    }
+    const byId = recipients.find(item => item.resourceId === trimmed);
+    if (byId) return byId;
+    const byTitle = recipients.filter(item => item.title === trimmed);
+    if (byTitle.length === 1) return byTitle[0]!;
     if (byTitle.length > 1) {
-      throw new BoardError("ambiguous_actor", `Multiple Agents share the title "${trimmed}". Pass the Agent's resource ID instead.`);
+      throw new BoardError("ambiguous_actor", `Multiple recipients share the title "${trimmed}". Pass the resource ID instead.`);
     }
     throw new BoardError("actor_not_found", `Actor "${trimmed}" was not found in this session.`);
   };
 }
 
-function matchesActorFilter(
-  actual: BoardActor | null,
-  filter: string,
-  caller: BoardActor,
-  resolveActor: ActorResolver,
-): boolean {
+function matchesActorFilter(actual: BoardActor | null, filter: string, caller: BoardActor): boolean {
   if (filter === "unassigned") return actual === null;
   if (filter === "self") return actorEquals(actual, caller);
   if (filter === "user") return actual?.kind === "user";
-  try {
-    const resolved = resolveActor(filter);
-    return actorEquals(actual, resolved);
-  } catch {
-    return actual?.kind === "agent" && (actual.resourceId === filter || actual.title === filter);
-  }
+  return actual !== null && actual.kind !== "user" && (actual.resourceId === filter || actual.title === filter);
 }
 
 export default defineModule(plugin => {
-  const agents = agentServices(plugin);
-
-  const agentTypeOf = (snapshot: ResourceSnapshot): string => {
-    try { return agents.describe(snapshot.ref).type; }
-    catch { return snapshot.ref.kind; }
-  };
-
-  const sessionAgentsOf = (snapshot: SessionSnapshot, boardRef: ResourceRef): {
-    all: BoardViewAgent[];
-    exposed: ExposedAgentInfo[];
-  } => {
-    const exposedIds = new Set(
-      snapshot.resources.linkedTo(boardRef)
-        .filter(item => item.ref.kind === Agent.kind)
-        .map(item => item.ref.id),
-    );
-    const all: BoardViewAgent[] = [];
-    const exposed: ExposedAgentInfo[] = [];
-    const seen = new Set<string>();
-    for (const item of snapshot.resources.all()) {
-      if (item.ref.kind !== Agent.kind || seen.has(item.ref.id)) continue;
-      seen.add(item.ref.id);
-      const isExposed = exposedIds.has(item.ref.id);
-      all.push({
-        resourceId: item.ref.id,
-        title: item.title,
-        type: agentTypeOf(item),
-        exposed: isExposed,
-      });
-      if (isExposed) {
-        exposed.push({ resourceId: item.ref.id, title: item.title });
-      }
-    }
-    return { all, exposed };
-  };
-
   const commitChange = (
     object: ObjectExecutor,
     before: BoardState,
@@ -137,7 +96,7 @@ export default defineModule(plugin => {
     summary: string,
     actor: BoardActor,
     touchedTextFields?: ReadonlyMap<string, readonly string[]>,
-  ): { title: string; events: string[] }[] => {
+  ): NotifiedRecipient[] => {
     if (!ops.length) return [];
     const shouldSnapshot = deltaChain + 1 >= BOARD_SNAPSHOT_INTERVAL;
     object.commit(writer => {
@@ -155,40 +114,35 @@ export default defineModule(plugin => {
       }
     });
 
-    const afterSnapshot = object.session.snapshot();
-    const { all, exposed } = sessionAgentsOf(afterSnapshot, object.ref);
-    const liveTitles = new Map(all.map(item => [item.resourceId, item.title]));
-    const liveActor = hydrateActor(actor, liveTitles);
     const deliveries = computeTargetedNotifications({
       before,
-      after: hydrateLiveActors(nextState, all),
-      actor: liveActor,
-      exposedAgents: exposed,
+      after: nextState,
+      actor,
+      exposedRecipients: exposedRecipients(object.session.snapshot(), object.ref),
       touchedTextFields,
     });
     const boardTitle = object.snapshot()?.title ?? "Board";
-    const notified: { title: string; events: string[] }[] = [];
+    const notified: NotifiedRecipient[] = [];
 
     for (const delivery of deliveries) {
       notified.push({
+        kind: delivery.recipient.kind,
         title: delivery.recipient.title,
         events: [...new Set(delivery.items.map(item => item.event))],
       });
       const text = formatBoardNotification({
         boardId: object.ref.id,
         boardTitle,
-        actor: liveActor,
+        actor,
         items: delivery.items,
       });
       const recipientRef: ResourceRef = {
         sessionId: object.ref.sessionId,
         id: delivery.recipient.resourceId,
-        kind: Agent.kind,
+        kind: delivery.recipient.kind === "reactor" ? Reactor.kind : Agent.kind,
       };
       plugin.tasks.start(`board-notice:${nanoid()}`, signal =>
-        plugin.session(recipientRef.sessionId).invoke(SubmitAgentInput, recipientRef, {
-          submissionId: nanoid(16),
-          mode: "steer",
+        deliverInput(plugin.session(recipientRef.sessionId), recipientRef, {
           parts: [{ kind: "text", text }],
           sender: { kind: "event", resource: { ...object.ref }, name: boardTitle },
         }, { signal }), { object: object.ref, affectsHistory: false });
@@ -205,15 +159,14 @@ export default defineModule(plugin => {
 
   const cardViewOf = (data: z.infer<typeof Board.stateSchema>, object: ObjectReader): BoardCardData => {
     const snapshot = object.session.snapshot();
-    const { all } = sessionAgentsOf(snapshot, object.ref);
-    const agentStamp = all.map(item => `${item.resourceId}:${item.title}:${item.exposed ? 1 : 0}`).join("\0");
+    const recipientStamp = JSON.stringify(sessionRecipients(snapshot));
     const folded = foldBoardState(data.initialGoal ?? null, snapshot, object.ref.id);
     if (!folded) {
       return {
         counts: computeCounts([]),
         groupCount: 0,
         latestRecordId: null,
-        agentStamp,
+        recipientStamp,
         unavailable: true,
       };
     }
@@ -221,7 +174,7 @@ export default defineModule(plugin => {
       counts: computeCounts(folded.state.tasks),
       groupCount: folded.state.groups.length,
       latestRecordId: folded.latestRecordId,
-      agentStamp,
+      recipientStamp,
     };
   };
 
@@ -239,7 +192,7 @@ export default defineModule(plugin => {
     }
   };
 
-  const listTasksFor = (state: BoardState, target: BoardListTarget | null, caller: BoardActor, resolveActor: ActorResolver) => {
+  const listTasksFor = (state: BoardState, target: BoardListTarget | null, caller: BoardActor) => {
     const taskMap = buildTaskMap(state.tasks);
     const blocks = buildBlocksMap(state.tasks);
     const view = target?.view ?? "all";
@@ -253,8 +206,8 @@ export default defineModule(plugin => {
         if (view === "mine" && !actorEquals(task.owner, caller) && !actorEquals(task.reviewer, caller)) return false;
         if (target?.groupId !== undefined && task.groupId !== target.groupId) return false;
         if (statusSet && !statusSet.has(task.status)) return false;
-        if (target?.owner !== undefined && !matchesActorFilter(task.owner, target.owner, caller, resolveActor)) return false;
-        if (target?.reviewer !== undefined && !matchesActorFilter(task.reviewer, target.reviewer, caller, resolveActor)) return false;
+        if (target?.owner !== undefined && !matchesActorFilter(task.owner, target.owner, caller)) return false;
+        if (target?.reviewer !== undefined && !matchesActorFilter(task.reviewer, target.reviewer, caller)) return false;
         return true;
       })
       .map(task => toTaskSummary(task, taskMap, blocks));
@@ -274,11 +227,11 @@ export default defineModule(plugin => {
         const snapshot = context.object.session.snapshot();
         const data = Board.stateSchema.parse(context.object.snapshot()?.data ?? {});
         const folded = requireFolded(data, snapshot, context.object.ref.id);
-        const { all } = sessionAgentsOf(snapshot, context.object.ref);
+        const recipients = sessionRecipients(snapshot);
         return {
-          state: hydrateLiveActors(folded.state, all),
+          state: hydrateLiveActors(folded.state, recipients),
           counts: computeCounts(folded.state.tasks),
-          agents: all,
+          recipients,
           latestRecordId: folded.latestRecordId,
         };
       }),
@@ -291,8 +244,8 @@ export default defineModule(plugin => {
     ],
     resources: [implementResource(Board, BoardView, {
       guidelines: [
-        "Board -> Agent gives task access. Agent -> Board enables targeted notifications for owners, reviewers, and explicit [Name](agent:<name>) mentions. Unassigned tasks are not broadcast.",
-        "Assignment records responsibility without scheduling execution. A todo task is ready when all prerequisites are done and it has no explicit blocker. Cancelling a prerequisite leaves dependents blocked; deleting it removes the dependency.",
+        boardRouting,
+        "A todo task is ready when all prerequisites are done and it has no explicit blocker. Cancelling a prerequisite leaves dependents blocked; deleting it removes the dependency.",
       ],
       card: boardCard,
       links: { receive: true },
@@ -310,13 +263,13 @@ export default defineModule(plugin => {
       async inspect(data, object) {
         const snapshot = object.session.snapshot();
         const folded = requireFolded(data, snapshot, object.ref.id);
-        const { exposed } = sessionAgentsOf(snapshot, object.ref);
+        const exposed = exposedRecipients(snapshot, object.ref);
         return {
           goal: folded.state.goal,
           counts: computeCounts(folded.state.tasks),
           groupCount: folded.state.groups.length,
-          exposedAgentCount: exposed.length,
-          exposedAgents: exposed.map(item => item.title),
+          exposedRecipientCount: exposed.length,
+          exposedRecipients: exposed.map(toModelActor),
           description: "Project goals, groups, task dependencies, and reviews on this session's timeline. Task reference URLs use location items/<task_id>.",
         };
       },
@@ -327,7 +280,7 @@ export default defineModule(plugin => {
             const snapshot = object.session.snapshot();
             const data = Board.stateSchema.parse(object.snapshot()?.data ?? {});
             const folded = requireFolded(data, snapshot, object.ref.id);
-            const resolveActor = makeActorResolver(snapshot, userActor);
+            const resolveActor = makeActorResolver(sessionRecipients(snapshot), userActor);
             const now = new Date().toISOString();
             try {
               switch (input.action) {
@@ -389,10 +342,9 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const { all } = sessionAgentsOf(snapshot, context.object.ref);
-            const caller = callerActor(context.caller);
-            const resolveActor = makeActorResolver(snapshot, caller);
-            return listTasksFor(hydrateLiveActors(folded.state, all), target, caller, resolveActor);
+            const recipients = sessionRecipients(snapshot);
+            const caller = resourceActor(context.caller);
+            return listTasksFor(hydrateLiveActors(folded.state, recipients), target, caller);
           });
         },
         toModel: listToModel,
@@ -403,8 +355,8 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const { all } = sessionAgentsOf(snapshot, context.object.ref);
-            const liveState = hydrateLiveActors(folded.state, all);
+            const recipients = sessionRecipients(snapshot);
+            const liveState = hydrateLiveActors(folded.state, recipients);
             const taskMap = buildTaskMap(liveState.tasks);
             const blocks = buildBlocksMap(liveState.tasks);
             const tasks = [];
@@ -429,8 +381,8 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const caller = callerActor(context.caller);
-            const resolveActor = makeActorResolver(snapshot, caller);
+            const caller = resourceActor(context.caller);
+            const resolveActor = makeActorResolver(sessionRecipients(snapshot), caller);
             const now = new Date().toISOString();
             const planned = applyBoardPlan(folded.state, args, caller, now, resolveActor);
             const notified = commitChange(
@@ -462,9 +414,9 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const { all } = sessionAgentsOf(snapshot, context.object.ref);
-            const caller = callerActor(context.caller);
-            const resolveActor = makeActorResolver(snapshot, caller);
+            const recipients = sessionRecipients(snapshot);
+            const caller = resourceActor(context.caller);
+            const resolveActor = makeActorResolver(recipients, caller);
             const now = new Date().toISOString();
             const updated = applyBoardUpdate(folded.state, target.id, args, caller, now, resolveActor);
             const notified = updated.changed
@@ -479,7 +431,7 @@ export default defineModule(plugin => {
                   updated.touchedTextFields,
                 )
               : [];
-            const liveState = hydrateLiveActors(updated.state, all);
+            const liveState = hydrateLiveActors(updated.state, recipients);
             const taskMap = buildTaskMap(liveState.tasks);
             const blocks = buildBlocksMap(liveState.tasks);
             const liveTask = taskMap.get(updated.task.id) ?? updated.task;
@@ -499,14 +451,14 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const { all } = sessionAgentsOf(snapshot, context.object.ref);
-            const caller = callerActor(context.caller);
+            const recipients = sessionRecipients(snapshot);
+            const caller = resourceActor(context.caller);
             const now = new Date().toISOString();
             const claimed = applyBoardClaim(folded.state, target.id, caller, now);
             if (claimed.changed) {
               commitChange(context.object, folded.state, folded.deltaChain, claimed.state, claimed.ops, claimed.summary, caller);
             }
-            const liveState = hydrateLiveActors(claimed.state, all);
+            const liveState = hydrateLiveActors(claimed.state, recipients);
             const taskMap = buildTaskMap(liveState.tasks);
             const blocks = buildBlocksMap(liveState.tasks);
             const liveTask = taskMap.get(claimed.task.id) ?? claimed.task;
@@ -524,7 +476,7 @@ export default defineModule(plugin => {
           return runTool(() => {
             const snapshot = context.object.session.snapshot();
             const folded = requireFolded(data, snapshot, context.object.ref.id);
-            const caller = callerActor(context.caller);
+            const caller = resourceActor(context.caller);
             const deleted = applyBoardDelete(folded.state, target);
             const notified = commitChange(
               context.object,
@@ -555,14 +507,14 @@ export const boardCreation = defineAgentCreation({
   description: "Create a session project Board with optional goal, parallel groups, DAG task dependencies, and review/refine tracking.",
   inputSchema: boardCreateSchema.extend({
     resources: z.array(z.string().min(1)).optional()
-      .describe("Agent IDs from your current linked resources to expose to the new Board for targeted notifications."),
+      .describe("Resource IDs of linked Agents and Reactors to expose to the new Board for targeted events."),
     expose_self: z.boolean().optional()
-      .describe("Expose yourself to the new Board so targeted task events or mentions can notify you. Defaults to false."),
-  }).describe("Optional Board title, initial goal, and initially exposed Agents."),
+      .describe("Expose the caller to the new Board for targeted events. Defaults to false."),
+  }).describe("Optional Board title, initial goal, and initially exposed Agents and Reactors."),
   toInput: ({ resources: _resources, expose_self: _exposeSelf, ...input }) => input,
   toOptions: ({ resources, expose_self }) => ({ resources, exposeSelf: expose_self }),
   guidelines: [
     "Board state is stored in session timeline history and follows history rewind and branch selection.",
-    "Linking the Board to an Agent grants tool access; exposing an Agent to the Board (Agent -> Board, via expose_self or receiver_id: board) enables targeted notifications to explicit owners, reviewers, and [Name](agent:<name>) mentions. Unassigned tasks never broadcast.",
+    boardRouting,
   ],
 });

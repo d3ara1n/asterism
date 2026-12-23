@@ -70,9 +70,9 @@ export const MeshSwitch = defineImplementation({
   ...builtin.data("mesh.switch", z.strictObject({ changed: z.boolean() }).describe("Whether the Mesh connection changed.")),
   resource: Mesh, tool: defineTool({
     id: builtin.name("tool.mesh_switch"), name: "mesh_switch",
-    description: "Change which channel this Mesh uses. The change applies to every Agent using or exposed through this Mesh.",
+    description: "Change which channel this Mesh uses. The change applies to everyone using or exposed through this Mesh.",
     guidelines: [
-      "Use the ID of an existing channel, or null to disconnect. The Mesh owner enables Agent connection changes on the card.",
+      "An existing channel ID connects this Mesh; null disconnects it. The Mesh owner enables connection changes by tool on the card.",
       "Inspect the resource to see its current connection. Channel member access for tools in the same request stays fixed; the next model request captures the new connection.",
     ],
     argsSchema: z.strictObject({}).describe("Empty parameter object. The desired channel is supplied as the target."),
@@ -82,14 +82,18 @@ export const MeshSwitch = defineImplementation({
 });
 export const MeshGetProfile = defineImplementation({
   ...builtin.data("mesh.get-profile", meshProfileSchema.extend({
-    id: z.number().int().nonnegative().nullable().describe("Null when you are not exposed to this channel."),
-  }).describe("Agent identity in this channel and its task descriptions; your own description is local to this Mesh.")), resource: Mesh, tool: GetProfile,
-  targetSchema: meshTargetSchema.nullable().describe("Null reads your own description on this Mesh. A named target reads its descriptions exposed through the channel."),
+    id: z.number().int().nonnegative().nullable().describe("Channel-local disambiguator for this title. Null when no Mesh exposes you to the channel."),
+    published: z.boolean().optional().describe("For your own profile, whether this Mesh exposes you at request start. Another Mesh on the same channel can expose you independently."),
+  }).describe("A named Agent's channel profile or your own profile local to this Mesh.")), resource: Mesh, tool: GetProfile,
+  targetSchema: meshTargetSchema.nullable().describe("A named target reads an Agent's published descriptions across the channel. Null is for Agent callers only: it reads your local description and whether this Mesh publishes your profile."),
   effect: "read", execution: "parallel",
 });
 export const MeshSetProfile = defineImplementation({
-  ...builtin.data("mesh.set-profile", z.strictObject({ description: z.string() }).describe("Your saved task description on this Mesh.")),
-  resource: Mesh, tool: SetProfile, targetSchema: z.null().describe("Your own profile on this Mesh; the runtime supplies your identity."),
+  ...builtin.data("mesh.set-profile", z.strictObject({
+    description: z.string(),
+    published: z.boolean().optional().describe("For a nonempty description, whether this Mesh exposes your profile to the channel captured at request start."),
+  }).describe("Your saved task description on this Mesh. Empty means cleared.")),
+  resource: Mesh, tool: SetProfile, targetSchema: z.null().describe("Agent callers only. Null writes your own local description, even when this Mesh does not publish your profile. Only an Agent -> Mesh link publishes it."),
   effect: "write", execution: "sequential",
 });
 export const MeshSend = defineImplementation({

@@ -2,7 +2,7 @@ import { agentUrl, referenceMarkdown, type Decoded, type Json, type SessionSnaps
 import { resourceEventText } from "@asterism-app/builtin-api/contracts";
 import {
   RoomMessage, RoomTopicChanged, roomReadDefaultLimit,
-  type RoomEntry, type RoomPart, type RoomReadTarget, type RoomRecordEntry, type RoomSender,
+  type RoomEntry, type RoomPart, type RoomReadTarget, type RoomRecordEntry, type RoomRecordSender, type RoomSender,
 } from "./contract.ts";
 
 export function normalizeTopic(topic: string | null | undefined): string | null {
@@ -27,11 +27,17 @@ function toRecordEntry(decoded: Decoded<typeof RoomMessage.schema._output>): Roo
   };
 }
 
+export function toModelRoomSender(sender: RoomRecordSender): RoomSender {
+  if (sender.kind === "user") return sender;
+  const { resourceId: _id, ...author } = sender;
+  return author;
+}
+
 export function toModelRoomEntry(entry: RoomRecordEntry): RoomEntry {
   return {
     id: entry.id,
     sentAt: entry.sentAt,
-    sender: entry.sender.kind === "user" ? { kind: "user" } : { kind: "agent", title: entry.sender.title },
+    sender: toModelRoomSender(entry.sender),
     parts: entry.parts,
     ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
   };
@@ -88,14 +94,13 @@ export function formatRoomMentionNotification(input: {
   replyTo?: string;
   text: string;
 }): string {
-  const from = input.sender.kind === "user"
-    ? "User"
-    : referenceMarkdown(input.sender.title, agentUrl(input.sender.title));
+  const author = input.sender;
+  const from = author.kind === "user" ? "User"
+    : author.kind === "agent" ? referenceMarkdown(author.title, agentUrl(author.title))
+    : `${author.kind === "resource" ? author.resourceKind : "Reactor"} ${author.title}`;
   const body = [`${from} mentioned you in **${input.roomTitle}**`];
   if (input.text) body.push("", input.text);
-  const sender: Json = input.sender.kind === "user"
-    ? "user"
-    : { kind: "agent", title: input.sender.title };
+  const sender: Json = author.kind === "user" ? "user" : author;
   return resourceEventText({
     event: "room.mention",
     room: input.roomId,

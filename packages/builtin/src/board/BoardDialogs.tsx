@@ -9,21 +9,21 @@ import {
 import { boardMessages as messages } from "../messages/board";
 import { ConfirmButton } from "../shared/confirm-button";
 import shared from "../shared/shared.module.css";
-import { boardStatuses, buildTaskMap, type BoardGroup, type BoardStatus, type BoardTask, type BoardViewAgent } from "./model";
+import { boardStatuses, buildTaskMap, type BoardGroup, type BoardStatus, type BoardTask, type BoardRecipient } from "./model";
 import { ActorSelect, BoardError, DependencyPicker, statusLabels, useBoardMutation, valueToActorSelector } from "./ui";
 import styles from "./board.module.css";
 
 export function NewTaskDialog({
   groups,
   tasks,
-  agents,
+  recipients,
   defaultGroupId,
   defaultStatus = "todo",
   onClose,
 }: {
   groups: readonly BoardGroup[];
   tasks: readonly BoardTask[];
-  agents: readonly BoardViewAgent[];
+  recipients: readonly BoardRecipient[];
   defaultGroupId?: string | null;
   defaultStatus?: BoardStatus;
   onClose(): void;
@@ -83,11 +83,11 @@ export function NewTaskDialog({
       <div className={styles.metaGrid}>
         <Field>
           <FieldLabel htmlFor={`${id}-owner`}>{i18n.text(messages.fieldOwner)}</FieldLabel>
-          <ActorSelect id={`${id}-owner`} size="default" value={owner} agents={agents} emptyLabel={messages.unassigned} disabled={pending} onChange={setOwner} />
+          <ActorSelect id={`${id}-owner`} size="default" value={owner} recipients={recipients} emptyLabel={messages.unassigned} disabled={pending} onChange={setOwner} />
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-reviewer`}>{i18n.text(messages.fieldReviewer)}</FieldLabel>
-          <ActorSelect id={`${id}-reviewer`} size="default" value={reviewer} agents={agents} emptyLabel={messages.none} disabled={pending} onChange={setReviewer} />
+          <ActorSelect id={`${id}-reviewer`} size="default" value={reviewer} recipients={recipients} emptyLabel={messages.none} disabled={pending} onChange={setReviewer} />
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-group`}>{i18n.text(messages.fieldGroup)}</FieldLabel>

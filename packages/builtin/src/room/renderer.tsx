@@ -26,7 +26,7 @@ import {
 } from "./contract";
 import { readRoomWindow } from "./read-window";
 import { roomMessageText } from "./timeline";
-import { roomToolRenderers } from "./tool-views";
+import { roomSenderName, roomToolRenderers } from "./tool-views";
 import shared from "../shared/shared.module.css";
 import styles from "./room.module.css";
 
@@ -50,7 +50,7 @@ function dayKey(sentAt: string): string {
 }
 
 function senderKey(sender: RoomRecordSender): string {
-  return sender.kind === "user" ? "user" : `agent:${sender.resourceId}`;
+  return sender.kind === "user" ? "user" : `${sender.kind}:${sender.resourceId}`;
 }
 
 function buildRows(items: readonly RoomRecordEntry[]): TimelineRow[] {
@@ -206,7 +206,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
     if (!editingTopic) setTopicDraft(data.topic ?? "");
   }, [data.topic, editingTopic]);
 
-  const nameOf = (sender: RoomRecordSender) => sender.kind === "user" ? i18n.text(messages.you) : sender.title;
+  const nameOf = (sender: RoomRecordSender) => roomSenderName(sender, i18n);
 
   const saveTopic = async () => {
     if (savingTopic) return;
@@ -617,8 +617,8 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
       <MessageContent className={styles.messageContent}>
         {first && (
           <MessageHeader className={styles.messageHeader}>
-            {entry.sender.kind === "user"
-              ? <span className={shared.truncate}>{i18n.text(messages.you)}</span>
+            {entry.sender.kind !== "agent"
+              ? <span className={shared.truncate}>{nameOf(entry.sender)}</span>
               : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>
                 {entry.sender.title}
               </ReferenceChip>}

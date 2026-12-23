@@ -1,41 +1,39 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { ResourceSnapshot, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { defineModule, implementAction, implementCall, implementCreation, implementResource, implementTool, PluginApiError, type ObjectExecutor, type ObjectReader } from "@asterism-app/sdk/runtime";
-import { Agent, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { defineModule, implementAction, implementCall, implementCreation, implementResource, implementTool, PluginApiError, type ObjectExecutor, type ObjectReader, type ToolCaller } from "@asterism-app/sdk/runtime";
+import { Agent, Reactor, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { agentServices, defineAgentCreation } from "@asterism-app/builtin-api/runtime";
-import { deliverInput, isInputRecipient } from "../agent/send/input.ts";
+import { deliverInput } from "../agent/send/input.ts";
 import { roomCard } from "../shared/card-appearance.ts";
 import {
   CreateRoom, ReadRoomMessages, Room, RoomList, RoomMessage, RoomRead, RoomSend, RoomSetTopic, RoomTopicChanged, RoomView,
   SendRoomMessage, SetRoomTopic, normalizeRoomMessageId, roomCreateSchema, type RoomMember, type RoomPart, type RoomRecordSender, type RoomViewMember,
 } from "./contract.ts";
 import { extractAgentReferences } from "./mentions.ts";
-import { foldRoomTopic, formatRoomMentionNotification, hasRoomMessage, normalizeTopic, readRoomPage, roomMessageText, toModelRoomEntry } from "./timeline.ts";
+import { foldRoomTopic, formatRoomMentionNotification, hasRoomMessage, normalizeTopic, readRoomPage, roomMessageText, toModelRoomEntry, toModelRoomSender } from "./timeline.ts";
+
+function roomAuthor({ ref, title }: ToolCaller): RoomRecordSender {
+  const resourceId = ref.id;
+  if (ref.kind === Agent.kind) return { kind: "agent", resourceId, title };
+  if (ref.kind === Reactor.kind) return { kind: "reactor", resourceId, title };
+  return { kind: "resource", resourceKind: ref.kind, resourceId, title };
+}
 
 export default defineModule(plugin => {
   const agents = agentServices(plugin);
-
-  const memberTypeOf = (snapshot: ResourceSnapshot): string => {
-    if (snapshot.ref.kind !== Agent.kind) return snapshot.ref.kind;
-    try { return agents.describe(snapshot.ref).type; }
-    catch { return snapshot.ref.kind; }
-  };
 
   const membersOf = (snapshot: SessionSnapshot, roomRef: ResourceSnapshot["ref"]): {
     viewMembers: RoomViewMember[];
     modelMembers: RoomMember[];
     byTitle: Map<string, { snapshot: ResourceSnapshot; type: string }[]>;
   } => {
-    const linked = snapshot.resources.linkedTo(roomRef).filter(isInputRecipient);
-    const seen = new Set<string>();
     const viewMembers: RoomViewMember[] = [];
     const modelMembers: RoomMember[] = [];
     const byTitle = new Map<string, { snapshot: ResourceSnapshot; type: string }[]>();
-    for (const item of linked) {
-      if (seen.has(item.ref.id)) continue;
-      seen.add(item.ref.id);
-      const type = memberTypeOf(item);
+    for (const item of snapshot.resources.linkedTo(roomRef)) {
+      if (item.ref.kind !== Agent.kind) continue;
+      const type = agents.describe(item.ref).type;
       viewMembers.push({ resourceId: item.ref.id, title: item.title, type });
       modelMembers.push({ title: item.title, type });
       const group = byTitle.get(item.title) ?? [];
@@ -72,22 +70,20 @@ export default defineModule(plugin => {
     const { byTitle } = membersOf(after, object.ref);
 
     const notified: RoomMember[] = [];
-    const notifiedIds = new Set<string>();
     const senderId = sender.kind === "agent" ? sender.resourceId : null;
     const fileParts: AgentInputPart[] = parts.flatMap(part => part.kind === "file-reference" ? [part] : []);
     const bodyText = formatRoomMentionNotification({
       roomId: object.ref.id,
       roomTitle,
       messageId: recordId,
-      sender: sender.kind === "user" ? { kind: "user" } : { kind: "agent", title: sender.title },
+      sender: toModelRoomSender(sender),
       replyTo,
       text: roomMessageText(parts),
     });
 
     for (const name of referencedNames) {
       for (const { snapshot: recipient, type } of byTitle.get(name) ?? []) {
-        if (recipient.ref.id === senderId || notifiedIds.has(recipient.ref.id)) continue;
-        notifiedIds.add(recipient.ref.id);
+        if (recipient.ref.id === senderId) continue;
         notified.push({ title: recipient.title, type });
         const inputParts: AgentInputPart[] = [{ kind: "text", text: bodyText }, ...fileParts];
         plugin.tasks.start(`room-mention:${nanoid()}`, signal =>
@@ -123,8 +119,8 @@ export default defineModule(plugin => {
     })],
     resources: [implementResource(Room, RoomView, {
       guidelines: [
-        "Room -> Agent or Reactor gives access to the shared discussion. The reverse link makes the recipient a member eligible for mention notifications.",
-        "Only explicit [Name](agent:<name>) references in message text notify other members. A reply alone does not notify the original author.",
+        "Room -> Agent or Reactor grants access to read, post, mention Agents and update the topic. Only Agent -> Room makes a member. Reactors can post but cannot receive mentions.",
+        "An explicit agent: reference in message prose notifies every member with that exact title except the sender. A reply alone does not notify the original author.",
       ],
       card: roomCard,
       links: { receive: true },
@@ -203,13 +199,12 @@ export default defineModule(plugin => {
       }),
       implementTool(RoomSend, {
         async call(_state, target, args, context) {
-          const sender: RoomRecordSender = { kind: "agent", resourceId: context.caller.ref.id, title: context.caller.title };
           try {
-            const result = postMessage(context.object, sender, args.parts, target?.replyTo ? normalizeRoomMessageId(target.replyTo) : undefined);
+            const result = postMessage(context.object, roomAuthor(context.caller), args.parts, target?.replyTo ? normalizeRoomMessageId(target.replyTo) : undefined);
             return { kind: "succeeded", data: result };
           } catch (error) {
-            if (error instanceof PluginApiError) {
-              return { kind: "rejected", error: { code: error.reason ?? error.code, message: error.message } };
+            if (error instanceof PluginApiError && error.reason === "message_not_found") {
+              return { kind: "rejected", error: { code: error.reason, message: error.message } };
             }
             throw error;
           }
@@ -232,16 +227,26 @@ export default defineModule(plugin => {
 export const roomCreation = defineAgentCreation({
   id: CreateRoom.id,
   creation: CreateRoom,
-  description: "Create a session discussion Room with optional topic and exposed members.",
+  description: "Create a session discussion Room with an optional topic and initial Agent members.",
   inputSchema: roomCreateSchema.extend({
     resources: z.array(z.string().min(1)).optional()
-      .describe("Agent or Reactor resource IDs from your current linked resources to expose to the new Room as members."),
+      .describe("Resource IDs of linked Agents to expose to the new Room as members."),
     expose_self: z.boolean().optional()
-      .describe("Expose yourself as a member of the new Room so others can notify you. Defaults to false."),
-  }).describe("Optional Room title, discussion topic, and initial exposed members."),
+      .describe("Agent callers can join as a member to receive mentions. Defaults to false."),
+  }).describe("Optional Room title, discussion topic, and initial Agent members."),
   toInput: ({ resources: _resources, expose_self: _exposeSelf, ...input }) => input,
-  toOptions: ({ resources, expose_self }) => ({ resources, exposeSelf: expose_self }),
+  toOptions({ resources, expose_self }, { object }) {
+    if (expose_self && object.ref.kind !== Agent.kind)
+      throw new PluginApiError("invalid_argument", "Only an Agent can join a Room with expose_self. The creator already receives access to the Room.");
+    if (resources?.length) {
+      const snapshot = object.session.snapshot();
+      if (resources.some(id => !snapshot.resources.get(Agent, id)))
+        throw new PluginApiError("invalid_argument", "Room members must be Agents. resources accepts linked Agent IDs.");
+    }
+    return { resources, exposeSelf: expose_self };
+  },
   guidelines: [
+    "The creator receives access to the Room. Membership enables mention notifications for Agents and is independent of access to read and post.",
     "Room messages and topic changes are stored in session timeline history and follow branch selection.",
   ],
 });

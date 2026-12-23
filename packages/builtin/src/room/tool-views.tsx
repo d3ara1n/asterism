@@ -1,13 +1,14 @@
 import type { z } from "zod";
 import { AtSign, MessageSquareText, PenLine, Send, Users } from "lucide-react";
 import { agentUrl } from "@asterism-app/sdk/contracts";
-import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererObject, type I18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { partsOf } from "../shared/send-view";
 import { inputText } from "../shared/tool-preview";
 import { roomMessages as messages } from "../messages/room";
-import { RoomList, RoomRead, RoomSend, RoomSetTopic } from "./contract";
+import { reactorMessages } from "../messages/reactor";
+import { RoomList, RoomRead, RoomSend, RoomSetTopic, type RoomSender } from "./contract";
 import { roomMessageText } from "./timeline";
 import shared from "../shared/shared.module.css";
 import styles from "./room.module.css";
@@ -40,6 +41,12 @@ function ListBody({ result }: ListProps) {
   </div></SkillReferences>;
 }
 
+export function roomSenderName(sender: RoomSender, i18n: I18n): string {
+  if (sender.kind === "user") return i18n.text(messages.you);
+  if (sender.kind === "reactor") return `${sender.title} · ${i18n.text(reactorMessages.title)}`;
+  return sender.title;
+}
+
 type ReadProps = ToolRenderProps<z.infer<typeof RoomRead.schema>>;
 function ReadHeader({ invocation, result }: ReadProps) {
   const i18n = useI18n();
@@ -61,8 +68,8 @@ function ReadBody({ result }: ReadProps) {
         return <li key={entry.id} className={styles.readMessage}>
           <div className={styles.readMessageHeader}>
             <span className={styles.readMessageSender}>
-              {entry.sender.kind === "user"
-                ? i18n.text(messages.you)
+              {entry.sender.kind !== "agent"
+                ? roomSenderName(entry.sender, i18n)
                 : <ReferenceChip href={agentUrl(entry.sender.title)} sessionId={object.ref.sessionId} appearance="link" openable>{entry.sender.title}</ReferenceChip>}
             </span>
             <time dateTime={entry.sentAt} className={cn("type-caption", shared.tabular)}>

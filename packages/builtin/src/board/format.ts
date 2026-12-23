@@ -1,10 +1,14 @@
 import type { z } from "zod";
-import type { BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate } from "./contract.ts";
-import type { BoardCounts, BoardModelActor, BoardModelTaskDetail, BoardTaskSummary } from "./model.ts";
+import type { BoardClaim, BoardDelete, BoardList, BoardPlan, BoardRead, BoardUpdate, NotifiedRecipient } from "./contract.ts";
+import { formatBoardActorLabel, type BoardCounts, type BoardModelActor, type BoardModelTaskDetail, type BoardTaskSummary } from "./model.ts";
 
 function actorLabel(actor: BoardModelActor | null): string {
-  if (!actor) return "unassigned";
-  return actor.kind === "user" ? "User" : actor.title;
+  return actor ? formatBoardActorLabel(actor) : "unassigned";
+}
+
+function notificationLabel(entry: NotifiedRecipient): string {
+  const label = formatBoardActorLabel(entry);
+  return `${label} (${entry.events.join(", ")})`;
 }
 
 function countsLine(c: BoardCounts): string {
@@ -85,7 +89,7 @@ export function planToModel(data: z.infer<typeof BoardPlan.schema>): string {
     }
   }
   if (data.notified.length) {
-    lines.push("Notified: " + data.notified.map(n => `${n.title} (${n.events.join(", ")})`).join("; "));
+    lines.push("Notified: " + data.notified.map(notificationLabel).join("; "));
   }
   return lines.join("\n");
 }
@@ -98,7 +102,7 @@ export function updateToModel(data: z.infer<typeof BoardUpdate.schema>): string 
   ];
   if (data.unblockedTaskIds.length) lines.push(`Unblocked: ${data.unblockedTaskIds.join(", ")}`);
   if (data.notified.length) {
-    lines.push("Notified: " + data.notified.map(n => `${n.title} (${n.events.join(", ")})`).join("; "));
+    lines.push("Notified: " + data.notified.map(notificationLabel).join("; "));
   }
   return lines.join("\n");
 }
@@ -115,7 +119,7 @@ export function deleteToModel(data: z.infer<typeof BoardDelete.schema>): string 
     lines.push(`Affected tasks: ${data.affectedTaskIds.join(", ")}`);
   }
   if (data.notified.length) {
-    lines.push("Notified: " + data.notified.map(n => `${n.title} (${n.events.join(", ")})`).join("; "));
+    lines.push("Notified: " + data.notified.map(notificationLabel).join("; "));
   }
   return lines.join("\n");
 }

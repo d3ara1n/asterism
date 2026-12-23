@@ -58,7 +58,7 @@ Use input preparation to inspect, replace, or reject a proposed submission. Keep
 
 Acceptance is useful for integrations that acknowledge received work. An Agent's queued draft can remain editable or be discarded before it reaches history. A Reactor's recorded input proves acceptance, not that its run started.
 
-Turn-end notifications describe execution boundaries, not an immutable seal on the conversation or a promise of future idleness. Use the reported input and history position to identify the work rather than assuming the live session tip still represents that ending. Failure, cancellation, and normal completion should remain distinct in downstream status.
+`AgentInputAccepted` and `AgentTurnEnded` belong to continuing Agents. Reactor admission and completion are recorded in the run group, not published through those events. Turn-end notifications describe execution boundaries, not an immutable seal on the conversation or a promise of future idleness. Use the reported input and history position to identify the work rather than assuming the live session tip still represents that ending. Failure, cancellation, and normal completion should remain distinct in downstream status.
 
 Transient notifications suit live reactions. Durable reconciliation needs saved evidence. An observer runs after facts have committed and cannot replace admission or take control of turn scheduling.
 

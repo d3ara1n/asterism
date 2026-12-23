@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentUrl, thinkingLevels, type Json } from "@asterism-app/sdk/contracts";
-import { AgentInputMessage, CreateAgent, CreateReactor } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, CreateAgent, CreateReactor, splitResourceEventText } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService } from "../testing.ts";
 import { foldWorkbench } from "@asterism-app/runtime/session/fold.ts";
 import { flat } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -157,17 +157,18 @@ describe("Room timeline records and name-based notifications", () => {
     expect(page.messages[1]).toMatchObject({ sender: { kind: "user" }, replyTo: firstId });
   });
 
-  it("notifies exposed Agents and Reactors matching mentions outside code, excluding the sender and readers without exposure", async () => {
+  it("notifies matching Agent members outside code, excluding the sender, Reactors and readers without exposure", async () => {
     const f = await setup();
     const alice = await f.createMember("Alice");
     const reviewerA = await f.createMember("Code Reviewer");
-    const reviewerB = await f.createMember("Code Reviewer", CreateReactor);
+    const reviewerB = await f.createMember("Code Reviewer");
+    const reactor = await f.createMember("Code Reviewer", CreateReactor);
     const carol = await f.createMember("Carol");
-    const outsider = await f.createMember("Code Reviewer", CreateReactor);
+    const outsider = await f.createMember("Code Reviewer");
     const room = await f.createRoom({ title: "Review" });
     await f.link(outsider.ref.id, room.ref.id);
 
-    for (const member of [alice, reviewerA, reviewerB, carol]) {
+    for (const member of [alice, reviewerA, reviewerB, reactor, carol]) {
       await f.link(room.ref.id, member.ref.id);
       await f.link(member.ref.id, room.ref.id);
     }
@@ -207,5 +208,37 @@ describe("Room timeline records and name-based notifications", () => {
     expect(text).toContain("[Alice](agent:Alice) mentioned you in **Review**");
     expect(text).not.toContain(alice.ref.id);
     expect(text).not.toContain("Use read");
+  });
+
+  it("keeps a Reactor's authorship distinct from an Agent member with the same name", async () => {
+    const f = await setup();
+    const agent = await f.createMember("Reviewer");
+    const reactor = await f.createMember("Reviewer", CreateReactor);
+    const room = await f.createRoom();
+    await f.link(reactor.ref.id, room.ref.id);
+    await f.link(room.ref.id, reactor.ref.id);
+    await f.link(room.ref.id, agent.ref.id);
+
+    const caller = { ref: reactor.ref, title: "Reviewer" };
+    const member = { title: "Reviewer", type: "worker" };
+    expect(await f.tool(room, caller, "list")).toMatchObject({ data: { members: [member] } });
+    expect(await f.tool(room, caller, "send", null, {
+      parts: [{ kind: "text", text: "[Review](agent:Reviewer)" }],
+    })).toMatchObject({ kind: "succeeded", data: { notified: [member] } });
+    const read = await f.tool(room, caller, "read");
+    expect(read).toMatchObject({ data: { messages: [{ sender: { kind: "reactor", title: "Reviewer" } }] } });
+    expect(JSON.stringify(read.data)).not.toContain(reactor.ref.id);
+    expect(await f.app.sessions.calls.invoke(ReadRoomMessages.id, {}, { object: room.ref }, null))
+      .toMatchObject({ messages: [{ sender: { kind: "reactor", resourceId: reactor.ref.id } }] });
+
+    const input = await vi.waitFor(() => {
+      const inputs = f.app.sessions.tree.timeline(f.sessionId).filter(node => node.contract === AgentInputMessage.id);
+      expect(inputs.map(node => node.source?.resource?.id)).toEqual([agent.ref.id]);
+      return AgentInputMessage.schema.parse(inputs[0]!.data).parts[0];
+    });
+    if (input?.kind !== "text") throw new Error("Expected a Room mention notification.");
+    const { metadata, body } = splitResourceEventText(input.text);
+    expect(metadata).toContain('"kind":"reactor"');
+    expect(body.split("\n")[0]).not.toContain("agent:Reviewer");
   });
 });

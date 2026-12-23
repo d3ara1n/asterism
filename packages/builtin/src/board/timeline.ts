@@ -2,7 +2,7 @@ import { agentUrl, referenceMarkdown, type Decoded, type Json, type SessionSnaps
 import { resourceEventText } from "@asterism-app/builtin-api/contracts";
 import { BoardChanged } from "./contract.ts";
 import { applyBoardOp, cloneBoardState, type BoardNotificationItem } from "./engine.ts";
-import { emptyBoardState, type BoardActor, type BoardState } from "./model.ts";
+import { emptyBoardState, formatBoardActorLabel, type BoardActor, type BoardState } from "./model.ts";
 
 export const BOARD_SNAPSHOT_INTERVAL = 24;
 
@@ -131,12 +131,12 @@ export function formatBoardNotification(input: {
   actor: BoardActor;
   items: readonly BoardNotificationItem[];
 }): string {
-  const from = input.actor.kind === "user"
-    ? "User"
-    : referenceMarkdown(input.actor.title, agentUrl(input.actor.title));
+  const from = input.actor.kind === "agent"
+    ? referenceMarkdown(input.actor.title, agentUrl(input.actor.title))
+    : formatBoardActorLabel(input.actor);
   const actorMeta: Json = input.actor.kind === "user"
     ? "user"
-    : { kind: "agent", title: input.actor.title };
+    : { kind: input.actor.kind, title: input.actor.title };
 
   const primaryEvent = input.items.length === 1 ? input.items[0]!.event : "board.batch";
   const meta: Record<string, Json> = {

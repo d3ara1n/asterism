@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { thinkingLevels, type Json } from "@asterism-app/sdk/contracts";
-import { Agent, AgentInputMessage, CreateAgent } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, CreateAgent, CreateReactor } from "@asterism-app/builtin-api/contracts";
 import { BuiltinApplicationService } from "../testing.ts";
 import { foldWorkbench } from "@asterism-app/runtime/session/fold.ts";
 import { flat } from "@asterism-app/runtime/session/test-nodes.ts";
@@ -52,12 +52,13 @@ async function setup() {
   });
   const sessionId = app.sessions.tree.create("Board Session");
 
-  const createAgent = async (title: string) => {
+  const createRecipient = async (title: string, creation: typeof CreateAgent | typeof CreateReactor = CreateAgent) => {
+    const { kind } = creation.resource;
     await app.sessions.execute({
-      type: "resource.create", sessionId, kind: Agent.kind,
-      creation: { id: CreateAgent.id }, input: { title, selection: { agent: "worker", model: "test/test", thinking: "off" } }, position: { x: 0, y: 0 },
+      type: "resource.create", sessionId, kind,
+      creation: { id: creation.id }, input: { title, selection: { agent: "worker", model: "test/test", thinking: "off" } }, position: { x: 0, y: 0 },
     });
-    const entry = foldWorkbench(app.sessions.tree.timeline(sessionId).map(flat)).objects.filter(value => value.kind === Agent.kind).at(-1)!;
+    const entry = foldWorkbench(app.sessions.tree.timeline(sessionId).map(flat)).objects.filter(value => value.kind === kind).at(-1)!;
     return { entry, ref: { sessionId, id: entry.id, kind: entry.kind } };
   };
 
@@ -86,14 +87,14 @@ async function setup() {
     return invocation.execute(new AbortController().signal);
   };
 
-  const inputMessagesFor = (agentId: string) => app.sessions.tree.timeline(sessionId)
-    .filter(node => node.source?.resource?.id === agentId && node.contract === AgentInputMessage.id)
+  const inputMessagesFor = (recipientId: string) => app.sessions.tree.timeline(sessionId)
+    .filter(node => node.source?.resource?.id === recipientId && node.contract === AgentInputMessage.id)
     .map(node => AgentInputMessage.schema.parse(node.data));
 
   const readState = async (board: Awaited<ReturnType<typeof createBoard>>) =>
     ReadBoardState.output.parse(await app.sessions.calls.invoke(ReadBoardState.id, {}, { object: board.ref }, null));
 
-  return { app, sessionId, createAgent, createBoard, link, tool, inputMessagesFor, readState };
+  return { app, sessionId, createRecipient, createBoard, link, tool, inputMessagesFor, readState };
 }
 
 async function waitFor<T>(check: () => T | undefined, timeoutMs = 2000): Promise<T> {
@@ -109,7 +110,7 @@ async function waitFor<T>(check: () => T | undefined, timeoutMs = 2000): Promise
 describe("Board runtime timeline, branching, and strictly targeted notifications", () => {
   it("reconstructs Board state across session timeline branch switches", async () => {
     const f = await setup();
-    const carbon = await f.createAgent("Carbon");
+    const carbon = await f.createRecipient("Carbon");
     const board = await f.createBoard({ title: "Release", goal: "Initial goal" });
     await f.link(carbon.ref.id, board.ref.id);
 
@@ -136,10 +137,10 @@ describe("Board runtime timeline, branching, and strictly targeted notifications
 
   it("delivers strictly targeted notifications only to exposed recipients and stays silent for muted or unassigned tasks", async () => {
     const f = await setup();
-    const carbon = await f.createAgent("Carbon");
-    const neon = await f.createAgent("Neon");
-    const mutedWorker = await f.createAgent("Muted");
-    const reviewer = await f.createAgent("Reviewer");
+    const carbon = await f.createRecipient("Carbon");
+    const neon = await f.createRecipient("Neon");
+    const mutedWorker = await f.createRecipient("Muted");
+    const reviewer = await f.createRecipient("Reviewer");
     const board = await f.createBoard({ title: "Sprint" });
 
     // Expose only Neon and Reviewer to Board notifications (Agent -> Board). Muted has only Board -> Agent.
@@ -189,10 +190,50 @@ describe("Board runtime timeline, branching, and strictly targeted notifications
     expect(f.inputMessagesFor(mutedWorker.ref.id)).toHaveLength(0);
   });
 
+  it("keeps Reactor identity across assignment, event delivery, claim and list filters", async () => {
+    const f = await setup();
+    const planner = await f.createRecipient("Planner", CreateReactor);
+    const worker = await f.createRecipient("Worker", CreateReactor);
+    const board = await f.createBoard();
+    for (const { ref } of [planner, worker]) {
+      await f.link(board.ref.id, ref.id);
+      await f.link(ref.id, board.ref.id);
+    }
+    const caller = { ref: planner.ref, title: "Planner" };
+    const planned = await f.tool(board, caller, "board_plan", null, {
+      tasks: [
+        { title: "Build", owner: "Worker", reviewer: "self" },
+        { title: "Package", owner: worker.ref.id },
+        { title: "Scope", owner: "self" },
+        { title: "Open" },
+      ],
+    });
+    expect(planned).toMatchObject({
+      kind: "succeeded",
+      data: { notified: [{ kind: "reactor", title: "Worker", events: ["board.assigned"] }] },
+    });
+    await vi.waitFor(() => expect(f.inputMessagesFor(worker.ref.id)).toHaveLength(1));
+    const [part] = f.inputMessagesFor(worker.ref.id)[0]!.parts;
+    expect(part).toMatchObject({ kind: "text", text: expect.stringContaining("board.batch") });
+    expect(part).not.toMatchObject({ text: expect.stringContaining("agent:Planner") });
+
+    const claimed = await f.tool(board, caller, "board_claim", { id: "T-4" });
+    expect(claimed).toMatchObject({
+      kind: "succeeded",
+      data: { task: { owner: { kind: "reactor", title: "Planner" }, status: "in_progress" } },
+    });
+    await f.app.sessions.execute({ type: "object.rename", sessionId: f.sessionId, objectId: worker.ref.id, title: "Builder" });
+    const listed = await f.tool(board, caller, "list", { view: "mine", owner: "Builder", reviewer: "self" });
+    expect(listed).toMatchObject({
+      kind: "succeeded",
+      data: { tasks: [{ id: "T-1", owner: { kind: "reactor", title: "Builder" }, reviewer: { kind: "reactor", title: "Planner" } }] },
+    });
+  });
+
   it("folds across snapshot rollover (>= 24 ops), resolves live renamed agent titles, and fails closed on unreadable records", async () => {
     const f = await setup();
-    const carbon = await f.createAgent("Carbon");
-    const neon = await f.createAgent("Neon");
+    const carbon = await f.createRecipient("Carbon");
+    const neon = await f.createRecipient("Neon");
     const board = await f.createBoard({ title: "Long Sprint", goal: "Initial goal" });
     await f.link(carbon.ref.id, board.ref.id);
     await f.link(board.ref.id, neon.ref.id);

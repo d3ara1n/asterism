@@ -19,7 +19,7 @@ import { MutateBoard, type BoardUpdateArgs } from "./contract";
 import type { ComposerMode } from "./BoardTaskCard";
 import {
   boardItemLocation, boardStatuses, buildBlocksMap, buildTaskMap, deriveTaskState, formatBoardTaskMarkdown,
-  type BoardActor, type BoardGroup, type BoardState, type BoardTask, type BoardViewAgent, type BoardStatus,
+  type BoardActor, type BoardGroup, type BoardState, type BoardTask, type BoardRecipient, type BoardStatus,
 } from "./model";
 import {
   ActorSelect, actorDisplayName, actorToValue, BoardError, BoardStatusIcon, DependencyPicker, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector, waitingDependencies,
@@ -70,9 +70,10 @@ function PropertyRow({ label, htmlFor, children }: { label: string; htmlFor?: st
 
 function ActorName({ actor, sessionId }: { actor: BoardActor; sessionId: string }) {
   const i18n = useI18n();
-  return actor.kind === "agent"
-    ? <ReferenceChip href={agentUrl(actor.title)} sessionId={sessionId} appearance="link" openable>{actor.title}</ReferenceChip>
-    : <span>{actorDisplayName(i18n, actor)}</span>;
+  const label = actorDisplayName(i18n, actor);
+  if (actor.kind === "user") return <span>{label}</span>;
+  const href = actor.kind === "reactor" ? resourceUrl(actor.resourceId, "") : agentUrl(actor.title);
+  return <ReferenceChip href={href} sessionId={sessionId} appearance="link" openable>{label}</ReferenceChip>;
 }
 
 function TaskChip({ id, task, onSelect }: { id: string; task: BoardTask | undefined; onSelect(id: string): void }) {
@@ -120,7 +121,7 @@ function TransitionComposer({ mode, task, pending, onCancel, onSubmit }: {
 export function TaskDetail({
   taskId,
   state,
-  agents,
+  recipients,
   focus,
   initialComposer = null,
   back,
@@ -131,7 +132,7 @@ export function TaskDetail({
 }: {
   taskId: string;
   state: BoardState;
-  agents: readonly BoardViewAgent[];
+  recipients: readonly BoardRecipient[];
   focus: boolean;
   /** A transition note to open on arrival, when the user chose that transition from a task card. */
   initialComposer?: ComposerMode | null;
@@ -210,10 +211,7 @@ export function TaskDetail({
   };
 
   const toggleDependency = (depId: string) => {
-    const next = task.blockedBy.includes(depId)
-      ? task.blockedBy.filter(id => id !== depId)
-      : [...task.blockedBy, depId];
-    void update({ blockedBy: next });
+    void update(task.blockedBy.includes(depId) ? { removeBlockedBy: [depId] } : { addBlockedBy: [depId] });
   };
 
   /** Each Markdown field opens in the shared editor island and saves through its own patch; cleared optional fields become empty. */
@@ -388,13 +386,13 @@ export function TaskDetail({
           </Select>
         </PropertyRow>
         <PropertyRow label={i18n.text(messages.fieldOwner)} htmlFor={`${idBase}-owner`}>
-          <ActorSelect id={`${idBase}-owner`} value={actorToValue(task.owner)} agents={agents} emptyLabel={messages.unassigned}
-            fallbackLabel={task.owner?.kind === "agent" ? task.owner.title : null} disabled={pending}
+          <ActorSelect id={`${idBase}-owner`} value={actorToValue(task.owner)} recipients={recipients} emptyLabel={messages.unassigned}
+            fallbackLabel={task.owner && actorDisplayName(i18n, task.owner)} disabled={pending}
             onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
         </PropertyRow>
         <PropertyRow label={i18n.text(messages.fieldReviewer)} htmlFor={`${idBase}-reviewer`}>
-          <ActorSelect id={`${idBase}-reviewer`} value={actorToValue(task.reviewer)} agents={agents} emptyLabel={messages.none}
-            fallbackLabel={task.reviewer?.kind === "agent" ? task.reviewer.title : null} disabled={pending}
+          <ActorSelect id={`${idBase}-reviewer`} value={actorToValue(task.reviewer)} recipients={recipients} emptyLabel={messages.none}
+            fallbackLabel={task.reviewer && actorDisplayName(i18n, task.reviewer)} disabled={pending}
             onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
         </PropertyRow>
         <PropertyRow label={i18n.text(messages.fieldGroup)} htmlFor={`${idBase}-group`}>

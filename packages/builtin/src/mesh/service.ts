@@ -39,15 +39,18 @@ export class MeshService {
   allowAgentSwitch(object: ObjectReader): boolean {
     return object.get(MeshConnectionSettings)?.allowAgentSwitch ?? false;
   }
+  findChannel(id: string) {
+    return this.channels().find(channel => channel.id === id);
+  }
   requireChannel(id: string): MeshChannel {
-    const channel = this.channels().find(channel => channel.id === id);
+    const channel = this.findChannel(id);
     if (!channel) throw new PluginApiError("not_found", "The Mesh channel is unavailable.");
     return channel;
   }
-  createChannel(title: string): string {
+  createChannel(title: string): MeshChannel {
     const id = nanoid();
     this.db.prepare("INSERT INTO mesh_channels VALUES (?, ?)").run(id, title);
-    return id;
+    return { id, title };
   }
   renameChannel(id: string, title: string): void {
     this.requireChannel(id);
@@ -110,20 +113,23 @@ export class MeshService {
     if (!channel) return null;
     return { channel, members: structuredClone(this.members.filter(member => member.channelId === channel.id)) };
   }
-  resolve(access: MeshAccess, target: MeshTarget): Member {
-    const member = access.members.find(member => member.profile.title === target.title && member.profile.id === (target.id ?? 0));
-    if (!member) throw new PluginApiError("not_found",
-      `No Agent named ${JSON.stringify(target.title)} with id ${target.id ?? 0} is exposed to this channel in this request. list with the connected channel ID returns available names, IDs, types, and task descriptions.`);
-    return member;
+  resolve(access: MeshAccess, target: MeshTarget): Member | undefined {
+    return access.members.find(member => member.profile.title === target.title && member.profile.id === (target.id ?? 0));
   }
   profile(member: Member) {
     return { ...member.profile, descriptions: [...new Set(member.meshes.map(ref =>
       this.plugin.object(ref.sessionId, Mesh, ref.id).get(MeshProfiles)?.[memberKey(member.ref)] ?? "").filter(Boolean))] };
   }
-  ownProfile(object: ObjectReader, caller: ToolCaller, access: MeshAccess) {
+  address(object: ObjectReader, caller: ToolCaller, access: MeshAccess) {
     const member = access.members.find(member => memberKey(member.ref) === memberKey(caller.ref));
+    return {
+      id: member?.profile.id ?? null,
+      published: member?.meshes.some(mesh => memberKey(mesh) === memberKey(object.ref)) ?? false,
+    };
+  }
+  ownProfile(object: ObjectReader, caller: ToolCaller, access: MeshAccess) {
     const description = object.get(MeshProfiles)?.[memberKey(caller.ref)] ?? "";
-    return { title: caller.title, id: member?.profile.id ?? null, type: agentServices(this.plugin).describe(caller.ref).type,
+    return { title: caller.title, ...this.address(object, caller, access), type: agentServices(this.plugin).describe(caller.ref).type,
       descriptions: description ? [description] : [] };
   }
 }

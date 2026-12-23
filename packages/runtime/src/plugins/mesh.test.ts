@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pluginNamespace, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin, type PluginContext, type SessionExecutor } from "@asterism-app/sdk/runtime";
-import { AgentInputMessage, CreateAgent, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
+import { AgentInputMessage, CreateAgent, CreateReactor, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { ConfigureMeshConnection, CreateMesh, CreateMeshChannel, DeleteMeshChannel, MeshChannelChanged, MeshList, MeshGetProfile, MeshView, RenameMeshChannel, SelectMeshChannel } from "../../../../packages/builtin/src/mesh/contract.ts";
 import { BuiltinApplicationService as ApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
@@ -85,6 +85,8 @@ describe("Mesh resource routing", () => {
 
     await s.invoke(ConfigureMeshConnection, mesh, { allowAgentSwitch: true });
     const joining = f.capabilities(caller);
+    expect(await call(joining, mesh, "mesh_switch", { channelId: "missing" }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_channel_not_found" } });
     expect(await call(joining, mesh, "mesh_switch", { channelId })).toMatchObject({ kind: "succeeded", data: { changed: true } });
     expect(await joining.inspect(mesh.id)).toMatchObject({ data: { state: { channel: { id: channelId, title: "Shared" } } } });
     expect(await call(joining, mesh, "list", { channelId })).toMatchObject(disconnected);
@@ -221,7 +223,7 @@ describe("Mesh resource routing", () => {
     left.link(a, ma); right.link(mb, b);
     expect(await list(f.capabilities(a), ma, channelId)).toEqual([{ title: "Atlas", id: 0, type: "explorer", descriptions: [] }]);
     expect(await call(f.capabilities(b), mb, "list")).toMatchObject({ kind: "rejected", error: { code: "access_denied" } });
-    expect(await profile(f.capabilities(a), ma)).toEqual({ title: "Ada", id: null, type: "general", descriptions: [] });
+    expect(await profile(f.capabilities(a), ma)).toEqual({ title: "Ada", id: null, type: "general", descriptions: [], published: false });
     expect(f.view(ma).channels).toEqual([{ id: channelId, title: "Research", agents: 1 }]);
   });
 
@@ -230,15 +232,21 @@ describe("Mesh resource routing", () => {
     const first = await f.mesh(s), second = await f.mesh(s);
     const shared = await f.channel(s, first);
     await s.invoke(SelectMeshChannel, second, { channelId: shared });
-    for (const mesh of [first, second]) { s.link(a, mesh); s.link(mesh, a); }
+    s.link(a, first); s.link(a, second); s.link(first, a);
+    const beforeExposure = f.capabilities(a);
+    s.link(second, a);
+    expect(await call(beforeExposure, second, "mesh_set_profile", null, { description: "Implement messaging" }))
+      .toMatchObject({ kind: "succeeded", data: { published: false } });
+    expect(await profile(beforeExposure, second)).toMatchObject({ id: 0, descriptions: ["Implement messaging"], published: false });
+    expect((await profile(beforeExposure, first, { title: "Atlas" })).descriptions).toEqual([]);
     const captured = f.capabilities(a);
-    await call(captured, first, "mesh_set_profile", null, { description: "Investigate login" });
-    await call(captured, second, "mesh_set_profile", null, { description: "Implement messaging" });
+    expect(await call(captured, first, "mesh_set_profile", null, { description: "Investigate login" }))
+      .toMatchObject({ kind: "succeeded", data: { published: true } });
     expect(await list(captured, first, shared)).toEqual([
       { title: "Atlas", id: 0, type: "general", descriptions: ["Investigate login", "Implement messaging"] },
     ]);
     expect((await profile(captured, first)).descriptions).toEqual(["Investigate login"]);
-    expect((await profile(captured, second)).descriptions).toEqual(["Implement messaging"]);
+    expect(await profile(captured, second)).toMatchObject({ descriptions: ["Implement messaging"], published: true });
     expect(await call(captured, first, "mesh_set_profile", { title: "Other" }, { description: "Spoof" }))
       .toMatchObject({ kind: "rejected", error: { code: "invalid_arguments" } });
     const implementation = await f.channel(s, second, "Implementation");
@@ -254,7 +262,8 @@ describe("Mesh resource routing", () => {
     const channelId = await f.channel(s, mesh);
     expect((await list(f.capabilities(caller), mesh, channelId)).map(agent => agent.id)).toEqual([0, 1]);
     s.unlink(mesh, a);
-    await expect(profile(f.capabilities(caller), mesh, { title: "Atlas" })).rejects.toThrow("id 0");
+    expect(await call(f.capabilities(caller), mesh, "mesh_get_profile", { title: "Atlas" }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_member_not_found", message: expect.stringContaining("id 0") } });
     expect(await profile(f.capabilities(caller), mesh, { title: "Atlas", id: 1 })).toMatchObject({ id: 1 });
     await f.app.close(); apps.splice(apps.indexOf(f.app), 1);
     const restored = open(f.root);
@@ -281,14 +290,17 @@ describe("Mesh resource routing", () => {
     other.unlink(mb, b);
     expect((await list(capturedBeforeDetach, ma, channelId)).map(agent => agent.title)).toEqual(["Atlas"]);
     expect(await list(f.capabilities(a), ma, channelId)).toEqual([]);
-    await expect(profile(f.capabilities(a), ma, { title: "Atlas" })).rejects.toThrow("No Agent");
+    expect(await call(f.capabilities(a), ma, "mesh_get_profile", { title: "Atlas" }))
+      .toMatchObject({ kind: "rejected", error: { code: "mesh_member_not_found" } });
   });
 
-  it("routes send and peek to the selected Agent without granting access to other Agents", async () => {
+  it("lets a Reactor address Agents without publishing it or giving it a profile", async () => {
     const f = open(), s = f.session("Sender"), other = f.session("Recipient");
-    const a = await f.agent(s, "Ada"), b = await f.agent(other, "Atlas"), hidden = await f.agent(other, "Hidden");
-    const ma = await f.mesh(s), mb = await f.mesh(other); s.link(a, ma); other.link(mb, b);
-    await other.invoke(SelectMeshChannel, mb, { channelId: await f.channel(s, ma) });
+    const a = await s.create(CreateReactor, { title: "Ada", selection: { agent: "general", model: null, thinking: null } });
+    const b = await f.agent(other, "Atlas"), hidden = await f.agent(other, "Hidden");
+    const ma = await f.mesh(s), mb = await f.mesh(other); s.link(a, ma); s.link(ma, a); other.link(mb, b);
+    const channelId = await f.channel(s, ma);
+    await other.invoke(SelectMeshChannel, mb, { channelId });
     await f.app.configuration.execute({ type: "languageModelProvider.save", id: null, value: {
       id: "test", name: "Test", protocol: "openai-responses", baseUrl: "https://example.invalid", auth: "none", enabled: true, transport: "http", compaction: "summary", compatibility: [], apiKey: "",
     } });
@@ -298,12 +310,19 @@ describe("Mesh resource routing", () => {
     } });
     await configureBuiltin(f.app, { type: "role.save", id: "default", value: { id: "default", model: "test/test" } });
     const captured = f.capabilities(a);
+    expect((await list(captured, ma, channelId)).map(agent => agent.title)).toEqual(["Atlas"]);
+    expect(await profile(captured, ma, { title: "Atlas" })).toMatchObject({ title: "Atlas", id: 0 });
+    const requiresAgent = { kind: "rejected", error: { code: "mesh_profile_requires_agent" } };
+    expect(await call(captured, ma, "mesh_get_profile")).toMatchObject(requiresAgent);
+    expect(await call(captured, ma, "mesh_set_profile", null, { description: "Spoof" })).toMatchObject(requiresAgent);
     const parts: AgentInputPart[] = [{ kind: "text" as const, text: "Review login" },
       { kind: "file-reference" as const, filename: "evidence.zip",
         ref: { source: { sessionId: s.id, id: "original-directory", kind: "asterism.builtin/directory" }, locator: { path: "evidence.zip" } } }];
+    const missing = { kind: "rejected", error: { code: "mesh_member_not_found" } };
+    expect(await call(captured, ma, "send", { title: hidden.title }, { parts })).toMatchObject(missing);
     expect(await call(captured, ma, "send", { title: "Atlas" }, { parts })).toMatchObject({ kind: "succeeded" });
     expect(other.snapshot().records.query(AgentInputMessage, { scope: "timeline" }).map(record => record.status === "known" ? record.data : null)).toContainEqual(
-      expect.objectContaining({ parts, sender: expect.objectContaining({ name: "Ada", mesh: { channel: "Research", id: null } }) }));
+      expect.objectContaining({ parts, sender: expect.objectContaining({ name: "Ada", resource: expect.objectContaining({ kind: a.kind }), mesh: { channel: "Research", id: null } }) }));
     const services = agentServices(f.plugin), resolvePeek = services.peek.bind(services), inputs: unknown[] = [];
     // The service binds the target; the bound client receives the question.
     const peek = vi.spyOn(services, "peek").mockImplementation(ref => {
@@ -313,7 +332,7 @@ describe("Mesh resource routing", () => {
     await call(captured, ma, "peek", { title: "Atlas" }, { question: "What arrived?" });
     expect(peek).toHaveBeenCalledWith({ sessionId: b.sessionId, id: b.id, kind: b.kind });
     expect(inputs).toEqual([expect.objectContaining({ question: "What arrived?" })]);
-    await expect(call(captured, ma, "peek", { title: hidden.title }, { question: "Hidden?" })).rejects.toThrow("No Agent");
+    expect(await call(captured, ma, "peek", { title: hidden.title }, { question: "Hidden?" })).toMatchObject(missing);
     expect(peek).toHaveBeenCalledTimes(1);
   });
 

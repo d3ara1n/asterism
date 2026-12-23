@@ -76,7 +76,7 @@ A Reactor keeps its role, model selection, thinking level and resource links acr
 
 ### What starts a Reactor run?
 
-An Agent message or resource event starts one run. A [Chat](messaging.md) batch is one input even if it contains several messages. Conversations notifications, [Timer and Alarm](schedules.md) reminders, [Todo List](todo-lists.md) notifications and [Room mentions](agent-communication.md#room-who-gets-notified) can also trigger runs. Expose the Reactor to the sender to receive input. Give it access in the other direction if it needs to read more or send a reply. Mesh membership and Project Board notifications are for Agents.
+An Agent message or resource event starts one run. A [Chat](messaging.md) batch is one input even if it contains several messages. Conversations notifications, [Timer and Alarm](schedules.md) reminders, [Todo List](todo-lists.md) notifications and [Project Board](project-boards.md) owner or reviewer events can also trigger runs. Expose the Reactor to the sender to receive events. Give it access in the other direction if it needs to read more or send a reply. Room mentions, Board mentions and Mesh membership are for Agents.
 
 ### Why did a follow-up start another run?
 
@@ -88,7 +88,7 @@ The concurrency setting limits how many runs can be active at once. Waiting inpu
 
 ### How do I read the Reactor list and check what happened?
 
-The Reactor lists runs rather than offering a composer. Runs are grouped by the day their input arrived, newest first, and keep their place while they work. Each row shows the source, the input or the run's final account, and the tools it used most recently. The extra count is the number of other distinct tools, not the total number of calls. A running row also shows what the run is doing now. A row without a status finished successfully.
+The Reactor lists runs rather than offering a composer. Runs are grouped by the day their input arrived, newest first, and keep their place while they work. Each row shows the source, the input or the last visible text block of the final reply, and the tools it used most recently. The extra count is the number of other distinct tools, not the total number of calls. A running row also shows what the run is doing now. A row without a status finished successfully.
 
 Open a run to review its input, progress and recorded actions. The original input remains readable even after the Reactor has compacted its working context.
 

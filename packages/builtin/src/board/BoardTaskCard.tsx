@@ -4,11 +4,11 @@ import {
   ArrowDownRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
   TriangleAlert, UserRound,
 } from "lucide-react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, IconButton, ScrollArea, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
-import type { BoardStatus, BoardTask, BoardTaskDerived } from "./model";
+import { droppedTaskId, taskDragPayload, type BoardStatus, type BoardTask, type BoardTaskDerived } from "./model";
 import { actorDisplayName, BoardStatusIcon, statusLabels } from "./ui";
 import styles from "./board.module.css";
 
@@ -35,7 +35,7 @@ export interface TopologyHighlight {
   downstreamIds: ReadonlySet<string>;
 }
 
-export const BOARD_TASK_DRAG_TYPE = "text/x-asterism-board-task";
+const BOARD_TASK_DRAG_TYPE = "text/x-asterism-board-task";
 
 /** Layout motion matches the host's --motion-fast duration and --ease-out curve. */
 const layoutTransition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] } as const;
@@ -60,6 +60,7 @@ export function PipelineTaskCard({
   onTransition(id: string, status: BoardStatus): void;
 }) {
   const i18n = useI18n();
+  const board = useRendererObject().ref;
   const reducedMotion = useReducedMotion();
 
   const isHovered = topology.hoveredId === task.id;
@@ -88,10 +89,9 @@ export function PipelineTaskCard({
     layout={reducedMotion ? false : "position"}
     transition={layoutTransition}
     draggable
-    onDragStart={event => {
-      const dragEvent = event as unknown as React.DragEvent<HTMLDivElement>;
-      dragEvent.dataTransfer?.setData(BOARD_TASK_DRAG_TYPE, task.id);
-      if (dragEvent.dataTransfer) dragEvent.dataTransfer.effectAllowed = "move";
+    onDragStartCapture={event => {
+      event.dataTransfer.setData(BOARD_TASK_DRAG_TYPE, taskDragPayload(board, task.id));
+      event.dataTransfer.effectAllowed = "move";
     }}
     onMouseEnter={() => onHover(task.id)}
     onMouseLeave={() => onHover(null)}
@@ -176,6 +176,7 @@ export function PipelineTaskCard({
 
 /** Drop handling shared by stage columns, collapsed rails, and swimlane cells; the hover state marks where a drop lands. */
 export function useTaskDrop(onDropTask: (taskId: string) => void) {
+  const board = useRendererObject().ref;
   const [over, setOver] = useState(false);
   return {
     over,
@@ -192,7 +193,7 @@ export function useTaskDrop(onDropTask: (taskId: string) => void) {
       onDrop(event: React.DragEvent<HTMLElement>) {
         event.preventDefault();
         setOver(false);
-        const taskId = event.dataTransfer.getData(BOARD_TASK_DRAG_TYPE);
+        const taskId = droppedTaskId(board, event.dataTransfer.getData(BOARD_TASK_DRAG_TYPE));
         if (taskId) onDropTask(taskId);
       },
     },

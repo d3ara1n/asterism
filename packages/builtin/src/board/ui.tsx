@@ -9,8 +9,9 @@ import {
   StatusIcon, commonMessages, cn,
 } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
+import { reactorMessages } from "../messages/reactor";
 import { MutateBoard } from "./contract";
-import type { BoardActor, BoardCounts, BoardStatus, BoardTask, BoardViewAgent } from "./model";
+import type { BoardActor, BoardCounts, BoardModelActor, BoardRecipient, BoardStatus, BoardTask } from "./model";
 import styles from "./board.module.css";
 
 import shared from "../shared/shared.module.css";
@@ -47,9 +48,9 @@ export function waitingDependencies(task: BoardTask, tasks: ReadonlyMap<string, 
   return task.blockedBy.filter(id => tasks.get(id)?.status !== "done");
 }
 
-export function actorDisplayName(i18n: ReturnType<typeof useI18n>, actor: BoardActor | null, emptyLabel?: UiText): string {
-  if (!actor) return i18n.text(emptyLabel ?? messages.unassigned);
-  return actor.kind === "user" ? i18n.text(messages.you) : actor.title;
+export function actorDisplayName(i18n: ReturnType<typeof useI18n>, actor: BoardModelActor): string {
+  if (actor.kind === "user") return i18n.text(messages.you);
+  return actor.kind === "reactor" ? `${actor.title} · ${i18n.text(reactorMessages.title)}` : actor.title;
 }
 
 export function actorToValue(actor: BoardActor | null): string {
@@ -64,7 +65,7 @@ export function valueToActorSelector(value: string): string | null {
 export function ActorSelect({
   id,
   value,
-  agents,
+  recipients,
   emptyLabel,
   fallbackLabel,
   disabled,
@@ -73,7 +74,7 @@ export function ActorSelect({
 }: {
   id?: string;
   value: string;
-  agents: readonly BoardViewAgent[];
+  recipients: readonly BoardRecipient[];
   emptyLabel: UiText;
   fallbackLabel?: string | null;
   disabled?: boolean;
@@ -81,7 +82,7 @@ export function ActorSelect({
   size?: "sm" | "default";
 }) {
   const i18n = useI18n();
-  const hasKnownValue = value === "__none__" || value === "user" || agents.some(agent => agent.resourceId === value);
+  const hasKnownValue = value === "__none__" || value === "user" || recipients.some(item => item.resourceId === value);
   return <Select value={value} onValueChange={onChange} disabled={disabled}>
     <SelectTrigger id={id} size={size} className={styles.selectTrigger}>
       <SelectValue />
@@ -89,9 +90,9 @@ export function ActorSelect({
     <SelectContent>
       <SelectItem value="__none__">{i18n.text(emptyLabel)}</SelectItem>
       <SelectItem value="user">{i18n.text(messages.you)}</SelectItem>
-      {agents.map(agent => (
-        <SelectItem key={agent.resourceId} value={agent.resourceId}>
-          {agent.title}
+      {recipients.map(recipient => (
+        <SelectItem key={recipient.resourceId} value={recipient.resourceId}>
+          {actorDisplayName(i18n, recipient)}
         </SelectItem>
       ))}
       {!hasKnownValue && (

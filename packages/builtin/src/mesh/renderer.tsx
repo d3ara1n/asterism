@@ -12,13 +12,18 @@ import { inputText } from "../shared/tool-preview";
 import shared from "../shared/shared.module.css";
 import styles from "./mesh.module.css";
 
-type Profile = { title: string; id: number | null; type: string; descriptions: string[] };
+type Profile = ReturnType<typeof MeshGetProfile.schema.parse>;
+function Publication({ published }: { published?: boolean }) {
+  const i18n = useI18n();
+  return published === undefined ? null : <p className="type-caption">{i18n.text(published ? messages.published : messages.notPublished)}</p>;
+}
 function Profiles({ profiles }: { profiles: Profile[] }) {
   const i18n = useI18n();
   if (!profiles.length) return <p className="type-caption">{i18n.text(messages.empty)}</p>;
   return <ToolScrollArea className={shared.toolScrollTall}><ul className={shared.toolStack}>
     {profiles.map(profile => <li key={JSON.stringify([profile.title, profile.id])} className={styles.profileItem}>
       <p className={cn("type-body", styles.wrapText)}>{profile.title}{profile.id ? ` [${profile.id}]` : ""}<span className="type-caption"> · {profile.type}</span></p>
+      <Publication published={profile.published} />
       {profile.descriptions.length ? profile.descriptions.map(description => <p key={description} className={cn("type-caption", shared.preWrap)}>{description}</p>)
         : <p className="type-caption">{i18n.text(messages.noDescription)}</p>}
     </li>)}
@@ -39,9 +44,12 @@ function ListResult({ result }: ToolRenderProps<ReturnType<typeof MeshList.schem
 function ProfileResult({ result }: ToolRenderProps<Profile>) {
   return result?.data ? <Profiles profiles={[result.data]} /> : null;
 }
-function ProfileUpdate({ args }: ToolRenderProps) {
-  const description = inputText(args, "description");
-  return description ? <ToolScrollArea><p className={cn("type-body", shared.preWrap)}>{description}</p></ToolScrollArea> : null;
+function ProfileUpdate({ args, result }: ToolRenderProps<ReturnType<typeof MeshSetProfile.schema.parse>>) {
+  const description = result?.data?.description ?? inputText(args, "description");
+  return description ? <ToolScrollArea>
+    <p className={cn("type-body", shared.preWrap)}>{description}</p>
+    <Publication published={result?.data?.published} />
+  </ToolScrollArea> : null;
 }
 function ListHeader({ invocation }: ToolRenderProps) {
   return <ToolHeader label={useI18n().text(messages.list)} subject={useToolResourceSubject(invocation.resource)} />;

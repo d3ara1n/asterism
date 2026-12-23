@@ -4,7 +4,7 @@ import { builtin, List, Read } from "@asterism-app/builtin-api/contracts";
 import {
   boardActorInputSchema, boardActorSchema, boardCountsSchema, boardGoalSchema, boardGroupDescriptionSchema,
   boardGroupSummarySchema, boardListTargetSchema, boardModelTaskDetailSchema, boardOpSchema, boardShortNoteSchema,
-  boardStateSchema, boardStatusSchema, boardTaskSummarySchema, boardTextSchema, boardTitleSchema, boardViewAgentSchema,
+  boardRecipientSchema, boardStateSchema, boardStatusSchema, boardTaskSummarySchema, boardTextSchema, boardTitleSchema,
 } from "./model.ts";
 
 export const Board = builtin.resource("board", z.strictObject({
@@ -45,7 +45,7 @@ export const BoardView = builtin.data("board.card", z.strictObject({
   counts: boardCountsSchema,
   groupCount: z.number().int().nonnegative(),
   latestRecordId: z.string().nullable(),
-  agentStamp: z.string(),
+  recipientStamp: z.string(),
   unavailable: z.boolean().optional(),
 }));
 export type BoardCardData = z.infer<typeof BoardView.schema>;
@@ -56,7 +56,7 @@ export const ReadBoardState = defineCall(builtin.name("board.state"), {
   output: z.strictObject({
     state: boardStateSchema,
     counts: boardCountsSchema,
-    agents: z.array(boardViewAgentSchema),
+    recipients: z.array(boardRecipientSchema),
     latestRecordId: z.string().nullable(),
   }),
 });
@@ -82,13 +82,18 @@ export const boardGroupPlanOpSchema = z.strictObject({
 });
 export type BoardGroupPlanOp = z.infer<typeof boardGroupPlanOpSchema>;
 
+const ownerSelector = boardActorInputSchema.nullable().optional()
+  .describe("Owner: \"user\", \"self\", an Agent or Reactor resource ID or unique session title, or null for unassigned.");
+const reviewerSelector = boardActorInputSchema.nullable().optional()
+  .describe("Reviewer: \"user\", \"self\", an Agent or Reactor resource ID or unique session title, or null for none.");
+
 export const boardTaskPlanCreateSchema = z.strictObject({
   key: z.string().trim().min(1).max(64).optional().describe("Optional temporary intra-batch key referenced by other tasks' blockedBy."),
   title: boardTitleSchema.describe("Single-line task title."),
   groupId: z.string().trim().min(1).nullable().optional().describe("Existing group ID, intra-batch group key, or null for ungrouped."),
   status: boardStatusSchema.optional().describe("Initial status (defaults to \"todo\")."),
-  owner: boardActorInputSchema.nullable().optional().describe("Optional initial owner, or null for unassigned."),
-  reviewer: boardActorInputSchema.nullable().optional().describe("Optional reviewer, or null for none."),
+  owner: ownerSelector,
+  reviewer: reviewerSelector,
   blockedBy: z.array(z.string().trim().min(1)).optional().describe("Upstream task IDs or intra-batch task keys that must reach done before this task is ready."),
   blocker: boardShortNoteSchema.nullable().optional().describe("Optional explicit external blocker note."),
   description: boardTextSchema.optional().describe("Task description, context, and Asterism reference links (Markdown)."),
@@ -108,8 +113,8 @@ export const boardUpdateArgsSchema = z.strictObject({
   title: boardTitleSchema.optional().describe("Updated single-line title."),
   groupId: z.string().trim().min(1).nullable().optional().describe("Move task to another group ID, or null for ungrouped."),
   status: boardStatusSchema.optional().describe("Target status. Moving from review back to in_progress or todo increments revision."),
-  owner: boardActorInputSchema.nullable().optional().describe("Assign owner (\"user\", \"self\", Agent ID/title) or null to unassign."),
-  reviewer: boardActorInputSchema.nullable().optional().describe("Assign reviewer (\"user\", \"self\", Agent ID/title) or null to clear."),
+  owner: ownerSelector,
+  reviewer: reviewerSelector,
   blockedBy: z.array(z.string().trim().min(1)).optional().describe("Replace the full blockedBy dependency list (DAG validated). Cannot combine with addBlockedBy or removeBlockedBy."),
   addBlockedBy: z.array(z.string().trim().min(1)).optional().describe("Add upstream task IDs to blockedBy (DAG validated)."),
   removeBlockedBy: z.array(z.string().trim().min(1)).optional().describe("Remove upstream task IDs from blockedBy."),
@@ -145,10 +150,10 @@ export const MutateBoard = defineAction(Board, {
   ]),
 });
 
-const notifiedAgentSchema = z.strictObject({
-  title: z.string().min(1),
+const notifiedRecipientSchema = boardRecipientSchema.omit({ resourceId: true }).extend({
   events: z.array(z.string().min(1)),
 });
+export type NotifiedRecipient = z.infer<typeof notifiedRecipientSchema>;
 
 export const BoardList = defineImplementation({
   ...builtin.data("board.list", z.strictObject({
@@ -174,7 +179,7 @@ export const BoardRead = defineImplementation({
   tool: Read,
   targetSchema: z.strictObject({
     taskIds: z.array(z.string().trim().min(1)).min(1).max(50)
-      .describe("One or more task IDs (for example [\"T-1\", \"T-2\"] or \"items/T-1\" from a resource reference)."),
+      .describe("Task IDs or task locations from Board resource references."),
   }).describe("Select one or more tasks on this Board to read in full."),
   effect: "read",
   execution: "parallel",
@@ -188,18 +193,18 @@ export const BoardPlan = defineImplementation({
     removedGroups: z.array(z.string().min(1)),
     createdTasks: z.array(z.strictObject({ id: z.string().min(1), key: z.string().nullable(), title: z.string().min(1), isReady: z.boolean() })),
     counts: boardCountsSchema,
-    notified: z.array(notifiedAgentSchema),
-  }).describe("Committed batch plan summary, allocated IDs mapped from intra-batch keys, updated counts, and notified Agents.")),
+    notified: z.array(notifiedRecipientSchema),
+  }).describe("Committed batch plan summary, allocated IDs mapped from intra-batch keys, updated counts, and notified recipients.")),
   resource: Board,
   tool: defineTool({
     id: builtin.name("tool.board_plan"),
     name: "board_plan",
     description: "Atomically set the Board goal, manage groups, and create tasks with dependency wiring in a single call.",
     guidelines: [
-      "Use temporary intra-batch keys on groups and tasks so new tasks can reference each other in blockedBy and groupId within one call.",
+      "Temporary intra-batch keys on groups and tasks resolve in blockedBy and groupId within one call.",
       "Validation is atomic: unknown IDs, duplicate keys, or dependency cycles reject the entire batch without partial writes.",
-      "New assignments notify exposed owners when tasks are actionable. Encode spaces in mentioned Agent titles as %20.",
-      "Explicit [Name](agent:<name>) mentions are scanned in blocker, outcome, and reviewNote text.",
+      "Actionable assignments notify exposed owners. Tasks created in review notify exposed reviewers. Either role can be an Agent or Reactor.",
+      "Markdown agent: links in blocker or outcome mention exposed Agents by percent-encoded title. Mentions address Agents only.",
     ],
     argsSchema: boardPlanArgsSchema,
   }),
@@ -209,7 +214,7 @@ export const BoardPlan = defineImplementation({
 });
 
 const taskTargetSchema = z.strictObject({
-  id: z.string().trim().min(1).describe("Task ID on this Board (for example \"T-1\", or \"items/T-1\" from a resource reference)."),
+  id: z.string().trim().min(1).describe("Task ID or task location from a Board resource reference."),
 }).describe("Select an existing task on this Board.");
 
 export const BoardUpdate = defineImplementation({
@@ -217,8 +222,8 @@ export const BoardUpdate = defineImplementation({
     changed: z.boolean(),
     task: boardModelTaskDetailSchema,
     unblockedTaskIds: z.array(z.string().min(1)),
-    notified: z.array(notifiedAgentSchema),
-  }).describe("Updated task details, downstream task IDs that became ready as a result, and targeted Agents notified.")),
+    notified: z.array(notifiedRecipientSchema),
+  }).describe("Updated task details, downstream task IDs that became ready as a result, and notified recipients.")),
   resource: Board,
   tool: defineTool({
     id: builtin.name("tool.board_update"),
@@ -227,7 +232,7 @@ export const BoardUpdate = defineImplementation({
     guidelines: [
       "Moving a task from review back to in_progress or todo increments revision and notifies the explicit owner (when exposed) with reviewNote.",
       "Moving a task to done clears its explicit blocker and satisfies that prerequisite for downstream tasks.",
-      "Notifications route strictly to explicit owner, reviewer, or [Name](agent:<name>) mentions in updated blocker, outcome, or reviewNote text; unassigned roles stay silent.",
+      "Exposed Agents and Reactors receive targeted owner and reviewer events. Markdown agent: links in updated blocker, outcome, or reviewNote text mention exposed Agents only, by percent-encoded title.",
     ],
     argsSchema: boardUpdateArgsSchema,
   }),
@@ -245,12 +250,12 @@ export const BoardClaim = defineImplementation({
   tool: defineTool({
     id: builtin.name("tool.board_claim"),
     name: "board_claim",
-    description: "Atomically claim an unassigned, ready todo task for yourself and move it to in_progress.",
+    description: "Atomically claim a ready todo task for the calling Agent or Reactor and move it to in_progress.",
     guidelines: [
-      "Succeeds when the task is todo, unassigned, and neither dependency-blocked nor explicitly blocked.",
-      "If you already own the task in in_progress, returns changed: false. Claiming a task owned by another actor or still blocked is rejected.",
+      "A ready todo task can be unassigned or already assigned to the caller.",
+      "If the caller already owns the task in in_progress, the result has changed: false. Tasks owned by another actor or still blocked are rejected.",
     ],
-    argsSchema: z.strictObject({}).describe("No parameters; the runtime supplies the claiming Agent's identity."),
+    argsSchema: z.strictObject({}).describe("No parameters; the runtime supplies the caller's identity."),
   }),
   targetSchema: taskTargetSchema,
   effect: "write",
@@ -275,8 +280,8 @@ export const BoardDelete = defineImplementation({
     kind: z.enum(["task", "group"]),
     deletedId: z.string().min(1),
     affectedTaskIds: z.array(z.string().min(1)),
-    notified: z.array(notifiedAgentSchema),
-  }).describe("Deleted entity ID, task IDs whose dependencies or group membership changed, and any targeted Agents notified.")),
+    notified: z.array(notifiedRecipientSchema),
+  }).describe("Deleted entity ID, task IDs whose dependencies or group membership changed, and notified recipients.")),
   resource: Board,
   tool: defineTool({
     id: builtin.name("tool.board_delete"),

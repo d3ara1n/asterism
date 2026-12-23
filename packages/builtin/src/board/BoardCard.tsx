@@ -347,7 +347,7 @@ function BoardMainPage({
       <NewTaskDialog
         groups={state.groups}
         tasks={state.tasks}
-        agents={full.agents}
+        recipients={full.recipients}
         defaultGroupId={effectiveGroupFilter !== "__all__" && effectiveGroupFilter !== "__ungrouped__" ? effectiveGroupFilter : null}
         defaultStatus={newTaskStatus}
         onClose={() => setNewTaskStatus(null)}
@@ -396,7 +396,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
       },
     );
     return () => controller.abort();
-  }, [calls, object.ref, data.latestRecordId, data.counts.total, data.groupCount, data.agentStamp, data.unavailable, i18n]);
+  }, [calls, object.ref, data.latestRecordId, data.counts.total, data.groupCount, data.recipientStamp, data.unavailable, i18n]);
 
   const selectTask = (id: string | null, composer: ComposerMode | null = null) => {
     direction.current = id === null ? -1 : 1;
@@ -420,7 +420,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
           <TaskDetail
             taskId={retained.selectedTaskId}
             state={full.state}
-            agents={full.agents}
+            recipients={full.recipients}
             focus={opened !== null}
             initialComposer={opened?.composer ?? null}
             back={() => selectTask(null)}

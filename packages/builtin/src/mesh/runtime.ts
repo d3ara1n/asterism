@@ -1,14 +1,14 @@
 import { nanoid } from "nanoid";
-import { defineModule, implementAction, implementCreation, implementResource, implementTool, PluginApiError,
+import { defineModule, implementAction, implementCreation, implementResource, implementTool,
   type ObjectReader, type ObjectExecutor, type ToolContribution } from "@asterism-app/sdk/runtime";
 import { present } from "@asterism-app/sdk/contracts";
-import { AgentToolReport, agentSentReportType, builtin, peekToModel, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
+import { Agent, AgentToolReport, agentSentReportType, builtin, peekToModel, SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
 import { agentServices } from "@asterism-app/builtin-api/runtime";
 import { meshMessages } from "../messages/mesh.ts";
 import { meshCard } from "../shared/card-appearance.ts";
 import { ConfigureMeshConnection, CreateMesh, CreateMeshChannel, DeleteMeshChannel, Mesh, MeshChannelChanged, MeshConnectionSettings,
   MeshGetProfile, MeshList, MeshPeek, MeshProfiles, MeshSelection, MeshSend, MeshSetProfile, MeshSwitch, MeshView,
-  RenameMeshChannel, SelectMeshChannel } from "./contract.ts";
+  RenameMeshChannel, SelectMeshChannel, type MeshChannel, type MeshTarget } from "./contract.ts";
 import { MeshService, type MeshAccess } from "./service.ts";
 import { memberKey } from "./members.ts";
 
@@ -17,6 +17,16 @@ const notConnected = { kind: "failed", error: {
   message: "This Mesh had no connected channel at request start. Inspection shows its current connection, and list with a null target shows available channels.",
   display: meshMessages.notConnected,
 } } as const;
+
+const profileRequiresAgent = { kind: "rejected", error: {
+  code: "mesh_profile_requires_agent",
+  message: "Only an Agent has a Mesh profile of its own. mesh_get_profile with a title and optional numeric id reads an exposed Agent's profile.",
+} } as const;
+
+const missingMember = (target: MeshTarget) => ({ kind: "rejected", error: {
+  code: "mesh_member_not_found",
+  message: `No Agent named ${JSON.stringify(target.title)} with id ${target.id ?? 0} is exposed to this channel in this request. list with the connected channel ID returns the available Agents and their addresses.`,
+} } as const);
 
 export default defineModule(plugin => {
   const service = new MeshService(plugin);
@@ -27,11 +37,11 @@ export default defineModule(plugin => {
   // Null is a captured disconnected state; only uncaptured calls resolve live access.
   const accessOf = (access: MeshAccess | null | undefined, object: ObjectReader) =>
     access === undefined ? service.capture(object) : access;
-  const select = (object: ObjectExecutor, channelId: string | null): boolean => {
-    const to = channelId === null ? null : service.requireChannel(channelId), from = service.channel(object);
+  const select = (object: ObjectExecutor, to: MeshChannel | null): boolean => {
+    const from = service.channel(object);
     if (from?.id === to?.id) return false;
     object.commit(writer => {
-      writer.set(MeshSelection, { channelId });
+      writer.set(MeshSelection, { channelId: to?.id ?? null });
       if (to) writer.append(MeshChannelChanged, { from, to });
       else if (from) writer.append(MeshChannelChanged, { from, to: null });
     });
@@ -41,18 +51,23 @@ export default defineModule(plugin => {
     async call(_data, target, _args, { object }) {
       if (!(enabled ?? service.allowAgentSwitch(object))) return { kind: "rejected", error: {
         code: "mesh_switch_disabled",
-        message: "Agent connection changes are disabled for this Mesh. The card's connection settings control this permission.",
+        message: "Connection changes by tool are disabled for this Mesh. The card's connection settings control this option.",
         display: meshMessages.switchDisabled,
       } };
-      return { kind: "succeeded", data: { changed: select(object, target?.channelId ?? null) } };
+      const to = target && service.findChannel(target.channelId);
+      if (to === undefined) return { kind: "rejected", error: {
+        code: "mesh_channel_not_found",
+        message: `Mesh channel ${JSON.stringify(target?.channelId)} does not exist. list with a null target returns available channels.`,
+      } };
+      return { kind: "succeeded", data: { changed: select(object, to) } };
     },
   });
   return {
     observers: [{ id: builtin.name("mesh.members"), cursorChanged() { service.refresh(); } }],
     resources: [implementResource(Mesh, MeshView, {
       guidelines: [
-        "Mesh -> Agent gives access to the selected channel. Agent -> Mesh publishes that Agent as a member whom channel users across sessions can discover, message, and investigate.",
-        "Channel membership and addresses are captured at request start. Your task description belongs to this Mesh, not to the channel as a whole.",
+        "Mesh -> Agent or Reactor gives access to discover, message and investigate Agents on the selected channel across sessions. Only Agent -> Mesh publishes a member.",
+        "The request captures channel membership, routes and addresses at its start. Only Agents have their own profiles. An Agent can read and write its local description without publication. published indicates exposure through this Mesh, while id reflects exposure through any Mesh on the channel.",
       ],
       card: meshCard, links: { receive: true },
       template: { current: [MeshSelection] },
@@ -72,7 +87,7 @@ export default defineModule(plugin => {
         implementAction(ConfigureMeshConnection, { async execute(settings, object) {
           object.commit(writer => { writer.set(MeshConnectionSettings, settings); });
         } }),
-        implementAction(SelectMeshChannel, { async execute({ channelId }, object) { select(object, channelId); } }),
+        implementAction(SelectMeshChannel, { async execute({ channelId }, object) { select(object, service.requireChannel(channelId)); } }),
         implementAction(CreateMeshChannel, { async execute({ title }, object) { select(object, service.createChannel(title)); } }),
         implementAction(RenameMeshChannel, { async execute({ channelId, title }) { service.renameChannel(channelId, title); } }),
         implementAction(DeleteMeshChannel, { async execute({ channelId }) { service.deleteChannel(channelId); } }),
@@ -95,23 +110,28 @@ export default defineModule(plugin => {
       { ...switchTool(), capture: (_resource, object) => switchTool(service.allowAgentSwitch(object)) },
       capturedTool(access => implementTool(MeshGetProfile, {
         async call(_data, target, _args, { object, caller }) {
+          if (target === null && caller.ref.kind !== Agent.kind) return profileRequiresAgent;
           const captured = accessOf(access, object);
           if (!captured) return notConnected;
-          return { kind: "succeeded", data: target === null ? service.ownProfile(object, caller, captured) : service.profile(service.resolve(captured, target)) };
+          if (target === null) return { kind: "succeeded", data: service.ownProfile(object, caller, captured) };
+          const member = service.resolve(captured, target);
+          if (!member) return missingMember(target);
+          return { kind: "succeeded", data: service.profile(member) };
         },
       })),
       capturedTool(access => implementTool(MeshSetProfile, {
         async call(_data, _target, { description }, { object, caller }) {
-          if (!accessOf(access, object)) return notConnected;
-          // The Agent domain validates the caller; the model cannot select another profile owner.
-          agentServices(plugin).describe(caller.ref);
+          if (caller.ref.kind !== Agent.kind) return profileRequiresAgent;
+          const captured = accessOf(access, object);
+          if (!captured) return notConnected;
+          const { published } = service.address(object, caller, captured);
           object.commit(writer => {
             const profiles = { ...object.get(MeshProfiles) }, key = memberKey(caller.ref);
             if (description) profiles[key] = description; else delete profiles[key];
             writer.set(MeshProfiles, profiles);
           });
           service.refresh();
-          return { kind: "succeeded", data: { description } };
+          return { kind: "succeeded", data: { description, ...(description && { published }) } };
         },
       })),
       capturedTool(access => implementTool(MeshSend, {
@@ -119,11 +139,12 @@ export default defineModule(plugin => {
           const captured = accessOf(access, object);
           if (!captured) return notConnected;
           const recipient = service.resolve(captured, target);
-          const sender = captured.members.find(member => memberKey(member.ref) === memberKey(caller.ref));
+          if (!recipient) return missingMember(target);
+          const sender = service.address(object, caller, captured);
           await plugin.session(recipient.ref.sessionId).invoke(SubmitAgentInput, recipient.ref, {
             submissionId: nanoid(16), mode: "steer", parts: args.parts,
             sender: { kind: "agent", resource: { ...caller.ref }, name: caller.title,
-              mesh: { channel: captured.channel.title, id: sender?.profile.id ?? null } },
+              mesh: { channel: captured.channel.title, id: sender.id } },
           }, { signal });
           const name = recipient.profile.title;
           return { kind: "succeeded", data: { name }, reports: [present(AgentToolReport, { type: agentSentReportType, recipient: name })] };
@@ -133,7 +154,9 @@ export default defineModule(plugin => {
         async call(_data, target, args, { object, signal, publish }) {
           const captured = accessOf(access, object);
           if (!captured) return notConnected;
-          return agentServices(plugin).peek(service.resolve(captured, target).ref).run(args, { signal, onProgress: publish });
+          const member = service.resolve(captured, target);
+          if (!member) return missingMember(target);
+          return agentServices(plugin).peek(member.ref).run(args, { signal, onProgress: publish });
         },
         toModel: peekToModel,
       })),

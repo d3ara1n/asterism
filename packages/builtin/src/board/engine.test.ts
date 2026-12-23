@@ -3,11 +3,16 @@ import {
   applyBoardClaim, applyBoardDelete, applyBoardPlan, applyBoardUpdate, BoardError,
   computeTargetedNotifications, createInitialBoardState, type ActorResolver,
 } from "./engine.ts";
-import { buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, formatBoardTaskMarkdown, type BoardActor, type BoardTask } from "./model.ts";
+import {
+  buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, droppedTaskId, formatBoardTaskMarkdown, taskDragPayload,
+  type BoardActor, type BoardTask,
+} from "./model.ts";
 
 const carbon: BoardActor = { kind: "agent", resourceId: "agent-carbon", title: "Carbon" };
 const neon: BoardActor = { kind: "agent", resourceId: "agent-neon", title: "Neon" };
 const reviewer: BoardActor = { kind: "agent", resourceId: "agent-rev", title: "Reviewer" };
+const builder: BoardActor = { kind: "reactor", resourceId: "build", title: "Build" };
+const checker: BoardActor = { kind: "reactor", resourceId: "check", title: "Check" };
 const user: BoardActor = { kind: "user" };
 
 const resolveActor: ActorResolver = selector => {
@@ -16,14 +21,21 @@ const resolveActor: ActorResolver = selector => {
   if (selector === "Carbon" || selector === "agent-carbon") return carbon;
   if (selector === "Neon" || selector === "agent-neon") return neon;
   if (selector === "Reviewer" || selector === "agent-rev") return reviewer;
+  if (selector === "Build") return builder;
+  if (selector === "Check") return checker;
   throw new BoardError("actor_not_found", `Unknown actor: ${selector}`);
 };
 
-const exposedAll = [
-  { resourceId: "agent-carbon", title: "Carbon" },
-  { resourceId: "agent-neon", title: "Neon" },
-  { resourceId: "agent-rev", title: "Reviewer" },
-];
+const exposedAll = [carbon, neon, reviewer, builder, checker];
+
+it("accepts a task drop only on the originating session's Board, even when task IDs repeat", () => {
+  const board = { sessionId: "session", id: "first", kind: "board" };
+  const payload = taskDragPayload(board, "T-1");
+  expect(droppedTaskId(board, payload)).toBe("T-1");
+  expect(droppedTaskId({ ...board, id: "second" }, payload)).toBeNull();
+  expect(droppedTaskId({ ...board, sessionId: "other" }, payload)).toBeNull();
+  expect(droppedTaskId(board, "T-1")).toBeNull();
+});
 
 describe("Board DAG engine and targeted notifications", () => {
   it("plans groups and tasks atomically with intra-batch keys and computes ready frontier", () => {
@@ -57,7 +69,7 @@ describe("Board DAG engine and targeted notifications", () => {
       before: initial,
       after: planned.state,
       actor: carbon,
-      exposedAgents: exposedAll,
+      exposedRecipients: exposedAll,
       touchedTextFields: planned.touchedTextFields,
     });
     expect(notifications).toHaveLength(1);
@@ -99,60 +111,57 @@ describe("Board DAG engine and targeted notifications", () => {
     expect(cancelled.unblockedTaskIds).toEqual([]);
   });
 
-  it("runs review -> refine -> done loop with targeted notifications and downstream unblocking", () => {
+  it("routes review, refinement and unblocking to the responsible Reactors", () => {
     const base = applyBoardPlan(createInitialBoardState(), {
       tasks: [
-        { key: "a", title: "Build API", owner: "Neon", reviewer: "Reviewer", status: "in_progress" },
-        { key: "b", title: "Wire UI", owner: "Neon", blockedBy: ["a"] },
+        { key: "a", title: "Build API", owner: "Build", reviewer: "Check", status: "in_progress" },
+        { key: "b", title: "Wire UI", owner: "Build", blockedBy: ["a"] },
       ],
     }, carbon, "2026-12-09T10:00:00Z", resolveActor).state;
 
-    // 1. Neon submits T-1 to review -> only Reviewer notified.
     const submitted = applyBoardUpdate(base, "T-1", {
       status: "review",
       outcome: "Implemented endpoint in auth.ts",
-    }, neon, "2026-12-09T10:05:00Z", resolveActor);
+    }, builder, "2026-12-09T10:05:00Z", resolveActor);
     const revNotes = computeTargetedNotifications({
       before: base,
       after: submitted.state,
-      actor: neon,
-      exposedAgents: exposedAll,
+      actor: builder,
+      exposedRecipients: exposedAll,
       touchedTextFields: submitted.touchedTextFields,
     });
     expect(revNotes.map(n => [n.recipient.title, n.items.map(i => i.event)])).toEqual([
-      ["Reviewer", ["board.review_requested"]],
+      ["Check", ["board.review_requested"]],
     ]);
 
-    // 2. Reviewer requests refine -> revision increments to 1, only Neon notified.
     const refined = applyBoardUpdate(submitted.state, "T-1", {
       status: "in_progress",
       reviewNote: "Add timeout tests",
-    }, reviewer, "2026-12-09T10:10:00Z", resolveActor);
+    }, checker, "2026-12-09T10:10:00Z", resolveActor);
     expect(refined.task.revision).toBe(1);
     const refineNotes = computeTargetedNotifications({
       before: submitted.state,
       after: refined.state,
-      actor: reviewer,
-      exposedAgents: exposedAll,
+      actor: checker,
+      exposedRecipients: exposedAll,
       touchedTextFields: refined.touchedTextFields,
     });
     expect(refineNotes.map(n => [n.recipient.title, n.items.map(i => [i.event, i.revision, i.detail])])).toEqual([
-      ["Neon", [["board.refine_requested", 1, "Add timeout tests"]]],
+      ["Build", [["board.refine_requested", 1, "Add timeout tests"]]],
     ]);
 
-    // 3. Reviewer approves T-1 -> T-2 unblocks and notifies Neon.
-    const resubmitted = applyBoardUpdate(refined.state, "T-1", { status: "review" }, neon, "2026-12-09T10:15:00Z", resolveActor).state;
-    const approved = applyBoardUpdate(resubmitted, "T-1", { status: "done" }, reviewer, "2026-12-09T10:20:00Z", resolveActor);
+    const resubmitted = applyBoardUpdate(refined.state, "T-1", { status: "review" }, builder, "2026-12-09T10:15:00Z", resolveActor).state;
+    const approved = applyBoardUpdate(resubmitted, "T-1", { status: "done" }, checker, "2026-12-09T10:20:00Z", resolveActor);
     expect(approved.unblockedTaskIds).toEqual(["T-2"]);
     const unblockNotes = computeTargetedNotifications({
       before: resubmitted,
       after: approved.state,
-      actor: reviewer,
-      exposedAgents: exposedAll,
+      actor: checker,
+      exposedRecipients: exposedAll,
       touchedTextFields: approved.touchedTextFields,
     });
     expect(unblockNotes.map(n => [n.recipient.title, n.items.map(i => [i.event, i.taskId])])).toEqual([
-      ["Neon", [["board.unblocked", "T-2"]]],
+      ["Build", [["board.unblocked", "T-2"]]],
     ]);
   });
 
@@ -167,7 +176,7 @@ describe("Board DAG engine and targeted notifications", () => {
       before: initial,
       after: planned.state,
       actor: carbon,
-      exposedAgents: exposedAll,
+      exposedRecipients: exposedAll,
       touchedTextFields: planned.touchedTextFields,
     })).toEqual([]);
 
@@ -186,7 +195,7 @@ describe("Board DAG engine and targeted notifications", () => {
       before: claimed.state,
       after: blocked.state,
       actor: neon,
-      exposedAgents: exposedAll,
+      exposedRecipients: [...exposedAll, { kind: "reactor", resourceId: "carbon-reactor", title: "Carbon" }],
       touchedTextFields: blocked.touchedTextFields,
     });
     expect(mentionNotes.map(n => [n.recipient.title, n.items.map(i => i.event)])).toEqual([
@@ -246,7 +255,7 @@ describe("Board DAG engine and targeted notifications", () => {
       before: finished.state,
       after: reopened.state,
       actor: carbon,
-      exposedAgents: exposedAll,
+      exposedRecipients: exposedAll,
     });
     expect(notes.map(n => [n.recipient.title, n.items.map(i => i.event)])).toEqual([
       ["Neon", ["board.assigned"]],

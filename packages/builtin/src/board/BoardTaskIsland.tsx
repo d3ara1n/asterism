@@ -70,7 +70,7 @@ export function BoardTaskIsland({
   return <TaskDetail
     taskId={taskId}
     state={full.state}
-    agents={full.agents}
+    recipients={full.recipients}
     focus={false}
     resource={resource}
     invoke={invoke}

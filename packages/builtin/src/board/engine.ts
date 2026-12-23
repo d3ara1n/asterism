@@ -1,8 +1,8 @@
 import { parseAgentUrl, referenceLinks } from "@asterism-app/sdk/contracts";
 import { stripMarkdownCode } from "../room/mentions.ts";
 import {
-  actorEquals, buildBlocksMap, buildTaskMap, deriveTaskState, emptyBoardState, normalizeOptionalText, normalizeTaskId,
-  type BoardActor, type BoardGroup, type BoardOp, type BoardState, type BoardStatus, type BoardTask, type BoardTaskPatch,
+  actorEquals, buildBlocksMap, buildTaskMap, deriveTaskState, emptyBoardState, formatBoardActorLabel, normalizeOptionalText, normalizeTaskId,
+  type BoardActor, type BoardGroup, type BoardOp, type BoardRecipient, type BoardState, type BoardStatus, type BoardTask, type BoardTaskPatch,
 } from "./model.ts";
 import type { BoardDeleteTarget, BoardPlanArgs, BoardUpdateArgs } from "./contract.ts";
 
@@ -34,7 +34,7 @@ export interface BoardNotificationItem {
 }
 
 export interface BoardRecipientNotification {
-  readonly recipient: { readonly resourceId: string; readonly title: string };
+  readonly recipient: BoardRecipient;
   readonly items: readonly BoardNotificationItem[];
 }
 
@@ -495,7 +495,7 @@ export function applyBoardClaim(
     return { changed: false, state: current, task: existing, ops: [], summary: `Already claimed ${id}` };
   }
   if (existing.owner !== null && !actorEquals(existing.owner, actor)) {
-    const holder = existing.owner.kind === "user" ? "User" : existing.owner.title;
+    const holder = formatBoardActorLabel(existing.owner);
     throw new BoardError("already_claimed", `Task "${id}" is already assigned to ${holder}.`);
   }
   if (existing.status !== "todo") {
@@ -580,11 +580,6 @@ export function extractAgentMentionsFromText(texts: readonly string[]): string[]
   return names;
 }
 
-export interface ExposedAgentInfo {
-  readonly resourceId: string;
-  readonly title: string;
-}
-
 /**
  * Compute strictly targeted notifications from a Board state transition.
  * Never broadcasts general mutations or unassigned (owner/reviewer === null) tasks.
@@ -593,34 +588,35 @@ export function computeTargetedNotifications(input: {
   before: BoardState;
   after: BoardState;
   actor: BoardActor;
-  exposedAgents: readonly ExposedAgentInfo[];
+  exposedRecipients: readonly BoardRecipient[];
   touchedTextFields?: ReadonlyMap<string, readonly string[]>;
 }): BoardRecipientNotification[] {
-  const { before, after, actor, exposedAgents, touchedTextFields } = input;
-  const exposedById = new Map<string, ExposedAgentInfo>();
-  const exposedByTitle = new Map<string, ExposedAgentInfo[]>();
-  for (const agent of exposedAgents) {
-    exposedById.set(agent.resourceId, agent);
-    const list = exposedByTitle.get(agent.title) ?? [];
-    list.push(agent);
-    exposedByTitle.set(agent.title, list);
+  const { before, after, actor, exposedRecipients, touchedTextFields } = input;
+  const exposedById = new Map<string, BoardRecipient>();
+  const agentsByTitle = new Map<string, BoardRecipient[]>();
+  for (const recipient of exposedRecipients) {
+    if (actorEquals(actor, recipient)) continue;
+    exposedById.set(recipient.resourceId, recipient);
+    if (recipient.kind !== "agent") continue;
+    const list = agentsByTitle.get(recipient.title) ?? [];
+    list.push(recipient);
+    agentsByTitle.set(recipient.title, list);
   }
 
-  const actorId = actor.kind === "agent" ? actor.resourceId : null;
   const beforeMap = buildTaskMap(before.tasks);
   const beforeBlocks = buildBlocksMap(before.tasks);
   const afterMap = buildTaskMap(after.tasks);
   const afterBlocks = buildBlocksMap(after.tasks);
 
-  const byRecipient = new Map<string, { recipient: ExposedAgentInfo; items: BoardNotificationItem[]; seen: Set<string> }>();
-  const push = (recipientId: string, item: BoardNotificationItem) => {
-    if (recipientId === actorId) return;
-    const recipient = exposedById.get(recipientId);
-    if (!recipient) return;
-    let bucket = byRecipient.get(recipientId);
+  const byRecipient = new Map<string, { recipient: BoardRecipient; items: BoardNotificationItem[]; seen: Set<string> }>();
+  const push = (target: BoardActor | null, item: BoardNotificationItem) => {
+    if (!target || target.kind === "user") return;
+    const recipient = exposedById.get(target.resourceId);
+    if (!recipient || recipient.kind !== target.kind) return;
+    let bucket = byRecipient.get(recipient.resourceId);
     if (!bucket) {
       bucket = { recipient, items: [], seen: new Set() };
-      byRecipient.set(recipientId, bucket);
+      byRecipient.set(recipient.resourceId, bucket);
     }
     const dedupeKey = `${item.taskId}:${item.event}`;
     if (bucket.seen.has(dedupeKey)) return;
@@ -636,8 +632,8 @@ export function computeTargetedNotifications(input: {
 
     // 1. Refine requested: review -> in_progress | todo, notify explicit owner.
     const isRefine = prev?.status === "review" && (task.status === "in_progress" || task.status === "todo");
-    if (isRefine && task.owner?.kind === "agent") {
-      push(task.owner.resourceId, {
+    if (isRefine) {
+      push(task.owner, {
         event: "board.refine_requested",
         taskId: task.id,
         taskTitle: task.title,
@@ -658,8 +654,8 @@ export function computeTargetedNotifications(input: {
       && prevDerived !== null
       && !prevDerived.isReady
       && task.status === "in_progress";
-    if ((ownerChanged || reopenedActionable || startedFromBlocked) && task.owner?.kind === "agent" && afterActionable && !isRefine) {
-      push(task.owner.resourceId, {
+    if ((ownerChanged || reopenedActionable || startedFromBlocked) && afterActionable && !isRefine) {
+      push(task.owner, {
         event: "board.assigned",
         taskId: task.id,
         taskTitle: task.title,
@@ -670,10 +666,10 @@ export function computeTargetedNotifications(input: {
     }
 
     // 3. Unblocked: existing todo task with unchanged explicit owner transitioned from blocked to ready.
-    if (prev && !ownerChanged && task.owner?.kind === "agent"
+    if (prev && !ownerChanged
       && prev.status === "todo" && task.status === "todo"
       && prevDerived && !prevDerived.isReady && afterDerived.isReady) {
-      push(task.owner.resourceId, {
+      push(task.owner, {
         event: "board.unblocked",
         taskId: task.id,
         taskTitle: task.title,
@@ -686,8 +682,8 @@ export function computeTargetedNotifications(input: {
     // 4. Review requested: task moved into review, or reviewer changed while in review, with explicit reviewer.
     const enteredReview = prev?.status !== "review" && task.status === "review";
     const reviewerChanged = !actorEquals(prev?.reviewer ?? null, task.reviewer);
-    if (task.status === "review" && (enteredReview || reviewerChanged) && task.reviewer?.kind === "agent") {
-      push(task.reviewer.resourceId, {
+    if (task.status === "review" && (enteredReview || reviewerChanged)) {
+      push(task.reviewer, {
         event: "board.review_requested",
         taskId: task.id,
         taskTitle: task.title,
@@ -702,11 +698,11 @@ export function computeTargetedNotifications(input: {
     if (texts?.length) {
       const mentionedNames = extractAgentMentionsFromText(texts);
       for (const name of mentionedNames) {
-        for (const target of exposedByTitle.get(name) ?? []) {
+        for (const target of agentsByTitle.get(name) ?? []) {
           const existing = byRecipient.get(target.resourceId);
           // Skip redundant mention if this recipient is already receiving a lifecycle event for the same task.
           if (existing?.items.some(item => item.taskId === task.id)) continue;
-          push(target.resourceId, {
+          push(target, {
             event: "board.mentioned",
             taskId: task.id,
             taskTitle: task.title,
