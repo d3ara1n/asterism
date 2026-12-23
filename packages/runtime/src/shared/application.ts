@@ -60,3 +60,4 @@ export const applicationStorage = {
 
 /** Flat format version for main-process preference files; electron-store writes defaults with new files. UI state is an unversioned cache. */
 export const preferenceVersion = 1;
+export const appearanceVersion = 2;

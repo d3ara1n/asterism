@@ -3,6 +3,7 @@ import { applicationPackages, applicationDistribution } from "../plugins/distrib
 import { join, resolve } from "node:path";
 import type { PluginStorageDeclaration } from "@asterism-app/sdk/runtime";
 import { configurationStorage } from "./migrations/configuration.ts";
+import { migrateAppearanceV1 } from "./migrations/appearance.ts";
 import { workspaceStorage } from "./migrations/workspace.ts";
 import { telemetryStorage } from "./migrations/telemetry.ts";
 import { buildPackages, type BuiltPackage } from "../plugins/packages.ts";
@@ -10,7 +11,7 @@ import { collectManagedInstallations } from "../plugins/npm-installation.ts";
 import { currentStorage, importStorageEntries } from "./migrations/plugin-entries.ts";
 import { savePluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
-import { applicationStorage, preferenceVersion } from "../shared/application.ts";
+import { applicationStorage, appearanceVersion, preferenceVersion } from "../shared/application.ts";
 import { assertDisjointDataContracts, workspacePluginDeclarations } from "./workspace-plugin-storage.ts";
 import { recordsStorage } from "./record-storage.ts";
 import { currentDataStorage } from "./current-data-storage.ts";
@@ -55,7 +56,9 @@ function packageListStorage(root: string): StorageDefinition {
 
 export function hostStorages(root: string, decrypt?: (ciphertext: string) => Promise<string>): StorageDefinition[] {
   return [packageListStorage(root), configurationStorage(root, decrypt), workspaceStorage(root), telemetryStorage(root),
-    ...[applicationStorage.appearanceStore, applicationStorage.languageStore, applicationStorage.updatesStore,
+    jsonStorage({ id: applicationStorage.appearanceStore, file: join(root, `${applicationStorage.appearanceStore}.json`),
+      version: appearanceVersion, migrations: { 1: migrateAppearanceV1 } }),
+    ...[applicationStorage.languageStore, applicationStorage.updatesStore,
       applicationStorage.networkStore, applicationStorage.notificationsStore, applicationStorage.dynamicIslandStore].map(name => preferenceStorage(root, name))];
 }
 

@@ -1,6 +1,6 @@
 import Store from "electron-store";
 import { app, ipcMain, nativeTheme, type BrowserWindow } from "electron";
-import { applicationStorage, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
+import { applicationStorage, appearanceVersion } from "@asterism-app/runtime/shared/application.ts";
 import { settingsReady } from "./settings-state.ts";
 import {
   appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel,
@@ -15,7 +15,7 @@ type AppearanceStore = { version: number; appearance: Appearance };
 let store: Store<AppearanceStore> | null = null;
 const defaults = defaultAppearance(process.platform);
 function open(): Store<AppearanceStore> {
-  store ??= new Store<AppearanceStore>({ cwd: app.getPath("userData"), name: applicationStorage.appearanceStore, defaults: { version: preferenceVersion, appearance: defaults } });
+  store ??= new Store<AppearanceStore>({ cwd: app.getPath("userData"), name: applicationStorage.appearanceStore, defaults: { version: appearanceVersion, appearance: defaults } });
   return store;
 }
 

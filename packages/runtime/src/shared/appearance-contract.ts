@@ -23,7 +23,7 @@ export const appearanceSchema = z.object({
   accent: z.enum(accentIds).catch("graphite"),
   gray: z.enum(grayIds).catch("gray"),
   density: z.enum(densities).catch("standard"),
-  streamingAnimation: z.enum(streamingAnimations).catch("blur"),
+  streamingAnimation: z.enum(streamingAnimations),
   /** Read entries fill platform-specific values when unset or invalid. */
   radius: z.enum(radii).optional().catch(undefined),
   canvas: z.enum(canvasPatterns).catch("dots"),

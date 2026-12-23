@@ -25,13 +25,14 @@ export function fontStack(family: string | null, fallback: string): string {
 }
 
 export function defaultAppearance(platform: string): Appearance {
-  return parseAppearance({}, platform);
+  return { ...appearanceSchema.parse({ streamingAnimation: "blur" }), radius: platform === "darwin" ? "lg" : "sm" };
 }
 
 /** Raw read data is untrusted: fall back per field without discarding all settings for one corrupt entry. */
 export function parseAppearance(raw: unknown, platform: string): Appearance {
-  const result = appearanceSchema.safeParse(raw && typeof raw === "object" ? raw : {});
-  const data = result.success ? result.data : appearanceSchema.parse({});
+  const result = appearanceSchema.safeParse(raw);
+  if (!result.success) return defaultAppearance(platform);
+  const data = result.data;
   return { ...data, radius: data.radius ?? (platform === "darwin" ? "lg" : "sm") };
 }
 

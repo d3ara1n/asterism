@@ -7,7 +7,7 @@ The host owns the application data root and its fixed layout. Development and in
 | Location beneath the data root | Responsibility |
 | --- | --- |
 | `configuration.json` | Host configuration, including provider connections, models, shell profiles, MCP servers, the Home selection, and MCP OAuth state |
-| `appearance.json`, `language.json`, `network.json`, `updates.json` | Main-process preferences |
+| `appearance.json`, `language.json`, `network.json`, `updates.json`, `notifications.json`, `dynamic-island.json` | Main-process preferences |
 | `plugins.json` | Plugin package loading list |
 | `db/` | Runtime workspace database |
 | `content/sealed/` | Immutable content referenced by workspace data and history |

@@ -1,6 +1,7 @@
 import { clientUuid } from "@asterism-app/runtime/shared/client-uuid.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
-import { applicationVersion } from "@asterism-app/runtime/shared/application";
+import { applicationVersion, appearanceVersion } from "@asterism-app/runtime/shared/application";
+import { prepareWebAppearance } from "@asterism-app/runtime/storage/migrations/appearance";
 import type { DesktopBridge, RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
 import type { DesktopPlatform, DesktopWindowState } from "@asterism-app/runtime/shared/desktop";
 import { resolveLanguage } from "@asterism-app/runtime/shared/i18n";
@@ -77,6 +78,7 @@ export function publishWebRuntimeStatus(status: RuntimeStatus): void {
 
 function createWebHostBridge(): DesktopBridge {
   const platform = detectBrowserPlatform();
+  prepareWebAppearance(readStorageJson(webStorageKeys.appearance), value => writeStorageJson(webStorageKeys.appearance, value));
   const languageListeners = new Set<(state: LanguageState) => void>();
   const appearanceListeners = new Set<(appearance: Appearance) => void>();
   const windowListeners = new Set<(state: DesktopWindowState) => void>();
@@ -190,7 +192,7 @@ function createWebHostBridge(): DesktopBridge {
       async set(patch) {
         const parsed = appearancePatchSchema.parse(patch);
         const next = parseAppearance({ ...readBrowserAppearance(), ...parsed }, platform);
-        writeStorageJson(webStorageKeys.appearance, next);
+        writeStorageJson(webStorageKeys.appearance, { ...next, version: appearanceVersion });
         for (const listener of appearanceListeners) listener(next);
         return next;
       },
