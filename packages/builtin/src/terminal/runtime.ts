@@ -1,4 +1,4 @@
-import { encodeImage } from "../shared/image-encoding.ts";
+import { encodeImage, ImageEncodingError } from "../shared/image-encoding.ts";
 import { terminalCard } from "../shared/card-appearance.ts";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -68,7 +68,7 @@ export function createTerminalModule() { return defineModule(plugin => {
     try { signal.throwIfAborted(); return { kind: "succeeded", data: await work() }; }
     catch (error) {
       if (signal.aborted) return { kind: "cancelled", message: "The terminal operation was cancelled. The shell continues running." };
-      if (error instanceof TerminalError) return { kind: "failed", error: { code: error.code, message: error.message } };
+      if (error instanceof TerminalError || error instanceof ImageEncodingError) return { kind: "failed", error: { code: error.code, message: error.message } };
       throw error;
     }
   }

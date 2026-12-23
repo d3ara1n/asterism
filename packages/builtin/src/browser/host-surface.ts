@@ -1,7 +1,8 @@
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { WebSurface } from "@asterism-app/sdk/runtime";
 import type { z } from "zod";
-import type { browserActArgsSchema, browserWaitTargetSchema } from "./contract.ts";
+import { MAX_IMAGE_PIXELS } from "../shared/image.ts";
+import type { browserActArgsSchema, browserSeeTargetSchema, browserWaitTargetSchema } from "./contract.ts";
 import { buildEvalWrapper, REF_STORE_KEY } from "./snapshot.ts";
 
 export class BrowserError extends Error {
@@ -253,23 +254,32 @@ export async function actOnSurface(
   }
 }
 
-/** Capture a cropped PNG of a specific element on a Host WebSurface. */
-export async function screenshotElementOnSurface(
+/** Check the actual surface scale before capture; a requested viewport DPR need not match the live window. */
+export async function screenshotOnSurface(
   surface: WebSurface,
-  ref: string | undefined,
-  selector: string | undefined,
+  target: z.infer<typeof browserSeeTargetSchema>,
   signal: AbortSignal,
-): Promise<Uint8Array> {
-  const box = await locateSurfaceTarget(surface, ref, selector, { checkClickable: false }, signal);
-  return surface.screenshot({
-    clip: {
-      x: Math.max(0, box.x),
-      y: Math.max(0, box.y),
-      width: Math.max(1, box.width),
-      height: Math.max(1, box.height),
-      scale: 1,
-    },
-  });
+) {
+  const label = target?.ref ?? target?.selector;
+  const box = label ? await locateSurfaceTarget(surface, target?.ref, target?.selector, { checkClickable: false }, signal) : undefined;
+  const clip = box && {
+    x: Math.max(0, box.x), y: Math.max(0, box.y),
+    width: Math.max(1, box.width), height: Math.max(1, box.height),
+  };
+  const fullPage = !clip && !!target?.fullPage;
+  const viewport = await evalOnSurface<{ width: number; height: number; dpr: number }>(surface,
+    "({ width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio })");
+  const size = fullPage
+    ? (await surface.cdp<{ cssContentSize: { width: number; height: number } }>("Page.getLayoutMetrics")).cssContentSize
+    : clip ?? viewport;
+  const width = Math.ceil(size.width * viewport.dpr);
+  const height = Math.ceil(size.height * viewport.dpr);
+  if (width * height > MAX_IMAGE_PIXELS) {
+    throw new BrowserError("image_too_large", `The ${width}×${height} screenshot exceeds the 32 million pixel limit for see.`);
+  }
+  signal.throwIfAborted();
+  const png = await surface.screenshot(clip ? { clip } : { fullPage });
+  return { png, fullPage, ...(label ? { target: label } : {}) };
 }
 
 const NETWORK_IDLE_QUIET_MS = 500;

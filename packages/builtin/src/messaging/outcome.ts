@@ -1,5 +1,6 @@
 import { MessagingError, PluginApiError, type CallResult } from "@asterism-app/sdk/runtime";
 import type { Json, MessagingMessage } from "@asterism-app/sdk/contracts";
+import { ImageEncodingError } from "../shared/image-encoding.ts";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -59,7 +60,8 @@ export function messagingFailure(error: unknown, effect: "read" | "write", abort
   if (aborted) return { kind: "cancelled", message: "The messaging operation was cancelled." };
   if (effect === "write" && !definitelyNotSent(error))
     return { kind: "unknown", message: `The message may have been sent: ${message(error)}` };
-  return { kind: "failed", error: { code: error instanceof MessagingError ? error.code : "request_failed", message: message(error) } };
+  const code = error instanceof MessagingError || error instanceof ImageEncodingError ? error.code : "request_failed";
+  return { kind: "failed", error: { code, message: message(error) } };
 }
 
 export async function messagingOutcome<T extends Json>(effect: "read" | "write", signal: AbortSignal, work: () => Promise<T>): Promise<CallResult<T>> {

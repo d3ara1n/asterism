@@ -30,7 +30,7 @@ import {
   BrowserError,
   evalOnSurface,
   evalUserScriptOnSurface,
-  screenshotElementOnSurface,
+  screenshotOnSurface,
   waitOnSurface,
   type NetworkIdleSnapshot,
 } from "./host-surface.ts";
@@ -433,20 +433,13 @@ export class BrowserPageSession {
   ): Promise<{ png: Uint8Array; url: string; title: string; viewport: Viewport; viewportMode: ViewportMode; fullPage: boolean; target?: string }> {
     signal.throwIfAborted();
     const surface = await this.ensureSurface(signal);
-    const targetLabel = target?.ref ?? target?.selector;
-    const fullPage = !targetLabel && (target?.fullPage ?? false);
-
-    const png = targetLabel
-      ? await screenshotElementOnSurface(surface, target?.ref, target?.selector, signal)
-      : await surface.screenshot({ fullPage });
+    const shot = await screenshotOnSurface(surface, target, signal);
     return {
-      png,
+      ...shot,
       url: await evalOnSurface<string>(surface, "location.href").catch(() => this._status.url),
       title: await evalOnSurface<string>(surface, "document.title").catch(() => this._status.title),
       viewport: { ...this._status.viewport },
       viewportMode: this._status.viewportMode,
-      fullPage,
-      ...(targetLabel ? { target: targetLabel } : {}),
     };
   }
 

@@ -141,7 +141,7 @@ export const DirectorySee = defineImplementation({
     image: contentRefSchema.describe("Immutable content captured when the image was viewed."),
   }).describe("The viewed image, attached to the result for the model.")),
   resource: Directory, tool: See,
-  targetSchema: z.strictObject({ path: filePath }).describe("Select one image by path. Supported formats are PNG, JPEG, GIF and WebP, up to 32 MiB before image optimization."),
+  targetSchema: z.strictObject({ path: filePath }).describe("Select one PNG, JPEG, GIF or WebP image by path. The source can be up to 32 MiB. The result must fit 8 MiB after optimization. Animations keep their original encoding."),
   effect: "read", execution: "parallel",
 });
 

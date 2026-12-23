@@ -84,13 +84,15 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
     const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
     const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${timelineId}`,
       checkpoint: nativeCheckpoint(context) };
-    const messagesFor = async (plan?: MaintenancePlan) => {
-      const compacting = plan && plan.kind !== "pruning";
+    const messagesFor = async (plan: MaintenancePlan | { kind: "work" | "prediction" }) => {
+      const compacting = plan.kind === "summary" || plan.kind === "native";
       const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
       const projected = projectWork(segment, access.sessionId, timelineId, transforms ? initialTurn() : 0,
-        transforms, plan?.kind === "pruning" ? plan.targets : undefined);
+        transforms, plan.kind === "pruning" ? plan.targets : undefined);
       if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
-      return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], signal);
+      // Generation-only streams share the declarations but never dispatch a tool batch.
+      const canRecall = plan.kind === "work" && scope.declarations.some(tool => tool.name === "context_recall");
+      return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], canRecall, signal);
     };
     return { timeline, content, output, context, parentId, prepared, base, messagesFor };
   }
@@ -123,7 +125,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
         if (step !== "ready") return step;
       }
       if (index === undefined) return "ready" as const;
-      const { messages, removed } = await messagesFor();
+      const { messages, removed } = await messagesFor({ kind: "work" });
       const record = responseRecorder(timeline);
       const state = { role: agent.id, model, thinking: target.thinking ?? null };
       const contextUsage: { max: number | null; used: number | null } = { max: info?.contextWindow ?? null, used: null };
@@ -166,7 +168,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
       const predictionTarget = thinking ? { ...target, thinking } : target;
       return withRequest(signal, { agent, interactive, target: predictionTarget }, async scope => {
         const { base, messagesFor, content } = await prepare(scope, agent);
-        const { messages } = await messagesFor();
+        const { messages } = await messagesFor({ kind: "prediction" });
         return collectPrediction(scope.stream({
           ...base, purpose: "composer-prediction", usage: [agentTurnUsage(agent.id, access.id, turn)],
           messages: [...messages, { kind: "input", parts: [{ kind: "text", text: predictionPrompt }] }],

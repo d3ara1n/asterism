@@ -83,7 +83,7 @@ export const ChatSend = defineImplementation({
 });
 export const ChatSee = defineImplementation({
   ...builtin.data("chat.see", chatImageSchema.describe("The optimized image and a reusable file reference to the original attachment.")),
-  resource: Chat, tool: See, targetSchema: chatFileLocatorSchema.describe("Select an image up to 32 MiB by messageId and fileId. For a quoted attachment, messageId is the enclosing reply's ID."),
+  resource: Chat, tool: See, targetSchema: chatFileLocatorSchema.describe("Select an image up to 32 MiB by messageId and fileId. For a quoted attachment, messageId is the enclosing reply's ID. The result must fit 8 MiB after optimization. Animations keep their original encoding."),
   effect: "read", execution: "parallel",
 });
 /** latest identifies the most recent observed event while the application runs; views reload their queries when it changes. */

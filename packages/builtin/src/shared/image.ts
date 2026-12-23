@@ -12,7 +12,7 @@ export function imageMediaType(bytes: Uint8Array): string | null {
 }
 
 export const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-const MAX_IMAGE_PIXELS = 32_000_000;
+export const MAX_IMAGE_PIXELS = 32_000_000;
 
 export function imageFilename(name: string, mediaType: string): string {
   return mediaType === "image/webp" && !/\.webp$/iu.test(name)

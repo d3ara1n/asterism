@@ -13,8 +13,3 @@ export function modelMediaModality(mime: string, toolResult = false): ModelMedia
   if (toolResult && mime === "image/gif") return "image";
   return modelMediaModalities.find(modality => attachmentTypes[modality].includes(mime));
 }
-
-export function acceptsModelMedia(modalities: readonly ModelMediaModality[], mime: string, toolResult = false): boolean {
-  const modality = modelMediaModality(mime, toolResult);
-  return modality !== undefined && modalities.includes(modality);
-}

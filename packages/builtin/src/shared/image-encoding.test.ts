@@ -6,6 +6,22 @@ import { optimizableImage } from "./image.ts";
 
 const signal = new AbortController().signal;
 
+it("applies the inline limit to the selected representation rather than a large optimizable source", async () => {
+  const bytes = Buffer.alloc(8 * 1024 * 1024 + 1);
+  (await createCanvas(8, 8).encode("png")).copy(bytes);
+  const image = await encodeImage({ bytes, mediaType: "image/png" }, signal);
+  expect(imageSize(image.bytes).type).toBe("webp");
+  expect(image.bytes.length).toBeLessThanOrEqual(8 * 1024 * 1024);
+});
+
+it("keeps a GIF at the inline limit but fails rather than returning an oversized original", async () => {
+  const bytes = Buffer.alloc(8 * 1024 * 1024 + 1);
+  bytes.write("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
+  const original = { bytes: bytes.subarray(0, -1), mediaType: "image/gif" };
+  expect(Buffer.compare((await encodeImage(original, signal)).bytes, original.bytes)).toBe(0);
+  await expect(encodeImage({ bytes, mediaType: "image/gif" }, signal)).rejects.toMatchObject({ code: "file_too_large" });
+});
+
 it("preserves the bottom of a full-page image beyond the WebP dimension limit instead of cropping it", async () => {
   const canvas = createCanvas(32, 18000);
   const ctx = canvas.getContext("2d");

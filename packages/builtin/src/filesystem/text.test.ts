@@ -152,6 +152,13 @@ describe("Directory text tools", () => {
     expect(await call("see", { path: "fake.png" })).toMatchObject({ kind: "rejected", error: { code: "unsupported_image" } });
   });
 
+  it("reports an oversized see result as an image limit failure rather than an unclassified filesystem error", async () => {
+    const { directory, call } = setup();
+    const path = join(directory, "large.gif");
+    writeFileSync(path, Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"));
+    await fs.truncate(path, 8 * 1024 * 1024 + 1);
+    expect(await call("see", { path: "large.gif" })).toMatchObject({ kind: "failed", error: { code: "file_too_large" } });
+  });
 
   // Native text tools use later-write-wins semantics: this commit overwrites external writes made after the read.
   it("Overwrites external writes made after preparation", async () => {

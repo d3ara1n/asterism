@@ -31,7 +31,7 @@ export function describeAttachments(messages: readonly ModelItem[]): ModelItem[]
 /** Derived working files carry a stable path while the original remains in the authorized content store. */
 export function createAttachmentProjection(root: string, log?: Pick<PluginContext["log"], "error">) {
   return async (items: readonly WorkItem[], sessionId: string, content: ContentReader,
-    modalities: readonly ModelMediaModality[], signal: AbortSignal) => {
+    modalities: readonly ModelMediaModality[], canRecall: boolean, signal: AbortSignal) => {
     const sessionRoot = join(root, key(sessionId));
     const sizes = new Map<string, number>();
     const sizeOf = async (part: ModelFilePart): Promise<number> => {
@@ -68,7 +68,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
           // Count each occurrence, even when identical bytes share a content ID. Keep a contiguous newest suffix.
           remaining -= measured;
           if (remaining >= 0) return part;
-          if (!ref) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason });
+          if (!canRecall || !ref) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason });
           removed.set(ref, part);
           return { kind: "text", text: `<removed-attachment ref="${ref}" filename="${escapeAttribute(filename)}" media-type="${escapeAttribute(mediaType)}" size="${measured}">${budgetReason}</removed-attachment>` };
         }

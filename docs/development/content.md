@@ -65,7 +65,7 @@ Model input and tool-result files use the same ownership mechanism. Tool output 
 
 The composer prepares still images while an upload is pending. Browser and Terminal produce WebP screenshots, and Directory and Chat optimize still images for `see` independently of the source file. The producer stages only the selected representation, with its actual media type and size. The store does not interpret the image or replace its bytes. History, downloads and model requests share the same representation; rebuilding a request never runs an encoder.
 
-For file inputs, retain a smaller original and avoid flattening animations. The image preparation path bounds source files at 32 MiB and decoding at 32 million pixels. Screenshots use the pixel bound. WebP limits each dimension to 16,383 pixels. Prefer original dimensions; if the encoding exceeds the individual [attachment limit](context-maintenance.md#attachment-budget), lower quality before reducing resolution. Terminal captures favor lossless encoding for glyphs and flat colors.
+For file inputs, retain a smaller original and avoid flattening animations. The image preparation path bounds source files at 32 MiB and decoding at 32 million pixels. Screenshots use the pixel bound. WebP limits each dimension to 16,383 pixels. Prefer original dimensions; if the encoding exceeds the individual [attachment limit](context-maintenance.md#attachment-budget), lower quality before reducing resolution. Terminal captures favor lossless encoding for glyphs and flat colors. Check the intended capture area at the actual display scale before requesting browser pixels. Native encoding runs serially within the builtin runtime to avoid overlapping decoded surfaces. The `see` producer rejects a representation that cannot fit the single-file limit. Only request projection decides which eligible parts fit the cumulative budget.
 
 ## Media previews
 
@@ -85,7 +85,7 @@ The task runtime serializes raster jobs across connections. A burst shares a sep
 
 ### Native URL delivery
 
-Images and stored audio and video use temporary URLs. The desktop media protocol selects the current workbench connection. Web Access routes a request to a live client by its existing connection ID and requires a matching login when password protection is enabled. Native media requests identify no browser tab. A live URL can work in another tab with the same login or in passwordless mode. It is not a permanent sharing link.
+Images and stored audio and video use temporary URLs. The desktop media protocol addresses a live desktop page connection. Web Access routes a request to a live client by its existing connection ID and requires a matching login when password protection is enabled. Native media requests identify no browser tab. A live URL can work in another tab with the same login or in passwordless mode. It is not a permanent sharing link.
 
 Both adapters ask the utility process for one response over a dedicated port. The runtime translates a single HTTP byte range into a store offset and length; a metadata request needs no reader. Each downstream pull admits one chunk or the end of the stream. Cancelling a seek closes that response's iterator, not the capture. The native player can request another range without an application-level copy of the skipped bytes. A player may buffer media; the bounded transfer contract applies to the application, not to decoder memory.
 

@@ -1,4 +1,4 @@
-import { encodeImage } from "../shared/image-encoding.ts";
+import { encodeImage, ImageEncodingError } from "../shared/image-encoding.ts";
 import { imageFilename } from "../shared/image.ts";
 import { textChangeResult } from "../shared/text-report.ts";
 import { parseWriteInput } from "../shared/write-input.ts";
@@ -15,7 +15,6 @@ import { Directory, ReadDirectoryDefaults, DirectoryView, DirectoryList, Directo
 import { saveFileContent } from "./save.ts";
 import { copyDirectoryEntry, deleteDirectoryEntry, moveDirectoryEntry, saveChangeReport, snapshotRegularFile } from "./entries.ts";
 import { replaceText, replaceToModel } from "../shared/replace.ts";
-import { acceptsModelMedia } from "../shared/model-media.ts";
 import { readImageFile } from "./image-io.ts";
 import { withinDirectory, writableTarget } from "./paths.ts";
 import { failed, filesystemFailure, rejected } from "./errors.ts";
@@ -211,11 +210,12 @@ export function createFilesystemModule(shell: ShellServices) {
           if (caller.modelInputModalities && !caller.modelInputModalities.includes("image"))
             throw new TextError("unsupported_image_input", "The current model is not configured for image input.");
           const image = await encodeImage(await readImageFile(directory.path, target.path, signal), signal);
-          if (caller.modelInputModalities && !acceptsModelMedia(caller.modelInputModalities, image.mediaType, true))
-            throw new TextError("unsupported_image_input", "The current model is not configured for this image format.");
           const ref = await object.content.stage(image.bytes);
           return { kind: "succeeded", data: { path: target.path, mediaType: image.mediaType, size: image.bytes.length, image: ref } };
-        } catch (error) { return textFailure(error, signal, "View target image"); }
+        } catch (error) {
+          if (error instanceof ImageEncodingError) return failed(error.code, error.message);
+          return textFailure(error, signal, "View target image");
+        }
       },
       toModel: data => [{ kind: "text", text: `${data.path} (${data.mediaType}, ${data.size} bytes)` },
         { kind: "file", file: data.image, mediaType: data.mediaType, filename: imageFilename(basename(data.path), data.mediaType) }],

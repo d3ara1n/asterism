@@ -63,7 +63,7 @@ function history(completed = true): NewNode[] {
     text("a", "recent", 0, "Recent answer", { requestParentId: "2", complete: completed, ...(completed ? { completion } : {}) })];
 }
 
-function fixture(options: { completed?: boolean; prompt?: string; window?: number | null; native?: boolean;
+function fixture(options: { completed?: boolean; prompt?: string; window?: number | null; native?: boolean; recall?: boolean;
   levels?: ThinkingLevel[]; values?: NewNode[]; summaryGate?: ReturnType<typeof gate> } = {}) {
   const path: SessionNode[] = [];
   const append = (value: NewNode) => {
@@ -114,7 +114,8 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
   let activities = 0;
   const execution: ExecutionServices = {
     withRequest(policy, work) {
-      return work({ signal: policy.signal, linked: [], model: models.list()[0], declarations: [],
+      return work({ signal: policy.signal, linked: [], model: models.list()[0],
+        declarations: options.recall ? [{ kind: "structured", name: "context_recall", description: "", parameters: {} }] : [],
         stream: (input, options) => stream({ ...input, target: policy.target, signal: policy.signal }, options),
         run: (input, options) => execution.run({ ...policy, ...input }, options) });
     },
@@ -669,7 +670,7 @@ it("recalls a failed exchange as a successful read only during the request that 
 it("recalls only the omitted part at its recorded position and only for the active request", async () => {
   const image = { kind: "file" as const, filename: "first.webp", mediaType: "image/webp",
     file: { "$asterism.content": "00000000-0000-4000-8000-000000000001" } };
-  const f = fixture({ window: 32_000, values: [
+  const f = fixture({ window: 32_000, recall: true, values: [
     event(AgentInputMessage.id, { startsTurn: true, sender: { kind: "user" },
       parts: [{ kind: "text", text: "Inspect" }, image] }, { source: agentSource("a") }),
     call("a", "r", 0, "shot", { requestParentId: "0", outcome: { kind: "succeeded", data: null,

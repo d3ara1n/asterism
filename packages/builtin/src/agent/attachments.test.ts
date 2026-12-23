@@ -9,7 +9,7 @@ function projectMessages(...args: Parameters<typeof createAttachmentProjection>)
   const project = createAttachmentProjection(...args);
   return async (messages: readonly ModelItem[], sessionId: string, content: Parameters<typeof project>[2],
     modalities: Parameters<typeof project>[3], signal: AbortSignal) =>
-    (await project(messages.map(item => ({ item })), sessionId, content, modalities, signal)).messages;
+    (await project(messages.map(item => ({ item })), sessionId, content, modalities, false, signal)).messages;
 }
 
 const directories: string[] = [];
@@ -120,10 +120,31 @@ it("counts repeated files at each position and evicts a prefix across input and 
     { item: { kind: "input", parts: [small, text, pdf, image] }, attachmentRefs: ["A5.1", undefined, "A5.3", "A5.4"] },
     { item: { kind: "result", name: "see", callId: "repeat", outcome: { kind: "succeeded", data: null,
       model: [image, file(4, "video/mp4", "unsupported.mp4")] } }, attachmentRefs: ["A8.1", "A8.2"] },
-  ], "s1", content, ["document", "audio", "image"], new AbortController().signal);
+  ], "s1", content, ["document", "audio", "image"], true, new AbortController().signal);
   expect(messages).toMatchObject([
     { parts: [{ text: expect.stringContaining('ref="A5.1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') }, image] },
     { outcome: { model: [image, { text: expect.stringContaining("not configured") }] } },
   ]);
   expect(removed).toEqual(new Map([["A5.1", small], ["A5.3", pdf]]));
+});
+
+it("keeps the attachment budget and pruning target without issuing lookup refs when tools cannot run", async () => {
+  const project = createAttachmentProjection(await temporaryDirectory());
+  const marker = { kind: "text", text: '<tool-record id="T2"/>' } as const;
+  const image = file(1, "image/webp", "screen.webp");
+  const content = {
+    size: () => 5 * 1024 * 1024,
+    read: async () => { throw Error("Unexpected read"); }, async *open() { throw Error("Unexpected stream"); },
+  };
+  const { messages, removed } = await project([
+    { item: { kind: "result", name: "see", callId: "first", outcome: { kind: "succeeded", data: null,
+      model: [marker, image] } }, attachmentRefs: [undefined, "A2.1"] },
+    { item: { kind: "input", parts: [image] }, attachmentRefs: ["A3.1"] },
+  ], "s1", content, ["image"], false, new AbortController().signal);
+  expect(messages).toMatchObject([
+    { outcome: { model: [marker, { kind: "text", text: expect.stringContaining("8 MiB") }] } },
+    { parts: [image] },
+  ]);
+  expect(JSON.stringify(messages)).not.toContain("A2.1");
+  expect(removed.size).toBe(0);
 });

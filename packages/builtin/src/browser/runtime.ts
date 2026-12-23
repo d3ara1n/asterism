@@ -1,4 +1,4 @@
-import { encodeImage } from "../shared/image-encoding.ts";
+import { encodeImage, ImageEncodingError } from "../shared/image-encoding.ts";
 import {
   defineModule,
   implementCall,
@@ -147,7 +147,7 @@ export default defineModule(plugin => {
       if (signal.aborted || (error instanceof BrowserError && error.code === "cancelled")) {
         return { kind: "cancelled", message: "The browser operation was cancelled. The page remains open." };
       }
-      if (error instanceof BrowserError) {
+      if (error instanceof BrowserError || error instanceof ImageEncodingError) {
         return { kind: "failed", error: { code: error.code, message: error.message } };
       }
       return { kind: "failed", error: { code: "browser_error", message: error instanceof Error ? error.message : String(error) } };
