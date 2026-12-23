@@ -1,39 +1,4 @@
-import { withValues, type ErrorDetails, type UiText } from "@asterism-app/sdk/contracts";
-import { conversationMessages as messages } from "../messages/conversation.ts";
-
-const providerExplanations = new Map([
-  [401, messages.authenticationFailed],
-  [403, messages.requestForbidden],
-  [413, messages.requestTooLarge],
-  [429, messages.requestLimited],
-  [503, messages.serviceUnavailable],
-]);
-
-/** Live and recorded incidents share the same failure codes. Provider text is evidence, not a classifier. */
-export function incidentMessage({ code, message, details }: { code: string; message: string; details?: ErrorDetails }): UiText {
-  switch (code) {
-    case "websocket_transport": return messages.websocketFailed;
-    case "native_compaction_failed": return messages.nativeCompactionFailed;
-    case "model_unavailable": return messages.modelUnavailable;
-    case "credential_unavailable":
-    case "missing_credential": return messages.credentialUnavailable;
-    case "content_unavailable": return messages.contentUnavailable;
-    case "response_parsing": return messages.responseParsingFailed;
-    case "unsupported_content": return messages.unsupportedResponse;
-    case "interrupted": return messages.responseInterrupted;
-    case "incomplete": return messages.responseIncomplete;
-    case "empty_response": return messages.emptyResponse;
-    case "invalid_tool_input": return messages.invalidToolInput;
-    case "event_delivery": return messages.deliveryFailed;
-    case "provider_error": {
-      // A protocol can report a failure inside a successful HTTP stream.
-      const status = details?.statusCode ?? details?.httpStatus;
-      const explanation = status !== undefined && providerExplanations.get(status);
-      return explanation ? withValues(explanation, { message }) : message;
-    }
-    default: return message;
-  }
-}
+import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 
 /** Source field of a text block shown in the error details view. */
 export type ErrorTextKind = "message" | "body" | "stream" | "event" | "data" | "stack";

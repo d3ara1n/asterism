@@ -99,7 +99,6 @@ Shells, floating surfaces, and controls keep their own edges, as described above
 | Moving dashed outline in the ring tone | Only for a tool call whose input is being filled or is ready to run |
 | Still dashed outline in the neutral border tone | A block excluded from model continuation without a generation failure; the outline does not change the fill |
 | Still red dashed outline | A block excluded from model continuation because its own generation failed |
-| Red line on a faint red tone | A standalone incident with its own diagnostic |
 | Dashed target with an accent tint | Where a drop will land |
 | Hairline between rows | Rows inside one group, list, or table |
 
@@ -257,6 +256,8 @@ Interface copy serves user understanding and action, not code comments or schema
 ### Feedback and status
 
 Status uses the shared status components with text and icons. Use animated progress for ongoing work in live views. A point-in-time result uses a static indicator even when the observed state is running. Feedback stays with the operation it belongs to: field errors with fields, command progress at its entry, and Agent execution errors and warnings inline in the owning conversation, without live announcements. Independent interface command failures use toasts. One failure is never shown both inline and as a toast, and a background reread never becomes a global saving indicator.
+
+Standalone conversation errors align with the left edge of the conversation text. Each message uses red body text without a panel, icon, or badge. Preserve line breaks and wrap long strings. When diagnostics are available, an underlined **View details** action follows the message inline in the same color. Keep HTTP metadata in the details dialog.
 
 **View loading.** When navigation or the new view's frame already signals the change, wait 500 ms before showing a loading placeholder. A brief placeholder would add an unnecessary visual step between the old and new content. Show content or an error as soon as it is available, with no minimum placeholder duration. The workbench and the Agent conversation measure this delay independently, starting when each begins preparing its first view.
 

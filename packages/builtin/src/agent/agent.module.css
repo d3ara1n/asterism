@@ -1,12 +1,12 @@
 /* Shared text & layout helpers within agent views */
 
 /* ExecutionErrorDetails */
-.errorBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+.errorLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 50%, transparent);
 }
+.errorLink:hover { text-decoration-color: currentColor; }
 .errorDialog {
   display: flex;
   max-height: calc(100dvh - 2rem);

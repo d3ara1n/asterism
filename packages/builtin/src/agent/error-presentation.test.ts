@@ -1,27 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conversationMessages } from "../messages/conversation.ts";
-import { errorView, incidentMessage, upstreamError } from "./error-presentation.ts";
-
-describe("conversation incidents", () => {
-  it("uses an in-stream failure status even on HTTP success and preserves the provider's explanation", () => {
-    const message = "Limit reached for {account}.";
-    const result = incidentMessage({ code: "provider_error", message, details: { message, httpStatus: 200, statusCode: 429 } });
-    expect(result).toMatchObject({ id: conversationMessages.requestLimited.id, values: { message } });
-  });
-
-  it("does not infer a status from diagnostic text or an arbitrary upstream code", () => {
-    const message = "HTTP 401: authentication failed";
-    expect(incidentMessage({ code: "provider_error", message, details: { message, code: 401 } })).toBe(message);
-  });
-
-  it("uses the handshake status for a provider rejection but keeps transport-specific recovery for a failed connection", () => {
-    const message = "Handshake failed";
-    const rejection = incidentMessage({ code: "provider_error", message, details: { message, httpStatus: 403 } });
-    expect(rejection).toMatchObject({ id: conversationMessages.requestForbidden.id, values: { message } });
-    const failure = incidentMessage({ code: "websocket_transport", message, details: { message, httpStatus: 503 } });
-    expect(failure).toEqual(conversationMessages.websocketFailed);
-  });
-});
+import { errorView, upstreamError } from "./error-presentation.ts";
 
 describe("upstream error extraction", () => {
   it("reads the explanation from common payload shapes", () => {

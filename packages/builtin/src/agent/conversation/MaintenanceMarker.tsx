@@ -1,7 +1,7 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { conversationMessages } from "../../messages/conversation";
 import { ExecutionErrorDetails } from "../ErrorDetails";
-import { IncidentBlock, OccurrenceRow } from "./Notice";
+import { IncidentRow, OccurrenceRow } from "./Notice";
 import type { TimelineItem } from "./timeline";
 
 const labels = {
@@ -21,14 +21,13 @@ export function MaintenanceMarker({ node }: { node: Extract<TimelineItem, { kind
   const i18n = useI18n();
   const code = node.operation === "pruning" ? "context_pruning_failed" : "context_compaction_failed";
   const details = node.details ? <ExecutionErrorDetails code={code} details={node.details} /> : undefined;
-  const label = node.details?.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
-    : node.operation === "pruning"
-    ? node.status === "completed"
-      ? (node.removed ? i18n.formatMessage(conversationMessages.pruningCompleted, { count: node.removed }) : i18n.text(conversationMessages.pruningNoChanges))
-      : i18n.text(labels.pruning[node.status])
-    : i18n.text(labels.compaction[node.status]);
-  // A failed maintenance step is the one incident here; a completed or stopped one merely happened.
-  return node.status === "failed"
-    ? <IncidentBlock message={label} details={details} />
-    : <OccurrenceRow details={details}>{label}</OccurrenceRow>;
+  if (node.status === "failed") {
+    const message = node.details?.message ?? i18n.text(labels[node.operation].failed);
+    return <IncidentRow message={message} details={details} />;
+  }
+  const label = node.status === "cancelled" ? i18n.text(labels[node.operation].cancelled)
+    : node.operation === "compaction" ? i18n.text(labels.compaction.completed)
+    : node.removed ? i18n.formatMessage(conversationMessages.pruningCompleted, { count: node.removed })
+    : i18n.text(conversationMessages.pruningNoChanges);
+  return <OccurrenceRow details={details}>{label}</OccurrenceRow>;
 }

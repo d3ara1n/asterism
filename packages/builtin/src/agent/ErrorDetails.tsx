@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, Copy, FileText } from "lucide-react";
+import { ChevronRight, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
@@ -35,37 +35,36 @@ export function ExecutionErrorDetails({ code, details }: { code: string; details
     catch { setCopyFailed(true); }
     finally { setCopying(false); }
   };
-  return <div className={styles.errorBar}>
-    {details.httpStatus !== undefined && <Badge variant="outline">HTTP {details.httpStatus}</Badge>}
-    <Dialog>
-      <DialogTrigger asChild><Button variant="ghost" size="xs"><FileText />{i18n.text(messages.view)}</Button></DialogTrigger>
-      <DialogContent size="wide" className={cn("nodrag nopan nokey", styles.errorDialog)}>
-        <DialogHeader className={styles.errorDialogHeader}>
-          <DialogTitle className={styles.errorTitle}>
-            {i18n.text(messages.title)}
-            {details.httpStatus !== undefined && <Badge variant="destructive">HTTP {details.httpStatus}</Badge>}
-            <Badge variant="outline" className={shared.mono}>{code}</Badge>
-          </DialogTitle>
-        </DialogHeader>
-        {/* Shrink the viewport with the body; a percentage height can stay indefinite in a max-height dialog. */}
-        <ScrollArea className={styles.errorScroll} contentClassName={styles.errorScrollContent} viewportClassName={styles.errorScrollViewport}
-          viewportProps={{ tabIndex: 0, role: "region", "aria-label": i18n.text(messages.title) }}>
-          <div className={styles.errorBody}>
-            <ErrorSummary view={view} description />
-            <ErrorSections view={view} />
-            {view.causes.length > 0 && <section className={styles.errorCauses}>
-              <h3 className="type-label">{i18n.text(messages.causes)}</h3>
-              {view.causes.map((cause, index) => <ErrorCause key={index} view={cause} />)}
-            </section>}
-          </div>
-        </ScrollArea>
-        <DialogFooter className={styles.errorDialogFooter}>
-          {copyFailed && <p role="alert" className={cn("type-caption", styles.errorCopyFailed)}>{i18n.text(messages.copyFailed)}</p>}
-          <Button variant="outline" disabled={copying} onClick={copy}><Copy />{i18n.text(copied ? messages.copied : messages.copy)}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </div>;
+  return <Dialog>
+    <DialogTrigger asChild>
+      <Button variant="link" className={styles.errorLink}>{i18n.text(messages.view)}</Button>
+    </DialogTrigger>
+    <DialogContent size="wide" className={cn("nodrag nopan nokey", styles.errorDialog)}>
+      <DialogHeader className={styles.errorDialogHeader}>
+        <DialogTitle className={styles.errorTitle}>
+          {i18n.text(messages.title)}
+          {details.httpStatus !== undefined && <Badge variant="destructive">HTTP {details.httpStatus}</Badge>}
+          <Badge variant="outline" className={shared.mono}>{code}</Badge>
+        </DialogTitle>
+      </DialogHeader>
+      {/* Shrink the viewport with the body; a percentage height can stay indefinite in a max-height dialog. */}
+      <ScrollArea className={styles.errorScroll} contentClassName={styles.errorScrollContent} viewportClassName={styles.errorScrollViewport}
+        viewportProps={{ tabIndex: 0, role: "region", "aria-label": i18n.text(messages.title) }}>
+        <div className={styles.errorBody}>
+          <ErrorSummary view={view} description />
+          <ErrorSections view={view} />
+          {view.causes.length > 0 && <section className={styles.errorCauses}>
+            <h3 className="type-label">{i18n.text(messages.causes)}</h3>
+            {view.causes.map((cause, index) => <ErrorCause key={index} view={cause} />)}
+          </section>}
+        </div>
+      </ScrollArea>
+      <DialogFooter className={styles.errorDialogFooter}>
+        {copyFailed && <p role="alert" className={cn("type-caption", styles.errorCopyFailed)}>{i18n.text(messages.copyFailed)}</p>}
+        <Button variant="outline" disabled={copying} onClick={copy}><Copy />{i18n.text(copied ? messages.copied : messages.copy)}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 /** The explanation first, then the identifying facts that are present. */

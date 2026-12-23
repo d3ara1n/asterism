@@ -6,7 +6,7 @@ import type { BlockLine } from "./block-shell";
 import styles from "./blocks.module.css";
 
 /** Draws a rounded state line independently from the block's fill. */
-export function BlockStateLine({ state, outset }: { state: BlockLine | "incident" | "attention"; outset?: true }) {
+export function BlockStateLine({ state, outset }: { state: BlockLine | "attention"; outset?: true }) {
   return <svg aria-hidden="true" data-state={state} data-outset={outset} className="block-state">
     <rect />
   </svg>;

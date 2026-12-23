@@ -1,11 +1,9 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Marker, MarkerContent, MarkerIcon, StatusIcon, cn } from "@asterism-app/sdk/ui";
+import { Marker, MarkerContent, MarkerIcon, cn } from "@asterism-app/sdk/ui";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { conversationMessages } from "../../messages/conversation";
 import { ExecutionErrorDetails } from "../ErrorDetails";
-import { incidentMessage } from "../error-presentation";
-import { BlockStateLine } from "./Disclosure";
 import type { TimelineItem } from "./timeline";
 import styles from "./timeline.module.css";
 
@@ -22,20 +20,11 @@ export function OccurrenceRow({ children, details }: { children: ReactNode; deta
   </Marker>;
 }
 
-/**
- * An incident is a standalone diagnostic, not a state line on the output that preceded it.
- */
-export function IncidentBlock({ message, details }: { message: ReactNode; details?: ReactNode }) {
-  return <div data-tone="incident" className={cn("surface-block", styles.incidentBlock)}>
-    <BlockStateLine state="incident" />
-    <div className={styles.incidentRow}>
-      <StatusIcon tone="error" className={styles.incidentIcon} />
-      <div className={styles.incidentBody}>
-        <p className={shared.preWrap}>{message}</p>
-        {details}
-      </div>
-    </div>
-  </div>;
+export function IncidentRow({ message, details }: { message: string; details?: ReactNode }) {
+  return <p className={cn("type-body", shared.destructive)}>
+    <span className={shared.preWrapAnywhere}>{message}</span>
+    {details && <> {details}</>}
+  </p>;
 }
 
 /** Inline feedback inside a turn states either what went wrong or what merely happened. */
@@ -47,6 +36,6 @@ export function FeedbackNotice({ node }: { node: Extract<TimelineItem, { kind: "
       : node.message;
     return <OccurrenceRow>{message}</OccurrenceRow>;
   }
-  return <IncidentBlock message={i18n.text(incidentMessage(node))}
-    {...(node.details ? { details: <ExecutionErrorDetails code={node.code} details={node.details} /> } : {})} />;
+  return <IncidentRow message={node.message}
+    details={node.details && <ExecutionErrorDetails code={node.code} details={node.details} />} />;
 }
