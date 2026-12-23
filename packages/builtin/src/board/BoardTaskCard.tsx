@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  ArrowDownRight, ArrowRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
-  UserRound,
+  ArrowDownRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
+  TriangleAlert, UserRound,
 } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, IconButton, ScrollArea, TooltipHint, cn } from "@asterism-app/sdk/ui";
@@ -79,7 +79,6 @@ export function PipelineTaskCard({
 
   const ownerLabel = task.owner ? actorDisplayName(i18n, task.owner) : null;
   const reviewerLabel = task.reviewer ? actorDisplayName(i18n, task.reviewer) : null;
-  const active = task.status === "in_progress" || task.status === "review";
   const feedback = (task.status === "in_progress" || task.status === "todo") && task.reviewNote;
   const relation = isUpstream ? { icon: <ArrowUpLeft aria-hidden />, label: i18n.text(messages.prerequisiteTag), className: styles.taskCardUpstream }
     : isDownstream ? { icon: <ArrowDownRight aria-hidden />, label: i18n.text(messages.unblocksTag), className: styles.taskCardDownstream }
@@ -96,13 +95,13 @@ export function PipelineTaskCard({
     }}
     onMouseEnter={() => onHover(task.id)}
     onMouseLeave={() => onHover(null)}
-    className={cn(styles.taskCard, !active && styles.taskCardCompact, closed && styles.taskCardInactive, dimmed && styles.taskCardDimmed, relation && styles.taskCardRelated, relation?.className)}
+    className={cn(styles.taskCard, closed && styles.taskCardInactive, dimmed && styles.taskCardDimmed, relation && styles.taskCardRelated, relation?.className)}
   >
     <button type="button" onClick={() => onOpen(task.id)} className={styles.taskCardTrigger}>
       <span className={cn(styles.taskTopRow, nextAction && styles.withAction)}>
         <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
         <span className={styles.itemCode}>{task.id}</span>
-        {task.revision > 0 && !closed && !feedback && (
+        {task.revision > 0 && !closed && (
           <span className={styles.taskMeta}>
             <RotateCcw aria-hidden />
             {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
@@ -114,9 +113,18 @@ export function PipelineTaskCard({
 
       <span className={cn(styles.taskTitle, closed && styles.taskTitleMuted)}>{task.title}</span>
 
+      {/* Notes share one shape, a glyph and one clamped line; the external blocker alone takes a fill. */}
       {!closed && task.blocker && (
         <span className={cn(styles.taskNote, styles.taskAlert)}>
-          <span className={styles.clampOne}>{i18n.text(messages.fieldBlocker)} · {task.blocker}</span>
+          <TriangleAlert aria-hidden />
+          <span className={shared.srOnly}>{i18n.text(messages.fieldBlocker)}</span>
+          <span className={styles.clampOne}>{task.blocker}</span>
+        </span>
+      )}
+      {feedback && (
+        <span className={cn(styles.taskNote, styles.taskFeedback)}>
+          <RotateCcw aria-hidden />
+          <span className={styles.clampOne}>{feedback}</span>
         </span>
       )}
       {waitingOn.length > 0 && (
@@ -125,27 +133,20 @@ export function PipelineTaskCard({
           <span className={styles.clampOne}>{i18n.formatMessage(messages.blockedByLabel, { ids: waitingOn.join(", ") })}</span>
         </span>
       )}
-      {feedback && (
-        <span className={cn(styles.taskNote, styles.taskFeedback)}>
-          <RotateCcw aria-hidden />
-          {task.revision > 0 && i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
-          <span className={styles.clampOne}>{feedback}</span>
-        </span>
-      )}
 
       {(ownerLabel || reviewerLabel || task.outcome) && (
         <span className={styles.taskFooter}>
           {ownerLabel && (
             <span className={styles.taskActor}>
               <span className={shared.srOnly}>{i18n.text(messages.fieldOwner)}</span>
-              {!reviewerLabel && <UserRound aria-hidden />}
+              <UserRound aria-hidden />
               <span className={shared.truncate}>{ownerLabel}</span>
             </span>
           )}
           {reviewerLabel && (
             <span className={styles.taskActor}>
               <span className={shared.srOnly}>{i18n.text(messages.fieldReviewer)}</span>
-              {ownerLabel ? <ArrowRight aria-hidden /> : <Eye aria-hidden />}
+              <Eye aria-hidden />
               <span className={shared.truncate}>{reviewerLabel}</span>
             </span>
           )}
@@ -230,6 +231,11 @@ export function CollapsedRail({
   </TooltipHint>;
 }
 
+/** The active stages are the board's hot zone: their regions take a faint status tone, the edge stages stay neutral. */
+export function stageToneClass(stage: PipelineStage): string | undefined {
+  return stage === "in_progress" ? styles.stageHotProgress : stage === "review" ? styles.stageHotReview : undefined;
+}
+
 /** Labels describe the pipeline; only individual tasks carry status glyphs. */
 export function StageHeading({ stage, count }: { stage: PipelineStage; count: number }) {
   const i18n = useI18n();
@@ -261,7 +267,7 @@ export function StageColumn({
   const drop = useTaskDrop(taskId => onDropTask(taskId, stage));
   const active = stage === "in_progress" || stage === "review";
   return <div {...drop.handlers}
-    className={cn(styles.stageColumn, active ? styles.stageColumnFlow : styles.stageColumnEdge, drop.over && styles.dropTarget)}>
+    className={cn(styles.stageColumn, active ? styles.stageColumnFlow : styles.stageColumnEdge, stageToneClass(stage), drop.over && styles.dropTarget)}>
     <div className={styles.stageHeader}>
       <StageHeading stage={stage} count={count} />
       <div className={styles.stageHeaderActions}>

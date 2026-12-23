@@ -5,7 +5,9 @@ import { ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
 import type { BoardStatus, BoardTask } from "./model";
-import { CollapsedRail, Disclosure, StageColumn, StageHeading, useTaskDrop, type PipelineStage, type RetainedBoardView } from "./BoardTaskCard";
+import {
+  CollapsedRail, Disclosure, StageColumn, StageHeading, stageToneClass, useTaskDrop, type PipelineStage, type RetainedBoardView,
+} from "./BoardTaskCard";
 import styles from "./board.module.css";
 
 export interface SwimlaneRow {
@@ -68,7 +70,7 @@ export function BoardSwimlaneView({
             <div className={styles.swimlaneGrid}>
               {pipelineStages.map(stage => {
                 const tasks = lane.tasks.filter(task => task.status === stage);
-                return <div key={stage} className={shared.stackXs}>
+                return <div key={stage} className={cn(styles.swimlaneStage, stageToneClass(stage))}>
                   <div className={styles.swimlaneCellHeader}>
                     <StageHeading stage={stage} count={tasks.length} />
                   </div>
@@ -195,7 +197,7 @@ export function BoardKanbanView({
 
 function NarrowStage({ stage, tasks, renderCard }: { stage: "in_progress" | "review"; tasks: readonly BoardTask[]; renderCard: RenderTaskCard }) {
   if (!tasks.length) return null;
-  return <section className={styles.narrowActive}>
+  return <section className={cn(styles.narrowActive, stageToneClass(stage))}>
     <StageHeading stage={stage} count={tasks.length} />
     {tasks.map(task => renderCard(task))}
   </section>;
