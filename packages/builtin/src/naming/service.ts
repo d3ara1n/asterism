@@ -41,7 +41,7 @@ export interface NamingDependencies {
 /** Both entry points capture material, generate with utility, and append one host title assignment. */
 export function createSessionNaming(deps: NamingDependencies) {
   return async (session: SessionExecutor, snapshot: SessionSnapshot, trigger: AutomaticNamingTrigger | null, signal: AbortSignal): Promise<void> => {
-    const turns = collectTurns(snapshot.records.all({ scope: "timeline" }));
+    const turns = collectTurns(snapshot);
     if (!turns.length) throw new PluginApiError("unavailable", "The session has no conversation to name.", undefined, namingMessages.noMaterial);
     let target: LanguageModelTarget;
     try {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Zap, Square, Wrench, Link2, User } from "lucide-react";
 import { toast } from "sonner";
@@ -24,7 +24,7 @@ import { reactorMessages as messages } from "../messages/reactor";
 import { subagentMessages } from "../messages/subagents";
 import { ReactorInput, SettingsAction } from "./configuration";
 import { ReactorView, RunEnded, type ReactorCardData } from "./contract";
-import { blockKey, daysBefore, indexRuns, recentTools, runSummary, type RunIndex, type ToolUse } from "./history";
+import { blockKey, daysBefore, indexRuns, recentTools, runSummary, summarySelection, type RunIndex, type ToolUse } from "./history";
 import shared from "../shared/shared.module.css";
 import styles from "./reactor.module.css";
 
@@ -39,11 +39,15 @@ const visibleTools = 3;
  */
 function useSummary(run: RunIndex, live?: Live) {
   const object = useRendererObject();
-  const selection = [run.input.id, ...run.tools, ...(run.end ? [run.end, ...(run.lastBlock ? [run.lastBlock] : [])] : [])].join("\n");
-  const read = useSessionRead(object.session.snapshot(), useCallback(async (snapshot: RendererSessionSnapshot, signal: AbortSignal) =>
-    runSummary(await snapshot.records.all({ scope: "timeline", ids: selection.split("\n") }, { signal })), [selection]),
-  { key: run.id, keepPrevious: true });
-  const state: RunState = live ? live.startedAt === null ? "queued" : "running" : read.data?.result?.reason ?? "interrupted";
+  const { ids, key } = summarySelection(run);
+  const observation = useMemo(() => ({
+    snapshot: object.session.snapshot(),
+    read: async (snapshot: RendererSessionSnapshot, signal: AbortSignal) =>
+      runSummary(await snapshot.records.all({ scope: "timeline", ids }, { signal })),
+  }), [key]);
+  const read = useSessionRead(observation.snapshot, observation.read, { key: run.id, keepPrevious: true });
+  const state: RunState | null = live ? live.startedAt === null ? "queued" : "running"
+    : read.status === "ready" ? read.data.result?.reason ?? "interrupted" : null;
   return { read, state };
 }
 
@@ -137,8 +141,7 @@ function RunRow({ run, live, select }: { run: RunIndex; live?: Live; select(): v
   const data = read.data;
   const source = data && (data.source ?? i18n.text(conversationMessages.you));
   const unsuccessful = state === "failed" || state === "cancelled" || state === "interrupted";
-  // Only a completed run carries no status, so a row without a badge has finished successfully.
-  const status = (data || live) && state !== "completed" ? <StatusBadge tone={tones[state]}>{i18n.formatMessage(messages.state, { state })}</StatusBadge> : null;
+  const status = state && state !== "completed" ? <StatusBadge tone={tones[state]}>{i18n.formatMessage(messages.state, { state })}</StatusBadge> : null;
   return <ListRow size="sm" onOpen={select} contentClassName={styles.rowContent}
     tooltip={data ? [data.text, toolList].filter(Boolean).join("\n\n") : undefined}
     media={<span className={styles.source}><SourceIcon sender={data?.sender ?? null} /></span>}
@@ -191,7 +194,7 @@ function RunPage({ run, live, back, focus }: { run: RunIndex; live?: Live; back(
   const { read, state } = useSummary(run, live);
   return <>
     <CardHeader page={{ title: read.data?.source ?? run.id, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
-      status={read.data || live ? { tone: tones[state], label: i18n.formatMessage(messages.state, { state }) } : undefined}
+      status={state ? { tone: tones[state], label: i18n.formatMessage(messages.state, { state }) } : undefined}
       actions={live && <Cancel id={run.id} />} />
     <SkillReferences>
       <RunTimeline runId={run.id} running={state === "running"} feedback={live?.feedback ?? []}

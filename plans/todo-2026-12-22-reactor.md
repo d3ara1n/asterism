@@ -6,13 +6,13 @@ Filed: 2026-12-22 · [Unattended agentic workflows](epic-2026-12-22-unattended-a
 
 ## One input, one run
 
-- Accept attributed Agent messages and resource events through direct send, Chat, Conversations, Timer, Alarm, Todo List and Room. Keep Project Board, Mesh and Subagent Pool delivery outside this change.
+- Accept attributed messages and resource events through direct send, Chat, Conversations, Timer, Alarm, Todo List and Project Board owner and reviewer events. A Reactor can use Room and Mesh tools without joining either directory. Neither mentions nor Mesh messages deliver work to it.
 - Record the input before queueing. Start runs in arrival order up to a positive concurrency limit (default four). Each run gets one noninteractive [Agent engine](../packages/builtin/src/agent/agent.ts) turn, potentially many model requests and tool batches. Never steer an active run or continue it manually.
 - Keep full session evidence under the Reactor's identity, grouped by run ID. Isolate the whole projection, including [context maintenance](../docs/development/context-maintenance.md), from other runs. Shared resources are still shared. Sending a reply is an explicit action; a later report is another input.
 
 ## Workbench experience
 
-Show a list of runs, not a conversation. Each row has the input source on the left, a short model-written account in the middle, and stacked tool avatars with the total call count on the right. Use the run's own final output without a second summarization request or a mechanical paraphrase of tool names. No composer, drafts or steps HUD. Keep `update_steps` as a tool.
+Show a list of runs, not a conversation. Each row has the input source on the left, a short model-written account in the middle, and stacked tool avatars with a count of additional distinct tools on the right. Use the last visible text of the run's final reply without a second summarization request or a mechanical paraphrase of tool names. No composer, drafts or steps HUD. Keep `update_steps` as a tool.
 
 Make all active runs and queued inputs visible. Let the user stop a run and inspect its recorded execution. Show actual failure or cancellation even when the model supplied no summary. The model's account is for readers; tool outcomes and run status remain independently inspectable.
 

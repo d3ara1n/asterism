@@ -1,5 +1,58 @@
 import { expect, it } from "vitest";
-import { daysBefore, recentTools } from "./history.ts";
+import { Execution, ToolExecution } from "@asterism-app/builtin-api/contracts";
+import { toRecord } from "@asterism-app/runtime/plugins/records.ts";
+import { call as tool, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import type { NewNode } from "@asterism-app/runtime/shared/session.ts";
+import { RunEnded } from "./contract.ts";
+import { daysBefore, indexRuns, recentTools, runSummary, summarySelection } from "./history.ts";
+
+const input = message("r", "Review this change", true, {
+  kind: "event", resource: { sessionId: "s", id: "repo", kind: "example/github" }, name: "Repository",
+});
+const end = event(RunEnded.id, { reason: "completed", error: null });
+const completion = { usage: null, finishReason: "stop", rawFinishReason: null, providerResponseId: null };
+const toolInput = Execution.schema.parse(tool("r", "tools", 1, "read", { outcome: null }).data).block;
+const pending = { ...event(ToolExecution.id, { input: toolInput, output: null }), pending: true };
+const settled = { ...event(ToolExecution.id, { input: toolInput, output: { kind: "succeeded", data: null, model: [] } }), pending: false };
+
+function preview(...nodes: NewNode[]) {
+  const records = nodes.map((value, i) => toRecord(node(String(i), i ? String(i - 1) : null, { group: "run", ...value }), i + 1));
+  const selection = summarySelection(indexRuns(records).get("run")!);
+  return { key: selection.key, records: records.filter(record => selection.ids.includes(record.id)) };
+}
+
+it("shows only the last usable body in model order, even with trailing reasoning", () => {
+  const { records } = preview(input,
+    text("r", "final", 1, "Reviewed and approved"),
+    text("r", "final", 0, "Review complete"),
+    text("r", "final", 2, " \n"),
+    text("r", "final", 3, "Discarded", { phantom: true }),
+    thinking("r", "final", 4, "Reasoning", { phantom: true, completion }), end);
+  expect(runSummary(records).text).toBe("Reviewed and approved");
+});
+
+it("does not present text from a tool response as the run's final account", () => {
+  const { records } = preview(input, text("r", "tools", 0, "Checking the logs"),
+    tool("r", "tools", 1, "inspect", { completion }), end);
+  expect(runSummary(records).text).toBe("Review this change");
+});
+
+it("keeps the input when the last response has no body instead of borrowing tool progress or a prior attempt", () => {
+  const { records } = preview(input,
+    text("r", "tools", 0, "Checking"), settled,
+    text("r", "retry", 0, "Earlier attempt"), thinking("r", "final", 0), end);
+  expect(runSummary(records).text).toBe("Review this change");
+});
+
+it("refreshes a run on tool completion and ending, not on another run's input", () => {
+  const progress = text("r", "tools", 0, "Checking");
+  const active = preview(input, progress, settled);
+  expect(preview(input, progress, pending).key).not.toBe(active.key);
+  const finished = preview(input, progress, settled, end);
+  expect(finished.key).not.toBe(active.key);
+  expect(runSummary(finished.records).text).toBe("Review this change");
+  expect(preview(input, progress, settled, end, { ...input, group: "other" }).key).toBe(finished.key);
+});
 
 const call = (name: string, implementation: string | null = null) => ({ name, implementation });
 

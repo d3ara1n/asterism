@@ -1,4 +1,4 @@
-import { decodeExecution, inputSummary, AgentInputMessage, AutomaticSessionName } from "@asterism-app/builtin-api/contracts";
+import { Execution, inputSummary, AgentInputMessage, AutomaticSessionName } from "@asterism-app/builtin-api/contracts";
 import { SessionTitleAssigned, type SessionRecord, type SessionSnapshot } from "@asterism-app/sdk/contracts";
 
 const windowEdge = 4;
@@ -10,17 +10,20 @@ export interface NamingTurn { user: string; assistant?: string }
 
 /** Naming triggers and fallback consume only actual user input; corrupt records retain unknown so callers can stop evaluation. */
 export function userMessages(snapshot: Pick<SessionSnapshot, "records">, scope: "timeline" | "session") {
-  return snapshot.records.query(AgentInputMessage, { scope })
+  return snapshot.records.query(AgentInputMessage, { scope, group: null })
     .filter(message => message.status === "unknown" || message.data.sender.kind === "user");
 }
 
 /** Turns are an Agent domain projection; associate them by agent and request start, without counting loop starts/stops or tool batches as new turns. */
-export function collectTurns(records: readonly SessionRecord[]): NamingTurn[] {
-  const positions = new Map(records.map((record, i) => [record.id, i]));
+export function collectTurns(snapshot: Pick<SessionSnapshot, "records">): NamingTurn[] {
+  // The session tip at request start can be another resource's record, including a grouped run.
+  const positions = new Map(snapshot.records.index({ scope: "timeline" }).map(record => [record.id, record.sequence]));
+  const records = snapshot.records.all({ scope: "timeline", group: null, contracts: [AgentInputMessage.id, Execution.id] });
   const turns: NamingTurn[] = [];
   const inputs = new Map<string, { position: number; turn: NamingTurn | null }[]>();
   const responses = new Map<string, { turn: NamingTurn; texts: Map<number, string>; last: number }>();
-  for (const [position, record] of records.entries()) {
+  for (const record of records) {
+    const position = record.sequence;
     const input = AgentInputMessage.decode(record);
     if (input?.status === "known") {
       const agentInputs = inputs.get(record.source?.resource?.id ?? "") ?? [];
@@ -38,8 +41,8 @@ export function collectTurns(records: readonly SessionRecord[]): NamingTurn[] {
       agentInputs.push({ position, turn }); inputs.set(record.source?.resource?.id ?? "", agentInputs);
       continue;
     }
-    const output = decodeExecution(record);
-    if (output?.status !== "known" || output.data.type !== "block" || !record.source?.resource) continue;
+    const output = Execution.decode(record);
+    if (output?.status !== "known" || !record.source?.resource) continue;
     const block = output.data.block;
     if (block.kind !== "text" || !block.complete || !block.text.trim()) continue;
     const origin = block.requestParentId === null ? -1 : positions.get(block.requestParentId);
@@ -121,6 +124,12 @@ export function namingState(snapshot: SessionSnapshot) {
 
 /** Background checkpoints depend on newly committed user input, not on generated titles or Agent output. */
 export function automaticNamingTrigger(snapshot: SessionSnapshot, records: readonly SessionRecord[]): AutomaticNamingTrigger | null {
+  const userInput = records.some(record => {
+    if (record.group !== undefined) return false;
+    const input = AgentInputMessage.decode(record);
+    return input?.status === "known" && input.data.sender.kind === "user";
+  });
+  if (!userInput) return null;
   const inputs = userMessages(snapshot, "timeline");
   const latest = inputs.at(-1);
   if (latest?.status !== "known" || !records.some(record => record.id === latest.record.id)) return null;

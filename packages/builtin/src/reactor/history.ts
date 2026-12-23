@@ -1,14 +1,16 @@
 import type { RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, displayInputParts, Execution, inputSummary, ToolExecution } from "@asterism-app/builtin-api/contracts";
 import { RunEnded } from "./contract.ts";
+import { isFinalReply } from "../agent/response-messages.ts";
 
 export interface RunIndex {
   id: string;
   input: RecordInfo;
-  lastBlock?: string;
-  end?: string;
+  end?: RecordInfo;
   /** Tool operation records in append order. */
-  tools: string[];
+  tools: RecordInfo[];
+  /** Only executions after the last tool operation can belong to the final reply. */
+  tail: RecordInfo[];
 }
 
 /** A run starts with one grouped input. Positions of other runs may interleave arbitrarily. */
@@ -18,16 +20,26 @@ export function indexRuns(records: readonly RecordInfo[]) {
     const id = record.group;
     if (id === undefined) continue;
     if (record.contract.id === AgentInputMessage.id) {
-      runs.set(id, { id, input: record, tools: [] });
+      runs.set(id, { id, input: record, tools: [], tail: [] });
       continue;
     }
     const run = runs.get(id);
     if (!run) continue;
-    if (record.contract.id === RunEnded.id) run.end = record.id;
-    if (record.contract.id === Execution.id) run.lastBlock = record.id;
-    if (record.contract.id === ToolExecution.id) run.tools.push(record.id);
+    if (record.contract.id === RunEnded.id) run.end = record;
+    if (record.contract.id === Execution.id) run.tail.push(record);
+    if (record.contract.id === ToolExecution.id) {
+      run.tools.push(record);
+      run.tail.length = 0;
+    }
   }
   return runs;
+}
+
+/** Live rows show activity instead of a body preview. Tool completions change the same record in place. */
+export function summarySelection(run: RunIndex) {
+  const records = [run.input, ...run.tools, ...(run.end ? [...run.tail, run.end] : [])];
+  const ids = records.map(record => record.id);
+  return { ids, key: JSON.stringify([run.input.sessionId, ids, run.tools.map(tool => tool.pending)]) };
 }
 
 /** One tool call by its model-facing name and implementation contract. */
@@ -35,24 +47,37 @@ export interface ToolUse { name: string; implementation: string | null }
 /** Response position shared by a live tool block and its operation record. */
 export const blockKey = (block: { responseId: string; ordinal: number }) => `${block.responseId}:${block.ordinal}`;
 
+/** Retries can leave several responses after the last tool. A blank final response has no account. */
+function finalAccount(records: readonly SessionRecord[]) {
+  const executions = Execution.decodeAll(records);
+  const last = executions.at(-1);
+  if (last?.status !== "known") return null;
+  const { responseId } = last.data.block;
+  const blocks = executions.flatMap(entry =>
+    entry.status === "known" && entry.data.block.responseId === responseId ? [entry.data.block] : []);
+  if (!isFinalReply(blocks)) return null;
+  const lastText = blocks.sort((a, b) => a.ordinal - b.ordinal)
+    .findLast(block => block.kind === "text" && !block.phantom && block.text.trim());
+  return lastText?.kind === "text" ? lastText.text : null;
+}
+
 export function runSummary(records: readonly SessionRecord[]) {
   const input = AgentInputMessage.decodeAll(records)[0];
   const end = RunEnded.decodeAll(records)[0];
-  const last = Execution.decodeAll(records)[0];
-  const block = last?.status === "known" ? last.data.block : null;
   const result = end?.status === "known" ? end.data : null;
-  const summary = result?.reason === "completed" && block?.kind === "text" && !block.phantom ? block.text : null;
+  const summary = result?.reason === "completed" ? finalAccount(records) : null;
   const tools = ToolExecution.decodeAll(records).flatMap((entry): (ToolUse & { block: string })[] => {
     if (entry.status !== "known") return [];
     const { input, output } = entry.data;
     return [{ name: input.name, implementation: output?.implementation?.id ?? input.invocation?.implementation?.id ?? null, block: blockKey(input) }];
   });
   const message = input?.status === "known" ? input.data : null;
+  const prompt = message ? inputSummary(displayInputParts(message)) : "";
   return {
     sender: message?.sender ?? null,
     source: message && message.sender.kind !== "user" ? message.sender.name : null,
-    input: message ? inputSummary(displayInputParts(message)) : "",
-    text: summary || result?.error || (message ? inputSummary(displayInputParts(message)) : ""),
+    input: prompt,
+    text: summary || result?.error || prompt,
     result, tools,
   };
 }
