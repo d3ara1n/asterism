@@ -4,16 +4,16 @@ import { ContextCheckpoint } from "@asterism-app/builtin-api/contracts";
 import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes";
-import type { MaintenanceActivity, InlineFeedback } from "../feedback";
+import type { ConversationFeedback, InlineFeedback } from "../feedback";
 import { displayedTimeline, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
-import { groupConversationProcesses, settlingReplyIndex, visibleConversationProcesses } from "./conversation-process";
+import { groupConversationProcesses, processSummary, settlingReplyIndex, visibleConversationProcesses } from "./conversation-process";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 100, output: 20, total: 120, cacheRead: null, cacheWrite: null, reasoning: null } } satisfies ModelCompletion;
 function project(path: ReturnType<typeof node>[], running = false, live: readonly ModelLiveBlock[] = [],
-  feedback: readonly InlineFeedback[] = [], maintenance: readonly MaintenanceActivity[] = []) {
+  feedback: readonly ConversationFeedback[] = []) {
   const snapshot = sessionSnapshot(nodeView("s", "", path, path.at(-1)?.id ?? null));
-  const saved = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", running, feedback, { maintenance });
+  const saved = savedTimeline(snapshot.records.all({ scope: "timeline" }), "a", running, feedback);
   return groupConversationProcesses(displayedTimeline(withLive(saved, live)), running);
 }
 const ids = (grouped: ReturnType<typeof project>, open: readonly string[] = []) =>
@@ -296,14 +296,24 @@ describe("Conversation process folding by input groups", () => {
       { id: "retry", afterNodeId: "tool", level: "error", origin: "model", code: "provider_error", message: "HTTP 429" },
       { id: "error", afterNodeId: "reply", level: "error", origin: "model", code: "execution_failed", message: "Could not save the summary" },
     ];
-    const grouped = project(path, false, [], feedback, [{ id: "failed", operation: "compaction", afterNodeId: "reply", status: "failed" }]);
-    expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "failed", "error", "turn-metrics:u"]);
-    expect(ids(project(path, true, [], [], [{ id: "manual", operation: "compaction", afterNodeId: "reply", status: "running" }])))
+    const grouped = project(path, false, [], [...feedback, { id: "failed", operation: "compaction", afterNodeId: "reply", status: "failed" }]);
+    expect(ids(grouped)).toEqual(["u", "conversation-process:final", "reply", "error", "failed", "turn-metrics:u"]);
+    expect(ids(project(path, true, [], [{ id: "manual", operation: "compaction", afterNodeId: "reply", status: "running" }])))
       .toEqual(["u", "conversation-process:final", "reply", "turn-metrics:u"]);
     expect(ids(grouped, ["conversation-process:final"]))
-      .toEqual(["u", "tool", "conversation-process:final", "retry", "before", "reply", "failed", "error", "turn-metrics:u"]);
+      .toEqual(["u", "tool", "conversation-process:final", "retry", "before", "reply", "error", "failed", "turn-metrics:u"]);
     expect(grouped.items.find(item => item.kind === "conversation-process"))
       .toMatchObject({ summary: { errors: 1, notices: 0, compactions: 1 } });
+  });
+
+  it("warns only for saved tool inputs missing an outcome, not live calls or unfinished drafts", () => {
+    const input = { kind: "structured" as const, value: {} };
+    const call = { id: "call", responseId: "r", ordinal: 0, kind: "toolcall" as const, name: "read", draft: null, input };
+    const saved = { ...call, createdAt: "2026-10-01", callId: "c", complete: false, outcome: null };
+    expect(processSummary([saved], [])).toMatchObject({ warnings: 1, partial: 0, errors: 0 });
+    expect(processSummary([{ ...saved, input: null }, {
+      ...call, state: "executing", invocation: null, result: null,
+    }], []).warnings).toBe(0);
   });
 
   // Each folded item counts once by what happened: a failed compaction or tool call is an error, not also a compaction or call.
@@ -327,12 +337,12 @@ describe("Conversation process folding by input groups", () => {
       { id: "warning", afterNodeId: "failed", level: "warning", origin: "model", code: "websocket_transport", message: "Using HTTP" },
       { id: "info", afterNodeId: "rejected", level: "info", origin: "software", code: "info", message: "Noted" },
     ];
-    const maintenance: MaintenanceActivity[] = [
+    const maintenance: ConversationFeedback[] = [
       { id: "pruning-fallback", operation: "pruning", afterNodeId: "unknown", status: "fallback" },
       { id: "compaction-failed", operation: "compaction", afterNodeId: "unknown", status: "failed" },
       { id: "compaction-cancelled", operation: "compaction", afterNodeId: "partial", status: "cancelled" },
     ];
-    expect(project(path, false, [], feedback, maintenance).items.find(item => item.kind === "conversation-process"))
+    expect(project(path, false, [], [...feedback, ...maintenance]).items.find(item => item.kind === "conversation-process"))
       .toMatchObject({ summary: { errors: 5, warnings: 2, partial: 1, notices: 2, compactions: 1 } });
   });
 

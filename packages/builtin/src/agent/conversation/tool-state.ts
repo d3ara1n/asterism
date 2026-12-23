@@ -3,6 +3,11 @@ import { toolCompletion, type ToolInvocationInfo } from "@asterism-app/sdk/contr
 import type { AnyToolRenderProps } from "@asterism-app/sdk/renderer";
 
 export type ToolCallNode = Extract<TimelineItem, { kind: "toolcall" }>;
+/** A saved input records intent, not proof of execution. A live input can still settle. */
+export function missingToolOutcome(node: ToolCallNode): boolean {
+  return "outcome" in node && node.outcome === null && node.input !== null;
+}
+
 export interface ToolCallState {
   phase: "input" | "ready" | "executing" | "settled" | "incomplete";
   props: AnyToolRenderProps;

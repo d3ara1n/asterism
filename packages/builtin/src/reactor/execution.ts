@@ -47,7 +47,7 @@ export function createRun(id: string, object: ObjectExecutor, plugin: PluginCont
   return {
     view() {
       const transient = feedback.get(object);
-      return { id, startedAt, feedback: [...transient.inline], maintenance: [...transient.maintenance], activity: transient.activity };
+      return { id, startedAt, feedback: [...transient.entries], activity: transient.activity };
     },
     async execute(signal: AbortSignal): Promise<RunEnd> {
       try {

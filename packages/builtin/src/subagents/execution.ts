@@ -4,6 +4,7 @@ import { PluginApiError, type ContentServices } from "@asterism-app/sdk/runtime"
 import type { AgentConfiguration, ModelRole } from "@asterism-app/builtin-api/contracts";
 import { resolveRoleTarget } from "../configuration/runtime.ts";
 import { createAgentEngine, type AgentRuntime } from "../agent/agent.ts";
+import { MaintenanceFailure } from "../agent/context-maintenance.ts";
 import type { AgentLoopStatus } from "../agent/loop.ts";
 import { contextMessages } from "../agent/context-projection.ts";
 import { ended, type DelegationInput, type FinishedStatus, type TaskCompletion, type TaskSnapshot } from "./contract.ts";
@@ -72,7 +73,8 @@ export function classify(ending: RunEnding, interruption: RunInterruption): Fini
     return ended("cancelled", "cancelled", interruption.reason instanceof Error ? interruption.reason.message : "The task was cancelled.");
   if (ending.kind === "error") {
     const { error } = ending;
-    return ended("failed", error instanceof PluginApiError ? error.reason ?? error.code : "execution_failed",
+    const cause = error instanceof MaintenanceFailure ? error.cause : error;
+    return ended("failed", cause instanceof PluginApiError ? cause.reason ?? cause.code : "execution_failed",
       error instanceof Error ? error.message : String(error));
   }
   switch (ending.status) {

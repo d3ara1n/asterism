@@ -56,7 +56,7 @@ On desktops supporting the Dynamic Island, both pages observe the same unread ma
 
 Agent activity covers the full task, including tool waits, retry waits, and automatic context maintenance, rather than only model streaming. Manual compaction has its own task scope and reports its own result, not the outcome of an earlier conversational turn. Cancellation retains activity until work settles and does not manufacture an attention notice. Completion and failure notices are explicit domain decisions, not automatic consequences of ending an activity.
 
-The enabled island listens for builtin Agent notices independently of unread marks and OS delivery. The Agent owns the summary material. Execution progress identifies notified calls by live block ID; each keeps its own question text and summary until it leaves execution. The front interaction selects the compact line, regardless of the order in which Utility requests finish. A task result replaces pending interactions and belongs to the current history path. Summaries are transient presentation data, not history, model context or additional notices.
+The enabled island listens for builtin Agent notices independently of unread marks and OS delivery. The Agent owns the summary material. Execution progress identifies notified calls by live block ID; each keeps its own question text and summary until it leaves execution. The front interaction selects the compact line, regardless of the order in which Utility requests finish. A task result replaces pending interactions and belongs to the current history path. The failure code identifies what stopped the task, not an earlier attempt that was retried. Summaries are transient presentation data, not history, model context or additional notices.
 
 The session icon and title share one navigation button. Its accessible name includes the status summary. Hovering over the row or focusing it with the keyboard opens the preview. The action menu has its own hit target. Renaming preserves the local edit draft while background titles change. Archiving confirms the effect on running resources.
 
@@ -228,7 +228,9 @@ Independent interface commands, such as copying, saving, or opening a file, use 
 
 The Agent command list owns search and navigation; its command features report operation outcomes through toasts rather than an inline feedback area. A launched Agent task reports subsequent progress and execution failures in the conversation.
 
-Transient inline feedback survives view remount within its resource lifetime but does not enter history, model context, or usage totals. Original error details remain inspectable and copyable.
+Transient feedback at the same history position retains occurrence order. A maintenance operation owns its preparation, generation and persistence failures, so each failure appears once with its diagnostics. Agent feedback survives view remount within the resource lifetime. Reactor feedback lasts for the run. A settled run shows its recorded final error when the last response does not already explain it, even if no response block was saved.
+
+Transient feedback does not enter history, model context, or usage totals. Original error details remain inspectable and copyable when available.
 
 Structured questions appear in the tool’s execution body. Optional enlargement shares the same draft; closing it neither answers nor cancels. Required answers validate on submission, and optional skips remain explicit.
 

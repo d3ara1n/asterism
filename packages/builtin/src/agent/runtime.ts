@@ -328,7 +328,7 @@ export function createAgentModule(runtime: AgentRuntime) {
             lastTask: running ? null : feedback.result(object),
             recentTool: running ? controller.recentTool(object) : null,
             islandSummaries: controller.islandSummaries.view(object),
-            feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance],
+            feedback: [...transient.entries], manualThrough: transient.manualThrough,
             activity: running ? transient.activity : null };
         },
         async inspect(_data, object) {

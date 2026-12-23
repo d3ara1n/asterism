@@ -205,8 +205,8 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
           const result = (await advance(signal, turn, maintain, index))!;
           measured(result.completion?.usage ?? null, result.response);
           if (result.reason === "failed") {
-            env.failed?.(result);
             return { reason: result.reason, hasTools: false, details: result.details, retryable: result.retryable,
+              onFailure: () => env.failed?.(result),
               halt: result.code === "event_delivery" || result.code === "native_compaction_failed" };
           }
           return { reason: result.reason, hasTools: result.tools.length > 0 };

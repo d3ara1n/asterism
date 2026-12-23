@@ -59,7 +59,7 @@ export function createReactorModule(agents: AgentRuntime) {
         counts: () => ({ running: queue.running, queued: queue.queued.size }),
         live: () => [
           ...Array.from(active.values(), run => run.view()),
-          ...Array.from(queue.queued, id => ({ id, startedAt: null, feedback: [], maintenance: [], activity: null })),
+          ...Array.from(queue.queued, id => ({ id, startedAt: null, feedback: [], activity: null })),
         ],
       };
     }

@@ -8,7 +8,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { conversationMessages } from "../../messages/conversation";
 import { toolsMessages } from "../../messages/tools";
 import { Disclosure } from "./Disclosure";
-import { toolCallState, type ToolCallNode } from "./tool-state";
+import { missingToolOutcome, toolCallState, type ToolCallNode } from "./tool-state";
 import { BuiltinSettings } from "../../settings/contract";
 import { useStreamingDisclosure } from "../../shared/use-streaming-disclosure";
 import { viewStateKeys } from "./view-state";
@@ -35,7 +35,7 @@ export function ToolCall({ node }: { node: ToolCallNode }) {
     (view.streaming === true && view.body != null) || fallbackPreview, preferences, view.attention === true && view.body != null);
   const result = state.props.result;
   const settled = result && result.kind !== "running" ? result.kind : null;
-  const missingOutcome = state.phase === "incomplete" && node.input !== null;
+  const missingOutcome = missingToolOutcome(node);
   const tone = settled && isToolError(settled) ? "failed" : missingOutcome ? "warning" : undefined;
   const status = settled && settled !== "succeeded" ? i18n.text(toolOutcomeLabels[settled]) : null;
   const icon = state.phase === "input"

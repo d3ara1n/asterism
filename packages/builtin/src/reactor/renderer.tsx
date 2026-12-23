@@ -17,6 +17,7 @@ import { RunTimeline } from "../agent/conversation/Conversation";
 import { MessageTimestamp } from "../agent/conversation/MessageTimestamp";
 import { conversationTransition } from "../agent/conversation/motion";
 import { reactorSendToolRenderer } from "../agent/send/view";
+import { runningMaintenance } from "../agent/feedback";
 import { TimelineLinks } from "../agent/timeline-links";
 import { summarizeToolCall } from "../shared/tool-summary";
 import { conversationMessages } from "../messages/conversation";
@@ -69,8 +70,8 @@ function runTools(recorded: readonly (ToolUse & { block: string })[], blocks: re
 function useActivityText(live: Live, blocks: readonly ModelLiveBlock[]): string {
   const i18n = useI18n(), tools = useRendererTools();
   const format = (activity: string, tool = "") => i18n.formatMessage(subagentMessages.activity, { activity, tool });
-  const maintenance = live.maintenance.findLast(entry => entry.status === "running");
-  if (maintenance) return format(maintenance.operation === "pruning" ? "pruning" : "compacting");
+  const maintenance = runningMaintenance(live.feedback);
+  if (maintenance) return format(maintenance === "pruning" ? "pruning" : "compacting");
   if (live.activity?.resumeAt) return format("retrying");
   const last = blocks.at(-1);
   if (!last) return format("starting");
@@ -197,8 +198,8 @@ function RunPage({ run, live, back, focus }: { run: RunIndex; live?: Live; back(
       status={state ? { tone: tones[state], label: i18n.formatMessage(messages.state, { state }) } : undefined}
       actions={live && <Cancel id={run.id} />} />
     <SkillReferences>
-      <RunTimeline runId={run.id} running={state === "running"} feedback={live?.feedback ?? []}
-        maintenance={live?.maintenance ?? []} activity={live?.activity ?? null} executionStartedAt={live?.startedAt ?? null} />
+      <RunTimeline runId={run.id} running={state === "running"} feedback={live?.feedback ?? read.data?.feedback ?? []}
+        activity={live?.activity ?? null} executionStartedAt={live?.startedAt ?? null} />
     </SkillReferences>
   </>;
 }

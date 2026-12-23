@@ -1,4 +1,5 @@
 import { toolOutcomeTone } from "@asterism-app/sdk/ui";
+import { missingToolOutcome } from "./tool-state";
 import { isModelBlock, noticeLevel, timelineKey, type NoticeItem, type ProcessSummary, type TimelineItem } from "./timeline";
 
 export interface ProcessTimeline {
@@ -17,6 +18,7 @@ export function processSummary(tools: readonly ToolCallItem[], events: readonly 
     const tone = kind ? toolOutcomeTone(kind) : null;
     if (tone === "error") summary.errors++;
     else if (tone === "warning") summary.partial++;
+    else if (missingToolOutcome(tool)) summary.warnings++;
   }
   for (const event of events) {
     const level = noticeLevel(event);

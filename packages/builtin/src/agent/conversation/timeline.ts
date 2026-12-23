@@ -1,7 +1,7 @@
 import type { ModelBlock, ModelLiveBlock, RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { decodeExecution, ContextPruning, ContextCheckpoint, AgentInputMessage, type AgentMessageSender, type AgentInputPart } from "@asterism-app/builtin-api/contracts";
 import { turnMetrics, type TurnMeasurement, type TurnMetricsData } from "./turn-metrics.ts";
-import { diagnosticFeedback, type MaintenanceActivity, type MaintenanceOperation, type MaintenanceOutcome, type InlineFeedback } from "../feedback.ts";
+import { diagnosticFeedback, type ConversationFeedback, type MaintenanceActivity, type MaintenanceOperation, type MaintenanceOutcome, type InlineFeedback } from "../feedback.ts";
 import { belongsToConversation, type HistoryBoundary } from "./history-window.ts";
 import { checkpointDisplay, type CheckpointDisplay } from "../checkpoint-display.ts";
 import { isFinalReply } from "../response-messages.ts";
@@ -146,20 +146,20 @@ export function projectConversation(path: readonly RecordInfo[], source: string,
 }
 
 /** Transient feedback and execution state can change without rereading or retaining raw history bodies. */
-export function conversationTimeline(projection: ConversationProjection, running: boolean, feedback: readonly InlineFeedback[] = [],
-  maintenance: readonly MaintenanceActivity[] = []): SavedTimeline {
+export function conversationTimeline(projection: ConversationProjection, running: boolean, feedback: readonly ConversationFeedback[] = []): SavedTimeline {
   const after = new Map<string | null, TimelineItem[]>();
   for (const notice of projection.responseNotices.values()) after.set(notice.afterNodeId, [...after.get(notice.afterNodeId) ?? [], notice]);
-  for (const value of maintenance) {
-    if (value.status === "running") continue;
-    const items = after.get(value.afterNodeId) ?? [];
-    items.push({ kind: "maintenance", operation: value.operation, id: value.id, status: value.status, ...(value.details ? { details: value.details } : {}) });
-    after.set(value.afterNodeId, items);
-  }
   for (const value of feedback) {
-    if (value.responseId && projection.responseNotices.get(value.responseId)?.code === value.code) continue;
     const items = after.get(value.afterNodeId) ?? [];
-    items.push({ ...value, kind: "notice" }); after.set(value.afterNodeId, items);
+    if ("operation" in value) {
+      const { operation, id, status, details } = value;
+      if (status === "running") continue;
+      items.push({ kind: "maintenance", operation, id, status, ...(details && { details }) });
+    } else {
+      if (value.responseId && projection.responseNotices.get(value.responseId)?.code === value.code) continue;
+      items.push({ ...value, kind: "notice" });
+    }
+    after.set(value.afterNodeId, items);
   }
   const saved: TimelineItem[] = projection.boundary ? [] : [...(after.get(null) ?? [])];
   for (const entry of projection.entries) {
@@ -182,9 +182,9 @@ export function conversationTimeline(projection: ConversationProjection, running
 }
 
 /** Actual blocks come from the current path; local history readers use the same projection as remote conversation reads. */
-export function savedTimeline(path: readonly SessionRecord[], source: string, running: boolean, feedback: readonly InlineFeedback[] = [],
-  options: ProjectionOptions & { maintenance?: readonly MaintenanceActivity[] } = {}): SavedTimeline {
-  return conversationTimeline(projectConversation(path, source, options), running, feedback, options.maintenance);
+export function savedTimeline(path: readonly SessionRecord[], source: string, running: boolean, feedback: readonly ConversationFeedback[] = [],
+  options: ProjectionOptions = {}): SavedTimeline {
+  return conversationTimeline(projectConversation(path, source, options), running, feedback);
 }
 
 /** Live blocks follow saved items using response identity; the same block is not displayed twice once persisted. */

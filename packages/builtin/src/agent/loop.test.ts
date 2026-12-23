@@ -7,6 +7,18 @@ function port(overrides: Partial<AgentLoopPort>): AgentLoopPort {
 }
 
 describe("Agent request and turn boundaries", () => {
+  it("reports only the attempt that stops the turn as its failure", async () => {
+    const failures: number[] = [];
+    await runAgentLoop(port({
+      retry: { maxRetries: 1 },
+      async request(index) {
+        return { reason: "failed", hasTools: false, retryable: true, onFailure: () => { failures.push(index); },
+          details: { message: "Busy", responseHeaders: { "retry-after": "0" } } };
+      },
+    }), new AbortController().signal);
+    expect(failures).toEqual([1]);
+  });
+
   it("tool results continue the turn and steering does not reset its request budget", async () => {
     const indices: number[] = [];
     let completion = 0, steering = true;

@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { Execution, ToolExecution } from "@asterism-app/builtin-api/contracts";
 import { toRecord } from "@asterism-app/runtime/plugins/records.ts";
-import { call as tool, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import { agentSource, call as tool, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
+import { savedTimeline } from "../agent/conversation/timeline.ts";
 import type { NewNode } from "@asterism-app/runtime/shared/session.ts";
 import { RunEnded } from "./contract.ts";
 import { daysBefore, indexRuns, recentTools, runSummary, summarySelection } from "./history.ts";
@@ -29,6 +30,19 @@ it("shows only the last usable body in model order, even with trailing reasoning
     text("r", "final", 3, "Discarded", { phantom: true }),
     thinking("r", "final", 4, "Reasoning", { phantom: true, completion }), end);
   expect(runSummary(records).text).toBe("Reviewed and approved");
+});
+
+it("shows a run failure without a response, but does not repeat a failed response's diagnostic", () => {
+  const failed = event(RunEnded.id, { reason: "failed", error: "Service unavailable" }, { source: agentSource("r") });
+  const partial = text("r", "attempt", 0, "Partial", { complete: false, completion: { ...completion,
+    termination: { reason: "failed", origin: "model", code: "provider_error", message: "Request failed",
+      details: { message: "Service unavailable" }, retryable: false } } });
+  const notices = (...attempts: NewNode[]) => {
+    const { records } = preview(input, ...attempts, failed);
+    return savedTimeline(records, "r", false, runSummary(records).feedback, { group: "run" }).items.filter(item => item.kind === "notice");
+  };
+  expect(notices()).toMatchObject([{ level: "error", message: "Service unavailable" }]);
+  expect(notices(partial)).toMatchObject([{ message: "Request failed", details: { message: "Service unavailable" } }]);
 });
 
 it("does not present text from a tool response as the run's final account", () => {

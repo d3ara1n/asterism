@@ -267,7 +267,8 @@
 .seamButton:focus-visible .seamLabel { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 
 /* Defined after .seamButton so the compact process height overrides the default seam height. */
-.processSeam { height: 1.5rem; }
+.processSeam { height: auto; min-height: 1.5rem; }
+.processSeam .seamLabel { flex-wrap: wrap; justify-content: center; row-gap: 0.125rem; }
 .processKind { display: inline-flex; flex-shrink: 0; }
 .processTools {
   display: flex;

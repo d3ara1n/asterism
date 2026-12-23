@@ -31,7 +31,7 @@ import { AgentComposerPanels, AgentToolbar, AgentUIRegion, useComposerHidden } f
 import { AgentDraftsPanel } from "./drafts/Drafts";
 import { AgentStepsHud } from "../steps/StepsHud";
 import type { AgentExecutionState } from "../state";
-import type { AgentActivity, MaintenanceActivity, InlineFeedback } from "../feedback";
+import { runningMaintenance, type AgentActivity, type ConversationFeedback } from "../feedback";
 import { useConversationProcesses } from "./use-conversation-processes";
 import { useTimelineEntrances } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
@@ -126,8 +126,7 @@ function nearestRecordId(items: readonly TimelineItem[], startIndex: number, pre
 
 interface TimelineExecution {
   running: boolean;
-  feedback: readonly InlineFeedback[];
-  maintenance: readonly MaintenanceActivity[];
+  feedback: readonly ConversationFeedback[];
   activity: AgentActivity | null;
   executionStartedAt: number | null;
 }
@@ -153,14 +152,14 @@ export function RunTimeline({ runId, ...props }: TimelineExecution & { runId: st
   return <Timeline {...state} {...props} manualThrough={null} />;
 }
 
-function Timeline({ viewState, historyWindow, running, feedback, maintenance, manualThrough, activity, executionStartedAt }:
+function Timeline({ viewState, historyWindow, running, feedback, manualThrough, activity, executionStartedAt }:
   TimelineExecution & ReturnType<typeof timelineState> & { manualThrough: string | null }) {
   const i18n = useI18n();
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
   const agent = historyWindow.group === null;
   const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
-    snapshot, historyWindow, running, feedback, maintenance, manualThrough,
+    snapshot, historyWindow, running, feedback, manualThrough,
   );
   const later = read.data?.later ?? false;
   const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);
@@ -301,7 +300,7 @@ function Timeline({ viewState, historyWindow, running, feedback, maintenance, ma
   const statusAbsent = useMotionValue(0);
 
   if (!snapshot) return null;
-  const operation = maintenance.find(item => item.status === "running")?.operation;
+  const operation = runningMaintenance(feedback);
   const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
   const body = (
     <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>

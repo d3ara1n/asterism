@@ -4,7 +4,7 @@ import { AgentTurnEnded, type AgentTurnEndReason } from "@asterism-app/builtin-a
 import { createAgentEngine, type AgentRuntime } from "./agent.ts";
 import { sessionTimeline } from "./timeline.ts";
 import { agentRequestRetries } from "./retry.ts";
-import { diagnosticFeedback, feedbackOrigin, type RecentTool } from "./feedback.ts";
+import { diagnosticFeedback, feedbackOrigin, maintenanceFailureCode, type RecentTool } from "./feedback.ts";
 import type { createAgentFeedback } from "./feedback-state.ts";
 import { selectionOf, type AgentSelectionService } from "./selection.ts";
 import { MaintenanceFailure } from "./context-maintenance.ts";
@@ -54,6 +54,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
   };
   const report = (object: ObjectExecutor, error: unknown, signal: AbortSignal) => {
     if (signal.aborted) return;
+    if (error instanceof MaintenanceFailure) {
+      islandSummaries.failed(object.ref, maintenanceFailureCode(error.operation));
+      return;
+    }
     const details = describeError(error);
     const code = error instanceof PluginApiError ? error.code : "execution_failed";
     islandSummaries.failed(object.ref, code);
@@ -86,7 +90,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
         reason = await deps.execution.withActivity(object.ref, context => work(context.signal), { signal });
       } catch (error) {
         reason = signal.aborted ? "cancelled" : "failed";
-        if (!(error instanceof MaintenanceFailure)) report(object, error, signal);
+        report(object, error, signal);
       } finally { run.end(reason); }
     }, { object: object.ref }); }
     catch (error) { run.end("failed"); throw error; }

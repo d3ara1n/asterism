@@ -11,6 +11,7 @@ import { conversationMessages } from "../../messages/conversation";
 import { readRecordsAsync } from "../../shared/record-reading";
 import { liveTimeline } from "../conversation/timeline";
 import { interactions, type Interaction } from "./interactions";
+import { runningMaintenance } from "../feedback";
 import { AgentView } from "../data";
 import { messageSenderLabel } from "../message-presentation";
 import { islandLine, originalInput } from "./message";
@@ -50,7 +51,7 @@ function activity({ data, notice }: Props, blocks: readonly ModelLiveBlock[], to
     const tool = toolCue(block, tools, fallback);
     if (tool) return { state: "working", label: tool.label, tool };
   }
-  const operation = data.maintenance.find(item => item.status === "running")?.operation;
+  const operation = runningMaintenance(data.feedback);
   if (operation) return { state: "working", identity: operation,
     label: i18n.text(operation === "compaction" ? conversationMessages.compacting : conversationMessages.pruning) };
 

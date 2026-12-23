@@ -1,6 +1,7 @@
 import type { RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, displayInputParts, Execution, inputSummary, ToolExecution } from "@asterism-app/builtin-api/contracts";
 import { RunEnded } from "./contract.ts";
+import type { InlineFeedback } from "../agent/feedback.ts";
 import { isFinalReply } from "../agent/response-messages.ts";
 
 export interface RunIndex {
@@ -66,6 +67,16 @@ export function runSummary(records: readonly SessionRecord[]) {
   const end = RunEnded.decodeAll(records)[0];
   const result = end?.status === "known" ? end.data : null;
   const summary = result?.reason === "completed" ? finalAccount(records) : null;
+  // A failure before the first block leaves only the run end. A failed response
+  // can already carry the same explanation, with its full diagnostics.
+  const feedback: InlineFeedback[] = [];
+  if (end && result?.reason === "failed" && result.error) {
+    const last = Execution.decodeAll(records).at(-1);
+    const termination = last?.status === "known" ? last.data.block.completion?.termination : undefined;
+    if (termination?.reason !== "failed" || (termination.message !== result.error && termination.details?.message !== result.error)) {
+      feedback.push({ id: `run-error:${end.record.id}`, afterNodeId: end.record.id, level: "error", code: "run_failed", message: result.error });
+    }
+  }
   const tools = ToolExecution.decodeAll(records).flatMap((entry): (ToolUse & { block: string })[] => {
     if (entry.status !== "known") return [];
     const { input, output } = entry.data;
@@ -78,7 +89,7 @@ export function runSummary(records: readonly SessionRecord[]) {
     source: message && message.sender.kind !== "user" ? message.sender.name : null,
     input: prompt,
     text: summary || result?.error || prompt,
-    result, tools,
+    result, tools, feedback,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useRendererModels, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
-import type { MaintenanceActivity, InlineFeedback } from "../feedback";
+import type { ConversationFeedback } from "../feedback";
 import { readConversationView } from "./read-history";
 import { belongsToConversation, type ConversationHistoryWindow, type ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
@@ -9,8 +9,7 @@ import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from 
 
 /** Owns the reading window and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
-  running: boolean, feedback: readonly InlineFeedback[],
-  maintenance: readonly MaintenanceActivity[], manualThrough: string | null) {
+  running: boolean, feedback: readonly ConversationFeedback[], manualThrough: string | null) {
   const read = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
     { keepPrevious: true });
@@ -27,8 +26,8 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const output = liveTimeline(observed, blocks, retaining, tipRunning);
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
-  const saved = useMemo(() => data ? conversationTimeline(data.projection, output.active, feedback, maintenance) : null,
-    [data, output.active, feedback, maintenance]);
+  const saved = useMemo(() => data ? conversationTimeline(data.projection, output.active, feedback) : null,
+    [data, output.active, feedback]);
   // Live blocks only attach when the reading window reaches the timeline tip; historical slices never append live output.
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, later ? [] : output.visible)) : [],
     [saved, later, output.visible]);

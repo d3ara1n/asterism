@@ -256,7 +256,8 @@ describe("Conversation display reads", () => {
     expect(new Set(reads)).toEqual(new Set(["input", "operation", "reply"]));
     const timeline = withLive(conversationTimeline(result.projection, false, [
       { id: "notice", afterNodeId: "unrelated", level: "info", origin: "software", code: "info", message: "At this position" },
-    ], [{ id: "compaction-failed", operation: "compaction", afterNodeId: "other", status: "failed" }]), []);
+      { id: "compaction-failed", operation: "compaction", afterNodeId: "other", status: "failed" },
+    ]), []);
     expect(timeline.map(item => item.id)).toEqual(["input", "operation", "notice", "compaction-failed", "reply", "turn-metrics:input"]);
     expect(timeline.at(-1)).toMatchObject({ incomplete: false, replyMarkdown: "Done", metrics: { count: 2, usage: { input: { value: 100 } } } });
     expect(timeline.find(item => item.id === "operation")).toMatchObject({ kind: "toolcall", outcome });

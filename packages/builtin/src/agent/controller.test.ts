@@ -233,7 +233,7 @@ it("retires a failed prediction without retrying or reporting a conversation err
   f.controller.predict(f.object, offer.replyId);
   expect(f.controller.prediction(f.object)).toBeNull();
   expect(f.stream).toHaveBeenCalledTimes(1);
-  expect(f.feedback.get(f.object).inline).toEqual([]);
+  expect(f.feedback.get(f.object).entries).toEqual([]);
   expect(f.notices()).toEqual(["success"]);
 });
 
@@ -325,10 +325,10 @@ it("stops after native compaction failure without submitting a summary or a work
   expect(f.execution.run).not.toHaveBeenCalled();
   expect(f.consumeUsage).toHaveBeenCalledExactlyOnceWith(response);
   expect(f.path).toHaveLength(original);
-  expect(f.feedback.get(f.object).maintenance[0]?.details).toMatchObject({
+  expect(f.feedback.get(f.object).entries[0]?.details).toMatchObject({
     code: "native_compaction_failed", causes: [{ httpStatus: 400, message: "Encrypted content rejected" }],
   });
-  expect(f.feedback.get(f.object).inline).toHaveLength(0);
+  expect(f.feedback.get(f.object).entries).toHaveLength(1);
 });
 
 it("keeps completed segments when a later summary fails and never submits the oversized work request", async () => {
@@ -374,6 +374,24 @@ it("stops before sending an indivisible tool group larger than the segment budge
 });
 
 describe("Agent controller manual compaction", () => {
+  it("reports a checkpoint write failure once, with no generation retry or separate execution error", async () => {
+    const f = fixture();
+    f.controller.compact(f.object);
+    vi.spyOn(f.object, "commit").mockImplementation(() => {
+      throw Object.assign(new Error("Checkpoint write failed"), { retryable: true });
+    });
+    await f.driver.enter();
+    expect(f.stream).toHaveBeenCalledTimes(1);
+    expect(f.feedback.get(f.object).entries).toMatchObject([
+      { operation: "compaction", status: "failed", details: { message: "Checkpoint write failed" } },
+    ]);
+    expect(f.notices()).toEqual(["error"]);
+    await f.controller.islandSummaries.request(f.object, new AbortController().signal, {
+      models: { stream: f.stream }, usage: { consume: f.consumeUsage }, userAgent: "test", utility: () => ({ provider: "p", model: "m" }),
+    });
+    expect(JSON.stringify(f.stream.mock.calls.at(-1)![0].messages)).toContain("context_compaction_failed");
+  });
+
   it("compacts the entire native input in one request even when a pruning instruction would overflow", async () => {
     const values = Array.from({ length: 6 }, (_, i) => message("a", `${i} ` + "x".repeat(40_000)));
     values.splice(1, 0, call("a", "r", 0, "tool", { requestParentId: "0" }));
@@ -440,7 +458,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.turnEnds()).toEqual([]);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
     expect(f.notices()).toEqual(["success"]);
-    expect(f.feedback.get(f.object).maintenance).toEqual([]);
+    expect(f.feedback.get(f.object).entries).toEqual([]);
     expect(f.controller.running(f.object)).toBe(false);
   });
 
@@ -480,7 +498,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.controller.compact(f.object)).toBe(false);
     expect(f.controller.running(f.object)).toBe(false);
     expect(f.path).toEqual(before);
-    expect(f.feedback.get(f.object).maintenance).toEqual([]);
+    expect(f.feedback.get(f.object).entries).toEqual([]);
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.publish).not.toHaveBeenCalled();
   });
@@ -516,7 +534,7 @@ describe("Agent controller manual compaction", () => {
     await f.driver.enter();
 
     expect(f.feedback.result(f.object)).toEqual({ operation: "compaction", reason: "failed" });
-    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "failed", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).entries).toEqual([expect.objectContaining({ status: "failed", afterNodeId: "3" })]);
     expect(projectForAgent(f.snapshot(), "a")).toEqual(before);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
     expect(f.notices()).toEqual(["error"]);
@@ -529,7 +547,7 @@ describe("Agent controller manual compaction", () => {
     f.controller.compact(f.object);
     const task = f.driver.enter();
     await hold.entered.promise;
-    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "running", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).entries).toEqual([expect.objectContaining({ status: "running", afterNodeId: "3" })]);
     expect(f.activities()).toBe(1);
     const settled = f.controller.settled(f.object, new AbortController().signal);
     f.controller.cancel(f.object);
@@ -540,7 +558,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.path).toEqual(before);
     expect(projectForAgent(f.snapshot(), "a")).toEqual(projected);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
-    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).entries).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
     expect(f.notices()).toEqual([]);
     expect(f.activities()).toBe(0);
     expect(f.controller.running(f.object)).toBe(false);
@@ -559,7 +577,7 @@ describe("Agent controller manual compaction", () => {
     expect(f.controller.running(f.object)).toBe(false);
     expect(f.path).toEqual(before);
     expect(f.turn()).toBe(completed ? "completed" : "incomplete");
-    expect(f.feedback.get(f.object).maintenance).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
+    expect(f.feedback.get(f.object).entries).toEqual([expect.objectContaining({ status: "cancelled", afterNodeId: "3" })]);
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.turnEnds()).toEqual([]);
     expect(f.notices()).toEqual([]);
@@ -580,7 +598,7 @@ it.each([false, true])("bounds invalid pruning output and continues with availab
   f.controller.start(f.object);
   await f.driver.enter();
   expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(canCompact ? ["pruning", "compaction"] : ["pruning"]);
-  expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "fallback" }]);
+  expect(f.feedback.get(f.object).entries).toMatchObject([{ operation: "pruning", status: "fallback" }]);
   expect(f.path.slice(values.length).map(record => record.contract)).toEqual(canCompact ? [ContextCheckpoint.id] : []);
   expect(f.execution.run).toHaveBeenCalledTimes(1);
 });
@@ -597,14 +615,14 @@ it.each(["model", "software"])("only skips a failed pruning request for provider
   await f.driver.enter();
   expect(f.stream.mock.calls[0]![0].messages[2]).toMatchObject({ outcome: { model: [{ kind: "text" }, file] } });
   if (origin === "model") {
-    expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "fallback" }]);
+    expect(f.feedback.get(f.object).entries).toMatchObject([{ operation: "pruning", status: "fallback" }]);
     expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(["pruning", "compaction"]);
     expect(f.stream.mock.calls[1]![0].messages[2]).toMatchObject({
       outcome: { model: [{ kind: "text", text: expect.stringContaining("result.png") }] },
     });
     expect(f.execution.run).toHaveBeenCalledTimes(1);
   } else {
-    expect(f.feedback.get(f.object).maintenance).toMatchObject([{ operation: "pruning", status: "failed" }]);
+    expect(f.feedback.get(f.object).entries).toMatchObject([{ operation: "pruning", status: "failed" }]);
     expect(f.stream).toHaveBeenCalledTimes(1);
     expect(f.execution.run).not.toHaveBeenCalled();
   }

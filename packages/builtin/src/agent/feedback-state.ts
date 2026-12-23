@@ -1,15 +1,15 @@
 import type { ErrorDetails } from "@asterism-app/sdk/contracts";
 import type { ObjectExecutor, ObjectReader } from "@asterism-app/sdk/runtime";
-import type { TaskResult, AgentFeedback, InlineFeedback, MaintenanceActivity, MaintenanceOperation, MaintenanceOutcome, AgentActivity } from "./feedback.ts";
+import type { TaskResult, AgentFeedback, ConversationFeedback, MaintenanceActivity, MaintenanceOperation, MaintenanceOutcome, AgentActivity } from "./feedback.ts";
 
 interface FeedbackState {
   lastTask?: { nodeId: string | null; result: TaskResult };
   manualThrough: string | null;
-  inline: readonly InlineFeedback[];
-  maintenance: readonly MaintenanceActivity[];
+  /** Shared anchors retain occurrence order, including operations that write no record. */
+  entries: readonly ConversationFeedback[];
   activity: AgentActivity | null;
 }
-const empty: FeedbackState = { manualThrough: null, inline: [], maintenance: [], activity: null };
+const empty: FeedbackState = { manualThrough: null, entries: [], activity: null };
 
 /** Feedback within the resource lifecycle; positions reference only existing nodes, and neither saving nor rewinding creates history records. */
 export function createAgentFeedback(group?: string) {
@@ -53,7 +53,7 @@ export function createAgentFeedback(group?: string) {
       const previous = states.get(object.ref.id) ?? empty;
       states.set(object.ref.id, {
         ...previous,
-        inline: [...previous.inline, { ...value, id: `feedback:${++nextId}`, afterNodeId }],
+        entries: [...previous.entries, { ...value, id: `feedback:${++nextId}`, afterNodeId }],
       });
       object.invalidate();
     },
@@ -61,13 +61,13 @@ export function createAgentFeedback(group?: string) {
       const activity: MaintenanceActivity = { id: `maintenance:${++nextId}`, operation,
         afterNodeId: anchor(object), status: "running" };
       const previous = states.get(object.ref.id) ?? empty;
-      states.set(object.ref.id, { ...previous, maintenance: [...previous.maintenance, activity] });
+      states.set(object.ref.id, { ...previous, entries: [...previous.entries, activity] });
       object.invalidate();
       return (status: MaintenanceOutcome, details?: ErrorDetails) => {
         const current = states.get(object.ref.id) ?? empty;
-        const maintenance = current.maintenance.flatMap(value => value.id !== activity.id ? [value]
-          : status === "completed" ? [] : [{ ...value, status, ...(details ? { details } : {}) }]);
-        states.set(object.ref.id, { ...current, maintenance });
+        const entries = current.entries.flatMap(value => value.id !== activity.id ? [value]
+          : status === "completed" ? [] : [{ ...activity, status, ...(details ? { details } : {}) }]);
+        states.set(object.ref.id, { ...current, entries });
         object.invalidate();
       };
     },

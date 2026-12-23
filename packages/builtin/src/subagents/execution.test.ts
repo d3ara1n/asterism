@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { PluginApiError } from "@asterism-app/sdk/runtime";
+import { MaintenanceFailure } from "../agent/context-maintenance.ts";
 import { defaultAgents, defaultRoles } from "../configuration/defaults.ts";
 import { accumulateUsage, classify, resolveTask } from "./execution.ts";
 
@@ -48,6 +50,9 @@ describe("Subagent outcome classification", () => {
     expect(classify({ kind: "loop", status: "completed", failure: null }, null)).toMatchObject({ outcome: "succeeded", code: null });
     expect(classify({ kind: "loop", status: "limited", failure: null }, null)).toMatchObject({ outcome: "partial", code: "budget_exceeded" });
     expect(classify(failedRequest, null)).toMatchObject({ outcome: "failed", code: "network" });
+    const rejected = new PluginApiError("invalid_argument", "Invalid context projection");
+    const error = new MaintenanceFailure("pruning", rejected.message, rejected);
+    expect(classify({ kind: "error", error }, null)).toMatchObject({ outcome: "failed", code: "invalid_argument" });
     expect(classify({ kind: "error", error: new Error("Broken") }, null)).toMatchObject({ outcome: "failed", code: "execution_failed", message: "Broken" });
   });
 });

@@ -29,7 +29,9 @@ export interface MaintenanceContext {
 }
 
 /** The activity already carries the failure and its diagnostics. Stop without reporting a second notice. */
-export class MaintenanceFailure extends Error {}
+export class MaintenanceFailure extends Error {
+  constructor(readonly operation: MaintenanceOperation, message: string, cause: unknown) { super(message, { cause }); }
+}
 
 function oversized(context: MaintenanceContext, kind: keyof typeof maintenancePrompts, markers = 0) {
   return context.window != null && context.tokensBefore + Math.ceil(maintenancePrompts[kind].length / 4) + markers >= context.window;
@@ -66,7 +68,8 @@ export function createContextMaintenance() {
 }
 
 async function perform(signal: AbortSignal, context: MaintenanceContext, plan: MaintenancePlan) {
-  const end = context.begin(maintenanceOperation(plan));
+  const operation = maintenanceOperation(plan);
+  const end = context.begin(operation);
   let outcome: MaintenanceOutcome = "failed", failure: ErrorDetails | undefined;
   try {
     let result;
@@ -78,32 +81,32 @@ async function perform(signal: AbortSignal, context: MaintenanceContext, plan: M
         break;
       } catch (error) {
         signal.throwIfAborted();
-        const details = describeError(error);
         if (plan.kind === "pruning") {
-          failure = details;
           if (error instanceof InvalidMaintenanceOutput || feedbackOrigin(error) === "model") {
+            failure = describeError(error);
             outcome = "fallback";
             return false;
           }
-          throw new MaintenanceFailure(details.message);
+          throw error;
         }
         const retryable = error instanceof Error && "retryable" in error && error.retryable === true;
         const retry = nextRetry({ reason: "failed", retryable }, retries, agentRequestRetries, Infinity);
-        if (retry !== null) {
-          // Resample invalid output immediately. Provider failures use the work loop's cancellable backoff.
-          if (!(error instanceof InvalidMaintenanceOutput)) await waitForRetry(details, retry, signal);
-          continue;
-        }
-        // Attached diagnostics can describe the upstream cause rather than the adapter's diagnosis.
-        failure = error instanceof Error && "code" in error && error.code === "native_compaction_failed" && details.code !== error.code
-          ? { code: error.code, message: error.message, causes: [details] } : details;
-        throw new MaintenanceFailure(failure.message);
+        if (retry === null) throw error;
+        // Resample invalid output immediately. Provider failures use the work loop's cancellable backoff.
+        if (!(error instanceof InvalidMaintenanceOutput)) await waitForRetry(describeError(error), retry, signal);
       }
     }
     signal.throwIfAborted();
     context.apply({ ...result, tokensBefore: context.tokensBefore });
     outcome = "completed";
     return true;
+  } catch (error) {
+    signal.throwIfAborted();
+    // Preparation and persistence belong to this operation but never enter the generation retry loop.
+    const details = describeError(error);
+    failure = error instanceof Error && "code" in error && error.code === "native_compaction_failed" && details.code !== error.code
+      ? { code: error.code, message: error.message, causes: [details] } : details;
+    throw new MaintenanceFailure(operation, failure.message, error);
   } finally {
     end(outcome === "failed" && signal.aborted ? "cancelled" : outcome, failure);
   }

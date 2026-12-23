@@ -6,6 +6,8 @@ export interface AgentRequestOutcome {
   hasTools: boolean;
   /** A failed record delivery ends execution without consuming another input. */
   halt?: boolean;
+  /** Report the turn's blocking failure only after deciding against another attempt. */
+  onFailure?(): void;
   retryable?: boolean;
   details?: ErrorDetails;
 }
@@ -34,7 +36,10 @@ export async function runAgentLoop(port: AgentLoopPort, signal: AbortSignal): Pr
       const result = await port.request(request, signal);
       request++;
       status = result.reason;
-      if (result.halt) return status;
+      if (result.halt) {
+        result.onFailure?.();
+        return status;
+      }
       if (signal.aborted || result.reason === "cancelled") return "cancelled";
       const retry = nextRetry(result, retries, port.retry?.maxRetries ?? 0, limit - request);
       if (retry !== null) {
@@ -44,6 +49,7 @@ export async function runAgentLoop(port: AgentLoopPort, signal: AbortSignal): Pr
         continue;
       }
       retries = 0;
+      if (result.reason === "failed") result.onFailure?.();
       if (result.reason === "completed") {
         if (request < limit && port.consume()) continue;
         if (result.hasTools) continue;

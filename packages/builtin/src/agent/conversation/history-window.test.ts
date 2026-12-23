@@ -19,7 +19,7 @@ function project(path: ReturnType<typeof node>[], window: ConversationHistoryWin
   const index = view.records.index({ scope: "timeline" });
   const range = window.observe(index, latest?.status === "known"
     ? { checkpointId: latest.record.id, startId: index[retainedStart(index, latest)]!.id } : null);
-  return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, [], { ...range, maintenance });
+  return savedTimeline(view.records.all({ scope: "timeline" }), "a", false, maintenance, range);
 }
 const ids = (saved: ReturnType<typeof project>) => withLive(saved, []).map(item => item.id);
 
