@@ -4,6 +4,7 @@ import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { conversationMessages } from "../../messages/conversation";
 import { ExecutionErrorDetails } from "../ErrorDetails";
+import { incidentMessage } from "../error-presentation";
 import { BlockStateLine } from "./Disclosure";
 import type { TimelineItem } from "./timeline";
 import styles from "./timeline.module.css";
@@ -40,12 +41,12 @@ export function IncidentBlock({ message, details }: { message: ReactNode; detail
 /** Inline feedback inside a turn states either what went wrong or what merely happened. */
 export function FeedbackNotice({ node }: { node: Extract<TimelineItem, { kind: "notice" }> }) {
   const i18n = useI18n();
-  const message = node.code === "native_compaction_failed" ? i18n.text(conversationMessages.nativeCompactionFailed)
-    : node.code === "websocket_transport" ? i18n.text(conversationMessages.websocketFailed)
-    : node.form === "occurrence" && node.omittedFiles
-    ? i18n.formatMessage(conversationMessages.attachmentsOmitted, { files: node.omittedFiles.join(", ") })
-    : node.message;
-  if (node.form === "occurrence") return <OccurrenceRow>{message}</OccurrenceRow>;
-  return <IncidentBlock message={message}
+  if (node.form === "occurrence") {
+    const message = node.omittedFiles
+      ? i18n.formatMessage(conversationMessages.attachmentsOmitted, { files: node.omittedFiles.join(", ") })
+      : node.message;
+    return <OccurrenceRow>{message}</OccurrenceRow>;
+  }
+  return <IncidentBlock message={i18n.text(incidentMessage(node))}
     {...(node.details ? { details: <ExecutionErrorDetails code={node.code} details={node.details} /> } : {})} />;
 }
