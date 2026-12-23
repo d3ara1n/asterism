@@ -57,6 +57,7 @@
   "dependencies": {
     "@asterism-app/sdk": "*",
     "@comark/react": "0.10.1",
+    "@number-flow/react": "0.6.2",
     "@pierre/diffs": "1.7.3",
     "@shadcn/react": "0.3.1",
     "class-variance-authority": "0.7.1",

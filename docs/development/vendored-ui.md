@@ -1,6 +1,6 @@
 # Vendored UI maintenance
 
-Shared registry components live in `packages/ui/src/ui/` alongside project-owned controls. Host-only registry components such as `sonner` and `chart` live in `src/renderer/shared/ui/` so plugins do not receive them through the shared UI modules.
+Shared registry components live in `packages/ui/src/ui/` alongside project-owned controls. `number-flow.tsx` wraps the maintained `@number-flow/react` control and supplies the interface locale; it is not a registry component. Host-only registry components such as `sonner` and `chart` live in `src/renderer/shared/ui/` so plugins do not receive them through the shared UI modules.
 
 ## Import or update a registry component
 
@@ -33,5 +33,6 @@ Shared registry components live in `packages/ui/src/ui/` alongside project-owned
 - `chart` (host): the dark theme selector is `[data-mode=dark]`; the tooltip uses the popover surface with sans tabular figures.
 - `sonner` (host): derives `theme` from `useScheme()` instead of `next-themes`, colors status icons with semantic tokens (`text-success`, `text-warning`, `text-destructive`), and top-aligns the icon with the title line.
 - `orb-core`: cancels `requestAnimationFrame` whenever the SVG is offscreen (`IntersectionObserver`) or the document is hidden (`visibilitychange`) so occluded or hidden orbs do not wake the renderer every vsync.
+- `avatar`: imports `cn` from `../utils`. `Avatar` exposes its size through `--avatar-size` so the group can compute overlaps. `AvatarGroup` replaces `-space-x-2` and the members' `ring-background` with a negative inline margin and a radial mask on each member except the last. The gap then shows the row's actual fill, such as hover or selection, rather than one fixed color. `AvatarGroupCount` drops its ring for the same reason.
 - `scroll-area`: heavily customized around Radix `ScrollAreaPrimitive` (exposes viewport refs/props and content styling; supports both axes; uses an explicit Radix content element with caller-controlled display, a transparent track, and a semantic overlay thumb; normalizes Radix pointer coordinates for scaled canvases).
 - `message-scroller`: the jump button's screen-reader label comes from `commonMessages`; a nested Radix root preserves the primitive root's ref registration, while Viewport and Content compose through `asChild` so the same viewport owns scrolling and an overlay scrollbar; the viewport drops `scroll-fade-b` and native scrollbar styling.

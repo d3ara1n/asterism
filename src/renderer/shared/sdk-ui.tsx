@@ -40,6 +40,8 @@ import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { Progress } from "@asterism-app/ui/ui/progress";
 import { ProgressRing } from "@asterism-app/ui/ui/progress-ring";
 import { Skeleton } from "@asterism-app/ui/ui/skeleton";
+import { Avatar, AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@asterism-app/ui/ui/avatar";
+import { NumberFlow } from "@asterism-app/ui/ui/number-flow";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { PageState } from "@asterism-app/ui/ui/page-state";
 import { Marker, MarkerContent, MarkerIcon } from "@asterism-app/ui/ui/marker";
@@ -175,6 +177,7 @@ const sdkUi = {
   Alert, AlertTitle, AlertDescription, Badge,
   StatusIcon, StatusBadge, StatusText, StatusLabel,
   Spinner, Progress, ProgressRing, Skeleton, EmptyState, PageState,
+  Avatar, AvatarImage, AvatarFallback, AvatarBadge, AvatarGroup, AvatarGroupCount, NumberFlow,
   Marker, MarkerIcon, MarkerContent, SwatchGroup, ColorSwatch, TileSwatch, BrandMark,
 
   Separator, Card, CardTitle, CardDescription, CardAction, CardContent, CardFooter,
@@ -244,6 +247,7 @@ export {
   Alert, AlertTitle, AlertDescription, Badge,
   StatusIcon, StatusBadge, StatusText, StatusLabel,
   Spinner, Progress, ProgressRing, Skeleton, EmptyState, PageState,
+  Avatar, AvatarImage, AvatarFallback, AvatarBadge, AvatarGroup, AvatarGroupCount, NumberFlow,
   Marker, MarkerIcon, MarkerContent, SwatchGroup, ColorSwatch, TileSwatch, BrandMark,
 
   Separator, Card, CardTitle, CardDescription, CardAction, CardContent, CardFooter,

@@ -416,6 +416,35 @@ export const ProgressRing: UiComponent<ProgressRingProps> = hostUi("ProgressRing
 
 export const Skeleton: UiComponent<ComponentProps<"div">> = hostUi("Skeleton");
 
+/** Image or fallback mark in a circle; a group overlaps its members and masks each gap so any background shows through. */
+export interface AvatarProps extends ComponentProps<"span"> {
+  size?: "default" | "sm" | "lg";
+  asChild?: boolean;
+}
+export interface AvatarImageProps extends ComponentProps<"img"> {
+  onLoadingStatusChange?: (status: "idle" | "loading" | "loaded" | "error") => void;
+}
+export interface AvatarFallbackProps extends ComponentProps<"span"> {
+  /** Milliseconds to wait for the image before showing the fallback. */
+  delayMs?: number;
+}
+export const Avatar: UiComponent<AvatarProps> = hostUi("Avatar");
+export const AvatarImage: UiComponent<AvatarImageProps> = hostUi("AvatarImage");
+export const AvatarFallback: UiComponent<AvatarFallbackProps> = hostUi("AvatarFallback");
+export const AvatarBadge: UiComponent<ComponentProps<"span">> = hostUi("AvatarBadge");
+export const AvatarGroup: UiComponent<ComponentProps<"div">> = hostUi("AvatarGroup");
+export const AvatarGroupCount: UiComponent<ComponentProps<"div">> = hostUi("AvatarGroupCount");
+
+/** A number whose changed digits roll to the new value in the interface locale; unchanged digits stay still. */
+export interface NumberFlowProps {
+  value: number;
+  prefix?: string;
+  suffix?: string;
+  className?: string;
+  "aria-hidden"?: boolean | "true" | "false";
+}
+export const NumberFlow: UiComponent<NumberFlowProps> = hostUi("NumberFlow");
+
 export interface EmptyStateProps {
   icon?: ReactNode;
   label: ReactNode;
