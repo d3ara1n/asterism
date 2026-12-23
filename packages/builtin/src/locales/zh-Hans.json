@@ -243,7 +243,7 @@
   "conversation.events.source": "事件 · {name}",
   "conversation.drafts.title": "草稿箱",
   "conversation.drafts.moreActions": "更多操作",
-  "conversation.drafts.save": "存入草稿",
+  "conversation.drafts.save": "保存草稿",
   "conversation.drafts.sendTiming": "发送时机",
   "conversation.drafts.held.label": "保留",
   "conversation.drafts.steer.label": "本轮跟进",

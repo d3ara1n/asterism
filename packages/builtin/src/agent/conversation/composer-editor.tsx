@@ -14,6 +14,7 @@ import { ReferenceChip } from "./reference-node";
 import { parseComposerInline, parseComposerText, parsePastedReferences, referenceNodeName, referenceTriggerAllowedAfter, serializeDoc } from "./reference-serialization";
 import { ReferenceMenu, type ReferenceMenuHandle } from "./reference-menu";
 import { composerTextLimit } from "./draft";
+import { ComposerWritingMotion, predictionInk, referenceInk, writingMotionKey } from "./writing-motion";
 import styles from "./composer.module.css";
 
 export interface ComposerEditorHandle {
@@ -73,7 +74,8 @@ function referenceSuggestion(bridge: { current: EditorBridge }) {
 
 function editPrediction(editor: Editor, prediction: string | null) {
   if (!prediction || !editor.isEditable || !editor.isEmpty || editor.view.composing) return false;
-  return editor.chain().insertContent({ type: "text", text: prediction }).focus("end").run();
+  return editor.chain().insertContent({ type: "text", text: prediction })
+    .setMeta(writingMotionKey, predictionInk(editor.state.selection.from, prediction)).focus("end").run();
 }
 
 /** Ctrl+Enter takes precedence over HardBreak's Mod+Enter on Windows and Linux. */
@@ -135,7 +137,7 @@ function createOptions(bridge: { current: EditorBridge }) {
       Document, Paragraph, Text, HardBreak, UndoRedo, ReferenceChip,
       CharacterCount.configure({ limit: composerTextLimit }),
       Placeholder.configure({ placeholder: () => bridge.current.prediction ?? bridge.current.placeholder }),
-      referenceSuggestion(bridge), composerShortcuts(bridge), referenceDrop,
+      referenceSuggestion(bridge), composerShortcuts(bridge), referenceDrop, ComposerWritingMotion,
     ],
     editorProps: {
       attributes: () => {
@@ -211,7 +213,7 @@ export function ComposerEditor({ ref, value, placeholder, prediction, label, dis
 
   return <div className={styles.editorWrap} onCompositionStartCapture={() => setComposing(true)}
     onCompositionEndCapture={() => setComposing(false)} onBlur={() => setComposing(false)}>
-    <EditorContent editor={editor} />
+    <EditorContent className={styles.editorViewport} editor={editor} />
     <AnimatePresence>
       {suggestion && <ReferenceMenu key="references" ref={menu => { bridge.current.menu = menu; }} listId={listId} query={suggestion.query} composing={composing}
         onActiveChange={setActiveId}
@@ -225,6 +227,7 @@ export function ComposerEditor({ ref, value, placeholder, prediction, label, dis
           editor.chain().focus()
             .insertContentAt(suggestion.range, [
               { type: referenceNodeName, attrs: { label, href } }, { type: "text", text: " " }])
+            .setMeta(writingMotionKey, referenceInk(suggestion.range.from))
             .run();
         }} />}
     </AnimatePresence>

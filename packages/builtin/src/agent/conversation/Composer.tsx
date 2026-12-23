@@ -1,7 +1,7 @@
 import { IconButton, cn, Button, InputGroup, InputGroupAddon, Kbd, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { useI18n, useRendererApplication, useRendererObject } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { Square, ArrowUp, Archive, Paperclip, FileType } from "lucide-react";
+import { Square, ArrowUp, Paperclip, FileType } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode, type RefObject } from "react";
 import { composerContent, composerTextLimit, type MessageDraft } from "./draft";
@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages } from "../../messages/conversation";
 import { mediaMessages } from "../../messages/media";
-import { conversationEase, conversationTransition, immediateTransition } from "./motion";
+import { conversationTransition, immediateTransition } from "./motion";
 import shared from "../../shared/shared.module.css";
 import styles from "./composer.module.css";
 
@@ -50,7 +50,7 @@ function PrimaryActionSlot({ swapKey, children }: { swapKey: string; children: R
     <AnimatePresence initial={false}>
       <motion.div key={swapKey} className={styles.primaryActionLayer}
         initial={{ opacity: 0, scale: 0.6, rotate: -45 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.6, rotate: 45 }}
-        transition={reducedMotion ? immediateTransition : { duration: 0.2, ease: conversationEase }}>
+        transition={reducedMotion ? immediateTransition : conversationTransition}>
         <LeavingInert>{children}</LeavingInert>
       </motion.div>
     </AnimatePresence>
@@ -60,6 +60,30 @@ function PrimaryActionSlot({ swapKey, children }: { swapKey: string; children: R
 function LeavingInert({ children }: { children: ReactNode }) {
   const present = useIsPresent();
   return <div className={styles.contents} inert={!present}>{children}</div>;
+}
+
+function ContextActions({ predicted, hasDraft, incomplete, saveDisabled, controlDisabled, onSave, onEdit, onContinue }: {
+  predicted: boolean; hasDraft: boolean; incomplete: boolean; saveDisabled: boolean; controlDisabled: boolean;
+  onSave(): void; onEdit(): void; onContinue(): void;
+}) {
+  const i18n = useI18n();
+  const reducedMotion = useReducedMotion();
+  const action = (key: string, label: string, disabled: boolean, onClick: () => void, shortcut?: "Control+Enter" | "Tab") =>
+    <motion.div key={key} className={styles.contextAction}
+      initial={{ opacity: 0, x: 6, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 6, scale: 0.96 }}
+      transition={reducedMotion ? immediateTransition : conversationTransition}>
+      <LeavingInert>
+        <Button type="button" size="sm" variant="outline" className={styles.pillButton} disabled={disabled} onClick={onClick}
+          aria-keyshortcuts={shortcut}>
+          {label}{shortcut && <Kbd>{shortcut === "Control+Enter" ? "Ctrl+Enter" : shortcut}</Kbd>}
+        </Button>
+      </LeavingInert>
+    </motion.div>;
+  return <AnimatePresence initial={false} mode="popLayout" anchorX="right">
+    {hasDraft && action("save", i18n.text(conversationMessages.saveDraft), saveDisabled, onSave, "Control+Enter")}
+    {predicted ? action("edit", i18n.text(conversationMessages.editPrediction), controlDisabled, onEdit, "Tab")
+      : incomplete && action("continue", i18n.text(conversationMessages.continue), controlDisabled, onContinue)}
+  </AnimatePresence>;
 }
 
 export function MessageComposer({ draft, prediction, inputRef, ready, executionState, writable, onSend, onSave, onCancel, onContinue, onAttachDirectories }: {
@@ -96,7 +120,6 @@ export function MessageComposer({ draft, prediction, inputRef, ready, executionS
   const showPredicting = useDelayedBusy(generating, { busyDelay: 500, busyMinDuration: 0 });
   const saveDisabled = busy || !ready || state.uploading || !hasDraft;
   const saveDraft = () => { if (!saveDisabled) void onSave(); };
-  const saveLabel = i18n.text(conversationMessages.saveDraft);
   const onFileError = (error: UiText) => toast.error(i18n.text(error));
   const fileEvents = fileInputEvents(draft, !dropsEnabled, onFileError);
   // Capture file drags before the editor or workbench can interpret them. Text and references pass through.
@@ -159,24 +182,13 @@ export function MessageComposer({ draft, prediction, inputRef, ready, executionS
       placeholder={i18n.formatMessage(conversationMessages.inputPlaceholder)} />
     <InputGroupAddon align="block-end" data-disabled={busy} className={styles.toolbar}>
       <AttachFiles draft={draft} disabled={busy || !ready} onError={onFileError} />
-      <IconButton type="button" variant="ghost" size="icon-sm" label={saveLabel} tooltip={`${saveLabel} (Ctrl+Enter)`}
-        aria-keyshortcuts="Control+Enter" disabled={saveDisabled} onClick={saveDraft}><Archive /></IconButton>
       <DraftFiles draft={draft} disabled={busy} />
       {generating && showPredicting && <span role="status" className={cn("type-caption", styles.predictionHint, !reducedMotion && shared.pulse)}>
         {i18n.text(conversationMessages.predicting)}
       </span>}
-      <AnimatePresence initial={false}>
-        {(predicted || executionState === "incomplete") && <motion.div key={predicted ? "edit" : "continue"} className={shared.shrink}
-          initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 6 }}
-          transition={reducedMotion ? immediateTransition : conversationTransition}>
-          <LeavingInert>
-            <Button type="button" size="sm" variant="outline" className={styles.pillButton} disabled={!writable || controlPending}
-              onClick={() => { if (predicted) inputRef.current?.editPrediction(); else void control(onContinue); }}>
-              {predicted ? <>{i18n.text(conversationMessages.editPrediction)}<Kbd>Tab</Kbd></> : i18n.formatMessage(conversationMessages.continue)}
-            </Button>
-          </LeavingInert>
-        </motion.div>}
-      </AnimatePresence>
+      <ContextActions predicted={!!predicted} hasDraft={hasDraft} incomplete={executionState === "incomplete"}
+        saveDisabled={saveDisabled} controlDisabled={!writable || controlPending} onSave={saveDraft}
+        onEdit={() => inputRef.current?.editPrediction()} onContinue={() => void control(onContinue)} />
       <PrimaryActionSlot swapKey={running ? "stop" : "send"}>
         {running ? <IconButton type="button" variant="secondary" size="icon-sm" className={styles.pillButton} disabled={cancelDisabled}
           label={i18n.formatMessage(conversationMessages.stop)} onClick={() => { void control(onCancel); }}>

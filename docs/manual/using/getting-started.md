@@ -33,7 +33,7 @@ In an Agent conversation, press `Enter` to send or `Shift+Enter` to start a new 
 - **Next turn** (default) queues a separate task. Each queued message starts a new turn, in the order shown in the drafts box.
 - **This turn** adds a correction or extra context to the next model request. The current response and any tool calls finish first. If the turn ends before the message joins it, the message goes into the next turn.
 
-Press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
+Once you type a message or attach a file, **Save draft** appears next to the primary action. Click it or press `Ctrl+Enter` to save the message and its attachments as a **Keep** draft, whether the Agent is idle or running. The composer clears so you can write another message. A **Keep** draft stays unsent until you take it out or change its delivery timing. You can also change the timing of a queued message in the drafts box before delivery.
 
 After a reply, the empty message box can show a predicted message in gray. Press `Enter` or click **Send** to send it directly. Press `Tab` or click **Edit** to put it in the message box without sending it. You can then make changes or save it as a draft. Typing or attaching a file hides the prediction. Clearing the box and removing all attachments can bring it back.
 

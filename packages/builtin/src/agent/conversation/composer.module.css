@@ -9,7 +9,7 @@
   background-color: var(--card-shell);
   padding: 0.25rem;
   box-shadow: var(--shadow-lift);
-  transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 .tray:has([data-slot="input-group-control"]:focus) { border-color: var(--ring); }
 .primaryActionSlot {
@@ -28,20 +28,35 @@
 }
 .editorSheet:has([data-slot="input-group-control"]:focus-visible) { box-shadow: var(--shadow-sheet); }
 .toolbar {
+  position: relative;
+  container: composer-actions / inline-size;
   min-width: 0;
   gap: 0.25rem;
   padding-inline: 0.375rem;
   padding-bottom: 0.375rem;
 }
 .toolbar[data-disabled="true"] { cursor: default; }
+.contextAction { flex: none; transform-origin: right center; }
+@container composer-actions (width < 26rem) {
+  .contextAction kbd { display: none; }
+}
+@container composer-actions (width < 20rem) {
+  .contextAction .pillButton { padding-inline: 0.5rem; }
+}
 .predictionHint { color: var(--muted-foreground); white-space: nowrap; user-select: none; }
 .pillButton { border-radius: 9999px; }
 .stopIcon { width: 0.75rem; height: 0.75rem; fill: currentColor; }
 .sendButton {
   border-radius: 9999px;
-  transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1), transform 150ms cubic-bezier(0.4, 0, 0.2, 1), scale 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
 }
-.sendButton:active { scale: 0.9; }
+@media (prefers-reduced-motion: no-preference) {
+  .sendButton:disabled { scale: 0.93; }
+  .sendButton:enabled:active { scale: 0.9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tray, .sendButton { transition: none; }
+}
 
 /* File drop overlays */
 .dropOverlayGrid {
@@ -94,6 +109,7 @@
 
 /* TipTap composer editor */
 .editorWrap { position: relative; width: 100%; min-width: 0; }
+.editorViewport { position: relative; overflow: clip; }
 .editorSurface {
   min-height: 4rem;
   max-height: 15rem;
@@ -123,6 +139,38 @@
   margin-right: -100%;
   overflow-wrap: anywhere;
 }
+
+.writingCaret {
+  position: absolute;
+  pointer-events: none;
+  inset: 0 auto auto 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--primary);
+  transition-duration: calc(var(--motion-fast) / 2);
+  transition-timing-function: var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editorSurface:has(+ .writingCaret:not([hidden])) { caret-color: transparent; }
+  .editorSurface[aria-placeholder] p:global(.is-editor-empty):first-child::before {
+    animation: show-prediction var(--motion-fast) var(--ease-out);
+  }
+  .freshText { animation: write-in calc(var(--motion-fast) * 0.8) var(--ease-out); }
+  .acceptedPrediction { animation: accept-prediction var(--motion-fast) var(--ease-out); }
+  .insertedReference [data-reference-chip] { animation: reference-in var(--motion-fast) var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .writingCaret { display: none; }
+}
+/* Paint the glyphs through a sharp shadow during entry. Moving the inline box itself
+   would also move the caret coordinates measured by ProseMirror. */
+@keyframes write-in {
+  from { -webkit-text-fill-color: transparent; text-shadow: 0 2px currentColor; opacity: 0.18; }
+  to { -webkit-text-fill-color: transparent; text-shadow: 0 0 currentColor; opacity: 1; }
+}
+@keyframes show-prediction { from { opacity: 0.5; } }
+@keyframes accept-prediction { from { color: var(--muted-foreground); } }
+@keyframes reference-in { from { opacity: 0.5; transform: translateY(2px) scale(0.96); } }
 
 /* Draft files & attachments */
 .fileDetails > :not(:first-child) { margin-top: 0.25rem; }
