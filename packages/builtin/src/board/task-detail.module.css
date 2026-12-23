@@ -7,239 +7,70 @@
   gap: 0.5rem;
 }
 
-/* TaskDetail shell & header */
+/* Task detail: content sits flat on the sheet; properties form one group with hairlines between rows. */
 .goneState { padding: 1.5rem; }
-.headerActions { display: flex; align-items: center; gap: 0.125rem; }
-.deleteTrigger { color: var(--destructive); }
-
-@media (hover: hover) { .deleteTrigger:where(:not(:disabled)):hover { color: var(--destructive); } }
-
-.deletePopover {
-  display: flex;
-  width: 16rem;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.75rem;
-}
-.popoverText { font-size: 0.75rem; line-height: 1rem; }
-.inlineActions { display: flex; justify-content: flex-end; gap: 0.375rem; }
-
-/* TaskDetail scroll body & hero card */
 .bodyContent {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
   padding: 0.75rem;
 }
-.errorBanner {
-  border-radius: var(--radius-md);
-  background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
-  padding: 0.375rem 0.625rem;
-  color: var(--destructive);
-}
-.heroCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--card);
-  padding: 0.75rem;
-}
-.titleInput {
-  height: 1.75rem;
-  flex: 1 1 0%;
-  font-size: 0.75rem;
-  line-height: 1rem;
-}
-.titleHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.titleGroup {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-}
-.taskId {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1rem;
-  color: var(--muted-foreground);
-}
-.taskTitle {
-  min-width: 0;
-  font-size: 0.875rem;
-  line-height: 1.375;
-  font-weight: 500;
-}
-.refineBadge {
-  height: 1rem;
-  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
-  padding-inline: 0.375rem;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--warning);
-}
-.groupBadge {
-  height: 1rem;
-  padding-inline: 0.375rem;
-  font-size: 10px;
-  font-weight: 400;
-}
-.transitionBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  padding-top: 0.125rem;
-}
-.cancelTaskButton { margin-inline-start: auto; color: var(--muted-foreground); }
+.titleBlock { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; }
+.titleRow { display: flex; min-width: 0; align-items: flex-start; gap: 0.25rem; }
+.title { min-width: 0; flex: 1 1 0%; overflow-wrap: break-word; user-select: text; padding-top: 0.125rem; }
+.titleForm { display: flex; min-width: 0; align-items: center; gap: 0.25rem; }
+.transitionBar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
 .mutedAction { color: var(--muted-foreground); }
 
-@media (hover: hover) {
-  .cancelTaskButton:where(:not(:disabled)):hover, .mutedAction:where(:not(:disabled)):hover {
-    color: var(--accent-foreground);
-  }
-}
+@media (hover: hover) { .mutedAction:where(:not(:disabled)):hover { color: var(--accent-foreground); } }
 
-.composerBox {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background-color: color-mix(in oklab, var(--muted) 30%, transparent);
-  padding: 0.625rem;
-}
-.composerTextarea {
-  field-sizing: fixed;
-  background-color: var(--background);
-  font-size: 0.75rem;
-  line-height: 1rem;
-}
+.transitionBar > .mutedAction { margin-inline-start: auto; }
+.composer { display: flex; flex-direction: column; }
+.composerInput { max-height: 10rem; min-height: 0; padding-block: 0.5rem; font-size: 0.75rem; line-height: 1rem; }
+.composerActions { justify-content: flex-end; gap: 0.25rem; }
 
-/* Metadata grid */
-.metaCard {
+/* Properties */
+.properties { display: flex; flex-direction: column; padding-inline: 0.75rem; }
+.properties > :not(:first-child) { border-top: 1px solid var(--border); }
+.propertyRow {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.625rem;
-  border-radius: var(--radius-lg);
-  background-color: color-mix(in oklab, var(--muted) 40%, transparent);
-  padding: 0.75rem;
-}
-.agentChipWrap { padding-top: 0.125rem; }
-.selectTrigger { width: 100%; font-size: 0.75rem; line-height: 1rem; }
-
-/* Dependencies card */
-.dependenciesCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--card);
-  padding: 0.75rem;
-}
-.dependenciesHeader {
-  display: flex;
+  grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.375rem;
 }
-.depPickerPopover { width: 16rem; padding: 0.5rem; }
-.depPickerScroll { max-height: 12rem; }
-.depPickerRow {
-  display: flex;
-  cursor: pointer;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-sm);
-  padding: 0.25rem 0.375rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-}
-
-@media (hover: hover) { .depPickerRow:hover { background-color: color-mix(in oklab, var(--muted) 60%, transparent); } }
-
-.depCode { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); }
-.depChipList { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-.depChip {
+.propertyLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.propertyValue { min-width: 0; }
+.selectTrigger { width: 100%; }
+.actorValue { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.chipList { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.taskChip {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 0.25rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--card);
+  padding: 0.125rem 0.375rem;
   font-size: 0.75rem;
   line-height: 1rem;
-  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  transition: background-color var(--motion-fast) var(--ease-out);
 }
-.depChipDone {
-  border-color: color-mix(in oklab, var(--success) 35%, transparent);
-  background-color: color-mix(in oklab, var(--success) 5%, transparent);
-  color: var(--muted-foreground);
-  text-decoration-line: line-through;
-}
-.depChipPending {
-  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  background-color: color-mix(in oklab, var(--warning) 5%, transparent);
-  color: var(--foreground);
-}
-.depChipDownstream { background-color: color-mix(in oklab, var(--muted) 35%, transparent); }
+.taskChip:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
-@media (hover: hover) { .depChip:where(:not(:disabled)):hover { background-color: var(--accent); } }
+@media (hover: hover) { .taskChip:where(:not(:disabled)):hover { background-color: var(--accent); } }
 
-.depChipId { font-family: var(--font-mono); font-size: 11px; }
-.depChipTitle {
-  max-width: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.blocksSubsection {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  border-top: 1px solid var(--border);
-  padding-top: 0.5rem;
-}
+.taskChip > svg { width: 0.75rem; height: 0.75rem; }
+.taskChipId { flex-shrink: 0; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--muted-foreground); }
+.taskChipTitle { min-width: 0; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* MarkdownSection */
-.sectionCard {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--card);
-  padding: 0.75rem;
-}
-.sectionWarning {
-  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  background-color: color-mix(in oklab, var(--warning) 5%, transparent);
-}
-.sectionSuccess {
-  border-color: color-mix(in oklab, var(--success) 35%, transparent);
-  background-color: color-mix(in oklab, var(--success) 5%, transparent);
-}
-.sectionHeader {
-  margin-bottom: 0.375rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.sectionBadge {
-  height: 1rem;
-  padding-inline: 0.375rem;
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-.fixedTextarea { field-sizing: fixed; font-size: 0.75rem; line-height: 1rem; }
-.markdownBody { font-size: 0.75rem; line-height: 1rem; user-select: text; }
-
-/* Reduced motion */
+/* Markdown sections */
+.section { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; }
+.section + .section { border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: -0.25rem; }
+.sectionHeader { display: flex; min-height: 1.5rem; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.sectionTitle { display: inline-flex; align-items: center; gap: 0.25rem; }
+.sectionTitle > svg { width: 0.75rem; height: 0.75rem; }
+.markdownBody { min-width: 0; user-select: text; }
+.addRow { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-inline: -0.5rem; }

@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { AlertTriangle, Check, Columns3, FolderKanban, Layers, ListFilter, PenLine, Plus, Rows3, X } from "lucide-react";
+import { AlertTriangle, Check, FolderKanban, Layers, ListFilter, PenLine, Plus, X } from "lucide-react";
 import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
-import { DialogSlot, commonMessages, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, IconButton, Input, Spinner, StatefulIconButton, cn } from "@asterism-app/sdk/ui";
+import {
+  ActionMenuToggleItem, DialogSlot, commonMessages, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, IconButton, Input, Spinner, StatefulIconButton, cn,
+} from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { SlidePage } from "../shared/slide-page";
@@ -12,13 +15,14 @@ import {
   type BoardGroup, type BoardState, type BoardStatus, type BoardTask, type BoardTaskDerived,
 } from "./model";
 import { GroupsDialog, NewTaskDialog } from "./BoardDialogs";
-import { PipelineTaskCard, type QuickFilter, type RetainedBoardView, type TopologyHighlight } from "./BoardTaskCard";
+import { PipelineTaskCard, type ComposerMode, type QuickFilter, type RetainedBoardView, type TopologyHighlight } from "./BoardTaskCard";
 import { BoardKanbanView, BoardNarrowView, BoardSwimlaneView, type SwimlaneRow } from "./BoardViews";
 import { TaskDetail } from "./TaskDetail";
 import { SegmentedPipelineBar, useBoardMutation } from "./ui";
 import styles from "./board.module.css";
 
 import sharedStyles from "../shared/shared.module.css";
+/** Below this content width the four stage columns no longer fit and the card shows the vertical pipeline. */
 const WIDE_BREAKPOINT = 720;
 
 function defaultRetained(): RetainedBoardView {
@@ -35,25 +39,34 @@ function defaultRetained(): RetainedBoardView {
   };
 }
 
+const quickFilterLabels = {
+  ready: messages.filterReady,
+  review: messages.filterReview,
+  blocked: messages.filterBlocked,
+} as const;
+
+/** Passive progress facts. The header status names review or, without review, active work, so the summary omits that one. */
 function boardSummaryText(i18n: ReturnType<typeof useI18n>, counts: BoardCardData["counts"]): string {
   const parts: string[] = [];
   if (counts.total > 0) {
     parts.push(i18n.formatMessage(messages.doneRatio, { done: counts.done, total: counts.total - counts.cancelled }));
   }
-  if (counts.in_progress > 0) parts.push(i18n.formatMessage(messages.activeCount, { count: counts.in_progress }));
-  if (counts.review > 0) parts.push(i18n.formatMessage(messages.reviewCount, { count: counts.review }));
+  if (counts.review > 0 && counts.in_progress > 0) parts.push(i18n.formatMessage(messages.activeCount, { count: counts.in_progress }));
   if (counts.blocked > 0) parts.push(i18n.formatMessage(messages.blockedCount, { count: counts.blocked }));
   return parts.join(" · ") || i18n.formatMessage(messages.taskCount, { count: 0 });
 }
 
+function boardHeaderStatus(i18n: ReturnType<typeof useI18n>, counts: BoardCardData["counts"]) {
+  return counts.review > 0
+    ? { tone: "warning" as const, label: i18n.formatMessage(messages.reviewCount, { count: counts.review }), still: true }
+    : counts.in_progress > 0
+      ? { tone: "progress" as const, label: i18n.formatMessage(messages.activeCount, { count: counts.in_progress }), still: true }
+      : undefined;
+}
+
 export function BoardHeader({ data }: { data: BoardCardData }) {
   const i18n = useI18n();
-  const status = data.counts.review > 0
-    ? { tone: "warning" as const, label: i18n.formatMessage(messages.reviewCount, { count: data.counts.review }), still: true }
-    : data.counts.in_progress > 0
-      ? { tone: "progress" as const, label: i18n.formatMessage(messages.activeCount, { count: data.counts.in_progress }), still: true }
-      : undefined;
-  return <CardHeader status={status} summary={boardSummaryText(i18n, data.counts)} />;
+  return <CardHeader status={boardHeaderStatus(i18n, data.counts)} summary={boardSummaryText(i18n, data.counts)} />;
 }
 
 function BoardMainPage({
@@ -65,7 +78,7 @@ function BoardMainPage({
   full: BoardFullView;
   retained: RetainedBoardView;
   onChangeRetained(patch: Partial<RetainedBoardView>): void;
-  onOpenTask(id: string): void;
+  onOpenTask(id: string, composer?: ComposerMode): void;
 }) {
   const i18n = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -113,11 +126,11 @@ function BoardMainPage({
   const topology = useMemo<TopologyHighlight>(() => {
     if (!hoveredTaskId) return { hoveredId: null, upstreamIds: new Set(), downstreamIds: new Set() };
     const hovered = taskMap.get(hoveredTaskId);
-    return {
-      hoveredId: hoveredTaskId,
-      upstreamIds: new Set(hovered?.blockedBy ?? []),
-      downstreamIds: new Set(blocksMap.get(hoveredTaskId) ?? []),
-    };
+    const upstreamIds = new Set(hovered?.blockedBy ?? []);
+    const downstreamIds = new Set(blocksMap.get(hoveredTaskId) ?? []);
+    // A task without relations highlights nothing, so the rest of the board stays still.
+    if (!upstreamIds.size && !downstreamIds.size) return { hoveredId: null, upstreamIds, downstreamIds };
+    return { hoveredId: hoveredTaskId, upstreamIds, downstreamIds };
   }, [hoveredTaskId, taskMap, blocksMap]);
 
   const filteredTasks = useMemo(() => {
@@ -159,14 +172,13 @@ function BoardMainPage({
     if (ok) setEditingGoal(false);
   };
 
-  const renderCard = (task: BoardTask, compact = false, showGroup = true) => (
+  const renderCard = (task: BoardTask, showGroup = true) => (
     <PipelineTaskCard
       key={task.id}
       task={task}
       derived={derivedById.get(task.id)!}
       groupTitle={showGroup && task.groupId ? (groupById.get(task.groupId)?.title ?? task.groupId) : null}
       topology={topology}
-      compact={compact}
       onHover={setHoveredTaskId}
       onOpen={onOpenTask}
       onTransition={transitionTask}
@@ -193,43 +205,39 @@ function BoardMainPage({
     return lanes;
   }, [retained.swimlanes, state.groups, effectiveGroupFilter, filteredTasks, i18n]);
 
-  const activeFilterCount = (retained.quickFilter !== "all" ? 1 : 0) + (effectiveGroupFilter !== "__all__" ? 1 : 0);
+  const filterLabels = [
+    retained.quickFilter !== "all" ? i18n.text(quickFilterLabels[retained.quickFilter]) : null,
+    effectiveGroupFilter === "__ungrouped__" ? i18n.text(messages.ungrouped)
+      : effectiveGroupFilter !== "__all__" ? (groupById.get(effectiveGroupFilter)?.title ?? effectiveGroupFilter) : null,
+  ].filter((label): label is string => label !== null);
+  const summary = [...filterLabels, boardSummaryText(i18n, full.counts)].join(" · ");
   const narrowTodoOpen = retained.narrowTodoOpen ?? (inProgressTasks.length === 0 && reviewTasks.length === 0);
+  const canSwimlane = isWide && state.groups.length > 0;
 
-  const headerStatus = full.counts.review > 0
-    ? { tone: "warning" as const, label: i18n.formatMessage(messages.reviewCount, { count: full.counts.review }), still: true }
-    : full.counts.in_progress > 0
-      ? { tone: "progress" as const, label: i18n.formatMessage(messages.activeCount, { count: full.counts.in_progress }), still: true }
-      : undefined;
+  const cancelGoal = () => { setEditingGoal(false); setGoalDraft(state.goal ?? ""); };
 
   return <div ref={containerRef} className={sharedStyles.fillColumn}>
     <CardHeader
-      status={headerStatus}
-      summary={boardSummaryText(i18n, full.counts)}
+      status={boardHeaderStatus(i18n, full.counts)}
+      summary={summary}
       actions={<>
         <DropdownMenu>
           <IconButton label={i18n.text(messages.filter)} asChild>
-            <DropdownMenuTrigger className={cn(activeFilterCount > 0 && sharedStyles.primaryText)}>
+            <DropdownMenuTrigger className={cn(filterLabels.length > 0 && sharedStyles.primaryText)}>
               <ListFilter />
             </DropdownMenuTrigger>
           </IconButton>
           <DropdownMenuContent align="end" className={styles.filterMenu}>
-            <DropdownMenuLabel>{i18n.text(messages.filter)}</DropdownMenuLabel>
+            <DropdownMenuLabel>{i18n.text(messages.fieldStatus)}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={retained.quickFilter}
               onValueChange={val => onChangeRetained({ quickFilter: val as QuickFilter })}>
               <DropdownMenuRadioItem value="all">{i18n.text(messages.filterAll)}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="ready">
-                {i18n.text(messages.filterReady)}
-                <span className={styles.filterCount}>{full.counts.ready}</span>
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="review">
-                {i18n.text(messages.filterReview)}
-                <span className={styles.filterCount}>{full.counts.review}</span>
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="blocked">
-                {i18n.text(messages.filterBlocked)}
-                <span className={styles.filterCount}>{full.counts.blocked}</span>
-              </DropdownMenuRadioItem>
+              {(["ready", "review", "blocked"] as const).map(key => (
+                <DropdownMenuRadioItem key={key} value={key}>
+                  {i18n.text(quickFilterLabels[key])}
+                  <span className={styles.filterCount}>{full.counts[key]}</span>
+                </DropdownMenuRadioItem>
+              ))}
             </DropdownMenuRadioGroup>
             {state.groups.length > 0 && (
               <>
@@ -247,18 +255,17 @@ function BoardMainPage({
                 </DropdownMenuRadioGroup>
               </>
             )}
+            {canSwimlane && (
+              <>
+                <DropdownMenuSeparator />
+                <ActionMenuToggleItem checked={retained.swimlanes}
+                  onCheckedChange={checked => onChangeRetained({ swimlanes: checked })}>
+                  {i18n.text(messages.swimlanes)}
+                </ActionMenuToggleItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {isWide && state.groups.length > 0 && (
-          <IconButton
-            label={i18n.text(messages.swimlanes)}
-            variant={retained.swimlanes ? "selected" : "ghost"}
-            onClick={() => onChangeRetained({ swimlanes: !retained.swimlanes })}
-          >
-            {retained.swimlanes ? <Columns3 /> : <Rows3 />}
-          </IconButton>
-        )}
 
         <IconButton label={i18n.text(messages.manageGroups)} onClick={() => setGroupsOpen(true)}>
           <Layers />
@@ -270,24 +277,22 @@ function BoardMainPage({
       </>}
     />
 
-    {/* Goal banner + pipeline progress bar */}
     <div className={styles.goalBanner}>
       {editingGoal ? (
         <form className={styles.goalForm} onSubmit={event => { event.preventDefault(); void saveGoal(); }}>
           <Input autoFocus value={goalDraft} onChange={event => setGoalDraft(event.target.value)}
-            placeholder={i18n.text(messages.goalPlaceholder)} disabled={pending} className={styles.goalInput}
-            onKeyDown={event => { if (event.key === "Escape") { setEditingGoal(false); setGoalDraft(state.goal ?? ""); } }} />
-          <StatefulIconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} busy={pending}>
+            aria-label={i18n.text(messages.goal)} placeholder={i18n.text(messages.goalPlaceholder)} disabled={pending} className={styles.goalInput}
+            onKeyDown={event => { if (event.key === "Escape") cancelGoal(); }} />
+          <StatefulIconButton type="submit" size="icon-sm" label={i18n.text(messages.save)} busy={pending}>
             <Check />
           </StatefulIconButton>
-          <IconButton type="button" size="icon-xs" label={i18n.text(commonMessages.cancel)} disabled={pending}
-            onClick={() => { setEditingGoal(false); setGoalDraft(state.goal ?? ""); }}>
+          <IconButton type="button" size="icon-sm" label={i18n.text(commonMessages.cancel)} disabled={pending} onClick={cancelGoal}>
             <X />
           </IconButton>
         </form>
       ) : (
-        <div className={sharedStyles.rowSm}>
-          <p className={cn("type-caption", sharedStyles.truncateGrow, state.goal ? sharedStyles.foreground : sharedStyles.muted)}>
+        <div className={styles.goalRow}>
+          <p className={cn("type-caption", styles.goalText, state.goal && sharedStyles.foreground)} title={state.goal ?? undefined}>
             {state.goal ?? i18n.text(messages.goalEmpty)}
           </p>
           <IconButton size="icon-xs" label={i18n.text(messages.editGoal)} onClick={() => setEditingGoal(true)}>
@@ -298,9 +303,10 @@ function BoardMainPage({
       <SegmentedPipelineBar counts={full.counts} />
     </div>
 
-    {/* Main body */}
     {state.tasks.length === 0 ? (
       <EmptyState className={styles.emptyBoard} icon={<FolderKanban />} label={i18n.text(messages.emptyBoard)} />
+    ) : filteredTasks.length === 0 ? (
+      <EmptyState className={styles.emptyBoard} icon={<ListFilter />} label={i18n.text(messages.noFilterMatches)} />
     ) : isWide ? (
       retained.swimlanes && swimlaneRows.length > 0 ? (
         <BoardSwimlaneView rows={swimlaneRows} onTransitionTask={transitionTask} renderCard={renderCard} />
@@ -348,7 +354,7 @@ function BoardMainPage({
     )}</DialogSlot>
 
     <DialogSlot>{groupsOpen && (
-      <GroupsDialog groups={state.groups} onClose={() => setGroupsOpen(false)} />
+      <GroupsDialog groups={state.groups} tasks={state.tasks} onClose={() => setGroupsOpen(false)} />
     )}</DialogSlot>
   </div>;
 }
@@ -362,7 +368,8 @@ export function BoardCard({ data }: { data: BoardCardData }) {
   const [retained, setRetained] = useState<RetainedBoardView>(() => ({ ...retainedRef }));
   const [full, setFull] = useState<BoardFullView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [openedDetail, setOpenedDetail] = useState(false);
+  /** Focus moves into the details, and a requested composer opens, only when the user opens a task rather than when a retained selection is restored. */
+  const [opened, setOpened] = useState<{ composer: ComposerMode | null } | null>(null);
   const direction = useRef<1 | -1>(1);
   const loadedRef = useRef(false);
 
@@ -390,10 +397,10 @@ export function BoardCard({ data }: { data: BoardCardData }) {
     return () => controller.abort();
   }, [calls, object.ref, data.latestRecordId, data.counts.total, data.groupCount, data.agentStamp, data.unavailable, i18n]);
 
-  const selectTask = (id: string | null) => {
+  const selectTask = (id: string | null, composer: ComposerMode | null = null) => {
     direction.current = id === null ? -1 : 1;
     patchRetained({ selectedTaskId: id });
-    setOpenedDetail(id !== null);
+    setOpened(id !== null ? { composer } : null);
   };
 
   if (!full) {
@@ -413,7 +420,8 @@ export function BoardCard({ data }: { data: BoardCardData }) {
             taskId={retained.selectedTaskId}
             state={full.state}
             agents={full.agents}
-            focus={openedDetail}
+            focus={opened !== null}
+            initialComposer={opened?.composer ?? null}
             back={() => selectTask(null)}
             onSelectTask={id => selectTask(id)}
           />
@@ -422,7 +430,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
             full={full}
             retained={retained}
             onChangeRetained={patchRetained}
-            onOpenTask={id => selectTask(id)}
+            onOpenTask={(id, composer) => selectTask(id, composer ?? null)}
           />
         )}
       </SlidePage>

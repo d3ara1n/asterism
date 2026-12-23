@@ -42,7 +42,7 @@ export function DeleteListConfirm({ list, onClose }: { list: TodoList; onClose()
       </Select>
     </Field>}
     <TodoError error={error} />
-    <div className={styles.confirmActions}>
+    <div className={shared.confirmActions}>
       <Button size="sm" variant="ghost" disabled={pending} onClick={onClose}>{i18n.text(commonMessages.cancel)}</Button>
       <StatefulButton size="sm" variant="destructive" busy={pending} disabled={lists === null} onClick={async () => {
         if (gate.current) return;

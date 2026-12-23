@@ -1,99 +1,126 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle, ArrowDownRight, ArrowUpLeft, Ban, Check, CheckCircle2, Eye, Pencil, Play,
-  Plus, RotateCcw, Trash2, X,
-} from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Ban, Check, CheckCircle2, Eye, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { agentUrl, referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
-import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
-import { Markdown, ReferenceChip, ResourceSource, commonMessages, Badge, Button, Checkbox, EmptyState, IconButton, Input, Popover, PopoverContent, PopoverDescription, PopoverTrigger, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatefulButton, Textarea, cn } from "@asterism-app/sdk/ui";
+import {
+  CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererIsland, useRendererResourceNavigation,
+  type RendererResourceOpenContext,
+} from "@asterism-app/sdk/renderer";
+import {
+  Button, EmptyState, IconButton, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, Markdown, PopoverDescription,
+  ReferenceChip, ResourceSource, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, StatefulButton,
+  commonMessages, cn, failureDisplay,
+} from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
+import { ConfirmButton } from "../shared/confirm-button";
 import { DetailActionsMenu } from "../shared/detail-actions-menu";
 import shared from "../shared/shared.module.css";
 import { SkillReferences } from "../skills/references";
-import type { BoardUpdateArgs } from "./contract";
+import { MutateBoard, type BoardUpdateArgs } from "./contract";
+import type { ComposerMode } from "./BoardTaskCard";
 import {
-  boardItemLocation, buildBlocksMap, buildTaskMap, deriveTaskState, formatBoardTaskMarkdown,
-  type BoardGroup, type BoardState, type BoardStatus, type BoardTask, type BoardViewAgent,
+  boardItemLocation, boardStatuses, buildBlocksMap, buildTaskMap, deriveTaskState, formatBoardTaskMarkdown,
+  type BoardActor, type BoardGroup, type BoardState, type BoardTask, type BoardViewAgent, type BoardStatus,
 } from "./model";
 import {
-  ActorSelect, actorToValue, BoardStatusIcon, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector,
+  ActorSelect, actorToValue, BoardError, BoardStatusIcon, DependencyPicker, statusHeaderTones, statusLabels, useBoardMutation, valueToActorSelector,
 } from "./ui";
 import styles from "./task-detail.module.css";
 
+const EditorIsland = lazy(() => import("../editor/EditorIsland").then(module => ({ default: module.EditorIsland })));
+
 type EditableSection = "description" | "acceptance" | "outcome" | "reviewNote" | "blocker";
-type ComposerMode = null | "submit_review" | "request_refine" | "complete";
 
-function MarkdownSection({
-  label,
-  value,
-  placeholder,
-  badge,
-  tone,
-  editing,
-  busy,
-  onEdit,
-  onCancel,
-  onSave,
-}: {
+const sectionLabels = {
+  blocker: messages.fieldBlocker,
+  reviewNote: messages.fieldReviewNote,
+  description: messages.fieldDescription,
+  acceptance: messages.fieldAcceptance,
+  outcome: messages.fieldOutcome,
+} as const;
+
+function sectionValue(task: BoardTask, section: EditableSection): string | null {
+  const value = section === "description" ? task.description : task[section];
+  return value && value.trim() ? value : null;
+}
+
+/** Which sections the task can take: a blocker only while open, review feedback once the task has been or is in review. */
+function sectionApplies(task: BoardTask, section: EditableSection): boolean {
+  if (section === "blocker") return task.status !== "done" && task.status !== "cancelled";
+  if (section === "reviewNote") return task.status === "review" || task.revision > 0;
+  return true;
+}
+
+const sectionOrder: readonly EditableSection[] = ["blocker", "reviewNote", "description", "acceptance", "outcome"];
+
+function PropertyRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+  return <div className={styles.propertyRow}>
+    {htmlFor ? <label htmlFor={htmlFor} className={cn("type-caption", styles.propertyLabel)}>{label}</label>
+      : <span className={cn("type-caption", styles.propertyLabel)}>{label}</span>}
+    <div className={styles.propertyValue}>{children}</div>
+  </div>;
+}
+
+function ActorProperty({ id, label, actor, agents, emptyLabel, sessionId, disabled, onChange }: {
+  id: string;
   label: string;
-  value: string | null;
-  placeholder: string;
-  badge?: string;
-  tone?: "default" | "warning" | "success";
-  editing: boolean;
-  busy: boolean;
-  onEdit(): void;
-  onCancel(): void;
-  onSave(next: string): Promise<void>;
+  actor: BoardActor | null;
+  agents: readonly BoardViewAgent[];
+  emptyLabel: typeof messages.unassigned;
+  sessionId: string;
+  disabled: boolean;
+  onChange(value: string): void;
 }) {
-  const i18n = useI18n();
-  const [draft, setDraft] = useState(value ?? "");
-  const wasEditing = useRef(false);
-  useEffect(() => {
-    if (editing && !wasEditing.current) setDraft(value ?? "");
-    wasEditing.current = editing;
-  }, [editing, value]);
-
-  return <section className={cn(
-    styles.sectionCard,
-    tone === "warning" && styles.sectionWarning,
-    tone === "success" && styles.sectionSuccess,
-  )}>
-    <div className={styles.sectionHeader}>
-      <div className={shared.rowSm}>
-        <h3 className={cn("type-label", shared.foreground)}>{label}</h3>
-        {badge && <Badge variant="outline" className={styles.sectionBadge}>{badge}</Badge>}
-      </div>
-      {!editing && (
-        <IconButton size="icon-xs" label={i18n.text(messages.editField)} disabled={busy} onClick={onEdit}>
-          <Pencil />
-        </IconButton>
+  return <PropertyRow label={label} htmlFor={id}>
+    <div className={styles.actorValue}>
+      <ActorSelect id={id} value={actorToValue(actor)} agents={agents} emptyLabel={emptyLabel}
+        fallbackLabel={actor?.kind === "agent" ? actor.title : null} disabled={disabled} onChange={onChange} />
+      {actor?.kind === "agent" && (
+        <ReferenceChip href={agentUrl(actor.title)} sessionId={sessionId} appearance="link" openable>{actor.title}</ReferenceChip>
       )}
     </div>
-    {editing ? (
-      <div className={shared.toolStack}>
-        <Textarea autoFocus rows={4} value={draft} onChange={event => setDraft(event.target.value)}
-          placeholder={placeholder} disabled={busy} className={styles.fixedTextarea}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Escape") { event.preventDefault(); onCancel(); }
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void onSave(draft); }
-          }} />
-        <div className={styles.inlineActions}>
-          <Button type="button" size="xs" variant="outline" disabled={busy} onClick={onCancel}>
-            {i18n.text(commonMessages.cancel)}
-          </Button>
-          <StatefulButton type="button" size="xs" busy={busy} onClick={() => { void onSave(draft); }}>
-            <Check />{i18n.text(messages.save)}
-          </StatefulButton>
-        </div>
-      </div>
-    ) : value && value.trim() ? (
-      <div className={styles.markdownBody}><Markdown>{value}</Markdown></div>
-    ) : (
-      <p className={cn("type-caption", shared.muted)}>{placeholder}</p>
-    )}
-  </section>;
+  </PropertyRow>;
+}
+
+function TaskChip({ id, task, onSelect }: { id: string; task: BoardTask | undefined; onSelect(id: string): void }) {
+  return <button type="button" onClick={() => onSelect(id)} className={styles.taskChip}>
+    {task && <BoardStatusIcon status={task.status} />}
+    <span className={styles.taskChipId}>{id}</span>
+    {task && <span className={styles.taskChipTitle}>{task.title}</span>}
+  </button>;
+}
+
+/** A note that a transition records replaces nothing else in view; Cmd/Ctrl+Enter submits and Escape returns to the actions. */
+function TransitionComposer({ mode, task, pending, onCancel, onSubmit }: {
+  mode: ComposerMode;
+  task: BoardTask;
+  pending: boolean;
+  onCancel(): void;
+  onSubmit(text: string): void;
+}) {
+  const i18n = useI18n();
+  const [text, setText] = useState(() => (mode === "request_refine" ? task.reviewNote : task.outcome) ?? "");
+  const label = mode === "request_refine" ? i18n.text(messages.fieldReviewNote) : i18n.text(messages.fieldOutcome);
+  const action = mode === "request_refine" ? messages.requestRefine
+    : mode === "submit_review" ? messages.submitReview
+      : task.status === "review" ? messages.approveDone : messages.markDone;
+  return <form className={styles.composer} onSubmit={event => { event.preventDefault(); onSubmit(text); }}>
+    <InputGroup>
+      <InputGroupTextarea autoFocus rows={3} value={text} aria-label={label} disabled={pending} className={styles.composerInput}
+        placeholder={i18n.text(mode === "request_refine" ? messages.reviewNotePlaceholder : messages.outcomePlaceholder)}
+        onChange={event => setText(event.target.value)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); }
+          else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); onSubmit(text); }
+        }} />
+      <InputGroupAddon align="block-end" className={styles.composerActions}>
+        <InputGroupButton size="xs" disabled={pending} onClick={onCancel}>{i18n.text(commonMessages.cancel)}</InputGroupButton>
+        <InputGroupButton type="submit" size="xs" variant="default" disabled={pending} aria-busy={pending}>
+          {pending ? <Spinner /> : <Check />}{i18n.text(action)}
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
+  </form>;
 }
 
 export function TaskDetail({
@@ -101,6 +128,7 @@ export function TaskDetail({
   state,
   agents,
   focus,
+  initialComposer = null,
   back,
   onSelectTask,
   resource,
@@ -111,6 +139,8 @@ export function TaskDetail({
   state: BoardState;
   agents: readonly BoardViewAgent[];
   focus: boolean;
+  /** A transition note to open on arrival, when the user chose that transition from a task card. */
+  initialComposer?: ComposerMode | null;
   back(): void;
   onSelectTask(id: string): void;
   /** When supplied outside a BoardCard (e.g. a resource island), renders inside IslandPanel and mutates via open-context invoke. */
@@ -120,8 +150,10 @@ export function TaskDetail({
 }) {
   const i18n = useI18n();
   const object = useOptionalRendererObject();
+  const island = useRendererIsland();
   const navigation = useRendererResourceNavigation();
-  const sessionId = resource?.sessionId ?? object?.ref.sessionId ?? "";
+  const targetResource = resource ?? object?.ref;
+  const sessionId = targetResource?.sessionId ?? "";
   const isIsland = !object && resource !== undefined;
   const { run, pending, error } = useBoardMutation(undefined, { invoke, onSuccess: onMutated });
 
@@ -132,17 +164,18 @@ export function TaskDetail({
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(task?.title ?? "");
-  const [editingSection, setEditingSection] = useState<EditableSection | null>(null);
-  const [composer, setComposer] = useState<ComposerMode>(null);
-  const [composerText, setComposerText] = useState("");
+  const [composer, setComposer] = useState<ComposerMode | null>(initialComposer);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [opening, setOpening] = useState<EditableSection | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const shownTaskId = useRef(taskId);
 
   useEffect(() => {
+    if (shownTaskId.current === taskId) return;
+    shownTaskId.current = taskId;
     setEditingTitle(false);
-    setEditingSection(null);
     setComposer(null);
-    setComposerText("");
-    setTitleDraft(task?.title ?? "");
+    setOpenError(null);
   }, [taskId]);
 
   useEffect(() => {
@@ -152,12 +185,12 @@ export function TaskDetail({
   if (!task || !derived) {
     if (isIsland && resource) {
       return <IslandPanel title={taskId} source={<ResourceSource resource={resource} />} layout="fill">
-        <EmptyState className={styles.goneState} icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
+        <EmptyState className={styles.goneState} icon={<TriangleAlert />} label={i18n.text(messages.taskGone)} />
       </IslandPanel>;
     }
     return <div className={cn("nodrag nopan", shared.fillColumn)}>
       <CardHeader page={{ title: taskId, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }} />
-      <EmptyState className={styles.goneState} icon={<AlertTriangle />} label={i18n.text(messages.taskGone)} />
+      <EmptyState className={styles.goneState} icon={<TriangleAlert />} label={i18n.text(messages.taskGone)} />
     </div>;
   }
 
@@ -169,28 +202,15 @@ export function TaskDetail({
     if (trimmed === task.title) { setEditingTitle(false); return; }
     if (await update({ title: trimmed })) setEditingTitle(false);
   };
+  const cancelTitle = () => { setEditingTitle(false); setTitleDraft(task.title); };
 
-  const openComposer = (mode: Exclude<ComposerMode, null>) => {
-    setComposer(mode);
-    if (mode === "request_refine") setComposerText(task.reviewNote ?? "");
-    else setComposerText(task.outcome ?? "");
-  };
-
-  const submitComposer = async () => {
+  const submitComposer = async (text: string) => {
     if (!composer || pending) return;
-    const text = composerText.trim() || null;
-    let ok = false;
-    if (composer === "submit_review") {
-      ok = await update({ status: "review", ...(text !== null ? { outcome: text } : {}) });
-    } else if (composer === "request_refine") {
-      ok = await update({ status: "in_progress", reviewNote: text });
-    } else if (composer === "complete") {
-      ok = await update({ status: "done", ...(text !== null ? { outcome: text } : {}) });
-    }
-    if (ok) {
-      setComposer(null);
-      setComposerText("");
-    }
+    const note = text.trim() || null;
+    const ok = composer === "submit_review" ? await update({ status: "review", ...(note !== null ? { outcome: note } : {}) })
+      : composer === "request_refine" ? await update({ status: "in_progress", reviewNote: note })
+        : await update({ status: "done", ...(note !== null ? { outcome: note } : {}) });
+    if (ok) setComposer(null);
   };
 
   const toggleDependency = (depId: string) => {
@@ -200,411 +220,237 @@ export function TaskDetail({
     void update({ blockedBy: next });
   };
 
+  /** Each Markdown field opens in the shared editor island and saves through its own patch; cleared optional fields become empty. */
+  const openEditor = async (origin: HTMLElement, section: EditableSection) => {
+    if (opening || !targetResource) return;
+    setOpening(section);
+    setOpenError(null);
+    const title = `${task.id} · ${i18n.text(sectionLabels[section])}`;
+    try {
+      await island.open({
+        key: `board-${section}:${targetResource.sessionId}:${targetResource.id}:${task.id}`, label: title, size: "content", origin,
+        render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
+          <EditorIsland title={title} filename={`${section}.md`} text={sectionValue(task, section) ?? ""} onSave={async text => {
+            const execute = invoke ?? object?.invoke;
+            if (!execute) throw new Error("Board editor requires a mounted object or open-context invoke.");
+            const patch: BoardUpdateArgs = section === "description" ? { description: text } : { [section]: text.trim() || null };
+            const receipt = await execute(MutateBoard, { action: "update_task", id: task.id, patch });
+            if (!receipt.ok) throw receipt.error;
+            onMutated?.();
+          }} />
+        </Suspense>,
+      });
+    } catch (failure) {
+      setOpenError(i18n.text(failureDisplay(failure, messages.failed)));
+    } finally {
+      setOpening(null);
+    }
+  };
+
   const otherTasks = state.tasks.filter(item => item.id !== task.id);
   const groupById = new Map<string, BoardGroup>(state.groups.map(group => [group.id, group]));
   const currentGroup = task.groupId ? groupById.get(task.groupId) : null;
+  const closed = task.status === "done" || task.status === "cancelled";
+  const filledSections = sectionOrder.filter(section => sectionValue(task, section) !== null);
+  const emptySections = sectionOrder.filter(section => sectionValue(task, section) === null && sectionApplies(task, section));
+  const idBase = `board-task-${task.id}`;
 
-  const deleteButton = (
-    <Popover open={deleteOpen} onOpenChange={setDeleteOpen}>
-      <PopoverTrigger asChild>
-        <IconButton className={styles.deleteTrigger} label={i18n.text(messages.deleteTask)} disabled={pending}>
-          <Trash2 />
-        </IconButton>
-      </PopoverTrigger>
-      <PopoverContent align="end" className={styles.deletePopover}>
-        <PopoverDescription className={styles.popoverText}>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
-        <div className={styles.inlineActions}>
-          <Button size="xs" variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>
-            {i18n.text(commonMessages.cancel)}
-          </Button>
-          <StatefulButton size="xs" variant="destructive" busy={pending} onClick={async () => {
-            if (await run({ action: "delete_task", id: task.id })) {
-              setDeleteOpen(false);
-              back();
-            }
-          }}>
-            {i18n.text(messages.deleteTask)}
-          </StatefulButton>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
+  const headerActions = <>
+    <DetailActionsMenu
+      onCopyReference={targetResource
+        ? () => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(targetResource.id, boardItemLocation(task.id)))
+        : undefined}
+      onCopyAll={() => formatBoardTaskMarkdown(task, { groupTitle: currentGroup?.title ?? null, blocks: derived.blocks })}
+      copyId={task.id}
+      onOpenInIsland={!isIsland && targetResource
+        ? () => { void navigation.open(targetResource, boardItemLocation(task.id)); }
+        : undefined}
+    />
+    <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={deleteOpen} disabled={pending}
+      onOpenChange={open => { if (open || !pending) setDeleteOpen(open); }}>
+      <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
+      <div className={shared.confirmActions}>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setDeleteOpen(false)}>{i18n.text(commonMessages.cancel)}</Button>
+        <StatefulButton size="sm" variant="destructive" busy={pending} onClick={async () => {
+          if (await run({ action: "delete_task", id: task.id })) {
+            setDeleteOpen(false);
+            back();
+          }
+        }}>{i18n.text(messages.deleteTask)}</StatefulButton>
+      </div>
+    </ConfirmButton>
+  </>;
 
-  const targetResource = resource ?? object?.ref;
-  const headerActions = (
-    <div className={styles.headerActions}>
-      <DetailActionsMenu
-        onCopyReference={targetResource
-          ? () => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(targetResource.id, boardItemLocation(task.id)))
-          : undefined}
-        onCopyAll={() => formatBoardTaskMarkdown(task, { groupTitle: currentGroup?.title ?? null, blocks: derived.blocks })}
-        copyId={task.id}
-        onOpenInIsland={!isIsland && targetResource
-          ? () => { void navigation.open(targetResource, boardItemLocation(task.id)); }
-          : undefined}
-      />
-      {deleteButton}
-    </div>
-  );
+  const transitions = <div className={styles.transitionBar}>
+    {task.status === "todo" && <>
+      <Button size="sm" disabled={pending} onClick={() => { void update({ status: "in_progress" }); }}>
+        <Play />{i18n.text(messages.startTask)}
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => setComposer("complete")}>
+        <CheckCircle2 />{i18n.text(messages.markDone)}
+      </Button>
+    </>}
+    {task.status === "in_progress" && <>
+      <Button size="sm" disabled={pending} onClick={() => setComposer("submit_review")}>
+        <Eye />{i18n.text(messages.submitReview)}
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => setComposer("complete")}>
+        <CheckCircle2 />{i18n.text(messages.markDone)}
+      </Button>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
+        <RotateCcw />{i18n.text(messages.reopenTodo)}
+      </Button>
+    </>}
+    {task.status === "review" && <>
+      <Button size="sm" disabled={pending} onClick={() => setComposer("complete")}>
+        <CheckCircle2 />{i18n.text(messages.approveDone)}
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => setComposer("request_refine")}>
+        <RotateCcw />{i18n.text(messages.requestRefine)}
+      </Button>
+    </>}
+    {closed && (
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
+        <RotateCcw />{i18n.text(messages.reopenTodo)}
+      </Button>
+    )}
+    {!closed && (
+      <Button size="sm" variant="ghost" className={styles.mutedAction} disabled={pending}
+        onClick={() => { void update({ status: "cancelled" }); }}>
+        <Ban />{i18n.text(messages.cancelTask)}
+      </Button>
+    )}
+  </div>;
+
+  const meta = [
+    currentGroup ? `${currentGroup.id} · ${currentGroup.title}` : null,
+    task.revision > 0 ? i18n.formatMessage(messages.refineBadge, { revision: task.revision }) : null,
+  ].filter(Boolean).join(" · ");
 
   const body = (
-    <ScrollArea className={shared.fillY}>
-        <div className={styles.bodyContent}>
-          {error && <p className={cn("type-caption", styles.errorBanner)}>{error}</p>}
+    <ScrollArea className={shared.fillY} contentClassName={styles.bodyContent}>
+      <BoardError error={error ?? openError} />
 
-          {/* Title & primary status transitions */}
-          <div className={styles.heroCard}>
-            {editingTitle ? (
-              <form className={shared.rowSm} onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
-                <Input autoFocus maxLength={160} value={titleDraft} disabled={pending} className={styles.titleInput}
-                  onChange={event => setTitleDraft(event.target.value.replace(/[\r\n]+/gu, " "))}
-                  onKeyDown={event => { if (event.key === "Escape") { setEditingTitle(false); setTitleDraft(task.title); } }} />
-                <IconButton type="submit" size="icon-xs" label={i18n.text(messages.save)} disabled={pending || !titleDraft.trim()}>
-                  <Check />
-                </IconButton>
-                <IconButton type="button" size="icon-xs" label={i18n.text(commonMessages.cancel)} disabled={pending}
-                  onClick={() => { setEditingTitle(false); setTitleDraft(task.title); }}>
-                  <X />
-                </IconButton>
-              </form>
-            ) : (
-              <div className={styles.titleHeader}>
-                <div className={styles.titleGroup}>
-                  <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
-                  <span className={styles.taskId}>{task.id}</span>
-                  <h2 className={styles.taskTitle}>{task.title}</h2>
-                  {task.revision > 0 && (
-                    <Badge variant="outline" className={styles.refineBadge}>
-                      {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
-                    </Badge>
-                  )}
-                  {currentGroup && (
-                    <Badge variant="secondary" className={styles.groupBadge}>
-                      {currentGroup.title}
-                    </Badge>
-                  )}
-                </div>
-                <IconButton size="icon-xs" label={i18n.text(messages.editField)} disabled={pending} onClick={() => setEditingTitle(true)}>
-                  <Pencil />
-                </IconButton>
-              </div>
-            )}
+      <div className={styles.titleBlock}>
+        {editingTitle ? (
+          <form className={styles.titleForm} onSubmit={event => { event.preventDefault(); void saveTitle(); }}>
+            <Input autoFocus maxLength={160} value={titleDraft} disabled={pending} aria-label={i18n.text(messages.title)}
+              onChange={event => setTitleDraft(event.target.value.replace(/[\r\n]+/gu, " "))}
+              onKeyDown={event => { if (event.key === "Escape") cancelTitle(); }} />
+            <IconButton type="submit" label={i18n.text(messages.save)} disabled={pending || !titleDraft.trim()}><Check /></IconButton>
+            <IconButton type="button" label={i18n.text(commonMessages.cancel)} disabled={pending} onClick={cancelTitle}><X /></IconButton>
+          </form>
+        ) : (
+          <div className={styles.titleRow}>
+            <h3 className={cn("type-section", styles.title)}>{task.title}</h3>
+            <IconButton size="icon-xs" label={i18n.text(messages.editTitle)} disabled={pending} onClick={() => setEditingTitle(true)}>
+              <Pencil />
+            </IconButton>
+          </div>
+        )}
+        {meta && <p className="type-caption">{meta}</p>}
+      </div>
 
-            {/* Pipeline transition buttons */}
-            <div className={styles.transitionBar}>
-              {task.status === "todo" && (
-                <>
-                  <Button size="xs" disabled={pending} onClick={() => { void update({ status: "in_progress" }); }}>
-                    <Play size={12} />{i18n.text(messages.startTask)}
-                  </Button>
-                  <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 size={12} />{i18n.text(messages.markDone)}
-                  </Button>
-                </>
-              )}
-              {task.status === "in_progress" && (
-                <>
-                  <Button size="xs" disabled={pending} onClick={() => openComposer("submit_review")}>
-                    <Eye size={12} />{i18n.text(messages.submitReview)}
-                  </Button>
-                  <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 size={12} />{i18n.text(messages.markDone)}
-                  </Button>
-                  <Button size="xs" variant="ghost" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
-                    <RotateCcw size={12} />{i18n.text(messages.reopenTodo)}
-                  </Button>
-                </>
-              )}
-              {task.status === "review" && (
-                <>
-                  <Button size="xs" disabled={pending} onClick={() => openComposer("complete")}>
-                    <CheckCircle2 size={12} />{i18n.text(messages.approveDone)}
-                  </Button>
-                  <Button size="xs" variant="outline" disabled={pending} onClick={() => openComposer("request_refine")}>
-                    <RotateCcw size={12} />{i18n.text(messages.requestRefine)}
-                  </Button>
-                </>
-              )}
-              {(task.status === "done" || task.status === "cancelled") && (
-                <Button size="xs" variant="outline" disabled={pending} onClick={() => { void update({ status: "todo" }); }}>
-                  <RotateCcw size={12} />{i18n.text(messages.reopenTodo)}
+      {composer
+        ? <TransitionComposer key={composer} mode={composer} task={task} pending={pending}
+          onCancel={() => setComposer(null)} onSubmit={text => { void submitComposer(text); }} />
+        : transitions}
+
+      <div className={cn("surface-group", styles.properties)}>
+        <PropertyRow label={i18n.text(messages.fieldStatus)} htmlFor={`${idBase}-status`}>
+          <Select value={task.status} disabled={pending} onValueChange={val => { void update({ status: val as BoardStatus }); }}>
+            <SelectTrigger id={`${idBase}-status`} size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {boardStatuses.map(status => (
+                <SelectItem key={status} value={status}>{i18n.text(statusLabels[status])}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PropertyRow>
+        <ActorProperty id={`${idBase}-owner`} label={i18n.text(messages.fieldOwner)} actor={task.owner} agents={agents}
+          emptyLabel={messages.unassigned} sessionId={sessionId} disabled={pending}
+          onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
+        <ActorProperty id={`${idBase}-reviewer`} label={i18n.text(messages.fieldReviewer)} actor={task.reviewer} agents={agents}
+          emptyLabel={messages.none} sessionId={sessionId} disabled={pending}
+          onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
+        <PropertyRow label={i18n.text(messages.fieldGroup)} htmlFor={`${idBase}-group`}>
+          <Select value={task.groupId ?? "__none__"} disabled={pending}
+            onValueChange={val => { void update({ groupId: val === "__none__" ? null : val }); }}>
+            <SelectTrigger id={`${idBase}-group`} size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
+              {state.groups.map(group => (
+                <SelectItem key={group.id} value={group.id}>{group.id} · {group.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PropertyRow>
+        <PropertyRow label={i18n.text(messages.fieldBlockedBy)}>
+          <div className={styles.chipList}>
+            {task.blockedBy.map(depId => <TaskChip key={depId} id={depId} task={taskMap.get(depId)} onSelect={onSelectTask} />)}
+            {otherTasks.length > 0 && (
+              <DependencyPicker tasks={otherTasks} selected={task.blockedBy} disabled={pending} onToggle={toggleDependency}>
+                <Button type="button" size="xs" variant="ghost" className={styles.mutedAction}>
+                  <Plus />{task.blockedBy.length ? null : i18n.text(messages.addDependency)}
+                  {task.blockedBy.length ? <span className={shared.srOnly}>{i18n.text(messages.addDependency)}</span> : null}
                 </Button>
-              )}
-              {task.status !== "cancelled" && task.status !== "done" && (
-                <Button size="xs" variant="ghost" className={styles.cancelTaskButton} disabled={pending}
-                  onClick={() => { void update({ status: "cancelled" }); }}>
-                  <Ban size={12} />{i18n.text(messages.cancelTask)}
-                </Button>
-              )}
-            </div>
-
-            {composer && (
-              <div className={styles.composerBox}>
-                <p className="type-label">
-                  {composer === "request_refine"
-                    ? i18n.text(messages.fieldReviewNote)
-                    : i18n.text(messages.fieldOutcome)}
-                </p>
-                <Textarea autoFocus rows={3} value={composerText} onChange={event => setComposerText(event.target.value)}
-                  disabled={pending} className={styles.composerTextarea}
-                  placeholder={composer === "request_refine"
-                    ? i18n.text(messages.reviewNotePlaceholder)
-                    : i18n.text(messages.outcomePlaceholder)}
-                  onKeyDown={event => {
-                    if (event.nativeEvent.isComposing) return;
-                    if (event.key === "Escape") { event.preventDefault(); setComposer(null); }
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submitComposer(); }
-                  }} />
-                <div className={styles.inlineActions}>
-                  <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => setComposer(null)}>
-                    {i18n.text(commonMessages.cancel)}
-                  </Button>
-                  <StatefulButton type="button" size="xs" busy={pending} onClick={() => { void submitComposer(); }}>
-                    {composer === "request_refine" ? i18n.text(messages.requestRefine)
-                      : composer === "submit_review" ? i18n.text(messages.submitReview)
-                        : task.status === "review" ? i18n.text(messages.approveDone) : i18n.text(messages.markDone)}
-                  </StatefulButton>
-                </div>
-              </div>
+              </DependencyPicker>
             )}
           </div>
-
-          {/* Structured metadata & roles */}
-          <div className={styles.metaCard}>
-            <div className={shared.stackXs}>
-              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldOwner)}</span>
-              <ActorSelect value={actorToValue(task.owner)} agents={agents} emptyLabel={messages.unassigned}
-                fallbackLabel={task.owner?.kind === "agent" ? task.owner.title : null}
-                disabled={pending} onChange={val => { void update({ owner: valueToActorSelector(val) }); }} />
-              {task.owner?.kind === "agent" && (
-                <div className={styles.agentChipWrap}>
-                  <ReferenceChip href={agentUrl(task.owner.title)} sessionId={sessionId} appearance="link" openable>
-                    {task.owner.title}
-                  </ReferenceChip>
-                </div>
-              )}
+        </PropertyRow>
+        {derived.blocks.length > 0 && (
+          <PropertyRow label={i18n.text(messages.fieldBlocks)}>
+            <div className={styles.chipList}>
+              {derived.blocks.map(downId => <TaskChip key={downId} id={downId} task={taskMap.get(downId)} onSelect={onSelectTask} />)}
             </div>
+          </PropertyRow>
+        )}
+      </div>
 
-            <div className={shared.stackXs}>
-              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldReviewer)}</span>
-              <ActorSelect value={actorToValue(task.reviewer)} agents={agents} emptyLabel={messages.none}
-                fallbackLabel={task.reviewer?.kind === "agent" ? task.reviewer.title : null}
-                disabled={pending} onChange={val => { void update({ reviewer: valueToActorSelector(val) }); }} />
-              {task.reviewer?.kind === "agent" && (
-                <div className={styles.agentChipWrap}>
-                  <ReferenceChip href={agentUrl(task.reviewer.title)} sessionId={sessionId} appearance="link" openable>
-                    {task.reviewer.title}
-                  </ReferenceChip>
-                </div>
-              )}
+      <SkillReferences>
+        {filledSections.map(section => (
+          <section key={section} className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <h4 className={cn("type-label", styles.sectionTitle, section === "blocker" && shared.warning)}>
+                {section === "blocker" && <TriangleAlert aria-hidden />}
+                {i18n.text(sectionLabels[section])}
+              </h4>
+              <IconButton size="icon-xs" label={i18n.text(messages.editField)} disabled={opening !== null}
+                onClick={event => { void openEditor(event.currentTarget, section); }}>
+                {opening === section ? <Spinner /> : <Pencil />}
+              </IconButton>
             </div>
+            <div className={styles.markdownBody}><Markdown>{sectionValue(task, section)!}</Markdown></div>
+          </section>
+        ))}
+      </SkillReferences>
 
-            <div className={shared.stackXs}>
-              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldGroup)}</span>
-              <Select value={task.groupId ?? "__none__"} disabled={pending}
-                onValueChange={val => { void update({ groupId: val === "__none__" ? null : val }); }}>
-                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">{i18n.text(messages.ungrouped)}</SelectItem>
-                  {state.groups.map(group => (
-                    <SelectItem key={group.id} value={group.id}>{group.id} · {group.title}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className={shared.stackXs}>
-              <span className={cn("type-caption", shared.muted)}>{i18n.text(messages.fieldStatus)}</span>
-              <Select value={task.status} disabled={pending}
-                onValueChange={val => { void update({ status: val as BoardStatus }); }}>
-                <SelectTrigger size="sm" className={styles.selectTrigger}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {(["todo", "in_progress", "review", "done", "cancelled"] as const).map(status => (
-                    <SelectItem key={status} value={status}>{i18n.text(statusLabels[status])}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Dependencies (Time Topology) */}
-          <div className={styles.dependenciesCard}>
-            <div className={styles.dependenciesHeader}>
-              <div className={shared.rowSm}>
-                <ArrowUpLeft size={14} className={shared.shrinkMuted} aria-hidden />
-                <span className="type-label">{i18n.text(messages.fieldBlockedBy)}</span>
-              </div>
-              {otherTasks.length > 0 && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button type="button" size="xs" variant="ghost" disabled={pending}>
-                      <Plus size={12} />{i18n.text(messages.addDependency)}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className={styles.depPickerPopover}>
-                    <ScrollArea className={styles.depPickerScroll}>
-                      <div className={shared.stackXs}>
-                        {otherTasks.map(candidate => (
-                          <label key={candidate.id} className={styles.depPickerRow}>
-                            <Checkbox checked={task.blockedBy.includes(candidate.id)}
-                              onCheckedChange={() => toggleDependency(candidate.id)} disabled={pending} />
-                            <span className={styles.depCode}>{candidate.id}</span>
-                            <span className={shared.truncateGrow}>{candidate.title}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </ScrollArea>
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
-            {task.blockedBy.length ? (
-              <div className={styles.depChipList}>
-                {task.blockedBy.map(depId => {
-                  const dep = taskMap.get(depId);
-                  return (
-                    <button key={depId} type="button" onClick={() => onSelectTask(depId)}
-                      className={cn(
-                        styles.depChip,
-                        dep?.status === "done" ? styles.depChipDone : styles.depChipPending,
-                      )}>
-                      {dep && <BoardStatusIcon status={dep.status} size={12} />}
-                      <span className={styles.depChipId}>{depId}</span>
-                      {dep && <span className={styles.depChipTitle}>{dep.title}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className={cn("type-caption", shared.muted)}>{i18n.text(messages.noDependencies)}</p>
-            )}
-
-            {derived.blocks.length > 0 && (
-              <div className={styles.blocksSubsection}>
-                <div className={shared.rowSm}>
-                  <ArrowDownRight size={14} className={shared.shrinkMuted} aria-hidden />
-                  <span className="type-label">{i18n.text(messages.fieldBlocks)}</span>
-                </div>
-                <div className={styles.depChipList}>
-                  {derived.blocks.map(downId => {
-                    const down = taskMap.get(downId);
-                    return (
-                      <button key={downId} type="button" onClick={() => onSelectTask(downId)}
-                        className={cn(styles.depChip, styles.depChipDownstream)}>
-                        {down && <BoardStatusIcon status={down.status} size={12} />}
-                        <span className={styles.depChipId}>{downId}</span>
-                        {down && <span className={styles.depChipTitle}>{down.title}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Blocker, Review feedback, Outcome, Description, Acceptance */}
-          {(task.blocker || editingSection === "blocker") && (
-            <MarkdownSection
-              label={i18n.text(messages.fieldBlocker)}
-              value={task.blocker}
-              placeholder={i18n.text(messages.blockerPlaceholder)}
-              tone="warning"
-              editing={editingSection === "blocker"}
-              busy={pending}
-              onEdit={() => setEditingSection("blocker")}
-              onCancel={() => setEditingSection(null)}
-              onSave={async text => {
-                if (await update({ blocker: text.trim() || null })) setEditingSection(null);
-              }}
-            />
-          )}
-
-          {(task.reviewNote || task.revision > 0 || editingSection === "reviewNote") && (
-            <MarkdownSection
-              label={i18n.text(messages.fieldReviewNote)}
-              value={task.reviewNote}
-              placeholder={i18n.text(messages.reviewNotePlaceholder)}
-              badge={task.revision > 0 ? i18n.formatMessage(messages.refineBadge, { revision: task.revision }) : undefined}
-              tone="warning"
-              editing={editingSection === "reviewNote"}
-              busy={pending}
-              onEdit={() => setEditingSection("reviewNote")}
-              onCancel={() => setEditingSection(null)}
-              onSave={async text => {
-                if (await update({ reviewNote: text.trim() || null })) setEditingSection(null);
-              }}
-            />
-          )}
-
-          <MarkdownSection
-            label={i18n.text(messages.fieldOutcome)}
-            value={task.outcome}
-            placeholder={i18n.text(messages.outcomePlaceholder)}
-            tone={task.status === "done" || task.status === "review" ? "success" : "default"}
-            editing={editingSection === "outcome"}
-            busy={pending}
-            onEdit={() => setEditingSection("outcome")}
-            onCancel={() => setEditingSection(null)}
-            onSave={async text => {
-              if (await update({ outcome: text.trim() || null })) setEditingSection(null);
-            }}
-          />
-
-          <MarkdownSection
-            label={i18n.text(messages.fieldDescription)}
-            value={task.description || null}
-            placeholder={i18n.text(messages.descriptionPlaceholder)}
-            editing={editingSection === "description"}
-            busy={pending}
-            onEdit={() => setEditingSection("description")}
-            onCancel={() => setEditingSection(null)}
-            onSave={async text => {
-              if (await update({ description: text })) setEditingSection(null);
-            }}
-          />
-
-          <MarkdownSection
-            label={i18n.text(messages.fieldAcceptance)}
-            value={task.acceptance}
-            placeholder={i18n.text(messages.acceptancePlaceholder)}
-            editing={editingSection === "acceptance"}
-            busy={pending}
-            onEdit={() => setEditingSection("acceptance")}
-            onCancel={() => setEditingSection(null)}
-            onSave={async text => {
-              if (await update({ acceptance: text.trim() || null })) setEditingSection(null);
-            }}
-          />
-
-          {!task.blocker && editingSection !== "blocker" && task.status !== "done" && task.status !== "cancelled" && (
-            <div className={shared.dialogFooterEnd}>
-              <Button type="button" size="xs" variant="ghost" className={styles.mutedAction}
-                onClick={() => setEditingSection("blocker")}>
-                <AlertTriangle size={12} />{i18n.text(messages.fieldBlocker)}
-              </Button>
-            </div>
-          )}
+      {emptySections.length > 0 && (
+        <div className={styles.addRow}>
+          {emptySections.map(section => (
+            <Button key={section} type="button" size="xs" variant="ghost" className={styles.mutedAction} disabled={opening !== null}
+              onClick={event => { void openEditor(event.currentTarget, section); }}>
+              {opening === section ? <Spinner /> : <Plus />}{i18n.text(sectionLabels[section])}
+            </Button>
+          ))}
         </div>
-      </ScrollArea>
+      )}
+    </ScrollArea>
   );
 
   if (isIsland && resource) {
-    return <SkillReferences>
-      <IslandPanel title={`${task.id} · ${task.title}`} source={<ResourceSource resource={resource} />}
-        action={headerActions} layout="fill">
-        {body}
-      </IslandPanel>
-    </SkillReferences>;
+    return <IslandPanel title={`${task.id} · ${task.title}`} description={i18n.text(statusLabels[task.status])}
+      source={<ResourceSource resource={resource} />} action={headerActions} layout="fill">
+      {body}
+    </IslandPanel>;
   }
 
-  return <SkillReferences>
-    <div className={cn("nodrag nopan", shared.fillColumn)}>
-      <CardHeader
-        page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
-        status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
-        actions={headerActions}
-      />
-      {body}
-    </div>
-  </SkillReferences>;
+  return <div className={cn("nodrag nopan", shared.fillColumn)}>
+    <CardHeader
+      page={{ title: `${task.id} · ${task.title}`, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
+      status={{ tone: statusHeaderTones[task.status], label: i18n.text(statusLabels[task.status]), still: true }}
+      actions={headerActions}
+    />
+    {body}
+  </div>;
 }

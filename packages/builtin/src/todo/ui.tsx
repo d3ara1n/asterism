@@ -1,5 +1,5 @@
-import { TooltipHint, cn, Alert, AlertDescription, IconButton, Popover, PopoverContent, PopoverTrigger, StatusIcon, type StatusTone, failureDisplay } from "@asterism-app/sdk/ui";
-import { useRef, useState, type ReactNode } from "react";
+import { TooltipHint, cn, Alert, AlertDescription, StatusIcon, type StatusTone, failureDisplay } from "@asterism-app/sdk/ui";
+import { useRef, useState } from "react";
 import type { z } from "zod";
 import { useI18n, useOptionalRendererObject, type I18n, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
@@ -58,16 +58,4 @@ export function useTodoMutation(onError?: (error: UiText) => void, options?: { i
     finally { gate.current = false; setPending(false); }
   };
   return { run, pending, error, clearError: () => setError(null) };
-}
-
-/** A destructive title bar action whose confirmation is anchored to the button itself. */
-export function ConfirmButton({ label, icon, open, onOpenChange, disabled = false, children }: {
-  label: string; icon: ReactNode; open: boolean; onOpenChange(open: boolean): void; disabled?: boolean; children: ReactNode;
-}) {
-  return <Popover open={open} onOpenChange={onOpenChange}>
-    <IconButton label={label} disabled={disabled} className={styles.destructiveTrigger} asChild>
-      <PopoverTrigger>{icon}</PopoverTrigger>
-    </IconButton>
-    <PopoverContent align="end" className={styles.confirmPopover}>{children}</PopoverContent>
-  </Popover>;
 }

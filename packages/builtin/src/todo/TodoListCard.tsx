@@ -12,7 +12,8 @@ import type { TodoList, TodoSummary } from "./model";
 import { DeleteListConfirm } from "./DeleteListConfirm";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
-import { ConfirmButton, TodoError, TodoStatusIcon, actorName, formatMoment, useTodoMutation } from "./ui";
+import { ConfirmButton } from "../shared/confirm-button";
+import { TodoError, TodoStatusIcon, actorName, formatMoment, useTodoMutation } from "./ui";
 import { useTodoPages, type TodoFilterKey } from "./use-todo-pages";
 import styles from "./todo.module.css";
 

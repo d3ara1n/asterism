@@ -1,12 +1,16 @@
-import { useState } from "react";
-import { AlertTriangle, Ban, CheckCircle2, Circle, CircleDot, Eye } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Ban, Check, Eye } from "lucide-react";
 import type { z } from "zod";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { useI18n, useOptionalRendererObject, type CardStatusTone, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@asterism-app/sdk/ui";
+import {
+  Alert, AlertDescription, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
+  Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  StatusIcon, commonMessages, cn,
+} from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import { MutateBoard } from "./contract";
-import type { BoardActor, BoardCounts, BoardStatus, BoardViewAgent } from "./model";
+import type { BoardActor, BoardCounts, BoardStatus, BoardTask, BoardViewAgent } from "./model";
 import styles from "./board.module.css";
 
 import shared from "../shared/shared.module.css";
@@ -20,6 +24,7 @@ export const statusLabels: Record<BoardStatus, UiText> = {
   cancelled: messages.statusCancelled,
 };
 
+/** Review waits on the reviewer, so it takes the warning tone; the other states are stored facts in their ordinary tones. */
 export const statusHeaderTones: Record<BoardStatus, CardStatusTone> = {
   todo: "neutral",
   in_progress: "progress",
@@ -28,27 +33,13 @@ export const statusHeaderTones: Record<BoardStatus, CardStatusTone> = {
   cancelled: "neutral",
 };
 
-export function BoardStatusIcon({ status, blocked, size = 14, className }: {
-  status: BoardStatus;
-  blocked?: boolean;
-  size?: number;
-  className?: string;
-}) {
-  if (blocked && status !== "done" && status !== "cancelled") {
-    return <AlertTriangle size={size} className={cn(shared.shrink, shared.warning, className)} aria-hidden />;
-  }
-  switch (status) {
-    case "todo":
-      return <Circle size={size} className={cn(shared.shrink, shared.muted, className)} aria-hidden />;
-    case "in_progress":
-      return <CircleDot size={size} className={cn(shared.shrink, shared.primaryText, className)} aria-hidden />;
-    case "review":
-      return <Eye size={size} className={cn(shared.shrink, shared.warning, className)} aria-hidden />;
-    case "done":
-      return <CheckCircle2 size={size} className={cn(shared.shrink, shared.success, className)} aria-hidden />;
-    case "cancelled":
-      return <Ban size={size} className={cn(shared.shrink, styles.statusCancelled, className)} aria-hidden />;
-  }
+const statusIcons: Partial<Record<BoardStatus, typeof Eye>> = { review: Eye, cancelled: Ban };
+
+/** A task's state as a still status icon. An open task that cannot proceed shows the warning shape regardless of its stage. */
+export function BoardStatusIcon({ status, blocked, className }: { status: BoardStatus; blocked?: boolean; className?: string }) {
+  const open = status !== "done" && status !== "cancelled";
+  if (blocked && open) return <StatusIcon tone="warning" still className={cn(styles.statusIcon, className)} />;
+  return <StatusIcon tone={statusHeaderTones[status]} icon={statusIcons[status]} still className={cn(styles.statusIcon, className)} />;
 }
 
 export function actorDisplayName(i18n: ReturnType<typeof useI18n>, actor: BoardActor | null, emptyLabel?: UiText): string {
@@ -66,6 +57,7 @@ export function valueToActorSelector(value: string): string | null {
 }
 
 export function ActorSelect({
+  id,
   value,
   agents,
   emptyLabel,
@@ -74,6 +66,7 @@ export function ActorSelect({
   onChange,
   size = "sm",
 }: {
+  id?: string;
   value: string;
   agents: readonly BoardViewAgent[];
   emptyLabel: UiText;
@@ -85,7 +78,7 @@ export function ActorSelect({
   const i18n = useI18n();
   const hasKnownValue = value === "__none__" || value === "user" || agents.some(agent => agent.resourceId === value);
   return <Select value={value} onValueChange={onChange} disabled={disabled}>
-    <SelectTrigger size={size} className={styles.selectTrigger}>
+    <SelectTrigger id={id} size={size} className={styles.selectTrigger}>
       <SelectValue />
     </SelectTrigger>
     <SelectContent>
@@ -105,11 +98,43 @@ export function ActorSelect({
   </Select>;
 }
 
+/** Searchable multi-selection of prerequisite tasks; each choice toggles immediately and the popover stays open. */
+export function DependencyPicker({ tasks, selected, disabled, onToggle, children }: {
+  tasks: readonly BoardTask[];
+  selected: readonly string[];
+  disabled?: boolean;
+  onToggle(taskId: string): void;
+  /** The trigger button; it receives the popover trigger props. */
+  children: ReactNode;
+}) {
+  const i18n = useI18n();
+  return <Popover>
+    <PopoverTrigger asChild disabled={disabled}>{children}</PopoverTrigger>
+    <PopoverContent motionPreset="command" align="end" className={styles.pickerPopover}>
+      <Command>
+        <CommandInput placeholder={i18n.text(messages.searchTasks)} />
+        <CommandList>
+          <CommandEmpty>{i18n.text(commonMessages.noMatches)}</CommandEmpty>
+          <CommandGroup>
+            {tasks.map(task => (
+              <CommandItem key={task.id} value={task.id} keywords={[task.title]} disabled={disabled} onSelect={() => onToggle(task.id)}>
+                <BoardStatusIcon status={task.status} />
+                <span className={styles.itemCode}>{task.id}</span>
+                <span className={shared.truncateGrow}>{task.title}</span>
+                <Check className={cn(styles.pickerCheck, !selected.includes(task.id) && styles.pickerCheckHidden)}
+                  aria-label={selected.includes(task.id) ? i18n.text(messages.selected) : undefined} aria-hidden={!selected.includes(task.id)} />
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </PopoverContent>
+  </Popover>;
+}
+
 export function SegmentedPipelineBar({ counts, className }: { counts: BoardCounts; className?: string }) {
   const activeTotal = counts.total - counts.cancelled;
-  if (activeTotal <= 0) {
-    return <div className={cn(styles.pipelineTrack, styles.pipelineTrackEmpty, className)} />;
-  }
+  if (activeTotal <= 0) return null;
   const pct = (value: number) => `${(value / activeTotal) * 100}%`;
   return <div className={cn(styles.pipelineTrack, className)} aria-hidden>
     {counts.done > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineDone)} style={{ width: pct(counts.done) }} />}
@@ -117,6 +142,12 @@ export function SegmentedPipelineBar({ counts, className }: { counts: BoardCount
     {counts.in_progress > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineInProgress)} style={{ width: pct(counts.in_progress) }} />}
     {counts.ready > 0 && <div className={cn(styles.pipelineSegment, styles.pipelineReady)} style={{ width: pct(counts.ready) }} />}
   </div>;
+}
+
+export function BoardError({ error, className }: { error: string | null; className?: string }) {
+  return error
+    ? <Alert variant="destructive" className={cn(styles.errorAlert, className)}><AlertDescription className={styles.errorDescription}>{error}</AlertDescription></Alert>
+    : null;
 }
 
 export function useBoardMutation(onError?: (message: string) => void, options?: { invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void }) {

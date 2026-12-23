@@ -5,7 +5,7 @@ import { ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
 import type { BoardStatus, BoardTask } from "./model";
-import { CollapsedRail, NarrowDrawer, StageColumn, type PipelineStage, type RetainedBoardView } from "./BoardTaskCard";
+import { CollapsedRail, Disclosure, StageColumn, useTaskDrop, type PipelineStage, type RetainedBoardView } from "./BoardTaskCard";
 import { BoardStatusIcon, statusLabels } from "./ui";
 import styles from "./board.module.css";
 
@@ -15,7 +15,32 @@ export interface SwimlaneRow {
   tasks: BoardTask[];
 }
 
-export type RenderTaskCard = (task: BoardTask, compact?: boolean, showGroup?: boolean) => ReactNode;
+export type RenderTaskCard = (task: BoardTask, showGroup?: boolean) => ReactNode;
+
+export interface StageTasks {
+  todoTasks: readonly BoardTask[];
+  readyTodos: readonly BoardTask[];
+  waitingTodos: readonly BoardTask[];
+  inProgressTasks: readonly BoardTask[];
+  reviewTasks: readonly BoardTask[];
+  doneTasks: readonly BoardTask[];
+  cancelledTasks: readonly BoardTask[];
+}
+
+const pipelineStages = ["todo", "in_progress", "review", "done"] as const;
+
+function SwimlaneCell({ stage, groupId, tasks, onTransitionTask, renderCard }: {
+  stage: PipelineStage;
+  groupId: string | null;
+  tasks: readonly BoardTask[];
+  onTransitionTask(id: string, status: BoardStatus, groupId?: string | null): void;
+  renderCard: RenderTaskCard;
+}) {
+  const drop = useTaskDrop(taskId => onTransitionTask(taskId, stage, groupId));
+  return <div {...drop.handlers} className={cn(styles.swimlaneCell, drop.over && styles.dropTarget)}>
+    {tasks.map(task => renderCard(task, false))}
+  </div>;
+}
 
 export function BoardSwimlaneView({
   rows,
@@ -30,50 +55,50 @@ export function BoardSwimlaneView({
   return <ScrollArea className={shared.fillY}>
     <div className={styles.swimlaneStack}>
       {rows.map(lane => {
-        const byStage = (stage: PipelineStage) => lane.tasks.filter(task => task.status === stage);
         const doneInLane = lane.tasks.filter(t => t.status === "done").length;
         const activeInLane = lane.tasks.filter(t => t.status !== "cancelled").length;
         const laneGroupId = lane.id === "__ungrouped__" ? null : lane.id;
         return (
-          <div key={lane.id} className={styles.swimlaneCard}>
+          <section key={lane.id} className={styles.swimlane}>
             <div className={styles.swimlaneHeader}>
-              <span className="type-label">{lane.title}</span>
-              <span className={cn("type-caption", shared.tabular, shared.muted)}>
-                {doneInLane}/{activeInLane}
+              <span className={cn("type-label", shared.foreground, styles.swimlaneTitle)}>{lane.title}</span>
+              <span className={cn("type-caption", styles.count)}>
+                {i18n.formatMessage(messages.doneRatio, { done: doneInLane, total: activeInLane })}
               </span>
             </div>
             <div className={styles.swimlaneGrid}>
-              {(["todo", "in_progress", "review", "done"] as const).map(stage => {
-                const items = byStage(stage);
-                return (
-                  <div key={stage}
-                    onDragOver={event => event.preventDefault()}
-                    onDrop={event => {
-                      event.preventDefault();
-                      const taskId = event.dataTransfer.getData("text/x-asterism-board-task");
-                      if (taskId) onTransitionTask(taskId, stage, laneGroupId);
-                    }}
-                    className={cn(
-                      styles.swimlaneCell,
-                      stage === "in_progress" ? styles.swimlaneCellActive
-                        : stage === "review" ? styles.swimlaneCellReview
-                          : styles.swimlaneCellDefault,
-                    )}>
-                    <div className={styles.swimlaneCellHeader}>
-                      <BoardStatusIcon status={stage} size={12} />
-                      <span>{i18n.text(statusLabels[stage])}</span>
-                      <span className={styles.swimlaneCellCount}>{items.length}</span>
-                    </div>
-                    {items.map(task => renderCard(task, true, false))}
+              {pipelineStages.map(stage => (
+                <div key={stage} className={shared.stackXs}>
+                  <div className={styles.swimlaneCellHeader}>
+                    <BoardStatusIcon status={stage} />
+                    <span className={cn("type-caption", shared.truncate)}>{i18n.text(statusLabels[stage])}</span>
+                    <span className={cn("type-caption", styles.count, shared.pushEnd)}>
+                      {lane.tasks.filter(task => task.status === stage).length}
+                    </span>
                   </div>
-                );
-              })}
+                  <SwimlaneCell stage={stage} groupId={laneGroupId} tasks={lane.tasks.filter(task => task.status === stage)}
+                    onTransitionTask={onTransitionTask} renderCard={renderCard} />
+                </div>
+              ))}
             </div>
-          </div>
+          </section>
         );
       })}
     </div>
   </ScrollArea>;
+}
+
+function CancelledSection({ tasks, open, onOpenChange, renderCard }: {
+  tasks: readonly BoardTask[];
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  renderCard: RenderTaskCard;
+}) {
+  const i18n = useI18n();
+  if (!tasks.length) return null;
+  return <Disclosure title={i18n.text(messages.statusCancelled)} count={tasks.length} open={open} onOpenChange={onOpenChange}>
+    {tasks.map(task => renderCard(task))}
+  </Disclosure>;
 }
 
 export function BoardKanbanView({
@@ -89,14 +114,7 @@ export function BoardKanbanView({
   onTransitionTask,
   onNewTask,
   renderCard,
-}: {
-  todoTasks: readonly BoardTask[];
-  readyTodos: readonly BoardTask[];
-  waitingTodos: readonly BoardTask[];
-  inProgressTasks: readonly BoardTask[];
-  reviewTasks: readonly BoardTask[];
-  doneTasks: readonly BoardTask[];
-  cancelledTasks: readonly BoardTask[];
+}: StageTasks & {
   retained: RetainedBoardView;
   onChangeRetained(patch: Partial<RetainedBoardView>): void;
   onTransitionTask(id: string, status: BoardStatus, groupId?: string | null): void;
@@ -105,13 +123,11 @@ export function BoardKanbanView({
 }) {
   const i18n = useI18n();
   return <div className={styles.kanbanBoard}>
-    {/* Entry Rail: Todo */}
     {retained.todoCollapsed ? (
       <CollapsedRail
         side="left"
         title={i18n.text(messages.statusTodo)}
         count={todoTasks.length}
-        badgeText={readyTodos.length > 0 ? i18n.formatMessage(messages.readyCount, { count: readyTodos.length }) : undefined}
         onExpand={() => onChangeRetained({ todoCollapsed: false })}
         onDropTask={taskId => onTransitionTask(taskId, "todo")}
       />
@@ -120,70 +136,50 @@ export function BoardKanbanView({
         stage="todo"
         title={i18n.text(messages.statusTodo)}
         count={todoTasks.length}
-        subtitle={readyTodos.length > 0 ? i18n.formatMessage(messages.readyCount, { count: readyTodos.length }) : undefined}
-        emphasis="cold"
+        width="edge"
         collapsible="left"
         onCollapse={() => onChangeRetained({ todoCollapsed: true })}
         onDropTask={onTransitionTask}
         onAddTask={() => onNewTask("todo")}
       >
-        {todoTasks.length === 0 ? (
-          <p className={cn("type-caption", styles.emptyColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
-        ) : (
+        {readyTodos.length > 0 && waitingTodos.length > 0 ? (
           <>
-            {readyTodos.length > 0 && (
-              <div className={shared.stackSm}>
-                <p className={cn("type-caption", styles.readySectionTitle)}>
-                  {i18n.text(messages.readySection)} · {readyTodos.length}
-                </p>
-                {readyTodos.map(task => renderCard(task, true))}
-              </div>
-            )}
-            {waitingTodos.length > 0 && (
-              <div className={cn(shared.stackSm, readyTodos.length > 0 && styles.waitingGroupSpaced)}>
-                <p className={cn("type-caption", styles.waitingSectionTitle)}>
-                  {i18n.text(messages.waitingSection)} · {waitingTodos.length}
-                </p>
-                {waitingTodos.map(task => renderCard(task, true))}
-              </div>
-            )}
+            <div className={styles.stageSection}>
+              <p className={cn("type-caption", styles.sectionTitle)}>{i18n.text(messages.readySection)} · {readyTodos.length}</p>
+              {readyTodos.map(task => renderCard(task))}
+            </div>
+            <div className={styles.stageSection}>
+              <p className={cn("type-caption", styles.sectionTitle)}>{i18n.text(messages.waitingSection)} · {waitingTodos.length}</p>
+              {waitingTodos.map(task => renderCard(task))}
+            </div>
           </>
+        ) : (
+          todoTasks.map(task => renderCard(task))
         )}
       </StageColumn>
     )}
 
-    {/* Active Heat Zone: In Progress */}
     <StageColumn
       stage="in_progress"
       title={i18n.text(messages.statusInProgress)}
       count={inProgressTasks.length}
-      emphasis="active"
+      width="flow"
       onDropTask={onTransitionTask}
       onAddTask={() => onNewTask("in_progress")}
     >
-      {inProgressTasks.length === 0 ? (
-        <p className={cn("type-caption", styles.emptyActiveColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
-      ) : (
-        inProgressTasks.map(task => renderCard(task))
-      )}
+      {inProgressTasks.map(task => renderCard(task))}
     </StageColumn>
 
-    {/* Active Heat Zone: In Review */}
     <StageColumn
       stage="review"
       title={i18n.text(messages.statusReview)}
       count={reviewTasks.length}
-      emphasis="review"
+      width="flow"
       onDropTask={onTransitionTask}
     >
-      {reviewTasks.length === 0 ? (
-        <p className={cn("type-caption", styles.emptyActiveColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
-      ) : (
-        reviewTasks.map(task => renderCard(task))
-      )}
+      {reviewTasks.map(task => renderCard(task))}
     </StageColumn>
 
-    {/* Exit Rail: Done (+ optional Cancelled) */}
     {retained.doneCollapsed ? (
       <CollapsedRail
         side="right"
@@ -197,39 +193,56 @@ export function BoardKanbanView({
         stage="done"
         title={i18n.text(messages.statusDone)}
         count={doneTasks.length}
-        emphasis="cold"
+        width="edge"
         collapsible="right"
         onCollapse={() => onChangeRetained({ doneCollapsed: true })}
         onDropTask={onTransitionTask}
       >
-        {doneTasks.length === 0 && cancelledTasks.length === 0 ? (
-          <p className={cn("type-caption", styles.emptyColumnHint)}>{i18n.text(messages.emptyColumn)}</p>
-        ) : (
-          <>
-            {doneTasks.map(task => renderCard(task, true))}
-            {cancelledTasks.length > 0 && (
-              <div className={styles.cancelledSection}>
-                <button
-                  type="button"
-                  onClick={() => onChangeRetained({ showCancelled: !retained.showCancelled })}
-                  className={cn("type-caption", styles.cancelledToggle)}
-                >
-                  {i18n.formatMessage(retained.showCancelled ? messages.hideCancelled : messages.showCancelled, { count: cancelledTasks.length })}
-                </button>
-                {retained.showCancelled && (
-                  <div className={styles.cancelledList}>
-                    {cancelledTasks.map(task => renderCard(task, true))}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
+        {doneTasks.map(task => renderCard(task))}
+        <CancelledSection tasks={cancelledTasks} open={retained.showCancelled}
+          onOpenChange={open => onChangeRetained({ showCancelled: open })} renderCard={renderCard} />
       </StageColumn>
     )}
   </div>;
 }
 
+function NarrowStage({ status, tasks, renderCard }: { status: BoardStatus; tasks: readonly BoardTask[]; renderCard: RenderTaskCard }) {
+  const i18n = useI18n();
+  if (!tasks.length) return null;
+  return <section className={styles.narrowGroup}>
+    <div className={styles.narrowHeader}>
+      <BoardStatusIcon status={status} />
+      <span className={cn("type-label", shared.foreground)}>{i18n.text(statusLabels[status])}</span>
+      <span className={cn("type-caption", styles.count)}>{tasks.length}</span>
+    </div>
+    <div className={shared.stackSm}>{tasks.map(task => renderCard(task))}</div>
+  </section>;
+}
+
+/** The whole pipeline at a glance: each stage's count, in its status tone while the stage holds tasks. */
+function StageRibbon({ todo, inProgress, review, done }: { todo: number; inProgress: number; review: number; done: number }) {
+  const i18n = useI18n();
+  const arrow = <ArrowRight className={styles.ribbonArrow} aria-hidden />;
+  return <p className={cn("type-caption", styles.stageRibbon)}>
+    <span className={cn(styles.ribbonStage, todo > 0 && shared.foreground)}>
+      {i18n.text(messages.statusTodo)} <span className={styles.ribbonCount}>{todo}</span>
+    </span>
+    {arrow}
+    <span className={cn(styles.ribbonStage, inProgress > 0 && shared.primaryText)}>
+      {i18n.text(messages.statusInProgress)} <span className={styles.ribbonCount}>{inProgress}</span>
+    </span>
+    {arrow}
+    <span className={cn(styles.ribbonStage, review > 0 && shared.warning)}>
+      {i18n.text(messages.statusReview)} <span className={styles.ribbonCount}>{review}</span>
+    </span>
+    {arrow}
+    <span className={cn(styles.ribbonStage, done > 0 && shared.success)}>
+      {i18n.text(messages.statusDone)} <span className={styles.ribbonCount}>{done}</span>
+    </span>
+  </p>;
+}
+
+/** A vertical pipeline in the same stage order as the Kanban columns; entry and exit stages fold. */
 export function BoardNarrowView({
   todoTasks,
   readyTodos,
@@ -242,14 +255,7 @@ export function BoardNarrowView({
   retained,
   onChangeRetained,
   renderCard,
-}: {
-  todoTasks: readonly BoardTask[];
-  readyTodos: readonly BoardTask[];
-  waitingTodos: readonly BoardTask[];
-  inProgressTasks: readonly BoardTask[];
-  reviewTasks: readonly BoardTask[];
-  doneTasks: readonly BoardTask[];
-  cancelledTasks: readonly BoardTask[];
+}: StageTasks & {
   narrowTodoOpen: boolean;
   retained: RetainedBoardView;
   onChangeRetained(patch: Partial<RetainedBoardView>): void;
@@ -258,102 +264,40 @@ export function BoardNarrowView({
   const i18n = useI18n();
   return <ScrollArea className={shared.fillY}>
     <div className={styles.narrowStack}>
-      {/* Compact stage-flow ribbon */}
-      <div className={styles.stageRibbon}>
-        <span className={styles.ribbonTodo}>{i18n.text(messages.statusTodo)} {todoTasks.length}</span>
-        {readyTodos.length > 0 && <span className={shared.primaryText}>({readyTodos.length})</span>}
-        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
-        <span className={cn(inProgressTasks.length > 0 && styles.ribbonInProgress)}>
-          {i18n.text(messages.statusInProgress)} {inProgressTasks.length}
-        </span>
-        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
-        <span className={cn(reviewTasks.length > 0 && styles.ribbonReview)}>
-          {i18n.text(messages.statusReview)} {reviewTasks.length}
-        </span>
-        <ArrowRight size={12} className={styles.ribbonArrow} aria-hidden />
-        <span className={cn(doneTasks.length > 0 && shared.success)}>
-          {i18n.text(messages.statusDone)} {doneTasks.length}
-        </span>
-      </div>
+      <StageRibbon todo={todoTasks.length} inProgress={inProgressTasks.length}
+        review={reviewTasks.length} done={doneTasks.length} />
 
-      {/* Entry drawer: Todo */}
-      <NarrowDrawer
+      <Disclosure
+        className={styles.narrowGroup}
         title={i18n.text(messages.statusTodo)}
+        icon={<BoardStatusIcon status="todo" />}
         count={todoTasks.length}
         meta={[
           readyTodos.length ? i18n.formatMessage(messages.readyCount, { count: readyTodos.length }) : null,
           waitingTodos.length ? i18n.formatMessage(messages.waitingCount, { count: waitingTodos.length }) : null,
         ].filter(Boolean).join(" · ")}
         open={narrowTodoOpen}
-        onToggle={() => onChangeRetained({ narrowTodoOpen: !narrowTodoOpen })}
+        onOpenChange={open => onChangeRetained({ narrowTodoOpen: open })}
       >
-        {readyTodos.map(task => renderCard(task, true))}
-        {waitingTodos.map(task => renderCard(task, true))}
-        {todoTasks.length === 0 && (
-          <p className={cn("type-caption", styles.emptyDrawerHint)}>{i18n.text(messages.emptyColumn)}</p>
-        )}
-      </NarrowDrawer>
+        {readyTodos.map(task => renderCard(task))}
+        {waitingTodos.map(task => renderCard(task))}
+      </Disclosure>
 
-      {/* Highlighted Active Core: Review + In Progress */}
-      <div className={shared.toolStack}>
-        {reviewTasks.length > 0 && (
-          <div className={shared.stackSm}>
-            <div className={styles.narrowSectionHeader}>
-              <BoardStatusIcon status="review" />
-              <span className={cn("type-label", shared.warning)}>{i18n.text(messages.statusReview)}</span>
-              <span className={styles.narrowSectionCount}>{reviewTasks.length}</span>
-            </div>
-            {reviewTasks.map(task => renderCard(task, true))}
-          </div>
-        )}
+      <NarrowStage status="in_progress" tasks={inProgressTasks} renderCard={renderCard} />
+      <NarrowStage status="review" tasks={reviewTasks} renderCard={renderCard} />
 
-        {inProgressTasks.length > 0 && (
-          <div className={shared.stackSm}>
-            <div className={styles.narrowSectionHeader}>
-              <BoardStatusIcon status="in_progress" />
-              <span className={cn("type-label", shared.primaryText)}>{i18n.text(messages.statusInProgress)}</span>
-              <span className={styles.narrowSectionCount}>{inProgressTasks.length}</span>
-            </div>
-            {inProgressTasks.map(task => renderCard(task, true))}
-          </div>
-        )}
-
-        {reviewTasks.length === 0 && inProgressTasks.length === 0 && (
-          <p className={cn("type-caption", styles.emptyActiveBox)}>
-            {i18n.text(messages.emptyActive)}
-          </p>
-        )}
-      </div>
-
-      {/* Exit drawer: Done */}
-      <NarrowDrawer
+      <Disclosure
+        className={styles.narrowGroup}
         title={i18n.text(messages.statusDone)}
-        count={doneTasks.length}
-        meta={doneTasks.at(-1)?.title}
+        icon={<BoardStatusIcon status="done" />}
+        count={doneTasks.length + cancelledTasks.length}
         open={retained.narrowDoneOpen}
-        onToggle={() => onChangeRetained({ narrowDoneOpen: !retained.narrowDoneOpen })}
+        onOpenChange={open => onChangeRetained({ narrowDoneOpen: open })}
       >
-        {doneTasks.map(task => renderCard(task, true))}
-        {cancelledTasks.length > 0 && (
-          <div className={styles.narrowCancelledSection}>
-            <button
-              type="button"
-              onClick={() => onChangeRetained({ showCancelled: !retained.showCancelled })}
-              className={cn("type-caption", styles.cancelledToggle)}
-            >
-              {i18n.formatMessage(retained.showCancelled ? messages.hideCancelled : messages.showCancelled, { count: cancelledTasks.length })}
-            </button>
-            {retained.showCancelled && (
-              <div className={styles.narrowCancelledList}>
-                {cancelledTasks.map(task => renderCard(task, true))}
-              </div>
-            )}
-          </div>
-        )}
-        {doneTasks.length === 0 && cancelledTasks.length === 0 && (
-          <p className={cn("type-caption", styles.emptyDrawerHint)}>{i18n.text(messages.emptyColumn)}</p>
-        )}
-      </NarrowDrawer>
+        {doneTasks.map(task => renderCard(task))}
+        <CancelledSection tasks={cancelledTasks} open={retained.showCancelled}
+          onOpenChange={open => onChangeRetained({ showCancelled: open })} renderCard={renderCard} />
+      </Disclosure>
     </div>
   </ScrollArea>;
 }

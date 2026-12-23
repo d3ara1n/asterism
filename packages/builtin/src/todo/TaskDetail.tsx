@@ -9,7 +9,8 @@ import { DetailActionsMenu } from "../shared/detail-actions-menu";
 import { SkillReferences } from "../skills/references";
 import { MutateTodo, ReadTodoItem, todoItemLocation } from "./contract";
 import { formatTodoMarkdown, type Todo } from "./model";
-import { ConfirmButton, TodoError, actorName, formatMoment, isNotFound, todoFailure, todoTones, useTodoMutation } from "./ui";
+import { ConfirmButton } from "../shared/confirm-button";
+import { TodoError, actorName, formatMoment, isNotFound, todoFailure, todoTones, useTodoMutation } from "./ui";
 import styles from "./todo.module.css";
 
 import sharedStyles from "../shared/shared.module.css";
@@ -129,7 +130,7 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
       onOpenChange={open => { if (open) removal.clearError(); if (open || !removal.pending) setConfirming(open); }}>
       <PopoverDescription>{i18n.text(messages.deleteTaskConfirm)}</PopoverDescription>
       <TodoError error={removal.error} />
-      <div className={styles.confirmActions}>
+      <div className={sharedStyles.confirmActions}>
         <Button size="sm" variant="ghost" disabled={removal.pending} onClick={() => setConfirming(false)}>{i18n.text(commonMessages.cancel)}</Button>
         <StatefulButton size="sm" variant="destructive" busy={removal.pending} onClick={async () => {
           if (await removal.run({ action: "delete", id: todo.id })) { setConfirming(false); back(); }

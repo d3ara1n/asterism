@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import type { z } from "zod";
-import { AtSign, FileText, FolderKanban, ListChecks, Pencil, Trash2, UserRoundCheck } from "lucide-react";
+import { AtSign, FileText, FolderKanban, ListChecks, Pencil, RotateCcw, Trash2, TriangleAlert, UserRoundCheck } from "lucide-react";
 import { agentUrl } from "@asterism-app/sdk/contracts";
 import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
@@ -41,15 +42,15 @@ function ListBody({ result }: ListProps) {
   const i18n = useI18n();
   const data = result?.data;
   if (!data) return null;
-  if (!data.tasks.length) return <p className={cn("type-caption", shared.muted)}>{i18n.text(messages.emptyColumn)}</p>;
+  if (!data.tasks.length) return <p className="type-caption">{i18n.text(messages.noFilterMatches)}</p>;
   return <ToolScrollArea className={styles.toolScrollList}>
     <ul className={styles.toolTaskList}>
       {data.tasks.map(task => (
         <li key={task.id} className={styles.toolTaskRow}>
-          <BoardStatusIcon status={task.status} blocked={task.isBlocked} size={12} />
+          <BoardStatusIcon status={task.status} blocked={task.isBlocked} />
           <span className={styles.itemCode}>{task.id}</span>
           <span className={shared.truncateGrow}>{task.title}</span>
-          <span className={cn("type-caption", shared.muted)}>{i18n.text(statusLabels[task.status])}</span>
+          <span className={cn("type-caption", shared.shrink)}>{i18n.text(statusLabels[task.status])}</span>
         </li>
       ))}
     </ul>
@@ -67,24 +68,34 @@ function ReadHeader({ invocation, result }: ReadProps) {
   />;
 }
 function ReadBody({ result }: ReadProps) {
+  const i18n = useI18n();
   const data = result?.data;
   if (!data || !data.tasks.length) return null;
   return <SkillReferences><ToolScrollArea className={styles.toolScrollList}>
-    <div className={styles.toolReadStack}>
+    <div className={styles.toolStack}>
       {data.tasks.map(task => (
-        <div key={task.id} className={styles.toolReadCard}>
-          <div className={styles.toolReadHeader}>
-            <BoardStatusIcon status={task.status} blocked={task.isBlocked} size={12} />
+        <div key={task.id} className={styles.toolPanel}>
+          <div className={styles.toolPanelHeader}>
+            <BoardStatusIcon status={task.status} blocked={task.isBlocked} />
             <span className={styles.itemCode}>{task.id}</span>
-            <span>{task.title}</span>
+            <span className={shared.minW0}>{task.title}</span>
           </div>
+          {task.blocker && <ToolSection icon={<TriangleAlert className={styles.toolWarningIcon} aria-hidden />} label={i18n.text(messages.fieldBlocker)} text={task.blocker} />}
           {task.description && <Markdown>{task.description}</Markdown>}
-          {task.outcome && <div className={styles.toolReadDivider}><Markdown>{task.outcome}</Markdown></div>}
-          {task.reviewNote && <div className={cn(styles.toolReadDivider, shared.warning)}><Markdown>{task.reviewNote}</Markdown></div>}
+          {task.reviewNote && <ToolSection icon={<RotateCcw aria-hidden />} label={i18n.text(messages.fieldReviewNote)} text={task.reviewNote} />}
+          {task.outcome && <ToolSection label={i18n.text(messages.fieldOutcome)} text={task.outcome} />}
         </div>
       ))}
     </div>
   </ToolScrollArea></SkillReferences>;
+}
+
+/** A labeled Markdown section inside a task panel, separated from the content above it by a hairline. */
+function ToolSection({ icon, label, text }: { icon?: ReactNode; label: string; text: string }) {
+  return <div className={styles.toolSection}>
+    <span className={cn("type-label", styles.toolSectionLabel)}>{icon}{label}</span>
+    <Markdown>{text}</Markdown>
+  </div>;
 }
 
 type PlanProps = ToolRenderProps<z.infer<typeof BoardPlan.schema>>;
@@ -109,7 +120,7 @@ function PlanBody({ result }: PlanProps) {
   const data = result?.data;
   if (!data) return null;
   if (!data.createdTasks.length && !data.notified.length) return null;
-  return <SkillReferences><div className={styles.toolPlanStack}>
+  return <SkillReferences><div className={styles.toolStack}>
     {data.createdTasks.length > 0 && (
       <ToolScrollArea className={styles.toolScrollCompact}>
         <ul className={styles.toolTaskList}>
@@ -117,7 +128,7 @@ function PlanBody({ result }: PlanProps) {
             <li key={task.id} className={styles.toolTaskRow}>
               <span className={styles.itemCode}>{task.id}</span>
               <span className={shared.truncateGrow}>{task.title}</span>
-              {task.isReady && <Badge variant="secondary" className={styles.toolReadyBadge}>{i18n.text(messages.readySection)}</Badge>}
+              {task.isReady && <span className={cn("type-caption", shared.shrink)}>{i18n.text(messages.readySection)}</span>}
             </li>
           ))}
         </ul>
@@ -146,14 +157,18 @@ function UpdateHeader({ invocation, result }: UpdateProps) {
   />;
 }
 function UpdateBody({ result }: UpdateProps) {
+  const i18n = useI18n();
   const data = result?.data;
   if (!data) return null;
   const hasContent = Boolean(data.task.reviewNote || data.task.outcome || data.task.blocker || data.notified.length);
   if (!hasContent) return null;
-  return <SkillReferences><div className={styles.toolUpdateStack}>
-    {data.task.blocker && <div className={styles.toolUpdateBlocker}>{data.task.blocker}</div>}
-    {data.task.reviewNote && <div className={styles.toolUpdateReview}><Markdown>{data.task.reviewNote}</Markdown></div>}
-    {data.task.outcome && <div className={styles.toolUpdateOutcome}><Markdown>{data.task.outcome}</Markdown></div>}
+  const sections = data.task.blocker || data.task.reviewNote || data.task.outcome;
+  return <SkillReferences><div className={styles.toolStack}>
+    {sections && <div className={styles.toolPanel}>
+      {data.task.blocker && <ToolSection icon={<TriangleAlert className={styles.toolWarningIcon} aria-hidden />} label={i18n.text(messages.fieldBlocker)} text={data.task.blocker} />}
+      {data.task.reviewNote && <ToolSection icon={<RotateCcw aria-hidden />} label={i18n.text(messages.fieldReviewNote)} text={data.task.reviewNote} />}
+      {data.task.outcome && <ToolSection label={i18n.text(messages.fieldOutcome)} text={data.task.outcome} />}
+    </div>}
     <NotifiedChips notified={data.notified} />
   </div></SkillReferences>;
 }

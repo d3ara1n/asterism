@@ -3,20 +3,6 @@
 .errorDescription { overflow-wrap: break-word; }
 .statusIconWrap { display: inline-flex; flex-shrink: 0; }
 .statusIcon { width: 0.875rem; height: 0.875rem; }
-.destructiveTrigger { color: var(--destructive); }
-
-@media (hover: hover) { .destructiveTrigger:where(:not(:disabled)):hover { color: var(--destructive); } }
-
-.confirmPopover {
-  display: flex;
-  width: 18rem;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-.confirmActions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .compactField { gap: 0.375rem; }
 .loadingState { display: flex; justify-content: center; padding-block: 1.5rem; }
 .selectableContent { user-select: text; }

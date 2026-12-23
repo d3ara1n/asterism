@@ -1,19 +1,21 @@
 import { useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  Eye, Paperclip, Play, Plus, RotateCcw,
+  ArrowDownRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
+  TriangleAlert, UserRound,
 } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { TooltipHint, Badge, IconButton, ScrollArea, cn } from "@asterism-app/sdk/ui";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger, IconButton, ScrollArea, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
 import type { BoardStatus, BoardTask, BoardTaskDerived } from "./model";
-import { actorDisplayName, BoardStatusIcon } from "./ui";
+import { actorDisplayName, BoardStatusIcon, statusLabels } from "./ui";
 import styles from "./board.module.css";
 
 export type QuickFilter = "all" | "ready" | "blocked" | "review";
 export type PipelineStage = "todo" | "in_progress" | "review" | "done";
+/** A transition that records a note opens the task's composer instead of applying directly. */
+export type ComposerMode = "submit_review" | "request_refine" | "complete";
 
 export interface RetainedBoardView {
   selectedTaskId: string | null;
@@ -33,12 +35,16 @@ export interface TopologyHighlight {
   downstreamIds: ReadonlySet<string>;
 }
 
+export const BOARD_TASK_DRAG_TYPE = "text/x-asterism-board-task";
+
+/** Layout motion matches the host's --motion-fast duration and --ease-out curve. */
+const layoutTransition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] } as const;
+
 export function PipelineTaskCard({
   task,
   derived,
   groupTitle,
   topology,
-  compact,
   onHover,
   onOpen,
   onTransition,
@@ -47,9 +53,8 @@ export function PipelineTaskCard({
   derived: BoardTaskDerived;
   groupTitle: string | null;
   topology: TopologyHighlight;
-  compact?: boolean;
   onHover(id: string | null): void;
-  onOpen(id: string): void;
+  onOpen(id: string, composer?: ComposerMode): void;
   onTransition(id: string, status: BoardStatus): void;
 }) {
   const i18n = useI18n();
@@ -59,199 +64,150 @@ export function PipelineTaskCard({
   const isUpstream = topology.upstreamIds.has(task.id);
   const isDownstream = topology.downstreamIds.has(task.id);
   const dimmed = topology.hoveredId !== null && !isHovered && !isUpstream && !isDownstream;
+  const closed = task.status === "done" || task.status === "cancelled";
 
-  const nextAction: { label: string; icon: ReactNode; status: BoardStatus } | null =
+  const nextAction: { label: string; icon: ReactNode; run(): void } | null =
     task.status === "todo" && derived.isReady
-      ? { label: i18n.text(messages.startTask), icon: <Play size={12} />, status: "in_progress" }
+      ? { label: i18n.text(messages.startTask), icon: <Play />, run: () => onTransition(task.id, "in_progress") }
       : task.status === "in_progress"
-        ? { label: i18n.text(messages.submitReview), icon: <Eye size={12} />, status: "review" }
+        ? { label: i18n.text(messages.submitReview), icon: <Eye />, run: () => onOpen(task.id, "submit_review") }
         : task.status === "review"
-          ? { label: i18n.text(messages.approveDone), icon: <CheckCircle2 size={12} />, status: "done" }
+          ? { label: i18n.text(messages.approveDone), icon: <CheckCircle2 />, run: () => onOpen(task.id, "complete") }
           : null;
 
   const ownerLabel = task.owner ? actorDisplayName(i18n, task.owner) : null;
   const reviewerLabel = task.reviewer ? actorDisplayName(i18n, task.reviewer) : null;
+  const note = !closed && task.blocker
+    ? { icon: <TriangleAlert className={shared.warning} aria-hidden />, text: task.blocker }
+    : task.status === "in_progress" && task.reviewNote
+      ? { icon: <RotateCcw aria-hidden />, text: task.reviewNote }
+      : task.status === "todo" && derived.isDependencyBlocked
+        ? { icon: <ArrowUpLeft aria-hidden />, text: i18n.formatMessage(messages.blockedByLabel, { ids: task.blockedBy.join(", ") }) }
+        : null;
+  const relation = isUpstream ? { icon: <ArrowUpLeft aria-hidden />, label: i18n.text(messages.prerequisiteTag), className: styles.taskCardUpstream }
+    : isDownstream ? { icon: <ArrowDownRight aria-hidden />, label: i18n.text(messages.unblocksTag), className: styles.taskCardDownstream }
+      : null;
 
   return <motion.div
     layout={reducedMotion ? false : "position"}
-    transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+    transition={layoutTransition}
     draggable
     onDragStart={event => {
       const dragEvent = event as unknown as React.DragEvent<HTMLDivElement>;
-      dragEvent.dataTransfer?.setData("text/x-asterism-board-task", task.id);
+      dragEvent.dataTransfer?.setData(BOARD_TASK_DRAG_TYPE, task.id);
       if (dragEvent.dataTransfer) dragEvent.dataTransfer.effectAllowed = "move";
     }}
     onMouseEnter={() => onHover(task.id)}
     onMouseLeave={() => onHover(null)}
-    className={cn(
-      styles.taskCard,
-      compact && styles.taskCardCompact,
-      task.status === "review" && styles.taskCardReview,
-      task.status === "in_progress" && styles.taskCardInProgress,
-      task.status === "done" && styles.taskCardDone,
-      task.status === "cancelled" && styles.taskCardCancelled,
-      isUpstream && styles.taskCardUpstream,
-      isDownstream && styles.taskCardDownstream,
-      dimmed && styles.taskCardDimmed,
-    )}
+    className={cn(styles.taskCard, closed && styles.taskCardInactive, dimmed && styles.taskCardDimmed, relation && styles.taskCardRelated, relation?.className)}
   >
-    <button
-      type="button"
-      onClick={() => onOpen(task.id)}
-      className={styles.taskCardTrigger}
-    >
-      {/* Top line: ID + topology pill + refine round + group */}
-      <div className={shared.rowSm}>
+    <button type="button" onClick={() => onOpen(task.id)} className={styles.taskCardTrigger}>
+      <span className={styles.taskTopRow}>
         <BoardStatusIcon status={task.status} blocked={derived.isBlocked} />
         <span className={styles.itemCode}>{task.id}</span>
-        {task.revision > 0 && task.status !== "done" && (
-          <Badge variant="outline" className={styles.refineBadge}>
-            <RotateCcw size={10} aria-hidden />
+        {task.revision > 0 && !closed && (
+          <span className={styles.taskMeta}>
+            <RotateCcw aria-hidden />
             {i18n.formatMessage(messages.refineBadge, { revision: task.revision })}
-          </Badge>
-        )}
-        {isUpstream && (
-          <Badge variant="outline" className={styles.upstreamBadge}>
-            ← {i18n.text(messages.prerequisiteTag)}
-          </Badge>
-        )}
-        {isDownstream && (
-          <Badge variant="outline" className={styles.downstreamBadge}>
-            → {i18n.text(messages.unblocksTag)}
-          </Badge>
-        )}
-        {groupTitle && (
-          <span className={styles.taskGroupTag}>
-            {groupTitle}
           </span>
         )}
-      </div>
+        {groupTitle && <span className={styles.taskGroup}>{groupTitle}</span>}
+        <span className={shared.srOnly}>{i18n.text(statusLabels[task.status])}</span>
+      </span>
 
-      {/* Title */}
-      <p className={cn(
-        styles.taskTitle,
-        (task.status === "done" || task.status === "cancelled") && styles.taskTitleMuted,
-      )}>
-        {task.title}
-      </p>
+      <span className={cn(styles.taskTitle, closed && styles.taskTitleMuted)}>{task.title}</span>
 
-      {/* Refine feedback preview on active cards */}
-      {task.status === "in_progress" && task.reviewNote && (
-        <p className={styles.taskReviewNote}>
-          ↳ {task.reviewNote}
-        </p>
+      {note && (
+        <span className={styles.taskNote}>
+          {note.icon}
+          <span className={styles.clampOne}>{note.text}</span>
+        </span>
       )}
 
-      {/* External blocker preview */}
-      {task.blocker && task.status !== "done" && task.status !== "cancelled" && (
-        <p className={styles.taskBlocker}>
-          <AlertTriangle size={12} className={shared.shrink} aria-hidden />
-          <span className={styles.clampOne}>{task.blocker}</span>
-        </p>
-      )}
-
-      {/* Waiting dependency chip */}
-      {derived.isDependencyBlocked && task.status === "todo" && (
-        <p className={cn("type-caption", styles.taskWaitingDep)}>
-          {i18n.formatMessage(messages.blockedByLabel, { ids: task.blockedBy.join(", ") })}
-        </p>
-      )}
-
-      {/* Footer: owner / reviewer / deliverable indicator */}
       {(ownerLabel || reviewerLabel || task.outcome) && (
-        <div className={styles.taskFooter}>
+        <span className={styles.taskFooter}>
           {ownerLabel && (
-            <span className={styles.taskOwner}>
-              <span className={styles.taskOwnerDot} aria-hidden />
+            <span className={styles.taskActor}>
+              <UserRound aria-hidden />
               <span className={shared.truncate}>{ownerLabel}</span>
             </span>
           )}
           {reviewerLabel && (
-            <span className={styles.taskReviewer}>
-              <ArrowRight size={10} className={styles.taskReviewerArrow} aria-hidden />
+            <span className={styles.taskActor}>
+              <Eye aria-hidden />
               <span className={shared.truncate}>{reviewerLabel}</span>
             </span>
           )}
           {task.outcome && (
-            <span className={styles.taskOutcomeIcon}>
-              <Paperclip size={10} aria-hidden />
+            <span className={styles.taskOutcome}>
+              <Paperclip aria-hidden />
+              <span className={shared.srOnly}>{i18n.text(messages.fieldOutcome)}</span>
             </span>
           )}
-        </div>
+        </span>
       )}
     </button>
 
-    {/* Hover quick-advance action */}
+    {/* Overlaid on the card's top edge, so marking a relation never changes the card's layout. */}
+    {relation && <span className={styles.taskRelation}>{relation.icon}{relation.label}</span>}
+
     {nextAction && (
       <div className={styles.taskQuickAction}>
-        <TooltipHint content={nextAction.label}>
-          <button
-            type="button"
-            aria-label={nextAction.label}
-            onClick={event => {
-              event.stopPropagation();
-              onTransition(task.id, nextAction.status);
-            }}
-            className={styles.taskQuickActionButton}
-          >
-            {nextAction.icon}
-          </button>
-        </TooltipHint>
+        <IconButton variant="outline" size="icon-xs" label={nextAction.label}
+          onClick={event => { event.stopPropagation(); nextAction.run(); }}>
+          {nextAction.icon}
+        </IconButton>
       </div>
     )}
   </motion.div>;
+}
+
+/** Drop handling shared by stage columns, collapsed rails, and swimlane cells; the hover state marks where a drop lands. */
+export function useTaskDrop(onDropTask: (taskId: string) => void) {
+  const [over, setOver] = useState(false);
+  return {
+    over,
+    handlers: {
+      onDragOver(event: React.DragEvent<HTMLElement>) {
+        if (!event.dataTransfer.types.includes(BOARD_TASK_DRAG_TYPE)) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeave(event: React.DragEvent<HTMLElement>) {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setOver(false);
+      },
+      onDrop(event: React.DragEvent<HTMLElement>) {
+        event.preventDefault();
+        setOver(false);
+        const taskId = event.dataTransfer.getData(BOARD_TASK_DRAG_TYPE);
+        if (taskId) onDropTask(taskId);
+      },
+    },
+  };
 }
 
 export function CollapsedRail({
   side,
   title,
   count,
-  badgeText,
   onExpand,
   onDropTask,
 }: {
   side: "left" | "right";
   title: string;
   count: number;
-  badgeText?: string;
   onExpand(): void;
   onDropTask(taskId: string): void;
 }) {
   const i18n = useI18n();
-  const [dragOver, setDragOver] = useState(false);
-
+  const drop = useTaskDrop(onDropTask);
   return <TooltipHint content={i18n.text(messages.expandColumn)}>
-    <button
-      type="button"
-      onClick={onExpand}
-      onDragOver={event => { event.preventDefault(); setDragOver(true); }}
-      onDragLeave={event => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        setDragOver(false);
-      }}
-      onDrop={event => {
-        event.preventDefault();
-        setDragOver(false);
-        const taskId = event.dataTransfer.getData("text/x-asterism-board-task");
-        if (taskId) onDropTask(taskId);
-      }}
-      className={cn(
-        styles.collapsedRail,
-        dragOver && styles.collapsedRailDragOver,
-      )}
-    >
-      {side === "left" ? <ChevronRight size={14} className={shared.shrink} /> : <ChevronLeft size={14} className={shared.shrink} />}
-      <span className={styles.railCount}>
-        {count}
-      </span>
-      <span className={styles.railTitle}>
-        {title}
-      </span>
-      {badgeText && (
-        <span className={styles.railBadge}>
-          {badgeText}
-        </span>
-      )}
+    <button type="button" onClick={onExpand} {...drop.handlers}
+      className={cn(styles.collapsedRail, drop.over && styles.dropTarget)}>
+      {side === "left" ? <ChevronRight size={14} className={shared.shrink} aria-hidden /> : <ChevronLeft size={14} className={shared.shrink} aria-hidden />}
+      <span className={cn("type-caption", styles.count)}>{count}</span>
+      <span className={styles.railTitle}>{title}</span>
     </button>
   </TooltipHint>;
 }
@@ -260,8 +216,7 @@ export function StageColumn({
   stage,
   title,
   count,
-  subtitle,
-  emphasis,
+  width,
   collapsible,
   onCollapse,
   onDropTask,
@@ -271,8 +226,8 @@ export function StageColumn({
   stage: PipelineStage;
   title: string;
   count: number;
-  subtitle?: string;
-  emphasis: "cold" | "active" | "review";
+  /** Entry and exit columns keep a fixed width; the active stages share the remaining space. */
+  width: "edge" | "flow";
   collapsible?: "left" | "right";
   onCollapse?(): void;
   onDropTask(taskId: string, status: PipelineStage): void;
@@ -280,35 +235,13 @@ export function StageColumn({
   children: ReactNode;
 }) {
   const i18n = useI18n();
-  const [dragOver, setDragOver] = useState(false);
-
-  return <div
-    onDragOver={event => { event.preventDefault(); setDragOver(true); }}
-    onDragLeave={event => {
-      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-      setDragOver(false);
-    }}
-    onDrop={event => {
-      event.preventDefault();
-      setDragOver(false);
-      const taskId = event.dataTransfer.getData("text/x-asterism-board-task");
-      if (taskId) onDropTask(taskId, stage);
-    }}
-    className={cn(
-      styles.stageColumn,
-      emphasis === "cold" && styles.stageColumnCold,
-      emphasis === "active" && styles.stageColumnActive,
-      emphasis === "review" && styles.stageColumnReview,
-      dragOver && styles.stageColumnDragOver,
-    )}
-  >
+  const drop = useTaskDrop(taskId => onDropTask(taskId, stage));
+  return <div {...drop.handlers}
+    className={cn(styles.stageColumn, width === "edge" ? styles.stageColumnEdge : styles.stageColumnFlow, drop.over && styles.dropTarget)}>
     <div className={styles.stageHeader}>
       <BoardStatusIcon status={stage} />
-      <span className={cn("type-label", shared.truncate)}>{title}</span>
-      <span className={styles.stageCount}>
-        {count}
-      </span>
-      {subtitle && <span className={cn("type-caption", styles.stageSubtitle)}>{subtitle}</span>}
+      <span className={cn("type-label", shared.foreground, shared.truncate)}>{title}</span>
+      <span className={cn("type-caption", styles.count)}>{count}</span>
       <div className={styles.stageHeaderActions}>
         {onAddTask && (
           <IconButton size="icon-xs" label={i18n.text(messages.newTask)} onClick={onAddTask}>
@@ -328,32 +261,36 @@ export function StageColumn({
   </div>;
 }
 
-export function NarrowDrawer({
+/** A folding list section: one header row with a chevron, a title, its count, and passive detail. */
+export function Disclosure({
   title,
+  icon,
   count,
   meta,
   open,
-  onToggle,
+  onOpenChange,
+  className,
   children,
 }: {
   title: string;
+  icon?: ReactNode;
   count: number;
   meta?: string;
   open: boolean;
-  onToggle(): void;
+  onOpenChange(open: boolean): void;
+  className?: string;
   children: ReactNode;
 }) {
-  return <div className={styles.narrowDrawer}>
-    <button
-      type="button"
-      onClick={onToggle}
-      className={styles.narrowDrawerToggle}
-    >
-      {open ? <ChevronDown size={14} className={shared.shrinkMuted} /> : <ChevronRight size={14} className={shared.shrinkMuted} />}
-      <span className="type-label">{title}</span>
-      <span className={styles.narrowDrawerCount}>{count}</span>
-      {meta && <span className={cn("type-caption", styles.narrowDrawerMeta)}>{meta}</span>}
-    </button>
-    {open && <div className={styles.narrowDrawerBody}>{children}</div>}
-  </div>;
+  return <Collapsible open={open && count > 0} onOpenChange={onOpenChange} disabled={count === 0} className={className}>
+    <CollapsibleTrigger className={styles.disclosureTrigger}>
+      <ChevronRight className={styles.disclosureChevron} aria-hidden />
+      {icon}
+      <span className={cn("type-label", shared.foreground)}>{title}</span>
+      <span className={cn("type-caption", styles.count)}>{count}</span>
+      {meta && <span className={cn("type-caption", styles.disclosureMeta)}>{meta}</span>}
+    </CollapsibleTrigger>
+    <CollapsibleContent>
+      <div className={styles.disclosureBody}>{children}</div>
+    </CollapsibleContent>
+  </Collapsible>;
 }
