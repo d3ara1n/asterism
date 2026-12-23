@@ -62,7 +62,7 @@ export default defineStorage([
       return { ...z.record(z.string(), jsonSchema).parse(data), runningSendMode: "follow" };
     },
     6(data) {
-      return { ...z.record(z.string(), jsonSchema).parse(data), inputPrediction: true };
+      return { ...z.record(z.string(), jsonSchema).parse(data), inputPrediction: true, islandSummaries: false };
     },
   } },
   messagingDatabaseStorage,

@@ -35,7 +35,9 @@ import { startupMessages } from "../shared/error-display";
 import { AfterCommit, type StartupSplash } from "./app/startup-splash";
 
 import { runtime, webPreview } from "./runtime";
-import { host, hostCapabilities } from "./host";
+import { host, hostCapabilities, isDynamicIsland } from "./host";
+import { DynamicIslandController } from "./app/dynamic-island";
+import { DynamicIsland } from "./features/dynamic-island/DynamicIsland";
 import { desktopLiveSurface } from "./live-surface";
 import { contentInput, contentScopeId } from "./features/creation/content";
 
@@ -71,7 +73,8 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     input: contract => contentInput({ kind: "entry", contractId: contract.id }),
     scope: (input, contract) => contentScopeId(input, { kind: "entry", contractId: contract.id }),
   });
-  const controller = new ApplicationController({ execute: runtime.execute, session: runtime.session, onStatus: host.onStatus }, events, calls);
+  const controller = new ApplicationController({ execute: runtime.execute, session: runtime.session, onStatus: host.onStatus,
+    dynamicIsland: host.dynamicIsland }, events, calls);
   const stopEventStatus = host.onStatus(status => { if (status !== "ready") { events.disconnect(); calls.disconnect(); entries.disconnect(); } });
   signal.addEventListener("abort", () => { events.close(); calls.close(); entries.close(); stopEventStatus(); }, { once: true });
   const stopController = controller.connect({ read: false });
@@ -100,7 +103,11 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
     loadPluginRenderers(plugins, { signal, importMap: initial.snapshot.rendererImportMap,
       progress: id => splash.stage(startupMessages.plugins, id), async accept(plugin, id) {
         new ViewRegistry([...accepted, ...plugin.modules ?? []]);
-        const prepared = await preparePlugin(plugin, events, signal, undefined, close => cleanup.push(close), calls, entries);
+        // Workbench services (for example terminal image responders) must not start a second time.
+        const surface = isDynamicIsland ? {
+          modules: plugin.modules?.map(module => ({ ...module, prepare: module.prepareIsland })),
+        } : plugin;
+        const prepared = await preparePlugin(surface, events, signal, undefined, close => cleanup.push(close), calls, entries);
         accepted.push(...plugin.modules ?? []);
         const name = names.get(id) ?? id;
         for (const page of plugin.settings ?? []) pages.set(settingsPageKey(id, page.id), { ...page, pluginId: id, pluginName: name });
@@ -149,6 +156,7 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
       liveSurface: hostCapabilities.liveSurface,
       htmlPreview: hostCapabilities.htmlPreview,
       oauth: hostCapabilities.oauth,
+      dynamicIsland: !!host.dynamicIsland,
     },
     liveSurface: hostCapabilities.liveSurface ? desktopLiveSurface : undefined,
     htmlPreview,
@@ -185,8 +193,12 @@ export async function startApplication(root: Root, splash: StartupSplash, signal
                       <ModuleViewsProvider registry={moduleViews}>
                         <ApplicationFilesProvider services={applicationServices}>
                           <PluginSettingsProvider value={{ pages, sessionEntries, renderers: rendererPlugins.outcomes }}>
-                            <PluginCommandsProvider groups={commandGroups}><App controller={controller} mainViews={mainViews} /></PluginCommandsProvider>
-                            <StartupNotification />
+                            <DynamicIslandController.Provider value={controller}>
+                              {isDynamicIsland ? <DynamicIsland controller={controller} /> : <>
+                                <PluginCommandsProvider groups={commandGroups}><App controller={controller} mainViews={mainViews} /></PluginCommandsProvider>
+                                <StartupNotification />
+                              </>}
+                            </DynamicIslandController.Provider>
                           </PluginSettingsProvider>
                         </ApplicationFilesProvider>
                       </ModuleViewsProvider>

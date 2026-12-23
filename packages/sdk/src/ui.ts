@@ -1030,6 +1030,42 @@ export const commandHeading: string = hostUi("commandHeading");
 export const commandDetail: string = hostUi("commandDetail");
 export const commandEmpty: string = hostUi("commandEmpty");
 
+// ─── Dynamic Island ──────────────────────────────────────────────────────────
+
+export interface IslandOrbitProps {
+  state: "thinking" | "working" | "writing" | "waiting" | "success" | "error" | "idle";
+}
+/** A decorative activity indicator. Provide the status in the surrounding view. */
+export const IslandOrbit: UiComponent<IslandOrbitProps> = hostUi("IslandOrbit");
+
+export interface IslandLineProps {
+  /** Keep stable across text deltas; change for a new activity or summary. */
+  identity: string;
+  text: string;
+  /** Activities flip upward by default. Stream follows the text tail; reveal replaces the line from the right. */
+  mode?: "flip" | "stream" | "reveal";
+}
+export const IslandLine: UiComponent<IslandLineProps> = hostUi("IslandLine");
+
+export interface IslandMessageProps {
+  /** Identifies the message, not the current revision of its content. */
+  identity: string;
+  children: ReactNode;
+}
+/** A bounded message bubble that follows new content until the reader scrolls away. */
+export const IslandMessage: UiComponent<IslandMessageProps> = hostUi("IslandMessage");
+
+export interface IslandComposerProps {
+  value: string;
+  onChange(value: string): void;
+  onSend(): void;
+  placeholder: string;
+  sendLabel: string;
+  disabled?: boolean;
+}
+/** Controlled quick reply. Enter sends nonblank text; Shift+Enter inserts a newline. */
+export const IslandComposer: UiComponent<IslandComposerProps> = hostUi("IslandComposer");
+
 // ─── Workbench Presentation & Rich Viewers ──────────────────────────────────
 
 export interface HeaderExcerptProps {

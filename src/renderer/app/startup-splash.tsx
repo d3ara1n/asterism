@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { startupMessages } from "../../shared/error-display";
 import { getI18n } from "../shared/i18n";
-import { host } from "../host";
+import { host, isDynamicIsland } from "../host";
 
 /** During cold start the window stays hidden until this point in page time unless the interface is ready earlier, so quick starts present the finished interface directly. */
 const REVEAL_DELAY_MS = 500;
@@ -42,6 +42,13 @@ function heldLabel(element: HTMLElement) {
  */
 export function startupSplash(element: HTMLElement): StartupSplash {
   const root = document.documentElement;
+  if (isDynamicIsland) {
+    // The native island first appears at the size of its first nonempty selection.
+    element.remove();
+    delete root.dataset.startup;
+    root.dataset.dynamicIsland = "";
+    return { stage() {}, reveal() {}, handoff() {} };
+  }
   const status = element.querySelector<HTMLElement>(".startup-status")!;
   const stageLabel = heldLabel(element.querySelector<HTMLElement>(".startup-stage-text")!);
   const detailLabel = heldLabel(element.querySelector<HTMLElement>(".startup-stage-detail")!);

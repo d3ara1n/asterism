@@ -76,6 +76,12 @@ File size labels use the shared file size formatter. It scales byte counts by po
 
 macOS uses native controls and under-window vibrancy. Supported Windows versions use Acrylic with a controls overlay and a solid fallback. Linux defaults to a controls overlay on a solid background and offers a native titlebar mode. Theme, reduced transparency, and high contrast originate in the main process. The root stays transparent to the native material; CSS backdrop blur does not stand in for it.
 
+### Desktop Dynamic Island
+
+The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
+
+Motion distinguishes a growing line (follow its end), a new activity (vertical replacement), a settled summary (right-to-left reveal) and a different resource (horizontal movement). Pair the activity orbit with text and honor reduced motion. Expansion keeps the top edge anchored. Focus loss is not dismissal.
+
 ## Edges and state lines
 
 Shells, floating surfaces, and controls keep their own edges, as described above. The lines below carry Asterism-specific meaning, so each one appears only for its state. The table records current uses rather than a closed list.

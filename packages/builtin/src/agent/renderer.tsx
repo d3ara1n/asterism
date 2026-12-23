@@ -21,6 +21,7 @@ import { waitToolRenderer } from "./wait/view";
 import { SkillReferences } from "../skills/references";
 import { createJumpOpener } from "../shared/resource-jump";
 import { parseAgentTurnLocation } from "./reference";
+import { agentIsland } from "./dynamic-island/AgentIsland";
 
 import { agentCard as appearance } from "../shared/card-appearance.ts";
 
@@ -30,6 +31,7 @@ export default {
     label: commonMessages.kindAgent,
     icon: <Bot size={16} />,
     card: appearance,
+    dynamicIsland: agentIsland,
     open: createJumpOpener(parseAgentTurnLocation),
   }],
   cards: [cardRenderer(AgentView, {

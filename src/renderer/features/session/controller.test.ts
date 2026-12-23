@@ -89,6 +89,21 @@ describe("Current session data", () => {
     disconnect();
   });
 
+  it("starts mid-stream from the opening snapshot, not another window's earlier deltas", () => {
+    const f = fixture(), disconnect = f.controller.connect();
+    const block = { id: "r:0", objectId: "a", responseId: "r", ordinal: 0, kind: "text" as const, text: "Hello", endedAt: null };
+    const append = (text: string) => f.notify({ kind: "session.progress", sessionId: "s", busyObjectIds: ["a"], timelineBusy: false,
+      live: { order: [block.id], changes: [{ id: block.id, kind: "update", ops: [{ path: ["text"], append: text }] }] } });
+    append("lo");
+    const initial = data();
+    initial.progress.live = [block];
+    f.notify({ kind: "session.opened", sessionId: "s", data: initial });
+    f.requests[0]!.resolve(accepted);
+    append("!");
+    expect(f.controller.liveOf("a")).toMatchObject([{ text: "Hello!" }]);
+    disconnect();
+  });
+
   // Deliver finalized records first, then remove the corresponding streaming blocks; saved nodes are not lost.
   it("delivers history appends and streaming block endings in message order", () => {
     const f = fixture(), disconnect = f.open();

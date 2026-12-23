@@ -28,6 +28,13 @@ export type WorkbenchView = WorkbenchEnvironment & {
   islands: WorkbenchIslands;
 };
 
+/** Locate an object without changing the user's choice of canvas or object islands. */
+export async function locateWorkbenchObject({ islands, canvas }: WorkbenchView, id: string, options?: { focus?: boolean; expand?: boolean }) {
+  if (options?.focus === false) islands.openObject(id, null, { focus: false });
+  else if (islands.openObjects.has(id) || !islands.canvasVisible) islands.openObject(id, null);
+  else await canvas.locateObjects([id], { select: true, expand: options?.expand });
+}
+
 /**
  * Object islands and the docked panel live outside the workbench's React subtree;
  * the application holds a store, the current workbench writes its latest environment into it, and consumers subscribe through WorkbenchScope.

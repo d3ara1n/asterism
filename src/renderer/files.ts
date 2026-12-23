@@ -30,7 +30,7 @@ export const rendererFiles: RendererApplicationServices["files"] = {
   async preview(source, mediaType, signal) {
     if (mediaType === "application/pdf") throw new Error("PDF previews require the page reader.");
     const { id, size, connectionId } = await capturePreview(source, mediaType, signal);
-    const url = isDesktopHost ? `${desktopMediaPrefix}${id}` : `${webMediaPrefix}${connectionId}/${id}`;
+    const url = `${isDesktopHost ? desktopMediaPrefix : webMediaPrefix}${connectionId}/${id}`;
     return { url, size };
   },
   async save(filename, source) {

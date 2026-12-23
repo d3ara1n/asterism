@@ -12,6 +12,7 @@ import { deliverDrafts } from "./drafts.ts";
 import { turnStartRead } from "./input-message.ts";
 import { readRecords } from "../shared/record-reading.ts";
 import { createInputPredictions } from "./prediction.ts";
+import { createIslandSummaries } from "./island-summary.ts";
 
 interface AgentControllerDependencies extends AgentRuntime {
   selection: AgentSelectionService;
@@ -23,6 +24,7 @@ interface AgentControllerDependencies extends AgentRuntime {
 /** Bind the Agent loop to resource scheduling, timeline records, persistent drafts, and workbench feedback. */
 export function createAgentController(deps: AgentControllerDependencies) {
   const predictions = createInputPredictions(deps.tasks);
+  const islandSummaries = createIslandSummaries();
   // One owned task accepts inputs at a time; task cleanup remains tracked by the host lifecycle.
   const active = new Map<string, { key: string; startedAt: number; entered: boolean; end(reason: AgentTurnEndReason): void }>();
   const waiters = new Map<string, Set<() => void>>();
@@ -68,6 +70,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
       },
     };
     predictions.clear(object.ref.id);
+    islandSummaries.clear(object.ref);
     active.set(object.ref.id, run);
     let started: boolean;
     try { started = deps.tasks.start(run.key, async signal => {
@@ -118,6 +121,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
   });
   return {
     running,
+    islandSummaries,
     prediction: predictions.view,
     clearPrediction: predictions.clear,
     predict(object: ObjectExecutor, replyId: string) {
@@ -187,6 +191,7 @@ export function createAgentController(deps: AgentControllerDependencies) {
         deps.feedback.activity(object, null);
         const ended = boundary();
         if (reason === "completed" && turnInteractive && ended.inputId) predictions.offer(object, ended.inputId);
+        if (reason === "completed" && ended.inputId && ended.position.nodeId) islandSummaries.offer(object, ended.position.nodeId);
         return () => {
           publishResult(object, reason);
           object.events.publish(AgentTurnEnded, { ...ended, reason, settled: true });

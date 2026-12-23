@@ -1,4 +1,4 @@
-import { ipcMain, type BrowserWindow, type BrowserWindowConstructorOptions } from "electron";
+import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
 import { desktopWindowChangedChannel, desktopWindowGetChannel, windowGeometry, type DesktopWindowState, type TitleBarMode } from "@asterism-app/runtime/shared/desktop.ts";
 
 /** Fix the titlebar mode at window creation; Linux can explicitly delegate decoration to the desktop environment. */
@@ -33,12 +33,12 @@ export function serveDesktopWindow(
     if (!window.isDestroyed() && !window.webContents.isDestroyed())
       window.webContents.send(desktopWindowChangedChannel, read());
   };
-  ipcMain.removeHandler(desktopWindowGetChannel);
-  ipcMain.handle(desktopWindowGetChannel, event => trusted(event) ? read() : null);
+  const { ipc } = window.webContents;
+  ipc.handle(desktopWindowGetChannel, event => trusted(event) ? read() : null);
   window.on("enter-full-screen", publish);
   window.on("leave-full-screen", publish);
   return { publish, close() {
-    ipcMain.removeHandler(desktopWindowGetChannel);
+    ipc.removeHandler(desktopWindowGetChannel);
     window.removeListener("enter-full-screen", publish);
     window.removeListener("leave-full-screen", publish);
   } };

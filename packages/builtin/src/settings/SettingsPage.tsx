@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Bot, Cpu, Globe, MessagesSquare, MessageSquare } from "lucide-react";
-import { useI18n, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererApplication, useRendererConfiguration, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings, settingsMessages as messages } from "./contract";
 import {
   Item, ItemContent, ItemTitle, ItemDescription, ItemActions, ItemGroup, ItemSeparator, OptimisticSwitch,
@@ -23,6 +23,7 @@ import shared from "../shared/shared.module.css";
 /** Each page changes only its own configuration; services remain independent of the mounted page. */
 function ConversationSettingsPage() {
   const i18n = useI18n();
+  const { capabilities } = useRendererApplication();
   const config = useRendererConfiguration(BuiltinSettings);
   const { run: retryRefresh, commit, busy, error } = useSettingsAction(messages.saveFailed);
   const latestRef = useRef(config.value);
@@ -38,7 +39,7 @@ function ConversationSettingsPage() {
   });
   const [mode, setMode] = useOptimisticValue(config.value.runningSendMode, runningSendMode => update({ runningSendMode }));
   const modeLabel = i18n.text(messages.runningSendMode);
-  const row = (key: "inputPrediction" | "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText, hint?: UiText) => <Item key={key}>
+  const row = (key: "inputPrediction" | "islandSummaries" | "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText, hint?: UiText) => <Item key={key}>
     <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle>
       {hint && <ItemDescription>{i18n.text(hint)}</ItemDescription>}
     </ItemContent>
@@ -76,6 +77,10 @@ function ConversationSettingsPage() {
       <h3 className="type-section">{i18n.text(messages.streaming)}</h3>
       <ItemGroup className="surface-group">{row("autoExpand", messages.autoExpand)}<ItemSeparator />{row("autoCollapse", messages.autoCollapse)}</ItemGroup>
     </section>
+    {capabilities?.dynamicIsland === true && <section className={shared.toolStack}>
+      <h3 className="type-section">{i18n.text(messages.dynamicIsland)}</h3>
+      <ItemGroup className="surface-group">{row("islandSummaries", messages.islandSummaries, messages.islandSummariesHint)}</ItemGroup>
+    </section>}
     {(error || config.error) && <Alert variant="destructive"><AlertDescription>{i18n.text(error ?? config.error!)}
       <StatefulButton variant="outline" size="sm" busy={busy} onClick={() => { void retryRefresh(config.refresh); }}>{i18n.text(messages.retry)}</StatefulButton>
     </AlertDescription></Alert>}

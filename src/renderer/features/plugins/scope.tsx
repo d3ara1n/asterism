@@ -17,7 +17,7 @@ import { operationSucceeded, toast } from "../../shared/toast";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Weave";
 import { contentCommand } from "../creation/content";
-import { WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
+import { locateWorkbenchObject, WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
 import type { IslandView } from "@asterism-app/runtime/shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { pluginPreferences } from "../creation/preferences";
@@ -197,7 +197,7 @@ export function PluginCallScope({ children }: { children: ReactNode }) {
 type ResourceRead = { ok: true; resource: RendererResourceIdentity | null } | Extract<RendererReceipt, { ok: false }>;
 
 /** Current identity and title at handling time; absent sessions and retiring resources both read as absent. */
-async function readResource(target: { sessionId: string; id: string }): Promise<ResourceRead> {
+export async function readResource(target: { sessionId: string; id: string }): Promise<ResourceRead> {
   const result = await runtime.session.execute({ type: "read", sessionId: target.sessionId });
   if (!result.ok) return result.error.code === "not_found" ? { ok: true, resource: null } : { ok: false, error: result.error };
   if (result.reply.kind !== "view") throw new Error("Resource navigation requires a session view.");
@@ -230,9 +230,7 @@ export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, ch
         // The current workbench at handling time; a workbench showing another session cannot frame this card.
         const workbench = workbenches?.get();
         if (workbench?.session.id !== target.sessionId) { toast.error(i18n.text(objectsMessages.resourceLocateUnavailable)); return false; }
-        if (options?.focus === false) workbench.islands.openObject(target.id, null, { focus: false });
-        else if (workbench.islands.openObjects.has(target.id) || !workbench.islands.canvasVisible) workbench.islands.openObject(target.id, null);
-        else await workbench.canvas.locateObjects([target.id], { select: true, expand: options?.expand });
+        await locateWorkbenchObject(workbench, target.id, options);
         return true;
       } catch (error) {
         console.error("Resource could not be located.", error);

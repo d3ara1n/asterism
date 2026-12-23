@@ -4,6 +4,7 @@ import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesC
 import { catalogLanguageModels } from "@asterism-app/runtime/shared/configuration";
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { useWorkbench } from "../features/workbench/context";
+import type { SessionController } from "../features/session/controller";
 import { useObjectLive, useSession } from "../features/session/state";
 import { ObjectHistoryProvider } from "../features/session/ContinueDialog";
 import { useConfiguration } from "../features/configuration/state";
@@ -31,16 +32,20 @@ export function RendererCatalogProvider({ ready, children }: { ready: boolean; c
 
 /** The host supplies coordinated session views and object capabilities to SDK cards without exposing controllers or physical nodes. */
 export function useObjectContext(object: WorkbenchObject): RendererObjectContext {
-  const workbench = useWorkbench();
-  const { controller } = workbench;
+  const { controller, ready } = useWorkbench();
   const { state } = useSession(controller);
+  return useSessionObjectContext(controller, object, { ready, error: state.readError, missing: state.missing });
+}
+
+export function useSessionObjectContext(controller: SessionController, object: Pick<WorkbenchObject, "id" | "kind">,
+  view: RendererObjectContext["view"]): RendererObjectContext {
   const records = controller.recordSnapshot();
   // Build identity-only capabilities outside this hook's closure scope: retained drafts and clients may outlive the view.
   const capabilities = useMemo(() => objectCapabilities(controller.sessionId, object.id, object.kind),
     [controller.sessionId, object.id, object.kind]);
   return {
     ...capabilities,
-    view: { ready: workbench.ready, error: state.readError, missing: state.missing },
+    view,
     session: {
       snapshot: () => records, subscribe: controller.subscribe,
       create: (contract, input, position, options) => contentCommand(options?.content,
@@ -54,17 +59,23 @@ export function useObjectContext(object: WorkbenchObject): RendererObjectContext
   };
 }
 
-/** Specialized capabilities are bound per object and read the same host state source as the base object interface. */
+/** Rewind navigation belongs to the workbench, not to every surface observing a session. */
 export function ObjectServices({ object, children }: { object: WorkbenchObject; children: ReactNode }) {
   const { controller } = useWorkbench();
+  return createElement(SessionObjectServices, { controller, object, children: createElement(ObjectHistoryProvider, { children }) });
+}
+
+export function SessionObjectServices({ controller, object, children }: {
+  controller: SessionController; object: WorkbenchObject; children: ReactNode;
+}) {
   const live = useObjectLive(controller, object.id);
   const registry = useModuleViews();
-  // Subscribe only to this object's live blocks: this card's model context retains its identity while other objects generate.
+  // Subscribe only to this object's live blocks: its model context retains its identity while other objects generate.
   const models = useMemo(() => ({ blocks: live }), [live]);
   const tools = useMemo(() => ({ resolve: (props: Parameters<typeof resolveToolView>[0]) => resolveToolView(props, registry), preparation: toolPreparation,
     label: (name: string, implementation: string | null) => toolLabel(name, implementation, registry),
     icon: (name: string, implementation: string | null) => toolIcon(name, implementation, registry) }), [registry]);
   const preferences = useMemo(() => pluginPreferences(pluginOf(object.kind) ?? "unknown"), [object.kind]);
   return createElement(RendererModelsProvider, { value: models }, createElement(RendererToolsProvider, { value: tools },
-    createElement(RendererPreferencesProvider, { value: preferences }, createElement(ObjectHistoryProvider, null, children))));
+    createElement(RendererPreferencesProvider, { value: preferences }, children)));
 }

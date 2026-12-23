@@ -13,7 +13,7 @@ import styles from "./questions.module.css";
  * Answer UI within the tool execution body; drafts are retained by waiting instance and survive entry unmounts or switches to the enlarged view.
  * While it waits, the form sits on a raised sheet inside the tool call, whose ring-tone line marks the block that needs the user.
  */
-export function QuestionPanel({ requestId, questions }: { requestId: string; questions: Question[] }) {
+export function QuestionPanel({ requestId, questions, island = false }: { requestId: string; questions: Question[]; island?: boolean }) {
   const { ref } = useRendererObject();
   const calls = useRendererCalls();
   const i18n = useI18n();
@@ -30,7 +30,8 @@ export function QuestionPanel({ requestId, questions }: { requestId: string; que
     answer={value => { void entry.perform(async () => { await calls.invoke(AnswerQuestion, { id: requestId, submission: value }, { object }); }); }}
     cancel={() => { void entry.perform(async () => { await calls.invoke(CancelQuestion, { id: requestId }, { object }); }); }}
     busy={busy} failed={failed} invalidId={invalidId} setInvalidId={setInvalidId} expanded={large}
-    onEnlarge={large ? undefined : () => setExpanded(true)} />;
+    onEnlarge={large || island ? undefined : () => setExpanded(true)} />;
+  if (island) return <div className={styles.island}>{form(false)}</div>;
   return <>
     {expanded ? <div className={styles.expandedNotice}>
       <p className="type-caption" aria-live="polite">{progress}</p>

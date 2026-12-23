@@ -6,6 +6,7 @@ import { desktopWindowChangedChannel, desktopWindowGetChannel, desktopWindowShow
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel, runtimeStatusSchema, type DesktopBridge } from "@asterism-app/runtime/shared/contracts.ts";
 import { htmlPreviewMountChannel, htmlPreviewMountInputSchema, htmlPreviewMountOutputSchema, htmlPreviewSandboxUrl, htmlPreviewUnmountChannel, htmlPreviewUnmountInputSchema } from "@asterism-app/runtime/shared/html-preview.ts";
 import { connectionPortMessage, connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
+import { dynamicIslandStateSchema, islandChannel, islandResourceSchema } from "@asterism-app/runtime/shared/dynamic-island.ts";
 import { liveSurfaceFrameMessage } from "@asterism-app/runtime/shared/live-surface.ts";
 import { fileSaveChannel, fileSaveCommandSchema, fileSaveReplySchema } from "@asterism-app/runtime/shared/file-save.ts";
 import { appearanceChangedChannel, appearanceGetChannel, appearancePatchSchema, appearanceSetChannel, parseAppearance } from "../shared/theme.ts";
@@ -50,6 +51,25 @@ if (sharedTexture && typeof sharedTexture.setSharedTextureReceiver === "function
   });
 }
 const bridge: DesktopBridge = {
+  dynamicIsland: process.platform === "darwin" || process.platform === "win32" ? {
+    async get() { return dynamicIslandStateSchema.parse(await ipcRenderer.invoke(islandChannel.read)); },
+    onChanged(listener) {
+      const receive = (_: Electron.IpcRendererEvent, raw: unknown) => listener(dynamicIslandStateSchema.parse(raw));
+      ipcRenderer.on(islandChannel.changed, receive);
+      return () => ipcRenderer.removeListener(islandChannel.changed, receive);
+    },
+    async enable(value) { await ipcRenderer.invoke(islandChannel.enable, value); },
+    async pin(pin, pinned) { await ipcRenderer.invoke(islandChannel.pin, pin, pinned); },
+    view: resource => ipcRenderer.send(islandChannel.view, resource),
+    resize: height => ipcRenderer.send(islandChannel.resize, height),
+    open: resource => ipcRenderer.send(islandChannel.open, resource),
+    async consumeOpen() { return islandResourceSchema.nullable().parse(await ipcRenderer.invoke(islandChannel.consume)); },
+    onOpen(listener) {
+      const receive = (_: Electron.IpcRendererEvent, raw: unknown) => listener(islandResourceSchema.parse(raw));
+      ipcRenderer.on(islandChannel.open, receive);
+      return () => ipcRenderer.removeListener(islandChannel.open, receive);
+    },
+  } : undefined,
   async sendUserFeedback(message, contactEmail) { await ipcRenderer.invoke(userFeedbackChannel, message, contactEmail); },
   crashReports: {
     active: crashReportsActive,

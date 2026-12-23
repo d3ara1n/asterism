@@ -63,6 +63,8 @@ export interface ToolStreamingPhaseView<P> extends ToolPhaseView<P> {
 }
 /** Execution views may additionally declare bodies that require user attention. */
 export interface ToolExecutionPhaseView<P> extends ToolStreamingPhaseView<P> {
+  /** Optional action area for a Dynamic Island Expanded View while the execution requires attention. */
+  islandRenderer?: ComponentType<P>;
   /** Pure function: returns true when the body requires user attention; the shell immediately expands once on the first match during execution, independently of streaming preferences, and users can still collapse it. */
   attention?: (props: P) => boolean;
 }
@@ -83,6 +85,7 @@ export interface FreeformToolRendererDefinition<D = Json> extends ToolViewOption
   result?: ToolPhaseView<FreeformToolResultRenderProps<D>>;
 }
 export interface ToolView {
+  island?: ReactNode;
   label?: UiText;
   icon?: ReactNode;
   details?: boolean;
@@ -108,13 +111,15 @@ function render<P extends { phase: ToolRenderProps["phase"] }>(
 ): ToolView {
   const Body = view?.bodyRenderer;
   const body = Body ? (view?.hasBody?.(props) !== false ? createElement(Body, props) : null) : Body;
+  const attention = props.phase === "executing" && body != null && view?.attention?.(props);
   return {
     label: definition.label, icon: definition.icon, details: definition.details,
     header: view?.headerRenderer ? createElement(view.headerRenderer, props) : undefined,
     body,
     streaming: (props.phase === "input" || props.phase === "executing")
       && body != null && (view?.streaming?.(props) ?? false),
-    attention: props.phase === "executing" && body != null && (view?.attention?.(props) ?? false),
+    attention,
+    island: attention && view?.islandRenderer ? createElement(view.islandRenderer, props) : undefined,
   };
 }
 

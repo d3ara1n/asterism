@@ -10,6 +10,7 @@
     "./command-filter": "./src/command-filter.ts",
     "./command-page": "./src/command-page.tsx",
     "./command-styles": "./src/command-styles.ts",
+    "./dynamic-island": "./src/dynamic-island.tsx",
     "./error-display": "./src/error-display.ts",
     "./mcp-status": "./src/mcp-status.tsx",
     "./oauth-browser-actions": "./src/oauth-browser-actions.tsx",

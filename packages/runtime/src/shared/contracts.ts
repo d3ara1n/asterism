@@ -116,6 +116,8 @@ export const runtimeMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("startup"), stage: startupStageSchema, detail: z.string().optional() }),
   z.strictObject({ kind: z.literal("ready"), translations: z.array(translationCatalogSchema).optional() }),
   runtimeNoticeSchema,
+  /** A null list removes the entire archived session's marks. */
+  z.strictObject({ kind: z.literal("resource.disappeared"), sessionId: z.string(), ids: z.array(z.string()).nullable() }),
   responseSchema,
   // reason identifies startup failure categories and main selects prompts accordingly; extend categories when migration lands without changing message shapes.
   z.strictObject({ kind: z.literal("fatal"), message: z.string(), reason: z.enum(["database_version", "unknown"]), directory: z.string().optional() }),
@@ -123,6 +125,7 @@ export const runtimeMessageSchema = z.discriminatedUnion("kind", [
 export type RuntimeMessage = z.infer<typeof runtimeMessageSchema>;
 /** Main-process capabilities: windows, appearance, language, preferences, and system dialogs. Task-process capabilities use direct ports handed off by connectRuntime. */
 export interface DesktopBridge {
+  dynamicIsland?: import("./dynamic-island.ts").DynamicIslandBridge;
   startup: StartupBridge;
   updates: UpdatesBridge;
   crashReports: CrashReportsBridge;

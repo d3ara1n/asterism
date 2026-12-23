@@ -151,6 +151,8 @@ export interface RendererApplicationServices {
     readonly liveSurface?: boolean;
     readonly htmlPreview?: boolean;
     readonly oauth?: boolean;
+    /** The host offers the desktop Dynamic Island, independent of the user's enablement preference. */
+    readonly dynamicIsland?: boolean;
   };
   /** Available on desktop hosts that support zero-copy GPU frame delivery (`capabilities.liveSurface === true`). */
   readonly liveSurface?: LiveSurfaceServices;

@@ -6,6 +6,7 @@ import { sessionCommands } from "./naming/commands";
 
 import reactor from "./reactor/renderer";
 import agent from "./agent/renderer";
+import { islandSummaryRenderer } from "./agent/island-summary-renderer";
 import filesystem from "./filesystem/renderer";
 import manual from "./manual/renderer";
 import mcp from "./mcp/renderer";
@@ -29,7 +30,7 @@ import board from "./board/renderer";
 import sessions from "./sessions/renderer";
 import browser from "./browser/renderer";
 
-const builtinViews: readonly RendererModule[] = [agent, reactor, filesystem, manual, mcp, mesh, models, naming, notes, questions, resources, shell, skills, terminal, usage, web, browser, subagents, messaging, schedules, todo, room, board, sessions];
+const builtinViews: readonly RendererModule[] = [agent, islandSummaryRenderer, reactor, filesystem, manual, mcp, mesh, models, naming, notes, questions, resources, shell, skills, terminal, usage, web, browser, subagents, messaging, schedules, todo, room, board, sessions];
 export default defineRendererPlugin({
   modules: builtinViews, settings: builtinSettingsPages, prepare: prepareHomeEntry,
   commands: [sessionCommands],

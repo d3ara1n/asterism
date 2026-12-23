@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ResourceNoticeRaised, SystemResumed } from "@asterism-app/sdk/contracts";
+import { ResourceNoticeRaised, ResourcePresenceChanged, SystemResumed } from "@asterism-app/sdk/contracts";
 import { bootRuntime, type BootedRuntime } from "@asterism-app/runtime/boot";
 import { startLocalIpcServer, type LocalIpcServer } from "@asterism-app/runtime/ipc/server.ts";
 import { dispatch } from "@asterism-app/runtime/runtime/dispatch.ts";
@@ -61,7 +61,11 @@ try {
       renderer: true,
       onPluginProgress: detail => port.postMessage({ kind: "startup", stage: "plugins", detail }),
       onConfigurationChanged: () => broadcast({ kind: "configuration.changed" }),
-      onSessionChanged: event => broadcast({ kind: "session", event }),
+      onSessionChanged: event => {
+        broadcast({ kind: "session", event });
+        if (event.kind === "session.lifecycle" && booted?.service.sessions.tree.lifecycle(event.sessionId) === null)
+          port.postMessage({ kind: "resource.disappeared", sessionId: event.sessionId, ids: null });
+      },
       onPluginConfigurationChanged: id => broadcast({ kind: "plugin-configuration.changed", id }),
       onTelemetryChanged: () => broadcast({ kind: "telemetry.changed" }),
     },
@@ -76,6 +80,14 @@ try {
     console.error("Local IPC attach endpoint could not be started; desktop will continue without CLI attachment.", error);
   }
 
+  const presenceQueue = service.sessions.events.listen(ResourcePresenceChanged, {}, ({ event }) => {
+    const { sessionId, disappeared } = ResourcePresenceChanged.schema.parse(event.data);
+    // Sleep releases live instances without removing their resources from the saved workbench.
+    if (!disappeared.length || service.sessions.tree.lifecycle(sessionId) !== "active") return;
+    const present = new Set(service.sessions.tree.workbench(sessionId).objects.map(object => object.id));
+    const ids = disappeared.filter(id => !present.has(id));
+    if (ids.length) port.postMessage({ kind: "resource.disappeared", sessionId, ids });
+  });
   const noticeQueue = service.sessions.events.listen(ResourceNoticeRaised, {}, ({ event }) => {
     const resource = event.source?.resource;
     if (!resource) return;
@@ -99,6 +111,7 @@ try {
   port.on("message", ({ data, ports }) => {
     if (data?.kind === "shutdown") {
       noticeQueue.end({ reason: "closed" });
+      presenceQueue.end({ reason: "closed" });
       for (const id of [...connections.keys()]) disconnect(id);
       void (async () => {
         let exitCode = 0;

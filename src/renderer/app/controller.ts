@@ -2,12 +2,14 @@ import { ResourceNoticeRaised, ResourceActivitiesChanged, ReadResourceActivities
 
 import type { AppSnapshot, Command, DesktopBridge, RuntimeStatus } from "@asterism-app/runtime/shared/contracts";
 import type { RuntimeBridge } from "@asterism-app/runtime/shared/connection";
+import type { DynamicIslandState } from "@asterism-app/runtime/shared/dynamic-island";
 import { errorDisplay, failureDisplay } from "../../shared/error-display";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { ResourceNoticeMark } from "./resource-status";
 import { resourceStatusMessages } from "../messages/resource-status";
 
 export type ApplicationState = {
+  island: DynamicIslandState | null;
   snapshot: AppSnapshot | null;
   busy: boolean;
   error: UiText | null;
@@ -18,7 +20,7 @@ export type ApplicationState = {
 };
 /** The application manages lists, resource states, and connection state; refreshing a list must not change the session view or navigation. */
 export class ApplicationController {
-  private state: ApplicationState = { snapshot: null, busy: false, error: null, status: "starting", resourceActivities: [], resourceNotices: [], resourceActivityError: null };
+  private state: ApplicationState = { snapshot: null, busy: false, error: null, status: "starting", resourceActivities: [], resourceNotices: [], resourceActivityError: null, island: null };
   private visibleSessionId: string | null = null;
   private listeners = new Set<() => void>();
   private reading = false;
@@ -29,7 +31,7 @@ export class ApplicationController {
   /** Receipt time of the latest observed commit per session; list snapshots show the later of this and their stored update time. */
   private commits = new Map<string, string>();
   private commitFlush: ReturnType<typeof setTimeout> | null = null;
-  constructor(private readonly bridge: Pick<RuntimeBridge, "execute" | "session"> & Pick<DesktopBridge, "onStatus">,
+  constructor(private readonly bridge: Pick<RuntimeBridge, "execute" | "session"> & Pick<DesktopBridge, "onStatus" | "dynamicIsland">,
     private readonly events: EventSubscriber, private readonly calls: PluginCalls, private readonly settleMs = 300) {}
   getSnapshot = (): ApplicationState => this.state;
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
@@ -68,7 +70,15 @@ export class ApplicationController {
     });
     return () => subscription.close();
   }
-  /** Occurrences are local notices; activity invalidations always read the host's current live scopes. */
+  /** A desktop with two surfaces owns reminders across page lifetimes; single-page hosts consume locally. */
+  private watchDesktopNotices(): () => void {
+    const desktop = this.bridge.dynamicIsland;
+    if (!desktop) return () => {};
+    const apply = (island: DynamicIslandState) => this.update({ island, resourceNotices: island.notices });
+    const stop = desktop.onChanged(apply);
+    void desktop.get().then(apply, error => this.update({ error: failureDisplay(error, resourceStatusMessages.activitiesFailed) }));
+    return stop;
+  }
   private watchResources(): () => void {
     const controller = new AbortController();
     const { signal } = controller;
@@ -91,11 +101,11 @@ export class ApplicationController {
         } while (pending && !signal.aborted);
       } finally { reading = false; }
     };
-    this.events.subscribe(ResourcePresenceChanged, { signal }, ({ data }) => {
+    if (!this.bridge.dynamicIsland) this.events.subscribe(ResourcePresenceChanged, { signal }, ({ data }) => {
       const removed = new Set(data.disappeared);
       this.setResourceNotices(this.state.resourceNotices.filter(notice => notice.resource.sessionId !== data.sessionId || !removed.has(notice.resource.id)));
     });
-    this.events.subscribe(ResourceNoticeRaised, { signal }, event => {
+    if (!this.bridge.dynamicIsland) this.events.subscribe(ResourceNoticeRaised, { signal }, event => {
       // The public contract requires a resource source; the host validates identity when publishing.
       const resource = event.source!.resource!;
       const notice: ResourceNoticeMark = { ...event.data, resource };
@@ -121,10 +131,12 @@ export class ApplicationController {
   }
   /** Entering a session consumes its notices, including subsequent notices while visible; activities are independent. */
   setVisibleSession(sessionId: string | null): void {
+    if (this.bridge.dynamicIsland) return;
     this.visibleSessionId = sessionId;
     this.setResourceNotices(this.state.resourceNotices);
   }
   connect({ read = true }: { read?: boolean } = {}): () => void {
+    const stopNotices = this.watchDesktopNotices();
     let stopTitles = this.watchTitles();
     let stopResources = this.watchResources();
     const unsubscribe = this.bridge.onStatus(status => {
@@ -144,7 +156,7 @@ export class ApplicationController {
     });
     if (read) void this.refresh();
     return () => {
-      unsubscribe(); stopSessions(); stopTitles(); stopResources();
+      unsubscribe(); stopSessions(); stopTitles(); stopResources(); stopNotices();
       if (this.pending) { clearTimeout(this.pending); this.pending = null; }
       if (this.commitFlush) { clearTimeout(this.commitFlush); this.commitFlush = null; }
     };

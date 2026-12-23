@@ -10,7 +10,8 @@ import { objectsMessages } from "../../messages/objects";
 import { useI18n } from "../../shared/i18n";
 import { useState } from "react";
 
-import { useWorkbench } from "./context";
+import { locateWorkbenchObject, useWorkbench } from "./context";
+import { DynamicIslandPin } from "./DynamicIslandPin";
 import { useModuleViews } from "../../modules/views";
 
 /**
@@ -20,7 +21,8 @@ import { useModuleViews } from "../../modules/views";
  */
 export function ObjectsPanel({ onClose }: { onClose: () => void }) {
   const i18n = useI18n();
-  const { session, ready, canvas, islands, run } = useWorkbench();
+  const workbench = useWorkbench();
+  const { session, ready, islands, run } = workbench;
   const registry = useModuleViews();
   const [query, setQuery] = useState("");
   const [hiddenOnly, setHiddenOnly] = useState(false);
@@ -41,7 +43,6 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
       const inIsland = islands.openObjects.has(object.id);
       const focused = islands.focusedObjectId === object.id;
       const isHidden = hidden.has(object.id);
-      const openInIsland = inIsland || !islands.canvasVisible;
       const status = [
         i18n.text(descriptor.label),
         ...(inIsland ? [i18n.text(objectsMessages.inIsland)] : []),
@@ -69,11 +70,10 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
         }}
         disabled={!ready} onOpen={(_origin, event) => {
           const background = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-          if (background) islands.openObject(object.id, null, { focus: false });
-          else if (openInIsland) islands.openObject(object.id, null);
-          else void canvas.locateObjects([object.id], { select: true });
+          void locateWorkbenchObject(workbench, object.id, { focus: !background });
         }}
         actions={<>
+          <DynamicIslandPin object={object} />
           {inIsland
             ? <IconButton size="icon-xs" disabled={!ready}
                 label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)}

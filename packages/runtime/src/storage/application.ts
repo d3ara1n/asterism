@@ -39,6 +39,7 @@ export const applicationDataPaths: readonly DataPath[] = [
   { path: `${applicationStorage.updatesStore}.json` },
   { path: `${applicationStorage.networkStore}.json` },
   { path: `${applicationStorage.notificationsStore}.json` },
+  { path: `${applicationStorage.dynamicIslandStore}.json` },
   { path: applicationStorage.credentialsDirectory },
   { path: applicationStorage.pluginDataDirectory },
   { path: join(applicationStorage.contentDirectory, applicationStorage.sealedContentDirectory), link: true },
@@ -54,7 +55,8 @@ function packageListStorage(root: string): StorageDefinition {
 
 export function hostStorages(root: string, decrypt?: (ciphertext: string) => Promise<string>): StorageDefinition[] {
   return [packageListStorage(root), configurationStorage(root, decrypt), workspaceStorage(root), telemetryStorage(root),
-    ...[applicationStorage.appearanceStore, applicationStorage.languageStore, applicationStorage.updatesStore, applicationStorage.networkStore, applicationStorage.notificationsStore].map(name => preferenceStorage(root, name))];
+    ...[applicationStorage.appearanceStore, applicationStorage.languageStore, applicationStorage.updatesStore,
+      applicationStorage.networkStore, applicationStorage.notificationsStore, applicationStorage.dynamicIslandStore].map(name => preferenceStorage(root, name))];
 }
 
 export function pluginStorages(root: string, id: string, declarations: readonly PluginStorageDeclaration[]): StorageDefinition[] {

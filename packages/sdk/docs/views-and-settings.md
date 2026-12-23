@@ -10,6 +10,14 @@ Use host presentation for containment and navigation. Keep the plugin's domain c
 
 Use a main view for a session-independent destination users return to directly, such as a report browser. Use a settings page to configure the plugin, a Home session entry to start a workspace, or a resource view for work tied to a particular object. A main view can open detail and editor islands with the host's island API. Switching to another main destination closes those islands rather than saving their arrangement; a close guard can keep the user on the current page to finish editing.
 
+## Offer a desktop Dynamic Island entry
+
+An active resource, reminder or pin can appear without any plugin view. For a custom presentation, set `ResourceDescription.dynamicIsland` with `dynamicIslandEntry` and the resource's projection contract. The optional `Compact` and `Expanded` components receive validated data, work and notice status, and `openMain`. Supply just the views that add value. The host supplies the missing ones and owns navigation, pinning and dismissal.
+
+Keep Compact View passive and single-line. In Expanded View offer a focused action, not a second full card. Use the SDK UI's `IslandOrbit`, `IslandLine`, `IslandMessage` and `IslandComposer` for shared motion and controls. Use a stable line or message identity while appending text; change it when replacing content. A tool's `execution.islandRenderer` can supply an action for a live execution requiring attention. It operates on the same request as the workbench, not a new invocation.
+
+The island runs in a separate renderer with its own retained state. Bind module-level subscriptions to `prepareIsland` and its abort signal. Workbench preparation hooks do not run there. Resource views can use object, session, model and tool services without a mounted canvas. Route anything requiring workbench navigation or full card layout through `openMain`.
+
 ## Carry a tool view from input to result
 
 A tool title should identify the work before it produces output. Give long questions, commands, and other unbounded inputs a short, single-line excerpt. Let the excerpt yield to a distinct status label and make the complete input available in the expanded view.

@@ -90,6 +90,7 @@ import {
 } from "@asterism-app/ui/command-motion";
 import { commandDetail, commandEmpty, commandHeading, commandRow } from "@asterism-app/ui/command-styles";
 
+import { IslandComposer, IslandLine, IslandMessage, IslandOrbit } from "@asterism-app/ui/dynamic-island";
 import { HeaderExcerpt, headerExcerptText } from "@asterism-app/ui/header-excerpt";
 import { StreamingScrollArea } from "@asterism-app/ui/streaming-scroll-area";
 import { StreamingPreview } from "@asterism-app/ui/streaming-preview";
@@ -207,6 +208,7 @@ const sdkUi = {
   commandPageVariants, reducedCommandPageVariants, useCommandContentHeight,
   commandRow, commandHeading, commandDetail, commandEmpty,
 
+  IslandOrbit, IslandLine, IslandMessage, IslandComposer,
   HeaderExcerpt, headerExcerptText, StreamingScrollArea, StreamingPreview,
   MessageScrollerProvider, MessageScroller, MessageScrollerViewport, MessageScrollerContent,
   MessageScrollerItem, MessageScrollerButton, useMessageScroller, useMessageScrollerScrollable,
@@ -277,6 +279,7 @@ export {
   commandPageVariants, reducedCommandPageVariants, useCommandContentHeight,
   commandRow, commandHeading, commandDetail, commandEmpty,
 
+  IslandOrbit, IslandLine, IslandMessage, IslandComposer,
   HeaderExcerpt, headerExcerptText, StreamingScrollArea, StreamingPreview,
   MessageScrollerProvider, MessageScroller, MessageScrollerViewport, MessageScrollerContent,
   MessageScrollerItem, MessageScrollerButton, useMessageScroller, useMessageScrollerScrollable,

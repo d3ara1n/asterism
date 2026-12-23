@@ -115,7 +115,7 @@ Application identity and data layout are centralized. Development and installed 
 | --- | --- |
 | Global model, provider, and other paradigm-neutral shared configuration | Host configuration services |
 | Roles, Agent configurations, and other paradigm-specific configuration | Owning plugin through generic plugin storage facilities |
-| Appearance, language, notifications, web server, crash reports, update and network preferences, window cache | Main process |
+| Appearance, language, notifications, Dynamic Island enablement and pins, web server, crash reports, update and network preferences, window cache | Main process |
 | Credentials and credential-command expressions | Saved with their owning entry: host configuration or plugin storage |
 | Session tree, current data, templates, view state, content roots | Runtime SQLite database |
 | Immutable bytes | Runtime content store |
@@ -168,7 +168,9 @@ Recovery points cover application data, including locally stored credentials and
 
 Main transfers a MessagePort between the renderer and runtime. Business requests and updates use that direct connection; main retains startup, supervision, and shutdown traffic. Both processes ship in the same application build and share the current control-message schema without a separate protocol version.
 
-On macOS, closing the window destroys its renderer and disconnects its transport while main and the runtime keep running. Dock activation or relaunching the running application recreates the window and connects it to current runtime state. Unsaved frontend edits require confirmation before the renderer unloads. Explicit application quit stops the runtime through the normal shutdown flow. On Windows and Linux, closing the window initiates application quit.
+Closing the workbench destroys its renderer and disconnects its transport. On macOS or with a system tray the application keeps running. Reopening creates a new workbench connected to current runtime state. Without a tray on Windows or Linux, closing the workbench requests application quit. Unsaved workbench edits require confirmation before unloading.
+
+On macOS and Windows an enabled Dynamic Island owns a separate frameless window and runtime port. Each page binds IPC to its own main frame and application URL. The island reuses renderer bootstrap and plugin imports but mounts only its desktop surface. Its hidden page observes work without displaying an empty window. Disabling the feature releases the page; closing the workbench does not. Desktop reminders belong to the main process independently of either page and OS notification delivery. Only enablement and pins persist in the island preference store.
 
 Quit, restart, and update installation publish an exiting state from the initial request through confirmation and runtime cleanup. The renderer disables its controls through the normal availability state and prevents other interaction without an overlay or native window disabling. Native confirmation dialogs remain interactive; cancellation or failure restores interaction. The window stays visible rather than fading or hiding. Intentional shutdown is separate from backend failure and does not display an unavailable-service warning. Main waits for the runtime's actual process exit without a forced shutdown deadline, and repeated quit requests cannot bypass unfinished cleanup. A stuck cleanup therefore requires external intervention rather than automatic termination. An actual cleanup failure is visible and aborts the current quit, restart, or update installation. Once the runtime has exited, a later explicit operation can proceed without repeating its cleanup; there is no automatic retry.
 

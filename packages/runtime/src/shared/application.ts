@@ -47,6 +47,7 @@ export const applicationStorage = {
   crashReportsDumpsDirectory: "crash-dumps",
   networkStore: "network",
   notificationsStore: "notifications",
+  dynamicIslandStore: "dynamic-island",
   webServerStore: "web-server",
   chromiumDirectory: "chromium",
   logsDirectory: "logs",

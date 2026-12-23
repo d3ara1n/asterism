@@ -1,4 +1,4 @@
-import { TooltipHint, Button, IconButton, Textarea, Field, FieldDescription, FieldLabel, StatusText, StatefulButton } from "@asterism-app/sdk/ui";
+import { TooltipHint, Button, IconButton, Textarea, Field, FieldDescription, FieldLabel, StatusText, StatefulButton, ScrollArea } from "@asterism-app/sdk/ui";
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Maximize2, MessageSquarePlus, Pencil, Send } from "lucide-react";
 import { useI18n } from "@asterism-app/sdk/renderer";
@@ -66,7 +66,7 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
     }}>
       <fieldset disabled={busy} className={styles.formFieldset}>
-        <AgentScrollArea axis="horizontal"><nav className={styles.stepNav} aria-label={i18n.text(messages.navigation)}>
+        <ScrollArea orientation="horizontal"><nav className={styles.stepNav} aria-label={i18n.text(messages.navigation)}>
           {questions.map((item, index) => {
             const status = submission.answers[index]?.status === "skipped" ? "skipped" : answerIssue(item, submission.answers[index]) ? "pending" : "answered";
             return <TooltipHint key={item.id} content={`${item.question} · ${i18n.text(messages[status])}`}><Button type="button" size="xs" variant={index === draft.page ? "selected" : "ghost"}
@@ -78,7 +78,7 @@ export function QuestionForm({ questions, draft, update, answer, cancel, busy, f
           })}
           <Button type="button" size="xs" variant={review ? "selected" : "ghost"} aria-current={review ? "step" : undefined}
             onClick={() => navigate(questions.length)}>{i18n.text(messages.review)}</Button>
-        </nav></AgentScrollArea>
+        </nav></ScrollArea>
         {expanded
           ? <AgentScrollArea ref={scroller} className={styles.expandedScroll}>{content}</AgentScrollArea>
           : <div className={shared.minW0}>{content}</div>}

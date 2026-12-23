@@ -19,12 +19,13 @@ import { useSessionActivity } from "../session/state";
 import { useDisposalWarnings } from "../session/disposal";
 import { DisposalWarningsNotice } from "../session/DisposalWarnings";
 import { useWorkbench } from "./context";
+import { DynamicIslandPin } from "./DynamicIslandPin";
 import type { ViewPatch } from "./ObjectCard";
 import { RenameObject } from "./RenameObject";
 import { SizeMenu } from "./SizeMenu";
 import { cardSize } from "./sizing";
 
-/** The card menu centralizes name, view dimensions, and object removal. */
+/** The card menu groups resource actions and view dimensions. */
 export function ObjectActions({ object, appearance, onView, children }: {
   object: WorkbenchObject; appearance: CardAppearance; onView: (patch: ViewPatch) => void;
   children: (trigger: ReactNode, renderHeader: (header: ReactElement) => ReactNode) => ReactNode;
@@ -47,6 +48,7 @@ export function ObjectActions({ object, appearance, onView, children }: {
         <ActionMenuItem disabled={!ready} onSelect={() => { openingDialog.current = true; setDialog("rename"); }}>
           <PenLine />{i18n.text(objectsMessages.renameObject)}…
         </ActionMenuItem>
+        <DynamicIslandPin object={object} menu />
       </ActionMenuGroup>
       <ActionMenuSeparator />
       <SizeMenu onRestore={() => onView({ size: null })} onScale={scale => onView({ size: scale === 1 ? null : cardSize(appearance, {

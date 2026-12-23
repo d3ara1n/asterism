@@ -5,9 +5,10 @@ import { getI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
 import { useSyncExternalStore } from "react";
 import { defaultAppearance, densityRootPx, fontStack, monoStack, sansStack, themeTokens, type Appearance, type AppearancePatch, type Scheme } from "../../../shared/theme";
-import { host } from "../../host";
+import { host, isDynamicIsland } from "../../host";
 
 function resolveScheme(mode: Appearance["mode"], systemDark: boolean): Scheme {
+  if (isDynamicIsland) return "dark";
   return mode === "system" ? (systemDark ? "dark" : "light") : mode;
 }
 

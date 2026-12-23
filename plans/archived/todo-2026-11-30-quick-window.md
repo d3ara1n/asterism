@@ -1,6 +1,6 @@
 # Quick window for pinned resource views
 
-Filed: 2026-11-30. Implementation is deferred.
+Filed: 2026-11-30. Superseded on 2026-12-23 by the [desktop Dynamic Island](../epic-2026-12-23-dynamic-island.md). The proposal below is historical, not shipped behavior. The island keeps resource pins but replaces the separate window, full-view transfer and mutual exclusion.
 
 ## Goal
 

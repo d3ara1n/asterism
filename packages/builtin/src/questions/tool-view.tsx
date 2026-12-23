@@ -50,6 +50,11 @@ function ExecutionBody(props: ExecutionProps) {
   if (requestId && questions) return <QuestionPanel requestId={requestId} questions={questions} />;
   return <Titles args={props.args} />;
 }
+function IslandQuestion(props: ExecutionProps) {
+  const requestId = waitingRequest(props);
+  const questions = parseQuestions(props.args);
+  return requestId && questions ? <QuestionPanel key={requestId} requestId={requestId} questions={questions} island /> : null;
+}
 function ResultBody({ args, result }: ResultProps) {
   const i18n = useI18n();
   const data = result.data;
@@ -69,6 +74,7 @@ function ResultBody({ args, result }: ResultProps) {
 /** Argument filling uses the default view; the execution body is the answer UI, which becomes a read-only receipt in place after submission. */
 export const questionToolRenderer = toolRenderer(AskUserResult, {
   label: messages.navigation, icon: <MessageCircleQuestion size={14} />,
-  execution: { headerRenderer: ExecutionHeader, bodyRenderer: ExecutionBody, attention: props => waitingRequest(props) !== null },
+  execution: { headerRenderer: ExecutionHeader, bodyRenderer: ExecutionBody, islandRenderer: IslandQuestion,
+    attention: props => waitingRequest(props) !== null },
   result: { headerRenderer: ResultHeader, bodyRenderer: ResultBody },
 });

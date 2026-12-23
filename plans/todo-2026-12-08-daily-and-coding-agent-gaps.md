@@ -34,7 +34,7 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 ## 6. Daily-driver personal agent capabilities (P1–P2)
 
 - **Cross-session memory (P1)**: cross-session record inspection and JSON text search across active, sleeping, and archived sessions now ship via `SessionManager` and host `sessionManagement`; remaining work covers a persistent, Agent-writable semantic memory or knowledge-base resource.
-- **OS integration (P1)**: pair with `plans/todo-2026-11-30-quick-window.md` for global shortcut invocation, selection/clipboard capture, and voice input (STT). Sleeping sessions intentionally pause `Timer` and `Alarm` resources so unattended sessions do not keep waking up; ongoing schedules opt in via `keep-awake`.
+- **OS integration (P1)**: consider global shortcut invocation, selection/clipboard capture, and voice input (STT) alongside the [desktop Dynamic Island](epic-2026-12-23-dynamic-island.md). These are separate proposals, not island requirements. Sleeping sessions intentionally pause `Timer` and `Alarm` resources so unattended sessions do not keep waking up; ongoing schedules opt in via `keep-awake`.
 - **Rich document processing (P2)**: provide built-in or official plugin support for paginated PDF reading, Office formats (docx, xlsx, pptx), and audio transcription.
 
 ## 7. Model protocols and plugin distribution (P2)

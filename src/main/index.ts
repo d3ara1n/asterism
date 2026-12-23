@@ -2,15 +2,13 @@ import { serveRendererDocument } from "./renderer-document.ts";
 import { pluginArtifactRoot } from "@asterism-app/runtime/plugins/protocol-roots.ts";
 import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
 import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, net, powerMonitor, protocol, session, shell, Tray } from "electron";
-import { randomUUID } from "node:crypto";
-import { externalWebUrl } from "@asterism-app/ui/links";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, protocol, session, shell, Tray } from "electron";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { z } from "zod";
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "@asterism-app/runtime/shared/contracts.ts";
-import { connectionRequestChannel } from "@asterism-app/runtime/shared/connection.ts";
+import { serveDesktopMedia, serveRendererPage } from "./renderer-page.ts";
+import { DesktopIsland } from "./dynamic-island.ts";
 import { CrashReports, defaultsToBasicCrashReports } from "./crash-reports.ts";
 import { serveUserFeedback } from "./user-feedback.ts";
 import { RuntimeHost } from "./runtime-host.ts";
@@ -20,22 +18,20 @@ import { applyThemeSource, readAppearance, serveAppearance } from "./appearance.
 import { initialWindowState, trackWindowState } from "./window-state.ts";
 import { initialTitleBar, serveDesktopWindow, titleBarMode } from "./window-titlebar.ts";
 import { servePreferences } from "./ui-state.ts";
-import { serveFileSaves } from "./file-save.ts";
 import { HtmlPreviewRegistry, serveHtmlPreviewProtocol, serveHtmlPreviewWindow } from "./html-preview.ts";
 import { htmlPreviewScheme } from "@asterism-app/runtime/shared/html-preview.ts";
-import { desktopMediaPrefix, mediaScheme } from "@asterism-app/runtime/shared/media.ts";
+import { mediaScheme } from "@asterism-app/runtime/shared/media.ts";
 import { serveLanguage, readLanguage } from "./language.ts";
 import { startupText } from "./startup-text.ts";
 import { startupMessages } from "../shared/error-display.ts";
 import { allowRendererPermission } from "./permissions.ts";
 import { StartupCoordinator } from "./startup-coordinator.ts";
-import { closeApplicationLog, initializeApplicationLog, recordRendererFailure } from "./logging.ts";
-import { rendererFailureChannel, rendererFailureSchema } from "@asterism-app/runtime/shared/renderer-failure.ts";
+import { closeApplicationLog, initializeApplicationLog } from "./logging.ts";
 import { ApplicationUpdates } from "./updates.ts";
 import { ApplicationNetwork } from "./network.ts";
 import { DesktopNotifications } from "./notifications.ts";
 import { ApplicationWebServer } from "./web-server.ts";
-import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "@asterism-app/runtime/shared/startup.ts";
+import { startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, type StartupNotifications } from "@asterism-app/runtime/shared/startup.ts";
 import { recoveryActionSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { appearanceChangedChannel } from "../shared/theme.ts";
 import { languageChangedChannel } from "@asterism-app/runtime/shared/language.ts";
@@ -57,27 +53,38 @@ const htmlPreviewRegistry = new HtmlPreviewRegistry();
 let updates: ApplicationUpdates | null = null;
 let network: ApplicationNetwork | null = null;
 let notifications: DesktopNotifications | null = null;
+let island: DesktopIsland | null = null;
 let runtimeCatalogs: readonly import("@asterism-app/runtime/shared/i18n.ts").TranslationCatalog[] = [];
 let webServer: ApplicationWebServer | null = null;
 let notificationsDelivered = false;
 let recoveryPending = false;
 /** Reconnect appearance, language, and update settings if host storage becomes ready after the window appears. */
 let connectSettings: (() => void) | null = null;
-/** Trusted renderer page URL without the hash, used for permission decisions. */
-let trustedURL: string | null = null;
+const developmentURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
+const rendererURL = new URL(developmentURL ?? applicationRendererUrl).href;
+const trustedURL = rendererURL.split("#")[0]!;
+const exiting = () => quitting || quitRequest !== null;
 const crashReports = new CrashReports();
 const runtime = new RuntimeHost(status => {
   if (window && !window.isDestroyed()) window.webContents.send(statusChannel, status);
+  island?.contents?.send(statusChannel, status);
   webServer?.onRuntimeStatus(status);
   if (status === "ready") startup.publish({ status: "ready" });
   else if (status === "unavailable" && startup.state.status === "ready")
     startup.publish({ status: "failed", reason: "runtime", detail: "The task runtime has stopped." });
-}, (stage, detail) => startup.stage(stage, detail), notice => {
-  notifications?.notify(notice);
+  island?.syncWindow();
+}, (stage, detail) => startup.stage(stage, detail), event => {
+  island?.receive(event);
+  if (event.kind === "notice") notifications?.notify(event);
 }, catalogs => {
   runtimeCatalogs = catalogs;
   notifications?.setCatalogs(catalogs);
 }, () => (window && !window.isDestroyed() ? window.webContents.mainFrame : null), () => network?.proxyConfig() ?? null);
+
+function publishWindowStates(): void {
+  publishDesktopWindow?.();
+  island?.publishWindow();
+}
 
 function unsavedPrompt(): Electron.MessageBoxOptions {
   const locale = () => readLanguage().locale;
@@ -125,7 +132,7 @@ function requestQuit(restart = false, installUpdate = false): Promise<boolean> {
       updates.install(error => {
         quitAllowed = false;
         quitting = false;
-        publishDesktopWindow?.();
+        publishWindowStates();
         startup.publish({ status: "failed", reason: "runtime", detail: error.message });
         // The workbench has ended its startup subscription; re-enter startup to present failure and restart actions.
         if (window && !window.isDestroyed()) window.webContents.reload();
@@ -145,9 +152,9 @@ function requestQuit(restart = false, installUpdate = false): Promise<boolean> {
     return false;
   }).finally(() => {
     quitRequest = null;
-    publishDesktopWindow?.();
+    publishWindowStates();
   });
-  publishDesktopWindow?.();
+  publishWindowStates();
   return quitRequest;
 }
 
@@ -193,11 +200,16 @@ function createTray(): void {
   }
 }
 
+function webPreferences(): Electron.WebPreferences {
+  return {
+    preload: join(here, "../preload/index.cjs"),
+    sandbox: true, contextIsolation: true, nodeIntegration: false,
+    webviewTag: false, additionalArguments: crashReports.arguments(),
+  };
+}
+
 function createWindow(): void {
   applyThemeSource();
-  const developmentURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
-  const allowedURL = new URL(developmentURL ?? applicationRendererUrl).href;
-  trustedURL = allowedURL.split("#")[0]!;
   const state = initialWindowState();
   const titleBar = titleBarMode();
   window = new BrowserWindow({
@@ -208,11 +220,7 @@ function createWindow(): void {
     ...initialTitleBar(titleBar),
     autoHideMenuBar: true,
     show: false,
-    webPreferences: {
-      preload: join(here, "../preload/index.cjs"),
-      sandbox: true, contextIsolation: true, nodeIntegration: false,
-      webviewTag: false, additionalArguments: crashReports.arguments(),
-    },
+    webPreferences: webPreferences(),
   });
   const current = window;
   current.on("close", event => {
@@ -238,32 +246,11 @@ function createWindow(): void {
   current.once("ready-to-show", () => { if (!shown) showDeadline = setTimeout(show, 1500); });
   trackWindowState(current);
   const refreshAppearance = followWindowAppearance(current, titleBar);
-  current.webContents.setWindowOpenHandler(({ url }) => {
-    const external = externalWebUrl(url);
-    if (external) void shell.openExternal(external).catch(() => console.error("External link could not be opened."));
-    return { action: "deny" };
-  });
-  current.webContents.on("will-navigate", event => event.preventDefault());
-  current.webContents.on("will-attach-webview", event => event.preventDefault());
-  current.webContents.on("context-menu", (_event, { frame, isEditable, editFlags }) => {
-    if (!isEditable || frame !== current.webContents.mainFrame) return;
-    Menu.buildFromTemplate([
-      { role: "undo", enabled: editFlags.canUndo },
-      { role: "redo", enabled: editFlags.canRedo },
-      { type: "separator" },
-      { role: "cut", enabled: editFlags.canCut },
-      { role: "copy", enabled: editFlags.canCopy },
-      { role: "paste", enabled: editFlags.canPaste },
-      { type: "separator" },
-      { role: "selectAll", enabled: editFlags.canSelectAll },
-    ]).popup({ window: current });
-  });
+  const trusted = serveRendererPage(current, rendererURL, runtime, startup);
   ipcMain.removeHandler(openLocalFileChannel);
   ipcMain.removeHandler(showLocalFileChannel);
   ipcMain.removeHandler(openLogsChannel);
   ipcMain.removeHandler(openRecoveryPointsChannel);
-  const trusted = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => event.sender === current.webContents &&
-    event.senderFrame === current.webContents.mainFrame && event.senderFrame?.url === allowedURL;
   const updateUnsaved = (event: Electron.IpcMainEvent, raw: unknown) => {
     if (!trusted(event)) return;
     const parsed = unsavedChangesSchema.safeParse(raw);
@@ -278,17 +265,6 @@ function createWindow(): void {
   current.webContents.on("will-prevent-unload", event => {
     // Electron requires the decision before this event returns. Quitting has already confirmed drafts.
     if (quitting || dialog.showMessageBoxSync(current, unsavedPrompt()) === 1) event.preventDefault();
-  });
-  const reportFailure = (event: Electron.IpcMainEvent, raw: unknown) => {
-    if (!trusted(event)) return;
-    const parsed = rendererFailureSchema.safeParse(raw);
-    if (parsed.success) recordRendererFailure(parsed.data, event.sender.getOSProcessId());
-    else console.error("Invalid renderer failure report.", parsed.error.message);
-  };
-  ipcMain.on(rendererFailureChannel, reportFailure);
-  ipcMain.handle(startupGetChannel, event => {
-    if (!trusted(event)) throw new Error("Untrusted application frame.");
-    return startup.state;
   });
   ipcMain.handle(startupRestartChannel, event => { if (trusted(event)) requestQuit(true); });
   ipcMain.handle(startupDataDirectoryChannel, event => {
@@ -329,42 +305,19 @@ function createWindow(): void {
     notificationsDelivered = true;
     return { failures };
   });
-  // Renderer and task process connect directly: validate the source only at port handoff, and close old connections on reload, navigation, or crash.
-  let connection: string | null = null;
-  const closeConnection = () => { if (connection) { runtime.disconnect(connection); connection = null; } };
-  const requestConnection = (event: Electron.IpcMainEvent) => {
-    if (!trusted(event)) return;
-    closeConnection();
-    const { port1, port2 } = new MessageChannelMain();
-    const id = randomUUID();
-    if (runtime.connect(id, port1)) {
-      connection = id;
-      event.sender.postMessage(connectionRequestChannel, null, [port2]);
-    } else {
-      port1.close(); port2.close();
-      event.sender.postMessage(connectionRequestChannel, null);
-    }
-  };
-  ipcMain.on(connectionRequestChannel, requestConnection);
-  const windowProtocol = current.webContents.session.protocol;
-  const mediaId = z.uuid();
-  windowProtocol.handle(mediaScheme, request => {
-    const id = request.url.slice(desktopMediaPrefix.length);
-    if (!connection || !request.url.startsWith(desktopMediaPrefix) || !mediaId.safeParse(id).success)
-      return new Response(null, { status: 404 });
-    return runtime.media(connection, id, {
-      method: request.method,
-      range: request.headers.get("Range") ?? undefined,
-      signal: request.signal,
-    });
+  const stopAppearance = serveAppearance(current, trusted, () => {
+    refreshAppearance();
+    island?.refreshAppearance();
   });
-  const stopAppearance = serveAppearance(current, trusted, () => refreshAppearance());
-  const desktopWindow = serveDesktopWindow(current, titleBar, trusted, () => quitting || quitRequest !== null);
+  const desktopWindow = serveDesktopWindow(current, titleBar, trusted, exiting);
   publishDesktopWindow = desktopWindow.publish;
   const stopPreferences = servePreferences(trusted);
   const stopCrashReports = crashReports.serve(trusted);
   const stopUserFeedback = serveUserFeedback(trusted);
-  const stopLanguage = serveLanguage(current, trusted, refreshTrayMenu);
+  const stopLanguage = serveLanguage(current, trusted, () => {
+    refreshTrayMenu();
+    island?.refreshLanguage();
+  });
   let stopUpdates = () => {};
   let stopNetwork = () => {};
   let stopNotifications = () => {};
@@ -372,6 +325,7 @@ function createWindow(): void {
   // Reapply settings and notify loaded pages if host storage becomes ready after the window appears.
   connectSettings = () => {
     if (current.isDestroyed()) return;
+    island?.attachWorkbench(current, trusted);
     stopUpdates();
     stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
     stopNetwork();
@@ -385,13 +339,13 @@ function createWindow(): void {
     current.webContents.send(appearanceChangedChannel, readAppearance());
     current.webContents.send(languageChangedChannel, readLanguage());
   };
+  island?.attachWorkbench(current, trusted);
   stopUpdates = updates?.serve(current, trusted, () => requestQuit(false, true)) ?? (() => {});
   stopNetwork = network?.serve(current, trusted) ?? (() => {});
   stopNotifications = notifications?.serve(current, trusted) ?? (() => {});
   stopWebServer = webServer?.serve(current, trusted) ?? (() => {});
   current.webContents.on("render-process-gone", (_event, details) => {
     unsavedTitles = [];
-    closeConnection();
     if (!quitting && details.reason !== "clean-exit") {
       show();
       dialog.showErrorBox(applicationBrand.en, startupText(startupMessages.windowLoadFailed, () => readLanguage().locale));
@@ -405,12 +359,10 @@ function createWindow(): void {
   });
   current.webContents.on("did-navigate", () => {
     // A cancelled reload retains its live connection and unsaved buffer.
-    closeConnection();
     htmlPreviewRegistry.clear();
     unsavedTitles = [];
     current.setDocumentEdited(false);
   });
-  const stopFileSaves = serveFileSaves(current, trusted);
   const stopHtmlPreview = serveHtmlPreviewWindow(current, htmlPreviewRegistry, trusted);
   ipcMain.handle(openLocalFileChannel, async (event, raw: unknown) => {
     if (!trusted(event)) return "Untrusted application frame.";
@@ -440,7 +392,6 @@ function createWindow(): void {
     return shell.openPath(directory);
   });
   current.on("closed", () => {
-    stopFileSaves();
     stopHtmlPreview();
     unsavedTitles = [];
     ipcMain.removeListener(desktopUnsavedChangesChannel, updateUnsaved);
@@ -448,17 +399,13 @@ function createWindow(): void {
     clearTimeout(showDeadline);
     desktopWindow.close();
     publishDesktopWindow = null;
-    ipcMain.removeListener(rendererFailureChannel, reportFailure);
-    ipcMain.removeListener(connectionRequestChannel, requestConnection);
-    windowProtocol.unhandle(mediaScheme);
-    for (const channel of [startupGetChannel, startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
+    for (const channel of [startupRestartChannel, startupDataDirectoryChannel, startupRecoveryPointChannel, startupRecoveryChannel, startupInitializedChannel]) ipcMain.removeHandler(channel);
     connectSettings = null;
-    closeConnection();
     window = null; ipcMain.removeHandler(openLocalFileChannel); ipcMain.removeHandler(showLocalFileChannel); ipcMain.removeHandler(openLogsChannel); ipcMain.removeHandler(openRecoveryPointsChannel);
     stopAppearance(); stopPreferences(); stopLanguage(); stopUpdates(); stopNetwork(); stopNotifications(); stopWebServer(); stopCrashReports();
     stopUserFeedback();
   });
-  const loading = current.loadURL(developmentURL ?? applicationRendererUrl);
+  const loading = current.loadURL(rendererURL);
   loading.catch(error => { console.error("Renderer initialization failed.", error); show(); dialog.showErrorBox(applicationBrand.en, startupText(startupMessages.windowLoadFailed, () => readLanguage().locale)); });
 }
 
@@ -509,6 +456,9 @@ const startup = new StartupCoordinator({
     enableSettings();
     refreshTrayMenu();
     network = new ApplicationNetwork();
+    if (process.platform === "darwin" || process.platform === "win32") {
+      island = new DesktopIsland({ url: trustedURL + "#dynamic-island", webPreferences, runtime, startup, exiting, openMainWindow });
+    }
     notifications = new DesktopNotifications({
       readLocale: () => readLanguage().locale,
       isWindowVisible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && window.isFocused(),
@@ -519,7 +469,7 @@ const startup = new StartupCoordinator({
     });
     webServer = new ApplicationWebServer({
       rendererRoot: resolve(here, "../renderer"),
-      developmentUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined,
+      developmentUrl: developmentURL,
       runtime,
     });
     if (runtime.ready) webServer.onRuntimeStatus("ready");
@@ -593,12 +543,14 @@ if (!app.requestSingleInstanceLock()) {
     // Permission checks and requests share one policy, allowing only trusted main-frame font enumeration and clipboard writes.
     // Permissions use the exact trusted document URL, not just an origin string.
     const permitted = (contents: Electron.WebContents | null, permission: string, isMainFrame: boolean) =>
-      allowRendererPermission({ permission, isMainFrame, contents, mainContents: window?.webContents, trustedURL });
+      allowRendererPermission({ permission, isMainFrame, contents, trustedURL,
+        mainContents: contents === island?.contents ? island?.contents : window?.webContents });
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
       callback(permitted(contents, permission, details.isMainFrame)));
     session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
       permitted(contents, permission, details.isMainFrame));
     servePluginArtifacts(dataRoot);
+    serveDesktopMedia(runtime);
     serveHtmlPreviewProtocol(htmlPreviewRegistry);
     createTray();
     // Development runs have no application bundle icon; explicitly use the production icon in the Dock.

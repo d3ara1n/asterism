@@ -3,7 +3,7 @@ import { applicationBrand } from "@asterism-app/runtime/shared/application.ts";
 import { observeProcess } from "./logging.ts";
 import { runtimeMessageSchema, systemResumeMessage, type Command, type CommandResult, type RuntimeStatus } from "@asterism-app/runtime/shared/contracts.ts";
 import type { TranslationCatalog } from "@asterism-app/runtime/shared/i18n.ts";
-import type { RuntimeNotice } from "@asterism-app/runtime/shared/notifications.ts";
+import type { ReminderEvent } from "./desktop-reminders.ts";
 import { RuntimeRequests } from "./requests.ts";
 import { handleProxyRequest } from "./proxy.ts";
 import { WebSurfaceHost } from "./web-surfaces.ts";
@@ -26,7 +26,7 @@ export class RuntimeHost {
   private readonly webSurfaces: WebSurfaceHost | null;
   constructor(private readonly onStatus: (status: RuntimeStatus) => void,
     private readonly onStage: (stage: StartupStage, detail?: string) => void = () => {},
-    private readonly onNotice: (notice: RuntimeNotice) => void = () => {},
+    private readonly onReminder: (event: ReminderEvent) => void = () => {},
     private readonly onTranslations: (catalogs: readonly TranslationCatalog[]) => void = () => {},
     getTargetFrame?: () => WebFrameMain | null,
     getProxyConfig?: () => ProxyConfig | null) {
@@ -100,8 +100,8 @@ export class RuntimeHost {
           if (parsed.data.translations?.length) this.onTranslations(parsed.data.translations);
           this.setStatus("ready");
           resolve();
-        } else if (parsed.data.kind === "notice") {
-          this.onNotice(parsed.data);
+        } else if (parsed.data.kind === "notice" || parsed.data.kind === "resource.disappeared") {
+          this.onReminder(parsed.data);
         } else if (parsed.data.kind === "fatal") {
           fail(Object.assign(new Error(parsed.data.message), { reason: parsed.data.reason, directory: parsed.data.directory }));
         }

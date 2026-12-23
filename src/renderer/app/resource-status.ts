@@ -5,7 +5,7 @@ export type ResourceNoticeMark = ResourceNotice & {
 };
 
 /** Severity selects only the notification summary; every resource and kind remains in the details. */
-export function summarizeResourceNotices(notices: readonly ResourceNoticeMark[]): ResourceNotice["kind"] | undefined {
+export function summarizeResourceNotices(notices: readonly Pick<ResourceNotice, "kind">[]): ResourceNotice["kind"] | undefined {
   return (["error", "attention", "success"] as const)
     .find(kind => notices.some(notice => notice.kind === kind));
 }

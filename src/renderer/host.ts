@@ -12,6 +12,7 @@ import { preferenceWriteSchema, uiStateSchemas } from "@asterism-app/runtime/sha
 import { defaultWebServerAuthState, defaultWebServerPreference } from "@asterism-app/runtime/shared/web-server";
 
 export const isDesktopHost = typeof window !== "undefined" && typeof window.host !== "undefined";
+export const isDynamicIsland = isDesktopHost && !!window.host.dynamicIsland && location.hash === "#dynamic-island";
 if (typeof document !== "undefined") {
   document.documentElement.dataset.host = isDesktopHost ? "desktop" : "web";
 }
@@ -19,11 +20,11 @@ if (typeof document !== "undefined") {
 /** Feature capabilities exposed by the active host shell; Web sessions keep desktop-only OS actions hidden or degraded. */
 export const hostCapabilities = {
   desktop: isDesktopHost,
-  liveSurface: isDesktopHost,
-  htmlPreview: isDesktopHost,
-  pathForFile: isDesktopHost,
-  openLocalFile: isDesktopHost,
-  showLocalFile: isDesktopHost,
+  liveSurface: isDesktopHost && !isDynamicIsland,
+  htmlPreview: isDesktopHost && !isDynamicIsland,
+  pathForFile: isDesktopHost && !isDynamicIsland,
+  openLocalFile: isDesktopHost && !isDynamicIsland,
+  showLocalFile: isDesktopHost && !isDynamicIsland,
   oauth: isDesktopHost,
   network: isDesktopHost,
   notifications: isDesktopHost,

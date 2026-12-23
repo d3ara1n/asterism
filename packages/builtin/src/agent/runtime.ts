@@ -8,7 +8,7 @@ import { SubagentPool } from "../subagents/contract.ts";
 import { CreateTerminal } from "../terminal/contract.ts";
 import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
-import { AgentView, AgentSelection, AgentDrafts, PredictAgentInput, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
+import { AgentView, AgentSelection, AgentDrafts, PredictAgentInput, SummarizeIslandReply, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices, type AgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -45,7 +45,7 @@ export function createAgentModule(runtime: AgentRuntime) {
     const { prepareRequest, requests, usage, userAgent } = runtime;
     const systemPrompt = (agent: Parameters<typeof prepareRequest.estimate>[0]) => prepareRequest.estimate(agent).system;
     const selection = createSelection({ agents: () => builtinConfiguration(plugin).agents, roles: () => builtinConfiguration(plugin).roles });
-    const peek = { models: plugin.languageModels, userAgent, usage,
+    const utility = { models: plugin.languageModels, userAgent, usage,
       utility: () => resolveRoleTarget(builtinConfiguration(plugin).roles, "utility") };
     const feedback = createAgentFeedback();
     plugin.lifetime.defer(feedback.clear);
@@ -57,7 +57,7 @@ export function createAgentModule(runtime: AgentRuntime) {
     };
     const controller = createAgentController({ ...runtime, selection, tasks: plugin.tasks, requestObject: agentObject, feedback });
     const admission = createAdmission({ selection, models: plugin.languageModels, running: controller.running, systemPrompt, projectMessages });
-    const peekAgent = (ref: ResourceRef) => createPeekClient(peek, () => agentObject(ref), plugin.lifetime.signal);
+    const peekAgent = (ref: ResourceRef) => createPeekClient(utility, () => agentObject(ref), plugin.lifetime.signal);
     const agents: AgentServices = {
       current: caller => requests.current(caller),
       get defaultAgentId() { return plugin.config(BuiltinSettings).get().paradigm.defaultAgentId; },
@@ -97,7 +97,11 @@ export function createAgentModule(runtime: AgentRuntime) {
       };
     };
     return {
-      calls: [implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
+      calls: [implementCall(SummarizeIslandReply, async ({ nodeId }, { object, signal }) => {
+        if (plugin.config(BuiltinSettings).get().islandSummaries)
+          await controller.islandSummaries.request(agentObject(object.ref), nodeId, signal, utility);
+        return null;
+      }), implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
         try {
           const snapshot = plugin.session(sessionId).snapshot();
           const matches: AgentProfile[] = [];
@@ -298,7 +302,12 @@ export function createAgentModule(runtime: AgentRuntime) {
         template: { current: [AgentSelection], createTitle: generateAgentName },
         records: [AgentInputMessage, Execution, ToolExecution, ContextCheckpoint, ContextPruning],
         attach(_data, object, lifetime) {
-          lifetime.defer(() => { feedback.delete(object.ref.id); turns.delete(object.ref.id); controller.clearPrediction(object.ref.id); });
+          lifetime.defer(() => {
+            feedback.delete(object.ref.id);
+            turns.delete(object.ref.id);
+            controller.clearPrediction(object.ref.id);
+            controller.islandSummaries.clear(object.ref);
+          });
         },
         links: { receive: true },
         creation: implementCreation(CreateAgent, {
@@ -314,7 +323,7 @@ export function createAgentModule(runtime: AgentRuntime) {
           const transient = feedback.get(object);
           if (controller.running(object))
             return { agentId: object.ref.id, selection: value?.selection ?? null,
-              executionState: "running" as const, executionStartedAt: controller.startedAt(object), drafts, prediction: null,
+              executionState: "running" as const, executionStartedAt: controller.startedAt(object), drafts, prediction: null, islandSummary: null,
               feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: transient.activity };
           const history = object.session.snapshot();
           let turn = turns.get(object.ref.id);
@@ -325,6 +334,7 @@ export function createAgentModule(runtime: AgentRuntime) {
           return { agentId: object.ref.id, selection: value?.selection ?? null,
             executionState: turn.state, executionStartedAt: null, drafts,
             prediction: turn.state === "completed" ? controller.prediction(object) : null,
+            islandSummary: turn.state === "completed" ? controller.islandSummaries.view(object) : null,
             feedback: [...transient.inline], manualThrough: transient.manualThrough, maintenance: [...transient.maintenance], activity: null };
         },
         async inspect(_data, object) {

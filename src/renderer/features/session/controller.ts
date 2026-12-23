@@ -72,7 +72,6 @@ export class SessionController {
     if (!sameActivity(this.activity, next)) this.activity = next;
   }
   private receive(event: SessionChanged): void {
-    if (event.sessionId !== this.sessionId) return;
     if (event.kind === "session.opened") {
       const { progress, ...data } = event.data;
       this.wire = progress.live;
@@ -101,7 +100,13 @@ export class SessionController {
   connect(): () => void {
     if (this.connections++ === 0) {
       const scope = this.scope = new AbortController();
-      const unsubscribe = this.bridge.onChanged(event => { if (!scope.signal.aborted) this.receive(event); });
+      // Another window can already be watching. Its broadcast deltas need a baseline from this subscription.
+      let opened = false;
+      const unsubscribe = this.bridge.onChanged(event => {
+        if (scope.signal.aborted || event.sessionId !== this.sessionId) return;
+        if (event.kind === "session.opened") opened = true;
+        if (opened) this.receive(event);
+      });
       scope.signal.addEventListener("abort", unsubscribe, { once: true });
       void this.refresh();
     }

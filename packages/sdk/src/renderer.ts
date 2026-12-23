@@ -7,7 +7,8 @@ export * from "./renderer-i18n.ts";
 export * from "./renderer-usage.ts";
 import type { ActionContract, CreationContract } from "./commands.ts";
 import type { Json } from "./json.ts";
-import { reference, type ContractReference, type DataContract } from "./presentation.ts";
+import { reference, type ContractReference, type DataContract, type Presentation } from "./presentation.ts";
+import type { ResourceNotice } from "./resource-activity.ts";
 import type { ResourceRef } from "./workspace.ts";
 import type { RendererSessionSnapshot } from "./renderer-session.ts";
 export * from "./renderer-session.ts";
@@ -94,6 +95,32 @@ export function useRendererObject(): RendererObjectContext {
   return object;
 }
 
+export interface DynamicIslandStatus {
+  working: boolean;
+  notice: ResourceNotice["kind"] | null;
+  openMain(): void;
+}
+export type DynamicIslandProps<T extends Json> = DynamicIslandStatus & { data: T };
+export interface DynamicIslandEntry {
+  resolve(presentation: Presentation, context: RendererObjectContext, status: DynamicIslandStatus):
+    { compact?: ReactNode; expanded?: ReactNode } | null;
+}
+
+/** Desktop views consume the resource projection, not a mounted card. The host supplies either missing view. */
+export function dynamicIslandEntry<T extends Json>(contract: DataContract<T>, views: {
+  Compact?: ComponentType<DynamicIslandProps<T>>;
+  Expanded?: ComponentType<DynamicIslandProps<T>>;
+}): DynamicIslandEntry {
+  return { resolve(presentation, context, status) {
+    if (presentation.contract.id !== contract.id) return null;
+    const parsed = contract.schema.safeParse(presentation.data);
+    if (!parsed.success) return null;
+    const bind = (View: ComponentType<DynamicIslandProps<T>>) => createElement(ObjectContext.Provider, { value: context },
+      createElement(View, { ...status, data: parsed.data }));
+    return { compact: views.Compact && bind(views.Compact), expanded: views.Expanded && bind(views.Expanded) };
+  } };
+}
+
 /** Resource type presentation and location opening, independent of card projection. */
 export interface ResourceDescription {
   kind: string;
@@ -101,6 +128,7 @@ export interface ResourceDescription {
   icon: ReactNode;
   /** Default card dimensions available before creation, sharing a declaration with the card renderer. */
   card?: CardAppearance;
+  dynamicIsland?: DynamicIslandEntry;
   /** Open an opaque location using this resource's own operation or content surface. The empty location is handled by the host unless a URL fragment is present; returning false for an empty location falls back to locating the resource. */
   open?: RendererResourceOpener;
   /** Selectable internal reference targets. A resource root needs no provider. */
@@ -134,6 +162,8 @@ export interface RendererModule {
   creations?: CreationEntry[];
   /** Startup preparation: the host invokes modules in parallel before the first screen, and modules initialize their own internal resources; timeouts or failures are logged without blocking startup. */
   prepare?(context: RendererPrepareContext): Promise<void>;
+  /** Opt in to the desktop island page's lifetime, independently of workbench preparation and view mounts. */
+  prepareIsland?(context: RendererPrepareContext): Promise<void>;
 }
 type PluginPageIcon = ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
 export interface PluginSettingsPage {

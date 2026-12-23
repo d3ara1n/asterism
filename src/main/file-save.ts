@@ -1,4 +1,4 @@
-import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
+import { dialog, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
 import { chmod, open, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -6,7 +6,8 @@ import { fileSaveChannel, fileSaveCommandSchema, type FileSaveReply } from "@ast
 
 interface Saving { file: FileHandle; path: string; temporary: string; tail: Promise<unknown>; mode?: number }
 /** Native Save As owns the chosen destination; streamed chunks never expose a reusable arbitrary-write path. */
-export function serveFileSaves(window: BrowserWindow, trusted: (event: IpcMainInvokeEvent) => boolean): () => void {
+export function serveFileSaves(window: BrowserWindow, trusted: (event: IpcMainInvokeEvent) => boolean): void {
+  const contents = window.webContents;
   const active = new Map<string, Saving>();
   const discard = async (entry: Saving) => {
     await entry.tail.catch(() => {});
@@ -17,7 +18,7 @@ export function serveFileSaves(window: BrowserWindow, trusted: (event: IpcMainIn
     const entries = [...active.values()]; active.clear();
     void Promise.all(entries.map(discard)).catch(error => console.error("File save cleanup failed.", error));
   };
-  ipcMain.handle(fileSaveChannel, async (event, raw): Promise<FileSaveReply> => {
+  contents.ipc.handle(fileSaveChannel, async (event, raw): Promise<FileSaveReply> => {
     if (!trusted(event)) throw new Error("Untrusted application frame.");
     const command = fileSaveCommandSchema.parse(raw);
     if (command.type === "begin") {
@@ -52,14 +53,7 @@ export function serveFileSaves(window: BrowserWindow, trusted: (event: IpcMainIn
     } catch (error) { await discard(entry); throw error; }
     return { kind: "done" };
   });
-  // Cleanup runs from the window's closed event, when the BrowserWindow getter is no longer usable; keep the contents reference.
-  const contents = window.webContents;
   contents.on("did-navigate", reset);
   contents.on("render-process-gone", reset);
-  return () => {
-    ipcMain.removeHandler(fileSaveChannel);
-    contents.removeListener("did-navigate", reset);
-    contents.removeListener("render-process-gone", reset);
-    reset();
-  };
+  contents.once("destroyed", reset);
 }

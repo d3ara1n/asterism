@@ -1,4 +1,5 @@
 import { runtime } from "../runtime";
+import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { motion, AnimatePresence } from "motion/react";
 import { DropdownMenuItem, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuShortcut } from "@asterism-app/ui/ui/dropdown-menu";
 import { Button } from "@asterism-app/ui/ui/button";
@@ -16,7 +17,7 @@ import { workbenchPhase } from "../features/workbench/feedback";
 import { Workbench, type WorkbenchHandle } from "../features/workbench/Workbench";
 import { IslandNavigationBar, type IslandNavigationActions } from "../features/workbench/IslandNavigationBar";
 import { LayoutMenu, toolbarLabelHidden } from "../features/workbench/LayoutMenu";
-import { WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
+import { locateWorkbenchObject, WorkbenchScope, WorkbenchStore, WorkbenchStoreContext } from "../features/workbench/context";
 import { ObjectsPanel } from "../features/workbench/ObjectsPanel";
 import { AccessPanel } from "../features/workbench/AccessPanel";
 import { SessionHistoryPanel } from "../features/session/History";
@@ -27,6 +28,7 @@ import { readCollapsedGroups, readSidebarView, writeCollapsedGroups, writeSideba
 import { HomePage } from "../features/home/HomePage";
 import { PluginMainViewContent, type RegisteredMainView } from "../features/plugins/PluginMainView";
 import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
+import { readResource } from "../features/plugins/scope";
 import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
 import { Window, Titlebar } from "./Window";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -52,7 +54,7 @@ import { Toaster } from "../shared/ui/sonner";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { operationSucceeded, toast, useStateToast } from "../shared/toast";
 
-import { errorDisplay } from "../../shared/error-display.ts";
+import { errorDisplay, failureDisplay } from "../../shared/error-display.ts";
 import { accessMessages } from "../messages/access";
 import { appMessages } from "../messages/app";
 import { dashboardMessages } from "../messages/dashboard";
@@ -62,7 +64,7 @@ import { objectsMessages } from "../messages/objects";
 import { settingsMessages } from "../messages/settings";
 import { useI18n } from "../shared/i18n";
 import type { WorkbenchOperation } from "../features/session/controller";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
 import type { ApplicationController } from "./controller";
 import { useDesktopWindow } from "./window-state";
@@ -114,6 +116,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   // Ordinary islands of the main page; the current workbench restores and persists them while the strip's scope is its session.
   const [mainStrip] = useState(() => new IslandStrip());
   const navigating = useRef(false);
+  const pendingResource = useRef<ResourceRef | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const [page, setPage] = useState<PageId>("main");
@@ -172,6 +175,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     try {
       if (page === "settings" && !(await settingsWeave.current?.closeAll())) return;
       if (next === "settings") returnFocus.current = document.activeElement as HTMLElement | null;
+      pendingResource.current = null;
       controller.setVisibleSession(next === "main" && view.kind === "conversation" ? view.sessionId : null);
       setPage(next);
       requestAnimationFrame(() => {
@@ -183,10 +187,16 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       });
     } finally { navigating.current = false; }
   };
-  const navigate = async (next: MainView): Promise<boolean> => {
+  const navigate = async (next: MainView, resource: ResourceRef | null = null): Promise<boolean> => {
     if (navigating.current) return false;
     navigating.current = true;
     try {
+      // A stale island item must not leave the current page or consume another session's reminders.
+      if (resource) {
+        const read = await readResource(resource);
+        if (!read.ok) return operationSucceeded(read);
+        if (read.resource?.ref.kind !== resource.kind) { toast.error(i18n.text(objectsMessages.resourceMissing)); return false; }
+      }
       if (page === "settings" && !(await settingsWeave.current?.closeAll())) return false;
       const changingView = next.kind !== view.kind
         || next.kind === "conversation" && view.kind === "conversation" && next.sessionId !== view.sessionId
@@ -201,6 +211,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       }
       if (changingView) setPanel(null);
       navigation.current++;
+      pendingResource.current = resource;
       controller.setVisibleSession(next.kind === "conversation" ? next.sessionId : null);
       setView(next); setPage("main");
       controller.clearError();
@@ -237,6 +248,39 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     }).catch(() => { /* Desktop notification handoff is best-effort. */ });
     return stop;
   }, []);
+  const resourceOpenFailed = useCallback((error: unknown) => {
+    toast.error(i18n.text(failureDisplay(error, objectsMessages.resourceOpenFailed)));
+  }, [i18n]);
+  const openIslandResource = useEffectEvent((resource: ResourceRef) => {
+    if (ready) void navigate({ kind: "conversation", sessionId: resource.sessionId }, resource).catch(resourceOpenFailed);
+  });
+  // consumeOpen takes the pending request once, including across StrictMode's effect replay.
+  const initialOpen = useRef<Promise<ResourceRef | null> | null>(null);
+  useEffect(() => {
+    const desktop = host.dynamicIsland;
+    if (!desktop) return;
+    let mounted = true;
+    const stop = desktop.onOpen(openIslandResource);
+    initialOpen.current ??= desktop.consumeOpen();
+    void initialOpen.current.then(resource => {
+      if (mounted && resource) openIslandResource(resource);
+    }, error => { if (mounted) resourceOpenFailed(error); });
+    return () => { mounted = false; stop(); };
+  }, []);
+  useEffect(() => {
+    const target = pendingResource.current;
+    // Restoration decides whether this object lives on the canvas or in an open island.
+    if (!target || !writable || inSettings || view.kind !== "conversation" || view.sessionId !== target.sessionId
+      || stripState.scope?.id !== target.sessionId) return;
+    const current = workbenchStore.get();
+    if (current?.session.id !== target.sessionId) return;
+    pendingResource.current = null;
+    if (!current.session.objects.some(object => object.id === target.id && object.kind === target.kind && !object.retiring)) {
+      toast.error(i18n.text(objectsMessages.resourceMissing));
+      return;
+    }
+    void locateWorkbenchObject(current, target.id, { expand: true }).catch(resourceOpenFailed);
+  }, [view, writable, inSettings, stripState.scope, workbenchStore, i18n, resourceOpenFailed]);
   const renameSession = (sessionId: string, title: string) => {
     const command = { type: "rename" as const, sessionId, title };
     return active?.sessionId === sessionId ? active.execute(command) : runtime.session.execute(command);

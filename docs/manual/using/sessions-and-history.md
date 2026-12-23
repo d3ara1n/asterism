@@ -60,6 +60,18 @@ In the desktop application, **Settings → Interface → Desktop notifications**
 
 To browse, search, or manage sessions across the workspace from within an Agent conversation—including inspecting sleeping or archived history without waking those sessions—see [Session Manager](resources/session-manager.md).
 
+## Follow resources from the Dynamic Island
+
+On macOS and Windows, turn on **Dynamic Island** in the **Interface** section of General settings. It appears at the top of the primary display, above other applications, even with the workbench closed while Asterism is running. This setting is independent of operating-system notifications. It is not available on Linux or in Web Access.
+
+The Compact View shows one resource at a time. Use the arrows to move between resources, including different Agents in the same session. An open but idle terminal is not work in progress. Use **Pin to Dynamic Island** in a resource menu or the Objects panel to keep an idle resource available across restarts. Pinning does not lock the selection or keep the island expanded.
+
+Click the compact item to expand it. This reads that resource's reminders, not the rest of the session's. You can switch applications to copy text without losing the expanded item. Click the heading to collapse. Once you leave a resource it drops out if it has no work, unread reminders or pin. The island hides when empty. Use **Open in workbench** for the full resource, including when a plugin offers no quick actions.
+
+For a builtin Agent, the Expanded View shows the recent input and the latest text the Agent has written. This can be a progress update rather than a final answer. The activity indicator changes independently. Reply here without replacing a draft in the workbench, or answer a pending question in either window. Reading it does not answer it.
+
+For a one-line completion summary, enable **Show reply summaries in Compact View** in the builtin plugin's **Conversation** settings. With the island enabled, this sends completed reply text to the configured Utility model and uses additional tokens, including for Agents you are not currently viewing. The summary never replaces the original reply. Leave this off for completion status without an extra model request.
+
 ## Decide what should remain active
 
 A session has one of three lifecycle states: **active** (its live resources can continue running in the background even when viewing another session), **sleeping** (saved work is retained while live resource instances are ended), or **archived** (moved to the recycle bin with live resources ended). An **active session** indicates session liveness and is distinct from whether a resource or Agent inside it is currently **busy** running work.

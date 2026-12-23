@@ -8,6 +8,8 @@ import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import type { LanguageState } from "@asterism-app/runtime/shared/language";
 import type { NotificationMode, NotificationState } from "@asterism-app/runtime/shared/notifications";
+import { useDynamicIslandState } from "../../app/dynamic-island";
+import { dynamicIslandSettingsMessages as islandMessages } from "../../messages/dynamic-island-settings";
 import { homeMessages } from "../../messages/home";
 import { settingsMessages } from "../../messages/settings";
 import { usePluginSettingsRegistry } from "../../modules/settings";
@@ -58,11 +60,14 @@ function useNotificationPreference() {
   };
 }
 
-/** Interface preferences share one group: language, the Home session entry, sidebar usage, and desktop notifications. */
+/** Interface preferences share one group, including desktop features available on this host. */
 export function InterfaceSettings() {
   const i18n = useI18n();
   const language = useLanguagePreference();
   const notifications = useNotificationPreference();
+  const island = useDynamicIslandState();
+  const desktopIsland = host.dynamicIsland;
+  const islandAction = useSettingsAction(islandMessages.saveFailed);
   const { snapshot, readError, load } = useSettingsConfiguration();
   const { commit, error } = useConfigurationAction("inline");
   const { sessionEntries } = usePluginSettingsRegistry();
@@ -125,8 +130,15 @@ export function InterfaceSettings() {
           </Select>
         </Row>
       </>}
+      {desktopIsland && <>
+        <ItemSeparator />
+        <Row label={i18n.text(islandMessages.title)} hint={i18n.text(islandMessages.summary)}>
+          <OptimisticSwitch checked={island?.enabled ?? false} disabled={!island} aria-label={i18n.text(islandMessages.title)}
+            onCommit={enabled => islandAction.commit(() => desktopIsland.enable(enabled))} />
+        </Row>
+      </>}
     </ItemGroup>
     {!sessionEntries.length && <p className="type-caption mt-2 px-1">{i18n.text(homeMessages.noEntry)}</p>}
-    <ConfigurationActionError error={language.error ?? notifications.error ?? error} />
+    <ConfigurationActionError error={language.error ?? notifications.error ?? islandAction.error ?? error} />
   </Section>;
 }
