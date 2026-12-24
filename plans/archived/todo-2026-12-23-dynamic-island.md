@@ -2,7 +2,7 @@
 
 Filed: 2026-12-23
 
-The [epic](epic-2026-12-23-dynamic-island.md) owns the product rules. This plan owns the integration boundaries and remaining desktop acceptance. Start manual checks with one unmodified resource and one builtin Agent. The goal is a usable path from background work to a reply, not a second workbench.
+The [epic](epic-2026-12-23-dynamic-island.md) owns the product rules. This plan records integration decisions and desktop acceptance criteria. The user confirmed acceptance of the desktop Dynamic Island. The goal is a usable path from background work to a reply, not a second workbench.
 
 ## Decisions
 
@@ -13,17 +13,19 @@ The [epic](epic-2026-12-23-dynamic-island.md) owns the product rules. This plan 
 
 ## Implementation and verification
 
-The implementation is integrated in the working tree. Native acceptance remains open. The workbench and desktop island share the [desktop reminder owner](../src/main/desktop-reminders.ts), not the operating system's notification handles. A [page-specific port](../src/main/renderer-page.ts) connects each renderer to the same runtime. The [island window](../src/main/dynamic-island.ts) owns its own sizing and placement; explicit pins, enablement and the relative horizontal anchor persist. The [placement calculation](../src/main/island-placement.ts) separates the native stage from its visible surface. The [drag handler](../src/renderer/features/dynamic-island/drag.ts) distinguishes clicks, moves and stowing. A sleeping session can release live instances without deleting the underlying resources.
+The workbench and desktop island share the [desktop reminder owner](../../src/main/desktop-reminders.ts), not the operating system's notification handles. A [page-specific port](../../src/main/renderer-page.ts) connects each renderer to the same runtime. The [island window](../../src/main/dynamic-island.ts) owns its own sizing and placement; explicit pins, enablement and the relative horizontal anchor persist. The [placement calculation](../../src/main/island-placement.ts) separates the native stage from its visible surface. The [drag handler](../../src/renderer/features/dynamic-island/drag.ts) distinguishes clicks, moves and stowing. A sleeping session can release live instances without deleting the underlying resources.
 
-The [selection logic](../src/renderer/features/dynamic-island/selection.ts) combines work, reminders, pins and the expanded item. A selected [resource view](../src/renderer/features/dynamic-island/SelectedResource.tsx) binds the session without mounting a workbench. Neither view activates a sleeping session. Saved resource identities remain navigable through the workbench. The [SDK extension guide](../packages/sdk/docs/views-and-settings.md#offer-a-desktop-dynamic-island-entry) covers optional views and page preparation. The [Agent entry](../packages/builtin/src/agent/dynamic-island/AgentIsland.tsx) and [summary service](../packages/builtin/src/agent/island-summary.ts) own the first plugin behavior.
+The [selection logic](../../src/renderer/features/dynamic-island/selection.ts) combines work, reminders, pins and the expanded item. A selected [resource view](../../src/renderer/features/dynamic-island/SelectedResource.tsx) binds the session without mounting a workbench. Neither view activates a sleeping session. Saved resource identities remain navigable through the workbench. The [SDK extension guide](../../packages/sdk/docs/views-and-settings.md#offer-a-desktop-dynamic-island-entry) covers optional views and page preparation. The [Agent entry](../../packages/builtin/src/agent/dynamic-island/AgentIsland.tsx) and [summary service](../../packages/builtin/src/agent/island-summary.ts) own the first plugin behavior.
 
-The integration review covered desktop lifecycle, rendering and Agent interactions. Checks passed: typechecks, bilingual message extraction, focused unit and contract tests, application build and the opt-in plugin integration suite. No GUI or live Utility calls were run. Verify the scenarios below with isolated application data before closing the epic.
+The integration review covered desktop lifecycle, rendering and Agent interactions. Checks passed: typechecks, bilingual message extraction, focused unit and contract tests, application build and the opt-in plugin integration suite. The integration review did not include GUI testing or live Utility calls.
 
 ## Coordination for follow-up
 
 Assign one writer per file, including translations, styles, exports and tests. Parallel work used seven disjoint areas: desktop lifecycle, session binding, shell, controls, workbench navigation, Agent presentation and Utility. The lead owns shared contracts, selection, tool interaction, registration, localization and combined verification. Coordinate changes to shared files through one owner and run builds serially.
 
-## Remaining acceptance
+## Acceptance criteria
+
+Start manual checks with one unmodified resource and one builtin Agent.
 
 - **Placement and stowing:** on macOS and Windows, move the compact item across a maximized browser. Check that releasing a drag does not expand it, both edges remain reachable, and expansion, collapse and resource count changes keep the surface visible. Test a cancelled drag, display changes, mixed scaling and restart. Drag up, move the strip, and check that clicks outside the visible surface still reach the browser. Verify that new work and reminders, including after an empty interval, update the strip without restoring Compact View. Clicking the strip must not consume reminders. Check status visibility with reduced motion.
 - **Preview feedback:** ask whether the island still blocks frequent actions, whether users discover how to stow and restore it, and whether they need automatic stowing, hover preview or display selection.

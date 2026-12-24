@@ -2,6 +2,8 @@
 
 Filed: 2026-12-23
 
+The user confirmed acceptance of the desktop Dynamic Island.
+
 While working in another application, see what is running across sessions, notice a result or a question, and respond without opening the workbench. Keep a specific resource within reach even when it is idle. One always-on-top surface at the top of the screen serves all three needs on macOS and Windows. The desktop Dynamic Island is distinct from the workbench's object islands. It is disabled on Linux.
 
 ## What keeps a resource on the island
@@ -37,5 +39,5 @@ Use a shared macOS-style visual language on both platforms, distinct from the wo
 
 ## Related plans
 
-- [ ] [Desktop Dynamic Island delivery and handoff](todo-2026-12-23-dynamic-island.md)
-- [x] [Quick window for pinned resource views](archived/todo-2026-11-30-quick-window.md) — superseded. Resource pins retain quick access; the mutually exclusive window and full conversation tabs are not planned.
+- [x] [Desktop Dynamic Island delivery and handoff](todo-2026-12-23-dynamic-island.md)
+- [x] [Quick window for pinned resource views](todo-2026-11-30-quick-window.md) — superseded. Resource pins retain quick access; the mutually exclusive window and full conversation tabs are not planned.

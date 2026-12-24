@@ -1,6 +1,6 @@
 # Website Redesign: a landing page people enjoy reading
 
-Filed on 2026-12-21.
+Filed on 2026-12-21. Archived at the user’s request.
 
 ## Need
 
@@ -53,7 +53,7 @@ English leads; Chinese is written alongside, not translated word for word. Facts
 | Roles | Bring a familiar way of working to your model. | 把熟悉的工作方式带给你的模型。 |
 | Close | Start with one agent. | 从一个智能体开始。 |
 
-Manifesto lines, from [product purpose](../docs/development/product.md) and the engineering principles:
+Manifesto lines, from [product purpose](../../docs/development/product.md) and the engineering principles:
 
 | No… | Because… |
 | --- | --- |
@@ -79,7 +79,7 @@ Agent role cards:
 - **Motion.** GSAP with ScrollTrigger and Flip for pinned scenes, morphs and path drawing; Lenis for smooth scrolling. GSAP is free for commercial use but not OSI-licensed; Motion (MIT) is the fallback if that matters, at the cost of hand-built morphs.
 - **Color scheme.** Fixed band rhythm; the page no longer follows the system light or dark setting.
 - **Accent.** Ember (#a34f0c) on light bands and star gold (#f4c869) on dark bands, accepted in review of the first stage.
-- **Repository chart data.** Generate daily additions, deletions and stable tags from the checkout during development and builds. The [website workflow](../website/README.md#repository-activity) uses full Git history, including after stable release promotion.
+- **Repository chart data.** Generate daily additions, deletions and stable tags from the checkout during development and builds. The [website workflow](../../website/README.md#repository-activity) uses full Git history, including after stable release promotion.
 - **Retired sections.** The separate Resources grid, Plugins diagram and Principles list are absorbed: resources into the Objects panel, the plugin boundary into the Objects plugin row, the manifesto and Build a plugin, and the principles into the manifesto and the Download note.
 
 ## Stages
@@ -99,4 +99,4 @@ Resolved during implementation: the Links lens opens on its linked state and sta
 
 ## Related plans
 
-- [ ] [Website Recipes](todo-2026-12-02-website-recipes.md): a separate future section; its publication gate is unchanged by this redesign.
+- [ ] [Website Recipes](../todo-2026-12-02-website-recipes.md): a separate future section; its publication gate is unchanged by this redesign.
