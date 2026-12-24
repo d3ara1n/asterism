@@ -10,11 +10,13 @@ Maintainers prepare and review the writing and artwork locally. CI publishes the
 
 ## Related plans
 
-- [x] [Retired proposal to change app versioning](archived/todo-2026-12-21-app-release-versions.md)
-- [ ] [Deliver the reviewed edition](todo-2026-12-21-release-content.md)
-- [ ] [Accept the desktop update experience](todo-2026-12-21-in-app-whats-new.md)
-- [x] [Guide maintainers through a release](archived/todo-2026-12-21-release-skill.md)
+- [x] [Retired proposal to change app versioning](todo-2026-12-21-app-release-versions.md)
+- [ ] [Verify stable edition delivery](../todo-2026-12-21-release-content.md)
+- [ ] [Accept the desktop update experience](../todo-2026-12-21-in-app-whats-new.md)
+- [x] [Guide maintainers through a release](todo-2026-12-21-release-skill.md)
 
-## Acceptance
+## Outcome
 
-The maintainer accepted the visual direction in the local examples. Installed updates and publication through Actions still need separate verification.
+[Preview 4](https://github.com/d3ara1n/asterism/releases/tag/v3.0.0-prerelease.4) shipped the desktop reader on 2026-12-24. The first release prepared with the [release skill](../../.agents/skills/release/SKILL.md) used application source `17508a23` and separately approved materials from `431af6d4`. The published bilingual edition matched the reviewed copy.
+
+The maintainer accepted the local presentation. Preview 3 lacked the reader, so the first opportunity to verify a live update starts from Preview 4. Installed acceptance and delivery of a stable edition with artwork remain separate tasks.

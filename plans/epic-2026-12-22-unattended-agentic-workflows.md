@@ -21,7 +21,7 @@ Demonstrate both an iteration with no human intervention and one that pauses onl
 - [ ] [Create independent work sessions through Session Manager](todo-2026-12-22-session-manager-creation.md)
 - [ ] [Return reports and resume work across sessions](todo-2026-12-22-cross-session-follow-up.md)
 - [ ] [Website recipes](todo-2026-12-02-website-recipes.md) describes a narrower intake arrangement with pre-existing live Workers and identifies the missing GitHub Events source.
-- [ ] [What's New for every release](epic-2026-12-21-milestone-releases.md) covers local release preparation, content and the maintainer's release procedure.
+- [x] [What's New for every release](archived/epic-2026-12-21-milestone-releases.md) covers local release preparation, content and the maintainer's release procedure.
 
 ## Daily release assessment
 

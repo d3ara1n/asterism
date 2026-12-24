@@ -1,7 +1,7 @@
-# Accept delivery of the reviewed edition
+# Verify stable edition delivery
 
 Filed: 2026-12-21
 
-Use [Release operations](../docs/development/releasing.md) for a separately authorized preview and stable promotion. Verify that the workflow publishes the reviewed JSON for both channels, plus the exact reviewed WebP for stable only. Check the source commit, baseline, GitHub changelog, matching package versions, installers and updater metadata. A stable edition must be editable after testing without changing the candidate source.
+The [Preview 4 workflow](https://github.com/d3ara1n/asterism/actions/runs/51589452626) published the [approved edition](../releases/3.0.0-prerelease.4/whats-new.json) without artwork. The released JSON matched the reviewed content and Preview 3 baseline. The tag pointed to the application source, not the materials commit. The GitHub changelog, package versions, installers and updater metadata were present.
 
-Local planning and asset assembly do not verify Actions, CDN availability, signing, npm distribution or installed updates. No publication is authorized by this task.
+At the next separately authorized [stable promotion](../docs/development/releasing.md#promote-a-candidate), verify that the stable tag points to the tested candidate even though the materials were prepared later. Compare the published JSON and WebP with the approved stable edition, including the previous stable baseline. Check the changelog, matching package versions, installers and updater metadata. Local assembly alone does not verify delivery. This task does not authorize publication.
