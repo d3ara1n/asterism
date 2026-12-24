@@ -9,8 +9,10 @@ export function rejectedRequest({ protocol, request }: EncodedRequest, payload: 
   const evidence: ErrorDetails = { ...details, message };
   if (error && typeof error === "object") {
     if ("code" in error && (typeof error.code === "string" || typeof error.code === "number")) evidence.code = error.code;
-    if (!details && "type" in error && typeof error.type === "string")
-      evidence.statusCode = protocol.streamErrorStatus?.(error.type);
+    if (!details && "type" in error && typeof error.type === "string") {
+      const statusCode = protocol.streamErrorStatus?.(error.type);
+      if (statusCode !== undefined) evidence.statusCode = statusCode;
+    }
   }
   if (request.checkpoint && protocol.compaction?.rejectsCheckpoint?.(payload))
     return compactionFailure("The provider rejected the native checkpoint.", evidence);

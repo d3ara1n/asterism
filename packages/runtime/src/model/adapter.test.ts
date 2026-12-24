@@ -131,7 +131,8 @@ describe("Protocol adapter contract", () => {
     expect(failure).toMatchObject({ origin: "model", retryable: true, details: {
       httpStatus: 200, rawEvent: JSON.stringify(raw), responseHeaders: { "x-request-id": "stream-1" },
     } });
-    expect(failure.details.statusCode).toBe(statusCode);
+    if (statusCode === undefined) expect(failure.details).not.toHaveProperty("statusCode");
+    else expect(failure.details.statusCode).toBe(statusCode);
   });
 
   it.each(["UND_ERR_SOCKET", "ECONNRESET", "UNKNOWN_IO_ERROR"])(
