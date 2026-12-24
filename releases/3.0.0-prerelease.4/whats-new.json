@@ -1,0 +1,78 @@
+{
+  "sourceSha": "17508a239ef0e72ec6ebad488316977080955f89",
+  "previousTag": "v3.0.0-prerelease.3",
+  "previousSha": "123ac3523db52d42e62578b22933713c451bd8ed",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": {
+              "en": "Read what’s new before restarting",
+              "zh-Hans": "重启前，先看看更新了什么"
+            },
+            "description": {
+              "en": "Starting with your next update, open the titlebar update icon to read the highlights, check download progress and choose when to restart.",
+              "zh-Hans": "从下次更新起，点开标题栏的更新图标，就能查看亮点和下载进度，自己决定何时重启。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "highlight": true,
+            "title": {
+              "en": "Keep track of an Agent while you reply",
+              "zh-Hans": "在灵动岛边看进度，边回复"
+            },
+            "description": {
+              "en": "Dynamic Island keeps the Agent’s activity visible above the quick reply box until the turn ends.",
+              "zh-Hans": "在这一轮任务结束前，快速回复框上方会一直显示 Agent 正在做什么。"
+            },
+            "platforms": ["macOS", "Windows"]
+          },
+          {
+            "highlight": true,
+            "title": {
+              "en": "Mention a Room member mid-sentence",
+              "zh-Hans": "在讨论室里随时 @ 成员"
+            },
+            "description": {
+              "en": "Pick a name and keep typing. Only the mention at the cursor changes, leaving the rest of your message intact.",
+              "zh-Hans": "选中成员后可以直接接着写。即使在句子中间插入提及，也只会替换光标处的名字。"
+            }
+          },
+          {
+            "description": {
+              "en": "Dynamic Island now follows your corner radius setting in its compact, expanded and stowed views.",
+              "zh-Hans": "灵动岛在紧凑、展开和收起时都会跟随你的圆角设置。"
+            },
+            "platforms": ["macOS", "Windows"]
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "Text you’ve already typed no longer repeats its entrance animation when the Agent editor redraws or you confirm unchanged text with an input method.",
+              "zh-Hans": "修复了 Agent 输入框刷新或输入法确认未改动的文字时，已输入的文字重复播放动画的问题。"
+            }
+          },
+          {
+            "description": {
+              "en": "Fixed an overestimate of context usage that could trigger early compaction after old tool calls were pruned.",
+              "zh-Hans": "修复了清理旧工具调用后仍高估上下文占用、可能过早触发压缩的问题。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
