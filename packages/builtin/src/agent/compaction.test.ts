@@ -60,6 +60,23 @@ describe("Context pruning", () => {
     expect(parsePruning("{}", targets)).toEqual({});
   });
 
+  it("adjusts measured input only for removals in that input, counting newer exchanges in their projected form", () => {
+    const large = { kind: "succeeded" as const, data: null, model: [{ kind: "text" as const, text: "data".repeat(30_000) }] };
+    const path = pathOf(message("a", "Inspect"),
+      call("a", "first", 0, "same-id", { requestParentId: "0", outcome: large }),
+      call("a", "second", 0, "same-id", { requestParentId: "1", outcome: large, completion }),
+      event(ContextPruning.id, { model: "p/m", tokensBefore: 220_000, completion,
+        reasons: { "1": "Redundant", "2": "Superseded" } }, { source: agentSource("a") }));
+    const projection = context(path);
+    const entry = projection.path[2]!;
+    if (entry.kind !== "execution") throw new Error("Expected an execution");
+    entry.block.source = { ...entry.block.source, scope: JSON.stringify(["p", "anthropic", "https://example.test", "m"]) };
+    const estimate = estimateContext(projection, "p/m", 100);
+    // Only the first 30k result was part of the 190k input. Both removal notes remain.
+    expect(estimate).toBeGreaterThan(160_000);
+    expect(estimate).toBeLessThan(161_000);
+  });
+
   it("retains reported pressure when an empty selection leaves the context unchanged", () => {
     const path = pathOf(message("a", "Inspect"),
       call("a", "r", 0, "kept", { requestParentId: "0", completion }),
@@ -211,6 +228,15 @@ describe("Context compaction boundaries", () => {
 
 // The reserve scales with large windows but retains headroom on smaller windows; unknown capacity cannot supply a trigger.
 describe("Automatic compaction threshold", () => {
+  it("does not spend the retention budget on opaque continuation data", () => {
+    const path = pathOf(message("a", "Old request"), message("a", "Keep this"),
+      thinking("a", "r", 0, "", { requestParentId: "1", summary: "Review", continuation: { signature: "z".repeat(100_000) } }),
+      text("a", "r", 1, "Done", { requestParentId: "1" }));
+    const projection = context(path);
+    expect(planCompaction(projection)).toBeNull();
+    expect(estimateContext(projection, "p/m", 0)).toBeLessThan(100);
+  });
+
   it("uses measured native output when available and estimates only readable text otherwise", () => {
     const checkpoint = { kind: "native", protocol: "anthropic", text: "Five!", payload: { signature: "x".repeat(1000) } } as const;
     expect(estimateNativeTokens(checkpoint, null)).toBe(2);

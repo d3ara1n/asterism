@@ -1,10 +1,10 @@
 import { completionData, formatModelExpression, type LanguageModelInfo } from "@asterism-app/sdk/contracts";
 import { AgentRequestContext } from "@asterism-app/builtin-api/contracts";
-import { changedByPruning, reviewedSinceCheckpoint } from "./context-projection.ts";
-import { estimatePruningMarkers } from "./context-pruning.ts";
+import { reviewedSinceCheckpoint } from "./context-projection.ts";
+import { estimatePruningMarkers, removedToolCall } from "./context-pruning.ts";
 import { contextMessages, type AgentContext } from "./projection.ts";
 import { recordedScope } from "./model-identity.ts";
-import { COMPACTION_KEEP_RECENT, maintenanceReserve, compactionRange, estimateItems, estimateNativeTokens, type CompactionPlan } from "./context-budget.ts";
+import { COMPACTION_KEEP_RECENT, maintenanceReserve, compactionRange, estimateItems, estimateNativeTokens, pruningDelta, type CompactionPlan } from "./context-budget.ts";
 
 export function checkpointTokens(context: AgentContext) {
   const data = context.checkpoint?.data;
@@ -13,12 +13,29 @@ export function checkpointTokens(context: AgentContext) {
   return estimateItems(contextMessages({ ...context, groups: [] }));
 }
 
-/** Reported input already includes cached tokens; add only output, results, and new messages after that request's starting point, without counting cacheRead again. */
+/** Only edits to the measured prefix need a delta. Later calls already appear in their current form in the projected additions. */
+function measuredPrefixDelta(context: AgentContext, positions: ReadonlyMap<string, number>, origin: number): number {
+  let delta = 0;
+  for (let index = origin + 1; index < context.path.length; index++) {
+    const review = context.path[index]!;
+    if (review.kind !== "pruning") continue;
+    for (const [id, reason] of Object.entries(review.data.reasons)) {
+      const position = positions.get(id);
+      if (position === undefined || position > origin) continue;
+      const entry = context.path[position]!;
+      if (entry.kind !== "execution") continue;
+      const { block } = entry;
+      if (block.kind !== "toolcall" || block.phantom || !block.input || !block.outcome) continue;
+      delta += pruningDelta(block.input, block.outcome.model, removedToolCall(block.name, block.outcome.kind, reason));
+    }
+  }
+  return delta;
+}
+
+/** Reported input includes cached tokens. Adjust it for pruning and add only groups after the request's starting point. */
 export function estimateContext(context: AgentContext, model: string, systemTokens: number): number {
   const positions = new Map(context.path.map((record, index) => [record.id, index]));
-  // An empty review closes the cycle without changing the input or invalidating reported usage.
-  const maintenancePosition = context.path.findLastIndex(record =>
-    record.id === context.checkpoint?.record.id || changedByPruning(record));
+  const checkpointPosition = context.checkpoint ? positions.get(context.checkpoint.record.id)! : -1;
   for (let index = context.path.length - 1; index >= 0; index--) {
     const record = context.path[index]!;
     if (record.kind !== "execution") continue;
@@ -29,8 +46,11 @@ export function estimateContext(context: AgentContext, model: string, systemToke
     const used = completionData(block.completion!, AgentRequestContext)?.checkpointId;
     if (used !== (context.checkpoint?.record.id ?? null)) continue;
     const origin = block.requestParentId === null ? -1 : positions.get(block.requestParentId);
-    if (origin === undefined || origin < maintenancePosition) continue;
-    return input + estimateItems(context.groups.filter(group => group.last > origin).flatMap(group => group.items));
+    if (origin === undefined || origin < checkpointPosition) continue;
+    const delta = measuredPrefixDelta(context, positions, origin);
+    // Pruning cannot remove the system prompt, tools or selected checkpoint.
+    const prefix = delta < 0 ? Math.max(systemTokens + checkpointTokens(context), input + delta) : input + delta;
+    return prefix + estimateItems(context.groups.filter(group => group.last > origin).flatMap(group => group.items));
   }
   return systemTokens + checkpointTokens(context) + estimateItems(context.groups.flatMap(group => group.items));
 }
