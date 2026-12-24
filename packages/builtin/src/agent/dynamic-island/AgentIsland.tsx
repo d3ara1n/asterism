@@ -96,7 +96,8 @@ function useActivity(props: Props) {
   useLayoutEffect(() => { waiting.order = queue.map(entry => entry.id); }, [waiting, queue]);
   const current = activity(props, blocks, tools, i18n, queue[0]);
   const status = useDisplayedActivity(current, props.data.executionStartedAt);
-  return { status, blocks, queue };
+  const completed = status.state === "success" && props.data.lastTask?.operation !== "compaction";
+  return { status, blocks, queue, completed };
 }
 
 function useTurn(blocks: readonly ModelLiveBlock[], running: boolean) {
@@ -119,11 +120,10 @@ function useTurn(blocks: readonly ModelLiveBlock[], running: boolean) {
 }
 
 function Compact(props: Props) {
-  const { status, blocks, queue } = useActivity(props);
+  const { status, blocks, queue, completed } = useActivity(props);
   const { reply } = useTurn(blocks, props.data.executionState === "running");
   // Completion changes the signal, not the text. Use the same live-to-saved
   // identity as Expanded View, including when selecting an already finished turn.
-  const completed = status.state === "success" && props.data.lastTask?.operation !== "compaction";
   const front = queue[0];
   const summaries = props.data.islandSummaries;
   const summary = front ? summaries.tools[front.id] : props.data.lastTask ? summaries.result : null;
@@ -203,13 +203,12 @@ function Sheet({ depth, children }: { depth: number; children?: ReactNode }) {
 
 function Expanded(props: Props) {
   const i18n = useI18n();
-  const { status, blocks, queue } = useActivity(props);
+  const { status, blocks, queue, completed } = useActivity(props);
   const sheets = queue.slice(0, visibleSheets);
   const { input, reply, failed } = useTurn(blocks, props.data.executionState === "running");
   const open = <Button type="button" variant="secondary" size="sm" onClick={props.openMain}>{i18n.text(messages.open)}</Button>;
-  const detail = status.state === "working" || status.state === "error" || props.data.lastTask?.operation === "compaction"
-    || props.data.lastTask?.reason === "cancelled";
   const compose = !!props.data.selection;
+  const inline = compose && completed;
   return <OpenWorkbench value={props.openMain}>
     <MarkdownCodeBlocksProvider value={islandFences}>
       <div className={styles.expanded}>
@@ -242,10 +241,10 @@ function Expanded(props: Props) {
               </>}
             </Sheet>)}
           </AnimatePresence>
-          {!queue.length && <div className={styles.dock} data-inline={compose && !detail}>
+          {!queue.length && <div className={styles.dock} data-inline={inline}>
             <div className={styles.status} role="status" aria-label={status.label} title={status.label}>
               <Signal status={status} />
-              {detail && <IslandLine identity={activityLine(status)} text={status.label} />}
+              {!inline && <IslandLine identity={activityLine(status)} text={status.label} />}
             </div>
             <div className={styles.action}>
               {compose ? <QuickReply running={props.data.executionState === "running"} drafts={props.data.drafts} /> : open}
